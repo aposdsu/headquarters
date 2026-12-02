@@ -158,6 +158,7 @@ Everything below is in the Launch release unless it's marked otherwise.
     - A file the member uploads, such as a transcript, which an officer approves or sends back with a note.
   - Officers see a table of who's done, who's waiting for approval and who's overdue, like the requirement progress table.
   - Uploaded files are private: only the member and people with permission to approve that to-do can see them.
+  - To-dos last one term. When a term ends, its to-dos close and every file uploaded for them is deleted. The record of who finished what stays for reports, without the files.
   - HQ also adds a few to-dos on its own for things it knows are waiting: submit attendance for an event you went to, approve a waiting proposal, close an event. They tick themselves off when done.
   - Reminders before a to-do is due and when it's overdue are notifications (section 8).
   - Built in milestone 3, because dues and forms are built by then.
@@ -338,7 +339,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Exec board positions, and anyone given the event organiser role, can create events.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
-- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers guests' names and emails, and files members upload for to-dos, as well as members' details.
+- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers guests' names and emails, and files members upload for to-dos (deleted at the end of each term), as well as members' details.
 - Bugs are approved in GitHub. There's no separate review step in the app.
 - Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app, A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.
 - The repo is a fresh start: no earlier documents are carried over or referenced.
