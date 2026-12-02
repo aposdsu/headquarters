@@ -49,6 +49,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 
 - 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
 - 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
+- 2026-12-02: Added to Launch: every requirement's calendar is a real Google calendar, and calendars and events can be shared by email or by link, the way Google Calendar does it. People outside the app can join events, and their answers show in HQ. Everything starts members-only. This moves "Inviting non-members to an event through Google Calendar" out of Later.
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
 
 ## Assumptions
@@ -74,6 +75,7 @@ Replace APOonline with an app that lets one chapter run a semester: who's a memb
 | The Treasurer | Track dues, payments, fees, the ledger, budgets and the store |
 | An admin (the advisor and two students to start) | Set up the chapter, invite or import members, and set who can do what |
 | An alum or anyone invited later | Accept an invitation and see what their account type allows |
+| A guest, such as a member of another chapter | Without an HQ account: subscribe to a shared calendar, and join a shared event or ask to join it |
 
 ## Rules the app must follow
 
@@ -174,10 +176,19 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Copying all attendees' emails or phone numbers with one click.
 
 ### 6. Calendar
-- A month calendar in the app, filtered by the calendars a member follows. Each main requirement is one calendar.
-- Calendar feed links: a private one per member, and a public one for the chapter website.
+- A month calendar in the app, filtered by the calendars a member follows.
+- Each main requirement is one calendar, and each calendar is a real Google calendar owned by `calendar@aposdsu.org`. HQ creates it when the requirement is made and deletes it when the requirement is deleted, after saying who will lose it. HQ keeps the master record of every event, and Google holds a copy that HQ updates automatically.
+- A private calendar feed link per member, of the events they've signed up for.
 - "Add to my calendar" signs the member up.
-- Google Calendar invitations from `calendar@aposdsu.org` when a member signs up. Changes go to Google and nothing comes back from Google.
+- Google Calendar invitations from `calendar@aposdsu.org` when a member signs up.
+- Sharing, with the same steps and wording as Google Calendar's own share screens so it feels familiar:
+  - Every calendar and event starts members-only.
+  - A calendar can be shared with specific people by typing their email, or made public with a link anyone can open or subscribe to from Google or Apple Calendar, with or without the app. Another chapter can be given a whole calendar this way, such as every IC event.
+  - An event can be shared by adding guests by email, or by copying its link.
+  - Each event has a join setting: members only (the default), open (anyone with the link adds themselves), or ask to join (the organiser or an event chair approves each request).
+  - A guest gives their name and email on the event's page, with no HQ account, and gets a real Google invitation.
+  - Guests' answers come back from Google and show on the event's list in HQ, marked as guests. Guests never earn credit.
+  - Who can share calendars is a permission, given to admins by default. An event's organiser and event chairs can share that event.
 - An admin screen showing the connection to Google and any changes it hasn't received yet.
 - Members can connect their personal Google Calendar, read-only. HQ never writes to it. The aim is to have it on at launch, January 1. It's built behind a feature switch and turned on as soon as Google approves the app.
   - Their own calendar shows in HQ next to chapter events, and they choose which of their Google calendars to show or hide.
@@ -219,7 +230,6 @@ Everything below is in the Launch release unless it's marked otherwise.
 - The React Native phone app.
 - Sign in with Facebook.
 - A setting to hide who's coming to an event until later.
-- Inviting non-members to an event through Google Calendar.
 - Paying online by card.
 - Badges and awards, and a chapter blog.
 - A record of LEADS sessions.
@@ -235,6 +245,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 | Send email from the chapter's domain | Invitations, resets, reminders, group email | Gmail API as `app@aposdsu.org` |
 | Read bounced emails | Knowing an invitation didn't arrive | Gmail API (reading the same mailbox) |
 | Send calendar invitations | Google Calendar | Google Calendar API as `calendar@aposdsu.org` |
+| Create, delete and share Google calendars, add guests, and hear back when guests answer | One Google calendar per requirement, sharing, guests | Google Calendar API as `calendar@aposdsu.org`, with Google's change notifications sent to HQ |
 | Read a member's own Google calendars, with their permission | Personal calendar, suggestions, heat map | Google Calendar API, read-only, using the member's own Google permission. Needs Google's app review (see Assumptions) |
 | Run work later, or on a timer, with retries | Email outbox, Google Calendar outbox, waiting-list holds, reminders, nightly backup | Upstash QStash |
 | Store files | Announcement images, check-in photos, event files, calendar feed files, logo | Vercel Blob |
@@ -242,7 +253,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 | Push notifications to phones | Notifications | Standard Web Push from the PWA. No paid service |
 | Check a phone's location at check-in | QR check-in | The browser's location API |
 | Make QR codes that change | Check-in | Generated in the app |
-| Generate calendar feed files | Calendar feeds | Generated in the app, then stored in Blob |
+| Generate calendar feed files | Each member's private feed | Generated in the app, then stored in Blob. Shared and public calendars use Google's own links |
 | Read uploaded spreadsheets | Imports | Parsed in the app. The file is never kept |
 | File bug reports as GitHub issues | Report a bug | GitHub API with a token limited to opening issues |
 | Track errors | Operations | Sentry, free plan |
@@ -290,7 +301,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Exec board positions, and anyone given the event organiser role, can create events.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
-- A privacy notice is drafted by the agency and approved by the client by December 12, because Google's review needs it.
+- A privacy notice is drafted by the agency and approved by the client by December 12, because Google's review needs it. It covers guests' names and emails as well as members' details.
 - Bugs are approved in GitHub. There's no separate review step in the app.
 - Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app, with the review sent by about December 12 so approval can come before January 1. Members never see Google's "unverified app" warning.
 - The repo is a fresh start: no earlier documents are carried over or referenced.

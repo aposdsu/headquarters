@@ -74,10 +74,14 @@ The **Requirement** that decides an **Event**'s type, its calendar, and who mana
 _Avoid_: Event type (as a separate list), primary
 
 **Calendar**:
-All events sharing one **Main requirement**. Members follow calendars.
+All events sharing one **Main requirement**, published as a Google calendar owned by the chapter's calendar account. Members follow calendars, and calendars can be shared outside the chapter.
+
+**Guest**:
+A person outside the chapter on an **Event**'s **Sign-up list**, added by email or through a shared link. A guest has no HQ account and never earns **Credit**.
+_Avoid_: Visitor, external member
 
 **Sign-up list**:
-Everyone on an **Event**'s one list, each signed up and then marked present or absent.
+Everyone on an **Event**'s one list, members and **Guests**, each signed up and then marked present or absent.
 
 **Check-in**:
 A member proving they're at an **Event**, by QR scan near the event or by photo.

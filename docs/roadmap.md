@@ -16,7 +16,7 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 | # | Milestone | Dates | What works at the end |
 |---|---|---|---|
 | 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. The public home page and privacy notice, so Google's app review can start |
-| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, Google Calendar invitations, connecting a personal Google Calendar, event suggestions and the free-time heat map |
+| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, one Google calendar per requirement, Google Calendar invitations, sharing calendars and events by email or link, guests and their answers, connecting a personal Google Calendar, event suggestions and the free-time heat map |
 | 3 | Money, messages and reports | Dec 18 to Dec 26 | Dues, the ledger and budgets, announcements, notifications, email from the app, document links, minutes, reports |
 | 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, and a full test import |
 | Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
@@ -63,6 +63,7 @@ Planned in detail at the end of the milestone before each one. Their contents ar
 | Everything by January 1 is about four weeks of work for a Large app | Build in the order above, release each part to officers as it works, and keep anything unfinished behind a switch |
 | Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
 | Google's review of calendar reading takes up to two weeks, and could ask for changes | Submit by about December 12. The feature is built behind a switch and turned on only once Google approves, so a late approval delays that one feature and nothing else |
+| Milestone 2 is the heaviest milestone, after calendar sharing and guests were added | Build the Google calendar link first, since sharing, guests and invitations all sit on it. Anything not working by December 18 carries into milestone 4 behind a switch |
 | SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
 | Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
 | Service accounts start on a personal account | A tracked ticket moves them to chapter accounts before handover |
