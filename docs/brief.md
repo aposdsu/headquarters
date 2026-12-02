@@ -207,9 +207,29 @@ Everything below is in the Launch release unless it's marked otherwise.
 ### 8. Telling people things, and documents
 - A home page built from blocks the chapter can reorder: announcements, my upcoming events, my progress, what I owe, events I can sign up for, and recent documents.
 - Announcements, with images.
-- In-app notifications.
-- Push notifications to phones, for event changes, credit approved, a waiting-list spot, and urgent announcements.
-- A notification settings page where each member chooses what they get, and how.
+- Notifications:
+  - A bell on every page with the number unread. It opens the latest few.
+  - A notifications page listing all of a member's notifications, newest first. Each one links to the event, minutes or other thing it's about, and can be marked read one at a time or all at once. It works the same on the web and in the installed phone app.
+  - What sends one, and who gets it:
+
+    | What happened | Who's notified |
+    |---|---|
+    | An event is moved, changed or cancelled | Everyone signed up, guests included |
+    | A sign-up is confirmed, or a waiting-list spot opens | That member |
+    | Attendance is approved or rejected, or credit is added or removed | That member |
+    | Meeting minutes are posted or updated | Everyone who can see them |
+    | An announcement is posted | Its audience |
+    | A document link is added | Everyone who can see it |
+    | A proposal is waiting for approval | The approvers |
+    | A proposal is approved or rejected | The person who proposed it |
+    | A guest asks to join an event | The organiser and event chairs |
+    | An event is waiting to be closed | Whoever can close it |
+    | Dues are coming due, or a late fee is added | That member |
+    | A store order is marked paid | That member |
+    | A member is falling behind on a requirement | That member |
+
+  - A notification settings page where each member turns each kind on or off, separately for in-app, push to their phone, and email. Sensible defaults start on. A few can't be turned off: event cancellations and anything about money.
+  - Push notifications go to phones that have the app installed. Urgent announcements always go to phones.
 - Email from the app, sent from `app@aposdsu.org`:
   - Emails to a chosen group, with names filled in.
   - Reminders before events.
