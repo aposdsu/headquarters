@@ -155,7 +155,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - An organiser and event chairs.
 - Attendance limits and a waiting list:
   - Members are moved in automatically by default.
-  - A member can choose "ask me first" instead, with a hold time set in app settings.
+  - A member can choose "ask me first" instead. The spot is held for 3 hours, counting only the hours between 8 am and 10 pm Pacific, so an offer made at night waits until morning. The hours and the window are app settings.
   - Automatic moves stop shortly before the event.
 - Check-in, with the allowed methods set in app settings:
   - First, a QR scan that checks the phone is near the event. The QR code changes often, so a shared photo of it stops working.
@@ -184,7 +184,7 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Chapter events that clash with their own plans are marked.
   - Suggestions: chapter events that fit their free time, ranked toward the requirements they're behind on.
   - Disconnecting removes everything HQ read from their calendar.
-- A heat map when an officer creates an event, showing how many of the invited people are free at each time and day, from those who connected a calendar. What else officers see is an open decision.
+- A heat map when an officer creates an event, showing how many of the invited people are free at each time and day, from those who connected a calendar. Officers see counts only, never names or event details. It shows as soon as one invited person has connected.
 
 ### 7. Money
 - Dues per account type, a due date, payments recorded by hand, one-off fees, and who owes what.
