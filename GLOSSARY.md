@@ -8,6 +8,10 @@ The app one chapter uses to run a semester: its members, what each member owes, 
 A person on the chapter's records, whether or not they have signed in yet.
 _Avoid_: Brother, user (in product docs)
 
+**Preferred first name**:
+The first name a **Member** wants to be called. HQ shows it everywhere in place of their first name.
+_Avoid_: Nickname, display name
+
 **Account type**:
 The chapter-defined kind of member, such as Pledge, Active or Alumni, recorded per **Term**. One account type can build on another.
 _Avoid_: Status, membership level

@@ -8,6 +8,13 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 
 - **Milestone 1 first, and everything else as soon as it can start.** All four milestones are broken into tickets at the start, and each ticket names the tickets it waits on. An agent always takes the highest-priority ticket that has nothing blocking it: milestone 1 first, then the earliest milestone after that. Work on milestones 2 to 4 runs alongside milestone 1 wherever it doesn't wait on unfinished milestone 1 work.
 - **A blocker never stops the work.** A ticket that needs an answer, an account, a key or a design from the client is labelled `blocked`, with what's missing in a comment, and the agent moves on to the next ticket it can do. Questions wait in the Decisions needed issue until the client has time to answer them.
+- **Working ahead never puts launch at risk.**
+  - A later ticket starts only when every ticket it relies on is merged into `main`. An open pull request doesn't count.
+  - If a later ticket would change code that an unmerged milestone 1 ticket is changing, it waits.
+  - No screen is built until the client has chosen the visual direction and `DESIGN.md` covers that screen.
+  - Anything that rests on an unanswered question is labelled `blocked`, never guessed.
+  - If milestone 1 falls behind its dates, working ahead stops and every agent moves to milestone 1 until it's back on track.
+  - Work from later milestones stays behind its feature switch until that milestone's review.
 - **Each ticket works end to end.** It's built from the database to the screen and works before it's marked done.
 - **Officers test as they go.** Each part goes to officers to try as soon as it works, so they can start entering real data.
 - **Feature switches.** Anything not yet working stays hidden behind a switch. One unfinished piece never holds back the rest.
@@ -68,7 +75,7 @@ Broken into tickets right after milestone 1, so any ticket with nothing blocking
 | Everything by January 1 is about four weeks of work for a Large app | Work on every milestone as soon as its tickets are unblocked, with milestone 1 first. Release each part to officers as it works, and keep anything unfinished behind a switch |
 | Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
 | Google's review of calendar reading takes up to two weeks, and could ask for changes | Build a first working version alongside milestone 1 and send the review by about December 10, which leaves about a week of slack if Google asks for changes. The feature is built behind a switch and turned on only once Google approves, so a late approval delays that one feature and nothing else |
-| Working ahead on later milestones means rework if milestone 1 changes something they rely on | Each later ticket names the milestone 1 tickets it relies on and waits for them to merge. Anything that rests on an unanswered question is labelled `blocked`, never guessed. Milestone 1 tickets always go first |
+| Working ahead on later milestones means rework if milestone 1 changes something they rely on, or slows milestone 1 down | The rules under "Working ahead never puts launch at risk" above: later tickets wait until what they rely on is merged, never touch code a milestone 1 ticket is changing, never build screens before the design is chosen, and stop entirely if milestone 1 falls behind |
 | Milestone 2 is the heaviest milestone, after calendar sharing and guests were added | Build the Google calendar link first, since sharing, guests and invitations all sit on it. Anything not working by December 18 carries into milestone 4 behind a switch |
 | Private messages tempt the team away from launch work in December | They are a stretch goal: work on them starts only once every other milestone 4 item is done or on track, and stops if launch work slips. They stay switched off at launch either way, and Cloudflare is set up only when that work starts |
 | SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
