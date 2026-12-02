@@ -65,11 +65,8 @@ Progress towards a **Requirement**, created when an **Event** closes or when an 
 _Avoid_: Points, hours (as the general word)
 
 **To-do**:
-Something a **Member** needs to do, shown on their to-do list next to their **Requirements**. HQ adds some on its own (such as submitting **Attendance** or paying **Dues**) and ticks them off when they're done. The rest are **Tasks**.
-
-**Task**:
-A **To-do** an officer assigns to a person, a **Position** or a **Group**, with a due date. Assignees tick it off themselves.
-_Avoid_: Assignment, ticket
+Admin work a **Member** has to get done by a due date, such as paying **Dues**, filling out a form or submitting a transcript. Set for **Account types**, **Groups**, **Positions** or single members for a **Term**, like a **Requirement**, but it's done or not done and never earns **Credit**. Completed by ticking it off, automatically when HQ sees it happen, or by uploading a file an officer approves.
+_Avoid_: Task, assignment, checklist item
 
 ## Events
 

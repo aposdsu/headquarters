@@ -49,7 +49,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 
 - 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
 - 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
-- 2026-12-02: Added to Launch: a to-do list for each member, shown with their requirements, holding things HQ knows are due and tasks officers assign. Reminders about to-dos are notifications.
+- 2026-12-02: Added to Launch: to-dos, the admin work members have to get done (pay dues, fill out a form, submit a transcript), shown next to their requirements. Reminders about to-dos are notifications.
 - 2026-12-02: The form builder moved from Spring to Launch, behind a feature switch.
 - 2026-12-02: Added to Launch: every requirement's calendar is a real Google calendar, and calendars and events can be shared by email or by link, the way Google Calendar does it. People outside the app can join events, and their answers show in HQ. Everything starts members-only. This moves "Inviting non-members to an event through Google Calendar" out of Later.
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
@@ -150,11 +150,17 @@ Everything below is in the Launch release unless it's marked otherwise.
 - A member's progress over this term, this year and all time, plus progress bars.
 - An officer's table of everyone's progress on one requirement.
 - Leaderboards per requirement and per pledge class.
-- A to-do list for each member, shown with their requirements and progress, holding two kinds of to-do:
-  - Things HQ works out on its own: submit attendance for an event you went to, pay dues, finish your profile, sign up for enough events to reach a target, approve a waiting proposal, close an event. Each one ticks itself off when it's done.
-  - Tasks officers assign, with a title, a note and a due date, to one person, a position or a group. Assignees tick them off, and the officer sees who has and hasn't. Assigning tasks is a permission, given to the exec board by default.
+- To-dos: the admin work members have to get done, such as paying dues, filling out a form or submitting a transcript. Requirements earn credit; a to-do is simply done or not done. Each member sees their to-do list next to their requirements and progress.
+  - Officers create a to-do with a title, instructions and a due date, and choose who it's for the same way as a requirement: account types, groups, positions or single members, for a term. Creating to-dos is a permission, given to the exec board by default.
+  - Each to-do is completed one of three ways:
+    - Ticked off by the member.
+    - Done automatically when HQ sees it happen: dues paid, or a form from the form builder submitted.
+    - A file the member uploads, such as a transcript, which an officer approves or sends back with a note.
+  - Officers see a table of who's done, who's waiting for approval and who's overdue, like the requirement progress table.
+  - Uploaded files are private: only the member and people with permission to approve that to-do can see them.
+  - HQ also adds a few to-dos on its own for things it knows are waiting: submit attendance for an event you went to, approve a waiting proposal, close an event. They tick themselves off when done.
   - Reminders before a to-do is due and when it's overdue are notifications (section 8).
-  - Built in milestone 3, because several of HQ's own to-dos come from dues, proposals and closing, which are built by then.
+  - Built in milestone 3, because dues and forms are built by then.
 
 ### 5. Events and attendance
 - Events with one main requirement (its type and calendar) and any number of extra requirements, each with a credit amount that may be zero.
@@ -233,9 +239,10 @@ Everything below is in the Launch release unless it's marked otherwise.
     | Dues are coming due, or a late fee is added | That member |
     | A store order is marked paid | That member |
     | A member is falling behind on a requirement | That member |
-    | A task is assigned to you | That member |
+    | A to-do is added for you | That member |
     | A to-do is coming due, or is overdue | That member |
-    | A task you assigned is done by everyone, or is overdue | The officer who assigned it |
+    | An uploaded file is approved or sent back | That member |
+    | A file is waiting for your approval | Whoever can approve that to-do |
 
   - A notification settings page where each member turns each kind on or off, separately for in-app, push to their phone, and email. Sensible defaults start on. A few can't be turned off: event cancellations and anything about money.
   - Push notifications go to phones that have the app installed. Urgent announcements always go to phones.
@@ -278,7 +285,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 | Create, delete and share Google calendars, add guests, and hear back when guests answer | One Google calendar per requirement, sharing, guests | Google Calendar API as `calendar@aposdsu.org`, with Google's change notifications sent to HQ |
 | Read a member's own Google calendars, with their permission | Personal calendar, suggestions, heat map | Google Calendar API, read-only, using the member's own Google permission. Needs Google's app review (see Assumptions) |
 | Run work later, or on a timer, with retries | Email outbox, Google Calendar outbox, waiting-list holds, reminders, nightly backup | Upstash QStash |
-| Store files | Announcement images, check-in photos, event files, calendar feed files, logo | Vercel Blob |
+| Store files | Announcement images, check-in photos, event files, calendar feed files, logo, files uploaded for to-dos (kept private) | Vercel Blob |
 | Back up the database nightly and keep 30 days | Recovery beyond Neon's 6-hour window | Scheduled job to private storage. Never the public repo |
 | Push notifications to phones | Notifications | Standard Web Push from the PWA. No paid service |
 | Check a phone's location at check-in | QR check-in | The browser's location API |
@@ -331,7 +338,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Exec board positions, and anyone given the event organiser role, can create events.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
-- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers guests' names and emails as well as members' details.
+- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers guests' names and emails, and files members upload for to-dos, as well as members' details.
 - Bugs are approved in GitHub. There's no separate review step in the app.
 - Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app, A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.
 - The repo is a fresh start: no earlier documents are carried over or referenced.
