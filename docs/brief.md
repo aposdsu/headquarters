@@ -49,6 +49,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 
 - 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
 - 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
+- 2026-12-02: The form builder moved from Spring to Launch, behind a feature switch.
 - 2026-12-02: Added to Launch: every requirement's calendar is a real Google calendar, and calendars and events can be shared by email or by link, the way Google Calendar does it. People outside the app can join events, and their answers show in HQ. Everything starts members-only. This moves "Inviting non-members to an event through Google Calendar" out of Later.
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
 
@@ -216,6 +217,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Filtering the member list (for example, everyone behind on service), saving the filter, and copying the emails or phone numbers.
 - A list of links to chapter documents, with filters, sorting, and a list or large-icon view.
 - Meeting minutes.
+- A form builder to replace Google Forms. It's built behind a feature switch and turned on once it's ready, so it never holds up launch. What it covers is settled when it's planned in detail.
 
 ### 9. Reports and records
 - A report builder with spreadsheet download.
@@ -224,7 +226,6 @@ Everything below is in the Launch release unless it's marked otherwise.
 
 ### Spring
 - A "start a new term" screen that carries account types and positions forward. Needed before Fall 2027.
-- A form builder to replace Google Forms.
 
 ### Later
 - The React Native phone app.
