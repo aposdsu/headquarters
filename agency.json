@@ -1,0 +1,26 @@
+{
+  "project": "headquarters",
+  "client": "kingsleyramos",
+  "tier": "unsized",
+  "platform": {
+    "code_host": "github",
+    "tracker": "github",
+    "tracker_board": "github-projects",
+    "ci": "github-actions"
+  },
+  "stack_packs": [],
+  "commands": {
+    "install": "pnpm install --frozen-lockfile",
+    "lint": "pnpm lint",
+    "typecheck": "pnpm exec next typegen && pnpm exec tsc --noEmit",
+    "test": "",
+    "build": "pnpm build",
+    "e2e": "",
+    "start": "pnpm start"
+  },
+  "environments": {
+    "production_url": "",
+    "staging_url": "",
+    "preview_url_pattern": ""
+  }
+}

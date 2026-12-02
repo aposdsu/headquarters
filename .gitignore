@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# agency
+.agency/
+!.env.example
+# No trailing slash, so a symlinked node_modules (git worktrees) is ignored too.
+node_modules

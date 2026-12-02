@@ -1,0 +1,23 @@
+name: Change request
+description: The client wants something different from what was agreed
+labels: ["change-request"]
+body:
+  - type: textarea
+    id: change
+    attributes:
+      label: What should change
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact (filled by the tech lead)
+      description: What it adds or removes, what it delays, extra cost, risk.
+  - type: dropdown
+    id: decision
+    attributes:
+      label: Client decision
+      options: ["Pending", "Do it now", "Park it for later", "Drop it"]

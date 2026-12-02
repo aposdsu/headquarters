@@ -1,0 +1,8 @@
+# The client reviews anything that changes the rules, the tests or risky areas.
+/.github/            @kingsleyramos
+/.claude/            @kingsleyramos
+/tests/acceptance/   @kingsleyramos
+/agency.json         @kingsleyramos
+/REVIEW.md           @kingsleyramos
+/docs/adr/           @kingsleyramos
+# Stack packs add risky paths here, for example migrations, auth and API scope config.
