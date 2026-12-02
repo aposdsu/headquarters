@@ -49,7 +49,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 
 - 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
 - 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
-- 2026-12-02: The list of document links became a shared file list: files the whole chapter can see, added from Google Drive by people with permission, with who added them, last updated, and a daily check for files that are no longer available. No folders for now.
+- 2026-12-02: The list of document links became a shared file list: files the whole chapter can see, added from the chapter's own `aposdsu.org` Google Drive (never a personal Drive) by people with permission, with who added them, last updated, and a daily check for files that are no longer available. No folders for now.
 - 2026-12-02: Added to Launch: to-dos, the admin work members have to get done (pay dues, fill out a form, submit a transcript), shown next to their requirements. Reminders about to-dos are notifications.
 - 2026-12-02: The form builder moved from Spring to Launch, behind a feature switch.
 - 2026-12-02: Added to Launch: every requirement's calendar is a real Google calendar, and calendars and events can be shared by email or by link, the way Google Calendar does it. People outside the app can join events, and their answers show in HQ. Everything starts members-only. This moves "Inviting non-members to an event through Google Calendar" out of Later.
@@ -256,8 +256,10 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Filtering the member list (for example, everyone behind on service), saving the filter, and copying the emails or phone numbers.
 - A shared file list: one list of files shared with the whole chapter, such as documents about events. No folders for now.
   - Every member can see the list and open the files. Adding, renaming and removing files is a permission, given to the exec board by default. Admins can give it to chair positions or to anyone else.
-  - Files stay in the Drive of whoever added them. HQ never stores the file, only its link and details.
-  - To add a file, a person picks it with Google's own file picker ("Add from Google Drive"), or pastes a link for files outside Google. HQ accepts only files anyone with the link can open, and asks the person to change the file's sharing if it isn't.
+  - Shared files always come from the chapter's own Google Workspace Drive (`aposdsu.org`), never from anyone's personal Drive. The chapter's domain is a setting, so other chapters use theirs.
+  - HQ accounts stay on personal emails. To add files, a person connects their chapter Google account (such as their `@aposdsu.org` address) once from their account page. It's used only for the file picker and is separate from how they sign in.
+  - To add a file, the person picks it with Google's own file picker ("Add from Google Drive"). HQ accepts it only if the chapter's domain owns it or it sits in one of the chapter's shared drives, and anyone with the link can open it. Otherwise HQ says what to change. There's no pasting links.
+  - HQ never stores the file, only its link and details.
   - Each file shows its name (which can be renamed in HQ), who added it, when it was added, and when it was last updated in Drive.
   - HQ checks every file once a day. A file that's been deleted, put in the trash or made private is marked "No longer available", and the person who added it is notified to fix or remove it.
   - Filters, sorting, and a list or large-icon view.
@@ -294,7 +296,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 | Create, delete and share Google calendars, add guests, and hear back when guests answer | One Google calendar per requirement, sharing, guests | Google Calendar API as `calendar@aposdsu.org`, with Google's change notifications sent to HQ |
 | Read a member's own Google calendars, with their permission | Personal calendar, suggestions, heat map | Google Calendar API, read-only, using the member's own Google permission. Needs Google's app review (see Assumptions) |
 | Run work later, or on a timer, with retries | Email outbox, Google Calendar outbox, waiting-list holds, reminders, nightly backup | Upstash QStash |
-| Read the details of a file someone picks from Google Drive | Shared file list: name, owner, last updated, and the daily check | Google's file picker and the Drive API, with access to only the files picked. Google rates this permission non-sensitive, so the branding check covers it |
+| Read the details of a file someone picks from the chapter's Google Drive | Shared file list: name, owner (to check it's the chapter's domain), last updated, and the daily check | Google's file picker and the Drive API, with access to only the files picked. Google rates this permission non-sensitive, so the branding check covers it |
 | Store files | Announcement images, check-in photos, event files, calendar feed files, logo, files uploaded for to-dos (kept private) | Vercel Blob |
 | Back up the database nightly and keep 30 days | Recovery beyond Neon's 6-hour window | Scheduled job to private storage. Never the public repo |
 | Push notifications to phones | Notifications | Standard Web Push from the PWA. No paid service |

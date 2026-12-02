@@ -105,7 +105,7 @@ A person the **Organiser** names to help run an **Event**.
 ## Files
 
 **Shared file**:
-A file on the chapter's shared file list, which every **Member** can see. The file stays in the Google Drive of whoever added it, and HQ keeps only its link and details.
+A file on the chapter's shared file list, which every **Member** can see. The file always lives in the chapter's own Google Workspace Drive, never a personal one, and HQ keeps only its link and details.
 _Avoid_: Document (as the general word), upload
 
 ## Money
