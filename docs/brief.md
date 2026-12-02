@@ -49,7 +49,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 
 - 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
 - 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
-- 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. See [change request #7](https://github.com/aposdsu/headquarters/issues/7).
+- 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
 
 ## Assumptions
 

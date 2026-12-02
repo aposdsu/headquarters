@@ -34,7 +34,7 @@ Only the PM asks, and only when there is no standard answer and the trade-off is
 - Acceptance tests in `tests/acceptance/` are written by the test author before implementation. Engineers don't edit them. If one seems wrong, stop and flag it.
 - Never claim something works without running the check and showing the output.
 - Never read `.env` files or put secrets in code, logs or PRs. To check what's missing, run `python3 scripts/agency/check_env.py`, which prints names only. Never ask the client to paste a key anywhere; point them to `docs/setup-accounts.md`.
-- A scope change goes through a `change-request` issue, never a chat message or PR comment.
+- Before launch, a scope change the client asks for goes straight into `docs/brief.md` (with a line in its change log), `docs/roadmap.md` and the planning sheet, on a PR. After launch, a scope change goes through a `change-request` issue. Never leave one only in a chat message or PR comment.
 - New dependencies, skills or plugins need the client's approval.
 
 ## Where things live
