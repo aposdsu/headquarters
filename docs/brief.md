@@ -49,6 +49,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 
 - 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
 - 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
+- 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. See [change request #7](https://github.com/aposdsu/headquarters/issues/7).
 
 ## Assumptions
 
@@ -56,6 +57,7 @@ For the client to confirm or correct:
 
 - Google sign-in with an SDSU account may be blocked until SDSU IT trusts our sign-in app. Personal Gmail accounts are known to work. We'll test one SDSU sign-in early.
 - Google doesn't say whether the Nonprofits edition gets full Gmail sending limits (2,000 messages and 2,000 different outside recipients a day per account). It also sets stricter calendar invitation limits that it doesn't publish. We'll test sending in the first week.
+- Reading members' personal calendars needs Google to review the app first. The review needs a public home page and privacy notice on `aposdsu.org`, so both are done in milestone 1 and the review is submitted by about December 12. Google quotes up to two weeks in total. If approval hasn't come by January 1, that one feature waits behind a switch.
 - Vercel's free plan allows only personal or non-commercial use. The app records dues and store orders but never takes payments, ads or donations, so we read it as allowed.
 - Everything by January 1 is a hard target. If a feature isn't working by then, it stays hidden behind a feature switch rather than delaying the rest.
 
@@ -177,6 +179,12 @@ Everything below is in the Launch release unless it's marked otherwise.
 - "Add to my calendar" signs the member up.
 - Google Calendar invitations from `calendar@aposdsu.org` when a member signs up. Changes go to Google and nothing comes back from Google.
 - An admin screen showing the connection to Google and any changes it hasn't received yet.
+- Members can connect their personal Google Calendar, read-only. HQ never writes to it.
+  - Their own calendar shows in HQ next to chapter events, and they choose which of their Google calendars to show or hide.
+  - Chapter events that clash with their own plans are marked.
+  - Suggestions: chapter events that fit their free time, ranked toward the requirements they're behind on.
+  - Disconnecting removes everything HQ read from their calendar.
+- A heat map when an officer creates an event, showing how many of the invited people are free at each time and day, from those who connected a calendar. What else officers see is an open decision.
 
 ### 7. Money
 - Dues per account type, a due date, payments recorded by hand, one-off fees, and who owes what.
@@ -227,6 +235,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 | Send email from the chapter's domain | Invitations, resets, reminders, group email | Gmail API as `app@aposdsu.org` |
 | Read bounced emails | Knowing an invitation didn't arrive | Gmail API (reading the same mailbox) |
 | Send calendar invitations | Google Calendar | Google Calendar API as `calendar@aposdsu.org` |
+| Read a member's own Google calendars, with their permission | Personal calendar, suggestions, heat map | Google Calendar API, read-only, using the member's own Google permission. Needs Google's app review (see Assumptions) |
 | Run work later, or on a timer, with retries | Email outbox, Google Calendar outbox, waiting-list holds, reminders, nightly backup | Upstash QStash |
 | Store files | Announcement images, check-in photos, event files, calendar feed files, logo | Vercel Blob |
 | Back up the database nightly and keep 30 days | Recovery beyond Neon's 6-hour window | Scheduled job to private storage. Never the public repo |
@@ -281,7 +290,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Exec board positions, and anyone given the event organiser role, can create events.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
-- A privacy notice is drafted by the agency and approved by the client before launch.
+- A privacy notice is drafted by the agency and approved by the client by December 12, because Google's review needs it.
 - Bugs are approved in GitHub. There's no separate review step in the app.
 - The repo is a fresh start: no earlier documents are carried over or referenced.
 

@@ -15,10 +15,10 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 
 | # | Milestone | Dates | What works at the end |
 |---|---|---|---|
-| 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding |
-| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, Google Calendar invitations |
+| 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. The public home page and privacy notice, so Google's app review can start |
+| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, Google Calendar invitations, connecting a personal Google Calendar, event suggestions and the free-time heat map |
 | 3 | Money, messages and reports | Dec 18 to Dec 26 | Dues, the ledger and budgets, announcements, notifications, email from the app, document links, minutes, reports |
-| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, the privacy notice, and a full test import |
+| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, and a full test import |
 | Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
 | Spring | During the semester | January to May 2027 | The "start a new term" screen, the form builder, and fixes from real use |
 | Later | After Spring | | Everything in the brief's Later list, starting with the React Native phone app |
@@ -33,6 +33,7 @@ The order inside the milestone, so that each step stands on the one before:
    - The system admin login and the recovery command.
    - Error tracking.
    - The PWA shell and the bug report button.
+   - The public home page and the privacy notice on `aposdsu.org`, then Google's app review, submitted by about December 12.
 2. **Chapter settings and the setup checklist,** with terms and account types.
 3. **Groups, positions, roles and grants:**
    - Proposals that need approval.
@@ -61,6 +62,7 @@ Planned in detail at the end of the milestone before each one. Their contents ar
 |---|---|
 | Everything by January 1 is about four weeks of work for a Large app | Build in the order above, release each part to officers as it works, and keep anything unfinished behind a switch |
 | Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
+| Google's review of calendar reading takes up to two weeks, and could ask for changes | Submit by about December 12. If it isn't approved by January 1, that feature waits behind a switch and everything else launches |
 | SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
 | Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
 | Service accounts start on a personal account | A tracked ticket moves them to chapter accounts before handover |
