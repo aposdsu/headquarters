@@ -20,7 +20,7 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 | 3 | Money, messages and reports | Dec 18 to Dec 26 | Dues, the ledger and budgets, announcements, notifications and reminders, the to-do list shown with requirements, email from the app, the shared file list, minutes, reports |
 | 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, the form builder (behind a switch until it's ready), and a full test import |
 | Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
-| Spring | During the semester | January to May 2027 | The "start a new term" screen, and fixes from real use |
+| Spring | During the semester | January to May 2027 | The "start a new term" screen, private messages (planned by the tech lead in December, built after launch), and fixes from real use |
 | Later | After Spring | | Everything in the brief's Later list, starting with the React Native phone app |
 
 ## Milestone 1 in detail

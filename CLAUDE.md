@@ -31,6 +31,7 @@ Only the PM asks, and only when there is no standard answer and the trade-off is
 ## Rules that are never skipped
 
 - Only the client merges. Never merge a PR or push to `main`.
+- Until more students join, after launch, the branch rules need no approving review, so the client merges PRs without one. The client turns required reviews back on then. Agents still never merge.
 - Acceptance tests in `tests/acceptance/` are written by the test author before implementation. Engineers don't edit them. If one seems wrong, stop and flag it.
 - Never claim something works without running the check and showing the output.
 - Never read `.env` files or put secrets in code, logs or PRs. To check what's missing, run `python3 scripts/agency/check_env.py`, which prints names only. Never ask the client to paste a key anywhere; point them to `docs/setup-accounts.md`.
