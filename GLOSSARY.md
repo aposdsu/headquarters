@@ -108,6 +108,12 @@ A person the **Organiser** names to help run an **Event**.
 A file on the chapter's shared file list, which every **Member** can see. The file always lives in the chapter's own Google Workspace Drive, never a personal one, and HQ keeps only its link and details.
 _Avoid_: Document (as the general word), upload
 
+## Messages
+
+**Conversation**:
+Private messages between two or more **Members**. Only the people in it can read it.
+_Avoid_: Chat, thread, DM
+
 ## Money
 
 **Dues**:

@@ -273,7 +273,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 
 ### Spring
 - A "start a new term" screen that carries account types and positions forward. Needed before Fall 2027.
-- Private messages between members, built behind a feature switch. Planned to cost $0 on Cloudflare Durable Objects (free plan), once `aposdsu.org` has moved to Cloudflare: it delivers messages live to anyone with HQ open, and push notifications reach everyone else. The tech lead plans it during December, alongside the launch work, so the client can review the plan early. Building it waits until after launch.
+- Private messages between members, built behind a feature switch. Planned to cost $0 on Cloudflare Durable Objects (free plan): it delivers messages live to anyone with HQ open, and push notifications reach everyone else. The tech lead's plan is in `docs/adr/0001-private-messages-on-durable-objects.md`, for the client to review during December. Building it waits until after launch.
 
 ### Later
 - The React Native phone app.
