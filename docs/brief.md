@@ -1,0 +1,292 @@
+# headquarters: brief
+
+**Size:** Large · **Client:** @kingsleyramos · **Target date:** January 1, 2027
+
+## Client
+
+A student organization: the Alpha Phi Omega chapter at San Diego State University (`aposdsu`). Kingsley Ramos is the chapter's advisor and the product owner. He makes every product decision and is the only person who merges. After launch, Kingsley or students in the `aposdsu` GitHub organization maintain it. Most of the building is done by AI agents. There are no outside approval processes. SDSU's IT department may need to trust our Google sign-in (see Assumptions).
+
+## Constraints
+
+| Item | Kind | Why |
+|---|---|---|
+| Next.js with TypeScript | Requirement | Client's choice. The repo already runs it |
+| shadcn/ui components, Tailwind, our own plain styling in the spirit of GitHub | Requirement | Client's choice |
+| Vercel, free Hobby plan, on the client's personal account for now | Requirement | Free. Moves to a chapter-owned account before handover. Pro ($20 a month per developer seat) only if a second person has to manage Vercel |
+| Neon Postgres, free plan, set up directly with Neon rather than through Vercel's marketplace | Preference, confirmed | Free plan fits. Created directly so the database can move when the Vercel account changes |
+| Vercel Blob for files | Preference, confirmed | Free at this size and needs no new account. Look again at Cloudflare R2 once `aposdsu.org` moves to Cloudflare |
+| Better Auth for sign-in | Requirement | Free and open source. We install its security updates ourselves |
+| Gmail API and Google Calendar API through the chapter's Google Workspace (Nonprofits edition) | Requirement | The chapter already has Workspace, and extra accounts cost nothing |
+| Two Google accounts with job-named addresses: `app@aposdsu.org` sends all app email, `calendar@aposdsu.org` owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account |
+| Google Cloud project under a Workspace account | Requirement | Client's choice |
+| Upstash QStash for timed and background jobs | Preference, confirmed | Vercel's free plan only runs timed jobs once a day |
+| Sentry, free plan, for error tracking | Preference, confirmed | Vercel's free plan keeps logs for only 1 hour |
+| GitHub: public repo, Issues, a Projects board, Actions | Requirement | Already set up. Open source from day one, MIT license |
+| Playwright for end-to-end tests, Vitest for unit tests | Preference, confirmed | The standard pair for this stack |
+| Web app first, installable on phones (PWA). A React Native (Expo) app later, using the same server API | Requirement | Every feature goes through an API a phone app can call later, and sign-in supports mobile apps |
+| Nothing specific to this chapter written into the code | Requirement | Other chapters should be able to run it. Names, words, colors and logo live in settings |
+| Running cost of $0 a month apart from the domain | Requirement | Any paid plan needs the client's approval first |
+
+## Scale and resources
+
+- **Stage:** production use by the whole chapter from launch.
+- **Users:** about 70 current members, at most about 150 active, and about 600 people on record including alumni.
+- **Lifespan:** years. It's maintained by students and handed over as they graduate.
+- **Deadline:** every Launch feature built by **January 1, 2027**. Officers start testing each part as soon as it works, so they can begin planning and entering data. Members are invited from January 1, and spring classes start January 21.
+- **Budget:** $0 a month.
+- **Client's time:** checks progress a few times a week.
+
+## Quality targets
+
+- Works well on phones first, and installs to the home screen.
+- Current Chrome, Safari, Firefox and Edge.
+- WCAG 2.2 AA accessibility.
+- Light and dark mode, following the device's setting.
+- English only, Pacific time.
+- No uptime promise beyond what Vercel provides.
+
+## Change log and parking list
+
+- 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
+- 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
+
+## Assumptions
+
+For the client to confirm or correct:
+
+- Google sign-in with an SDSU account may be blocked until SDSU IT trusts our sign-in app. Personal Gmail accounts are known to work. We'll test one SDSU sign-in early.
+- Google doesn't say whether the Nonprofits edition gets full Gmail sending limits (2,000 messages and 2,000 different outside recipients a day per account). It also sets stricter calendar invitation limits that it doesn't publish. We'll test sending in the first week.
+- Vercel's free plan allows only personal or non-commercial use. The app records dues and store orders but never takes payments, ads or donations, so we read it as allowed.
+- Everything by January 1 is a hard target. If a feature isn't working by then, it stays hidden behind a feature switch rather than delaying the rest.
+
+## Goal
+
+Replace APOonline with an app that lets one chapter run a semester: who's a member, what each member owes, what they've done, and who can do what. It's working if officers stop keeping their own spreadsheets, and members can answer "am I behind?" without asking anyone.
+
+## Who it's for
+
+| Person | What they should be able to do on their own |
+|---|---|
+| A member | See what they owe and what they've done, sign up for events, check in, and submit attendance |
+| An officer or chair | Create and run events, approve attendance, add credit for work done outside events, and see who's behind |
+| The Treasurer | Track dues, payments, fees, the ledger, budgets and the store |
+| An admin (the advisor and two students to start) | Set up the chapter, invite or import members, and set who can do what |
+| An alum or anyone invited later | Accept an invitation and see what their account type allows |
+
+## Rules the app must follow
+
+Each of these is easy to get wrong in a rebuild:
+
+- **Credit comes only from an event, or from an officer who has permission for that requirement.** Members report attendance; they never write their own credit.
+- **Each event has one list of people.** Each person is signed up, then marked present or absent. Nobody is deleted from it.
+- **Closing an event gives credit once,** even if two officers press close at the same moment. Reopening removes exactly the credit that closing gave.
+- **A member's account type and every officer position are recorded per term,** so any past term can still be reported on.
+- **A member's progress is added up from their credits when the page loads.** It's never stored as a running total.
+- **Every permission is checked on the server before an action runs.** Hiding a button isn't security.
+- **Every change is logged** with who made it and when, in the same step as the change.
+- **A setting that changes what many people owe shows who it affects before it saves.** Deleting something says what else will change first.
+- **The app refuses to remove, demote or lock out the last person who can change permissions.**
+- **Nothing is decided by reading words in a position's title.** Whether someone is an officer depends on which group their position sits in.
+- **The chapter's own words appear on screen,** for example "line" instead of "family". They come from settings.
+
+## What's in it
+
+Everything below is in the Launch release unless it's marked otherwise.
+
+### 1. Foundation
+- Email and password sign-in, invitations, forgot and change password.
+- Sign in with Google, connected from the account page. It never creates an account on its own.
+- Officers can force a member's password reset, if they have that permission.
+- Two-step sign-in, built in. An admin setting can require it, and it's off by default.
+- A separate system admin login, plus a recovery command for when nobody can get in.
+- Feature switches an admin turns on and off.
+- The audit log, with a screen to read it.
+- The app installs to a phone's home screen.
+- A "Report a bug" button on every page. It files a public GitHub issue labelled `bug`, warns the member that the report is public, and adds only the page and device, never the member's details. The client approves a bug by adding `client-approved`.
+- One help page, plus tooltips throughout.
+
+### 2. Chapter setup and members
+- A setup checklist that walks a chapter through its first setup. This chapter goes through it too.
+- Chapter settings: name (shown as "[chapter] HQ"), timezone, the chapter's own words, color and logo.
+- Navigation links officers can add to the menu, such as the chapter website or Discord. Admins only by default.
+- Terms with names and dates, one marked current.
+- Account types the chapter defines, where one type can build on another.
+- Member profiles, and a roster grouped by account type.
+- Profile fields the chapter adds, each with who can see and edit it.
+  - Visible to every member by default: name, contact phone, contact email, and birthday month and day.
+  - Private by default: birth year and home address.
+- Inviting people:
+  - Invite one person, or import a spreadsheet into an invitation list.
+  - An APOonline import that reads the old site's member export.
+  - People without an email, such as alumni, become records that nobody contacts. Adding an email later sends that person their invitation.
+- Onboarding before the dashboard: first, middle and last name, preferred name, phone, email, and any field the chapter marks required.
+- A page to check and correct the whole roster at once.
+- Membership stages and a "graduate members" action.
+- A family tree of bigs and littles, and named lines.
+- A dated timeline on each member's profile.
+- Removing a member from the chapter.
+- Deleting an account, which only an exec can do. It removes personal details and keeps the name in the chapter's history.
+
+### 3. Groups, positions and permissions
+- Groups such as the exec board or committees, with positions inside them. Several people can hold the same position. Positions are assigned per term.
+- Roles (named sets of permissions), given to a group, a position, an account type or one person, for a term.
+- Overrides on a single position.
+- A screen showing where each of a person's permissions comes from.
+- Proposals: a role can be given "with approval", so a chair proposes something and the named approver approves it. A waiting item shows its age to approvers, and nobody approves their own proposal.
+- Last-admin protection.
+
+### 4. Requirements and credit
+- Requirements the chapter writes, with named parts and a cap on credit earned outside chapter events. Only the exec board sets requirements.
+- Requirements come from account types plus a per-member override, which records who set it and why. Committees and positions don't add requirements.
+- Targets are whole numbers for count requirements such as meetings, or hours and minutes for hour requirements such as service.
+- A target can also be a percentage of events, such as attending 75% of meetings, or there can be no target, which makes a plain counter.
+- Officers add and delete credit by hand, and can block hand entry on a requirement.
+- A member's progress over this term, this year and all time, plus progress bars.
+- An officer's table of everyone's progress on one requirement.
+- Leaderboards per requirement and per pledge class.
+
+### 5. Events and attendance
+- Events with one main requirement (its type and calendar) and any number of extra requirements, each with a credit amount that may be zero.
+- Who can see and who can sign up: any mix of account types, groups and positions, or public.
+- Signing up and cancelling, with sign-ups that open, lock and close, and a note on a sign-up.
+- Repeating events, with the same options as Google Calendar. Every series ends.
+- An organiser and event chairs.
+- Attendance limits and a waiting list:
+  - Members are moved in automatically by default.
+  - A member can choose "ask me first" instead, with a hold time set in app settings.
+  - Automatic moves stop shortly before the event.
+- Check-in, with the allowed methods set in app settings:
+  - First, a QR scan that checks the phone is near the event. The QR code changes often, so a shared photo of it stops working.
+  - If that fails, a photo the member uploads. Photos are deleted when the event closes.
+  - Whether people can check in without signing up is a setting, off by default.
+- Members can also submit attendance with a short summary or their start and end times.
+- Closing:
+  - The closer works one list and approves or rejects each person.
+  - The closer can change any one person's credit amount.
+  - Closing gives the credit, and reopening undoes it.
+  - Events waiting to be closed sit in a queue.
+- Linked events, where credit counts only once a member has attended all of them. Each part can carry a fraction of the credit.
+- Carpools: who's driving and how many seats they have.
+- Files attached to events.
+- Cancelling an event keeps it and tells the people signed up. Deleting it says what will change first.
+- Copying all attendees' emails or phone numbers with one click.
+
+### 6. Calendar
+- A month calendar in the app, filtered by the calendars a member follows. Each main requirement is one calendar.
+- Calendar feed links: a private one per member, and a public one for the chapter website.
+- "Add to my calendar" signs the member up.
+- Google Calendar invitations from `calendar@aposdsu.org` when a member signs up. Changes go to Google and nothing comes back from Google.
+- An admin screen showing the connection to Google and any changes it hasn't received yet.
+
+### 7. Money
+- Dues per account type, a due date, payments recorded by hand, one-off fees, and who owes what.
+- Automatic late fees, off by default.
+- A ledger of money in and out, with export, and budgets per position.
+- The chapter store: items with sizes and prices. Members order and pay by Venmo outside the app, and the Treasurer marks the order paid. Pickup only.
+
+### 8. Telling people things, and documents
+- A home page built from blocks the chapter can reorder: announcements, my upcoming events, my progress, what I owe, events I can sign up for, and recent documents.
+- Announcements, with images.
+- In-app notifications.
+- Push notifications to phones, for event changes, credit approved, a waiting-list spot, and urgent announcements.
+- A notification settings page where each member chooses what they get, and how.
+- Email from the app, sent from `app@aposdsu.org`:
+  - Emails to a chosen group, with names filled in.
+  - Reminders before events.
+  - "You're behind" notices near the end of term.
+- Filtering the member list (for example, everyone behind on service), saving the filter, and copying the emails or phone numbers.
+- A list of links to chapter documents, with filters, sorting, and a list or large-icon view.
+- Meeting minutes.
+
+### 9. Reports and records
+- A report builder with spreadsheet download.
+- An attendance report across events.
+- Downloading member details is a permission, given to the exec board by default.
+
+### Spring
+- A "start a new term" screen that carries account types and positions forward. Needed before Fall 2027.
+- A form builder to replace Google Forms.
+
+### Later
+- The React Native phone app.
+- Sign in with Facebook.
+- A setting to hide who's coming to an event until later.
+- Inviting non-members to an event through Google Calendar.
+- Paying online by card.
+- Badges and awards, and a chapter blog.
+- A record of LEADS sessions.
+- Private messages between members.
+- Help in a side drawer on each page.
+
+## Capabilities
+
+| Capability | Needed for | Covered by (tech lead to confirm) |
+|---|---|---|
+| Sign members in, invite them, reset passwords, two-step sign-in, Google sign-in | Foundation | Better Auth |
+| Store chapter data | Everything | Neon Postgres, through Drizzle |
+| Send email from the chapter's domain | Invitations, resets, reminders, group email | Gmail API as `app@aposdsu.org` |
+| Read bounced emails | Knowing an invitation didn't arrive | Gmail API (reading the same mailbox) |
+| Send calendar invitations | Google Calendar | Google Calendar API as `calendar@aposdsu.org` |
+| Run work later, or on a timer, with retries | Email outbox, Google Calendar outbox, waiting-list holds, reminders, nightly backup | Upstash QStash |
+| Store files | Announcement images, check-in photos, event files, calendar feed files, logo | Vercel Blob |
+| Back up the database nightly and keep 30 days | Recovery beyond Neon's 6-hour window | Scheduled job to private storage. Never the public repo |
+| Push notifications to phones | Notifications | Standard Web Push from the PWA. No paid service |
+| Check a phone's location at check-in | QR check-in | The browser's location API |
+| Make QR codes that change | Check-in | Generated in the app |
+| Generate calendar feed files | Calendar feeds | Generated in the app, then stored in Blob |
+| Read uploaded spreadsheets | Imports | Parsed in the app. The file is never kept |
+| File bug reports as GitHub issues | Report a bug | GitHub API with a token limited to opening issues |
+| Track errors | Operations | Sentry, free plan |
+| Run checks on every PR | Quality | GitHub Actions |
+| An API a future phone app can call | The React Native app later | The app's own API, with sign-in that works from a phone app |
+
+## Taste
+
+- **Loves:** GitHub. It's dense and plain, with lots of information and no decoration, clear lists and tabs, and it's obvious where data is and how to navigate to it.
+- **Dislikes:** APOonline. It's cluttered, every screen looks the same, things are hard to find, and it can't be shaped to how the chapter actually runs. It also shouldn't look like generic student-organization tools.
+- **Feeling words:** clear, quick, trustworthy. Never corporate.
+- **Brand:** neutral by default, like GitHub. Each chapter sets its own color and logo in settings. This chapter uses APO blue and gold.
+- **Light and dark:** both, following the device.
+
+## Content
+
+- **From the client:** groups, positions, account types, requirements, dues amounts, term dates, document links, logo and colors. Kingsley enters them through the setup checklist.
+- **Members:** come from the APOonline member export, through the import tool.
+- **Help page text, tooltips and privacy notice:** drafted by the agency and approved by the client.
+
+## Not in this version
+
+- A public sign-up link: the app is invite-only.
+- Members recording their own hours: credit comes from events or officers.
+- A file store: documents stay in Google Drive and the app keeps links to them.
+- Photo albums.
+- Bulk text messages: officers copy phone numbers instead.
+- An anonymous feedback form: the chapter uses Google Forms.
+- An alumni directory.
+- Splitting an event into shifts: make one event per shift.
+- Courses and a job board.
+- A builder for the chapter's public website.
+- Anything that exists only for regions or the national organization.
+- Moving past credit, events or history from APOonline. Only the member list comes across.
+
+## Decisions
+
+- The project is sized Large.
+- The planning sheet lives in Google Sheets in the client's personal Drive.
+- APOonline is kept for one semester as a backup, then cancelled.
+- The service accounts (Vercel, Neon) start on the client's personal accounts and move to chapter accounts before handover, tracked as a ticket. The Google Cloud project sits under a Workspace account. File storage is under Vercel.
+- The first admins are the client plus two students, named later.
+- Only an exec can delete an account. Personal details are removed and the name stays for history.
+- Members must sign up to add an event to their own calendar.
+- Exec board positions, and anyone given the event organiser role, can create events.
+- An event's extra requirements may carry zero credit.
+- The app is called "[chapter name] HQ", set in settings.
+- A privacy notice is drafted by the agency and approved by the client before launch.
+- Bugs are approved in GitHub. There's no separate review step in the app.
+- The repo is a fresh start: no earlier documents are carried over or referenced.
+
+## Success
+
+1. By the end of February 2027, no officer keeps a separate spreadsheet of hours or dues.
+2. Every event that has happened is closed within one week.
+3. Most members sign in during the term and check their own progress, measured from the app's own sign-in records.

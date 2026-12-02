@@ -1,0 +1,66 @@
+# Roadmap
+
+What gets built, and in what order. The scope is in [brief.md](brief.md). Ticket status lives in GitHub. This page changes only when the plan changes.
+
+The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z4qHPPiwZrHutLLRGxMqtcZB8/edit) lists every feature by epic, release and milestone, with the parking lot, risks and open decisions. Only the client can open it. Its status columns are copied from GitHub at each milestone review.
+
+## How it runs
+
+- **One slice at a time.** Each part is built from the database to the screen and works before the next one starts.
+- **Officers test as they go.** Each part goes to officers to try as soon as it works, so they can start entering real data.
+- **Feature switches.** Anything not yet working stays hidden behind a switch. One unfinished piece never holds back the rest.
+- **Planning depth.** The next milestone is planned in detail. Later milestones stay a paragraph until they're next.
+
+## Milestones
+
+| # | Milestone | Dates | What works at the end |
+|---|---|---|---|
+| 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding |
+| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, Google Calendar invitations |
+| 3 | Money, messages and reports | Dec 18 to Dec 26 | Dues, the ledger and budgets, announcements, notifications, email from the app, document links, minutes, reports |
+| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, the privacy notice, and a full test import |
+| Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
+| Spring | During the semester | January to May 2027 | The "start a new term" screen, the form builder, and fixes from real use |
+| Later | After Spring | | Everything in the brief's Later list, starting with the React Native phone app |
+
+## Milestone 1 in detail
+
+The order inside the milestone, so that each step stands on the one before:
+
+1. **Project skeleton:**
+   - Next.js with the database and Better Auth.
+   - The one server-side permission check, the audit log and feature switches.
+   - The system admin login and the recovery command.
+   - Error tracking.
+   - The PWA shell and the bug report button.
+2. **Chapter settings and the setup checklist,** with terms and account types.
+3. **Groups, positions, roles and grants:**
+   - Proposals that need approval.
+   - Last-admin protection.
+   - The screen that shows where each permission comes from.
+4. **Members:**
+   - Profiles and profile fields with who can see them.
+   - The invitation list, the spreadsheet and APOonline imports, and records without an email.
+   - Invitation email from `app@aposdsu.org`.
+   - Onboarding.
+5. **Roster tools:**
+   - The roster check page and membership stages.
+   - The family tree and lines.
+   - The member timeline.
+   - Removing and deleting members.
+
+**Done when:** Kingsley goes through the setup checklist with the chapter's real groups, positions and account types, imports the APOonline export, and a test member accepts an invitation and finishes onboarding.
+
+## Milestones 2 to 4
+
+Planned in detail at the end of the milestone before each one. Their contents are the brief's sections 4 to 9.
+
+## Risks
+
+| Risk | What we do about it |
+|---|---|
+| Everything by January 1 is about four weeks of work for a Large app | Build in the order above, release each part to officers as it works, and keep anything unfinished behind a switch |
+| Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
+| SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
+| Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
+| Service accounts start on a personal account | A tracked ticket moves them to chapter accounts before handover |
