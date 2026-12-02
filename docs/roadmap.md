@@ -6,10 +6,12 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 
 ## How it runs
 
-- **One slice at a time.** Each part is built from the database to the screen and works before the next one starts.
+- **Milestone 1 first, and everything else as soon as it can start.** All four milestones are broken into tickets at the start, and each ticket names the tickets it waits on. An agent always takes the highest-priority ticket that has nothing blocking it: milestone 1 first, then the earliest milestone after that. Work on milestones 2 to 4 runs alongside milestone 1 wherever it doesn't wait on unfinished milestone 1 work.
+- **A blocker never stops the work.** A ticket that needs an answer, an account, a key or a design from the client is labelled `blocked`, with what's missing in a comment, and the agent moves on to the next ticket it can do. Questions wait in the Decisions needed issue until the client has time to answer them.
+- **Each ticket works end to end.** It's built from the database to the screen and works before it's marked done.
 - **Officers test as they go.** Each part goes to officers to try as soon as it works, so they can start entering real data.
 - **Feature switches.** Anything not yet working stays hidden behind a switch. One unfinished piece never holds back the rest.
-- **Planning depth.** The next milestone is planned in detail. Later milestones stay a paragraph until they're next.
+- **The dates are finish dates.** Each milestone's dates say when it should be done. Work on it can start earlier.
 
 ## Milestones
 
@@ -57,15 +59,16 @@ The order inside the milestone, so that each step stands on the one before:
 
 ## Milestones 2 to 4
 
-Planned in detail at the end of the milestone before each one. Their contents are the brief's sections 4 to 9.
+Broken into tickets right after milestone 1, so any ticket with nothing blocking it can start early. Their contents are the brief's sections 4 to 9. Most of their tickets wait on milestone 1's project skeleton and permission check, so in practice they get going once those are merged.
 
 ## Risks
 
 | Risk | What we do about it |
 |---|---|
-| Everything by January 1 is about four weeks of work for a Large app | Build in the order above, release each part to officers as it works, and keep anything unfinished behind a switch |
+| Everything by January 1 is about four weeks of work for a Large app | Work on every milestone as soon as its tickets are unblocked, with milestone 1 first. Release each part to officers as it works, and keep anything unfinished behind a switch |
 | Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
 | Google's review of calendar reading takes up to two weeks, and could ask for changes | Build a first working version alongside milestone 1 and send the review by about December 10, which leaves about a week of slack if Google asks for changes. The feature is built behind a switch and turned on only once Google approves, so a late approval delays that one feature and nothing else |
+| Working ahead on later milestones means rework if milestone 1 changes something they rely on | Each later ticket names the milestone 1 tickets it relies on and waits for them to merge. Anything that rests on an unanswered question is labelled `blocked`, never guessed. Milestone 1 tickets always go first |
 | Milestone 2 is the heaviest milestone, after calendar sharing and guests were added | Build the Google calendar link first, since sharing, guests and invitations all sit on it. Anything not working by December 18 carries into milestone 4 behind a switch |
 | Private messages tempt the team away from launch work in December | They are a stretch goal: work on them starts only once every other milestone 4 item is done or on track, and stops if launch work slips. They stay switched off at launch either way, and Cloudflare is set up only when that work starts |
 | SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
