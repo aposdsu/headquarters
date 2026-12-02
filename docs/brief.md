@@ -57,7 +57,7 @@ For the client to confirm or correct:
 
 - Google sign-in with an SDSU account may be blocked until SDSU IT trusts our sign-in app. Personal Gmail accounts are known to work. We'll test one SDSU sign-in early.
 - Google doesn't say whether the Nonprofits edition gets full Gmail sending limits (2,000 messages and 2,000 different outside recipients a day per account). It also sets stricter calendar invitation limits that it doesn't publish. We'll test sending in the first week.
-- Reading members' personal calendars needs Google to review the app first. The review needs a public home page and privacy notice on `aposdsu.org`, so both are done in milestone 1 and the review is submitted by about December 12. Google quotes up to two weeks in total. If approval hasn't come by January 1, that one feature waits behind a switch.
+- Reading members' personal calendars needs Google to review the app first. The review needs a public home page and privacy notice on `aposdsu.org`, so both are done in milestone 1 and the review is submitted by about December 12. Google quotes up to two weeks in total, but approval could come after January 1.
 - Vercel's free plan allows only personal or non-commercial use. The app records dues and store orders but never takes payments, ads or donations, so we read it as allowed.
 - Everything by January 1 is a hard target. If a feature isn't working by then, it stays hidden behind a feature switch rather than delaying the rest.
 
@@ -179,7 +179,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - "Add to my calendar" signs the member up.
 - Google Calendar invitations from `calendar@aposdsu.org` when a member signs up. Changes go to Google and nothing comes back from Google.
 - An admin screen showing the connection to Google and any changes it hasn't received yet.
-- Members can connect their personal Google Calendar, read-only. HQ never writes to it.
+- Members can connect their personal Google Calendar, read-only. HQ never writes to it. It's built behind a feature switch and released only once Google approves the app.
   - Their own calendar shows in HQ next to chapter events, and they choose which of their Google calendars to show or hide.
   - Chapter events that clash with their own plans are marked.
   - Suggestions: chapter events that fit their free time, ranked toward the requirements they're behind on.
@@ -292,6 +292,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - The app is called "[chapter name] HQ", set in settings.
 - A privacy notice is drafted by the agency and approved by the client by December 12, because Google's review needs it.
 - Bugs are approved in GitHub. There's no separate review step in the app.
+- Reading members' personal Google calendars is built now behind a feature switch, and released only once Google approves the app. Members never see Google's "unverified app" warning.
 - The repo is a fresh start: no earlier documents are carried over or referenced.
 
 ## Success

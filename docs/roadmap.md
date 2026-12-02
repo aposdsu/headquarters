@@ -62,7 +62,7 @@ Planned in detail at the end of the milestone before each one. Their contents ar
 |---|---|
 | Everything by January 1 is about four weeks of work for a Large app | Build in the order above, release each part to officers as it works, and keep anything unfinished behind a switch |
 | Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
-| Google's review of calendar reading takes up to two weeks, and could ask for changes | Submit by about December 12. If it isn't approved by January 1, that feature waits behind a switch and everything else launches |
+| Google's review of calendar reading takes up to two weeks, and could ask for changes | Submit by about December 12. The feature is built behind a switch and turned on only once Google approves, so a late approval delays that one feature and nothing else |
 | SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
 | Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
 | Service accounts start on a personal account | A tracked ticket moves them to chapter accounts before handover |
