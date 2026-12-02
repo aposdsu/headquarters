@@ -274,7 +274,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 
 ### Spring
 - A "start a new term" screen that carries account types and positions forward. Needed before Fall 2027.
-- Private messages between members, built behind a feature switch. Planned to cost $0 on Cloudflare Durable Objects (free plan): it delivers messages live to anyone with HQ open, and push notifications reach everyone else. The tech lead's plan is in `docs/adr/0001-private-messages-on-durable-objects.md`, for the client to review during December. A stretch goal for milestone 4: if the launch work is on schedule, it is built in late December and stays switched off at launch. Otherwise it is built in Spring.
+- Private messages between members, built behind a feature switch: one-to-one between any two members, and groups of up to 20 that members make themselves, with blocking. Only the people in a conversation can read it. A reported message and the 10 before it go to the exec board and the admins. Messages are deleted after 12 months, and a deleted account's messages are deleted too. Planned to cost $0 on Cloudflare Durable Objects (free plan): it delivers messages live to anyone with HQ open, and push notifications reach everyone else. The tech lead's plan is in `docs/adr/0001-private-messages-on-durable-objects.md`, for the client to review during December. A stretch goal for milestone 4: if the launch work is on schedule, it is built in late December and stays switched off at launch. Otherwise it is built in Spring.
 
 ### Later
 - The React Native phone app.
@@ -353,6 +353,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
 - A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers guests' names and emails, and files members upload for to-dos (deleted at the end of each term), as well as members' details.
+- Private messages: only the people in a conversation can read it, and a reported message (with the 10 before it) goes to the exec board and the admins. Messages are kept for 12 months. The privacy notice is updated with these rules before messaging is switched on.
 - Bugs are approved in GitHub. There's no separate review step in the app.
 - Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app, A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.
 - The repo is a fresh start: no earlier documents are carried over or referenced.

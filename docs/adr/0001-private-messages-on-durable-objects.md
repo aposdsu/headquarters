@@ -1,7 +1,7 @@
 # Private messages on Cloudflare Durable Objects
 
 - **Status:** Proposed. Planned in December 2026 and built behind a feature switch. A stretch goal for milestone 4: built in late December only if the launch work is on schedule, and switched off at launch. Otherwise built in Spring 2027.
-- **Decided by:** tech lead. The three questions at the end are for the client, through the PM.
+- **Decided by:** tech lead, with the client's answers on who can message whom, who can read messages, and how long they're kept (see "Client decisions").
 - **Date:** 2026-12-02
 
 ## In plain English
@@ -10,7 +10,7 @@ Members will be able to send each other private messages inside HQ. Messages arr
 
 Messages are kept in Cloudflare, separate from HQ's main database, so the main database's 1 GB free limit stays for chapter records. HQ still decides who may message whom, using the same permission check as everything else.
 
-Three things are the client's call: who can message whom, whether officers can ever see private messages, and how long messages are kept. They're in the Decisions needed issue.
+Any two members can message each other, and members can make small groups of up to 20. Only the people in a conversation can read it. If someone reports a message, that message and the 10 before it go to the exec board and the admins. Messages are deleted after 12 months, and a deleted account's messages are deleted straight away.
 
 ## Context
 
@@ -66,7 +66,7 @@ To keep it that way:
 ### Other choices
 
 - **Text only in the first version.** Links are fine. Photos and files can come later; they'd go in file storage with links that expire.
-- **Not end-to-end encrypted.** Cloudflare encrypts stored data, but anyone running the Worker could read messages. End-to-end encryption would rule out reporting a message to an officer and is a lot of work for a student-run app. The privacy notice says this plainly.
+- **Not end-to-end encrypted.** Cloudflare encrypts stored data, but anyone running the Worker could read messages. End-to-end encryption would rule out sending a reported message to the exec board and admins, and it's a lot of work for a student-run app. The privacy notice says this plainly.
 - **Backups:** Cloudflare's 30-day restore covers mistakes. Messages aren't in HQ's nightly backup, because they aren't part of the chapter's official records.
 - **Address:** the Worker can run on its free `workers.dev` address straight away. Moving `aposdsu.org` to Cloudflare later lets it use `messages.aposdsu.org`, which is nicer but not required.
 - **Feature switch:** while it's off, HQ hides messaging and won't hand out connection tokens. It stays off at launch, even if messaging is finished in milestone 4, until the client turns it on.
@@ -85,13 +85,22 @@ To keep it that way:
 - **Ably or Pusher for live delivery.** Also $0, with fewer moving parts for students. Rejected by the client in favour of Durable Objects. Ably's free plan allows 200 people connected at once and Pusher's 100, which a busy chapter evening could reach.
 - **Vercel WebSockets.** In beta, and connections close after 300 seconds on Hobby. Rejected.
 
-## Questions for the client
+## Client decisions
 
-These are in the Decisions needed issue, needed by December 18, 2026 so the stretch goal can start in milestone 4. None of them hold up the launch.
+The client answered these on 2026-12-02, in the Decisions needed issue (questions 4 to 6).
 
-1. Who can message whom.
-2. Whether officers can ever see private messages, and what happens when a member reports one.
-3. How long messages are kept, and what happens to a deleted member's messages.
+1. **Who can message whom:** any two members, one-to-one, plus small groups that members make themselves, up to 20 people.
+   - Members can block someone. A blocked member can't start a one-to-one conversation with the person who blocked them, or add them to a group. If they're already in a group together, the person who blocked them can leave it.
+   - HQ checks this when a conversation is created or someone is added. The Worker only ever sees the participant list HQ gives it.
+2. **Who can read messages:** only the people in a conversation.
+   - A member can report a message. HQ then saves a copy of that message and the 10 before it as a report in HQ's database. Only exec board positions and admins can open it, and they get a notification.
+   - The audit log records each time someone opens a report.
+   - Nobody else, admins included, can read a conversation they aren't in.
+3. **How long messages are kept:** 12 months, then deleted.
+   - Each `Conversation` sets a Durable Object alarm for when its oldest message turns 12 months old. The alarm deletes everything past that age and sets the next one. An alarm only runs at that moment, so it doesn't stop connections hibernating the rest of the time.
+   - Saved reports follow the same 12-month rule.
+   - When an account is deleted, its messages are deleted from every conversation. This is the one place where deleting an account removes more than personal details. HQ queues the step so it's retried until it succeeds.
+   - The privacy notice gets these rules before the switch is turned on: messages kept 12 months, not end-to-end encrypted, and reported messages seen by the exec board and admins.
 
 ## Sources
 
