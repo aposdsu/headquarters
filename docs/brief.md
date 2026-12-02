@@ -179,7 +179,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - "Add to my calendar" signs the member up.
 - Google Calendar invitations from `calendar@aposdsu.org` when a member signs up. Changes go to Google and nothing comes back from Google.
 - An admin screen showing the connection to Google and any changes it hasn't received yet.
-- Members can connect their personal Google Calendar, read-only. HQ never writes to it. It's built behind a feature switch and released only once Google approves the app.
+- Members can connect their personal Google Calendar, read-only. HQ never writes to it. The aim is to have it on at launch, January 1. It's built behind a feature switch and turned on as soon as Google approves the app.
   - Their own calendar shows in HQ next to chapter events, and they choose which of their Google calendars to show or hide.
   - Chapter events that clash with their own plans are marked.
   - Suggestions: chapter events that fit their free time, ranked toward the requirements they're behind on.
@@ -292,7 +292,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - The app is called "[chapter name] HQ", set in settings.
 - A privacy notice is drafted by the agency and approved by the client by December 12, because Google's review needs it.
 - Bugs are approved in GitHub. There's no separate review step in the app.
-- Reading members' personal Google calendars is built now behind a feature switch, and released only once Google approves the app. Members never see Google's "unverified app" warning.
+- Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app, with the review sent by about December 12 so approval can come before January 1. Members never see Google's "unverified app" warning.
 - The repo is a fresh start: no earlier documents are carried over or referenced.
 
 ## Success
