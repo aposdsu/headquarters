@@ -281,7 +281,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Paying online by card.
 - Badges and awards, and a chapter blog.
 - A record of LEADS sessions.
-- Private messages between members.
+- Private messages between members, built behind a feature switch. Planned to cost $0: messages kept in HQ's own database, Ably's free plan to deliver them live to anyone with HQ open, and push notifications for everyone else (see `docs/services.md`).
 - Help in a side drawer on each page.
 
 ## Capabilities
