@@ -1,6 +1,6 @@
 # Private messages on Cloudflare Durable Objects
 
-- **Status:** Proposed. Planned in December 2026, built after launch (Spring 2027), behind a feature switch.
+- **Status:** Proposed. Planned in December 2026 and built behind a feature switch. A stretch goal for milestone 4: built in late December only if the launch work is on schedule, and switched off at launch. Otherwise built in Spring 2027.
 - **Decided by:** tech lead. The three questions at the end are for the client, through the PM.
 - **Date:** 2026-12-02
 
@@ -14,7 +14,7 @@ Three things are the client's call: who can message whom, whether officers can e
 
 ## Context
 
-- The brief puts private messages in Spring, behind a feature switch, on Cloudflare Durable Objects. The client chose Durable Objects after comparing Ably, Pusher and Vercel WebSockets (see `docs/services.md`).
+- The brief puts private messages in Spring, behind a feature switch, on Cloudflare Durable Objects, with a stretch goal of building them in milestone 4. The client chose Durable Objects after comparing Ably, Pusher and Vercel WebSockets (see `docs/services.md`).
 - HQ runs on Vercel Hobby. Vercel functions stop after at most 300 seconds, so they can't hold a live connection open all day. A separate always-on service has to do that part.
 - HQ's database is Neon Free: 1 GB for everything, and 100 compute-hours a month. Chat traffic through Neon would keep it awake more and use up both.
 - About 150 members. Most will message one-to-one or in small groups.
@@ -69,7 +69,7 @@ To keep it that way:
 - **Not end-to-end encrypted.** Cloudflare encrypts stored data, but anyone running the Worker could read messages. End-to-end encryption would rule out reporting a message to an officer and is a lot of work for a student-run app. The privacy notice says this plainly.
 - **Backups:** Cloudflare's 30-day restore covers mistakes. Messages aren't in HQ's nightly backup, because they aren't part of the chapter's official records.
 - **Address:** the Worker can run on its free `workers.dev` address straight away. Moving `aposdsu.org` to Cloudflare later lets it use `messages.aposdsu.org`, which is nicer but not required.
-- **Feature switch:** while it's off, HQ hides messaging and won't hand out connection tokens.
+- **Feature switch:** while it's off, HQ hides messaging and won't hand out connection tokens. It stays off at launch, even if messaging is finished in milestone 4, until the client turns it on.
 - **Leaving Cloudflare:** an admin-only export writes every conversation to JSON, so the messages could move to HQ's own database with Ably or Pusher for live delivery.
 
 ## Consequences
@@ -87,7 +87,7 @@ To keep it that way:
 
 ## Questions for the client
 
-These are in the Decisions needed issue. None of them hold up the launch.
+These are in the Decisions needed issue, needed by December 18, 2026 so the stretch goal can start in milestone 4. None of them hold up the launch.
 
 1. Who can message whom.
 2. Whether officers can ever see private messages, and what happens when a member reports one.

@@ -18,9 +18,9 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 | 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. Alongside these: the public home page, the privacy notice and a first working version of calendar reading, so Google's review can be sent by December 10 |
 | 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, one Google calendar per requirement, Google Calendar invitations, sharing calendars and events by email or link, guests and their answers, and the rest of calendar reading: clash marks and event suggestions |
 | 3 | Money, messages and reports | Dec 18 to Dec 26 | Dues, the ledger and budgets, announcements, notifications and reminders, the to-do list shown with requirements, email from the app, the shared file list, minutes, reports |
-| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, the form builder (behind a switch until it's ready), and a full test import |
+| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, the form builder (behind a switch until it's ready), and a full test import. Stretch goal, only if everything else is on schedule: private messages, switched off at launch |
 | Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
-| Spring | During the semester | January to May 2027 | The "start a new term" screen, private messages (planned by the tech lead in December, built after launch), and fixes from real use |
+| Spring | During the semester | January to May 2027 | The "start a new term" screen, private messages if they weren't finished in milestone 4 (planned by the tech lead in December), and fixes from real use |
 | Later | After Spring | | Everything in the brief's Later list, starting with the React Native phone app |
 
 ## Milestone 1 in detail
@@ -67,6 +67,7 @@ Planned in detail at the end of the milestone before each one. Their contents ar
 | Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
 | Google's review of calendar reading takes up to two weeks, and could ask for changes | Build a first working version alongside milestone 1 and send the review by about December 10, which leaves about a week of slack if Google asks for changes. The feature is built behind a switch and turned on only once Google approves, so a late approval delays that one feature and nothing else |
 | Milestone 2 is the heaviest milestone, after calendar sharing and guests were added | Build the Google calendar link first, since sharing, guests and invitations all sit on it. Anything not working by December 18 carries into milestone 4 behind a switch |
+| Private messages tempt the team away from launch work in December | They are a stretch goal: work on them starts only once every other milestone 4 item is done or on track, and stops if launch work slips. They stay switched off at launch either way, and Cloudflare is set up only when that work starts |
 | SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
 | Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
 | Service accounts start on a personal account | A tracked ticket moves them to chapter accounts before handover |
