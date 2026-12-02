@@ -49,6 +49,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 
 - 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
 - 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
+- 2026-12-02: Added to Launch: a to-do list for each member, holding things HQ knows are due and tasks officers assign, with reminders.
 - 2026-12-02: The form builder moved from Spring to Launch, behind a feature switch.
 - 2026-12-02: Added to Launch: every requirement's calendar is a real Google calendar, and calendars and events can be shared by email or by link, the way Google Calendar does it. People outside the app can join events, and their answers show in HQ. Everything starts members-only. This moves "Inviting non-members to an event through Google Calendar" out of Later.
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
@@ -205,8 +206,12 @@ Everything below is in the Launch release unless it's marked otherwise.
 - The chapter store: items with sizes and prices. Members order and pay by Venmo outside the app, and the Treasurer marks the order paid. Pickup only.
 
 ### 8. Telling people things, and documents
-- A home page built from blocks the chapter can reorder: announcements, my upcoming events, my progress, what I owe, events I can sign up for, and recent documents.
+- A home page built from blocks the chapter can reorder: announcements, my to-dos, my upcoming events, my progress, what I owe, events I can sign up for, and recent documents.
 - Announcements, with images.
+- To-dos: one list per member, with two kinds in it.
+  - Things HQ works out on its own: submit attendance for an event you went to, pay dues, finish your profile, sign up for enough events to reach a target, approve a waiting proposal, close an event. Each one ticks itself off when it's done.
+  - Tasks officers assign, with a title, a note and a due date, to one person, a position or a group. Assignees tick them off, and the officer sees who has and hasn't. Assigning tasks is a permission, given to the exec board by default.
+  - Reminders before a to-do is due and when it's overdue, through the same notification choices as everything else.
 - Notifications:
   - A bell on every page with the number unread. It opens the latest few.
   - A notifications page listing all of a member's notifications, newest first. Each one links to the event, minutes or other thing it's about, and can be marked read one at a time or all at once. It works the same on the web and in the installed phone app.
@@ -227,12 +232,15 @@ Everything below is in the Launch release unless it's marked otherwise.
     | Dues are coming due, or a late fee is added | That member |
     | A store order is marked paid | That member |
     | A member is falling behind on a requirement | That member |
+    | A task is assigned to you | That member |
+    | A to-do is coming due, or is overdue | That member |
+    | A task you assigned is done by everyone, or is overdue | The officer who assigned it |
 
   - A notification settings page where each member turns each kind on or off, separately for in-app, push to their phone, and email. Sensible defaults start on. A few can't be turned off: event cancellations and anything about money.
   - Push notifications go to phones that have the app installed. Urgent announcements always go to phones.
 - Email from the app, sent from `app@aposdsu.org`:
   - Emails to a chosen group, with names filled in.
-  - Reminders before events.
+  - Reminders before events, and before to-dos are due.
   - "You're behind" notices near the end of term.
 - Filtering the member list (for example, everyone behind on service), saving the filter, and copying the emails or phone numbers.
 - A list of links to chapter documents, with filters, sorting, and a list or large-icon view.
