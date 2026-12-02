@@ -58,7 +58,7 @@ For the client to confirm or correct:
 
 - Google sign-in with an SDSU account may be blocked until SDSU IT trusts our sign-in app. Personal Gmail accounts are known to work. We'll test one SDSU sign-in early.
 - Google doesn't say whether the Nonprofits edition gets full Gmail sending limits (2,000 messages and 2,000 different outside recipients a day per account). It also sets stricter calendar invitation limits that it doesn't publish. We'll test sending in the first week.
-- Reading members' personal calendars needs Google to review the app first. The review needs a public home page and privacy notice on `aposdsu.org`, so both are done in milestone 1 and the review is submitted by about December 12. Google quotes up to two weeks in total, but approval could come after January 1.
+- Reading members' personal calendars needs Google to review the app first. The review needs a public home page and privacy notice on `aposdsu.org`, and a video of the feature working. So a first working version of calendar reading is built alongside milestone 1, and the review is sent by about December 10. Google says the review can take up to 10 days, and approval could still come after January 1. Sign in with Google needs only Google's branding check, which is done by about December 5.
 - Vercel's free plan allows only personal or non-commercial use. The app records dues and store orders but never takes payments, ads or donations, so we read it as allowed.
 - Everything by January 1 is a hard target. If a feature isn't working by then, it stays hidden behind a feature switch rather than delaying the rest.
 
@@ -301,9 +301,9 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Exec board positions, and anyone given the event organiser role, can create events.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
-- A privacy notice is drafted by the agency and approved by the client by December 12, because Google's review needs it. It covers guests' names and emails as well as members' details.
+- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers guests' names and emails as well as members' details.
 - Bugs are approved in GitHub. There's no separate review step in the app.
-- Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app, with the review sent by about December 12 so approval can come before January 1. Members never see Google's "unverified app" warning.
+- Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app, A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.
 - The repo is a fresh start: no earlier documents are carried over or referenced.
 
 ## Success

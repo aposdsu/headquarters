@@ -15,8 +15,8 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 
 | # | Milestone | Dates | What works at the end |
 |---|---|---|---|
-| 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. The public home page and privacy notice, so Google's app review can start |
-| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, one Google calendar per requirement, Google Calendar invitations, sharing calendars and events by email or link, guests and their answers, connecting a personal Google Calendar, event suggestions and the free-time heat map |
+| 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. Alongside these: the public home page, the privacy notice and a first working version of calendar reading, so Google's review can be sent by December 10 |
+| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, one Google calendar per requirement, Google Calendar invitations, sharing calendars and events by email or link, guests and their answers, and the rest of calendar reading: clash marks and event suggestions |
 | 3 | Money, messages and reports | Dec 18 to Dec 26 | Dues, the ledger and budgets, announcements, notifications, email from the app, document links, minutes, reports |
 | 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, and a full test import |
 | Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
@@ -33,24 +33,27 @@ The order inside the milestone, so that each step stands on the one before:
    - The system admin login and the recovery command.
    - Error tracking.
    - The PWA shell and the bug report button.
-   - The public home page and the privacy notice on `aposdsu.org`, then Google's app review, submitted by about December 12.
-2. **Chapter settings and the setup checklist,** with terms and account types.
-3. **Groups, positions, roles and grants:**
+2. **Google's app approval, worked on alongside steps 3 to 6 so it can be sent as soon as possible:**
+   - The public home page and the privacy notice on `aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
+   - A first working version of calendar reading, live on the real web address behind its feature switch: connect a Google Calendar on Google's permission screen, see your own events in HQ, show or hide each of your calendars, and a basic heat map on the create-event screen.
+   - A short video of that flow, then Google's permission review, sent by about December 10. Google says the review can take up to 10 days.
+3. **Chapter settings and the setup checklist,** with terms and account types.
+4. **Groups, positions, roles and grants:**
    - Proposals that need approval.
    - Last-admin protection.
    - The screen that shows where each permission comes from.
-4. **Members:**
+5. **Members:**
    - Profiles and profile fields with who can see them.
    - The invitation list, the spreadsheet and APOonline imports, and records without an email.
    - Invitation email from `app@aposdsu.org`.
    - Onboarding.
-5. **Roster tools:**
+6. **Roster tools:**
    - The roster check page and membership stages.
    - The family tree and lines.
    - The member timeline.
    - Removing and deleting members.
 
-**Done when:** Kingsley goes through the setup checklist with the chapter's real groups, positions and account types, imports the APOonline export, and a test member accepts an invitation and finishes onboarding.
+**Done when:** Kingsley goes through the setup checklist with the chapter's real groups, positions and account types, imports the APOonline export, and a test member accepts an invitation and finishes onboarding. Google's branding check is done and its permission review for calendar reading has been sent.
 
 ## Milestones 2 to 4
 
@@ -62,7 +65,7 @@ Planned in detail at the end of the milestone before each one. Their contents ar
 |---|---|
 | Everything by January 1 is about four weeks of work for a Large app | Build in the order above, release each part to officers as it works, and keep anything unfinished behind a switch |
 | Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
-| Google's review of calendar reading takes up to two weeks, and could ask for changes | Submit by about December 12. The feature is built behind a switch and turned on only once Google approves, so a late approval delays that one feature and nothing else |
+| Google's review of calendar reading takes up to two weeks, and could ask for changes | Build a first working version alongside milestone 1 and send the review by about December 10, which leaves about a week of slack if Google asks for changes. The feature is built behind a switch and turned on only once Google approves, so a late approval delays that one feature and nothing else |
 | Milestone 2 is the heaviest milestone, after calendar sharing and guests were added | Build the Google calendar link first, since sharing, guests and invitations all sit on it. Anything not working by December 18 carries into milestone 4 behind a switch |
 | SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
 | Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
