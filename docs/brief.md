@@ -49,7 +49,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 
 - 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
 - 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
-- 2026-12-02: Added to Launch: a to-do list for each member, holding things HQ knows are due and tasks officers assign, with reminders.
+- 2026-12-02: Added to Launch: a to-do list for each member, shown with their requirements, holding things HQ knows are due and tasks officers assign. Reminders about to-dos are notifications.
 - 2026-12-02: The form builder moved from Spring to Launch, behind a feature switch.
 - 2026-12-02: Added to Launch: every requirement's calendar is a real Google calendar, and calendars and events can be shared by email or by link, the way Google Calendar does it. People outside the app can join events, and their answers show in HQ. Everything starts members-only. This moves "Inviting non-members to an event through Google Calendar" out of Later.
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
@@ -150,6 +150,11 @@ Everything below is in the Launch release unless it's marked otherwise.
 - A member's progress over this term, this year and all time, plus progress bars.
 - An officer's table of everyone's progress on one requirement.
 - Leaderboards per requirement and per pledge class.
+- A to-do list for each member, shown with their requirements and progress, holding two kinds of to-do:
+  - Things HQ works out on its own: submit attendance for an event you went to, pay dues, finish your profile, sign up for enough events to reach a target, approve a waiting proposal, close an event. Each one ticks itself off when it's done.
+  - Tasks officers assign, with a title, a note and a due date, to one person, a position or a group. Assignees tick them off, and the officer sees who has and hasn't. Assigning tasks is a permission, given to the exec board by default.
+  - Reminders before a to-do is due and when it's overdue are notifications (section 8).
+  - Built in milestone 3, because several of HQ's own to-dos come from dues, proposals and closing, which are built by then.
 
 ### 5. Events and attendance
 - Events with one main requirement (its type and calendar) and any number of extra requirements, each with a credit amount that may be zero.
@@ -208,10 +213,6 @@ Everything below is in the Launch release unless it's marked otherwise.
 ### 8. Telling people things, and documents
 - A home page built from blocks the chapter can reorder: announcements, my to-dos, my upcoming events, my progress, what I owe, events I can sign up for, and recent documents.
 - Announcements, with images.
-- To-dos: one list per member, with two kinds in it.
-  - Things HQ works out on its own: submit attendance for an event you went to, pay dues, finish your profile, sign up for enough events to reach a target, approve a waiting proposal, close an event. Each one ticks itself off when it's done.
-  - Tasks officers assign, with a title, a note and a due date, to one person, a position or a group. Assignees tick them off, and the officer sees who has and hasn't. Assigning tasks is a permission, given to the exec board by default.
-  - Reminders before a to-do is due and when it's overdue, through the same notification choices as everything else.
 - Notifications:
   - A bell on every page with the number unread. It opens the latest few.
   - A notifications page listing all of a member's notifications, newest first. Each one links to the event, minutes or other thing it's about, and can be marked read one at a time or all at once. It works the same on the web and in the installed phone app.

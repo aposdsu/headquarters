@@ -64,6 +64,13 @@ A **Target** set for one **Member** on one **Requirement**, recording who set it
 Progress towards a **Requirement**, created when an **Event** closes or when an officer adds it by hand.
 _Avoid_: Points, hours (as the general word)
 
+**To-do**:
+Something a **Member** needs to do, shown on their to-do list next to their **Requirements**. HQ adds some on its own (such as submitting **Attendance** or paying **Dues**) and ticks them off when they're done. The rest are **Tasks**.
+
+**Task**:
+A **To-do** an officer assigns to a person, a **Position** or a **Group**, with a due date. Assignees tick it off themselves.
+_Avoid_: Assignment, ticket
+
 ## Events
 
 **Event**:
@@ -97,15 +104,6 @@ The person who created an **Event**.
 
 **Event chair**:
 A person the **Organiser** names to help run an **Event**.
-
-## To-dos
-
-**To-do**:
-Something a **Member** needs to do, shown on their to-do list. HQ adds some on its own (such as submitting **Attendance** or paying **Dues**) and ticks them off when they're done. The rest are **Tasks**.
-
-**Task**:
-A **To-do** an officer assigns to a person, a **Position** or a **Group**, with a due date. Assignees tick it off themselves.
-_Avoid_: Assignment, ticket
 
 ## Money
 

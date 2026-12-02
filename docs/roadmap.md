@@ -17,7 +17,7 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 |---|---|---|---|
 | 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. Alongside these: the public home page, the privacy notice and a first working version of calendar reading, so Google's review can be sent by December 10 |
 | 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, one Google calendar per requirement, Google Calendar invitations, sharing calendars and events by email or link, guests and their answers, and the rest of calendar reading: clash marks and event suggestions |
-| 3 | Money, messages and reports | Dec 18 to Dec 26 | Dues, the ledger and budgets, announcements, notifications, to-dos and their reminders, email from the app, document links, minutes, reports |
+| 3 | Money, messages and reports | Dec 18 to Dec 26 | Dues, the ledger and budgets, announcements, notifications and reminders, the to-do list shown with requirements, email from the app, document links, minutes, reports |
 | 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, the form builder (behind a switch until it's ready), and a full test import |
 | Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
 | Spring | During the semester | January to May 2027 | The "start a new term" screen, and fixes from real use |
