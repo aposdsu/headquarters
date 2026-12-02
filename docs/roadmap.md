@@ -16,9 +16,21 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
   - If milestone 1 falls behind its dates, working ahead stops and every agent moves to milestone 1 until it's back on track.
   - Work from later milestones stays behind its feature switch until that milestone's review.
 - **Each ticket works end to end.** It's built from the database to the screen and works before it's marked done.
+- **When a ticket changes, the tickets after it are updated the same day.** Each ticket lists the tickets it relies on, so the tech lead can always see what sits downstream. Whenever something earlier changes, the tech lead goes through every ticket that relies on it, open or not yet started, and updates them before anyone picks them up. Things that count as a change: a ticket's scope, a client answer, a scope change in the brief, a new decision record, or a merged PR that turned out different from its ticket.
+  - Each updated ticket gets a comment saying what changed and why.
+  - If its acceptance tests are already written, the test author updates them. Engineers still never edit them.
+  - If someone is already building it, the tech lead tells them on the ticket, and they adjust before opening their PR.
+  - The PR for the earlier change isn't done until this is. Its description lists the tickets it changed.
 - **Officers test as they go.** Each part goes to officers to try as soon as it works, so they can start entering real data.
 - **Feature switches.** Anything not yet working stays hidden behind a switch. One unfinished piece never holds back the rest.
 - **The dates are finish dates.** Each milestone's dates say when it should be done. Work on it can start earlier.
+
+## Epics, milestones and tickets
+
+- **Epics are areas of the app.** There are nine, the same as the brief's nine feature groups: foundation; chapter setup and members; groups, positions and permissions; requirements and credit; events and attendance; calendar; money; telling people things and documents; reports and records. Each epic is a parent issue in GitHub, and its tickets are sub-issues under it.
+- **Milestones are deadlines.** Each ticket also belongs to one of the four milestones (a GitHub milestone), which says when it must be done.
+- **They mostly line up, but not exactly.** Epics 1 to 3 are milestone 1, epics 4 to 6 are milestone 2, and epics 7 to 9 are milestone 3. Milestone 4 takes the remaining features from several epics, such as the store, waiting lists and the form builder. Calendar reading belongs to the calendar epic but starts in milestone 1 for Google's review. So a ticket's epic says what it's about, and its milestone says when it's due.
+- **Tickets are small.** Each one is a slice one agent can build, test and open a pull request for in a day or two.
 
 ## Milestones
 
