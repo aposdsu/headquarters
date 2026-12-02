@@ -195,7 +195,7 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Chapter events that clash with their own plans are marked.
   - Suggestions: chapter events that fit their free time, ranked toward the requirements they're behind on.
   - Disconnecting removes everything HQ read from their calendar.
-- A heat map when an officer creates an event, showing how many of the invited people are free at each time and day, from those who connected a calendar. Officers see counts only, never names or event details. It shows as soon as one invited person has connected.
+  - A heat map when an officer creates an event, showing how many of the invited people are free at each time and day, from those who connected a calendar. Officers see counts only, never names or event details. It shows as soon as one invited person has connected. It's part of calendar reading, so it's behind the same feature switch.
 
 ### 7. Money
 - Dues per account type, a due date, payments recorded by hand, one-off fees, and who owes what.
