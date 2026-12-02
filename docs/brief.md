@@ -54,6 +54,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: The form builder moved from Spring to Launch, behind a feature switch.
 - 2026-12-02: Added to Launch: every requirement's calendar is a real Google calendar, and calendars and events can be shared by email or by link, the way Google Calendar does it. People outside the app can join events, and their answers show in HQ. Everything starts members-only. This moves "Inviting non-members to an event through Google Calendar" out of Later.
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
+- 2026-12-02: Onboarding asks for pronouns as well as a preferred first name, both optional. HQ shows the preferred first name everywhere in place of the first name, and pronouns next to the name on profiles and the roster.
 
 ## Assumptions
 
@@ -120,13 +121,16 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Account types the chapter defines, where one type can build on another.
 - Member profiles, and a roster grouped by account type.
 - Profile fields the chapter adds, each with who can see and edit it.
-  - Visible to every member by default: name, contact phone, contact email, and birthday month and day.
+  - Visible to every member by default: name (with the preferred first name in place of the first name), pronouns, contact phone, contact email, and birthday month and day.
   - Private by default: birth year and home address.
 - Inviting people:
   - Invite one person, or import a spreadsheet into an invitation list.
   - An APOonline import that reads the old site's member export.
   - People without an email, such as alumni, become records that nobody contacts. Adding an email later sends that person their invitation.
-- Onboarding before the dashboard: first, middle and last name, preferred name, phone, email, and any field the chapter marks required.
+- Onboarding before the dashboard, when someone accepts their invitation: first, middle and last name, preferred first name, pronouns, phone, email, and any field the chapter marks required.
+  - Preferred first name and pronouns are optional, and members can change them at any time on their profile.
+  - HQ shows the preferred first name everywhere it shows a name: the roster, profiles, sign-up lists, leaderboards, messages and emails. The full first name is seen only by the member and by officers who manage the roster, for records that need it.
+  - Pronouns show next to the member's name on their profile and the roster. Members pick he/him, she/her or they/them, or type their own.
 - A page to check and correct the whole roster at once.
 - Membership stages and a "graduate members" action.
 - A family tree of bigs and littles, and named lines.
