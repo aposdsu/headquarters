@@ -55,7 +55,7 @@ If Google revokes one of HQ's own tokens (after a password change, for example):
 - HQ stops calling Google for that account and keeps every email or calendar change waiting in the outbox.
 - The admin Google screen shows "Reconnect".
 - Admins get an in-app notification. Email may be the thing that's broken, so HQ doesn't rely on it.
-- The tech lead gets an error alert through PostHog (`docs/adr/0015-recording-how-members-use-hq.md`).
+- An error alert goes through PostHog to the channel the client picked (`docs/adr/0015-recording-how-members-use-hq.md`).
 
 After reconnecting, the waiting changes go out in order.
 

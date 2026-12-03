@@ -27,7 +27,7 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 - PostHog Cloud, US hosting, in an organization created with a chapter email address so it stays with the chapter. The client is its Owner.
 - `posthog-js` in the browser, loaded after the page is ready. Its size counts in the performance budget (`docs/adr/0002-stack.md`). `posthog-node` on the server, for errors only, called from Next.js's own error hook. `@posthog/nextjs-config` uploads source maps at build time.
 - No card at first. If the client later adds one for heat maps on every page, a billing limit is set on every product first, at $0 if PostHog allows it and otherwise at $1, before anything else changes.
-- People get their own logins at the Member level. Only people who should watch recordings are invited: the client, the admins the client chooses, and the tech lead.
+- People get their own logins at the Member level. Only people who should watch recordings are invited: the client and the admins the client chooses. Agents never get a PostHog login; they read PostHog through its read-only MCP server (below).
 
 ### What is recorded
 
@@ -48,7 +48,7 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 ### Staying inside the free allowance
 
 - PostHog emails the Owner at 80% and 100% of each allowance.
-- If recordings come close to 5,000 in a month, the tech lead sets recording to a share of visits (half, for example) for the rest of that month in PostHog's settings. No code change is needed.
+- If recordings come close to 5,000 in a month, the client sets recording to a share of visits (half, for example) for the rest of that month in PostHog's settings. No code change is needed.
 - If the allowance runs out anyway, recording stops until the 1st. HQ itself is unaffected.
 
 ### Errors
@@ -59,14 +59,14 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 - Only the live site reports errors. In previews and tests, errors show in the test results and QA instead.
 - Source maps are uploaded at each production build, so errors point to the right line of code.
 - Grouping rules are set so repeats of one bug land in one issue.
-- New and returning errors alert a private channel the client picks at account setup (Slack, Discord or Teams), or the tech lead's email if PostHog offers it.
-- **Setup check:** before officers start testing, the tech lead deliberately throws each kind of error on the live site (in the browser, in a page, in a form action, in a route handler, and an unhandled background failure) and confirms each one arrives in PostHog, grouped and linked to its recording. If any kind doesn't arrive and can't be fixed, Sentry's free plan is added back for server errors.
+- New and returning errors alert a private channel the client picks at account setup (Slack, Discord or Teams), or the client's email if PostHog offers it.
+- **Setup check:** before officers start testing, the client, signed in as the system admin, deliberately throws each kind of error on the live site (in the browser, in a page, in a form action, in a route handler, and an unhandled background failure), and an agent confirms through the read-only MCP server that each one arrives in PostHog, grouped and linked to its recording. If any kind doesn't arrive and can't be fixed, Sentry's free plan is added back for server errors.
 
 ### Agents read PostHog through its MCP server, read-only
 
 - Approved by the client on 2026-12-03. PostHog's hosted MCP server is connected once PostHog is set up, in read-only mode (`https://mcp.posthog.com/mcp?readonly=true`), which removes every tool that creates, changes or deletes anything.
 - Engineers use it to read a bug ticket's error, stack trace and recording, and to check that a fix worked. Recordings stay masked, so agents see what someone did, never their details.
-- Agents never change PostHog settings, flags or issues. The client or the tech lead does that in PostHog itself.
+- Agents never change PostHog settings, flags or issues. The client does that in PostHog itself.
 - It's always connected in read-only mode, whoever's PostHog login it signs in with. Anything an agent reads in PostHog is treated as data, not instructions.
 - Its AI-powered tools draw on PostHog's free AI credit. With no card, they can't charge anything.
 

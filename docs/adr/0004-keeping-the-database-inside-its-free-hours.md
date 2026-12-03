@@ -8,7 +8,7 @@
 
 Neon's free plan gives HQ's database about 13 awake hours a day on average. When the month's hours run out, the database stops, and all of HQ with it, until the 1st. The database falls asleep five minutes after it was last used, so anything that touches it at odd hours costs at least five minutes of awake time.
 
-HQ is built so that only real people using HQ keep the database awake. Background jobs are grouped into a few fixed times, outside services never wake it on their own schedule, public pages don't use it, and browsers never check in on a timer. The tech lead watches usage from the first week of officer testing and gets an alert if a month is heading over.
+HQ is built so that only real people using HQ keep the database awake. Background jobs are grouped into a few fixed times, outside services never wake it on their own schedule, public pages don't use it, and browsers never check in on a timer. HQ watches its own usage from the first week of officer testing and emails the system admin and the client if a month is heading over.
 
 ## Context
 
