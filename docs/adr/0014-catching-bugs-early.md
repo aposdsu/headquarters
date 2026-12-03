@@ -26,7 +26,12 @@ These run in CI and a pull request can't merge until they pass.
 2. **The whole end-to-end suite**, every acceptance test written so far. This is the regression suite: it grows with each ticket, and each pull request reruns all of it. It runs at phone width and at desktop width.
 3. **Accessibility checks** with axe on every page the tests visit, to WCAG 2.2 AA.
 4. **Switches on and off.** The suite runs with every feature switch on, so features still being built are tested too. A short set runs with switches off and checks that a switched-off feature really is hidden: no link to it, and its pages answer "not found".
-5. **Screenshot comparisons** of the main screens at phone width, in light and dark mode, using Playwright's built-in comparison. They catch layouts that break without any test failing. They run only in CI, on Linux, so fonts match between runs. A screenshot is updated only on purpose, and the reviewer looks at every changed one.
+5. **Component screenshot tests, from the start** (the client's decision, 2026-12-03). Each UI component (buttons, forms, cards, lists, the event card, the progress bar and so on) is shown in each of its states (empty, loading, error, full, long text) on a test-only page of fixed examples. Playwright takes a picture of each component at phone width, in light and dark mode, and compares it with the saved picture. A component that changes by accident fails the check. The test-only page exists only in development and CI builds and never reaches the live site.
+6. **Full-page screenshot tests, after launch**, once the screens have settled. They're built so changing content can't make them fail:
+   - **Fixed data.** Tests run against a test database filled with the same made-up members, events and numbers every time, and outside services (Google, Gmail, QStash) are replaced with fakes at their edges.
+   - **Fixed time.** HQ reads the current time through one function that tests can pin, and Playwright pins the browser's clock (`page.clock.setFixedTime`), so "3 days left" never becomes "2 days left".
+   - **Masking.** Anything that still varies (a generated code, a relative time, a photo) is covered with a box before the comparison, using Playwright's `mask` option, and animations are switched off.
+- Screenshots of either kind run only in CI, on Linux, so fonts match between runs. A saved picture is updated only on purpose, in the pull request that changes the design, and the reviewer looks at every changed one.
 
 The suite is split across parallel CI jobs once it takes more than about 10 minutes.
 
@@ -60,9 +65,9 @@ The suite is split across parallel CI jobs once it takes more than about 10 minu
 
 - Each ticket takes a little longer, because its tests, screenshots and checks are part of the ticket. That is the cost of finding bugs before members do.
 - CI gets slower as the suite grows. Splitting it across parallel jobs keeps it to about 10 minutes, at no cost on a public repo.
-- No new packages. Playwright's screenshot comparison and axe are already approved in `docs/adr/0002-stack.md`.
+- No new packages. Playwright's screenshot comparison, masking and clock control, and axe, are already approved in `docs/adr/0002-stack.md`.
 - During the project setup, the `test` and `e2e` commands in `agency.json` are filled in and CI is extended to run the end-to-end suite.
-- When the design changes on purpose, the affected screenshots are updated in the same pull request.
+- When the design changes on purpose, the affected component pictures are updated in the same pull request. In December that happens often; it's the price of catching accidental changes early.
 - Officers spend some time testing in December. The client decides who the testers are.
 
 ## Sources
@@ -70,3 +75,4 @@ The suite is split across parallel CI jobs once it takes more than about 10 minu
 - [Playwright screenshot comparisons](https://playwright.dev/docs/test-snapshots)
 - [Playwright accessibility testing with axe](https://playwright.dev/docs/accessibility-testing)
 - [Playwright sharding](https://playwright.dev/docs/test-sharding)
+- [Playwright screenshot options: mask and animations](https://playwright.dev/docs/api/class-pageassertions) and [clock control](https://playwright.dev/docs/clock)

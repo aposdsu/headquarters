@@ -91,6 +91,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-03: Client decisions: two-step sign-in is required only for the system admin login; for admins and for every member it's a system admin setting (off or required, and which kinds: authenticator app, email code or both). The admin role is given by name to any person with an HQ account (officer or not, current member or alum) and isn't tied to a position or a term, so transitions never remove it. Events on the public Google calendars show their titles and details; nothing is hidden.
 - 2026-12-03: Client decision: every upload is made small on the member's phone before it reaches storage, the way social networks do it. Images are resized and re-saved at two levels: photos compressed more (quality 80), and graphics such as flyers and announcement images compressed lightly and kept larger so text stays crisp (quality 92). A 20 MB profile photo becomes about 60 KB, and re-saving removes hidden GPS locations; PDFs and documents are kept as they are, capped at 10 MB. Added to Launch: an optional profile photo for each member, shown on the roster and their profile.
 - 2026-12-03: Client decision: the upload compression values (quality and longest side for photos and graphics, and the size caps) are system admin settings, starting from the defaults in `docs/adr/0002-stack.md`.
+- 2026-12-03: Client decision: component screenshot tests from the start, on a test-only page of each component in each state. Full-page screenshot tests come after launch, built with fixed test data, a pinned clock and masks over anything that still changes, so changing content never makes them fail (`docs/adr/0014-catching-bugs-early.md`).
 
 ## Assumptions
 
@@ -398,7 +399,7 @@ Confirmed in the tech lead's review. Each row links the decision record that exp
 | File bug reports as GitHub issues | Report a bug | A GitHub App the `aposdsu` organization owns ([security](adr/0012-security-defaults-for-launch.md)) | None needed |
 | Track errors | Operations | PostHog, free plan ([Recording how members use HQ](adr/0015-recording-how-members-use-hq.md)) | None needed |
 | Switch each feature off, on for testers, or on for everyone | Every feature, from milestone 1 | HQ's own switches in the database, no outside service ([Feature switches](adr/0013-feature-switches.md)) | None needed |
-| Catch bugs and UI problems on every change | Every ticket | Every earlier test rerun on every pull request, accessibility checks, screenshot comparisons, review, QA and design checks ([Catching bugs early](adr/0014-catching-bugs-early.md)) | None needed |
+| Catch bugs and UI problems on every change | Every ticket | Every earlier test rerun on every pull request, accessibility checks, component screenshot tests (full-page ones after launch), review, QA and design checks ([Catching bugs early](adr/0014-catching-bugs-early.md)) | None needed |
 | Record how members use HQ: clicks, recordings, heat maps | Finding problems nobody reports | PostHog, free plan ([Recording how members use HQ](adr/0015-recording-how-members-use-hq.md)) | None needed |
 | Run checks on every PR | Quality | GitHub Actions | None needed |
 | Accessible pages, checked automatically | Every screen | Playwright with axe in the acceptance tests | `write-acceptance-tests`, installed |
