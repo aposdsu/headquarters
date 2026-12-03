@@ -19,7 +19,8 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 | Cloudflare R2 for files, in private buckets shared through links that expire | Preference, confirmed | 10 GB free and downloads always free, against Vercel Blob's 1 GB. Over the free tier it's billed at cents rather than stopping for up to 30 days. Chosen over Vercel Blob on 2026-12-02; the comparison is in `docs/services.md`. Talking to R2 needs one S3 client package, approved with this choice |
 | Better Auth for sign-in | Requirement | Free and open source. We install its security updates ourselves |
 | Gmail API and Google Calendar API through the chapter's Google Workspace (Nonprofits edition) | Requirement | The chapter already has Workspace, and extra accounts cost nothing |
-| Two Google accounts with job-named addresses: `app@aposdsu.org` sends all app email, `calendar@aposdsu.org` owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account |
+| HQ lives at `hq.aposdsu.org` | Preference, confirmed | A subdomain, so `aposdsu.org` itself stays free for the chapter's website. A custom domain is free on Vercel Hobby. The address is a setting, so other chapters use their own |
+| Two Google accounts with job-named addresses: `hq@aposdsu.org` sends all app email, with the app's name as the sender name, and `calendar@aposdsu.org` owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account. `hq@` was chosen over `app@`, which felt too generic |
 | Google Cloud project under a Workspace account | Requirement | Client's choice |
 | Upstash QStash for timed and background jobs | Preference, confirmed | Vercel's free plan only runs timed jobs once a day |
 | Sentry, free plan, for error tracking | Preference, confirmed | Vercel's free plan keeps logs for only 1 hour |
@@ -59,6 +60,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: Private messages moved from Later to Spring, behind a feature switch, on Cloudflare Durable Objects. They are a stretch goal for milestone 4: if the launch work is on schedule, they are built in late December and stay switched off at launch. Otherwise they are built in Spring.
 - 2026-12-02: Onboarding asks for pronouns as well as a preferred first name, both optional. HQ shows the preferred first name everywhere in place of the first name, and pronouns next to the name on profiles and the roster.
 - 2026-12-02: Files move from Vercel Blob to Cloudflare R2: 10 GB free instead of 1 GB, downloads always free, and billed at cents over the free tier instead of stopping for up to 30 days. It adds a Cloudflare account and one S3 client package, both approved with this choice. The tech lead reviews it with the rest of the stack.
+- 2026-12-02: HQ lives at `hq.aposdsu.org`, and app email comes from `hq@aposdsu.org` instead of `app@aposdsu.org`, which felt too generic.
 
 ## Assumptions
 
@@ -66,7 +68,7 @@ For the client to confirm or correct:
 
 - Google sign-in with an SDSU account may be blocked until SDSU IT trusts our sign-in app. Personal Gmail accounts are known to work. We'll test one SDSU sign-in early.
 - Google doesn't say whether the Nonprofits edition gets full Gmail sending limits (2,000 messages and 2,000 different outside recipients a day per account). It also sets stricter calendar invitation limits that it doesn't publish. We'll test sending in the first week.
-- Reading members' personal calendars needs Google to review the app first. The review needs a public home page and privacy notice on `aposdsu.org`, and a video of the feature working. So a first working version of calendar reading is built alongside milestone 1, and the review is sent by about December 10. Google says the review can take up to 10 days, and approval could still come after January 1. Sign in with Google needs only Google's branding check, which is done by about December 5.
+- Reading members' personal calendars needs Google to review the app first. The review needs a public home page and privacy notice on `hq.aposdsu.org`, and a video of the feature working. So a first working version of calendar reading is built alongside milestone 1, and the review is sent by about December 10. Google says the review can take up to 10 days, and approval could still come after January 1. Sign in with Google needs only Google's branding check, which is done by about December 5.
 - Vercel's free plan allows only personal or non-commercial use. The app records dues and store orders but never takes payments, ads or donations, so we read it as allowed.
 - Cloudflare's R2 pages don't say whether turning R2 on needs a card. Its billing pages say buying any Cloudflare product needs a payment method, so expect to add one even though HQ stays in the free tier. R2 has no spending cap. Cloudflare's budget alerts only send an email, so we set one at $1, keep upload size limits, and check usage monthly.
 - Everything by January 1 is a hard target. If a feature isn't working by then, it stays hidden behind a feature switch rather than delaying the rest.
@@ -258,7 +260,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 
   - A notification settings page where each member turns each kind on or off, separately for in-app, push to their phone, and email. Sensible defaults start on. A few can't be turned off: event cancellations and anything about money.
   - Push notifications go to phones that have the app installed. Urgent announcements always go to phones.
-- Email from the app, sent from `app@aposdsu.org`:
+- Email from the app, sent from `hq@aposdsu.org`:
   - Emails to a chosen group, with names filled in.
   - Reminders before events, and before to-dos are due.
   - "You're behind" notices near the end of term.
@@ -299,7 +301,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 |---|---|---|
 | Sign members in, invite them, reset passwords, two-step sign-in, Google sign-in | Foundation | Better Auth |
 | Store chapter data | Everything | Neon Postgres, through Drizzle |
-| Send email from the chapter's domain | Invitations, resets, reminders, group email | Gmail API as `app@aposdsu.org` |
+| Send email from the chapter's domain | Invitations, resets, reminders, group email | Gmail API as `hq@aposdsu.org` |
 | Read bounced emails | Knowing an invitation didn't arrive | Gmail API (reading the same mailbox) |
 | Send calendar invitations | Google Calendar | Google Calendar API as `calendar@aposdsu.org` |
 | Create, delete and share Google calendars, add guests, and hear back when guests answer | One Google calendar per requirement, sharing, guests | Google Calendar API as `calendar@aposdsu.org`, with Google's change notifications sent to HQ |

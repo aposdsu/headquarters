@@ -57,7 +57,7 @@ The order inside the milestone, so that each step stands on the one before:
    - Error tracking.
    - The PWA shell and the bug report button.
 2. **Google's app approval, worked on alongside steps 3 to 6 so it can be sent as soon as possible:**
-   - The public home page and the privacy notice on `aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
+   - The public home page and the privacy notice on `hq.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
    - A first working version of calendar reading, live on the real web address behind its feature switch: connect a Google Calendar on Google's permission screen, see your own events in HQ, show or hide each of your calendars, and a basic heat map on the create-event screen.
    - A short video of that flow, then Google's permission review, sent by about December 10. Google says the review can take up to 10 days.
 3. **Chapter settings and the setup checklist,** with terms and account types.
@@ -68,7 +68,7 @@ The order inside the milestone, so that each step stands on the one before:
 5. **Members:**
    - Profiles and profile fields with who can see them.
    - The invitation list, the spreadsheet and APOonline imports, and records without an email.
-   - Invitation email from `app@aposdsu.org`.
+   - Invitation email from `hq@aposdsu.org`.
    - Onboarding.
 6. **Roster tools:**
    - The roster check page and membership stages.
