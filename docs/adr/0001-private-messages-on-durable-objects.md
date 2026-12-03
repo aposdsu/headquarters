@@ -74,7 +74,7 @@ To keep it that way:
 
 ## Consequences
 
-- Students maintain a second, small codebase with its own deploy, on a second platform. Wrangler becomes a new development dependency, and the chapter needs a Cloudflare account. Both need the client's approval.
+- Students maintain a second, small codebase with its own deploy, on a second platform. Wrangler becomes a new development dependency, which needs the client's approval. It uses the same Cloudflare account the client approved for file storage (R2) on 2026-12-02.
 - Two places hold data about conversations: HQ (who is in each one) and Cloudflare (the messages). HQ is in charge, and the Worker follows its instructions. A nightly check compares the two and reports any difference.
 - Deleting an account has to reach Cloudflare too. HQ queues that step so it's retried until it succeeds.
 - On a very bad day, messaging can be paused until 4 or 5 pm Pacific. Nothing else in HQ is affected.
