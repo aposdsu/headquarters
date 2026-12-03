@@ -6,7 +6,7 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 
 ## How it runs
 
-- **The tech lead reviews the plan before tickets are written.** The brief, the services list and this roadmap were written by the PM with the client, before the tech lead read them. The tech lead reviews every choice in them (stack, services, capabilities, order of work) and pushes back where there's a better option. Changes go to the client as recommendations through the PM, and anything the client has to decide goes in the Decisions needed issue. Tickets are written from the reviewed plan.
+- **The tech lead reviews the plan before tickets are written.** The brief, the services list and this roadmap were written by the PM with the client, before the tech lead read them. The tech lead reviews every choice in them (stack, services, capabilities, order of work) and pushes back where there's a better option. Changes go to the client as recommendations through the PM, and anything the client has to decide goes in the Decisions needed issue. Tickets are written from the reviewed plan. The review was done on 2026-12-02 (decision records 0002 to 0012 in `docs/adr/`). Tickets are written once its PR merges, and any ticket that rests on an unanswered question is labelled `blocked`.
 
 - **Milestone 1 first, and everything else as soon as it can start.** All four milestones are broken into tickets at the start, and each ticket names the tickets it waits on. An agent always takes the highest-priority ticket that has nothing blocking it: milestone 1 first, then the earliest milestone after that. Work on milestones 2 to 4 runs alongside milestone 1 wherever it doesn't wait on unfinished milestone 1 work.
 - **A blocker never stops the work.** A ticket that needs an answer, an account, a key or a design from the client is labelled `blocked`, with what's missing in a comment, and the agent moves on to the next ticket it can do. Questions wait in the Decisions needed issue until the client has time to answer them.
@@ -51,6 +51,7 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 The order inside the milestone, so that each step stands on the one before:
 
 1. **Project skeleton:**
+   - The project setup, by hand because there's no Next.js stack pack: test tools, the `agency.json` commands and CI (`docs/adr/0002-stack.md`).
    - Next.js with the database and Better Auth.
    - The one server-side permission check, the audit log and feature switches.
    - The system admin login and the recovery command.
@@ -68,7 +69,7 @@ The order inside the milestone, so that each step stands on the one before:
 5. **Members:**
    - Profiles and profile fields with who can see them.
    - The invitation list, the spreadsheet and APOonline imports, and records without an email.
-   - Invitation email from HQ's address on `hq.aposdsu.org`.
+   - Invitation email from `notifications@hq.aposdsu.org`, through the outbox and QStash, with bounces read back.
    - Onboarding.
 6. **Roster tools:**
    - The roster check page and membership stages.
@@ -94,7 +95,8 @@ Broken into tickets right after milestone 1, so any ticket with nothing blocking
 | Private messages tempt the team away from launch work in December | They are a stretch goal: work on them starts only once every other milestone 4 item is done or on track, and stops if launch work slips. They stay switched off at launch either way, and the messaging Worker is set up only when that work starts (the Cloudflare account already exists for files) |
 | SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
 | Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
-| Neon's free plan allows about 13 awake hours a day on average. If members use HQ from morning to midnight, the month's compute-hours could run out, and then all of HQ stops until the next month | Fix the database at its smallest size, batch background jobs so they don't keep waking it, cache pages that are read often, and alert the tech lead at 50% of the month's hours. If it's still too close, Neon's pay-as-you-go plan costs $0.106 per extra compute-hour, which needs the client's approval |
+| Neon's free plan allows about 13 awake hours a day on average. If members use HQ from morning to midnight, the month's compute-hours could run out, and then all of HQ stops until the next month | The rules in `docs/adr/0004-keeping-the-database-inside-its-free-hours.md`: smallest size, a separate Neon project for development and previews, no polling, public pages that don't use the database, background jobs in fixed slots, and an alert at 50% of the month's hours. Usage is measured from officer testing in December. If it's still too close, Neon's paid plan bills every compute-hour (about $10 to $13 for a full month at our size), and the client decides in the Decisions needed issue whether HQ may switch |
+| Google revokes HQ's own sign-in to its Google accounts, for example after a password change | Email and calendar changes wait in the outbox, admins see "Reconnect" on HQ's Google screen, and the tech lead gets an alert (`docs/adr/0006-how-hq-signs-in-to-google.md`) |
 | Service accounts start on a personal account | A tracked ticket moves them to chapter accounts before handover |
 | Vercel Hobby allows one person per account | Only the client manages Vercel until a chapter account or Pro ($20 a month per seat, with the client's approval) is needed |
 | Cloudflare R2 has no spending cap, so a bug or abuse could run up a bill | Upload size and type limits, uploads only by signed-in members, a $1 budget alert by email, and a monthly usage check. HQ's expected use is well under the free tier |

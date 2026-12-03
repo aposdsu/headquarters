@@ -1,0 +1,121 @@
+# Stack: Next.js on Vercel, Postgres on Neon, files on Cloudflare R2
+
+- **Status:** Proposed
+- **Decided by:** tech lead, in the plan review. The client chose the main services before the review (see `docs/brief.md`, Constraints); this record confirms them and settles the rest.
+- **Date:** 2026-12-02
+
+## In plain English
+
+HQ is one TypeScript web app built with Next.js, hosted on Vercel's free plan. Chapter records live in a Postgres database on Neon's free plan, files live in Cloudflare R2, background jobs run through Upstash QStash, and errors go to Sentry. All of these were the client's choices and they hold up: each is free at our size and swappable later without rewriting the app.
+
+The tech lead changed three smaller things. HQ connects to Neon the way Neon now recommends for Vercel. It uses a much smaller package for R2 than Amazon's. And it calls Google's APIs directly instead of installing Google's very large package. Every package HQ needs is listed below, so the client approves them all in this PR instead of one at a time.
+
+## Decision
+
+### Language, framework and hosting
+
+- TypeScript in strict mode, everywhere: app, scripts and tests.
+- Next.js 16 with the App Router and React 19. HQ already runs it. Engineers read the Next.js docs bundled in `node_modules/next/dist/docs/` before writing code (see `AGENTS.md`).
+- Vercel Hobby with Fluid compute and the Node.js runtime. Nothing that touches the database runs on the Edge runtime.
+- Node.js 24 LTS and pnpm, as in `package.json` and CI.
+
+### How each kind of page is rendered
+
+| Page | Rendering |
+|---|---|
+| Public home page, privacy notice, help page | Static, built at deploy |
+| Public event and calendar pages for guests | Cached, and refreshed when the event changes, so visitors and crawlers don't wake the database |
+| Everything a signed-in member sees | Rendered on the server for each request |
+| Interactive parts (check-in scanner, month calendar, heat map, file picker) | Small client components inside server-rendered pages |
+
+### Data
+
+- Postgres on Neon Free, fixed at the smallest size (0.25). How HQ stays inside its free hours is in "Keeping the database inside its free hours".
+- Drizzle ORM for queries and schema. Migrations are written by `drizzle-kit`, committed as SQL, and follow expand-then-contract.
+- Connection: node-postgres (`pg`) over TCP to Neon's pooled address, with a pool of one or two connections and a short idle timeout, attached with `attachDatabasePool` from `@vercel/functions` so idle connections close before Vercel pauses the function. Neon's Vercel guide recommends this for Fluid compute. It replaces Neon's serverless driver from `docs/services.md`, and it lets tests and CI use an ordinary Postgres with the same driver.
+- Every business action runs in one transaction, with constraints in the database (see `docs/engineering-principles.md`).
+
+### Services the code talks to
+
+| Need | Choice |
+|---|---|
+| Sign-in | Better Auth: email and password, Google, two-step sign-in. Session cookie cache on (5 minutes), rate limits stored in the database, Google tokens encrypted |
+| Input checks | zod, at every boundary: forms, route handlers, job payloads and Google's responses |
+| Background jobs | An outbox table in Postgres, delivered through QStash (see "Background jobs") |
+| Files | Cloudflare R2 through `aws4fetch`, a small S3-signing package. Uploads go straight from the browser to R2 with a signed link for one file of an exact size and type. Files are private, and members open them through links that last one hour |
+| Email | Gmail API from HQ's sending account. Messages are built with nodemailer's message composer (see "App email") |
+| Google Calendar, Gmail, Drive | Called with `fetch` through one small client in HQ that sets timeouts, retries on rate limits and outages with backoff, and checks responses with zod. Google's `googleapis` package isn't used: it's very large and HQ calls about fifteen endpoints |
+| Push notifications | Standard Web Push with `web-push` |
+| QR codes | `qrcode`. The changing check-in code is computed in HQ |
+| Spreadsheet imports | CSV, read with `papaparse`. Excel and Google Sheets both save CSV. Downloads are CSV written by HQ |
+| Dates, time zones, repeating events | `date-fns` with `@date-fns/tz`. Repeating events use `rrule`, which reads Google Calendar's repeat rules |
+| Errors | Sentry with `@sentry/nextjs`, with sending of personal data turned off |
+| Interface | Tailwind 4 and shadcn/ui, built from `DESIGN.md` tokens |
+
+### Tests and tools
+
+- Vitest for unit and integration tests. Integration tests run against PGlite, a real Postgres that runs inside the test process, so no one needs Docker.
+- Playwright for acceptance tests, with axe for accessibility checks. In CI they run against a throwaway Postgres in the GitHub runner. Locally they use a separate Neon project for development, never the production one.
+- Prettier, with its Tailwind plugin, for formatting. ESLint with Next's config, as now.
+
+### Performance budget
+
+- Under 500 KB transferred on first load of any page.
+- Largest Contentful Paint under 2.5 seconds, and Interaction to Next Paint under 200 ms, on a mid-range phone over 4G.
+- Images sized and lazy-loaded below the fold. Fonts self-hosted, as `DESIGN.md` says.
+
+### Packages to approve
+
+Already installed: `next`, `react`, `react-dom`, `tailwindcss`, `@tailwindcss/turbopack`, `typescript`, `eslint`, `eslint-config-next`, and the `@types` packages for Node and React.
+
+| Package | Why | License |
+|---|---|---|
+| `better-auth` | Sign-in, sessions, two-step sign-in, Google | MIT |
+| `drizzle-orm` | Database queries and schema | Apache-2.0 |
+| `pg` | Postgres connection | MIT |
+| `@vercel/functions` | `attachDatabasePool`, so idle database connections close | Apache-2.0 |
+| `zod` | Input and response checks | MIT |
+| `@upstash/qstash` | Sending jobs and checking QStash's signature on delivery | MIT |
+| `aws4fetch` | Signing R2 requests and upload links (the one S3 package approved with R2) | MIT |
+| `nodemailer` | Building correct email messages for the Gmail API | MIT-0 |
+| `web-push` | Push notifications to installed phones | MPL-2.0 |
+| `qrcode` | Check-in QR codes | MIT |
+| `papaparse` | Reading imported CSV files | MIT |
+| `date-fns`, `@date-fns/tz` | Dates in the chapter's time zone | MIT |
+| `rrule` | Repeating events in Google Calendar's format | BSD-3-Clause |
+| `@sentry/nextjs` | Error tracking | MIT |
+| `radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `tw-animate-css`, `sonner` | What shadcn/ui components are built on | MIT, Apache-2.0, ISC |
+| Development: `drizzle-kit` | Writing and running migrations | MIT |
+| Development: `vitest`, `@electric-sql/pglite` | Unit and integration tests | MIT, Apache-2.0 |
+| Development: `@playwright/test`, `@axe-core/playwright` | Acceptance and accessibility tests | Apache-2.0, MPL-2.0 |
+| Development: `prettier`, `prettier-plugin-tailwindcss` | Formatting | MIT |
+| Development: `@types/pg`, `@types/web-push`, `@types/qrcode`, `@types/papaparse`, `@types/nodemailer` | Types for the packages above | MIT |
+
+MPL-2.0 (`web-push`, `@axe-core/playwright`) only asks that changes to those packages' own files be shared. HQ uses them unchanged, so it doesn't affect HQ's MIT license.
+
+Fonts are chosen by the designer and approved in `DESIGN.md`. A rich-text editor isn't in this list. If a later answer needs one (meeting minutes written in HQ, for example), it comes back for approval.
+
+### Stack pack
+
+The agency has no stack pack for Next.js; the only one is for Astro. The tech lead sets up the project by hand right after this PR merges: the scaffold above, test tools, the `agency.json` commands and the CI steps. A Next.js stack pack is recorded as a gap in the agency's tools.
+
+## Consequences
+
+- `docs/services.md` changes: Neon is reached over TCP, not the serverless driver.
+- Some Google API calls take a little more code than with Google's package, all in one client file.
+- CSV is the only import format. If the APOonline export turns out to be Excel-only, reading `.xlsx` needs another package and another approval. The export is tested in milestone 1.
+- `rrule` is mature but changes rarely. If it fails on a Google repeat rule, HQ falls back to the repeat options its own form offers.
+
+## Alternatives considered
+
+- **Neon's serverless driver.** What `docs/services.md` planned. Neon now recommends it for classic serverless, and TCP with a pool for Vercel's Fluid compute. TCP also means tests use the same driver as production.
+- **The AWS SDK for R2.** Two large packages (`@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner`) where `aws4fetch` does the same signing.
+- **Vercel Blob instead of R2.** The client compared them on 2026-12-02 (`docs/services.md`). The tech lead agrees with R2: ten times the space, free downloads, and it bills cents over the free tier instead of stopping. Its risks are handled as the roadmap says: a $1 budget alert, size and type limits on uploads, and uploads only by signed-in members.
+- **Docker for local Postgres.** Not installed on the client's computer, and PGlite covers tests without it.
+
+## Sources
+
+- [Neon: connecting from Vercel](https://neon.com/docs/guides/vercel-connection-methods)
+- [Vercel: `@vercel/functions` and `attachDatabasePool`](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package)
+- [Better Auth: session cookie cache](https://better-auth.com/docs/concepts/session-management), [rate limits](https://better-auth.com/docs/concepts/rate-limit), [OAuth tokens](https://better-auth.com/docs/concepts/oauth)
+- License and version of each package from the npm registry, 2026-12-02
