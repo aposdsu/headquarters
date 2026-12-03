@@ -57,6 +57,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: The form builder moved from Spring to Launch, behind a feature switch.
 - 2026-12-02: Added to Launch: every requirement's calendar is a real Google calendar, and calendars and events can be shared by email or by link, the way Google Calendar does it. People outside the app can join events, and their answers show in HQ. Everything starts members-only. This moves "Inviting non-members to an event through Google Calendar" out of Later.
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
+- 2026-12-02: Private messages moved from Later to Spring, behind a feature switch, on Cloudflare Durable Objects. They are a stretch goal for milestone 4: if the launch work is on schedule, they are built in late December and stay switched off at launch. Otherwise they are built in Spring.
 - 2026-12-02: Onboarding asks for pronouns as well as a preferred first name, both optional. HQ shows the preferred first name everywhere in place of the first name, and pronouns next to the name on profiles and the roster.
 - 2026-12-02: Files move from Vercel Blob to Cloudflare R2: 10 GB free instead of 1 GB, downloads always free, and billed at cents over the free tier instead of stopping for up to 30 days. It adds a Cloudflare account and one S3 client package, both approved with this choice. The tech lead reviews it with the rest of the stack.
 - 2026-12-02: HQ lives at `hq.aposdsu.org`, and app email no longer comes from `app@aposdsu.org`, which felt too generic. The client leans towards both of HQ's Google accounts (sending and calendar) living on `hq.aposdsu.org`; the tech lead confirms it and picks their names.
@@ -284,7 +285,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 
 ### Spring
 - A "start a new term" screen that carries account types and positions forward. Needed before Fall 2027.
-- Private messages between members, built behind a feature switch. Planned to cost $0 on Cloudflare Durable Objects (free plan), once `aposdsu.org` has moved to Cloudflare: it delivers messages live to anyone with HQ open, and push notifications reach everyone else. The tech lead plans it during December, alongside the launch work, so the client can review the plan early. Building it waits until after launch.
+- Private messages between members, built behind a feature switch: one-to-one between any two members, and groups of up to 20 that members make themselves, with blocking. Only the people in a conversation can read it. A reported message and the 10 before it go to the exec board and the admins. Messages are deleted after 12 months, and a deleted account's messages are deleted too. Planned to cost $0 on Cloudflare Durable Objects (free plan): it delivers messages live to anyone with HQ open, and push notifications reach everyone else. The tech lead's plan is in `docs/adr/0001-private-messages-on-durable-objects.md`, for the client to review during December. A stretch goal for milestone 4: if the launch work is on schedule, it is built in late December and stays switched off at launch. Otherwise it is built in Spring.
 
 ### Later
 - The React Native phone app.
@@ -363,6 +364,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
 - A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers members' details, guests' names and emails, files members upload for to-dos (deleted at the end of each term), and what HQ reads from members' personal Google calendars: that it's used only to mark clashes, suggest events and build the heat map, is never shared or written back, and is removed when a member disconnects. Google's app review requires that last part.
+- Private messages: only the people in a conversation can read it, and a reported message (with the 10 before it) goes to the exec board and the admins. Messages are kept for 12 months. The privacy notice is updated with these rules before messaging is switched on.
 - Bugs are approved in GitHub. There's no separate review step in the app.
 - Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app. A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.
 - The repo is a fresh start: no earlier documents are carried over or referenced.
