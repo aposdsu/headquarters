@@ -20,7 +20,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 | Better Auth for sign-in | Requirement | Free and open source. We install its security updates ourselves |
 | Gmail API and Google Calendar API through the chapter's Google Workspace (Nonprofits edition) | Requirement | The chapter already has Workspace, and extra accounts cost nothing |
 | HQ lives at `hq.aposdsu.org` | Preference, confirmed | A subdomain, so `aposdsu.org` stays the chapter's marketing site. A custom domain is free on Vercel Hobby. The address is a setting, so other chapters use their own |
-| Two Google accounts with job-named addresses: an address on `hq.aposdsu.org` sends all app email, with the app's name as the sender name, and `calendar@aposdsu.org` owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account. The client turned down `app@` as too generic. The client leans towards an address on `hq.aposdsu.org`, to match the app's address and keep app email apart from people's own `@aposdsu.org` email. The tech lead confirms this in the plan review and picks the part before the @ and where replies go, before the Google accounts are created. Sending from `hq.aposdsu.org` means adding it as a domain in Google Workspace and giving it its own email records |
+| Two Google accounts on `hq.aposdsu.org`, each named for its job: one sends all app email, with the app's name as the sender name, and one owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account. The client turned down `app@` as too generic, and leans towards both accounts living on `hq.aposdsu.org`, to match the app's address and keep HQ's email apart from people's own `@aposdsu.org` email. The tech lead confirms this in the plan review and picks each account's name and where replies go, before the Google accounts are created. Using `hq.aposdsu.org` means adding it as a domain in Google Workspace and giving it its own email records |
 | Google Cloud project under a Workspace account | Requirement | Client's choice |
 | Upstash QStash for timed and background jobs | Preference, confirmed | Vercel's free plan only runs timed jobs once a day |
 | Sentry, free plan, for error tracking | Preference, confirmed | Vercel's free plan keeps logs for only 1 hour |
@@ -60,7 +60,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: Private messages moved from Later to Spring, behind a feature switch, on Cloudflare Durable Objects. They are a stretch goal for milestone 4: if the launch work is on schedule, they are built in late December and stay switched off at launch. Otherwise they are built in Spring.
 - 2026-12-02: Onboarding asks for pronouns as well as a preferred first name, both optional. HQ shows the preferred first name everywhere in place of the first name, and pronouns next to the name on profiles and the roster.
 - 2026-12-02: Files move from Vercel Blob to Cloudflare R2: 10 GB free instead of 1 GB, downloads always free, and billed at cents over the free tier instead of stopping for up to 30 days. It adds a Cloudflare account and one S3 client package, both approved with this choice. The tech lead reviews it with the rest of the stack.
-- 2026-12-02: HQ lives at `hq.aposdsu.org`, and app email no longer comes from `app@aposdsu.org`, which felt too generic. The client leans towards an address on `hq.aposdsu.org`; the tech lead confirms it and picks the name.
+- 2026-12-02: HQ lives at `hq.aposdsu.org`, and app email no longer comes from `app@aposdsu.org`, which felt too generic. The client leans towards both of HQ's Google accounts (sending and calendar) living on `hq.aposdsu.org`; the tech lead confirms it and picks their names.
 
 ## Assumptions
 
@@ -203,10 +203,10 @@ Everything below is in the Launch release unless it's marked otherwise.
 
 ### 6. Calendar
 - A month calendar in the app, filtered by the calendars a member follows.
-- Each main requirement is one calendar, and each calendar is a real Google calendar owned by `calendar@aposdsu.org`. HQ creates it when the requirement is made and deletes it when the requirement is deleted, after saying who will lose it. HQ keeps the master record of every event, and Google holds a copy that HQ updates automatically.
+- Each main requirement is one calendar, and each calendar is a real Google calendar owned by HQ's calendar account on `hq.aposdsu.org`. HQ creates it when the requirement is made and deletes it when the requirement is deleted, after saying who will lose it. HQ keeps the master record of every event, and Google holds a copy that HQ updates automatically.
 - A private calendar feed link per member, of the events they've signed up for.
 - "Add to my calendar" signs the member up.
-- Google Calendar invitations from `calendar@aposdsu.org` when a member signs up.
+- Google Calendar invitations from HQ's calendar account when a member signs up.
 - Sharing, with the same steps and wording as Google Calendar's own share screens so it feels familiar:
   - Every calendar and event starts members-only.
   - A calendar can be shared with specific people by typing their email, or made public with a link anyone can open or subscribe to from Google or Apple Calendar, with or without the app. Another chapter can be given a whole calendar this way, such as every IC event.
@@ -303,8 +303,8 @@ Everything below is in the Launch release unless it's marked otherwise.
 | Store chapter data | Everything | Neon Postgres, through Drizzle |
 | Send email from the chapter's domain | Invitations, resets, reminders, group email | Gmail API, as HQ's sending account on `hq.aposdsu.org` |
 | Read bounced emails | Knowing an invitation didn't arrive | Gmail API (reading the same mailbox) |
-| Send calendar invitations | Google Calendar | Google Calendar API as `calendar@aposdsu.org` |
-| Create, delete and share Google calendars, add guests, and hear back when guests answer | One Google calendar per requirement, sharing, guests | Google Calendar API as `calendar@aposdsu.org`, with Google's change notifications sent to HQ |
+| Send calendar invitations | Google Calendar | Google Calendar API, as HQ's calendar account on `hq.aposdsu.org` |
+| Create, delete and share Google calendars, add guests, and hear back when guests answer | One Google calendar per requirement, sharing, guests | Google Calendar API, as HQ's calendar account on `hq.aposdsu.org`, with Google's change notifications sent to HQ |
 | Read a member's own Google calendars, with their permission | Personal calendar, suggestions, heat map | Google Calendar API, read-only, using the member's own Google permission. Needs Google's app review (see Assumptions) |
 | Run work later, or on a timer, with retries | Email outbox, Google Calendar outbox, waiting-list holds, reminders, nightly backup | Upstash QStash |
 | Read the details of a file someone picks from the chapter's Google Drive | Shared file list: name, owner (to check it's the chapter's domain), last updated, and the daily check | Google's file picker and the Drive API, with access to only the files picked. Google rates this permission non-sensitive, so the branding check covers it |
