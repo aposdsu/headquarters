@@ -1,0 +1,62 @@
+# Engineering principles
+
+Stack-neutral rules every role follows. Stack packs add language and framework rules on top. When a principle and a ticket disagree, stop and ask the tech lead.
+
+## Done means verified
+
+- Run the project's checks (`agency.json` commands) and show the output before saying anything works.
+- A bug fix starts with a test that fails, then passes.
+
+## Scope
+
+- Do what the ticket says. Anything else you notice goes in a comment or a new issue, not into this PR.
+- One ticket, one branch, one PR.
+
+## Code
+
+- Names come from `GLOSSARY.md`. One word per concept across code, UI and docs.
+- Errors: never swallow them. Catch only where you can handle or add context, then rethrow or report.
+- No defensive checks for states the types or database already rule out.
+- Comments explain why, never what. Delete comments that restate the code.
+- Prefer deleting code to adding abstractions. Add an abstraction on the third use, not the first.
+
+## Data
+
+- Database constraints over app-level checks: unique, foreign key, not null.
+- A change that touches several records happens in one transaction.
+- Side effects outside the system (email, calendar, payments, webhooks) are queued in the same transaction as the write, sent with retries and backoff, and protected against double sending.
+- Store times in UTC, show them in the user's time zone.
+- Migrations are expand-then-contract: the old code must still run against the new schema.
+
+## External services
+
+- Every call has a timeout and a plan for when the service is slow, down or rate-limited.
+- Ask for the narrowest permission or scope that works. A new scope is a decision record and a client decision.
+
+## Security
+
+- Every endpoint and server action checks who is asking and whether they may.
+- Validate input at the boundary. Encode output.
+- Secrets live in the environment, never in code, logs, tests or PRs.
+- No personal data in logs.
+
+## Tests
+
+- Unit tests for logic, integration tests for anything touching the database or a service, end-to-end tests for each acceptance criterion.
+- Don't mock what you own. Mock only the edges you don't control.
+- A test that passes by luck (timing, order, shared state) is a broken test.
+
+## Dependencies
+
+- Prefer the platform and what's already installed. A new dependency needs a reason, a license check, and the client's approval.
+
+## Docs
+
+- A behavior change updates the docs in the same PR.
+- A decision with a lasting consequence gets a decision record in `docs/adr/`.
+
+## Operations
+
+- Structured logs for anything you'd need to debug in production.
+- An error that a user can hit should reach error tracking.
+- Every release has a written way to undo it.

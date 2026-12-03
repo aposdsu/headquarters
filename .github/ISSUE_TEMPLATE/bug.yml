@@ -1,0 +1,21 @@
+name: Bug
+description: Something doesn't match the brief or spec
+labels: ["bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact clicks and values. Link the page.
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens instead
+      description: Add a screenshot if you can.
+    validations: { required: true }

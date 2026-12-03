@@ -1,0 +1,50 @@
+"""Report which variables from .env.example are missing. Never prints values.
+
+Usage: python3 scripts/agency/check_env.py [VAR ...]
+With names, checks only those (for example the ones a ticket needs).
+A variable counts as set if it's in the environment or has a non-empty value in .env.
+Exit code 1 if any required variable is missing.
+"""
+import os
+import re
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[2]
+example = root / ".env.example"
+if not example.exists():
+    print("No .env.example yet. Nothing to check.")
+    sys.exit(0)
+
+required, optional = [], []
+comment = ""
+for line in example.read_text().splitlines():
+    if line.startswith("#"):
+        comment = line
+        continue
+    m = re.match(r"^([A-Z][A-Z0-9_]*)=", line)
+    if m:
+        (optional if "optional" in comment.lower() else required).append(m.group(1))
+        comment = ""
+
+local = {}
+env_file = root / ".env"
+if env_file.exists():
+    for line in env_file.read_text().splitlines():
+        m = re.match(r"^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$", line)
+        if m:
+            local[m.group(1)] = m.group(2).strip().strip('"').strip("'")
+
+wanted = set(sys.argv[1:]) or set(required + optional)
+def is_set(name):
+    return bool(os.environ.get(name) or local.get(name))
+
+missing_req = [n for n in required if n in wanted and not is_set(n)]
+missing_opt = [n for n in optional if n in wanted and not is_set(n)]
+
+for n in sorted(wanted & set(required + optional)):
+    print(f"{'ok     ' if is_set(n) else 'MISSING'} {n}{'' if n in required else ' (optional)'}")
+if missing_req:
+    print(f"\n{len(missing_req)} required variable(s) missing. See docs/setup-accounts.md.")
+    sys.exit(1)
+print("\nAll required variables are set.")
