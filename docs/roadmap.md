@@ -16,15 +16,20 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
   - No screen is built until the client has chosen the visual direction and `DESIGN.md` covers that screen.
   - Anything that rests on an unanswered question is labelled `blocked`, never guessed.
   - If milestone 1 falls behind its dates, working ahead stops and every agent moves to milestone 1 until it's back on track.
-  - Work from later milestones stays behind its feature switch until that milestone's review.
+  - Work from later milestones stays switched off for everyone except its testers until it has passed.
 - **Each ticket works end to end.** It's built from the database to the screen and works before it's marked done.
 - **When a ticket changes, the tickets after it are updated the same day.** Each ticket lists the tickets it relies on, so the tech lead can always see what sits downstream. Whenever something earlier changes, the tech lead goes through every ticket that relies on it, open or not yet started, and updates them before anyone picks them up. Things that count as a change: a ticket's scope, a client answer, a scope change in the brief, a new decision record, or a merged PR that turned out different from its ticket.
   - Each updated ticket gets a comment saying what changed and why.
   - If its acceptance tests are already written, the test author updates them. Engineers still never edit them.
   - If someone is already building it, the tech lead tells them on the ticket, and they adjust before opening their PR.
   - The PR for the earlier change isn't done until this is. Its description lists the tickets it changed.
+- **Every feature has its own switch** (the client's choice on 2026-12-03, Decisions needed question 7). Features are built side by side behind their switches, so one unfinished piece never holds back the rest. How switches work is in `docs/adr/0013-feature-switches.md`.
+  - A switch can be on for named testers only. As soon as a feature is ready to test, it's switched on for the officers testing it and they try it straight away. There is no waiting for a milestone to finish.
+  - It's switched on for everyone once it has passed review, QA and the testers' checks, and the client agrees.
+  - A feature that isn't ready by January 1 stays off for members until it is.
+  - Switches stop releases from waiting on each other. They don't remove real order in the code: a feature that needs another feature's data (check-in needs events) still waits for that work to be merged.
 - **Officers test as they go.** Each part goes to officers to try as soon as it works, so they can start entering real data.
-- **Feature switches.** Anything not yet working stays hidden behind a switch. One unfinished piece never holds back the rest.
+- **Bugs are caught at every step, not at the end.** Acceptance tests come before the code, other tests come with it, every pull request gets an independent review and QA with screenshots, and every earlier test runs again on every pull request, so a change that breaks something already built can't merge. A bug in a feature that's switched on for anyone is fixed before new feature work. See `docs/adr/0014-catching-bugs-early.md`.
 - **The dates are finish dates.** Each milestone's dates say when it should be done. Work on it can start earlier.
 
 ## Epics, milestones and tickets
@@ -53,7 +58,7 @@ The order inside the milestone, so that each step stands on the one before:
 1. **Project skeleton:**
    - The project setup, by hand because there's no Next.js stack pack: test tools, the `agency.json` commands and CI (`docs/adr/0002-stack.md`).
    - Next.js with the database and Better Auth.
-   - The one server-side permission check, the audit log and feature switches.
+   - The one server-side permission check, the audit log and feature switches (`docs/adr/0013-feature-switches.md`).
    - The system admin login and the recovery command.
    - Error tracking.
    - The PWA shell and the bug report button.
@@ -87,7 +92,8 @@ Broken into tickets right after milestone 1, so any ticket with nothing blocking
 
 | Risk | What we do about it |
 |---|---|
-| Everything by January 1 is about four weeks of work for a Large app | Work on every milestone as soon as its tickets are unblocked, with milestone 1 first. Release each part to officers as it works, and keep anything unfinished behind a switch |
+| Everything by January 1 is about four weeks of work for a Large app, and the client chose to keep one date (question 7) | Work on every milestone as soon as its tickets are unblocked, with milestone 1 first. Switch each feature on for testers the moment it's ready, and keep anything unfinished switched off for members |
+| With one date, the features built last get the least testing before members arrive | Bugs are caught on every pull request rather than in a test phase at the end: regression tests, review and QA each time (`docs/adr/0014-catching-bugs-early.md`). A feature is switched on for everyone only after it passes, and bugs in switched-on features are fixed before new work |
 | Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
 | Google's review of calendar reading takes up to two weeks, and could ask for changes | Build a first working version alongside milestone 1 and send the review by about December 10, which leaves about a week of slack if Google asks for changes. The feature is built behind a switch and turned on only once Google approves, so a late approval delays that one feature and nothing else |
 | Working ahead on later milestones means rework if milestone 1 changes something they rely on, or slows milestone 1 down | The rules under "Working ahead never puts launch at risk" above: later tickets wait until what they rely on is merged, never touch code a milestone 1 ticket is changing, never build screens before the design is chosen, and stop entirely if milestone 1 falls behind |

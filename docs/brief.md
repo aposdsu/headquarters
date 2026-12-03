@@ -35,7 +35,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - **Stage:** production use by the whole chapter from launch.
 - **Users:** about 70 current members, at most about 150 active, and about 600 people on record including alumni.
 - **Lifespan:** years. It's maintained by students and handed over as they graduate.
-- **Deadline:** every Launch feature built by **January 1, 2027**. Officers start testing each part as soon as it works, so they can begin planning and entering data. Members are invited from January 1, and spring classes start January 21.
+- **Deadline:** every Launch feature built by **January 1, 2027**, all on one date (the client's choice on 2026-12-03). Every feature is built behind its own feature switch, so features are worked on side by side and unfinished work never holds back finished work. As soon as a feature is ready to test, it's switched on for the testers (officers the client names) and they try it straight away. It's switched on for everyone once it has passed. A feature that isn't ready by January 1 stays off for members until it is. Officers test each part as soon as it works, so they can begin planning and entering data. Members are invited from January 1, and spring classes start January 21.
 - **Budget:** $0 a month.
 - **Client's time:** checks progress a few times a week.
 
@@ -47,6 +47,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - Light and dark mode, following the device's setting.
 - English only. Dates and times follow the chapter's timezone setting (Pacific for this chapter).
 - No uptime promise beyond what Vercel provides.
+- Bugs and UI problems are found before members find them. Every change gets acceptance tests written before it, tests written while it's built, an independent code review, QA with screenshots, and a rerun of every earlier test (regression tests). See `docs/adr/0014-catching-bugs-early.md`.
 
 ## Change log and parking list
 
@@ -68,6 +69,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: Tech lead review. The phone app's API is built with the phone app. Until then every feature sits in one server layer the phone app can use.
 - 2026-12-02: Tech lead review. Officers no longer connect their chapter Google account from the account page: Google's file picker asks when they add a file, and HQ doesn't keep that permission. The daily file check no longer depends on who added the file.
 - 2026-12-02: Tech lead review. Members can turn off Google invitations in their settings, so an event they also see another way shows once. HQ reads guests' answers from Google when they're needed instead of through Google's change notifications.
+- 2026-12-03: Client decision (Decisions needed, question 7): one date. Every Launch feature is still due January 1, and nothing moves to January 21. Every feature gets its own switch, is switched on for testers as soon as it's ready to test, and for everyone once it passes. Finding bugs and UI problems early is a priority, through tests while building, code review, QA and regression tests (`docs/adr/0013-feature-switches.md`, `docs/adr/0014-catching-bugs-early.md`).
 
 ## Assumptions
 
@@ -328,6 +330,9 @@ Confirmed in the tech lead's review. Each row links the decision record that exp
 | Read uploaded spreadsheets | Imports | CSV, read with `papaparse`. The file is never kept | None needed |
 | File bug reports as GitHub issues | Report a bug | A GitHub App the `aposdsu` organization owns ([security](adr/0012-security-defaults-for-launch.md)) | None needed |
 | Track errors | Operations | Sentry, free plan | None needed |
+| Switch each feature off, on for testers, or on for everyone | Every feature, from milestone 1 | HQ's own switches in the database, no outside service ([Feature switches](adr/0013-feature-switches.md)) | None needed |
+| Catch bugs and UI problems on every change | Every ticket | Every earlier test rerun on every pull request, accessibility checks, screenshot comparisons, review, QA and design checks ([Catching bugs early](adr/0014-catching-bugs-early.md)) | None needed |
+| Record how members use HQ: clicks, recordings, heat maps | Finding problems nobody reports | Waiting on the client (Decisions needed, question 21) | None needed |
 | Run checks on every PR | Quality | GitHub Actions | None needed |
 | Accessible pages, checked automatically | Every screen | Playwright with axe in the acceptance tests | `write-acceptance-tests`, installed |
 | Ready for a future phone app | The React Native app later | The same server layer of actions; the phone app's API is added on top when the app is built ([phone app later](adr/0011-ready-for-a-phone-app-without-building-its-api-now.md)) | `actions`, to write |
