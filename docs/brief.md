@@ -24,6 +24,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 | Two Google Cloud projects in the chapter's Workspace: an internal one for HQ's own accounts and the file picker, and an external one for member sign-in and calendar reading | Decided in the tech lead's review | Google sets internal or external once per project. Internal apps aren't reviewed, so HQ can read its own bounces; the external one goes through Google's review. HQ signs in as its own accounts through an admin, not with domain-wide delegation, which could reach every account in the chapter's Workspace. See `docs/adr/0006-how-hq-signs-in-to-google.md` |
 | Upstash QStash for timed and background jobs, with an outbox in the database | Preference, confirmed in the tech lead's review | It holds each job until its time, retries it, and calls HQ only when work is due, so the database can sleep. Kept for launch over Vercel's schedules and workflows, Inngest and Cloudflare. If private messages are built, the tech lead looks again at moving jobs to Cloudflare Workflows. See `docs/adr/0005-background-jobs.md` |
 | Sentry, free plan, for error tracking | Preference, confirmed | Vercel's free plan keeps logs for only 1 hour |
+| PostHog, free plan, for click tracking, recordings of visits and heat maps | Client's choice on 2026-12-03 (question 21) | Shows the bugs and confusing screens nobody reports. Free for 5,000 recordings and 1,000,000 events a month, and it never charges without a card. Details hidden in every recording. See `docs/adr/0015-recording-how-members-use-hq.md` |
 | GitHub: public repo, Issues, a Projects board, Actions | Requirement | Already set up. Open source from day one, MIT license |
 | Playwright for end-to-end tests, Vitest for unit tests | Preference, confirmed | The standard pair for this stack |
 | Web app first, installable on phones (PWA). A React Native (Expo) app later | Requirement, adjusted in the tech lead's review | Every feature is built so a phone app can use it later: its logic lives in one server layer, and the phone app's API is added on top of that layer when the app is built. Better Auth supports phone apps. See `docs/adr/0011-ready-for-a-phone-app-without-building-its-api-now.md` |
@@ -70,6 +71,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: Tech lead review. Officers no longer connect their chapter Google account from the account page: Google's file picker asks when they add a file, and HQ doesn't keep that permission. The daily file check no longer depends on who added the file.
 - 2026-12-02: Tech lead review. Members can turn off Google invitations in their settings, so an event they also see another way shows once. HQ reads guests' answers from Google when they're needed instead of through Google's change notifications.
 - 2026-12-03: Client decision (Decisions needed, question 7): one date. Every Launch feature is still due January 1, and nothing moves to January 21. Every feature gets its own switch, is switched on for testers as soon as it's ready to test, and for everyone once it passes. Finding bugs and UI problems early is a priority, through tests while building, code review, QA and regression tests (`docs/adr/0013-feature-switches.md`, `docs/adr/0014-catching-bugs-early.md`).
+- 2026-12-03: Client decision (Decisions needed, question 21): HQ uses PostHog's free plan for click tracking, recordings of visits and heat maps, with every name, number and anything typed hidden. Only real members on the live site are recorded. Members can turn recording off in their settings, the privacy notice says so, and bug reports link to the visit's recording. It starts without a card (`docs/adr/0015-recording-how-members-use-hq.md`).
 
 ## Assumptions
 
@@ -127,7 +129,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Feature switches an admin turns on and off.
 - The audit log, with a screen to read it.
 - The app installs to a phone's home screen.
-- A "Report a bug" button on every page for signed-in members. It files a public GitHub issue labelled `bug` through a GitHub App the `aposdsu` organization owns, warns the member that the report is public, and adds only the page and device, never the member's details. At most 5 reports per member a day. The client approves a bug by adding `client-approved`.
+- A "Report a bug" button on every page for signed-in members. It files a public GitHub issue labelled `bug` through a GitHub App the `aposdsu` organization owns, warns the member that the report is public, and adds only the page, the device and a link to the visit's recording (which only people with a PostHog login can open), never the member's details. At most 5 reports per member a day. The client approves a bug by adding `client-approved`.
 - One help page, plus tooltips throughout.
 
 ### 2. Chapter setup and members
@@ -269,6 +271,7 @@ Everything below is in the Launch release unless it's marked otherwise.
     | A file is waiting for your approval | Whoever can approve that to-do |
 
   - A notification settings page where each member turns each kind on or off, separately for in-app, push to their phone, and email. Sensible defaults start on. A few can't be turned off: event cancellations and anything about money.
+  - A setting to turn off recordings of their own visits, on by default.
   - Push notifications go to phones that have the app installed. Urgent announcements always go to phones.
 - Email from the app, sent from HQ's address on `hq.aposdsu.org`:
   - Emails to a chosen group, with names filled in.
@@ -332,7 +335,7 @@ Confirmed in the tech lead's review. Each row links the decision record that exp
 | Track errors | Operations | Sentry, free plan | None needed |
 | Switch each feature off, on for testers, or on for everyone | Every feature, from milestone 1 | HQ's own switches in the database, no outside service ([Feature switches](adr/0013-feature-switches.md)) | None needed |
 | Catch bugs and UI problems on every change | Every ticket | Every earlier test rerun on every pull request, accessibility checks, screenshot comparisons, review, QA and design checks ([Catching bugs early](adr/0014-catching-bugs-early.md)) | None needed |
-| Record how members use HQ: clicks, recordings, heat maps | Finding problems nobody reports | Waiting on the client (Decisions needed, question 21) | None needed |
+| Record how members use HQ: clicks, recordings, heat maps | Finding problems nobody reports | PostHog, free plan ([Recording how members use HQ](adr/0015-recording-how-members-use-hq.md)) | None needed |
 | Run checks on every PR | Quality | GitHub Actions | None needed |
 | Accessible pages, checked automatically | Every screen | Playwright with axe in the acceptance tests | `write-acceptance-tests`, installed |
 | Ready for a future phone app | The React Native app later | The same server layer of actions; the phone app's API is added on top when the app is built ([phone app later](adr/0011-ready-for-a-phone-app-without-building-its-api-now.md)) | `actions`, to write |
@@ -386,7 +389,7 @@ No third-party skills are needed. There's no stack pack for Next.js, so the tech
 - Creating events is a permission, given by default to the exec board and to the "Event organiser" role.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
-- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers members' details, guests' names and emails, files members upload for to-dos (deleted at the end of each term), and what HQ reads from members' personal Google calendars: that it's used only to mark clashes, suggest events and build the heat map, is never shared or written back, and is removed when a member disconnects. Google's app review requires that last part.
+- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers members' details, guests' names and emails, files members upload for to-dos (deleted at the end of each term), and what HQ reads from members' personal Google calendars: that it's used only to mark clashes, suggest events and build the heat map, is never shared or written back, and is removed when a member disconnects. Google's app review requires that last part. It also covers recordings of visits: details are hidden, only people the client chooses can watch them, they're kept up to 30 days, and members can turn them off.
 - Private messages: only the people in a conversation can read it, and a reported message (with the 10 before it) goes to the exec board and the admins. Messages are kept for 12 months. The privacy notice is updated with these rules before messaging is switched on.
 - Bugs are approved in GitHub. There's no separate review step in the app.
 - Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app. A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.

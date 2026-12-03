@@ -54,7 +54,7 @@ The suite is split across parallel CI jobs once it takes more than about 10 minu
 
 - Errors reach Sentry (`docs/adr/0002-stack.md`), and the tech lead is alerted to new ones.
 - The "Report a bug" button stays on every page.
-- How members actually use HQ (clicks, heat maps and recordings of sessions) needs a new service. That is question 21 in the Decisions needed issue.
+- PostHog shows how members actually use HQ: clicks, heat maps and recordings of visits with details hidden (`docs/adr/0015-recording-how-members-use-hq.md`). The tech lead watches recordings tied to bug reports, to newly switched-on features and to visits with errors.
 
 ## Consequences
 

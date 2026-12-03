@@ -84,6 +84,7 @@ Already installed: `next`, `react`, `react-dom`, `tailwindcss`, `@tailwindcss/tu
 | `date-fns`, `@date-fns/tz` | Dates in the chapter's time zone | MIT |
 | `rrule` | Repeating events in Google Calendar's format | BSD-3-Clause |
 | `@sentry/nextjs` | Error tracking | MIT |
+| `posthog-js` | Click tracking, recordings of visits and heat maps, approved by the client with question 21 (`docs/adr/0015-recording-how-members-use-hq.md`) | Apache-2.0 and MIT |
 | `radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `tw-animate-css`, `sonner` | What shadcn/ui components are built on | MIT, Apache-2.0, ISC |
 | Development: `drizzle-kit` | Writing and running migrations | MIT |
 | Development: `vitest`, `@electric-sql/pglite` | Unit and integration tests | MIT, Apache-2.0 |

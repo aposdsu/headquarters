@@ -40,7 +40,7 @@ The people who can change permissions must use two-step sign-in. Public forms an
 
 - A GitHub App owned by the `aposdsu` organization, installed only on this repo, with permission to read and write issues and nothing else.
 - For each report, HQ makes a token that lasts an hour, signed with the app's private key from the environment. Issues show as the app, not as a person.
-- As the brief says, the report includes only the page and the device. HQ drops the address's query string, which can contain ids.
+- As the brief says, the report includes only the page, the device and a link to the visit's PostHog recording, which only people with a PostHog login can open (`docs/adr/0015-recording-how-members-use-hq.md`). HQ drops the address's query string, which can contain ids.
 
 ### Tokens and sessions
 

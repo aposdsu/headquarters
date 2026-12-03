@@ -60,7 +60,7 @@ The order inside the milestone, so that each step stands on the one before:
    - Next.js with the database and Better Auth.
    - The one server-side permission check, the audit log and feature switches (`docs/adr/0013-feature-switches.md`).
    - The system admin login and the recovery command.
-   - Error tracking.
+   - Error tracking, and recordings of visits with PostHog on the live site, with details hidden (`docs/adr/0015-recording-how-members-use-hq.md`), so officers' testing in December is recorded from the start.
    - The PWA shell and the bug report button.
 2. **Google's app approval, worked on alongside steps 3 to 6 so it can be sent as soon as possible:**
    - The public home page and the privacy notice on `hq.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
