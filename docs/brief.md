@@ -19,8 +19,8 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 | Cloudflare R2 for files, in private buckets shared through links that expire | Preference, confirmed | 10 GB free and downloads always free, against Vercel Blob's 1 GB. Over the free tier it's billed at cents rather than stopping for up to 30 days. Chosen over Vercel Blob on 2026-12-02; the comparison is in `docs/services.md`. Talking to R2 needs one S3 client package, approved with this choice |
 | Better Auth for sign-in | Requirement | Free and open source. We install its security updates ourselves |
 | Gmail API and Google Calendar API through the chapter's Google Workspace (Nonprofits edition) | Requirement | The chapter already has Workspace, and extra accounts cost nothing |
-| HQ lives at `hq.aposdsu.org` | Preference, confirmed | A subdomain, so `aposdsu.org` itself stays free for the chapter's website. A custom domain is free on Vercel Hobby. The address is a setting, so other chapters use their own |
-| Two Google accounts with job-named addresses: `hq@aposdsu.org` sends all app email, with the app's name as the sender name, and `calendar@aposdsu.org` owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account. The client turned down `app@` as too generic. The tech lead picks the final sending address in the plan review, following industry practice: `hq@aposdsu.org` or an address on `hq.aposdsu.org`, and where replies go. It must be settled before the Google accounts are created |
+| HQ lives at `hq.aposdsu.org` | Preference, confirmed | A subdomain, so `aposdsu.org` stays the chapter's marketing site. A custom domain is free on Vercel Hobby. The address is a setting, so other chapters use their own |
+| Two Google accounts with job-named addresses: an address on `hq.aposdsu.org` sends all app email, with the app's name as the sender name, and `calendar@aposdsu.org` owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account. The client turned down `app@` as too generic. The client leans towards an address on `hq.aposdsu.org`, to match the app's address and keep app email apart from people's own `@aposdsu.org` email. The tech lead confirms this in the plan review and picks the part before the @ and where replies go, before the Google accounts are created. Sending from `hq.aposdsu.org` means adding it as a domain in Google Workspace and giving it its own email records |
 | Google Cloud project under a Workspace account | Requirement | Client's choice |
 | Upstash QStash for timed and background jobs | Preference, confirmed | Vercel's free plan only runs timed jobs once a day |
 | Sentry, free plan, for error tracking | Preference, confirmed | Vercel's free plan keeps logs for only 1 hour |
@@ -59,7 +59,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
 - 2026-12-02: Onboarding asks for pronouns as well as a preferred first name, both optional. HQ shows the preferred first name everywhere in place of the first name, and pronouns next to the name on profiles and the roster.
 - 2026-12-02: Files move from Vercel Blob to Cloudflare R2: 10 GB free instead of 1 GB, downloads always free, and billed at cents over the free tier instead of stopping for up to 30 days. It adds a Cloudflare account and one S3 client package, both approved with this choice. The tech lead reviews it with the rest of the stack.
-- 2026-12-02: HQ lives at `hq.aposdsu.org`, and app email no longer comes from `app@aposdsu.org`, which felt too generic. The tech lead picks the new sending address (`hq@aposdsu.org` for now, or an address on `hq.aposdsu.org`).
+- 2026-12-02: HQ lives at `hq.aposdsu.org`, and app email no longer comes from `app@aposdsu.org`, which felt too generic. The client leans towards an address on `hq.aposdsu.org`; the tech lead confirms it and picks the name.
 
 ## Assumptions
 
@@ -259,7 +259,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 
   - A notification settings page where each member turns each kind on or off, separately for in-app, push to their phone, and email. Sensible defaults start on. A few can't be turned off: event cancellations and anything about money.
   - Push notifications go to phones that have the app installed. Urgent announcements always go to phones.
-- Email from the app, sent from `hq@aposdsu.org`:
+- Email from the app, sent from HQ's address on `hq.aposdsu.org`:
   - Emails to a chosen group, with names filled in.
   - Reminders before events, and before to-dos are due.
   - "You're behind" notices near the end of term.
@@ -300,7 +300,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 |---|---|---|
 | Sign members in, invite them, reset passwords, two-step sign-in, Google sign-in | Foundation | Better Auth |
 | Store chapter data | Everything | Neon Postgres, through Drizzle |
-| Send email from the chapter's domain | Invitations, resets, reminders, group email | Gmail API as `hq@aposdsu.org` |
+| Send email from the chapter's domain | Invitations, resets, reminders, group email | Gmail API, as HQ's sending account on `hq.aposdsu.org` |
 | Read bounced emails | Knowing an invitation didn't arrive | Gmail API (reading the same mailbox) |
 | Send calendar invitations | Google Calendar | Google Calendar API as `calendar@aposdsu.org` |
 | Create, delete and share Google calendars, add guests, and hear back when guests answer | One Google calendar per requirement, sharing, guests | Google Calendar API as `calendar@aposdsu.org`, with Google's change notifications sent to HQ |

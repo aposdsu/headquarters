@@ -68,7 +68,7 @@ The order inside the milestone, so that each step stands on the one before:
 5. **Members:**
    - Profiles and profile fields with who can see them.
    - The invitation list, the spreadsheet and APOonline imports, and records without an email.
-   - Invitation email from `hq@aposdsu.org`.
+   - Invitation email from HQ's address on `hq.aposdsu.org`.
    - Onboarding.
 6. **Roster tools:**
    - The roster check page and membership stages.
