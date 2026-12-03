@@ -6,6 +6,7 @@
     "code_host": "github",
     "tracker": "github",
     "tracker_board": "github-projects",
+    "project_number": 1,
     "ci": "github-actions"
   },
   "stack_packs": [],
