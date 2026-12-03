@@ -55,7 +55,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: Help that opens beside each page, in a side drawer, is parked for later. Launch has one help page plus tooltips throughout.
 - 2026-12-02: The React Native phone app is parked for later. The web app is built so it's ready for one.
 - 2026-12-02: The list of document links became a shared file list: files the whole chapter can see, added from the chapter's own `aposdsu.org` Google Drive (never a personal Drive) by people with permission, with who added them, last updated, and a daily check for files that are no longer available. No folders for now.
-- 2026-12-02: Added to Launch: to-dos, the admin work members have to get done (pay dues, fill out a form, submit a transcript), shown next to their requirements. Reminders about to-dos are notifications.
+- 2026-12-02: Added to Launch: tasks, the admin work members have to get done (pay dues, fill out a form, submit a transcript), shown next to their requirements. Reminders about tasks are notifications.
 - 2026-12-02: The form builder moved from Spring to Launch, behind a feature switch.
 - 2026-12-02: Added to Launch: every requirement's calendar is a real Google calendar, and calendars and events can be shared by email or by link, the way Google Calendar does it. People outside the app can join events, and their answers show in HQ. Everything starts members-only. This moves "Inviting non-members to an event through Google Calendar" out of Later.
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
@@ -78,14 +78,15 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
   - Behind (8 and 9): "on pace" for hour and count targets. Percentage targets are shown over the whole term by default, with "so far" as a chapter setting; a member is behind when they need more than half of the remaining meetings. Closers can mark a member excused.
   - Guests (10 and 19): guests never use HQ. Every calendar is public, and an event's public Google link is how people outside the chapter see it. Organisers add guests in HQ by email (Google invites them, and they answer or cancel in Google) or by name only, and guests count toward the attendance limit. HQ's guest form and "ask to join" are dropped. For members, HQ is the source of truth: a "No" in Google never changes a sign-up.
   - Online check-in (11): the changing code without the location check.
-  - To-dos (12, and the client's addition): a to-do can be due after its term ends. Each to-do sets when uploads are deleted: after the responsible exec member approves (the default) or when the to-do closes.
+  - Tasks (12, and the client's addition): a task can be due after its term ends. Each task sets when uploads are deleted: after the responsible exec member approves (the default) or when the task closes.
   - Money (13 and 14): budgets belong to a group or a position. Dues waivers are a Treasurer permission.
   - Minutes (15): a linked Google Doc.
-  - Form builder (16): milestone 4, tied to to-dos and requirements rather than a general Google Forms replacement: common questions, file upload, sections and branching, and approval by the responsible exec member. No public forms. To-dos done by upload now come with the form builder.
+  - Form builder (16): milestone 4, tied to tasks and requirements rather than a general Google Forms replacement: common questions, file upload, sections and branching, and approval by the responsible exec member. No public forms. Tasks done by upload now come with the form builder.
   - Reports (17): a report builder with charts at launch, with ready-made reports shipped first.
   - Calendar feed (18): parked. Members get Google invitations only.
   - Neon (20): the paid plan is approved as a fallback, billed only after the switch.
 - 2026-12-03: Client addition: a System page for admins showing database hours, email, jobs and storage against their free limits, the Google connection, and the last backup. HQ also emails the client and admins at 50% and 80% of the month's database hours, so the client can switch Neon to its paid plan in time.
+- 2026-12-03: Client decision: "to-dos" are called "tasks" everywhere: in HQ's screens, the docs and the glossary.
 
 ## Assumptions
 
@@ -200,23 +201,23 @@ Everything below is in the Launch release unless it's marked otherwise.
 - A member's progress over this term, this year and all time, plus progress bars.
 - An officer's table of everyone's progress on one requirement.
 - Leaderboards per requirement and per pledge class.
-- To-dos: the admin work members have to get done, such as paying dues, filling out a form or submitting a transcript. Requirements earn credit; a to-do is simply done or not done. Each member sees their to-do list next to their requirements and progress.
-  - Officers create a to-do with a title, instructions and a due date, and choose who it's for the same way as a requirement: account types, groups, positions or single members, for a term. Creating to-dos is a permission, given to the exec board by default.
-  - Each to-do is completed one of three ways:
+- Tasks: the admin work members have to get done, such as paying dues, filling out a form or submitting a transcript. Requirements earn credit; a task is simply done or not done. Each member sees their task list next to their requirements and progress.
+  - Officers create a task with a title, instructions and a due date, and choose who it's for the same way as a requirement: account types, groups, positions or single members, for a term. Creating tasks is a permission, given to the exec board by default.
+  - Each task is completed one of three ways:
     - Ticked off by the member.
     - Done automatically when HQ sees it happen: the Treasurer records the member's dues payment or waives the dues in full.
-    - A form the member fills in, from the form builder: a file upload such as a transcript, or answers to questions. The exec member responsible for the to-do approves the submission or sends it back with a note, and approving ticks the to-do off.
+    - A form the member fills in, from the form builder: a file upload such as a transcript, or answers to questions. The exec member responsible for the task approves the submission or sends it back with a note, and approving ticks the task off.
   - Officers see a table of who's done, who's waiting for approval and who's overdue, like the requirement progress table.
-  - Uploaded files are private: only the member and people with permission to approve that to-do can see them.
-  - A to-do belongs to a term, and closes on its due date or at the end of its term, whichever is later, so work that can only happen after grades come out can be due after the term ends (question 12).
-  - Each to-do has a setting, chosen when it's set up, for when uploaded files are deleted:
+  - Uploaded files are private: only the member and people with permission to approve that task can see them.
+  - A task belongs to a term, and closes on its due date or at the end of its term, whichever is later, so work that can only happen after grades come out can be due after the term ends (question 12).
+  - Each task has a setting, chosen when it's set up, for when uploaded files are deleted:
     - **After approval (the default).** As soon as the responsible exec member approves a member's submission, that member's files are deleted.
-    - **When the to-do closes.**
-    - A file that's sent back is deleted when the member uploads a replacement, or when the to-do closes. Changing the setting never brings back deleted files.
+    - **When the task closes.**
+    - A file that's sent back is deleted when the member uploads a replacement, or when the task closes. Changing the setting never brings back deleted files.
     - The record of who submitted, who approved and when, and the file's name, stays for reports without the file.
-  - HQ also adds a few to-dos on its own for things it knows are waiting: submit attendance for an event you went to, approve a waiting proposal, close an event. They tick themselves off when done.
-  - Reminders before a to-do is due and when it's overdue are notifications (section 8).
-  - Built in milestone 3, alongside dues. To-dos completed by a form or upload come with the form builder in milestone 4.
+  - HQ also adds a few tasks on its own for things it knows are waiting: submit attendance for an event you went to, approve a waiting proposal, close an event. They tick themselves off when done.
+  - Reminders before a task is due and when it's overdue are notifications (section 8).
+  - Built in milestone 3, alongside dues. Tasks completed by a form or upload come with the form builder in milestone 4.
 
 ### 5. Events and attendance
 - Events with one main requirement (its type and calendar) and any number of extra requirements, each with a credit amount that may be zero.
@@ -274,11 +275,11 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Dues per account type, a due date, payments recorded by hand, one-off fees, and who owes what.
 - Automatic late fees, off by default.
 - A ledger of money in and out, with export, and budgets. Each budget belongs to one group (such as a committee) or one position, and the Treasurer records spending against it (question 13).
-- Dues waivers (question 14). Waiving all or part of a member's dues is a permission, given to the Treasurer by default, with a reason only money officers can see. A full waiver ticks off the dues to-do. A chapter that wants a second person to approve each waiver gives the permission "with approval".
+- Dues waivers (question 14). Waiving all or part of a member's dues is a permission, given to the Treasurer by default, with a reason only money officers can see. A full waiver ticks off the dues task. A chapter that wants a second person to approve each waiver gives the permission "with approval".
 - The chapter store: items with sizes and prices. Members order and pay by Venmo outside the app, and the Treasurer marks the order paid. Pickup only.
 
 ### 8. Telling people things, and documents
-- A home page built from blocks the chapter can reorder: announcements, my to-dos, my upcoming events, my progress, what I owe, events I can sign up for, and recently shared files.
+- A home page built from blocks the chapter can reorder: announcements, my tasks, my upcoming events, my progress, what I owe, events I can sign up for, and recently shared files.
 - Announcements, with images.
 - Notifications:
   - A bell on every page with the number unread. It opens the latest few.
@@ -300,17 +301,17 @@ Everything below is in the Launch release unless it's marked otherwise.
     | Dues are coming due, or a late fee is added | That member |
     | A store order is marked paid | That member |
     | A member is falling behind on a requirement | That member |
-    | A to-do is added for you | That member |
-    | A to-do is coming due, or is overdue | That member |
+    | A task is added for you | That member |
+    | A task is coming due, or is overdue | That member |
     | A form submission is approved or sent back | That member |
-    | A form submission is waiting for your approval | The exec member responsible for that to-do |
+    | A form submission is waiting for your approval | The exec member responsible for that task |
 
   - A notification settings page where each member turns each kind on or off, separately for in-app, push to their phone, and email. Sensible defaults start on. A few can't be turned off: event cancellations and anything about money.
   - A setting to turn off recordings of their own visits, on by default.
   - Push notifications go to phones that have the app installed. Urgent announcements always go to phones.
 - Email from the app, sent from HQ's address on `hq.aposdsu.org`:
   - Emails to a chosen group, with names filled in.
-  - Reminders before events, and before to-dos are due.
+  - Reminders before events, and before tasks are due.
   - "You're behind" notices near the end of term.
 - Filtering the member list (for example, everyone behind on service), saving the filter, and copying the emails or phone numbers.
 - A shared file list: one list of files shared with the whole chapter, such as documents about events. No folders for now.
@@ -323,13 +324,13 @@ Everything below is in the Launch release unless it's marked otherwise.
   - HQ checks every file once a day, the way a member's browser would, so the check keeps working after the person who added a file leaves. A file that's been deleted, put in the trash or made private is marked "No longer available", and the person who added it is notified to fix or remove it. If they've left, the people who can manage shared files are notified instead.
   - Filters, sorting, and a list or large-icon view.
 - Meeting minutes (question 15): a Google Doc from the chapter's Drive, linked on the meeting's event page and picked the same way as shared files. The secretary keeps writing in Google Docs. Whoever can see the meeting is notified when minutes are linked, and when the Doc changes in Drive (checked in the daily file check).
-- A form builder, milestone 4, behind a feature switch (question 16). For now, forms belong to to-dos, and through them to requirements: they replace the Google Form, Google Sheet and HQ round trip, so members submit in HQ and the exec member responsible reviews and approves in one place. It isn't a general Google Forms replacement yet.
+- A form builder, milestone 4, behind a feature switch (question 16). For now, forms belong to tasks, and through them to requirements: they replace the Google Form, Google Sheet and HQ round trip, so members submit in HQ and the exec member responsible reviews and approves in one place. It isn't a general Google Forms replacement yet.
   - Questions: short answer, paragraph, multiple choice, checkboxes, dropdown, date, and file upload (such as a transcript). Questions can be required.
   - Sections, and "go to a section based on an answer".
-  - One submission per member, which they can edit until it's approved or the to-do closes.
-  - Who it's for comes from its to-do.
-  - The responsible exec member sees a table of submissions, opens each one, and approves it or sends it back with a note. Approving ticks off the to-do. The table downloads as a spreadsheet.
-  - Uploaded files follow the to-do's file deletion setting.
+  - One submission per member, which they can edit until it's approved or the task closes.
+  - Who it's for comes from its task.
+  - The responsible exec member sees a table of submissions, opens each one, and approves it or sends it back with a note. Approving ticks off the task. The table downloads as a spreadsheet.
+  - Uploaded files follow the task's file deletion setting.
   - No public forms and no anonymous responses. Anything for people outside HQ uses Google Forms until that flow is worked out.
 
 ### 9. Reports and records
@@ -369,7 +370,7 @@ Confirmed in the tech lead's review. Each row links the decision record that exp
 | Read a member's own Google calendars, with their permission | Personal calendar, suggestions, heat map | Google Calendar API, read-only, in the external Google project. Needs Google's app review ([Google sign-in](adr/0006-how-hq-signs-in-to-google.md), [calendars](adr/0008-google-calendars.md)) | None needed |
 | Run work later, or on a timer, with retries | Email, calendar changes, waiting-list holds, reminders, the daily sweep | An outbox in Postgres, delivered by Upstash QStash ([background jobs](adr/0005-background-jobs.md)) | `side-effects`, to write |
 | Read the details of a file someone picks from the chapter's Google Drive | Shared file list and its daily check | Google's file picker with a short-lived permission, then a daily check with an API key ([shared files](adr/0009-shared-files-checked-without-anyones-account.md)) | None needed |
-| Store files | Announcement images, check-in photos, event files, logo, files uploaded for to-dos (kept private) | Cloudflare R2 through `aws4fetch`, in private buckets. Members get links that last an hour ([stack](adr/0002-stack.md)) | None needed |
+| Store files | Announcement images, check-in photos, event files, logo, files uploaded for tasks (kept private) | Cloudflare R2 through `aws4fetch`, in private buckets. Members get links that last an hour ([stack](adr/0002-stack.md)) | None needed |
 | Back up the database nightly and keep 30 days | Recovery beyond Neon's 6-hour window | A scheduled GitHub Actions job runs `pg_dump`, encrypts the file and uploads it to a private R2 bucket. Never an Actions artifact ([background jobs](adr/0005-background-jobs.md)) | None needed |
 | Push notifications to phones | Notifications | Standard Web Push with `web-push`. No paid service | None needed |
 | Check a phone's location at check-in | QR check-in | The browser's location API | None needed |
@@ -410,7 +411,7 @@ No third-party skills are needed. There's no stack pack for Next.js, so the tech
 
 - A public sign-up link: the app is invite-only.
 - Members recording their own hours: credit comes from events or officers.
-- A general file store: chapter documents stay in Google Drive and HQ keeps links to them (the shared file list). HQ stores only files that belong to something in the app, such as announcement images, event files, check-in photos, files uploaded for to-dos and the logo, in Cloudflare R2.
+- A general file store: chapter documents stay in Google Drive and HQ keeps links to them (the shared file list). HQ stores only files that belong to something in the app, such as announcement images, event files, check-in photos, files uploaded for tasks and the logo, in Cloudflare R2.
 - Folders in the shared file list, and files shared with only some members. The shared file list is for files the whole chapter can see.
 - Photo albums.
 - Bulk text messages: officers copy phone numbers instead.
@@ -434,7 +435,7 @@ No third-party skills are needed. There's no stack pack for Next.js, so the tech
 - Creating events is a permission, given by default to the exec board and to the "Event organiser" role.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
-- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers members' details, guests' names and emails, files members upload for to-dos (deleted once the responsible exec member approves them, or when the to-do closes, as each to-do is set up), and what HQ reads from members' personal Google calendars: that it's used only to mark clashes, suggest events and build the heat map, is never shared or written back, and is removed when a member disconnects. Google's app review requires that last part. It also covers recordings of visits: details are hidden, only people the client chooses can watch them, they're kept up to 30 days, and members can turn them off.
+- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers members' details, guests' names and emails, files members upload for tasks (deleted once the responsible exec member approves them, or when the task closes, as each task is set up), and what HQ reads from members' personal Google calendars: that it's used only to mark clashes, suggest events and build the heat map, is never shared or written back, and is removed when a member disconnects. Google's app review requires that last part. It also covers recordings of visits: details are hidden, only people the client chooses can watch them, they're kept up to 30 days, and members can turn them off.
 - Private messages: only the people in a conversation can read it, and a reported message (with the 10 before it) goes to the exec board and the admins. Messages are kept for 12 months. The privacy notice is updated with these rules before messaging is switched on.
 - Bugs are approved in GitHub. There's no separate review step in the app.
 - Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app. A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.

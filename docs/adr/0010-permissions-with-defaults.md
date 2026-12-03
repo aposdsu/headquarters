@@ -10,7 +10,7 @@ A few rules in the brief were written as facts about who can do something, such 
 
 ## Context
 
-- The brief already treats most actions this way, for example "Creating to-dos is a permission, given to the exec board by default".
+- The brief already treats most actions this way, for example "Creating tasks is a permission, given to the exec board by default".
 - Three rules were written as fixed facts instead:
   - "Only an exec can delete an account."
   - "Only the exec board sets requirements."

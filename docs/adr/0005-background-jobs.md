@@ -30,7 +30,7 @@ QStash stays for launch. When private messages are built, the tech lead compares
   - checks guests' answers in Google for upcoming events, and puts Google's copies of events back in line with HQ's;
   - refreshes members' busy times for the heat map;
   - checks shared files and linked meeting minutes, and notifies members when minutes changed;
-  - closes to-dos whose due date or term has ended, and deletes their remaining uploads;
+  - closes tasks whose due date or term has ended, and deletes their remaining uploads;
   - records usage against Neon's, Gmail's and QStash's limits, and emails the client and the admins at 50% and 80% of Neon's hours (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
 - **Nightly backup.** A scheduled GitHub Actions workflow runs `pg_dump`, encrypts the file, and uploads it to a private R2 bucket. R2 deletes backups after 30 days. The backup is never uploaded as an Actions artifact, because the repo is public. GitHub can skip scheduled runs, so the daily sweep alerts the tech lead if the newest backup is more than 48 hours old.
 - **Budget.** A busy day should use about 300 of the 1,000 messages: about 150 actions with side effects, about 100 scheduled jobs, the sweep and some retries. HQ counts its own messages and alerts at 500.

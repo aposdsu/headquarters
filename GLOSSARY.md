@@ -68,9 +68,9 @@ A **Target** set for one **Member** on one **Requirement**, recording who set it
 Progress towards a **Requirement**, created when an **Event** closes or when an officer adds it by hand.
 _Avoid_: Points, hours (as the general word)
 
-**To-do**:
-Admin work a **Member** has to get done by a due date, such as paying **Dues**, filling out a form or submitting a transcript. Set for **Account types**, **Groups**, **Positions** or single members for a **Term**, like a **Requirement**, but it's done or not done and never earns **Credit**. Completed by ticking it off, automatically when HQ sees it happen, or by uploading a file an officer approves.
-_Avoid_: Task, assignment, checklist item
+**Task**:
+Admin work a **Member** has to get done by a due date, such as paying **Dues**, filling out a form or submitting a transcript. Set for **Account types**, **Groups**, **Positions** or single members for a **Term**, like a **Requirement**, but it's done or not done and never earns **Credit**. Completed by ticking it off, automatically when HQ sees it happen, or by a form submission (such as an uploaded transcript) that the responsible exec member approves. Called a to-do until 2026-12-03.
+_Avoid_: To-do, assignment, checklist item
 
 ## Events
 
