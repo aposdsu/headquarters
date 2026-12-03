@@ -94,6 +94,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-03: Client decision: component screenshot tests from the start, on a test-only page of each component in each state. Full-page screenshot tests come after launch, built with fixed test data, a pinned clock and masks over anything that still changes, so changing content never makes them fail (`docs/adr/0014-catching-bugs-early.md`).
 - 2026-12-03: Client decision: a third HQ account, `services@hq.aposdsu.org`, owns every outside service (Vercel, Neon, Cloudflare, Upstash, PostHog) from day one, instead of the client's personal accounts. It's the position account of whoever maintains HQ, so it hands over at transitions. HQ's code never signs in as it.
 - 2026-12-03: Client decision: the daily shared-file check has no backup for now. If the December test shows Google won't answer it anonymously, the check is switched off until the chapter creates a new account used only for it.
+- 2026-12-03: Client decision: the System page is part of the system admin's pages, and its alerts are system admin settings. Database-hour alerts start on; email, job and storage alerts start off, since those counts are on the page. HQ no longer counts emails to hold any back. The two student admins are added when they're ready.
 
 ## Assumptions
 
@@ -151,16 +152,17 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Required for the system admin login.
   - For admins and for every member, it's a setting only the system admin can change: off or required, separately for admins and for everyone, and which kinds are allowed (an authenticator app such as Google Authenticator, a code sent by email, or both). Both settings start off. Backup codes always come with it.
 - A separate system admin login, plus a recovery command for when nobody can get in.
-- System admin settings, which only the system admin can change: the two-step sign-in rules above, and how much uploads are compressed (quality and longest side for photos and for graphics, and the size caps), starting from the defaults in `docs/adr/0002-stack.md`. Changes apply to new uploads only.
+- System admin settings, which only the system admin can change: the two-step sign-in rules above, the System page's alerts, and how much uploads are compressed (quality and longest side for photos and for graphics, and the size caps), starting from the defaults in `docs/adr/0002-stack.md`. Changes apply to new uploads only.
 - Feature switches for every feature: off, on for testers, or on for everyone, changed by admins (`docs/adr/0013-feature-switches.md`).
 - The audit log, with a screen to read it.
-- A System page for admins (the client's addition on 2026-12-03). It reads its numbers when an admin opens it, and never in the background:
+- A System page, part of the system admin's pages (the client's addition on 2026-12-03). It reads its numbers only when someone opens it, never in the background:
   - Database hours used this month against Neon's free 100, with the date it's on pace to run out and the cost of switching to the paid plan, plus data transfer against the free 5 GB.
   - Emails sent today against Gmail's 2,000, background jobs today against QStash's 1,000, and file storage against R2's free 10 GB.
   - The connection to Google, and any calendar or email changes still waiting to go out.
   - When the last nightly backup finished.
   - Links to PostHog and Vercel for their own usage.
-  - Seeing it is a permission, given to admins by default. Each meter is added when the service it measures is built.
+  - Seeing it is a permission held by the system admin, who can also give it to admins. Each meter is added when the service it measures is built.
+  - Alerts are system admin settings: for each meter, on or off, at what level, and who gets them, by email or in-app. Database hours start on, at 50% and 80% of the month, to the system admin and the client, so there's time to switch Neon to its paid plan. Emails, jobs and storage start off: the counts are on the page whenever someone looks.
 - The app installs to a phone's home screen.
 - A "Report a bug" button on every page for signed-in members. It files a public GitHub issue labelled `bug` through a GitHub App the `aposdsu` organization owns, warns the member that the report is public, and adds only the page, the device and a link to the visit's recording (which only people with a PostHog login can open), never the member's details. At most 5 reports per member a day. The client approves a bug by adding `client-approved`.
 - One help page, plus tooltips throughout.

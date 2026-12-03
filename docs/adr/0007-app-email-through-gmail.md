@@ -47,10 +47,8 @@ What HQ sends:
 ### Split by job, not by volume
 
 - One sending account has room for more than twice HQ's busiest expected day.
-- HQ counts what it has sent in the last 24 hours:
-  - At 1,000 it alerts the tech lead.
-  - At 1,500 it holds non-urgent email (reminders, digests, group email) until there's room. Password resets, invitations, cancellations and anything about money still go first.
-- Large invitation runs go out in batches within that room, and the rest follow the next day.
+- HQ doesn't count email to hold any back (the client's decision, 2026-12-03): its busiest day is about 1,000. Emails sent today show on the System page next to Gmail's 2,000, and the system admin can turn on an alert. If Gmail ever refuses a message for being over its daily limit, the outbox tries it again the next day.
+- Large invitation runs go out in batches through the outbox.
 - If HQ ever needs more, a second sending account is added and HQ spreads mail across both. That isn't built now. New kinds of email get a new subject line, not a new account.
 
 ### Where replies go

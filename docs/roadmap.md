@@ -59,7 +59,7 @@ The order inside the milestone, so that each step stands on the one before:
    - The project setup, by hand because there's no Next.js stack pack: test tools, the `agency.json` commands and CI (`docs/adr/0002-stack.md`).
    - Next.js with the database and Better Auth.
    - The one server-side permission check, the audit log and feature switches (`docs/adr/0013-feature-switches.md`).
-   - The admin System page, starting with database hours and the last backup, and the email to the client and admins at 50% and 80% of the month's database hours (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
+   - The System page in the system admin's pages, starting with database hours and the last backup, and its alerts, with the database-hours alert (50% and 80%) on by default (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
    - The system admin login and the recovery command.
    - Error tracking and recordings of visits with PostHog on the live site, with details hidden, including the check that every kind of error arrives (`docs/adr/0015-recording-how-members-use-hq.md`), so officers' testing in December is recorded from the start.
    - The PWA shell and the bug report button.
