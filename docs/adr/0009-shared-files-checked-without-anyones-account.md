@@ -39,6 +39,12 @@ Officers add a shared file with Google's own file picker, signing in with their 
 - The person who added the file is notified.
 - If they've left the chapter, the people who can manage shared files are notified instead.
 
+### Who can add files (client design, 2026-12-03)
+
+- Only a member holding a position that has its own chapter Google account (a position account, such as `leadership@aposdsu.org`) can add files, on top of the "manage shared files" permission.
+- The picker's sign-in asks Google for the signed-in address as well as the file. HQ accepts the file only if that address is the account of a position the member holds right now. The address is read once and not kept.
+- Position accounts change hands at each transition, so files stay with the position, and outgoing holders lose the ability to add files the moment the transition completes.
+
 ### Meeting minutes
 
 - Minutes are a Google Doc from the chapter's Drive, picked with the same file picker and accepted by the same rules (client answer to question 15, 2026-12-03).

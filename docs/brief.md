@@ -87,6 +87,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
   - Neon (20): the paid plan is approved as a fallback, billed only after the switch.
 - 2026-12-03: Client addition: a System page for admins showing database hours, email, jobs and storage against their free limits, the Google connection, and the last backup. HQ also emails the client and admins at 50% and 80% of the month's database hours, so the client can switch Neon to its paid plan in time.
 - 2026-12-03: Client decision: "to-dos" are called "tasks" everywhere: in HQ's screens, the docs and the glossary.
+- 2026-12-03: Client design: transitions between terms. A position can have its own chapter Google account (such as `leadership@aposdsu.org`). Adding next term's holders creates a transition task: the incoming holders first change the position account's backup phone, backup email, two-step verification and password, then an outgoing and an incoming holder tick it off. At that moment the outgoing holders lose the position's permissions and the incoming holders get them, even before their term starts. Without a transition, permissions end on the term's last day. Only holders of a position with its own chapter account can add shared files, signed in to that account.
 
 ## Assumptions
 
@@ -123,6 +124,7 @@ Each of these is easy to get wrong in a rebuild:
 - **Each event has one list of people.** Each person is signed up, then marked present or absent. Nobody is deleted from it.
 - **Closing an event gives credit once,** even if two officers press close at the same moment. Reopening removes exactly the credit that closing gave.
 - **A member's account type and every officer position are recorded per term,** so any past term can still be reported on.
+- **A position's permissions run from the start of its term, or from its transition if that comes first, until the next transition or the term's last day, whichever comes first.** The server-side permission check uses these dates, so nobody keeps an officer's access after their time is over.
 - **A member's progress is added up from their credits when the page loads.** It's never stored as a running total.
 - **Every permission is checked on the server before an action runs.** Hiding a button isn't security.
 - **Every change is logged** with who made it and when, in the same step as the change.
@@ -186,6 +188,13 @@ Everything below is in the Launch release unless it's marked otherwise.
 - A screen showing where each of a person's permissions comes from.
 - Proposals: a role can be given "with approval", so a chair proposes something and the named approver approves it. A waiting item shows its age to approvers, and nobody approves their own proposal.
 - Last-admin protection.
+- A position can have its own chapter Google account, such as `leadership@aposdsu.org`, set by an admin on the position's page. It's shared by everyone holding the position that term.
+- **Transitions** between terms (the client's design, 2026-12-03). Positions are held per term, a position can have more than one person in it, and next term's holders can be added early, such as the fall Leadership Chair in spring.
+  - When next term's holders are added, HQ creates a transition task for that position, for its outgoing and incoming holders. If nobody is added for next term, there's no transition.
+  - For a position with its own chapter Google account, the first steps of the task are for the incoming holders: change that account's backup phone number, backup email, two-step verification and password, so the outgoing holders can no longer sign in to it.
+  - The transition is complete when one outgoing holder and one incoming holder have each ticked it off on the task. An admin or the exec board can also complete it, for example when an outgoing holder isn't available.
+  - When it's complete, the outgoing holders lose every permission that came from the position straight away, and the incoming holders get them straight away, even before their term starts. Someone who holds the same position in both terms keeps it.
+  - With no transition (nobody added for next term, or the task never completed), the outgoing holders' permissions end on the term's last day. That's the end date in the term's settings, which admins can change, and anyone they give the permission to, such as the president.
 
 ### 4. Requirements and credit
 - Requirements the chapter writes, with named parts and a cap on credit earned outside chapter events. Setting requirements is a permission, given to the exec board by default.
@@ -317,8 +326,9 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Filtering the member list (for example, everyone behind on service), saving the filter, and copying the emails or phone numbers.
 - A shared file list: one list of files shared with the whole chapter, such as documents about events. No folders for now.
   - Every member can see the list and open the files. Adding, renaming and removing files is a permission, given to the exec board by default. Admins can give it to chair positions or to anyone else.
+  - Only someone who holds a position with its own chapter Google account can add files, and Google's file picker must be signed in to that position's account (HQ checks which account it is). So every shared file comes from a position account or the chapter's shared drives, and stays with the position when people change at a transition.
   - Shared files always come from the chapter's own Google Workspace Drive (`aposdsu.org`), never from anyone's personal Drive. The chapter's domain is a setting, so other chapters use theirs.
-  - HQ accounts stay on personal emails. To add a file, a person signs in to Google's file picker with their chapter Google account (such as their `@aposdsu.org` address). Google remembers it after the first time. HQ uses that permission only to check the file, doesn't keep it, and it's separate from how they sign in to HQ.
+  - HQ accounts stay on personal emails. To add a file, a person signs in to Google's file picker with their position's chapter Google account (such as `leadership@aposdsu.org`). Google remembers it after the first time. HQ uses that permission only to check the file, doesn't keep it, and it's separate from how they sign in to HQ.
   - To add a file, the person picks it with Google's own file picker ("Add from Google Drive"). HQ accepts it only if the chapter's domain owns it or it sits in one of the chapter's shared drives, and anyone with the link can open it. Otherwise HQ says what to change. There's no pasting links.
   - HQ never stores the file, only its link and details.
   - Each file shows its name (which can be renamed in HQ), who added it, when it was added, and when it was last updated in Drive.

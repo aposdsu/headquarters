@@ -24,6 +24,14 @@ _Avoid_: Committee or team (as the general word)
 A job inside a **Group**, held by any number of **Members** for a **Term**.
 _Avoid_: Office, chair (as a category)
 
+**Position account**:
+A chapter Google account that belongs to a **Position** rather than a person, such as `leadership@aposdsu.org`, shared by everyone holding that position in a **Term**. Its backup phone, backup email, two-step verification and password change at every **Transition**.
+_Avoid_: Role account, officer email
+
+**Transition**:
+The hand-over of a **Position** from one **Term's** holders to the next. It's a **Task** for the outgoing and incoming holders, created when next term's holders are added. When it's complete, the outgoing holders lose the position's permissions and the incoming holders get them.
+_Avoid_: Handover, handoff
+
 **Officer**:
 A **Member** holding a **Position** in the group the chapter has named as its executive board. Never decided by a position's title.
 
