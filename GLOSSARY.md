@@ -24,6 +24,14 @@ _Avoid_: Committee or team (as the general word)
 A job inside a **Group**, held by any number of **Members** for a **Term**.
 _Avoid_: Office, chair (as a category)
 
+**Position account**:
+A chapter Google account that belongs to a **Position** rather than a person, such as `leadership@aposdsu.org`, shared by everyone holding that position in a **Term**. Its backup phone, backup email, two-step verification and password change at every **Transition**.
+_Avoid_: Role account, officer email
+
+**Transition**:
+The hand-over of a **Position** from one **Term's** holders to the next. It's a **Task** for the outgoing and incoming holders, created when next term's holders are added. When it's complete, the outgoing holders lose the position's permissions and the incoming holders get them.
+_Avoid_: Handover, handoff
+
 **Officer**:
 A **Member** holding a **Position** in the group the chapter has named as its executive board. Never decided by a position's title.
 
@@ -40,7 +48,7 @@ One action a person can take, such as "create an event".
 An action taken by someone whose **Grant** needs approval, waiting until its approver approves or rejects it.
 
 **Admin**:
-A **Member** who holds the permission to change permissions.
+A person with an HQ account (any account type, including alumni) who holds the admin role, which includes the permission to change permissions. Given by name, not through a **Position**, and not tied to a **Term**.
 
 **System admin**:
 A separate login, outside the chapter's roles, used to set up the app and recover access.
@@ -68,9 +76,9 @@ A **Target** set for one **Member** on one **Requirement**, recording who set it
 Progress towards a **Requirement**, created when an **Event** closes or when an officer adds it by hand.
 _Avoid_: Points, hours (as the general word)
 
-**To-do**:
-Admin work a **Member** has to get done by a due date, such as paying **Dues**, filling out a form or submitting a transcript. Set for **Account types**, **Groups**, **Positions** or single members for a **Term**, like a **Requirement**, but it's done or not done and never earns **Credit**. Completed by ticking it off, automatically when HQ sees it happen, or by uploading a file an officer approves.
-_Avoid_: Task, assignment, checklist item
+**Task**:
+Admin work a **Member** has to get done by a due date, such as paying **Dues**, filling out a form or submitting a transcript. Set for **Account types**, **Groups**, **Positions** or single members for a **Term**, like a **Requirement**, but it's done or not done and never earns **Credit**. Completed by ticking it off, automatically when HQ sees it happen, or by a form submission (such as an uploaded transcript) that the responsible exec member approves. Called a to-do until 2026-12-03.
+_Avoid_: To-do, assignment, checklist item
 
 ## Events
 

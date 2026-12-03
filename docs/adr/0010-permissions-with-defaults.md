@@ -1,0 +1,39 @@
+# Fixed rules in the brief become permissions with defaults
+
+- **Status:** Proposed
+- **Decided by:** tech lead, in the plan review
+- **Date:** 2026-12-02
+
+## In plain English
+
+A few rules in the brief were written as facts about who can do something, such as "only an exec can delete an account". HQ already has a full permissions system, so these become permissions like everything else. Each one starts with the same people the brief named, so nothing changes for this chapter on day one, but an admin can give it to someone else later without a code change.
+
+## Context
+
+- The brief already treats most actions this way, for example "Creating tasks is a permission, given to the exec board by default".
+- Three rules were written as fixed facts instead:
+  - "Only an exec can delete an account."
+  - "Only the exec board sets requirements."
+  - "Exec board positions, and anyone given the event organiser role, can create events."
+- Written as fixed rules, each would need its own check in the code, and another chapter that works differently would need a code change.
+- The brief also says nothing is decided by reading a position's title. "Exec" means a position in the group the chapter marks as its executive board.
+
+## Decision
+
+- Each of these is a permission, checked by the same server-side permission check as every other action:
+
+  | Permission | Given by default to |
+  |---|---|
+  | Delete an account | The executive board group |
+  | Set requirements (create, change and delete requirements and their targets) | The executive board group |
+  | Create events | The executive board group, and the starter "Event organiser" role |
+  | Waive dues (all or part of a member's dues, with a reason only money officers see), added with the client's answer to question 14 on 2026-12-03 | The Treasurer position |
+
+- HQ creates these default grants when a chapter finishes the setup checklist, once it has said which group is its executive board.
+- Admins can change them on the permissions screens like any other grant, including giving them "with approval".
+- Every rule in the brief that names who can do something follows this pattern. Rules that protect the system stay fixed in code: last-admin protection, members never writing their own credit, and nobody approving their own proposal.
+
+## Consequences
+
+- One permission check covers every action, so there's one place to test and review.
+- The brief's wording for these three rules changes to "a permission, given to the exec board by default".
