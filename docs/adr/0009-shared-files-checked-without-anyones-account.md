@@ -32,7 +32,7 @@ Officers add a shared file with Google's own file picker, signing in with their 
 
 - HQ asks Google for each file using the internal project's API key and the file's resource key, which is exactly what a member's browser can see.
 - "Not found" or "in the trash" marks the file "No longer available".
-- If the Drive API turns out not to accept an API key for this, the check runs as `calendar@hq.aposdsu.org` with read-only access to file details (`drive.metadata.readonly`). That account is internal, so Google doesn't review it. The first shared-file ticket settles which one works.
+- If the Drive API turns out not to accept an API key for this, the check runs as `services@hq.aposdsu.org`, the chapter account behind HQ's services, with read-only access to file details and never contents (`drive.metadata.readonly`). That sign-in can't reach anything else the account owns, such as Vercel, the database or billing. The account is internal, so Google doesn't review it. The first shared-file ticket settles which one works, and the backup is built only if it's needed (the client's decision, 2026-12-03: `calendar@` stays for calendars only).
 
 ### Who hears about it
 

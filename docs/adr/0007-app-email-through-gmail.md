@@ -38,6 +38,7 @@ What HQ sends:
 |---|---|---|
 | `notifications@hq.aposdsu.org` | Sends all app email. Reads its own inbox for delivery failures | The app's name from settings, for example "APO SDSU HQ" |
 | `calendar@hq.aposdsu.org` | Owns one calendar per requirement and sends invitations through Google Calendar | Each calendar's own name, such as "Service" |
+| `services@hq.aposdsu.org` | Owns HQ's outside services (Vercel, Neon, Cloudflare, Upstash, PostHog). Sends no email for HQ | Not used as a sender |
 
 - The addresses and the sender name are settings, so other chapters use their own.
 - `hq.aposdsu.org` is added to the chapter's Workspace as a secondary domain, with MX, SPF, DKIM and DMARC records. The website's DNS record for `hq` is an A record, because a CNAME can't sit beside MX records.
