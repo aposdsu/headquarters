@@ -27,6 +27,7 @@ A few rules in the brief were written as facts about who can do something, such 
   | Delete an account | The executive board group |
   | Set requirements (create, change and delete requirements and their targets) | The executive board group |
   | Create events | The executive board group, and the starter "Event organiser" role |
+  | Waive dues (all or part of a member's dues, with a reason only money officers see), added with the client's answer to question 14 on 2026-12-03 | The Treasurer position |
 
 - HQ creates these default grants when a chapter finishes the setup checklist, once it has said which group is its executive board.
 - Admins can change them on the permissions screens like any other grant, including giving them "with approval".

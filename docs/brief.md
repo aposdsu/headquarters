@@ -29,7 +29,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 | Playwright for end-to-end tests, Vitest for unit tests | Preference, confirmed | The standard pair for this stack |
 | Web app first, installable on phones (PWA). A React Native (Expo) app later | Requirement, adjusted in the tech lead's review | Every feature is built so a phone app can use it later: its logic lives in one server layer, and the phone app's API is added on top of that layer when the app is built. Better Auth supports phone apps. See `docs/adr/0011-ready-for-a-phone-app-without-building-its-api-now.md` |
 | Nothing specific to this chapter written into the code | Requirement | Other chapters should be able to run it. Names, words, colors and logo live in settings. Each chapter runs its own copy of HQ (`docs/adr/0003-one-copy-of-hq-per-chapter.md`) |
-| Running cost of $0 a month apart from the domain | Requirement | Any paid plan needs the client's approval first |
+| Running cost of $0 a month apart from the domain | Requirement | Any paid plan needs the client's approval first. One is approved in advance (question 20): if the database is on pace to run out of Neon's free hours, HQ emails the client, who moves it to Neon's paid plan for the rest of that month (it needs the account owner and a card), billed only for hours used after the switch (about $2 for the last 5 days of a month, at most about $10 to $13 for a whole one), and back to free at the start of the next month |
 
 ## Scale and resources
 
@@ -74,6 +74,18 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-03: Client decision (Decisions needed, question 21): HQ uses PostHog's free plan for click tracking, recordings of visits and heat maps, with every name, number and anything typed hidden. Only real members on the live site are recorded. Members can turn recording off in their settings, the privacy notice says so, and bug reports link to the visit's recording. It starts without a card (`docs/adr/0015-recording-how-members-use-hq.md`).
 - 2026-12-03: Tech lead review. Error tracking moves from Sentry to PostHog. Sentry's free plan allows one login, which doesn't work once students maintain HQ, and its paid plan is $29 a month. PostHog allows 100,000 errors a month with unlimited logins and links each error to the recording of that visit. Sentry has stronger error tools, so before officers start testing the tech lead checks that every kind of error reaches PostHog; if one can't, Sentry's free plan comes back for server errors (`docs/adr/0015-recording-how-members-use-hq.md`).
 - 2026-12-03: Client approval: once PostHog is set up, agents connect to PostHog's MCP server in read-only mode, so engineers can read a bug's error and recording without changing anything in PostHog (`docs/adr/0015-recording-how-members-use-hq.md`, `docs/skills.md`).
+- 2026-12-03: Client decisions (Decisions needed, questions 8 to 20):
+  - Behind (8 and 9): "on pace" for hour and count targets. Percentage targets are shown over the whole term by default, with "so far" as a chapter setting; a member is behind when they need more than half of the remaining meetings. Closers can mark a member excused.
+  - Guests (10 and 19): guests never use HQ. Every calendar is public, and an event's public Google link is how people outside the chapter see it. Organisers add guests in HQ by email (Google invites them, and they answer or cancel in Google) or by name only, and guests count toward the attendance limit. HQ's guest form and "ask to join" are dropped. For members, HQ is the source of truth: a "No" in Google never changes a sign-up.
+  - Online check-in (11): the changing code without the location check.
+  - To-dos (12, and the client's addition): a to-do can be due after its term ends. Each to-do sets when uploads are deleted: after the responsible exec member approves (the default) or when the to-do closes.
+  - Money (13 and 14): budgets belong to a group or a position. Dues waivers are a Treasurer permission.
+  - Minutes (15): a linked Google Doc.
+  - Form builder (16): milestone 4, tied to to-dos and requirements rather than a general Google Forms replacement: common questions, file upload, sections and branching, and approval by the responsible exec member. No public forms. To-dos done by upload now come with the form builder.
+  - Reports (17): a report builder with charts at launch, with ready-made reports shipped first.
+  - Calendar feed (18): parked. Members get Google invitations only.
+  - Neon (20): the paid plan is approved as a fallback, billed only after the switch.
+- 2026-12-03: Client addition: a System page for admins showing database hours, email, jobs and storage against their free limits, the Google connection, and the last backup. HQ also emails the client and admins at 50% and 80% of the month's database hours, so the client can switch Neon to its paid plan in time.
 
 ## Assumptions
 
@@ -100,7 +112,7 @@ Replace APOonline with an app that lets one chapter run a semester: who's a memb
 | The Treasurer | Track dues, payments, fees, the ledger, budgets and the store |
 | An admin (the advisor and two students to start) | Set up the chapter, invite or import members, and set who can do what |
 | An alum or anyone invited later | Accept an invitation and see what their account type allows |
-| A guest, such as a member of another chapter | Without an HQ account: subscribe to a shared calendar, and join a shared event or ask to join it |
+| A guest, such as a member of another chapter | Never uses HQ: sees public events from their Google links, gets a Google invitation when an organiser adds them, and answers or cancels in Google |
 
 ## Rules the app must follow
 
@@ -128,8 +140,15 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Officers can force a member's password reset, if they have that permission.
 - Two-step sign-in, built in. Required for admins and the system admin login. A setting can require it for every member, and it's off by default.
 - A separate system admin login, plus a recovery command for when nobody can get in.
-- Feature switches an admin turns on and off.
+- Feature switches for every feature: off, on for testers, or on for everyone, changed by admins (`docs/adr/0013-feature-switches.md`).
 - The audit log, with a screen to read it.
+- A System page for admins (the client's addition on 2026-12-03). It reads its numbers when an admin opens it, and never in the background:
+  - Database hours used this month against Neon's free 100, with the date it's on pace to run out and the cost of switching to the paid plan, plus data transfer against the free 5 GB.
+  - Emails sent today against Gmail's 2,000, background jobs today against QStash's 1,000, and file storage against R2's free 10 GB.
+  - The connection to Google, and any calendar or email changes still waiting to go out.
+  - When the last nightly backup finished.
+  - Links to PostHog and Vercel for their own usage.
+  - Seeing it is a permission, given to admins by default. Each meter is added when the service it measures is built.
 - The app installs to a phone's home screen.
 - A "Report a bug" button on every page for signed-in members. It files a public GitHub issue labelled `bug` through a GitHub App the `aposdsu` organization owns, warns the member that the report is public, and adds only the page, the device and a link to the visit's recording (which only people with a PostHog login can open), never the member's details. At most 5 reports per member a day. The client approves a bug by adding `client-approved`.
 - One help page, plus tooltips throughout.
@@ -172,6 +191,11 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Requirements come from account types plus a per-member override, which records who set it and why. Committees and positions don't add requirements.
 - Targets are whole numbers for count requirements such as meetings, or hours and minutes for hour requirements such as service.
 - A target can also be a percentage of events, such as attending 75% of meetings, or there can be no target, which makes a plain counter.
+- **Behind** (question 8 and 9 answers):
+  - For hour and count targets, a member is behind when they have less than an even share of the target for how much of the term has passed. Halfway through the term, a member who owes 20 hours is behind with fewer than 10. No falling-behind notices in the first three weeks of term.
+  - For percentage targets, progress is shown over the whole term by default: "attended 3 of 12, needs 6 of the 8 left". A member is behind when they need more than half of the remaining meetings (needing 2 of the last 3 is behind, needing 1 of 5 isn't), and sees "can't meet it this term" when they need more than are left. A chapter setting switches everyone to the "so far" view instead: "3 of 4 so far (75%)".
+  - Only events the member was allowed to sign up for count, and cancelled events never count.
+  - Whoever closes an event can mark a member "excused" (a class or work conflict), which takes that event off both the member's total and what they need.
 - Officers add and delete credit by hand, and can block hand entry on a requirement.
 - A member's progress over this term, this year and all time, plus progress bars.
 - An officer's table of everyone's progress on one requirement.
@@ -180,14 +204,19 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Officers create a to-do with a title, instructions and a due date, and choose who it's for the same way as a requirement: account types, groups, positions or single members, for a term. Creating to-dos is a permission, given to the exec board by default.
   - Each to-do is completed one of three ways:
     - Ticked off by the member.
-    - Done automatically when HQ sees it happen: the Treasurer records the member's dues payment, or the member submits a form from the form builder.
-    - A file the member uploads, such as a transcript, which an officer approves or sends back with a note.
+    - Done automatically when HQ sees it happen: the Treasurer records the member's dues payment or waives the dues in full.
+    - A form the member fills in, from the form builder: a file upload such as a transcript, or answers to questions. The exec member responsible for the to-do approves the submission or sends it back with a note, and approving ticks the to-do off.
   - Officers see a table of who's done, who's waiting for approval and who's overdue, like the requirement progress table.
   - Uploaded files are private: only the member and people with permission to approve that to-do can see them.
-  - To-dos last one term. When a term ends, its to-dos close and every file uploaded for them is deleted. The record of who finished what stays for reports, without the files.
+  - A to-do belongs to a term, and closes on its due date or at the end of its term, whichever is later, so work that can only happen after grades come out can be due after the term ends (question 12).
+  - Each to-do has a setting, chosen when it's set up, for when uploaded files are deleted:
+    - **After approval (the default).** As soon as the responsible exec member approves a member's submission, that member's files are deleted.
+    - **When the to-do closes.**
+    - A file that's sent back is deleted when the member uploads a replacement, or when the to-do closes. Changing the setting never brings back deleted files.
+    - The record of who submitted, who approved and when, and the file's name, stays for reports without the file.
   - HQ also adds a few to-dos on its own for things it knows are waiting: submit attendance for an event you went to, approve a waiting proposal, close an event. They tick themselves off when done.
   - Reminders before a to-do is due and when it's overdue are notifications (section 8).
-  - Built in milestone 3, alongside dues. Ticking off a to-do when a form is submitted comes with the form builder in milestone 4.
+  - Built in milestone 3, alongside dues. To-dos completed by a form or upload come with the form builder in milestone 4.
 
 ### 5. Events and attendance
 - Events with one main requirement (its type and calendar) and any number of extra requirements, each with a credit amount that may be zero.
@@ -199,13 +228,15 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Members are moved in automatically by default.
   - A member can choose "ask me first" instead. The spot is held for 3 hours, counting only the hours between 8 am and 10 pm in the chapter's timezone, so an offer made at night waits until morning. The hours and the window are app settings.
   - Automatic moves stop shortly before the event.
+  - Guests count toward the limit (question 10), except an invited guest who has answered "No". Guests have no waiting list: when an event is full, organisers can't add more guests.
 - Check-in, with the allowed methods set in app settings:
   - First, a QR scan that checks the phone is near the event. The QR code changes often, so a shared photo of it stops working.
   - If that fails, a photo the member uploads. Photos are deleted when the event closes.
   - Whether people can check in without signing up is a setting, off by default.
+  - At online events, the same changing code is shown on the organiser's screen during the call, without the location check. Members scan it or type it (question 11).
 - Members can also submit attendance with a short summary or their start and end times.
 - Closing:
-  - The closer works one list and approves or rejects each person.
+  - The closer works one list and approves or rejects each person, or marks them excused.
   - The closer can change any one person's credit amount.
   - Closing gives the credit, and reopening undoes it.
   - Events waiting to be closed sit in a queue.
@@ -218,18 +249,20 @@ Everything below is in the Launch release unless it's marked otherwise.
 ### 6. Calendar
 - A month calendar in the app, filtered by the calendars a member follows.
 - Each main requirement is one calendar, and each calendar is a real Google calendar owned by HQ's calendar account on `hq.aposdsu.org`. HQ creates it when the requirement is made and deletes it when the requirement is deleted, after saying who will lose it. HQ keeps the master record of every event, and Google holds a copy that HQ updates automatically.
-- A private calendar feed link per member, of the events they've signed up for.
 - "Add to my calendar" signs the member up.
-- Google Calendar invitations from HQ's calendar account when a member signs up. Members can turn invitations off in their settings.
+- Google Calendar invitations from HQ's calendar account when a member signs up. They work in Google, Apple and Outlook calendars. Members can turn invitations off in their settings. The private calendar feed is parked for later (question 18).
+- **HQ is the source of truth for members** (question 19). A member signs up or cancels in HQ, and that's their answer. The Google invitation only puts the event in their own calendar: answering "No" in Google never changes their sign-up, and the invitation says to cancel in HQ, with a link.
 - Sharing, with the same steps and wording as Google Calendar's own share screens so it feels familiar:
-  - Every calendar and event starts members-only.
-  - A calendar can be shared with specific people by typing their email, or made public with a link anyone can open or subscribe to from Google or Apple Calendar, with or without the app. Another chapter can be given a whole calendar this way, such as every IC event.
-  - An event can be shared by adding guests by email, or by copying its link.
-  - Each event has a join setting: members only (the default), open (anyone with the link adds themselves), or ask to join (the organiser or an event chair approves each request).
-  - A guest gives their name and email on the event's page, with no HQ account, and gets a real Google invitation.
-  - Guests' answers come back from Google and show on the event's list in HQ, marked as guests. Guests never earn credit.
+  - Every requirement calendar is public in Google (question 19). Anyone with an event's public link can see its details and save it to their own calendar. An event limited to members is set to private in Google, which hides its details on the public calendar.
+  - A calendar can also be shared with specific people by typing their email, or subscribed to from Google or Apple Calendar, with or without the app. Another chapter can follow a whole calendar this way, such as every IC event.
+  - **Guests never use HQ; HQ is a layer on top of Google Calendar for them** (question 19). The organiser or an event chair adds guests in HQ:
+    - By email: HQ adds them to the Google event, and Google sends a real invitation.
+    - By name only, for someone without an email: an entry on the event's list, with no invitation.
+  - Guests answer, change their answer or cancel in Google, and their Google answer is their answer. HQ reads guests' answers from Google and shows them on the event's list, marked as guests. Guests never earn credit. Guests can't invite others from Google, so the list only changes through HQ or a guest's own answer.
+  - The organiser or an event chair can remove a guest or change their answer from HQ, which changes the Google event.
+  - There's no guest form and no "ask to join" in HQ. Anything for people outside the chapter that Google Calendar can't do uses Google Forms for now.
   - Who can share calendars is a permission, given to admins by default. An event's organiser and event chairs can share that event.
-- An admin screen showing the connection to Google and any changes it hasn't received yet.
+- The connection to Google and any changes it hasn't received yet show on the System page (section 1).
 - Members can connect their personal Google Calendar, read-only. HQ never writes to it. The aim is to have it on at launch, January 1. It's built behind a feature switch and turned on as soon as Google approves the app.
   - Their own calendar shows in HQ next to chapter events, and they choose which of their Google calendars to show or hide.
   - Chapter events that clash with their own plans are marked.
@@ -240,7 +273,8 @@ Everything below is in the Launch release unless it's marked otherwise.
 ### 7. Money
 - Dues per account type, a due date, payments recorded by hand, one-off fees, and who owes what.
 - Automatic late fees, off by default.
-- A ledger of money in and out, with export, and budgets per position.
+- A ledger of money in and out, with export, and budgets. Each budget belongs to one group (such as a committee) or one position, and the Treasurer records spending against it (question 13).
+- Dues waivers (question 14). Waiving all or part of a member's dues is a permission, given to the Treasurer by default, with a reason only money officers can see. A full waiver ticks off the dues to-do. A chapter that wants a second person to approve each waiver gives the permission "with approval".
 - The chapter store: items with sizes and prices. Members order and pay by Venmo outside the app, and the Treasurer marks the order paid. Pickup only.
 
 ### 8. Telling people things, and documents
@@ -253,7 +287,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 
     | What happened | Who's notified |
     |---|---|
-    | An event is moved, changed or cancelled | Everyone signed up, guests included |
+    | An event is moved, changed or cancelled | Everyone signed up. Guests hear through Google's own update |
     | A sign-up is confirmed, or a waiting-list spot opens | That member |
     | Attendance is approved or rejected, or credit is added or removed | That member |
     | Meeting minutes are posted or updated | Everyone who can see them |
@@ -262,15 +296,14 @@ Everything below is in the Launch release unless it's marked otherwise.
     | A shared file is no longer available | The person who added it |
     | A proposal is waiting for approval | The approvers |
     | A proposal is approved or rejected | The person who proposed it |
-    | A guest asks to join an event | The organiser and event chairs |
     | An event is waiting to be closed | Whoever can close it |
     | Dues are coming due, or a late fee is added | That member |
     | A store order is marked paid | That member |
     | A member is falling behind on a requirement | That member |
     | A to-do is added for you | That member |
     | A to-do is coming due, or is overdue | That member |
-    | An uploaded file is approved or sent back | That member |
-    | A file is waiting for your approval | Whoever can approve that to-do |
+    | A form submission is approved or sent back | That member |
+    | A form submission is waiting for your approval | The exec member responsible for that to-do |
 
   - A notification settings page where each member turns each kind on or off, separately for in-app, push to their phone, and email. Sensible defaults start on. A few can't be turned off: event cancellations and anything about money.
   - A setting to turn off recordings of their own visits, on by default.
@@ -289,12 +322,20 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Each file shows its name (which can be renamed in HQ), who added it, when it was added, and when it was last updated in Drive.
   - HQ checks every file once a day, the way a member's browser would, so the check keeps working after the person who added a file leaves. A file that's been deleted, put in the trash or made private is marked "No longer available", and the person who added it is notified to fix or remove it. If they've left, the people who can manage shared files are notified instead.
   - Filters, sorting, and a list or large-icon view.
-- Meeting minutes.
-- A form builder to replace Google Forms. It's built behind a feature switch and turned on once it's ready, so it never holds up launch. What it covers is settled when it's planned in detail.
+- Meeting minutes (question 15): a Google Doc from the chapter's Drive, linked on the meeting's event page and picked the same way as shared files. The secretary keeps writing in Google Docs. Whoever can see the meeting is notified when minutes are linked, and when the Doc changes in Drive (checked in the daily file check).
+- A form builder, milestone 4, behind a feature switch (question 16). For now, forms belong to to-dos, and through them to requirements: they replace the Google Form, Google Sheet and HQ round trip, so members submit in HQ and the exec member responsible reviews and approves in one place. It isn't a general Google Forms replacement yet.
+  - Questions: short answer, paragraph, multiple choice, checkboxes, dropdown, date, and file upload (such as a transcript). Questions can be required.
+  - Sections, and "go to a section based on an answer".
+  - One submission per member, which they can edit until it's approved or the to-do closes.
+  - Who it's for comes from its to-do.
+  - The responsible exec member sees a table of submissions, opens each one, and approves it or sends it back with a note. Approving ticks off the to-do. The table downloads as a spreadsheet.
+  - Uploaded files follow the to-do's file deletion setting.
+  - No public forms and no anonymous responses. Anything for people outside HQ uses Google Forms until that flow is worked out.
 
 ### 9. Reports and records
-- A report builder with spreadsheet download.
-- An attendance report across events.
+- A report builder with charts at launch (question 17): choose what to report on (members, credit, events, attendance or money), then the columns and filters, see it as a table or a chart, save it, and download it as a spreadsheet.
+  - It ships with ready-made reports first: attendance across events, everyone's progress on each requirement, who owes what, and member details. Then the builder, then the charts, so officers have reports even if the builder or charts aren't ready by January 1.
+  - Charts need a chart package, which comes to the client for approval when the builder is planned.
 - Downloading member details is a permission, given to the exec board by default.
 
 ### Spring
@@ -309,6 +350,8 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Badges and awards, and a chapter blog.
 - A record of LEADS sessions.
 - Help in a side drawer on each page.
+- A private calendar feed per member (parked, question 18).
+- Forms for people outside HQ, and a general Google Forms replacement (question 16).
 
 ## Capabilities
 
@@ -331,7 +374,7 @@ Confirmed in the tech lead's review. Each row links the decision record that exp
 | Push notifications to phones | Notifications | Standard Web Push with `web-push`. No paid service | None needed |
 | Check a phone's location at check-in | QR check-in | The browser's location API | None needed |
 | Make QR codes that change | Check-in | `qrcode`, with the changing code computed in HQ | None needed |
-| Generate calendar feed files | Each member's private feed, if the client keeps it (Decisions needed) | Generated in HQ, stored in R2, and served from a private address without touching the database ([calendars](adr/0008-google-calendars.md)) | None needed |
+| Draw charts in reports | The report builder | A chart package, chosen and brought to the client for approval when the report builder is planned | None needed |
 | Read uploaded spreadsheets | Imports | CSV, read with `papaparse`. The file is never kept | None needed |
 | File bug reports as GitHub issues | Report a bug | A GitHub App the `aposdsu` organization owns ([security](adr/0012-security-defaults-for-launch.md)) | None needed |
 | Track errors | Operations | PostHog, free plan ([Recording how members use HQ](adr/0015-recording-how-members-use-hq.md)) | None needed |
@@ -391,7 +434,7 @@ No third-party skills are needed. There's no stack pack for Next.js, so the tech
 - Creating events is a permission, given by default to the exec board and to the "Event organiser" role.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
-- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers members' details, guests' names and emails, files members upload for to-dos (deleted at the end of each term), and what HQ reads from members' personal Google calendars: that it's used only to mark clashes, suggest events and build the heat map, is never shared or written back, and is removed when a member disconnects. Google's app review requires that last part. It also covers recordings of visits: details are hidden, only people the client chooses can watch them, they're kept up to 30 days, and members can turn them off.
+- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers members' details, guests' names and emails, files members upload for to-dos (deleted once the responsible exec member approves them, or when the to-do closes, as each to-do is set up), and what HQ reads from members' personal Google calendars: that it's used only to mark clashes, suggest events and build the heat map, is never shared or written back, and is removed when a member disconnects. Google's app review requires that last part. It also covers recordings of visits: details are hidden, only people the client chooses can watch them, they're kept up to 30 days, and members can turn them off.
 - Private messages: only the people in a conversation can read it, and a reported message (with the 10 before it) goes to the exec board and the admins. Messages are kept for 12 months. The privacy notice is updated with these rules before messaging is switched on.
 - Bugs are approved in GitHub. There's no separate review step in the app.
 - Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app. A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.

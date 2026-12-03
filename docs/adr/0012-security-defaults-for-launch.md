@@ -6,7 +6,7 @@
 
 ## In plain English
 
-The people who can change permissions must use two-step sign-in. Public forms and sign-in have limits on how often they can be used. The "Report a bug" button files issues as an app the chapter's GitHub organization owns, so it keeps working after any one person leaves. Google sign-in tokens are stored encrypted.
+The people who can change permissions must use two-step sign-in. Sign-in and bug reports have limits on how often they can be used. There is no public guest form. The "Report a bug" button files issues as an app the chapter's GitHub organization owns, so it keeps working after any one person leaves. Google sign-in tokens are stored encrypted.
 
 ## Context
 
@@ -14,7 +14,7 @@ The people who can change permissions must use two-step sign-in. Public forms an
 - Better Auth's two-step plugin offers authenticator apps, backup codes and trusted devices. It can't require two-step sign-in for particular people, and it only asks for the second step on password sign-in. Both need code in HQ.
 - Better Auth has rate limits built in, and can keep its counts in the database, which works on serverless.
 - Vercel Hobby allows one rate-limit rule per project in its firewall. Vercel BotID's basic mode is free on all plans, but it's another package.
-- The guest form is public. Anyone could use it to make HQ send Google invitations to strangers, which could get the chapter's calendar account flagged for spam.
+- There is no public guest form: guests are added by organisers inside HQ and never use HQ themselves (client answer to question 19, 2026-12-03). The public surface is the home page, the privacy notice and sign-in.
 - The bug button was planned with a GitHub token. A personal token belongs to one person, posts as that person, and stops working when it expires or they leave.
 
 ## Decision
@@ -28,12 +28,7 @@ The people who can change permissions must use two-step sign-in. Public forms an
 ### Limits
 
 - Sign-in, password reset and two-step codes use Better Auth's limits, stored in the database.
-- Guest join requests:
-  - The firewall's one rate-limit rule covers the guest form, per IP address.
-  - HQ allows at most 3 join requests per email address per day.
-  - Each event has a maximum number of guests (a setting).
-  - The form has a hidden field that bots fill in and people don't.
-  - If bots get through anyway, the next step is Vercel BotID, which would need the client's approval as a new package.
+- The firewall's one rate-limit rule covers sign-in and password reset, per IP address, so floods are stopped before they reach the database.
 - Bug reports: only signed-in members can file them, at most 5 per member per day.
 
 ### Bug reports through a GitHub App

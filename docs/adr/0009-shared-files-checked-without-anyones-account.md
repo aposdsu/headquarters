@@ -39,6 +39,11 @@ Officers add a shared file with Google's own file picker, signing in with their 
 - The person who added the file is notified.
 - If they've left the chapter, the people who can manage shared files are notified instead.
 
+### Meeting minutes
+
+- Minutes are a Google Doc from the chapter's Drive, picked with the same file picker and accepted by the same rules (client answer to question 15, 2026-12-03).
+- The daily check also reads each linked Doc's last-modified date. When it has changed, whoever can see the meeting is notified that the minutes were updated.
+
 ## Consequences
 
 - Shared files keep working after the person who added them leaves.

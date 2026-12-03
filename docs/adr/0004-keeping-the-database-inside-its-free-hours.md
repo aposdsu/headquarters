@@ -18,7 +18,7 @@ Checked on Neon's own pages, 2026-12-02:
 - The database sleeps after 5 minutes with no queries, and that can't be changed on Free. Each new connection restarts the 5-minute timer.
 - When the hours run out, the database is suspended until the next month or until the plan is upgraded. No data is lost.
 - The cheapest paid plan (Launch) bills every compute-hour from the first one, at $0.106 each, with no free allowance and no monthly minimum. A full month of 400 awake hours at size 0.25 costs about $10.60, plus about $0.20 of storage. The roadmap's "$0.106 per extra compute-hour" was wrong: upgrading means paying for all hours, not only the ones over 400.
-- Neon's API that reports usage is for paid plans only. The project details may include usage numbers on Free, but Neon doesn't document them.
+- Neon's consumption history API is for paid plans only (Free gets "403 Forbidden"). On Free, Neon documents tracking usage through the project details endpoint instead: `compute_time_seconds` (CU-seconds this billing period; 100 CU-hours is 360,000), `active_time_seconds`, `data_transfer_bytes` and `consumption_period_start`. Neon says these are approximate, for monitoring rather than billing.
 
 What this means for HQ: during term, members will use HQ from morning to around midnight. If someone is on HQ in most five-minute stretches of that time, that's up to 16 awake hours a day, which is over budget. So ordinary page views matter as much as background jobs.
 
@@ -28,17 +28,17 @@ What this means for HQ: during term, members will use HQ from morning to around 
 2. **Production hours are only for production.** A second Neon project, "dev", serves local development and Vercel preview deployments. Tests run on PGlite, and CI uses a throwaway Postgres in the GitHub runner.
 3. **No timers in the browser.** No page, component or service worker calls HQ on a repeating timer. The bell's unread count comes with each page, and new notifications reach phones by push.
 4. **Fewer session queries.** Better Auth checks the session from a signed cookie for up to 5 minutes before asking the database again.
-5. **Public pages never wake the database.** The home page, privacy notice and help page are static. Guest event and calendar pages are cached and refreshed when the event changes. Any uptime check uses a route that doesn't touch the database.
+5. **Public pages never wake the database.** The home page, privacy notice and help page are static. Guests see events on Google's own public calendars, not in HQ. Any uptime check uses a route that doesn't touch the database.
 6. **Background work runs in fixed slots.** Scheduled jobs run only at :00, :15, :30 and :45. Reminders round to the slot before they're due and deadlines to the slot after, so a waiting-list hold never ends early. Jobs that fall in the same slot share one wake. One daily sweep runs at 6:00 am in the chapter's time zone. Nothing repeats more often than daily.
-7. **Outside services don't wake it.** HQ doesn't use Google's change notifications (see "Google calendars"). If members get private calendar feeds, the feeds are served from R2 without the database (same record).
-8. **Usage is watched.** The daily sweep reads the month's usage from Neon's project details and alerts the tech lead at 50% of the month's hours, or as soon as the month is on pace to run out. If Neon leaves those numbers empty on Free, the tech lead checks Neon's dashboard every Monday instead, starting with officer testing.
+7. **Outside services don't wake it.** HQ doesn't use Google's change notifications (see "Google calendars"). The private calendar feed is parked (client answer to question 18).
+8. **Usage is watched by HQ itself, not by a person or an AI.** The daily sweep reads the month's usage from Neon's project details endpoint (`compute_time_seconds` and `data_transfer_bytes`, using a Neon API key kept in Vercel's environment) and emails the client and the admins at 50% and 80% of the month's hours, or as soon as the month is on pace to run out, with the expected date and cost. The same numbers show on the admin System page whenever an admin opens it.
 9. **Measure before adding caching.** Officers' testing in December gives real numbers. If weekdays run above 11 awake hours, the next step is caching each member's pages and refreshing them when their data changes. That caching isn't built before the numbers ask for it.
 
 ## Consequences
 
 - Reminders can arrive up to 15 minutes before their nominal time.
 - Engineers can't add polling, short-interval jobs or webhook handlers that query the database without a new decision record. The reviewer checks for these.
-- If a month still runs over, HQ stops until the 1st unless it moves to the paid plan, which costs about $10 to $13 for a full month at our size. That needs the client's approval, asked in the Decisions needed issue.
+- If a month is on pace to run over, HQ's daily check emails the client the expected date and cost, and the client switches the project to the paid plan in the Neon Console (Billing, Change plan), approved in advance (question 20, 2026-12-03). The switch needs the account owner and a card, so agents never make it. If the hours run out first, the database stops, and upgrading brings it back straight away. Neon bills only the hours used after the switch, every one of them: about $2 for the last 5 days of a month, at most $10 to $13 for a whole month at our size, and bills under $0.50 aren't collected. The client moves it back to free at the start of the next month.
 
 ## Sources
 
