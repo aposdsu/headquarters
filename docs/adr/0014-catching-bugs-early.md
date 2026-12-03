@@ -52,7 +52,7 @@ The suite is split across parallel CI jobs once it takes more than about 10 minu
 
 ### After launch
 
-- Errors reach Sentry (`docs/adr/0002-stack.md`), and the tech lead is alerted to new ones.
+- Errors from the browser and the server reach PostHog, each linked to the recording of that visit, and the tech lead is alerted to new and returning ones (`docs/adr/0015-recording-how-members-use-hq.md`).
 - The "Report a bug" button stays on every page.
 - PostHog shows how members actually use HQ: clicks, heat maps and recordings of visits with details hidden (`docs/adr/0015-recording-how-members-use-hq.md`). The tech lead watches recordings tied to bug reports, to newly switched-on features and to visits with errors.
 

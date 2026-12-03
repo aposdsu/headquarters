@@ -6,7 +6,7 @@
 
 ## In plain English
 
-HQ is one TypeScript web app built with Next.js, hosted on Vercel's free plan. Chapter records live in a Postgres database on Neon's free plan, files live in Cloudflare R2, background jobs run through Upstash QStash, and errors go to Sentry. All of these were the client's choices and they hold up: each is free at our size and swappable later without rewriting the app.
+HQ is one TypeScript web app built with Next.js, hosted on Vercel's free plan. Chapter records live in a Postgres database on Neon's free plan, files live in Cloudflare R2, background jobs run through Upstash QStash, and errors go to PostHog. These were the client's choices and they hold up, except error tracking, which moved from Sentry to PostHog on 2026-12-03 (`docs/adr/0015-recording-how-members-use-hq.md`). Each is free at our size and swappable later without rewriting the app.
 
 The tech lead changed three smaller things. HQ connects to Neon the way Neon now recommends for Vercel. It uses a much smaller package for R2 than Amazon's. And it calls Google's APIs directly instead of installing Google's very large package. Every package HQ needs is listed below, so the client approves them all in this PR instead of one at a time.
 
@@ -49,7 +49,7 @@ The tech lead changed three smaller things. HQ connects to Neon the way Neon now
 | QR codes | `qrcode`. The changing check-in code is computed in HQ |
 | Spreadsheet imports | CSV, read with `papaparse`. Excel and Google Sheets both save CSV. Downloads are CSV written by HQ |
 | Dates, time zones, repeating events | `date-fns` with `@date-fns/tz`. Repeating events use `rrule`, which reads Google Calendar's repeat rules |
-| Errors | Sentry with `@sentry/nextjs`, with sending of personal data turned off |
+| Errors | PostHog error tracking, from the browser and the server, with no personal data in error reports (`docs/adr/0015-recording-how-members-use-hq.md`) |
 | Interface | Tailwind 4 and shadcn/ui, built from `DESIGN.md` tokens |
 
 ### Tests and tools
@@ -83,8 +83,8 @@ Already installed: `next`, `react`, `react-dom`, `tailwindcss`, `@tailwindcss/tu
 | `papaparse` | Reading imported CSV files | MIT |
 | `date-fns`, `@date-fns/tz` | Dates in the chapter's time zone | MIT |
 | `rrule` | Repeating events in Google Calendar's format | BSD-3-Clause |
-| `@sentry/nextjs` | Error tracking | MIT |
-| `posthog-js` | Click tracking, recordings of visits and heat maps, approved by the client with question 21 (`docs/adr/0015-recording-how-members-use-hq.md`) | Apache-2.0 and MIT |
+| `@posthog/next`, `posthog-node` | Error tracking on the server: errors in pages, form actions and route handlers reach PostHog (`docs/adr/0015-recording-how-members-use-hq.md`) | MIT |
+| `posthog-js` | Click tracking, recordings of visits, heat maps and browser errors, approved by the client with question 21 (`docs/adr/0015-recording-how-members-use-hq.md`) | Apache-2.0 and MIT |
 | `radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `tw-animate-css`, `sonner` | What shadcn/ui components are built on | MIT, Apache-2.0, ISC |
 | Development: `drizzle-kit` | Writing and running migrations | MIT |
 | Development: `vitest`, `@electric-sql/pglite` | Unit and integration tests | MIT, Apache-2.0 |
