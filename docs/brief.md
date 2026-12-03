@@ -2,9 +2,11 @@
 
 **Size:** Large · **Client:** @kingsleyramos · **Target date:** January 1, 2027
 
+**Status:** written by the PM with the client, before the tech lead's review. The tech lead reviews every choice here, including the stack, the services and the capabilities table, and is expected to push back where there's a better option. Anything the tech lead would change comes back to the client as a recommendation, and items marked "Preference" are the most open to change.
+
 ## Client
 
-A student organization: the Alpha Phi Omega chapter at San Diego State University (`aposdsu`). Kingsley Ramos is the chapter's advisor and the product owner. He makes every product decision and is the only person who merges. After launch, Kingsley or students in the `aposdsu` GitHub organization maintain it. Most of the building is done by AI agents. There are no outside approval processes. SDSU's IT department may need to trust our Google sign-in (see Assumptions).
+A student organization: the Alpha Phi Omega chapter at San Diego State University (`aposdsu`). Kingsley Ramos is the chapter's advisor and the product owner. Kingsley makes every product decision and is the only person who merges. After launch, Kingsley or students in the `aposdsu` GitHub organization maintain it. Most of the building is done by AI agents. There are no outside approval processes. SDSU's IT department may need to trust our Google sign-in (see Assumptions).
 
 ## Constraints
 
@@ -14,7 +16,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 | shadcn/ui components, Tailwind, our own plain styling in the spirit of GitHub | Requirement | Client's choice |
 | Vercel, free Hobby plan, on the client's personal account for now | Requirement | Free. Moves to a chapter-owned account before handover. Pro ($20 a month per developer seat) only if a second person has to manage Vercel |
 | Neon Postgres, free plan, set up directly with Neon rather than through Vercel's marketplace | Preference, confirmed | Free plan fits. Created directly so the database can move when the Vercel account changes |
-| Vercel Blob for files | Preference, confirmed | Free at this size and needs no new account. Look again at Cloudflare R2 once `aposdsu.org` moves to Cloudflare |
+| Cloudflare R2 for files, in private buckets shared through links that expire | Preference, confirmed | 10 GB free and downloads always free, against Vercel Blob's 1 GB. Over the free tier it's billed at cents rather than stopping for up to 30 days. Chosen over Vercel Blob on 2026-12-02; the comparison is in `docs/services.md`. Talking to R2 needs one S3 client package, approved with this choice |
 | Better Auth for sign-in | Requirement | Free and open source. We install its security updates ourselves |
 | Gmail API and Google Calendar API through the chapter's Google Workspace (Nonprofits edition) | Requirement | The chapter already has Workspace, and extra accounts cost nothing |
 | Two Google accounts with job-named addresses: `app@aposdsu.org` sends all app email, `calendar@aposdsu.org` owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account |
@@ -56,6 +58,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
 - 2026-12-02: Private messages moved from Later to Spring, behind a feature switch, on Cloudflare Durable Objects. They are a stretch goal for milestone 4: if the launch work is on schedule, they are built in late December and stay switched off at launch. Otherwise they are built in Spring.
 - 2026-12-02: Onboarding asks for pronouns as well as a preferred first name, both optional. HQ shows the preferred first name everywhere in place of the first name, and pronouns next to the name on profiles and the roster.
+- 2026-12-02: Files move from Vercel Blob to Cloudflare R2: 10 GB free instead of 1 GB, downloads always free, and billed at cents over the free tier instead of stopping for up to 30 days. It adds a Cloudflare account and one S3 client package, both approved with this choice. The tech lead reviews it with the rest of the stack.
 
 ## Assumptions
 
@@ -65,6 +68,7 @@ For the client to confirm or correct:
 - Google doesn't say whether the Nonprofits edition gets full Gmail sending limits (2,000 messages and 2,000 different outside recipients a day per account). It also sets stricter calendar invitation limits that it doesn't publish. We'll test sending in the first week.
 - Reading members' personal calendars needs Google to review the app first. The review needs a public home page and privacy notice on `aposdsu.org`, and a video of the feature working. So a first working version of calendar reading is built alongside milestone 1, and the review is sent by about December 10. Google says the review can take up to 10 days, and approval could still come after January 1. Sign in with Google needs only Google's branding check, which is done by about December 5.
 - Vercel's free plan allows only personal or non-commercial use. The app records dues and store orders but never takes payments, ads or donations, so we read it as allowed.
+- Cloudflare's R2 pages don't say whether turning R2 on needs a card. Its billing pages say buying any Cloudflare product needs a payment method, so expect to add one even though HQ stays in the free tier. R2 has no spending cap. Cloudflare's budget alerts only send an email, so we set one at $1, keep upload size limits, and check usage monthly.
 - Everything by January 1 is a hard target. If a feature isn't working by then, it stays hidden behind a feature switch rather than delaying the rest.
 
 ## Goal
@@ -302,12 +306,12 @@ Everything below is in the Launch release unless it's marked otherwise.
 | Read a member's own Google calendars, with their permission | Personal calendar, suggestions, heat map | Google Calendar API, read-only, using the member's own Google permission. Needs Google's app review (see Assumptions) |
 | Run work later, or on a timer, with retries | Email outbox, Google Calendar outbox, waiting-list holds, reminders, nightly backup | Upstash QStash |
 | Read the details of a file someone picks from the chapter's Google Drive | Shared file list: name, owner (to check it's the chapter's domain), last updated, and the daily check | Google's file picker and the Drive API, with access to only the files picked. Google rates this permission non-sensitive, so the branding check covers it |
-| Store files | Announcement images, check-in photos, event files, calendar feed files, logo, files uploaded for to-dos (kept private) | Vercel Blob |
+| Store files | Announcement images, check-in photos, event files, calendar feed files, logo, files uploaded for to-dos (kept private) | Cloudflare R2, in private buckets. Members get links that expire |
 | Back up the database nightly and keep 30 days | Recovery beyond Neon's 6-hour window | Scheduled job to private storage. Never the public repo |
 | Push notifications to phones | Notifications | Standard Web Push from the PWA. No paid service |
 | Check a phone's location at check-in | QR check-in | The browser's location API |
 | Make QR codes that change | Check-in | Generated in the app |
-| Generate calendar feed files | Each member's private feed | Generated in the app, then stored in Blob. Shared and public calendars use Google's own links |
+| Generate calendar feed files | Each member's private feed | Generated in the app and stored in R2. HQ serves each feed at its own private address, because R2's signed links expire after at most 7 days. Shared and public calendars use Google's own links |
 | Read uploaded spreadsheets | Imports | Parsed in the app. The file is never kept |
 | File bug reports as GitHub issues | Report a bug | GitHub API with a token limited to opening issues |
 | Track errors | Operations | Sentry, free plan |
@@ -349,7 +353,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - The project is sized Large.
 - The planning sheet lives in Google Sheets in the client's personal Drive.
 - APOonline is kept for one semester as a backup, then cancelled.
-- The service accounts (Vercel, Neon) start on the client's personal accounts and move to chapter accounts before handover, tracked as a ticket. The Google Cloud project sits under a Workspace account. File storage is under Vercel.
+- The service accounts (Vercel, Neon, Cloudflare) start on the client's personal accounts and move to chapter accounts before handover, tracked as a ticket. The Google Cloud project sits under a Workspace account. Files sit in Cloudflare R2.
 - The first admins are the client plus two students, named later.
 - Only an exec can delete an account. Personal details are removed and the name stays for history.
 - Members must sign up to add an event to their own calendar.
