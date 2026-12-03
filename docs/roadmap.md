@@ -6,6 +6,8 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 
 ## How it runs
 
+- **The tech lead reviews the plan before tickets are written.** The brief, the services list and this roadmap were written by the PM with the client, before the tech lead read them. The tech lead reviews every choice in them (stack, services, capabilities, order of work) and pushes back where there's a better option. Changes go to the client as recommendations through the PM, and anything the client has to decide goes in the Decisions needed issue. Tickets are written from the reviewed plan.
+
 - **Milestone 1 first, and everything else as soon as it can start.** All four milestones are broken into tickets at the start, and each ticket names the tickets it waits on. An agent always takes the highest-priority ticket that has nothing blocking it: milestone 1 first, then the earliest milestone after that. Work on milestones 2 to 4 runs alongside milestone 1 wherever it doesn't wait on unfinished milestone 1 work.
 - **A blocker never stops the work.** A ticket that needs an answer, an account, a key or a design from the client is labelled `blocked`, with what's missing in a comment, and the agent moves on to the next ticket it can do. Questions wait in the Decisions needed issue until the client has time to answer them.
 - **Working ahead never puts launch at risk.**
@@ -92,3 +94,4 @@ Broken into tickets right after milestone 1, so any ticket with nothing blocking
 | SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
 | Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
 | Service accounts start on a personal account | A tracked ticket moves them to chapter accounts before handover |
+| Cloudflare R2 has no spending cap, so a bug or abuse could run up a bill | Upload size and type limits, uploads only by signed-in members, a $1 budget alert by email, and a monthly usage check. HQ's expected use is well under the free tier |
