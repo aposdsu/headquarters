@@ -95,6 +95,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-03: Client decision: a third HQ account, `services@hq.aposdsu.org`, owns every outside service (Vercel, Neon, Cloudflare, Upstash, PostHog) from day one, instead of the client's personal accounts. It's the position account of whoever maintains HQ, so it hands over at transitions. HQ's code never signs in as it.
 - 2026-12-03: Client decision: the daily shared-file check has no backup for now. If the December test shows Google won't answer it anonymously, the check is switched off until the chapter creates a new account used only for it.
 - 2026-12-03: Client decision: the System page is part of the system admin's pages, and its alerts are system admin settings. Database-hour alerts start on; email, job and storage alerts start off, since those counts are on the page. HQ no longer counts emails to hold any back. The two student admins are added when they're ready.
+- 2026-12-03: Client decision: `hq.aposdsu.org` opens straight to a simple sign-in screen with no explanation, because members already know what HQ is. The sign-in screen links to an About page (`/about`) and the privacy notice. The About page says what HQ is, who it's for, why it asks for Google access and how to get help, and it's the home page address Google's branding check is given.
 
 ## Assumptions
 

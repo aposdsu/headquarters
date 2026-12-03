@@ -64,7 +64,7 @@ The order inside the milestone, so that each step stands on the one before:
    - Error tracking and recordings of visits with PostHog on the live site, with details hidden, including the check that every kind of error arrives (`docs/adr/0015-recording-how-members-use-hq.md`), so officers' testing in December is recorded from the start.
    - The PWA shell and the bug report button.
 2. **Google's app approval, worked on alongside steps 3 to 6 so it can be sent as soon as possible:**
-   - The public home page and the privacy notice on `hq.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
+   - The About page (`/about`, the home page address Google is given) and the privacy notice on `hq.aposdsu.org`, both linked from the sign-in screen at `hq.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
    - A first working version of calendar reading, live on the real web address behind its feature switch: connect a Google Calendar on Google's permission screen, see your own events in HQ, show or hide each of your calendars, and a basic heat map on the create-event screen.
    - A short video of that flow, then Google's permission review, sent by about December 10. Google says the review can take up to 10 days.
 3. **Chapter settings and the setup checklist,** with terms and account types.

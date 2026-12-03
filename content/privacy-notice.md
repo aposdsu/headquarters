@@ -135,7 +135,7 @@ Recordings are limited like this:
 - All text and everything you type shows as blank blocks, including names, phone numbers and amounts.
 - HQ never tells PostHog who you are. It sends no name, email address or HQ account number.
 - PostHog doesn't keep your IP address. It stores a random ID in your browser so it can group the pages of one visit together.
-- Only pages you see while signed in to `hq.aposdsu.org` are recorded. The public pages, such as this notice, the home page and the sign-in page, aren't.
+- Only pages you see while signed in to `hq.aposdsu.org` are recorded. The public pages, such as the sign-in page, the About page and this notice, aren't.
 
 Only people the chapter's advisor gives a PostHog login can watch recordings: the advisor, the admins the advisor chooses, and whoever maintains HQ. The AI tools that help maintain HQ can also view recordings and error reports to track down bugs, but they can't change anything in PostHog.
 
