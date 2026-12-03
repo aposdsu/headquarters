@@ -1,17 +1,17 @@
 # Security defaults for launch
 
 - **Status:** Proposed
-- **Decided by:** tech lead, in the plan review
+- **Decided by:** tech lead, in the plan review. Two-step sign-in changed by the client on 2026-12-03.
 - **Date:** 2026-12-02
 
 ## In plain English
 
-The people who can change permissions must use two-step sign-in. Sign-in and bug reports have limits on how often they can be used. There is no public guest form. The "Report a bug" button files issues as an app the chapter's GitHub organization owns, so it keeps working after any one person leaves. Google sign-in tokens are stored encrypted.
+The system admin login must use two-step sign-in. For admins and members, the system admin decides whether it's required and which kinds are allowed. Sign-in and bug reports have limits on how often they can be used. There is no public guest form. The "Report a bug" button files issues as an app the chapter's GitHub organization owns, so it keeps working after any one person leaves. Google sign-in tokens are stored encrypted.
 
 ## Context
 
 - The brief has two-step sign-in as an admin setting, off by default. Admins can change every permission, so one stolen admin password exposes the whole chapter.
-- Better Auth's two-step plugin offers authenticator apps, backup codes and trusted devices. It can't require two-step sign-in for particular people, and it only asks for the second step on password sign-in. Both need code in HQ.
+- Better Auth's two-step plugin offers authenticator apps, codes sent by email or phone, backup codes and trusted devices. It can't require two-step sign-in for particular people, and it only asks for the second step on password sign-in. Both need code in HQ.
 - Better Auth has rate limits built in, and can keep its counts in the database, which works on serverless.
 - Vercel Hobby allows one rate-limit rule per project in its firewall. Vercel BotID's basic mode is free on all plans, but it's another package.
 - There is no public guest form: guests are added by organisers inside HQ and never use HQ themselves (client answer to question 19, 2026-12-03). The public surface is the home page, the privacy notice and sign-in.
@@ -21,9 +21,10 @@ The people who can change permissions must use two-step sign-in. Sign-in and bug
 
 ### Two-step sign-in
 
-- Required for anyone who holds the permission to change permissions, and for the system admin login. They set it up at their next sign-in and can't skip it. They use an authenticator app, with backup codes.
-- HQ asks for the second step after Google sign-in too, not only after a password.
-- The setting to require it for every member stays, off by default.
+- Required for the system admin login, set up at its first sign-in, with an authenticator app and backup codes.
+- For admins, and separately for every member, a setting only the system admin can change: off or required, and which kinds are allowed (authenticator app, a code sent by email, or both). Both start off (the client's decision, 2026-12-03). Backup codes always come with it.
+- The tech lead recommended requiring it for admins, because an admin can change every permission and one stolen admin password exposes the whole chapter. The client chose to leave it to the system admin; the risk is accepted and the setting is one switch away.
+- Whenever two-step sign-in applies to someone, HQ asks for the second step after Google sign-in too, not only after a password.
 
 ### Limits
 
@@ -46,9 +47,9 @@ The people who can change permissions must use two-step sign-in. Sign-in and bug
 
 ## Consequences
 
-- Admins need an authenticator app before they can use admin screens.
+- The system admin needs an authenticator app. Admins need one only if the system admin requires it.
 - The client creates the GitHub App once, from steps in `docs/setup-accounts.md`. Its private key is a secret in Vercel.
-- The brief changes: two-step sign-in is required for admins, and the bug-report token belongs to the organization.
+- The brief changes: two-step sign-in is required for the system admin and set by the system admin for everyone else, and the bug-report token belongs to the organization.
 
 ## Sources
 

@@ -83,14 +83,17 @@ Already installed: `next`, `react`, `react-dom`, `tailwindcss`, `@tailwindcss/tu
 | `papaparse` | Reading imported CSV files | MIT |
 | `date-fns`, `@date-fns/tz` | Dates in the chapter's time zone | MIT |
 | `rrule` | Repeating events in Google Calendar's format | BSD-3-Clause |
-| `@posthog/next`, `posthog-node` | Error tracking on the server: errors in pages, form actions and route handlers reach PostHog (`docs/adr/0015-recording-how-members-use-hq.md`) | MIT |
+| `posthog-node` | Error tracking on the server: Next.js's own error hook (`onRequestError` in `instrumentation.ts`) sends errors from pages, form actions and route handlers to PostHog (`docs/adr/0015-recording-how-members-use-hq.md`) | MIT |
 | `posthog-js` | Click tracking, recordings of visits, heat maps and browser errors, approved by the client with question 21 (`docs/adr/0015-recording-how-members-use-hq.md`) | Apache-2.0 and MIT |
 | `radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `tw-animate-css`, `sonner` | What shadcn/ui components are built on | MIT, Apache-2.0, ISC |
 | Development: `drizzle-kit` | Writing and running migrations | MIT |
 | Development: `vitest`, `@electric-sql/pglite` | Unit and integration tests | MIT, Apache-2.0 |
 | Development: `@playwright/test`, `@axe-core/playwright` | Acceptance and accessibility tests | Apache-2.0, MPL-2.0 |
 | Development: `prettier`, `prettier-plugin-tailwindcss` | Formatting | MIT |
+| Development: `@posthog/nextjs-config` | Uploads source maps to PostHog at each production build, so errors point to the right line of code | MIT |
 | Development: `@types/pg`, `@types/web-push`, `@types/qrcode`, `@types/papaparse`, `@types/nodemailer` | Types for the packages above | MIT |
+
+No other development packages are needed. Node.js 24 runs TypeScript scripts (the recovery command, seeding) directly and loads `.env` files itself, screens are tested with Playwright rather than a simulated browser, and the shadcn command-line tool runs with `pnpm dlx` when components are added, without being installed.
 
 MPL-2.0 (`web-push`, `@axe-core/playwright`) only asks that changes to those packages' own files be shared. HQ uses them unchanged, so it doesn't affect HQ's MIT license.
 

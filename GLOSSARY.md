@@ -48,7 +48,7 @@ One action a person can take, such as "create an event".
 An action taken by someone whose **Grant** needs approval, waiting until its approver approves or rejects it.
 
 **Admin**:
-A **Member** who holds the permission to change permissions.
+A person with an HQ account (any account type, including alumni) who holds the admin role, which includes the permission to change permissions. Given by name, not through a **Position**, and not tied to a **Term**.
 
 **System admin**:
 A separate login, outside the chapter's roles, used to set up the app and recover access.

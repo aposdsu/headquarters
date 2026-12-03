@@ -18,7 +18,6 @@ Each signed-up event reaches a member's own calendar by invitation only, so it s
 - An event can reach a member's own calendar three ways: a Google invitation, a private feed of their events, and subscribing to a whole requirement calendar in Google. A member who uses more than one sees the same event more than once.
 - Calendar apps check a subscribed feed on their own schedule, often hours apart. Invitations update within minutes.
 - Google has no "ask to join" for events. Its "Invite via link", which lets people add themselves as guests, works only from personal Google accounts, only on the organiser's main calendar, and expires after 90 days, so it can't be used with HQ's calendars. A public calendar's event link ("Publish event") shows anyone the event's details and lets them save it, without adding them as guests.
-- Each Google event can be set to private, which hides its details even on a public calendar.
 - The client's answers (2026-12-03): HQ is the source of truth for members (question 19); guests never use HQ, every calendar is public, and organisers add guests in HQ by email or by name (question 19); guests count toward attendance limits (question 10); the private feed is parked (question 18).
 - Calendar limits: creating more than 60 calendars, or sharing more than 750 times, in a short period gets throttled. Nonprofits customers get stricter limits that Google doesn't publish.
 
@@ -36,10 +35,10 @@ Each signed-up event reaches a member's own calendar by invitation only, so it s
 - Each member has a "Send me Google invitations" setting, on by default. Turning it off removes them from the Google copies of their upcoming events.
 - HQ is the source of truth for members. HQ doesn't read members' answers from Google, and a "No" in Google never changes a sign-up. The invitation's description says to cancel in HQ, with a link to the event.
 
-### Public calendars and private events
+### Public calendars
 
 - Every requirement calendar is public in Google. An event's public link is how people outside the chapter see it and save it to their own calendar. Viewing or saving doesn't put anyone on the guest list.
-- An event limited to members is set to private in Google, so the public calendar hides its details.
+- Every event on a public calendar shows its title and details to anyone (the client's answer, 2026-12-03: nothing needs hiding). Who can see an event inside HQ is separate.
 - Calendars can still be shared with specific people by email.
 
 ### Guests

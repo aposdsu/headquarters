@@ -66,7 +66,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: The client is open to more Google accounts for HQ if the tech lead recommends them. Two remains the starting point. The two accounts are split by job, not by volume: the calendar account sends only invitations, so any extra account would be for sending.
 - 2026-12-02: Tech lead review. HQ gets two Google accounts of its own, on a new address, `hq.aposdsu.org`, added to the chapter's Google Workspace. `notifications@hq.aposdsu.org` sends every email HQ sends (invitations to join, reminders, notifications, group emails). `calendar@hq.aposdsu.org` owns the chapter's Google calendars and sends the calendar invitations. HQ signs in as these accounts through a Google Cloud project marked internal to the chapter. Member sign-in with Google, and reading members' own calendars, use a second Google Cloud project, which Google reviews.
 - 2026-12-02: Tech lead review. Three things the brief said only certain people could do are now permissions an admin can give or take away on HQ's permissions screens. They start with the same people: deleting an account and setting requirements (the exec board), and creating events (the exec board and the "Event organiser" role).
-- 2026-12-02: Tech lead review. Two-step sign-in (a code from an authenticator app such as Google Authenticator, asked for after the password or Google sign-in) is required for admins and the system admin login, because they can change everyone's access. The "Report a bug" button files GitHub issues through a GitHub App owned by the `aposdsu` GitHub organization instead of one person's access token, so it keeps working when that person graduates.
+- 2026-12-02: Tech lead review. Two-step sign-in (a code from an authenticator app such as Google Authenticator, asked for after the password or Google sign-in) is required for admins and the system admin login, because they can change everyone's access. The "Report a bug" button files GitHub issues through a GitHub App owned by the `aposdsu` GitHub organization instead of one person's access token, so it keeps working when that person graduates. (Changed on 2026-12-03: two-step sign-in is required only for the system admin; see below.)
 - 2026-12-02: Tech lead review. The phone app (Later) will talk to HQ through API endpoints added to this same Next.js app when the phone app is built. The web pages use Next.js server functions that only the web app can call, so they aren't a phone app's API. Until then, every feature's logic sits in one shared server layer, so the endpoints will be thin wrappers and nothing gets rewritten.
 - 2026-12-02: Tech lead review. Adding a shared file: officers no longer link their `@aposdsu.org` Google account to HQ once on their account page, where HQ would have kept it. Instead, Google's file picker asks them to sign in when they add a file (Google remembers them after the first time), and HQ uses that only to read the file's name, link and last-updated date, then discards it. The daily check that each file still opens works the way an anonymous visitor opens a link, so it keeps working after the officer who added the file leaves.
 - 2026-12-02: Tech lead review. When a member signs up for an event, HQ adds them to the Google Calendar event, so Google emails them an invitation and the event appears in their own calendar. Members who also subscribe to a whole chapter calendar in Google would see their signed-up events twice, so each member has a "Send me Google Calendar invitations" switch on their notification settings page, on by default. HQ asks Google for guests' answers at set moments (when an event is opened in HQ, before sign-ups lock, before closing, and every morning) instead of having Google ping HQ for every answer, which would wake the database at all hours.
@@ -88,6 +88,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-03: Client addition: a System page for admins showing database hours, email, jobs and storage against their free limits, the Google connection, and the last backup. HQ also emails the client and admins at 50% and 80% of the month's database hours, so the client can switch Neon to its paid plan in time.
 - 2026-12-03: Client decision: "to-dos" are called "tasks" everywhere: in HQ's screens, the docs and the glossary.
 - 2026-12-03: Client design: transitions between terms. A position can have its own chapter Google account (such as `leadership@aposdsu.org`). Adding next term's holders creates a transition task: the incoming holders first change the position account's backup phone, backup email, two-step verification and password, then an outgoing and an incoming holder tick it off. At that moment the outgoing holders lose the position's permissions and the incoming holders get them, even before their term starts. Without a transition, permissions end on the term's last day. Only holders of a position with its own chapter account can add shared files, signed in to that account.
+- 2026-12-03: Client decisions: two-step sign-in is required only for the system admin login; for admins and for every member it's a system admin setting (off or required, and which kinds: authenticator app, email code or both). The admin role is given by name to any person with an HQ account (officer or not, current member or alum) and isn't tied to a position or a term, so transitions never remove it. Events on the public Google calendars show their titles and details; nothing is hidden.
 
 ## Assumptions
 
@@ -112,7 +113,7 @@ Replace APOonline with an app that lets one chapter run a semester: who's a memb
 | A member | See what they owe and what they've done, sign up for events, check in, and submit attendance |
 | An officer or chair | Create and run events, approve attendance, add credit for work done outside events, and see who's behind |
 | The Treasurer | Track dues, payments, fees, the ledger, budgets and the store |
-| An admin (the advisor and two students to start) | Set up the chapter, invite or import members, and set who can do what |
+| An admin: any person with an HQ account, given the admin role by name (an officer, someone not on the board, a current member or an alum). The advisor and two students to start | Set up the chapter, invite or import members, and set who can do what |
 | An alum or anyone invited later | Accept an invitation and see what their account type allows |
 | A guest, such as a member of another chapter | Never uses HQ: sees public events from their Google links, gets a Google invitation when an organiser adds them, and answers or cancels in Google |
 
@@ -141,7 +142,9 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Email and password sign-in, invitations, forgot and change password.
 - Sign in with Google, connected from the account page. It never creates an account on its own.
 - Officers can force a member's password reset, if they have that permission.
-- Two-step sign-in, built in. Required for admins and the system admin login. A setting can require it for every member, and it's off by default.
+- Two-step sign-in, built in (the client's rule, 2026-12-03):
+  - Required for the system admin login.
+  - For admins and for every member, it's a setting only the system admin can change: off or required, separately for admins and for everyone, and which kinds are allowed (an authenticator app such as Google Authenticator, a code sent by email, or both). Both settings start off. Backup codes always come with it.
 - A separate system admin login, plus a recovery command for when nobody can get in.
 - Feature switches for every feature: off, on for testers, or on for everyone, changed by admins (`docs/adr/0013-feature-switches.md`).
 - The audit log, with a screen to read it.
@@ -184,6 +187,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 ### 3. Groups, positions and permissions
 - Groups such as the exec board or committees, with positions inside them. Several people can hold the same position. Positions are assigned per term.
 - Roles (named sets of permissions), given to a group, a position, an account type or one person, for a term.
+- The admin role is the exception: it's given to people by name, to anyone with an HQ account, and has no term. It lasts until an admin removes it, transitions never touch it, and HQ won't remove the last admin.
 - Overrides on a single position.
 - A screen showing where each of a person's permissions comes from.
 - Proposals: a role can be given "with approval", so a chair proposes something and the named approver approves it. A waiting item shows its age to approvers, and nobody approves their own proposal.
@@ -263,7 +267,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Google Calendar invitations from HQ's calendar account when a member signs up. They work in Google, Apple and Outlook calendars. Members can turn invitations off with the "Send me Google Calendar invitations" switch on their notification settings page. The private calendar feed is parked for later (question 18).
 - **HQ is the source of truth for members** (question 19). A member signs up or cancels in HQ, and that's their answer. The Google invitation only puts the event in their own calendar: answering "No" in Google never changes their sign-up, and the invitation says to cancel in HQ, with a link.
 - Sharing, with the same steps and wording as Google Calendar's own share screens so it feels familiar:
-  - Every requirement calendar is public in Google (question 19). Anyone with an event's public link can see its details and save it to their own calendar. An event limited to members is set to private in Google, which hides its details on the public calendar.
+  - Every requirement calendar is public in Google (question 19), and so is every event on it: anyone with an event's public link can see its title and details and save it to their own calendar. Nothing is hidden there; who can see an event inside HQ is a separate setting (section 5).
   - A calendar can also be shared with specific people by typing their email, or subscribed to from Google or Apple Calendar, with or without the app. Another chapter can follow a whole calendar this way, such as every IC event.
   - **Guests never use HQ; HQ is a layer on top of Google Calendar for them** (question 19). The organiser or an event chair adds guests in HQ:
     - By email: HQ adds them to the Google event, and Google sends a real invitation.
@@ -371,7 +375,7 @@ Confirmed in the tech lead's review. Each row links the decision record that exp
 
 | Capability | Needed for | Covered by | Skill |
 |---|---|---|---|
-| Sign members in, invite them, reset passwords, two-step sign-in, Google sign-in | Foundation | Better Auth, with two-step sign-in required for admins ([security](adr/0012-security-defaults-for-launch.md)) | None needed |
+| Sign members in, invite them, reset passwords, two-step sign-in, Google sign-in | Foundation | Better Auth, with two-step sign-in required for the system admin and set by the system admin for admins and members ([security](adr/0012-security-defaults-for-launch.md)) | None needed |
 | Store chapter data | Everything | Neon Postgres through Drizzle and `pg`, inside the free hours ([stack](adr/0002-stack.md), [database hours](adr/0004-keeping-the-database-inside-its-free-hours.md)) | None needed |
 | Check every permission on the server, in one place | Everything | One server layer of actions ([phone app later](adr/0011-ready-for-a-phone-app-without-building-its-api-now.md), [permissions](adr/0010-permissions-with-defaults.md)) | `actions`, to write |
 | Send email from the chapter's domain | Invitations, resets, reminders, group email | Gmail API as `notifications@hq.aposdsu.org`, through the outbox ([email](adr/0007-app-email-through-gmail.md)) | `side-effects`, to write |

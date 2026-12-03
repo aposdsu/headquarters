@@ -25,7 +25,7 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 ### Setup
 
 - PostHog Cloud, US hosting, in an organization created with a chapter email address so it stays with the chapter. The client is its Owner.
-- `posthog-js` in the browser, loaded after the page is ready. Its size counts in the performance budget (`docs/adr/0002-stack.md`). `@posthog/next` and `posthog-node` on the server, for errors only.
+- `posthog-js` in the browser, loaded after the page is ready. Its size counts in the performance budget (`docs/adr/0002-stack.md`). `posthog-node` on the server, for errors only, called from Next.js's own error hook. `@posthog/nextjs-config` uploads source maps at build time.
 - No card at first. If the client later adds one for heat maps on every page, a billing limit is set on every product first, at $0 if PostHog allows it and otherwise at $1, before anything else changes.
 - People get their own logins at the Member level. Only people who should watch recordings are invited: the client, the admins the client chooses, and the tech lead.
 
@@ -76,7 +76,7 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 
 ## Consequences
 
-- A new outside service and three packages: `posthog-js`, approved by the client with question 21, and `@posthog/next` and `posthog-node` for server errors. Sentry and `@sentry/nextjs` are dropped, so there is no Sentry account to set up.
+- A new outside service and three packages: `posthog-js`, approved by the client with question 21, `posthog-node` for server errors, and `@posthog/nextjs-config` (development only) for source maps. PostHog's newer `@posthog/next` package was left out: it's at version 0.x with far less use, and Next.js's own error hook does the same job. Sentry and `@sentry/nextjs` are dropped, so there is no Sentry account to set up.
 - The privacy notice and the member settings page each gain a section, and the brief changes to match.
 - PostHog is set up during the account setup (`/agency:request-credentials`): the organization, the US project, the masking settings, the minimum visit length and the 3 heat map pages.
 - Ad blockers stop PostHog for the few members who use them, so a few visits go unrecorded. If that turns out to matter, PostHog's free managed proxy can be added later.
@@ -98,7 +98,7 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 - [Data collection and IP addresses](https://posthog.com/docs/privacy/data-collection)
 - [Billing limits and alerts](https://posthog.com/docs/billing/limits-alerts)
 - [Members](https://posthog.com/docs/settings/organizations.md) and [access levels](https://posthog.com/docs/settings/access-control.md)
-- [Error tracking for Next.js](https://posthog.com/docs/error-tracking/installation/nextjs.md), [`@posthog/next`](https://posthog.com/docs/libraries/next-js/posthog-next.md) and [error alerts](https://posthog.com/docs/error-tracking/alerts.md)
+- [Error tracking for Next.js](https://posthog.com/docs/error-tracking/installation/nextjs.md), [source maps for Next.js](https://posthog.com/docs/error-tracking/upload-source-maps/nextjs.md) and [error alerts](https://posthog.com/docs/error-tracking/alerts.md)
 - [Sentry pricing](https://sentry.io/pricing/)
 - [PostHog MCP server](https://posthog.com/docs/model-context-protocol) and [read-only mode](https://posthog.com/docs/model-context-protocol/faq.md)
 - [Better Stack: Sentry vs PostHog, hands-on comparison (2026)](https://betterstack.com/community/comparisons/sentry-vs-posthog/), an independent review
