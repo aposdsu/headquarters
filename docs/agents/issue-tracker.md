@@ -53,6 +53,6 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 
 The client asked for tickets on a GitHub Projects board as well as in Issues. Issues stay the source of truth (labels, sub-issues, blocked-by links); the board is the view.
 
-- **Board**: the `headquarters` project owned by `aposdsu` (number in `agency.json` under `platform.project_number` once it exists).
+- **Board**: the [`headquarters` project](https://github.com/orgs/aposdsu/projects/1) owned by `aposdsu`, linked to this repo. Its number (1) is in `agency.json` under `platform.project_number`.
 - **Add a ticket to the board**: `gh project item-add <project-number> --owner aposdsu --url <issue-url>`, right after `gh issue create`.
 - Needs the `project` scope on the `gh` token (`gh auth refresh -s project`, run by the client). Without it, create the issue anyway and say in a comment that it isn't on the board yet.
