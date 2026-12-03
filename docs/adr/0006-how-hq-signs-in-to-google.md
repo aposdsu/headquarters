@@ -22,6 +22,8 @@ Checked on Google's own pages, 2026-12-02:
 
 ## Decision
 
+- Both projects are created and owned by `services@hq.aposdsu.org`, so they sit inside the chapter's Google Workspace organization (which an internal project requires) and hand over with `services@` at transitions. The chapter's Workspace administrator can always reach them (the client's question, 2026-12-03).
+
 ### Project "HQ internal" (internal)
 
 - HQ's own accounts, each connected once by an admin on HQ's Google connection screen:
