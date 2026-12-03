@@ -45,7 +45,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - Current Chrome, Safari, Firefox and Edge.
 - WCAG 2.2 AA accessibility.
 - Light and dark mode, following the device's setting.
-- English only, Pacific time.
+- English only. Dates and times follow the chapter's timezone setting (Pacific for this chapter).
 - No uptime promise beyond what Vercel provides.
 
 ## Change log and parking list
@@ -124,7 +124,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 ### 2. Chapter setup and members
 - A setup checklist that walks a chapter through its first setup. This chapter goes through it too.
 - Chapter settings: name (shown as "[chapter] HQ"), timezone, the chapter's own words, color and logo.
-- Navigation links officers can add to the menu, such as the chapter website or Discord. Admins only by default.
+- Navigation links in the menu, such as the chapter website or Discord. Adding them is a permission, given to admins by default.
 - Terms with names and dates, one marked current.
 - Account types the chapter defines, where one type can build on another.
 - Member profiles, and a roster grouped by account type.
@@ -184,7 +184,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - An organiser and event chairs.
 - Attendance limits and a waiting list:
   - Members are moved in automatically by default.
-  - A member can choose "ask me first" instead. The spot is held for 3 hours, counting only the hours between 8 am and 10 pm Pacific, so an offer made at night waits until morning. The hours and the window are app settings.
+  - A member can choose "ask me first" instead. The spot is held for 3 hours, counting only the hours between 8 am and 10 pm in the chapter's timezone, so an offer made at night waits until morning. The hours and the window are app settings.
   - Automatic moves stop shortly before the event.
 - Check-in, with the allowed methods set in app settings:
   - First, a QR scan that checks the phone is near the event. The QR code changes often, so a shared photo of it stops working.
@@ -331,7 +331,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 
 ## Content
 
-- **From the client:** groups, positions, account types, requirements, dues amounts, term dates, document links, logo and colors. Kingsley enters them through the setup checklist.
+- **From the client:** groups, positions, account types, requirements, dues amounts, term dates, the first shared files, logo and colors. Kingsley enters them through the setup checklist.
 - **Members:** come from the APOonline member export, through the import tool.
 - **Help page text, tooltips and privacy notice:** drafted by the agency and approved by the client.
 
@@ -339,7 +339,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 
 - A public sign-up link: the app is invite-only.
 - Members recording their own hours: credit comes from events or officers.
-- A file store: documents stay in Google Drive and the app keeps links to them.
+- A general file store: chapter documents stay in Google Drive and HQ keeps links to them (the shared file list). HQ stores only files that belong to something in the app, such as announcement images, event files, check-in photos, files uploaded for to-dos and the logo, in Cloudflare R2.
 - Folders in the shared file list, and files shared with only some members. The shared file list is for files the whole chapter can see.
 - Photo albums.
 - Bulk text messages: officers copy phone numbers instead.
@@ -363,10 +363,10 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Exec board positions, and anyone given the event organiser role, can create events.
 - An event's extra requirements may carry zero credit.
 - The app is called "[chapter name] HQ", set in settings.
-- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers guests' names and emails, and files members upload for to-dos (deleted at the end of each term), as well as members' details.
+- A privacy notice is drafted by the agency and approved by the client by about December 5, because Google's branding check needs it. It covers members' details, guests' names and emails, files members upload for to-dos (deleted at the end of each term), and what HQ reads from members' personal Google calendars: that it's used only to mark clashes, suggest events and build the heat map, is never shared or written back, and is removed when a member disconnects. Google's app review requires that last part.
 - Private messages: only the people in a conversation can read it, and a reported message (with the 10 before it) goes to the exec board and the admins. Messages are kept for 12 months. The privacy notice is updated with these rules before messaging is switched on.
 - Bugs are approved in GitHub. There's no separate review step in the app.
-- Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app, A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.
+- Reading members' personal Google calendars aims for launch. It's built behind a feature switch and turned on as soon as Google approves the app. A first working version is built alongside milestone 1 so the review can be sent by about December 10, leaving time for approval before January 1. Members never see Google's "unverified app" warning.
 - The repo is a fresh start: no earlier documents are carried over or referenced.
 
 ## Success
