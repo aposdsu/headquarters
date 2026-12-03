@@ -60,19 +60,24 @@ The tech lead changed three smaller things. HQ connects to Neon the way Neon now
 
 ### Uploads are made small before they leave the phone
 
-Like a social network, HQ never stores an original image. Every image uploaded anywhere in HQ is made small in the member's browser first, using the browser's built-in canvas (no package, no server work), so R2 holds only what HQ needs to show:
+Like a social network, HQ never stores an original image. Every image uploaded anywhere in HQ is made small in the member's browser first, using the browser's built-in canvas (no package, no server work). Social networks don't publish their compression settings; what they publish is size (Instagram keeps photos up to 1,080 pixels wide). HQ uses two levels, chosen by where the image is uploaded:
 
-| Upload | Saved as | Typical size |
-|---|---|---|
-| Profile photo | Cropped square, two copies: 512 × 512 for the profile page and 128 × 128 for lists such as the roster, WebP | About 50 KB and 8 KB |
-| Announcement and event images | Longest side 1,600 pixels, WebP at about 80% quality | 200 to 400 KB |
-| Check-in photos | Longest side 1,280 pixels, WebP | About 150 KB, deleted when the event closes |
-| Chapter logo | Longest side 512 pixels, PNG or WebP | Under 100 KB |
-| Photos uploaded for a task (such as a photo of a transcript) | Longest side 2,000 pixels, WebP, so text stays readable | 300 to 600 KB, deleted after approval by default |
-| Any other image, anywhere in HQ (event files, form-builder uploads, anything added later) | Longest side 1,600 pixels, WebP at about 80% quality | 200 to 400 KB |
-| PDFs and other documents | Kept as they are: shrinking them in the browser can make scans unreadable | Capped at 10 MB |
+- **Photo:** compressed more, because the eye doesn't notice it in photographs. Quality 80.
+- **Graphic:** compressed lightly and kept larger, so text and sharp edges in flyers and screenshots stay crisp. Quality 92.
 
-- A 20 MB phone photo picked as a profile photo is saved as about 60 KB in total.
+| Upload | Level | Longest side | Typical result from a 4 to 20 MB original |
+|---|---|---|---|
+| Profile photo | Photo | Cropped square, saved twice: 512 and 128 pixels | About 60 KB for both |
+| Check-in photo | Photo | 1,280 pixels | About 150 KB, deleted when the event closes |
+| Event photos | Photo | 1,600 pixels | 200 to 400 KB |
+| Announcement images, flyers, event flyers, blog-style images | Graphic | 2,048 pixels | 400 KB to 1 MB |
+| Images for a task or form (such as a photo of a transcript) | Graphic | 2,048 pixels | 400 KB to 1 MB, deleted after approval by default |
+| Chapter logo | Kept as PNG (keeps a transparent background) | 512 pixels | Under 100 KB |
+| Any other image added later | Graphic, unless it's clearly a photo | 2,048 pixels | |
+| PDFs and other documents | Kept as they are: shrinking them in the browser can make scans unreadable | | Capped at 10 MB |
+
+- **Format:** WebP where the browser can produce it (Chrome and Android), otherwise JPEG at the same quality. Safari on iPhone can show WebP but can't produce it from the browser, and silently hands back a much larger PNG instead, so HQ checks what it got and uses JPEG.
+- If the re-saved image would be bigger than the original (common for a small flyer that's already optimised), HQ keeps the original, unless it's a photo carrying location data.
 - Re-saving drops a photo's hidden details, including the GPS location phones record, so a photo never reveals where someone lives.
 - The signed upload link accepts only the made-small file's exact size and type, and HQ refuses any image over 2 MB, so nobody can skip the step and upload a large original. Videos aren't accepted.
 - Images are shown straight from R2 at the size they were saved, not through Vercel's image optimisation, which has its own free-plan limit and works poorly with links that expire after an hour.
@@ -143,3 +148,5 @@ The agency has no stack pack for Next.js; the only one is for Astro. The tech le
 - [Vercel: `@vercel/functions` and `attachDatabasePool`](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package)
 - [Better Auth: session cookie cache](https://better-auth.com/docs/concepts/session-management), [rate limits](https://better-auth.com/docs/concepts/rate-limit), [OAuth tokens](https://better-auth.com/docs/concepts/oauth)
 - License and version of each package from the npm registry, 2026-12-02
+- [Can I use: canvas WebP export](https://caniuse.com/mdn-api_htmlcanvaselement_todataurl_type_parameter_webp) and [WebKit bug 226950](https://bugs.webkit.org/show_bug.cgi?id=226950): Safari can't export WebP from a canvas
+- [Instagram Help: image resolution of photos you share](https://help.instagram.com/1631821640426723/)
