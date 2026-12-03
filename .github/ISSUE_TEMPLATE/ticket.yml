@@ -1,0 +1,41 @@
+name: Ticket
+description: One vertical slice of work an engineer can finish in one PR
+labels: []
+body:
+  - type: textarea
+    id: demo
+    attributes:
+      label: What you can demo when this is done
+      description: One or two sentences from the user's point of view.
+    validations: { required: true }
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: "Given / When / Then. Each one must be able to fail. One Playwright test per criterion, named with the same sentence."
+      value: |
+        - [ ] Given ..., when ..., then ...
+    validations: { required: true }
+  - type: textarea
+    id: scope
+    attributes:
+      label: In scope / out of scope
+      description: Every "In" line must be covered by an acceptance criterion above, or move to "Out". Untested scope gets skipped.
+      value: |
+        In:
+        Out:
+  - type: textarea
+    id: links
+    attributes:
+      label: Links
+      description: Brief or spec, decision records, designs, glossary terms.
+  - type: textarea
+    id: skills
+    attributes:
+      label: Skills and packs this ticket needs
+      description: Filled by the tech lead. The ticket isn't ready until these are installed.
+  - type: textarea
+    id: verify
+    attributes:
+      label: How to verify
+      description: The commands from agency.json that must pass, plus anything specific.

@@ -1,0 +1,100 @@
+# Roadmap
+
+What gets built, and in what order. The scope is in [brief.md](brief.md). Ticket status lives in GitHub. This page changes only when the plan changes.
+
+The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z4qHPPiwZrHutLLRGxMqtcZB8/edit) lists every feature by epic, release and milestone, with the parking lot, risks and open decisions. Only the client can open it. Its status columns are copied from GitHub at each milestone review.
+
+## How it runs
+
+- **The tech lead reviews the plan before tickets are written.** The brief, the services list and this roadmap were written by the PM with the client, before the tech lead read them. The tech lead reviews every choice in them (stack, services, capabilities, order of work) and pushes back where there's a better option. Changes go to the client as recommendations through the PM, and anything the client has to decide goes in the Decisions needed issue. Tickets are written from the reviewed plan.
+
+- **Milestone 1 first, and everything else as soon as it can start.** All four milestones are broken into tickets at the start, and each ticket names the tickets it waits on. An agent always takes the highest-priority ticket that has nothing blocking it: milestone 1 first, then the earliest milestone after that. Work on milestones 2 to 4 runs alongside milestone 1 wherever it doesn't wait on unfinished milestone 1 work.
+- **A blocker never stops the work.** A ticket that needs an answer, an account, a key or a design from the client is labelled `blocked`, with what's missing in a comment, and the agent moves on to the next ticket it can do. Questions wait in the Decisions needed issue until the client has time to answer them.
+- **Working ahead never puts launch at risk.**
+  - A later ticket starts only when every ticket it relies on is merged into `main`. An open pull request doesn't count.
+  - If a later ticket would change code that an unmerged milestone 1 ticket is changing, it waits.
+  - No screen is built until the client has chosen the visual direction and `DESIGN.md` covers that screen.
+  - Anything that rests on an unanswered question is labelled `blocked`, never guessed.
+  - If milestone 1 falls behind its dates, working ahead stops and every agent moves to milestone 1 until it's back on track.
+  - Work from later milestones stays behind its feature switch until that milestone's review.
+- **Each ticket works end to end.** It's built from the database to the screen and works before it's marked done.
+- **When a ticket changes, the tickets after it are updated the same day.** Each ticket lists the tickets it relies on, so the tech lead can always see what sits downstream. Whenever something earlier changes, the tech lead goes through every ticket that relies on it, open or not yet started, and updates them before anyone picks them up. Things that count as a change: a ticket's scope, a client answer, a scope change in the brief, a new decision record, or a merged PR that turned out different from its ticket.
+  - Each updated ticket gets a comment saying what changed and why.
+  - If its acceptance tests are already written, the test author updates them. Engineers still never edit them.
+  - If someone is already building it, the tech lead tells them on the ticket, and they adjust before opening their PR.
+  - The PR for the earlier change isn't done until this is. Its description lists the tickets it changed.
+- **Officers test as they go.** Each part goes to officers to try as soon as it works, so they can start entering real data.
+- **Feature switches.** Anything not yet working stays hidden behind a switch. One unfinished piece never holds back the rest.
+- **The dates are finish dates.** Each milestone's dates say when it should be done. Work on it can start earlier.
+
+## Epics, milestones and tickets
+
+- **Epics are areas of the app.** There are nine, the same as the brief's nine feature groups: foundation; chapter setup and members; groups, positions and permissions; requirements and credit; events and attendance; calendar; money; telling people things and documents; reports and records. Each epic is a parent issue in GitHub, and its tickets are sub-issues under it.
+- **Milestones are deadlines.** Each ticket also belongs to one of the four milestones (a GitHub milestone), which says when it must be done.
+- **They mostly line up, but not exactly.** Epics 1 to 3 are milestone 1, epics 4 to 6 are milestone 2, and epics 7 to 9 are milestone 3. Milestone 4 takes the remaining features from several epics, such as the store, waiting lists and the form builder. Calendar reading belongs to the calendar epic but starts in milestone 1 for Google's review. So a ticket's epic says what it's about, and its milestone says when it's due.
+- **Tickets are small.** Each one is a slice one agent can build, test and open a pull request for in a day or two.
+
+## Milestones
+
+| # | Milestone | Dates | What works at the end |
+|---|---|---|---|
+| 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. Alongside these: the public home page, the privacy notice and a first working version of calendar reading, so Google's review can be sent by December 10 |
+| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar and feeds, one Google calendar per requirement, Google Calendar invitations, sharing calendars and events by email or link, guests and their answers, and the rest of calendar reading: clash marks and event suggestions |
+| 3 | Money, notifications and reports | Dec 18 to Dec 26 | Dues, the ledger and budgets, announcements, notifications and reminders, the to-do list shown with requirements, email from the app, the shared file list, minutes, reports |
+| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, the form builder (behind a switch until it's ready), and a full test import. Stretch goal, only if everything else is on schedule: private messages, switched off at launch |
+| Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
+| Spring | During the semester | January to May 2027 | The "start a new term" screen, private messages if they weren't finished in milestone 4 (planned by the tech lead in December), and fixes from real use |
+| Later | After Spring | | Everything in the brief's Later list, starting with the React Native phone app |
+
+## Milestone 1 in detail
+
+The order inside the milestone, so that each step stands on the one before:
+
+1. **Project skeleton:**
+   - Next.js with the database and Better Auth.
+   - The one server-side permission check, the audit log and feature switches.
+   - The system admin login and the recovery command.
+   - Error tracking.
+   - The PWA shell and the bug report button.
+2. **Google's app approval, worked on alongside steps 3 to 6 so it can be sent as soon as possible:**
+   - The public home page and the privacy notice on `hq.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
+   - A first working version of calendar reading, live on the real web address behind its feature switch: connect a Google Calendar on Google's permission screen, see your own events in HQ, show or hide each of your calendars, and a basic heat map on the create-event screen.
+   - A short video of that flow, then Google's permission review, sent by about December 10. Google says the review can take up to 10 days.
+3. **Chapter settings and the setup checklist,** with terms and account types.
+4. **Groups, positions, roles and grants:**
+   - Proposals that need approval.
+   - Last-admin protection.
+   - The screen that shows where each permission comes from.
+5. **Members:**
+   - Profiles and profile fields with who can see them.
+   - The invitation list, the spreadsheet and APOonline imports, and records without an email.
+   - Invitation email from HQ's address on `hq.aposdsu.org`.
+   - Onboarding.
+6. **Roster tools:**
+   - The roster check page and membership stages.
+   - The family tree and lines.
+   - The member timeline.
+   - Removing and deleting members.
+
+**Done when:** Kingsley goes through the setup checklist with the chapter's real groups, positions and account types, imports the APOonline export, and a test member accepts an invitation and finishes onboarding. Google's branding check is done and its permission review for calendar reading has been sent.
+
+## Milestones 2 to 4
+
+Broken into tickets right after milestone 1, so any ticket with nothing blocking it can start early. Their contents are the brief's sections 4 to 9. Most of their tickets wait on milestone 1's project skeleton and permission check, so in practice they get going once those are merged.
+
+## Risks
+
+| Risk | What we do about it |
+|---|---|
+| Everything by January 1 is about four weeks of work for a Large app | Work on every milestone as soon as its tickets are unblocked, with milestone 1 first. Release each part to officers as it works, and keep anything unfinished behind a switch |
+| Google limits on the Nonprofits edition aren't published | Test sending and invitations in milestone 1. Send in batches with retries |
+| Google's review of calendar reading takes up to two weeks, and could ask for changes | Build a first working version alongside milestone 1 and send the review by about December 10, which leaves about a week of slack if Google asks for changes. The feature is built behind a switch and turned on only once Google approves, so a late approval delays that one feature and nothing else |
+| Working ahead on later milestones means rework if milestone 1 changes something they rely on, or slows milestone 1 down | The rules under "Working ahead never puts launch at risk" above: later tickets wait until what they rely on is merged, never touch code a milestone 1 ticket is changing, never build screens before the design is chosen, and stop entirely if milestone 1 falls behind |
+| Milestone 2 is the heaviest milestone, after calendar sharing and guests were added | Build the Google calendar link first, since sharing, guests and invitations all sit on it. Anything not working by December 18 carries into milestone 4 behind a switch |
+| Private messages tempt the team away from launch work in December | They are a stretch goal: work on them starts only once every other milestone 4 item is done or on track, and stops if launch work slips. They stay switched off at launch either way, and the messaging Worker is set up only when that work starts (the Cloudflare account already exists for files) |
+| SDSU may block Google sign-in for school accounts | Test one SDSU sign-in in milestone 1. Email and password always works |
+| Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
+| Neon's free plan allows about 13 awake hours a day on average. If members use HQ from morning to midnight, the month's compute-hours could run out, and then all of HQ stops until the next month | Fix the database at its smallest size, batch background jobs so they don't keep waking it, cache pages that are read often, and alert the tech lead at 50% of the month's hours. If it's still too close, Neon's pay-as-you-go plan costs $0.106 per extra compute-hour, which needs the client's approval |
+| Service accounts start on a personal account | A tracked ticket moves them to chapter accounts before handover |
+| Vercel Hobby allows one person per account | Only the client manages Vercel until a chapter account or Pro ($20 a month per seat, with the client's approval) is needed |
+| Cloudflare R2 has no spending cap, so a bug or abuse could run up a bill | Upload size and type limits, uploads only by signed-in members, a $1 budget alert by email, and a monthly usage check. HQ's expected use is well under the free tier |
