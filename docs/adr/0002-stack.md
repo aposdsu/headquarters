@@ -42,7 +42,7 @@ The tech lead changed three smaller things. HQ connects to Neon the way Neon now
 | Sign-in | Better Auth: email and password, Google, two-step sign-in. Session cookie cache on (5 minutes), rate limits stored in the database, Google tokens encrypted |
 | Input checks | zod, at every boundary: forms, route handlers, job payloads and Google's responses |
 | Background jobs | An outbox table in Postgres, delivered through QStash (see "Background jobs") |
-| Files | Cloudflare R2 through `aws4fetch`, a small S3-signing package. Uploads go straight from the browser to R2 with a signed link for one file of an exact size and type. Files are private, and members open them through links that last one hour |
+| Files | Cloudflare R2 through `aws4fetch`, a small S3-signing package. Uploads go straight from the browser to R2 with a signed link for one file of an exact size and type. Files are private, and members open them through links that last one hour. Images are shrunk in the browser before upload (see "Images") |
 | Email | Gmail API from HQ's sending account. Messages are built with nodemailer's message composer (see "App email") |
 | Google Calendar, Gmail, Drive | Called with `fetch` through one small client in HQ that sets timeouts, retries on rate limits and outages with backoff, and checks responses with zod. Google's `googleapis` package isn't used: it's very large and HQ calls about fifteen endpoints |
 | Push notifications | Standard Web Push with `web-push` |
@@ -57,6 +57,15 @@ The tech lead changed three smaller things. HQ connects to Neon the way Neon now
 - Vitest for unit and integration tests. Integration tests run against PGlite, a real Postgres that runs inside the test process, so no one needs Docker.
 - Playwright for acceptance tests, with axe for accessibility checks. In CI they run against a throwaway Postgres in the GitHub runner. Locally they use a separate Neon project for development, never the production one.
 - Prettier, with its Tailwind plugin, for formatting. ESLint with Next's config, as now.
+
+### Images
+
+- Every image a member uploads (announcement images, check-in photos, the logo, and any other picture) is resized and re-saved in the browser before it's uploaded, using the browser's built-in canvas. No package and no server work.
+  - Longest side at most 1,600 pixels (check-in photos 1,280), saved as WebP at about 80% quality. A 4 MB phone photo becomes roughly 200 to 400 KB.
+  - Re-saving drops the photo's hidden details, including the GPS location phones record, so a photo never reveals where someone lives.
+  - The signed upload link only accepts the resized file's exact size and type, with a 2 MB cap for images. Other files, such as PDFs for tasks, aren't changed and are capped at 10 MB.
+- Images are shown straight from R2 at the size they were saved, not through Vercel's image optimisation, which has its own free-plan limit and works poorly with links that expire after an hour.
+- Uploads from iPhones and Android phones are tested in December, including iPhone photos in Apple's HEIC format.
 
 ### Performance budget
 
