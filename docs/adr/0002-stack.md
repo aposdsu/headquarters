@@ -82,6 +82,7 @@ Like a social network, HQ never stores an original image. Every image uploaded a
 - The signed upload link accepts only the made-small file's exact size and type, and HQ refuses any image over 2 MB, so nobody can skip the step and upload a large original. Videos aren't accepted.
 - Images are shown straight from R2 at the size they were saved, not through Vercel's image optimisation, which has its own free-plan limit and works poorly with links that expire after an hour.
 - Uploads from iPhones and Android phones are tested in December, including iPhone photos in Apple's HEIC format.
+- **These values are system admin settings** (the client's decision, 2026-12-03). The table above holds the defaults. The system admin can change the quality and longest side for each level (photo and graphic), and the image and document size caps. A change applies to new uploads only; files already stored aren't re-processed. HQ refuses values that would break uploads, such as quality below 50 or an image cap above 5 MB.
 
 ### Performance budget
 
