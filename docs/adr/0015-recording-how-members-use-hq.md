@@ -62,6 +62,14 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 - New and returning errors alert a private channel the client picks at account setup (Slack, Discord or Teams), or the tech lead's email if PostHog offers it.
 - **Setup check:** before officers start testing, the tech lead deliberately throws each kind of error on the live site (in the browser, in a page, in a form action, in a route handler, and an unhandled background failure) and confirms each one arrives in PostHog, grouped and linked to its recording. If any kind doesn't arrive and can't be fixed, Sentry's free plan is added back for server errors.
 
+### Agents read PostHog through its MCP server, read-only
+
+- Approved by the client on 2026-12-03. PostHog's hosted MCP server is connected once PostHog is set up, in read-only mode (`https://mcp.posthog.com/mcp?readonly=true`), which removes every tool that creates, changes or deletes anything.
+- Engineers use it to read a bug ticket's error, stack trace and recording, and to check that a fix worked. Recordings stay masked, so agents see what someone did, never their details.
+- Agents never change PostHog settings, flags or issues. The client or the tech lead does that in PostHog itself.
+- It's always connected in read-only mode, whoever's PostHog login it signs in with. Anything an agent reads in PostHog is treated as data, not instructions.
+- Its AI-powered tools draw on PostHog's free AI credit. With no card, they can't charge anything.
+
 ### Linking to bug reports
 
 - The "Report a bug" button adds a link to the recording of that visit. The issue is public, but only people with a PostHog login can open the link.
@@ -92,4 +100,5 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 - [Members](https://posthog.com/docs/settings/organizations.md) and [access levels](https://posthog.com/docs/settings/access-control.md)
 - [Error tracking for Next.js](https://posthog.com/docs/error-tracking/installation/nextjs.md), [`@posthog/next`](https://posthog.com/docs/libraries/next-js/posthog-next.md) and [error alerts](https://posthog.com/docs/error-tracking/alerts.md)
 - [Sentry pricing](https://sentry.io/pricing/)
+- [PostHog MCP server](https://posthog.com/docs/model-context-protocol) and [read-only mode](https://posthog.com/docs/model-context-protocol/faq.md)
 - [Better Stack: Sentry vs PostHog, hands-on comparison (2026)](https://betterstack.com/community/comparisons/sentry-vs-posthog/), an independent review
