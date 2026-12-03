@@ -23,7 +23,7 @@ The tech lead changed three smaller things. HQ connects to Neon the way Neon now
 
 | Page | Rendering |
 |---|---|
-| Public home page, privacy notice, help page | Static, built at deploy |
+| Sign-in screen at `/`, About page, privacy notice, help page | Static, built at deploy. A signed-in member who opens `/` is sent to `/home` by Next.js's proxy, which reads only the session cookie |
 | Public event and calendar pages for guests | Cached, and refreshed when the event changes, so visitors and crawlers don't wake the database |
 | Everything a signed-in member sees | Rendered on the server for each request |
 | Interactive parts (check-in scanner, month calendar, heat map, file picker) | Small client components inside server-rendered pages |

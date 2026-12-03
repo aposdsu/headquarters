@@ -8,7 +8,7 @@
 
 Neon's free plan gives HQ's database about 13 awake hours a day on average. When the month's hours run out, the database stops, and all of HQ with it, until the 1st. The database falls asleep five minutes after it was last used, so anything that touches it at odd hours costs at least five minutes of awake time.
 
-HQ is built so that only real people using HQ keep the database awake. Background jobs are grouped into a few fixed times, outside services never wake it on their own schedule, public pages don't use it, and browsers never check in on a timer. The tech lead watches usage from the first week of officer testing and gets an alert if a month is heading over.
+HQ is built so that only real people using HQ keep the database awake. Background jobs are grouped into a few fixed times, outside services never wake it on their own schedule, public pages don't use it, and browsers never check in on a timer. HQ checks its own usage every day and emails the system admin and the client if a month is heading over.
 
 ## Context
 
@@ -28,7 +28,7 @@ What this means for HQ: during term, members will use HQ from morning to around 
 2. **Production hours are only for production.** A second Neon project, "dev", serves local development and Vercel preview deployments. Tests run on PGlite, and CI uses a throwaway Postgres in the GitHub runner.
 3. **No timers in the browser.** No page, component or service worker calls HQ on a repeating timer. The bell's unread count comes with each page, and new notifications reach phones by push.
 4. **Fewer session queries.** Better Auth checks the session from a signed cookie for up to 5 minutes before asking the database again.
-5. **Public pages never wake the database.** The home page, privacy notice and help page are static. Guests see events on Google's own public calendars, not in HQ. Any uptime check uses a route that doesn't touch the database.
+5. **Public pages never wake the database.** The sign-in screen at `/`, the About page, the privacy notice and the help page are static, and a signed-in member who opens `/` is sent to `/home` from the session cookie alone. Guests see events on Google's own public calendars, not in HQ. Any uptime check uses a route that doesn't touch the database.
 6. **Background work runs in fixed slots.** Scheduled jobs run only at :00, :15, :30 and :45. Reminders round to the slot before they're due and deadlines to the slot after, so a waiting-list hold never ends early. Jobs that fall in the same slot share one wake. One daily sweep runs at 6:00 am in the chapter's time zone. Nothing repeats more often than daily.
 7. **Outside services don't wake it.** HQ doesn't use Google's change notifications (see "Google calendars"). The private calendar feed is parked (client answer to question 18).
 8. **Usage is watched by HQ itself, not by a person or an AI.** The daily sweep reads the month's usage from Neon's project details endpoint (`compute_time_seconds` and `data_transfer_bytes`, using a Neon API key kept in Vercel's environment) and emails the system admin and the client at 50% and 80% of the month's hours, or as soon as the month is on pace to run out, with the expected date and cost. This alert starts on; who gets it and at what levels are system admin settings. The same numbers show on the System page whenever someone opens it.
