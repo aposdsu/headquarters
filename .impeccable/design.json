@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T15:30:00-08:00",
+  "title": "Design System: HQ",
+  "extensions": {
+    "colorMeta": {
+      "canvas": { "role": "neutral", "displayName": "Canvas" },
+      "canvas-subtle": { "role": "neutral", "displayName": "Subtle Canvas" },
+      "border-default": { "role": "neutral", "displayName": "Default Border" },
+      "border-field": { "role": "neutral", "displayName": "Field Border" },
+      "fg-default": { "role": "neutral", "displayName": "Default Text" },
+      "fg-muted": { "role": "neutral", "displayName": "Muted Text" },
+      "button-primary": { "role": "primary", "displayName": "Primer Green" },
+      "link": { "role": "primary", "displayName": "Primer Blue" },
+      "success-fg": { "role": "secondary", "displayName": "Success Green" },
+      "attention-fg": { "role": "secondary", "displayName": "Attention Amber" },
+      "danger-fg": { "role": "secondary", "displayName": "Danger Red" },
+      "done-fg": { "role": "secondary", "displayName": "Done Purple" },
+      "tab-indicator": { "role": "tertiary", "displayName": "Underline Orange" },
+      "chapter": { "role": "tertiary", "displayName": "Chapter Color (placeholder APO blue)" }
+    },
+    "typographyMeta": {
+      "page-title": { "displayName": "Page title", "purpose": "One h1 per page, phone size." },
+      "section-title": { "displayName": "Section title", "purpose": "Box header titles and form sections." },
+      "item-title": { "displayName": "Item title", "purpose": "First line of a row." },
+      "body": { "displayName": "Body", "purpose": "Running text and values, phone size." },
+      "small": { "displayName": "Small", "purpose": "Metadata, hints, footers." },
+      "label": { "displayName": "Label", "purpose": "Status labels, counters, tab bar labels." },
+      "input": { "displayName": "Input", "purpose": "Typed text; 16px on phones to stop iOS zoom." },
+      "reading": { "displayName": "Reading", "purpose": "About, privacy and help pages." }
+    },
+    "shadows": [
+      { "name": "overlay", "value": "0 8px 24px rgba(140,149,159,0.2)", "purpose": "Menus, popovers, dialogs, sheets and toasts in light mode. Nothing on the page itself casts a shadow." },
+      { "name": "overlay-dark", "value": "0 8px 24px rgba(1,4,9,0.6)", "purpose": "The same, in dark mode." }
+    ],
+    "motion": [
+      { "name": "state-change", "value": "80ms linear", "purpose": "Hover and selection background changes." },
+      { "name": "overlay-open", "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Sheets, dialogs and menus opening." },
+      { "name": "overlay-close", "value": "150ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Sheets, dialogs and menus closing. Everything is instant under reduced motion." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "0px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one green action on a screen, named after what it does.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Sign up</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 6px; font: 500 15px/22px -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; cursor: pointer; transition: background-color 80ms linear; } .ds-btn-primary { background: #1F883D; color: #FFFFFF; border: 1px solid rgba(31,35,40,0.15); } .ds-btn-primary:hover { background: #1C8139; } .ds-btn-primary:focus-visible { outline: 2px solid #0969DA; outline-offset: 2px; }"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Every other action: gray, bordered, icons in muted gray.",
+      "html": "<button class=\"ds-btn-default\">Add a note</button>",
+      "css": ".ds-btn-default { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 6px; background: #F6F8FA; color: #25292E; border: 1px solid #D1D9E0; font: 500 15px/22px -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; cursor: pointer; transition: background-color 80ms linear; } .ds-btn-default:hover { background: #EFF2F5; } .ds-btn-default:focus-visible { outline: 2px solid #0969DA; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "40px on phones with 16px text; darker field border so the edge reaches 3:1.",
+      "html": "<label class=\"ds-field\"><span>Email</span><input class=\"ds-input\" type=\"email\" placeholder=\"name@example.com\"></label>",
+      "css": ".ds-field { display: grid; gap: 8px; font: 600 15px/22px -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; color: #1F2328; } .ds-input { height: 40px; padding: 0 12px; border: 1px solid #818B98; border-radius: 6px; background: #FFFFFF; color: #1F2328; font: 400 16px/24px -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; } .ds-input::placeholder { color: #59636E; } .ds-input:focus-visible { outline: 2px solid #0969DA; outline-offset: 2px; border-color: #0969DA; }"
+    },
+    {
+      "name": "Box with header and rows",
+      "kind": "card",
+      "refersTo": "box",
+      "description": "Every list sits in a box: gray header row with a counter, divided rows.",
+      "html": "<section class=\"ds-box\"><div class=\"ds-box-hd\"><h2>My tasks</h2><span class=\"ds-counter\">3</span></div><a class=\"ds-row\" href=\"#\"><strong>Pay spring dues</strong><span>$85.00 · Due Mar 15</span></a><a class=\"ds-row\" href=\"#\"><strong>Upload fall transcript</strong><span>Due Mar 31</span></a></section>",
+      "css": ".ds-box { border: 1px solid #D1D9E0; border-radius: 6px; background: #FFFFFF; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; color: #1F2328; } .ds-box-hd { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: #F6F8FA; border-bottom: 1px solid #D1D9E0; } .ds-box-hd h2 { margin: 0; font-weight: 600; font-size: 16px; line-height: 24px; } .ds-counter { min-width: 22px; padding: 0 7px; border-radius: 9999px; background: #EFF1F3; font-weight: 500; font-size: 13px; line-height: 20px; text-align: center; } .ds-row { display: grid; padding: 12px 16px; border-top: 1px solid #DEE3E8; color: inherit; text-decoration: none; } .ds-box-hd + .ds-row { border-top: 0; } .ds-row strong { font-weight: 600; font-size: 15px; line-height: 22px; } .ds-row span { font-weight: 400; font-size: 14px; line-height: 20px; color: #59636E; } .ds-row:hover { background: #EFF2F5; } .ds-row:focus-visible { outline: 2px solid #0969DA; outline-offset: -2px; }"
+    },
+    {
+      "name": "Status labels",
+      "kind": "chip",
+      "refersTo": "label-status",
+      "description": "Outline pill with the status word, never color alone.",
+      "html": "<span class=\"ds-lbl ds-ok\">On pace</span> <span class=\"ds-lbl ds-bad\">Behind</span> <span class=\"ds-lbl ds-warn\">Waiting for approval</span> <span class=\"ds-lbl ds-done\">Met</span> <span class=\"ds-lbl ds-acc\">Signed up</span> <span class=\"ds-lbl\">Service 3h</span>",
+      "css": ".ds-lbl { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid #D1D9E0; border-radius: 9999px; color: #59636E; font: 500 13px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; white-space: nowrap; } .ds-ok { color: #1A7F37; border-color: #1A7F37; } .ds-bad { color: #D1242F; border-color: #D1242F; } .ds-warn { color: #9A6700; border-color: #9A6700; } .ds-done { color: #8250DF; border-color: #8250DF; } .ds-acc { color: #0969DA; border-color: #0969DA; }"
+    },
+    {
+      "name": "Requirement progress row",
+      "kind": "custom",
+      "refersTo": "progress-row",
+      "description": "Name and status label, an 8px bar, then what's done and what's needed.",
+      "html": "<div class=\"ds-pr\"><div class=\"ds-pr-top\"><strong>Chapter meetings</strong><span class=\"ds-lbl-bad\">Behind</span></div><div class=\"ds-bar\" role=\"img\" aria-label=\"71%, behind\"><i style=\"width:71%\"></i></div><div class=\"ds-pr-foot\"><span>5 of 7 · target 75%</span><span class=\"ds-needs\">Needs 7 of the 8 left</span></div></div>",
+      "css": ".ds-pr { padding: 12px 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; color: #1F2328; font-variant-numeric: tabular-nums; } .ds-pr-top { display: flex; justify-content: space-between; align-items: center; } .ds-pr-top strong { font-weight: 600; font-size: 15px; line-height: 22px; } .ds-lbl-bad { height: 22px; padding: 0 8px; border: 1px solid #D1242F; border-radius: 9999px; color: #D1242F; font-weight: 500; font-size: 13px; line-height: 20px; } .ds-bar { height: 8px; margin: 10px 0 8px; border-radius: 9999px; background: #E1E5EA; overflow: hidden; } .ds-bar i { display: block; height: 100%; background: #D1242F; } .ds-pr-foot { display: flex; justify-content: space-between; gap: 12px; font-weight: 400; font-size: 14px; line-height: 20px; } .ds-needs { color: #D1242F; font-weight: 600; }"
+    },
+    {
+      "name": "Underline tabs",
+      "kind": "nav",
+      "refersTo": "tabs",
+      "description": "48px tabs with counters; the current one gets a 2px orange line.",
+      "html": "<nav class=\"ds-tabs\"><a href=\"#\" aria-current=\"page\">Actives <span>52</span></a><a href=\"#\">Pledges <span>18</span></a><a href=\"#\">Alumni <span>531</span></a></nav>",
+      "css": ".ds-tabs { display: flex; gap: 8px; height: 48px; border-bottom: 1px solid #D1D9E0; font: 400 15px/22px -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; } .ds-tabs a { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 8px; color: #1F2328; text-decoration: none; border-radius: 6px; } .ds-tabs a:hover { background: #EFF2F5; } .ds-tabs a[aria-current] { font-weight: 600; } .ds-tabs a[aria-current]::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 9999px; background: #E16F24; } .ds-tabs span { min-width: 22px; padding: 0 7px; border-radius: 9999px; background: #EFF1F3; font-weight: 500; font-size: 13px; line-height: 20px; text-align: center; } .ds-tabs a:focus-visible { outline: 2px solid #0969DA; outline-offset: -2px; }"
+    },
+    {
+      "name": "Bottom tab bar",
+      "kind": "nav",
+      "refersTo": "tab-bar",
+      "description": "Phone navigation: five tabs, icon over label, current tab marked on its top edge.",
+      "html": "<nav class=\"ds-tabbar\"><a href=\"#\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\"><path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></svg>Home</a><a href=\"#\"><svg viewBox=\"0 0 24 24\"><path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/></svg>Calendar</a><a href=\"#\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 12h16\"/><path d=\"M4 6h16\"/><path d=\"M4 18h16\"/></svg>More</a></nav>",
+      "css": ".ds-tabbar { display: grid; grid-template-columns: repeat(3, 1fr); height: 64px; background: #FFFFFF; border-top: 1px solid #D1D9E0; font: 500 13px/16px -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; } .ds-tabbar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #59636E; text-decoration: none; } .ds-tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .ds-tabbar a[aria-current] { color: #1F2328; font-weight: 600; } .ds-tabbar a[aria-current]::before { content: ''; position: absolute; top: -1px; left: 14px; right: 14px; height: 2px; border-radius: 9999px; background: #E16F24; } .ds-tabbar a:focus-visible { outline: 2px solid #0969DA; outline-offset: -2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "GitHub, for a chapter",
+    "overview": "HQ looks and behaves like GitHub, played straight, and GitHub's own web and mobile apps set the quality bar. The client chose this on 2026-12-03 from five directions: Standings, Degree Audit, Trolley Lines, Module Grid and GitHub-style. Everything a member or officer reads sits in a box: a bordered container with a gray header row and divided rows inside. Lists have underline tabs with gray counters. Status is a small outline label in a status color. The one primary action on a screen is a green button, and links are blue. Nothing is decorated. Density comes from tight rows and plain hierarchy, never from small type.\n\nThe chapter's identity lives only in its logo mark and app icon. HQ is neutral by default, so another chapter's color and logo drop in without touching anything else. The look is the same on a phone and a laptop: phones get a bottom tab bar and one column, and laptops get a sidebar and wider tables.",
+    "keyCharacteristics": [
+      "Boxes with header rows and divided rows, never floating cards or tiles.",
+      "One green primary button per screen. Blue is for links and selection, never for primary buttons.",
+      "Status as an outline label with a word, never color alone.",
+      "System fonts, flat surfaces, 6px corners, 1px borders.",
+      "Light and dark mode follow the device, each a full palette."
+    ],
+    "rules": [
+      { "name": "The One Green Rule", "body": "At most one green button is visible on a screen. Everything else is a default (gray) button, an invisible button or a link.", "section": "colors" },
+      { "name": "The Word Beside the Color Rule", "body": "Status color always comes with the word: \"Behind\" in a red label, never only a red bar. A progress bar's figures are always printed beside it.", "section": "colors" },
+      { "name": "The Chapter Color Stays in the Logo Rule", "body": "The chapter's color never tints buttons, links, headers or text. That keeps every chapter's HQ readable, whatever color they pick.", "section": "colors" },
+      { "name": "The Tabular Numbers Rule", "body": "Every figure that lines up with another uses font-variant-numeric: tabular-nums: progress figures, money, times, counts, tables.", "section": "typography" },
+      { "name": "The Sentence Case Rule", "body": "Titles, buttons, tabs and labels are in sentence case (\"Sign up\", \"My tasks\"). Nothing is set in all capitals.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Nothing on the page casts a shadow. A shadow means \"this is floating and will go away\".", "section": "elevation" }
+    ],
+    "dos": [
+      "Do put every list in a box with a header row, and every row's metadata in small fg-muted under its title.",
+      "Do use exactly one green button per screen, and name it after its action (\"Sign up\", \"Close event\").",
+      "Do show status as a label with a word (\"Behind\"), plus a figure or a \"needs\" line, never color alone.",
+      "Do use tabular figures for anything that lines up, and write durations as \"12h 30m\", money as \"$85.00\", times as \"2:00–5:00 PM\", and dates as \"Thu, Mar 18\" (with the year only when it isn't this year).",
+      "Do use the chapter's own words from settings, and the words in GLOSSARY.md (\"Credit\", \"Task\", \"Sign-up list\"), never \"points\" or \"to-do\".",
+      "Do show the preferred first name everywhere, with pronouns after the name on profiles and the roster.",
+      "Do check every new color pairing with scripts/agency/contrast.py and add it to the table in Colors.",
+      "Do underline links in running text (reading pages, flashes, help). Links that are whole rows or nav items don't need it.",
+      "Do give every icon-only button an aria-label, and every phone control a 44px tap area."
+    ],
+    "donts": [
+      "Don't pick a font, color, size or spacing that isn't in this file. If something's missing, label the ticket blocked and ask the designer.",
+      "Don't use cards with shadows, tiles of big numbers, gradients, glass or blur, or illustrations. HQ has no decoration.",
+      "Don't put a colored stripe down one side of a box, flash or nav item. Use a full border, a tint or a label.",
+      "Don't use the chapter color for anything except the logo mark, app icon and splash screen.",
+      "Don't use blue for a primary button, or green for a link.",
+      "Don't set text in all capitals, and don't put a small label above a heading.",
+      "Don't use emoji or text characters as icons. Use lucide-react.",
+      "Don't turn a table into stacked cards on phones. Scroll it sideways with the first column sticky.",
+      "Don't use a full-page spinner or a modal where a toast or an inline message will do.",
+      "Don't hide anything behind hover only. Phones can't hover.",
+      "Don't copy GitHub's logo, Octicons or any GitHub branding. HQ follows GitHub's conventions with its own name, mark and the lucide-react icons."
+    ]
+  }
+}
