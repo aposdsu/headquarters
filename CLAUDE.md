@@ -13,9 +13,10 @@ Code, tickets and checks live where `agency.json` `platform` says. `docs/agents/
 ## Who does what
 
 - **PM**: the only role that talks to the client about the product. Turns technical choices into plain-English business questions (see "Asking the client").
-- **Tech lead**: decides anything with an industry-standard answer, using `docs/engineering-principles.md` and the `agency:system-design` skill. Writes decision records in `docs/adr/`. Picks the skills and stack packs the project needs before work starts.
+- **Tech lead**: reviews the brief, services list and roadmap before tickets are written, and pushes back through the PM where there's a better option; the client's choices there were made before that review. Decides anything with an industry-standard answer, using `docs/engineering-principles.md` and the `agency:system-design` skill. Writes decision records in `docs/adr/`. Picks the skills and stack packs the project needs before work starts. When anything earlier changes (a ticket, a client answer, the brief, a decision record, or a merged PR that differs from its ticket), updates every ticket that relies on it the same day, before anyone picks them up, and comments what changed. See "How it runs" in `docs/roadmap.md`.
 - **Designer**: owns `PRODUCT.md`, `DESIGN.md` and UI copy. Works through Impeccable, starting from the brief's Taste section. A new visual world always goes to the client as several materially different directions to choose from, never one. Don't add other design skills alongside Impeccable; competing instructions pull the work back to defaults. Every hand-off follows `docs/agents/designer.md`. Engineers build to `DESIGN.md` and never pick fonts, colors or spacing themselves, or edit `DESIGN.md`; a gap goes back to the designer.
 - **Engineers, test author, reviewer, QA**: never contact the client. When blocked, label the ticket `blocked` and write what's missing in a comment for the tech lead. Never work around a blocker silently.
+- **Work order**: take the highest-priority ticket that has nothing blocking it: milestone 1 first, then the earliest milestone. Milestones run side by side; nobody waits for one to finish before starting tickets from the next. When a ticket is blocked, label it and move on to the next ticket you can do. Never sit idle waiting for an answer, and never guess one. Working ahead follows the safety rules in `docs/roadmap.md` ("How it runs"): a later ticket waits until what it relies on is merged, and if milestone 1 falls behind, everyone works on milestone 1.
 
 ## Asking the client
 
@@ -31,10 +32,11 @@ Only the PM asks, and only when there is no standard answer and the trade-off is
 ## Rules that are never skipped
 
 - Only the client merges. Never merge a PR or push to `main`.
+- Until more students join, after launch, the branch rules need no approving review, so the client merges PRs without one. The client turns required reviews back on then. Agents still never merge.
 - Acceptance tests in `tests/acceptance/` are written by the test author before implementation. Engineers don't edit them. If one seems wrong, stop and flag it.
 - Never claim something works without running the check and showing the output.
 - Never read `.env` files or put secrets in code, logs or PRs. To check what's missing, run `python3 scripts/agency/check_env.py`, which prints names only. Never ask the client to paste a key anywhere; point them to `docs/setup-accounts.md`.
-- A scope change goes through a `change-request` issue, never a chat message or PR comment.
+- Before launch, a scope change the client asks for goes straight into `docs/brief.md` (with a line in its change log), `docs/roadmap.md` and the planning sheet, on a PR. After launch, a scope change goes through a `change-request` issue. Never leave one only in a chat message or PR comment.
 - New dependencies, skills or plugins need the client's approval.
 
 ## Where things live

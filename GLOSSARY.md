@@ -1,0 +1,121 @@
+# headquarters
+
+The app one chapter uses to run a semester: its members, what each member owes, what they've done, and who can do what. Each chapter can rename most of these words in settings; these are the words the code and docs use.
+
+## People and structure
+
+**Member**:
+A person on the chapter's records, whether or not they have signed in yet.
+_Avoid_: Brother, user (in product docs)
+
+**Preferred first name**:
+The first name a **Member** wants to be called. HQ shows it everywhere in place of their first name.
+_Avoid_: Nickname, display name
+
+**Account type**:
+The chapter-defined kind of member, such as Pledge, Active or Alumni, recorded per **Term**. One account type can build on another.
+_Avoid_: Status, membership level
+
+**Group**:
+A named part of the chapter that holds **Positions**, such as the Executive Board or the Service Committee. Groups don't sit inside other groups.
+_Avoid_: Committee or team (as the general word)
+
+**Position**:
+A job inside a **Group**, held by any number of **Members** for a **Term**.
+_Avoid_: Office, chair (as a category)
+
+**Officer**:
+A **Member** holding a **Position** in the group the chapter has named as its executive board. Never decided by a position's title.
+
+**Role**:
+A named set of **Permissions** made by the chapter, such as "Event organiser".
+
+**Grant**:
+Giving a **Role** to a **Group**, **Position**, **Account type** or one **Member** for a **Term**, either directly or "with approval".
+
+**Permission**:
+One action a person can take, such as "create an event".
+
+**Proposal**:
+An action taken by someone whose **Grant** needs approval, waiting until its approver approves or rejects it.
+
+**Admin**:
+A **Member** who holds the permission to change permissions.
+
+**System admin**:
+A separate login, outside the chapter's roles, used to set up the app and recover access.
+
+**Line**:
+This chapter's word for a named family group of bigs and littles.
+
+## Time
+
+**Term**:
+A named period with a start and end date, such as Spring 2027. Exactly one is current.
+
+## Requirements and credit
+
+**Requirement**:
+A rule a **Member** has to meet in a **Term**, such as 15 service hours. It may have named parts.
+
+**Target**:
+How much of a **Requirement** a member owes, set by their **Account type** or by an **Override**.
+
+**Override**:
+A **Target** set for one **Member** on one **Requirement**, recording who set it and why.
+
+**Credit**:
+Progress towards a **Requirement**, created when an **Event** closes or when an officer adds it by hand.
+_Avoid_: Points, hours (as the general word)
+
+**To-do**:
+Admin work a **Member** has to get done by a due date, such as paying **Dues**, filling out a form or submitting a transcript. Set for **Account types**, **Groups**, **Positions** or single members for a **Term**, like a **Requirement**, but it's done or not done and never earns **Credit**. Completed by ticking it off, automatically when HQ sees it happen, or by uploading a file an officer approves.
+_Avoid_: Task, assignment, checklist item
+
+## Events
+
+**Event**:
+A dated chapter activity with one **Main requirement** and any number of extra requirements.
+
+**Main requirement**:
+The **Requirement** that decides an **Event**'s type, its calendar, and who manages it.
+_Avoid_: Event type (as a separate list), primary
+
+**Calendar**:
+All events sharing one **Main requirement**, published as a Google calendar owned by HQ's calendar account. Members follow calendars, and calendars can be shared outside the chapter.
+
+**Guest**:
+A person outside the chapter on an **Event**'s **Sign-up list**, added by email or through a shared link. A guest has no HQ account and never earns **Credit**.
+_Avoid_: Visitor, external member
+
+**Sign-up list**:
+Everyone on an **Event**'s one list, members and **Guests**, each signed up and then marked present or absent.
+
+**Check-in**:
+A member proving they're at an **Event**, by QR scan near the event or by photo.
+
+**Attendance**:
+A member's report that they attended, waiting for the closer to approve.
+
+**Closing**:
+The step where an **Event**'s approved **Attendance** becomes **Credit**, exactly once.
+
+**Organiser**:
+The person who created an **Event**.
+
+**Event chair**:
+A person the **Organiser** names to help run an **Event**.
+
+## Files
+
+**Shared file**:
+A file on the chapter's shared file list, which every **Member** can see. The file always lives in the chapter's own Google Workspace Drive, never a personal one, and HQ keeps only its link and details.
+_Avoid_: Document (as the general word), upload
+
+## Money
+
+**Dues**:
+What each **Account type** owes the chapter for a **Term**.
+
+**Ledger**:
+The chapter's record of money in and out.

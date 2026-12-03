@@ -1,7 +1,7 @@
 {
   "project": "headquarters",
   "client": "kingsleyramos",
-  "tier": "unsized",
+  "tier": "large",
   "platform": {
     "code_host": "github",
     "tracker": "github",
