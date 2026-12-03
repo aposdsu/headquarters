@@ -61,7 +61,7 @@ To keep it that way:
 - Browsers reconnect with growing, randomised waits, so a network blip doesn't make every tab reconnect at once.
 - Each member can send at most 30 messages a minute, so one broken tab can't use up the day's requests.
 - A daily job reads Cloudflare's usage numbers and alerts the tech lead at 50% of any limit.
-- If a limit is hit anyway, HQ says messages are paused until the reset, shown in Pacific time (4 pm in winter, 5 pm in summer). The rest of HQ keeps working.
+- If a limit is hit anyway, HQ says messages are paused until the reset, shown in the chapter's timezone (4 pm in winter and 5 pm in summer for this chapter). The rest of HQ keeps working.
 
 ### Other choices
 

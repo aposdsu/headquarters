@@ -167,14 +167,14 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Officers create a to-do with a title, instructions and a due date, and choose who it's for the same way as a requirement: account types, groups, positions or single members, for a term. Creating to-dos is a permission, given to the exec board by default.
   - Each to-do is completed one of three ways:
     - Ticked off by the member.
-    - Done automatically when HQ sees it happen: dues paid, or a form from the form builder submitted.
+    - Done automatically when HQ sees it happen: the Treasurer records the member's dues payment, or the member submits a form from the form builder.
     - A file the member uploads, such as a transcript, which an officer approves or sends back with a note.
   - Officers see a table of who's done, who's waiting for approval and who's overdue, like the requirement progress table.
   - Uploaded files are private: only the member and people with permission to approve that to-do can see them.
   - To-dos last one term. When a term ends, its to-dos close and every file uploaded for them is deleted. The record of who finished what stays for reports, without the files.
   - HQ also adds a few to-dos on its own for things it knows are waiting: submit attendance for an event you went to, approve a waiting proposal, close an event. They tick themselves off when done.
   - Reminders before a to-do is due and when it's overdue are notifications (section 8).
-  - Built in milestone 3, because dues and forms are built by then.
+  - Built in milestone 3, alongside dues. Ticking off a to-do when a form is submitted comes with the form builder in milestone 4.
 
 ### 5. Events and attendance
 - Events with one main requirement (its type and calendar) and any number of extra requirements, each with a credit amount that may be zero.
