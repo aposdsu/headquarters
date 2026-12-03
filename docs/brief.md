@@ -20,7 +20,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 | Better Auth for sign-in | Requirement | Free and open source. We install its security updates ourselves |
 | Gmail API and Google Calendar API through the chapter's Google Workspace (Nonprofits edition) | Requirement | The chapter already has Workspace, and extra accounts cost nothing |
 | HQ lives at `hq.aposdsu.org` | Preference, confirmed | A subdomain, so `aposdsu.org` itself stays free for the chapter's website. A custom domain is free on Vercel Hobby. The address is a setting, so other chapters use their own |
-| Two Google accounts with job-named addresses: `hq@aposdsu.org` sends all app email, with the app's name as the sender name, and `calendar@aposdsu.org` owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account. `hq@` was chosen over `app@`, which felt too generic |
+| Two Google accounts with job-named addresses: `hq@aposdsu.org` sends all app email, with the app's name as the sender name, and `calendar@aposdsu.org` owns the calendars and sends invitations | Requirement | Google limits sending per account. New kinds of notification get a new sender name, never a new account. The client turned down `app@` as too generic. The tech lead picks the final sending address in the plan review, following industry practice: `hq@aposdsu.org` or an address on `hq.aposdsu.org`, and where replies go. It must be settled before the Google accounts are created |
 | Google Cloud project under a Workspace account | Requirement | Client's choice |
 | Upstash QStash for timed and background jobs | Preference, confirmed | Vercel's free plan only runs timed jobs once a day |
 | Sentry, free plan, for error tracking | Preference, confirmed | Vercel's free plan keeps logs for only 1 hour |
@@ -59,7 +59,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-02: Added to Launch: members connect their personal Google Calendar (read-only) to see clashes and get event suggestions, and officers get a free-time heat map when creating events. Google must review the app first, so the public home page and privacy notice move to milestone 1.
 - 2026-12-02: Onboarding asks for pronouns as well as a preferred first name, both optional. HQ shows the preferred first name everywhere in place of the first name, and pronouns next to the name on profiles and the roster.
 - 2026-12-02: Files move from Vercel Blob to Cloudflare R2: 10 GB free instead of 1 GB, downloads always free, and billed at cents over the free tier instead of stopping for up to 30 days. It adds a Cloudflare account and one S3 client package, both approved with this choice. The tech lead reviews it with the rest of the stack.
-- 2026-12-02: HQ lives at `hq.aposdsu.org`, and app email comes from `hq@aposdsu.org` instead of `app@aposdsu.org`, which felt too generic.
+- 2026-12-02: HQ lives at `hq.aposdsu.org`, and app email no longer comes from `app@aposdsu.org`, which felt too generic. The tech lead picks the new sending address (`hq@aposdsu.org` for now, or an address on `hq.aposdsu.org`).
 
 ## Assumptions
 
