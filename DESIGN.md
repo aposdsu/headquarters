@@ -234,6 +234,33 @@ components:
     textColor: "{colors.on-chapter}"
     rounded: "{rounded.md}"
     size: "28px"
+  chosen-row:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.fg-default}"
+    padding: "8px 4px 8px 16px"
+    height: "56px"
+  file-drop:
+    backgroundColor: "{colors.canvas-subtle}"
+    textColor: "{colors.fg-muted}"
+    rounded: "{rounded.md}"
+    padding: "24px"
+  segmented-control:
+    backgroundColor: "{colors.control-hover}"
+    textColor: "{colors.fg-default}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "40px"
+  segmented-selected:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.fg-default}"
+    rounded: "{rounded.md}"
+  filter-chip:
+    backgroundColor: "{colors.button-default}"
+    textColor: "{colors.fg-muted}"
+    typography: "{typography.small}"
+    rounded: "{rounded.full}"
+    padding: "0 10px 0 12px"
+    height: "32px"
 ---
 
 # Design System: HQ
@@ -261,7 +288,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 
 ### Primary
 - **Primer Green** (`button-primary`, `progress-fill`): the one primary button on a screen (Sign up, Save, Sign in, Close event) and the fill of a progress bar that's on pace.
-- **Primer Blue** (`link`, `accent-emphasis`, `focus-ring`): links, the unread badge on the bell, the "Signed up" label, selected checkboxes and switches, and the focus ring. Never a primary button.
+- **Primer Blue** (`link`, `accent-emphasis`, `focus-ring`): links, the unread badge on the bell, the "Signed up" label, selected checkboxes and switches, and the focus ring. Also anything that fills without being good or bad: meters, upload progress, the step indicator and the zoom slider. Never a primary button.
 
 ### Secondary (status)
 - **Success Green** (`success-fg`, `success-muted`): "On pace", saved and approved.
@@ -354,6 +381,11 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Progress fill (UI) | Progress track | 3.57 | 4.16 |
 | Progress fill danger (UI) | Progress track | 4.14 | 4.19 |
 | Focus ring (UI) | Canvas | 5.19 | 4.08 |
+| Meter, upload and step fill (`accent-emphasis`, UI) | Progress track | 4.10 | 3.03 |
+| Selected segment border (UI): `border-field` light, `fg-muted` dark | Control hover | 3.07 | 4.82 |
+| Approved segment border (`success-fg`, UI) | Control hover | 4.52 | 5.53 |
+| Rejected segment border (`danger-fg`, UI) | Control hover | 4.67 | 4.19 |
+| QR code (`#1F2328` on white in both modes) | White | 15.80 | 15.80 |
 
 Two exceptions are on purpose:
 - **Box and row borders** (`border-default` 1.43 / 1.92, `border-muted`) are below 3:1. Content is readable without them, as on GitHub. Anything the user has to find, such as a field's edge, uses `border-field`.
@@ -362,7 +394,7 @@ Two exceptions are on purpose:
 ## Typography
 
 **Body Font:** the device's system font (`-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif`), as GitHub uses it.
-**Mono Font:** `ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace`, only for codes members type or compare (check-in codes, backup codes).
+**Mono Font:** `ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace`, only for codes members type or compare (check-in codes, backup codes, the authenticator key, public calendar addresses).
 
 **Character:** The device's own font. San Francisco on iPhones and Macs, Segoe UI on Windows and Roboto on Android read as native. HQ downloads no font files at all, which keeps every page inside ADR 0002's 500 KB budget.
 
@@ -647,6 +679,20 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 - **"The so far view"** (a chapter setting) changes only the left figure: "3 of 4 so far (75%)".
 
+### Meter (usage against a limit, on the System page)
+- **Layout:** the progress row's. The meter's name (item title type) and its status label on the top line, an 8px bar, then a small-type line with the figures on the left ("71.3 of 100 hours", tabular) and a note on the right.
+- **Fill:** `accent-emphasis`, because using something isn't good or bad by itself. A meter that runs out early fills with `progress-fill-danger`.
+- **Statuses:**
+
+| Status | Label | Bar | Right-hand note |
+|---|---|---|---|
+| Within limit | success "Within limit" | blue | muted: when it resets ("Resets Apr 1"), or "No monthly reset" |
+| Runs out early (on pace to pass the limit before it resets) | danger "Runs out early" | red | danger 600: "Runs out Mar 24 at this pace". Under the row, a small muted line with the cost: "The paid plan would cost about $6.40 for the rest of March." |
+| Couldn't read | default "Couldn't read" | none | No figures. A small muted line, "{Service} didn't answer. The rest of this page still works.", and a small default "Try again" button |
+
+- **Accessible name:** `role="meter"`, with the words in `aria-valuetext`: "Compute hours, 71.3 of 100 used, runs out early".
+- **Loading:** each meter reads on its own. While it reads, its row is a skeleton (the name line and the bar), so a slow service never holds up the rest of the page.
+
 ### Status label (shadcn `Badge`, outline)
 - **Shape:** 22px tall, 8px side padding, full radius, 1px border, transparent background, label type, never wraps.
 - **Variants:** text and border color.
@@ -657,14 +703,15 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 | Variant | Words |
 |---|---|
-| success | On pace, Approved, Paid |
-| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed |
+| success | On pace, Approved, Paid, Ready, Within limit |
+| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Urgent |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Clash, Missing fields |
 | done | Met, Done, Closed |
 | accent | Signed up, You |
-| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers |
+| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Officers only, No email, Couldn't read |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
+- **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
 
 ### Counter
 - **Shape:** 20px tall, at least 22px wide, 7px side padding, full radius, `counter-bg`, `fg-default`, label type, tabular figures.
@@ -726,6 +773,89 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - Error messages name the problem and the fix: "Enter an end time after the start time.", "Enter an email address, like name@example.com."
 - **Saved:** a toast ("Saved."), and the page stays where it is.
 
+### Picker (choosing members, groups, positions, account types or events)
+Used wherever a form picks people or events: position holders, grants, admins, event chairs, task and announcement audiences, credit added by hand, overrides, and linked events.
+- **Built from:** shadcn `Popover` (desktop) and `Sheet` (phone), with a listbox written to the WAI-ARIA combobox pattern. Not shadcn's `Command`: it needs the `cmdk` package, which isn't approved.
+- **The field:** looks like a search field. The search icon, then a placeholder naming what it finds: "Search people, groups and positions", "Search members", "Search events".
+  - **Desktop:** typing opens a popover under the field, as wide as the field (at least 320px) and up to 360px tall, scrolling inside.
+  - **Phone:** tapping opens a sheet at 90% of the screen, with the search field at the top, already focused.
+- **Results:** grouped, with a heading row for each kind the field allows (`canvas-subtle`, small 600 `fg-muted`, 6px 16px padding), in this order: Saved filters (audience pickers only), Account types, Groups, Positions, Members.
+  - **Phone rows:** 56px. The avatar (32px, a square for anything that isn't a person; see Avatar), the name in item title type (a member's pronouns after it in small `fg-muted`), and a second line in small `fg-muted`: "18 members", "Executive board · 1 holder", "Pledge · Spring 2027", "Alum".
+  - **Desktop rows:** 40px, with a 24px avatar and the second line inline after the name.
+  - **Events:** the title, then "Sat, Apr 3 · Service 3h", newest first.
+  - **Keyboard:** arrow keys move, Enter chooses, Escape closes.
+- **Choosing several:** each row has a checkbox on the left. On phones the sheet's footer shows "3 chosen" in `fg-muted` and a green "Done". On desktop the popover stays open until Escape or a click outside.
+- **Choosing one:** no checkboxes. Choosing closes the picker, and the field shows the choice (a 24px avatar and the name) with an x to clear it.
+- **Search:** matches as the member types, from the first letter. With more than 50 matches it shows the first 50, then a muted row: "Keep typing to narrow it down."
+- **States:** loading shows 3 skeleton rows. No matches: "No one matches "{search}"." (for events, "No events match "{search}".").
+
+### Chosen list (what a picker has picked)
+- **Where:** a box 8px under a picker that chooses several.
+- **Rows:** 56px on phones, 44px on desktop. The avatar or square, the name, a small muted line with its kind and size ("Account type · 18 members", "Group · 6 members", "Member"), and an x icon button on the right, `aria-label` "Remove Pledges".
+- **Audience count:** when the list is an audience (tasks, announcements, grants), a small `fg-muted` line 8px under the box: "Covers 23 members", counting each person once.
+- **Empty:** no box, only the field.
+- **Long lists:** after 10 rows, the box ends with a link row: "Show 4 more".
+
+### Several email addresses (sharing a calendar)
+- **The field:** a text field with a default "Add" button beside it, the same height and 8px away. Enter, a comma or the button adds what's typed. Pasting a list adds every address in it, split on commas, semicolons, spaces and new lines. An address already in the list isn't added twice.
+- **The list:** a chosen list, each address a row with a `mail` square.
+- **A wrong address:** stays in the list, with a `danger-muted` square holding a `danger-fg` circle-alert icon, and "Not an email address." under it in small `danger-fg`. The form won't send until it's fixed or removed (see Forms).
+
+### File upload field
+- **Phone:** under the label and hint, a full-width default button with the upload icon: "Choose file" or "Choose files". The hint says what's allowed: "Flyers and photos (PNG or JPG), or PDFs up to 10 MB."
+- **Desktop:** a drop area instead. 1px dashed `border-field`, 6px radius, `canvas-subtle` background and 24px padding, with, centred: a 24px upload icon in `fg-muted`, "Drag files here or **choose files**" (the last two words a link), and the hint under it in small `fg-muted`. While a file is dragged over it: `accent-muted` background, a solid 1px `accent-emphasis` border, and the text "Drop to upload".
+- **Files:** listed in a box under the field, one row each:
+  - a 40px preview square (6px radius, `canvas-subtle`, 1px inner `border-muted` outline): the image's own thumbnail, or a 16px file-type icon in `fg-muted` (`file-text` for PDFs, `file-spreadsheet` for CSVs);
+  - the file name in item title type, cut short with an ellipsis, and a link once uploaded;
+  - a small muted line: "PNG · 820 KB";
+  - on the right, a trash icon button, `aria-label` "Remove Flyer.png". Removing a file that's already saved uses the confirmation pattern ("Remove Flyer.png?"), because it's deleted.
+- **Uploading:** starts as soon as a file is chosen. The row shows "1.2 of 3.4 MB" and a 4px bar (`progress-track` filled with `accent-emphasis`), and an x icon button cancels. While anything uploads, the form's submit button is disabled and reads "Uploading…".
+- **Errors:** the row stays, with a `danger-muted` square holding a circle-alert icon, and the message in small `danger-fg`:
+  - wrong kind: "HQ can't use this kind of file. Choose a PNG, JPG or PDF.";
+  - too big: "This file is over 10 MB. Choose a smaller one.";
+  - failed: "Upload failed." then a "Try again" link.
+  An x icon button dismisses the row.
+- **One file only** (the chapter logo, an announcement's image, an import's CSV): the same field. The file shows as a single row, with a small default "Replace" button beside the trash button.
+
+### Profile photo (choosing and cropping)
+- **On the edit profile form:** the 96px avatar, and beside it, stacked 8px apart, "Change photo" (default button) and "Remove photo" (danger outline button). Removing confirms first ("Remove your photo?"), then the initials show.
+- **Cropping:** choosing a photo opens a sheet on phones and a 480px dialog on desktop, titled "Crop your photo".
+  - **The stage:** a square as wide as the content (448px in the dialog), 6px radius, `canvas-dark` behind the photo in both modes. The photo fills it.
+  - **The crop square:** inset 24px, with a 1px white border. Outside it the photo is dimmed by `rgba(1,4,9,0.6)`. A 1px dashed circle (`rgba(255,255,255,0.6)`) inside the square shows what round avatars will show.
+  - **Moving and zooming:** drag the photo (arrow keys move it 8px when the stage has focus), pinch, or use the zoom slider under the stage. The slider is shadcn `Slider`: a 4px `progress-track` track filled with `accent-emphasis`, a 20px white knob with a `border-field` border and a `0 1px 3px rgba(31,35,40,0.2)` shadow, and zoom-out and zoom-in icon buttons at its ends.
+  - **Hint:** "Drag to move the photo. The corners don't show where HQ shows it as a circle."
+  - **Buttons:** green "Save photo" ("Saving…" while it saves) and default "Cancel".
+  - **No crop package:** none is approved. The crop uses pointer events, and the browser's canvas makes the 512px and 128px copies. A package for this needs approval first.
+
+### Logo and color fields (chapter settings)
+- **Logo:** a 72px square preview (6px radius, `canvas-subtle`, 1px `border-default`) showing the current mark at 48px. Beside it, "Upload logo" (a default button with the upload icon), and under that, in small `fg-muted`, "Using the placeholder mark" or the file's name. An uploaded logo adds a small danger outline "Remove logo" button. The hint: "A PNG with a transparent background, at least 512 × 512 pixels."
+- **Color:** a 40px square swatch button (6px radius, 1px `border-field`) filled with the color, which opens the device's own color picker (`input type="color"`), and 8px to its right a 136px text field holding the hex value ("#003087"). Typing a valid value updates the swatch. A wrong one shows "Enter a color like #003087."
+  - The hint: "Used only for the logo mark, the app icon and the installed app's opening screen."
+  - **Preview:** under the field, a 56px strip drawn like the app bar (`canvas-subtle`, 1px border, 6px radius): the mark in the color, the app name, and "Preview" in small `fg-muted` on the right. Under it, a hint: "HQ puts white or dark letters on the color, whichever is easier to read."
+
+### Step indicator (a task done in steps: importing, onboarding)
+- **Where:** above the page title.
+- **Shape:** "Step 2 of 4" in small `fg-muted`. 8px below it, one segment per step: equal widths, 4px tall, 4px apart, full radius. Steps done and the current step are `accent-emphasis`, the rest `progress-track`. 12px below, the page title is the step's name ("Match columns").
+- **Phone and desktop:** the same, inside the form column (max 640px on desktop).
+- **Accessible:** the segments are hidden from screen readers. "Step 2 of 4" and the title say it.
+- **Buttons:** the green button names the next step ("Preview import"), with a default "Back". On phones they're in the sticky bar. On desktop they're at the bottom of the form.
+
+### Segmented control (one choice from 2 to 4, all shown at once)
+Used for the decision on each person when closing an event, and for the list or large-icon view switch.
+- **Built from:** shadcn `ToggleGroup` with one choice, or `RadioGroup` restyled. Either way it's announced as a radio group.
+- **Shape:** a `control-hover` track, 6px radius, no border. Segments share the width equally: 40px tall on phones and 32px on desktop, body text in `fg-default`, icons in `fg-muted`.
+- **Selected:** a 1px border, the segment's own background, and 600 weight.
+  - **Neutral:** `canvas` background, with a `border-field` border in light and `fg-muted` in dark (the field border measures only 2.65:1 on the dark track).
+  - **Approved:** `success-muted` background, with a `success-fg` border, text and check icon.
+  - **Rejected:** `danger-muted` background, with a `danger-fg` border, text and x icon.
+- **Nothing chosen yet:** every segment unselected.
+- **Icon only** (the view switch): 36px-wide segments with `aria-label`s: "List", "Large icons".
+
+### Codes (the authenticator key, backup codes)
+- **Type:** mono, 13/20, tabular.
+- **A code to copy** (the authenticator key, a public calendar address): a 40px row with a 1px `border-default` border, 6px radius, `canvas` background and 12px left padding. The code (cut short with an ellipsis if it doesn't fit), and a copy icon button on the right. Copying shows the "Copied." toast.
+- **Backup codes:** a box (12px 16px padding, `canvas`) with the 10 codes in two columns, 4px apart down and 16px across. Under it, two default buttons sharing the width: "Copy" (copy icon) and "Download" (download icon), which saves `apo-hq-backup-codes.txt`.
+
 ### Table (shadcn `Table`)
 - **Placement:** inside a box, so the header row is `canvas-subtle`.
 - **Header cells:** label type, 600, `fg-muted`, 36px tall, sticky on scroll.
@@ -735,6 +865,22 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Selected rows** (bulk actions): a checkbox column on the left. While anything is selected, a bar replaces the box header: "3 selected", then the actions.
 - **Phone:** see the table page pattern. Sideways scroll, sticky first column.
 - **Pagination (desktop):** under the box, "Previous" and "Next" default buttons and "1–50 of 212" in small `fg-muted` between them.
+- **Editable cells** (the roster check):
+  - Each editable cell holds a field: 40px on phones, 28px on desktop, with 6px 8px cell padding. Choices are selects. The name column isn't editable: it links to the profile.
+  - **Changed and not saved:** the field's background is `attention-muted`.
+  - **Wrong:** the field gets a `danger-fg` border, and the message sits under it inside the cell, in small `danger-fg` with a circle-alert icon. The row grows to fit.
+  - **Saving:** on phones the sticky bar holds a green "Save 2 changes" and a default "Discard". On desktop, while there are changes, the box header shows "2 unsaved changes" with "Discard" and a green "Save changes" on the right.
+  - **When some rows fail:** the rest save, and the failed rows keep the officer's edits. A danger flash above the table says "1 row wasn't saved. Your other changes are still here.", with one line per row ("Jordan Lee: enter an email address, like name@example.com.") linking to its cell.
+  - **Leaving with unsaved changes:** the confirmation pattern: "Leave without saving?", "2 changes will be lost.", a danger "Leave" and a default "Stay".
+  - **Keyboard (desktop):** Tab moves along the row, Enter moves down a row, and Escape puts the cell back as it was.
+
+### Large-icon view (shared files)
+- **The switch:** an icon segmented control (`list`, `layout-grid`) on the right of the box header. The choice is kept for each member.
+- **The grid:** inside the box, 12px padding and 12px gaps. 2 columns on phones, 3 on tablets, 4 on desktop.
+- **A tile:** 1px `border-muted`, 6px radius, no shadow. The whole tile opens the file, and hover gives its lower part `control-hover`.
+  - **Preview:** a 4:3 area, `canvas-subtle`, with a 1px `border-muted` line under it. Drive's thumbnail when Drive has one (cropped to fill), otherwise a 32px file-type icon in `fg-muted`, centred.
+  - **Under it:** the name in small type, 600, at most 2 lines, then "Updated Mar 2" in small `fg-muted`, with a 32px "…" icon button on the right for Rename and Remove (with permission).
+- **Sorting:** a "Sort" default button (arrow-up-down icon) beside the search opens a menu with Name, Date added and Last updated as radio items. The box header shows the current sort in small `fg-muted`.
 
 ### Flash (shadcn `Alert`)
 - **Shape:** full 1px border in the variant's border color, 6px radius, the variant's muted background, 12px 16px padding.
@@ -751,7 +897,8 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **A flash that can be dismissed** has an x icon button on the right.
 - **Admin-wide warnings** (Google disconnected) sit full width under the app bar or top bar, on every page, until fixed.
 
-### Dialog and sheet (shadcn `Dialog`, `Sheet`, `Drawer`)
+### Dialog and sheet (shadcn `Dialog` and `Sheet`)
+- **Phone sheets** are shadcn `Sheet` opening from the bottom. shadcn's `Drawer` needs the `vaul` package, which isn't approved.
 - **Desktop dialog:** centred, 480px wide (640px for forms), 12px radius, overlay shadow.
   - Header: 16px padding, section title, an x close button.
   - Body: 16px padding.
@@ -765,6 +912,17 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Dividers:** 1px `border-muted` with 8px around them.
 - **Destructive items:** `danger-fg`.
 - **Phone:** menus with more than 6 items open as a sheet instead.
+
+### Filter panel, filter chips and saved filters
+- **The Filter button:** in the list page's search row, with a counter for the filters that are on ("Filter 2").
+- **The panel:** a sheet on phones, titled after the tab ("Filter actives"), and a 360px popover under the button on desktop.
+  - At the top, a "Saved filters" select, shown only when there are any. Choosing one sets the filters below it.
+  - Then one field per filter, each with its label above: selects for choices ("Progress", "Pledge class", "Position") and checkboxes for yes-or-no filters ("Missing required fields", "Email bounces"). Only fields the viewer may see are offered.
+  - "Save this filter" (a link with the bookmark icon) opens a dialog with a Name field and a green "Save filter".
+  - **Phone footer:** an invisible "Clear all" button and a green "Show 14 members" with the live count. On desktop the filters apply as they change, and "Clear all" is a link at the bottom of the popover.
+- **Filter chips:** under the search row, one for each filter that's on. 32px tall, full radius, `button-default` background, 1px `border-default`, small type: the filter in `fg-muted` and its value in `fg-default` 600 ("Behind on **Service**"), then an x icon. The whole chip is a button that removes the filter (`aria-label` "Remove filter: Behind on Service"). Chips wrap 8px apart across and 12px between lines, so each keeps a 44px tap area. A "Clear filters" link follows the last chip.
+- **Copying contacts:** in a filtered member list, the box's first row holds two default buttons sharing the width, "Copy emails" and "Copy phones". On desktop they're small buttons on the right of the box header. The toast says how many: "Copied 14 emails." A field the viewer may not see gets no button.
+- **Saved filters elsewhere:** audience pickers offer them as their first group, so a saved filter can be a group email's audience.
 
 ### Bell and notifications
 - **The bell:** a default-style bordered button, 32px tall with a 44px tap area, holding a 16px bell icon in `fg-muted`. Its `aria-label` says the count ("Notifications, 3 unread").
@@ -781,8 +939,15 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Shape:** a circle with a 1px inner outline (`rgba(31,35,40,0.15)`, dark `rgba(255,255,255,0.15)`).
 - **Photo:** the member's photo, cropped square.
 - **No photo:** their initials (first letters of the preferred first name and last name) in `fg-muted` 600 on `avatar-bg`.
-- **Sizes:** 24px (tables), 32px (app bar, lists on desktop), 40px (lists on phones), 96px (profile).
+- **Sizes:** 24px (tables, desktop pickers), 32px (app bar, lists on desktop, phone pickers), 40px (lists on phones), 64px (the profile on phones), 96px (the profile on desktop, and editing a profile).
 - **Loading:** shows the initials until the photo loads; a failed photo stays as initials.
+- **Not a person:** account types, groups and positions get a square with a 6px radius instead of a circle, as GitHub draws teams: `avatar-bg` with the same inner outline and a 16px `fg-muted` icon. `users` for account types and groups, `briefcase` for positions, `mail` for an email address.
+
+### Images in announcements
+- **In the row:** 12px under the text, the full width of the row's content, at the image's own shape, up to 320px tall. A taller image is fitted inside a `canvas-subtle` area of that height. 6px radius and a 1px inner `border-muted` outline.
+- **Opening:** tapping opens it full size: a full-screen sheet on phones, a dialog up to 960px wide on desktop, with an x.
+- **Description:** whenever there's an image, the announcement form asks for an "Image description" (hint: "For members who use a screen reader."), which becomes its alt text.
+- **Urgent:** an urgent announcement has a danger "Urgent" label on the right of its first line.
 
 ### Facts list (inside a box)
 - **Rows:** a 16px `fg-muted` icon, then the value in body type, with an optional second line in small `fg-muted`.
@@ -826,6 +991,13 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 | Audit log | Nothing has been recorded yet. | none |
 | Announcements | No announcements. | New announcement (with permission) |
 | What I owe | You don't owe anything. | none |
+| Picker search | No one matches "{search}". | none |
+| Fits your free time, not connected | Connect Google Calendar to see events that fit your free time. | Connect Google Calendar |
+| Fits your free time, nothing fits | No open events fit your free time right now. | none |
+| Event files | No files yet. | none (the upload field is right there) |
+| Closing list | Nobody signed up or checked in. | none |
+| Roster check, Missing fields tab | No one is missing required fields. | none |
+| Roster check, Email bounces tab | No emails are bouncing. | none |
 
 ### Loading
 - **Pages and boxes:** skeleton bars in the shape of what's coming. Text lines are 12px tall with full radius, `canvas-subtle` (dark `control-hover`), and a slow pulse (1.5s; still under reduce motion). Never a full-page spinner.
