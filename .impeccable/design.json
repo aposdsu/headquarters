@@ -113,7 +113,7 @@
   ],
   "narrative": {
     "northStar": "GitHub, for a chapter",
-    "overview": "HQ looks and behaves like GitHub, played straight, and GitHub's own web and mobile apps set the quality bar. The client chose this on 2026-12-03 from five directions: Standings, Degree Audit, Trolley Lines, Module Grid and GitHub-style. Everything a member or officer reads sits in a box: a bordered container with a gray header row and divided rows inside. Lists have underline tabs with gray counters. Status is a small outline label in a status color. The one primary action on a screen is a green button, and links are blue. Nothing is decorated. Density comes from tight rows and plain hierarchy, never from small type.\n\nThe chapter's identity lives only in its logo mark and app icon. HQ is neutral by default, so another chapter's color and logo drop in without touching anything else. The look is the same on a phone and a laptop: phones get a bottom tab bar and one column, and laptops get a sidebar and wider tables.",
+    "overview": "HQ looks and behaves like GitHub, played straight, and GitHub's own web and mobile apps set the quality bar. It was chosen on 2026-12-03 from five directions: Standings, Degree Audit, Trolley Lines, Module Grid and GitHub-style. Everything a member or officer reads sits in a box: a bordered container with a gray header row and divided rows inside. Lists have underline tabs with gray counters. Status is a small outline label in a status color. The one primary action on a screen is a green button, and links are blue. Nothing is decorated. Density comes from tight rows and plain hierarchy, never from small type.\n\nThe chapter's identity lives only in its logo mark and app icon. HQ is neutral by default, so another chapter's color and logo drop in without touching anything else. The look is the same on a phone and a laptop: phones get a bottom tab bar and one column, and laptops get a sidebar and wider tables.",
     "keyCharacteristics": [
       "Boxes with header rows and divided rows, never floating cards or tiles.",
       "One green primary button per screen. Blue is for links and selection, never for primary buttons.",
@@ -141,7 +141,7 @@
       "Do give every icon-only button an aria-label, and every phone control a 44px tap area."
     ],
     "donts": [
-      "Don't pick a font, color, size or spacing that isn't in this file. If something's missing, label the ticket blocked and ask the designer.",
+      "Don't pick a font, color, size or spacing that isn't in this file. If something's missing, label the ticket blocked and say what's missing in a comment.",
       "Don't use cards with shadows, tiles of big numbers, gradients, glass or blur, or illustrations. HQ has no decoration.",
       "Don't put a colored stripe down one side of a box, flash or nav item. Use a full border, a tint or a label.",
       "Don't use the chapter color for anything except the logo mark, app icon and splash screen.",

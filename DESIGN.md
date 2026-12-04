@@ -242,7 +242,7 @@ components:
 
 **Creative North Star: "GitHub, for a chapter"**
 
-HQ looks and behaves like GitHub, played straight, and GitHub's own web and mobile apps set the quality bar. The client chose this on 2026-12-03 from five directions: Standings, Degree Audit, Trolley Lines, Module Grid and GitHub-style. Everything a member or officer reads sits in a **box**: a bordered container with a gray header row and divided rows inside. Lists have **underline tabs** with gray **counters**. Status is a small **outline label** in a status color. The one primary action on a screen is a **green button**, and links are **blue**. Nothing is decorated. Density comes from tight rows and plain hierarchy, never from small type.
+HQ looks and behaves like GitHub, played straight, and GitHub's own web and mobile apps set the quality bar. It was chosen on 2026-12-03 from five directions: Standings, Degree Audit, Trolley Lines, Module Grid and GitHub-style. Everything a member or officer reads sits in a **box**: a bordered container with a gray header row and divided rows inside. Lists have **underline tabs** with gray **counters**. Status is a small **outline label** in a status color. The one primary action on a screen is a **green button**, and links are **blue**. Nothing is decorated. Density comes from tight rows and plain hierarchy, never from small type.
 
 The chapter's identity lives only in its logo mark and app icon. HQ is neutral by default, so another chapter's color and logo drop in without touching anything else. The look is the same on a phone and a laptop: phones get a bottom tab bar and one column, and laptops get a sidebar and wider tables.
 
@@ -271,7 +271,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 
 ### Tertiary
 - **Underline Orange** (`tab-indicator`): the 2px marker under the current tab, in both the underline tabs and the bottom tab bar. It's darkened from GitHub's `#FD8C73` to `#E16F24` (Primer's orange-5), because the lighter orange measures 2.29:1 on white and a current-state marker needs 3:1.
-- **Chapter Color** (`chapter`, `on-chapter`): the chapter's own color from settings. This chapter's is APO blue `#003087`, a placeholder until the client confirms it. It's used only for the logo mark, the app icon and the installed app's splash screen. HQ chooses the text on it (`on-chapter`) as white or `#1F2328`, whichever measures higher.
+- **Chapter Color** (`chapter`, `on-chapter`): the chapter's own color from settings. This chapter's is APO blue `#003087`, a placeholder until it's confirmed. It's used only for the logo mark, the app icon and the installed app's splash screen. HQ chooses the text on it (`on-chapter`) as white or `#1F2328`, whichever measures higher.
 
 ### Neutral
 - **Canvas** (`canvas`): the page and the inside of boxes.
@@ -315,7 +315,7 @@ Every other token in the frontmatter (`link`, `success-fg`, `attention-fg`, `dan
 
 ### Measured contrast
 
-Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-line Node port because Python isn't installed on the designer's machine. Body text needs 4.5:1 and large text and UI parts 3:1. Values are light / dark.
+Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-line Node port because Python wasn't installed on the machine that measured them. Body text needs 4.5:1 and large text and UI parts 3:1. Values are light / dark.
 
 | Text or part | On | Light | Dark |
 |---|---|---|---|
@@ -552,7 +552,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
   - **Pledge class.**
   - **Phone** and **Email**, only when the viewer may see those fields. They're copyable: clicking copies the value and shows a "Copied" toast.
 
-**Sign-in page (`/`)** (the client's direction, 2026-12-03: as simple as possible, no explanation of HQ)
+**Sign-in page (`/`)** (decided 2026-12-03: as simple as possible, no explanation of HQ)
 - **Layout:** a single centred column 340px wide (phone: full width minus 32px), starting 48px from the top, on `canvas`.
 - **Logo mark:** 48px, centred.
 - **Heading:** "Sign in to APO HQ" (the app name from settings), 24/32, weight 400, centred, 16px below the mark.
@@ -581,7 +581,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 
 ### Not designed yet
 
-These need the designer before they're built. Their tickets stay blocked until `DESIGN.md` covers them:
+These need a design before they're built. Their tickets stay blocked until `DESIGN.md` covers them:
 - the month calendar (#119);
 - the free-time heat map (#114, #118);
 - the QR check-in screens for organisers and members (#106, #107);
@@ -865,7 +865,7 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Do** give every icon-only button an `aria-label`, and every phone control a 44px tap area.
 
 ### Don't:
-- **Don't** pick a font, color, size or spacing that isn't in this file. If something's missing, label the ticket `blocked` and ask the designer.
+- **Don't** pick a font, color, size or spacing that isn't in this file. If something's missing, label the ticket `blocked` and say what's missing in a comment.
 - **Don't** use cards with shadows, tiles of big numbers, gradients, glass or blur, or illustrations. HQ has no decoration.
 - **Don't** put a colored stripe down one side of a box, flash or nav item. Use a full border, a tint or a label.
 - **Don't** use the chapter color for anything except the logo mark, app icon and splash screen.

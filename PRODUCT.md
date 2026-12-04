@@ -12,7 +12,7 @@ A phone-first web app that installs to the home screen (PWA). A React Native pho
 
 ## Users
 
-Members and officers get equal priority (the client's answer, 2026-12-03). Every screen is designed for both from the start: one-handed on a phone and dense on a laptop.
+Members and officers get equal priority (decided 2026-12-03). Every screen is designed for both from the start: one-handed on a phone and dense on a laptop.
 
 | Who | Situation | What they come to do |
 |---|---|---|
@@ -48,8 +48,8 @@ It's working when:
 - **Events happen in person and online.** Members check in on their phone by scanning a QR code that changes, or with a photo when that fails. At online events the organiser shows the code on their screen during the call. Service events are often outdoors.
 - **Closing is a queue.** Officers work through events waiting to be closed, one list of people per event, approving, rejecting or excusing each person.
 - **Notifications reach people where they are:** a bell in HQ, push to phones with the app installed, and email. Members choose which kinds they get.
-- **Members already know what HQ is.** `hq.aposdsu.org` opens straight to a plain sign-in screen with no explanation of HQ. Information about HQ and the privacy notice are separate public pages, `/about` and `/privacy`, linked from the sign-in screen (the client's direction, 2026-12-03).
-- **Features arrive behind switches.** Each feature is switched on for testers (officers the client names) before everyone.
+- **Members already know what HQ is.** `hq.aposdsu.org` opens straight to a plain sign-in screen with no explanation of HQ. Information about HQ and the privacy notice are separate public pages, `/about` and `/privacy`, linked from the sign-in screen (decided 2026-12-03).
+- **Features arrive behind switches.** Each feature is switched on first for testers, officers chosen to try it early, and then for everyone.
 - **Times are the chapter's.** Dates and times follow the chapter's timezone setting (Pacific for this chapter).
 - **Visits are recorded to find problems,** with every name, number and anything typed hidden. Members can turn this off.
 
@@ -69,25 +69,25 @@ It's working when:
 
 **Constraints the design must respect:**
 
-- Built with Next.js 16, shadcn/ui components and Tailwind 4, in "our own plain styling in the spirit of GitHub" (the client's requirement).
+- Built with Next.js 16, shadcn/ui components and Tailwind 4, in "our own plain styling in the spirit of GitHub".
 - Names, words, color and logo come from chapter settings. The design must work with any chapter's accent color and with words of any length, such as "line" in place of "family".
 - HQ is called "[chapter name] HQ", set in settings. The chapter's own name for HQ isn't decided yet.
 - English only.
-- $0 a month to run. Fonts are dependencies the client approves, and they're self-hosted.
+- $0 a month to run. Fonts count as dependencies, so they need approval like any package, and they're self-hosted.
 - Engineers never pick fonts, colors or spacing; they build only to `DESIGN.md`.
 
 **Words:** the code, docs and screens use the words in `GLOSSARY.md` (Member, Requirement, Credit, Task, Event, Sign-up list, Check-in, Attendance, Closing, Term, Group, Position, Account type, Shared file), and avoid the words it lists under "Avoid", such as "points" or "to-do".
 
 ## Brand Commitments
 
-- **Voice:** plain, neutral and direct, and never wordy. HQ is a utility, like GitHub (the client's answer, 2026-12-03). For example: "You need 4 more service hours by May 9." Not cute, not corporate, no exclamation marks about money, credit or deadlines.
+- **Voice:** plain, neutral and direct, and never wordy. HQ is a utility, like GitHub (decided 2026-12-03). For example: "You need 4 more service hours by May 9." Not cute, not corporate, no exclamation marks about money, credit or deadlines.
 - **Taste, from the brief:**
   - Loves GitHub: dense and plain, with lots of information and no decoration, clear lists and tabs, and it's obvious where data is and how to get to it.
   - Dislikes APOonline: cluttered, every screen looks the same, things are hard to find, and it can't be shaped to how the chapter runs. HQ shouldn't look like generic student-organization tools either.
   - Feeling words: clear, quick, trustworthy. Never corporate.
-- **Look: GitHub-style** (the client's choice, 2026-12-03, from five directions). HQ follows GitHub's own interface conventions, played straight, and GitHub's web and mobile apps set the quality bar. The details are in `DESIGN.md`.
+- **Look: GitHub-style** (chosen 2026-12-03 from five directions). HQ follows GitHub's own interface conventions, played straight, and GitHub's web and mobile apps set the quality bar. The details are in `DESIGN.md`.
 - **Brand color:** neutral by default, like GitHub. Each chapter sets its own color and logo in settings. This chapter uses APO blue and gold.
-- **Logo:** a placeholder until the client provides the chapter's file (the client's answer, 2026-12-03). It's added later through chapter settings.
+- **Logo:** a placeholder until the chapter's file is added (decided 2026-12-03). It's added later through chapter settings.
 - **Light and dark mode,** following the device.
 
 ## Evidence on Hand

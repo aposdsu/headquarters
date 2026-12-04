@@ -13,7 +13,7 @@ Audience and job: members on phones checking progress, signing up and checking i
 
 Constraints: shadcn/ui on Tailwind 4; plain styling in the spirit of GitHub; WCAG 2.2 AA; light and dark following the device; chapter color and logo from settings.
 
-Chosen direction: GitHub-style, the category standard played straight, chosen by the client on 2026-12-03 over Standings, Degree Audit, Trolley Lines and Module Grid. The bar is GitHub's own web and mobile app.
+Chosen direction: GitHub-style, the category standard played straight, chosen on 2026-12-03 over Standings, Degree Audit, Trolley Lines and Module Grid. The bar is GitHub's own web and mobile app.
 
 Unresolved: the chapter's real logo file; screens not yet designed (month calendar, free-time heat map, QR check-in, family tree, report builder and charts, form builder, store).
 
@@ -27,6 +27,6 @@ STORY: a member opens HQ and reads, in the first box, whether they're on pace or
 
 FIRST VIEWPORT: phone: 56px app bar (logo mark, app name, bell, avatar), term line, the "My progress" box (header with "3 on pace · 1 behind", one row per requirement: name + status label, 8px bar, figures and the needs line), then "My tasks" box; bottom tab bar Home, Events, Calendar, Roster, More. Primary actions on detail pages sit in a sticky bar above the tab bar.
 
-FORM: canon (the category standard, GitHub's Primer conventions), the roll's standing exit, chosen by the client. seed:dfcfc05feb89ad6b
+FORM: canon (the category standard, GitHub's Primer conventions), the roll's standing exit, chosen 2026-12-03. seed:dfcfc05feb89ad6b
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
