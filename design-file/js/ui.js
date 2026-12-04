@@ -175,7 +175,10 @@ window.U = (function () {
     var inline = function (t) {
       return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="#" title="$2">$1</a>').replace(/`([^`]+)`/g, '<code>$1</code>');
     };
-    var lines = src.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/), out = [], i = 0;
+    // Drop HTML comments, repeating until none are left (every line is escaped below as well).
+    var text = String(src), prev;
+    do { prev = text; text = text.replace(/<!--[\s\S]*?-->/g, ''); } while (text !== prev);
+    var lines = text.split(/\r?\n/), out = [], i = 0;
     while (i < lines.length) {
       var l = lines[i];
       if (!l.trim()) { i++; continue; }
