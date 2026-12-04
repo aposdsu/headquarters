@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The browsable design file: plain browser scripts, not part of the app.
+    "design-file/**",
   ]),
 ]);
 

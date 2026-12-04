@@ -1,0 +1,273 @@
+/* The design file's pages and frames. Screen frames come from SCR, component frames from SPEC. */
+window.CATALOG = (function () {
+  var U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, SPEC = window.SPEC;
+  var WIDTHS = [['phone', 390, 'Phone 390'], ['tablet', 768, 'Tablet 768'], ['desktop', 1280, 'Desktop 1280']];
+
+  /* ---------- Tokens (from DESIGN.md's frontmatter) ---------- */
+  var COLORS = [
+    ['canvas', '#FFFFFF', '#0D1117', 'The page and the inside of boxes'], ['canvas-subtle', '#F6F8FA', '#151B23', 'Box headers, app bar, default buttons, table headers, sign-in panel'],
+    ['control-hover', '#EFF2F5', '#262C36', 'Hover and pressed; the selected sidebar item'], ['border-default', '#D1D9E0', '#3D444D', 'Around boxes, app bar, tab bar'],
+    ['border-muted', '#DEE3E8', '#2F353D', 'Between rows inside a box'], ['border-field', '#818B98', '#656C76', 'Fields, checkboxes, radios (3:1)'],
+    ['fg-default', '#1F2328', '#F0F6FC', 'Titles and body text'], ['fg-muted', '#59636E', '#9198A1', 'Metadata, hints, placeholders'],
+    ['link', '#0969DA', '#4493F8', 'Links'], ['accent-emphasis', '#0969DA', '#1F6FEB', 'Bell badge, selected checkboxes, meters, step indicator'],
+    ['focus-ring', '#0969DA', '#1F6FEB', 'Keyboard focus ring'], ['button-primary', '#1F883D', '#238636', 'The one green button'],
+    ['button-primary-hover', '#1C8139', '#29903B', 'Green button hover'], ['button-danger', '#CF222E', '#DA3633', 'The final button of a confirmation'],
+    ['button-default', '#F6F8FA', '#212830', 'Default buttons'], ['button-default-fg', '#25292E', '#F0F6FC', 'Default button text'],
+    ['on-emphasis', '#FFFFFF', '#FFFFFF', 'Text on green, red and blue fills'], ['success-fg', '#1A7F37', '#3FB950', 'On pace, approved, saved'],
+    ['attention-fg', '#9A6700', '#D29922', 'Waiting, due soon, clashes'], ['danger-fg', '#D1242F', '#F85149', 'Behind, overdue, errors'],
+    ['done-fg', '#8250DF', '#AB7DF8', 'Met, done, closed'], ['attention-subtle-fg', '#7D4E00', '(attention-fg)', 'Attention text on attention-muted (light)'],
+    ['accent-muted', '#DDF4FF', '#121D2F', 'Info flash, drop target'], ['success-muted', '#DAFBE1', '#12261E', 'Success flash, approved segment'],
+    ['attention-muted', '#FFF8C5', '#272115', 'Attention flash, changed cell'], ['danger-muted', '#FFEBE9', '#25171C', 'Danger flash, rejected segment, file errors'],
+    ['counter-bg', '#EFF1F3', '#1F232A', 'Counters'], ['avatar-bg', '#EBEEF1', '#212830', 'Initials avatars and squares'],
+    ['progress-track', '#E1E5EA', '#262C36', 'Bar, meter and step tracks'], ['progress-fill', '#1F883D', '#2EA043', 'On-pace bars'],
+    ['progress-fill-danger', '#D1242F', '#F85149', 'Behind bars, meters that run out early'], ['tab-indicator', '#E16F24', '#F78166', 'The 2px current-tab marker'],
+    ['chapter', '#003087', '#003087', 'Logo mark, app icon, splash only (placeholder APO blue)'], ['on-chapter', '#FFFFFF', '#FFFFFF', 'Letters on the chapter color']
+  ];
+  var hex = {}; COLORS.forEach(function (c) { hex[c[0]] = [c[1], c[2] === '(attention-fg)' ? '#D29922' : c[2]]; });
+  function lum(h) {
+    var n = parseInt(h.slice(1, 7), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    var f = function (c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  // [label, fgToken (light,dark), bgToken, DESIGN.md light, DESIGN.md dark]
+  var PAIRS = [
+    ['Default text on canvas', 'fg-default', 'canvas', 15.80, 17.39], ['Default text on subtle canvas', 'fg-default', 'canvas-subtle', 14.84, 15.91], ['Default text on control hover', 'fg-default', 'control-hover', 14.06, 12.90],
+    ['Muted text on canvas', 'fg-muted', 'canvas', 6.11, 6.50], ['Muted text on subtle canvas', 'fg-muted', 'canvas-subtle', 5.74, 5.94], ['Muted text on control hover', 'fg-muted', 'control-hover', 5.44, 4.82],
+    ['Link on canvas', 'link', 'canvas', 5.19, 6.11], ['Link on subtle canvas', 'link', 'canvas-subtle', 4.88, 5.59], ['Link on accent muted', 'link', 'accent-muted', 4.56, 5.45],
+    ['Success text on canvas', 'success-fg', 'canvas', 5.08, 7.45], ['Success text on subtle canvas', 'success-fg', 'canvas-subtle', 4.77, 6.82], ['Success text on success muted', 'success-fg', 'success-muted', 4.56, 6.25],
+    ['Attention text on canvas', 'attention-fg', 'canvas', 4.87, 7.50], ['Attention text on subtle canvas', 'attention-fg', 'canvas-subtle', 4.57, 6.86], ['Attention text on attention muted', ['attention-subtle-fg', 'attention-fg'], 'attention-muted', 6.58, 6.33],
+    ['Danger text on canvas', 'danger-fg', 'canvas', 5.24, 5.65], ['Danger text on subtle canvas', 'danger-fg', 'canvas-subtle', 4.93, 5.16], ['Danger text on danger muted', 'danger-fg', 'danger-muted', 4.57, 5.14],
+    ['Done text on canvas', 'done-fg', 'canvas', 5.05, 6.33], ['Done text on subtle canvas', 'done-fg', 'canvas-subtle', 4.74, 5.79],
+    ['Default text on accent muted', 'fg-default', 'accent-muted', 13.89, 15.53], ['Default text on success muted', 'fg-default', 'success-muted', 14.19, 14.60], ['Default text on attention muted', 'fg-default', 'attention-muted', 14.66, 14.68], ['Default text on danger muted', 'fg-default', 'danger-muted', 13.78, 15.84],
+    ['Muted text on accent muted', 'fg-muted', 'accent-muted', 5.37, 5.80], ['White on primary button', 'on-emphasis', 'button-primary', 4.52, 4.63], ['White on danger button', 'on-emphasis', 'button-danger', 5.36, 4.61],
+    ['White on accent emphasis (bell badge)', 'on-emphasis', 'accent-emphasis', 5.19, 4.63], ['Default button text on default button', 'button-default-fg', 'button-default', 13.74, 13.67], ['Default text on counter', 'fg-default', 'counter-bg', 13.95, 14.48],
+    ['Muted text (initials) on avatar', 'fg-muted', 'avatar-bg', 5.25, 5.11], ['White on chapter color', 'on-chapter', 'chapter', 11.85, 11.85], ['Field border on canvas (UI)', 'border-field', 'canvas', 3.45, 3.57],
+    ['Tab indicator on canvas (UI)', 'tab-indicator', 'canvas', 3.23, 7.47], ['Tab indicator on subtle canvas (UI)', 'tab-indicator', 'canvas-subtle', 3.03, null], ['Progress fill on track (UI)', 'progress-fill', 'progress-track', 3.57, 4.16],
+    ['Progress fill danger on track (UI)', 'progress-fill-danger', 'progress-track', 4.14, 4.19], ['Focus ring on canvas (UI)', 'focus-ring', 'canvas', 5.19, 4.08],
+    ['Meter, upload and step fill on track (UI) · PR #159', 'accent-emphasis', 'progress-track', 4.10, 3.03], ['Selected segment border on control hover (UI) · PR #159', ['border-field', 'fg-muted'], 'control-hover', 3.07, 4.82],
+    ['Approved segment border on control hover (UI) · PR #159', 'success-fg', 'control-hover', 4.52, 5.53], ['Rejected segment border on control hover (UI) · PR #159', 'danger-fg', 'control-hover', 4.67, 4.19]
+  ];
+  function contrastTable() {
+    var cell = function (fg, bg, doc) {
+      if (doc == null) return '<td class="r muted">n/a</td><td></td>';
+      var r = ratio(fg, bg), ok = Math.abs(r - doc) < 0.015;
+      return '<td class="r"><span class="cswatch" style="background:' + bg + ';color:' + fg + '">Aa</span> ' + doc.toFixed(2) + '</td><td class="r ' + (ok ? 'muted' : 'danger-text') + '">' + r.toFixed(2) + (ok ? '' : ' (differs)') + '</td>';
+    };
+    var tokFg = function (t, i) { return hex[Array.isArray(t) ? t[i] : t][i]; };
+    return '<div class="box"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pair</th><th class="r">Light, DESIGN.md</th><th class="r">Light, measured here</th><th class="r">Dark, DESIGN.md</th><th class="r">Dark, measured here</th></tr></thead><tbody>' + PAIRS.map(function (p) {
+      return '<tr><td>' + esc(p[0]) + '</td>' + cell(tokFg(p[1], 0), hex[p[2]][0], p[3]) + cell(tokFg(p[1], 1), hex[p[2]][1], p[4]) + '</tr>';
+    }).join('') + '</tbody></table></div></div>';
+  }
+  function colorsDoc(theme) {
+    var sw = function (h) { return '<span class="swatch-lg" style="background:' + h + '"></span><code>' + h + '</code>'; };
+    var rows = COLORS.map(function (c) { return '<tr><td><code class="strong">' + c[0] + '</code><div class="t-small muted">' + esc(c[3]) + '</div></td><td>' + sw(c[1]) + '</td><td>' + (c[2] === '(attention-fg)' ? '<span class="muted">uses attention-fg in dark</span>' : sw(c[2])) + '</td></tr>'; }).join('');
+    var alpha = [['Overlay shadow', '0 8px 24px rgba(140,149,159,0.2)', '0 8px 24px rgba(1,4,9,0.6)'], ['Backdrop', 'rgba(31,35,40,0.5)', 'rgba(1,4,9,0.8)'], ['Logo and avatar inner outline', 'rgba(31,35,40,0.15)', 'rgba(255,255,255,0.15)'], ['Primary button border', 'rgba(31,35,40,0.15)', 'rgba(240,246,252,0.1)'], ['Scrolling table fade', 'rgba(31,35,40,0.08)', 'rgba(1,4,9,0.5)'], ['Info flash border', '#54AEFF66', '#388BFD66'], ['Attention flash border', '#D4A72C66', '#BB800966'], ['Danger flash border', '#FF818266', '#F8514966'], ['Success flash border', '#4AC26B66', '#2EA04366'], ['Crop dim (both modes)', 'rgba(1,4,9,0.6)', 'rgba(1,4,9,0.6)'], ['Crop circle (both modes)', 'rgba(255,255,255,0.6)', 'rgba(255,255,255,0.6)'], ['Slider knob shadow', '0 1px 3px rgba(31,35,40,0.2)', 'same'], ['QR code (both modes)', '#1F2328 on #FFFFFF', 'same'], ['Crop stage (both modes)', 'canvas-dark #0D1117', 'same']];
+    return '<div class="doc"><h1 class="doc-h1">Colors</h1><p class="doc-lead">Every colour token in DESIGN.md’s frontmatter, light and dark. Nothing here is added.</p>' +
+      '<div class="box"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Token and role</th><th>Light</th><th>Dark</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+      '<h2 class="doc-h2">Other values named in DESIGN.md</h2><div class="box"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Use</th><th>Light</th><th>Dark</th></tr></thead><tbody>' + alpha.map(function (a) { return '<tr><td>' + a[0] + '</td><td><code>' + a[1] + '</code></td><td><code>' + a[2] + '</code></td></tr>'; }).join('') + '</tbody></table></div></div>' +
+      '<h2 class="doc-h2">Contrast</h2><p class="doc-lead">DESIGN.md’s measured values beside the same WCAG formula run here, live, on the token values. Body text needs 4.5:1; large text and UI parts 3:1. Box and row borders are below 3:1 on purpose (DESIGN.md explains why).</p>' + contrastTable() + '</div>';
+  }
+  var TYPE = [['Page title', 'page-title', '20/28, 600', '24/32, 600', 'Roster', 't-page'], ['Section title', 'section-title', '16/24, 600', '16/24, 600', 'My progress', 't-section'], ['Item title', 'item-title', '15/22, 600', '14/20, 600', 'Beach cleanup at Mission Bay', 't-item'], ['Body', 'body', '15/22, 400', '14/20, 400', 'We’ll pick up litter along the shore. Gloves and bags are provided.', 't-body'], ['Small', 'small', '14/20, 400', '12/18, 400', 'Thu, Mar 18 · 2:00–5:00 PM · 14 of 20 spots', 't-small'], ['Label', 'label', '13/20, 500', '12/18, 500', 'Waiting list', 't-label'], ['Input', 'input', '16/24, 400', '14/20, 400', 'alex.kim@example.edu', 't-input'], ['Mono', 'mono', '13/20', '12/18', '4f7k-29qd  m3x8-p2vt', 't-mono']];
+  function typeDoc() {
+    var col = function (sz) {
+      return '<div class="hq sz-' + sz + '" style="background:transparent">' + TYPE.map(function (t) { return '<div class="type-row"><div class="t-small muted">' + t[0] + ' · ' + (sz === 'desktop' ? t[3] : t[2]) + '</div><div class="' + t[5] + '">' + esc(t[4]) + '</div></div>'; }).join('') + '</div>';
+    };
+    return '<div class="doc"><h1 class="doc-h1">Typography</h1><p class="doc-lead">The device’s system font. No web fonts. Phone sizes apply below 1024px (so tablets use them too), desktop sizes from 1024px. Figures that line up use tabular numbers, and everything is sentence case.</p>' +
+      '<div class="two"><div><h2 class="doc-h2">Phone and tablet</h2>' + col('phone') + '</div><div><h2 class="doc-h2">Desktop</h2>' + col('desktop') + '</div></div>' +
+      '<h2 class="doc-h2">Reading pages (/about, /privacy, help)</h2><div class="reading" style="padding:0;margin:0"><h1>Reading h1, 32/40, 600</h1><h2>Reading h2, 24/30, 600</h2><h3>Reading h3, 20/25, 600</h3><p>Reading body, 16/24, 400, stopping at 70 characters a line. <a href="#">Links in running text are underlined.</a></p></div>' +
+      '<h2 class="doc-h2">Font stacks</h2><p><code>-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif</code></p><p style="margin-top:8px"><code>ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace</code></p></div>';
+  }
+  function spaceDoc() {
+    var sp = [['xs', 4], ['sm', 8], ['md', 12], ['lg', 16], ['xl', 24], ['2xl', 32], ['3xl', 48]];
+    var rad = [['sm', '3px', 'Checkboxes'], ['md', '6px', 'Boxes, buttons, inputs, flashes, nav items, logo mark'], ['lg', '12px', 'Dialogs, sheets (top corners on phone), menus'], ['full', '9999px', 'Labels, counters, avatars, badge, switches, radios']];
+    return '<div class="doc"><h1 class="doc-h1">Spacing, shape and depth</h1>' +
+      '<h2 class="doc-h2">Spacing scale</h2>' + sp.map(function (s) { return '<div class="sp-row"><code>' + s[0] + '</code><span class="sp-bar" style="width:' + s[1] + 'px"></span><span class="muted">' + s[1] + 'px</span></div>'; }).join('') +
+      '<div class="box" style="margin-top:16px"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Where</th><th>Phone</th><th>Tablet</th><th>Desktop</th></tr></thead><tbody>' +
+      [['Page padding', '16px', '24px', '32px'], ['Between boxes', '16px', '16px', '24px'], ['Rows inside a box', '12px 16px', '12px 16px', '12px 16px'], ['Above / below a section title', '24px / 8px', '24px / 8px', '24px / 8px'], ['Between fields', '16px', '16px', '16px'], ['Above a form section', '32px', '32px', '32px'], ['Content width', 'full', '720px', '1012px (tables 1280, forms 640, reading 720)'], ['Navigation', 'tab bar 64px', 'rail 72px', 'sidebar 248px, top bar 56px']].map(function (r) { return '<tr><td class="strong">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
+      '<h2 class="doc-h2">Radius</h2><div class="rad-row">' + rad.map(function (r) { return '<div class="rad-cell"><span class="rad" style="border-radius:' + r[1] + '"></span><code>' + r[0] + ' · ' + r[1] + '</code><div class="t-small muted">' + r[2] + '</div></div>'; }).join('') + '</div>' +
+      '<p class="t-small muted" style="margin-top:8px">Borders are always 1px. The only 2px lines are the current-tab marker and the focus ring.</p>' +
+      '<h2 class="doc-h2">Elevation</h2><p class="doc-lead">Flat by default. Only things that float get a shadow.</p><div class="rad-row">' +
+      '<div class="rad-cell"><div class="box" style="padding:16px">Box: no shadow</div></div><div class="rad-cell"><div class="menu" style="padding:16px">Overlay: menus, popovers, dialogs, sheets, toasts</div></div>' +
+      '<div class="rad-cell"><div class="box" style="position:relative;padding:16px;overflow:hidden">Scrolling table edge<span class="fade-edge"></span></div></div><div class="rad-cell"><div style="height:56px;border-radius:6px;background:var(--backdrop)"></div><div class="t-small muted" style="margin-top:4px">Backdrop</div></div></div>' +
+      '<h2 class="doc-h2">Motion</h2><div class="box"><div class="tbl-wrap"><table class="tbl"><tbody><tr><td class="strong">Hover and selection</td><td>80ms</td></tr><tr><td class="strong">Sheets, dialogs, menus open</td><td>200ms, cubic-bezier(0.16, 1, 0.3, 1)</td></tr><tr><td class="strong">Closing</td><td>150ms</td></tr><tr><td class="strong">Skeleton pulse</td><td>1.5s, kept under reduce motion</td></tr><tr><td class="strong">Reduce motion</td><td>Everything changes instantly</td></tr></tbody></table></div></div></div>';
+  }
+  var ICON_SET = [
+    ['Named in DESIGN.md', ['house', 'map-pin', 'calendar-days', 'users', 'menu', 'bell', 'chevron-left', 'chevron-right', 'sliders-horizontal', 'calendar', 'share', 'circle-alert', 'info', 'check', 'x', 'search', 'arrow-up-down', 'arrow-up', 'arrow-down', 'gauge', 'shield', 'settings', 'archive', 'link-2', 'clock', 'pencil', 'copy', 'briefcase', 'mail', 'upload', 'file-text', 'file-spreadsheet', 'trash-2', 'calendar-x', 'list', 'layout-grid', 'bookmark', 'download', 'lock', 'plus', 'zoom-in', 'zoom-out']],
+    ['Chosen for this mock (not named in DESIGN.md, see Gaps)', ['list-checks', 'wallet', 'folder', 'megaphone', 'inbox', 'clipboard-list', 'banknote', 'chart-column', 'user-plus', 'network', 'key-round', 'toggle-right', 'scroll-text', 'external-link', 'circle-help', 'bug', 'log-out', 'user', 'car', 'image', 'phone', 'ellipsis', 'loader-circle', 'sticky-note', 'wifi-off', 'chevron-down']]
+  ];
+  function iconsDoc() {
+    return '<div class="doc"><h1 class="doc-h1">Icons</h1><p class="doc-lead">Lucide, stroke width 1.75: 16px inline, 20px in the app bar, 24px in the tab bar. Lucide has since renamed three of DESIGN.md’s names: circle-alert is now circle-exclamation-point, link-2 is link-horizontal, and trash-2 is trash.</p>' +
+      ICON_SET.map(function (g) { return '<h2 class="doc-h2">' + g[0] + '</h2><div class="icon-grid">' + g[1].map(function (n) { return '<div class="icon-cell">' + I(n, 24) + I(n, 20) + I(n, 16) + '<code>' + n + '</code></div>'; }).join('') + '</div>'; }).join('') + '</div>';
+  }
+
+  /* ---------- Start, gaps, not designed ---------- */
+  function startDoc() {
+    return '<div class="doc"><h1 class="doc-h1">HQ design file</h1><p class="doc-lead">Everything in DESIGN.md, drawn: the tokens, every component with its states, and every designed screen at phone (390), tablet (768) and desktop (1280) widths, in light and dark. Use the switch at the top for light, dark or both side by side.</p>' +
+      '<div class="box"><div class="fact-l"><span class="k">Built from</span><span><code>DESIGN.md</code> and <code>PRODUCT.md</code> on main (22744a0), plus PR #159’s branch <code>design/missing-components</code> (20eb255), which isn’t merged yet.</span></div>' +
+      '<div class="fact-l"><span class="k">Placeholder data</span><span>Every name, number, date, place, price and image is a placeholder. There’s no real member data, logo file or photography yet. Frames carry a “Placeholder data” tag.</span></div>' +
+      '<div class="fact-l"><span class="k">Nothing invented</span><span>Colours, sizes and spacing come only from DESIGN.md. Where DESIGN.md doesn’t say, the mock makes the smallest choice it can and lists it on the Gaps page.</span></div>' +
+      '<div class="fact-l"><span class="k">Not designed yet</span><span>Screens DESIGN.md lists as not designed appear as empty, labelled frames.</span></div>' +
+      '<div class="fact-l"><span class="k">Moving around</span><span>Drag to pan. Scroll to pan, Ctrl or ⌘ + scroll (or pinch) to zoom. Keys: + and − zoom, 0 is 100%, 1 fits the page. Click a frame to open it larger.</span></div>' +
+      '<div class="fact-l"><span class="k">Clickable demo</span><span>“Open demo” at the top runs HQ with placeholder data: Home, Events, an event page (sign up, waiting list, held spot), Calendar, Roster, a profile, Tasks, the More sheet and the officer screens.</span></div></div></div>';
+  }
+  var GAPS = [
+    ['Layout', 'Tablet: where a detail page’s primary action and a form’s buttons go. The sticky action bar is “phone only” and the tablet has no tab bar. The mock puts the bar at the bottom of the content column.'],
+    ['Layout', 'Tablet: the width of the More sheet that opens from the left. The mock uses 320px.'],
+    ['Layout', 'Which bottom tab is current on pages reached from More (Tasks, Announcements, officer pages). The mock marks More.'],
+    ['Layout', 'The Members and invitations page, and where Roster check and Import start from (DESIGN.md says only that Import starts from the Invitations page). The demo links to them from a note.'],
+    ['Layout', 'The What I owe block’s rows and the What I owe page.'],
+    ['Layout', 'The Tasks page and the task row. DESIGN.md says “Rows are task items” but doesn’t draw one. The mock uses a box row: title, a metadata line and a status label.'],
+    ['Layout', 'Desktop Events list and desktop Notifications page aren’t drawn separately. The mock uses the list page pattern.'],
+    ['Layout', 'Chapter settings: the names of the setting groups. The mock’s group names are placeholders.'],
+    ['Layout', 'Event form: every field except the Linked events section. The mock shows Title, Date, Starts and Ends only.'],
+    ['Screens', 'Where “Close event” sits on an event page for its organiser. The mock makes it the primary action (sticky bar, right column).'],
+    ['Screens', 'The Close event page doesn’t name the event on desktop (phones show it in the back link).'],
+    ['Screens', 'What “Add a note” and “Edit note” open on the event page.'],
+    ['Screens', 'The account (avatar) menu’s items. The mock shows “Your profile” and “Sign out”.'],
+    ['Screens', 'Titles and button names of the linked-events sheet and the Change credit sheet. The mock uses “Linked events”, “Change credit” and “Save credit”.'],
+    ['Screens', 'Onboarding’s green button on steps 1 and 2 (only the last, “Go to HQ”, is named). The mock uses “Add contact details” and “Add chapter details”.'],
+    ['Screens', 'The invitation page’s password rules hint.'],
+    ['Screens', 'Step 1 of a steps flow has no “Back”. The mock offers an invisible “Cancel”.'],
+    ['Screens', 'System admin: the Admins and Settings pages.'],
+    ['Components', 'A confirmation that isn’t destructive (closing an event): its button colour. The mock uses green.'],
+    ['Components', 'Icons for every nav item except the five main ones (Tasks, Shared files, Announcements, What I owe, the Officer and Admin items, Links, Help, Report a bug, Sign out), and for Add a note, Carpools, phone and the photo placeholder. The Icons page lists the ones the mock chose.'],
+    ['Components', 'Sheet header: DESIGN.md specifies the dialog’s header, not the sheet’s. The mock reuses the dialog’s (16px padding, section title, an x).'],
+    ['Components', 'Group headings in the More sheet. The mock reuses the sidebar’s (small, 600, muted).'],
+    ['Components', 'Default button side padding: the frontmatter’s button-default says 12px at 40px tall; the Buttons table says Large is 16px. The mock follows the table.'],
+    ['Components', 'The danger button has no hover colour. The mock keeps it unchanged.'],
+    ['Components', 'Info flash icon: “the variant’s -fg”, but there’s no info or accent foreground token. The mock uses link.'],
+    ['Measurements', 'Not given, so the mock uses a value from the 4px scale: icon-to-label gap in buttons (8px), space between labels in a label line (8px) and above it (8px), the check icon in a label (12px), avatar initials sizes, checkbox check (12px), radio dot, switch knob (16px with a field-border edge), bell spacing with a badge, sidebar padding (16px) and top height (56px), rail inset (4px), tab hover height (32px), logo-to-name gap (8px), sheet handle position (8px from the top), facts icon gap (12px), hint and error spacing, sign-in panel border, textarea padding (8px), picker row spacing, tile footer padding, the desktop right column’s spacing (16px), and the spinner speed.'],
+    ['Measurements', 'Toast position on tablets (no tab bar). The mock puts it 8px above the bottom or the action bar.'],
+    ['Content', 'The QR code is a drawn, non-scannable pattern. The real one comes from the approved qrcode package.'],
+    ['Content', 'Chart colours (--chart-1 to --chart-5) aren’t set yet; they come with the chart package.']
+  ];
+  function gapsDoc() {
+    var groups = {}; GAPS.forEach(function (g) { (groups[g[0]] = groups[g[0]] || []).push(g[1]); });
+    return '<div class="doc"><h1 class="doc-h1">Gaps</h1><p class="doc-lead">What DESIGN.md (with PR #159) doesn’t say, which this mock needed. Each is a choice the mock made, not a decision, and needs a line in DESIGN.md before engineers build it.</p>' +
+      Object.keys(groups).map(function (k) { return '<h2 class="doc-h2">' + k + '</h2><div class="box">' + groups[k].map(function (t, i) { return '<div class="row"><span class="counter" style="flex:none">' + (i + 1) + '</span><div class="row-main">' + esc(t) + '</div></div>'; }).join('') + '</div>'; }).join('') + '</div>';
+  }
+  var NOT_DESIGNED = [['Month calendar and the member’s own calendar view', '#119, #113'], ['Free-time heat map', '#114, #118'], ['QR check-in screens for organisers and members', '#106, #107'], ['Family tree', '#74'], ['Report builder and charts', '#154, #155 (wait on the chart package)'], ['Form builder, with file upload questions', '#147, #148, #150'], ['Chapter store', '#131'], ['Setup checklist', '#81'], ['App icon artwork beyond the placeholder', '#52']];
+
+  /* ---------- Frame helpers ---------- */
+  function hqRoot(theme, size, inner, pad) { return '<div class="hq t-' + theme + ' sz-' + size + ' spec-root" style="padding:' + (pad == null ? 24 : pad) + 'px">' + inner + '</div>'; }
+  function docFrame(name, fn, w) { return { name: name, w: w || 1280, kind: 'doc', render: function (theme) { return hqRoot(theme, 'desktop', fn(theme), 48); } }; }
+  function screenFrames(id, st, o) {
+    o = o || {};
+    return WIDTHS.map(function (w) {
+      return { name: w[2], size: w[0], w: w[1], viewport: !!o.viewport, placeholder: true, render: function (theme) { return SCR.render({ size: w[0], theme: theme, viewport: !!o.viewport, role: 'officer' }, id, st); } };
+    });
+  }
+  function specFrames(key) {
+    return WIDTHS.map(function (w) { return { name: w[2], size: w[0], w: w[1], placeholder: true, render: function (theme) { return hqRoot(theme, w[0], SPEC.C[key]({ size: w[0], theme: theme }), w[0] === 'phone' ? 16 : 24); } }; });
+  }
+  function ndFrames(title, tickets) {
+    return WIDTHS.map(function (w) { return { name: w[2], size: w[0], w: w[1], h: { phone: 844, tablet: 1024, desktop: 800 }[w[0]], nd: true, render: function (theme) { return '<div class="nd-frame t-' + theme + '"><div><div class="nd-k">Not designed yet</div><div class="nd-t">' + esc(title) + '</div><div class="nd-s">' + esc(tickets) + ' · ' + w[2] + '</div></div></div>'; } }; });
+  }
+  // A group is one component or screen: rows of states, each a set of frames.
+  function g(title, ref, rows, note) { return { title: title, ref: ref, note: note, rows: rows }; }
+  function r(name, frames) { return { name: name, frames: frames }; }
+  function sr(name, id, st, o) { return r(name, screenFrames(id, st, o)); }
+  function cr(name, key) { return r(name, specFrames(key)); }
+
+  var PAGES = [
+    { id: 'start', title: 'Start here', icon: 'info', groups: [g('Read me', 'Sources and how to use this file', [r('Start here', [docFrame('Start here', startDoc, 960)])])] },
+    { id: 'colors', title: 'Colors', icon: 'frame', groups: [g('Colors', 'DESIGN.md › Colors', [r('All colour tokens and contrast', [docFrame('Colors', colorsDoc)])])] },
+    { id: 'type', title: 'Typography', icon: 'frame', groups: [g('Typography', 'DESIGN.md › Typography', [r('Type scale', [docFrame('Typography', typeDoc)])])] },
+    { id: 'space', title: 'Spacing, shape, depth', icon: 'frame', groups: [g('Spacing, shape and depth', 'DESIGN.md › Layout, Shapes, Elevation & Depth, Components (motion)', [r('Scale', [docFrame('Spacing, shape and depth', spaceDoc)])])] },
+    { id: 'icons', title: 'Icons', icon: 'frame', groups: [g('Icons', 'DESIGN.md › Components (lucide)', [r('Icon set', [docFrame('Icons', iconsDoc)])])] },
+    { id: 'c-actions', title: 'Actions and status', icon: 'layers', groups: [
+      g('Buttons', 'Components › Buttons', [cr('Variants, states, sizes', 'buttons')]),
+      g('Status label and counter', 'Components › Status label, Counter', [cr('Variants and words', 'labels')]),
+      g('Underline tabs', 'Components › Underline tabs', [cr('States', 'tabs')]),
+      g('Segmented control', 'Components › Segmented control (PR #159)', [cr('States', 'segmented')]),
+      g('Avatar', 'Components › Avatar', [cr('Sizes and kinds', 'avatar')]),
+      g('Logo mark', 'Components › Logo mark, Logo and color fields', [cr('Sizes, app icon, upload', 'mark')]),
+      g('Navigation parts', 'Layout › The shell', [cr('App bar, tab bar, rail, sidebar items', 'navparts')])] },
+    { id: 'c-boxes', title: 'Boxes, lists, tables', icon: 'layers', groups: [
+      g('Box', 'Components › Box', [cr('States', 'box')]),
+      g('Progress row', 'Components › Progress row', [cr('Statuses', 'progress')]),
+      g('Meter', 'Components › Meter (PR #159)', [cr('Statuses', 'meter')]),
+      g('Facts list', 'Components › Facts list', [cr('Kinds', 'facts')]),
+      g('Table', 'Components › Table', [cr('States', 'table')]),
+      g('Editable cells', 'Components › Table › Editable cells (PR #159)', [cr('States', 'editable')]),
+      g('Large-icon view', 'Components › Large-icon view (PR #159)', [cr('Grid and sort', 'tiles')]),
+      g('Chosen list and several emails', 'Components › Chosen list, Several email addresses (PR #159)', [cr('States', 'chosen')]),
+      g('Empty state', 'Components › Empty state', [cr('Kinds and copy', 'empty')]),
+      g('Loading', 'Components › Loading', [cr('Kinds', 'loading')])] },
+    { id: 'c-fields', title: 'Fields and forms', icon: 'layers', groups: [
+      g('Fields', 'Components › Fields', [cr('States', 'fields')]),
+      g('Forms', 'Components › Forms', [cr('Errors and saving', 'forms')]),
+      g('Picker', 'Components › Picker (PR #159)', [cr('States', 'picker')]),
+      g('File upload field', 'Components › File upload field (PR #159)', [cr('States', 'upload')]),
+      g('Profile photo, logo and colour', 'Components › Profile photo, Logo and color fields (PR #159)', [cr('States', 'photo')]),
+      g('Step indicator', 'Components › Step indicator (PR #159)', [cr('States', 'steps')]),
+      g('Codes', 'Components › Codes (PR #159)', [cr('Kinds', 'codes')]),
+      g('Filter panel, chips, saved filters', 'Components › Filter panel (PR #159)', [cr('Parts', 'filters')])] },
+    { id: 'c-feedback', title: 'Feedback and overlays', icon: 'layers', groups: [
+      g('Flash', 'Components › Flash', [cr('Variants', 'flash')]),
+      g('Toast and tooltip', 'Components › Toast, Tooltip', [cr('Kinds', 'toast')]),
+      g('Dialog, sheet, menu', 'Components › Dialog and sheet, Menu and popover', [cr('Kinds', 'overlays')]),
+      g('Bell and notifications', 'Components › Bell and notifications', [cr('States', 'bell')]),
+      g('Sticky action bar', 'Components › Sticky action bar', [cr('Event page states', 'actionbar')]),
+      g('Images in announcements', 'Components › Images in announcements (PR #159)', [cr('Kinds', 'images')]),
+      g('Error states', 'Components › Error states', [cr('Kinds', 'errors')])] },
+    { id: 'shell', title: 'Shell and navigation', icon: 'panel-left', groups: [
+      g('The shell', 'Layout › The shell', [sr('Member home in the shell (phone: app bar and tab bar; tablet: rail; desktop: sidebar and top bar)', 'home', {})]),
+      g('More', 'Layout › The shell › More', [sr('More sheet (desktop shows everything in the sidebar)', 'overlay', { kind: 'more' }, { viewport: true })]),
+      g('Bell menu and account menu', 'Components › Bell and notifications; Layout › app bar', [sr('Bell menu', 'overlay', { kind: 'bell' }, { viewport: true }), sr('Account menu (contents are a gap)', 'overlay', { kind: 'account' }, { viewport: true })]),
+      g('System admin login', 'Layout › The system admin login (PR #159)', [sr('Its own short navigation: System, Admins, Settings', 'system', {})]),
+      g('Admin-wide warning and offline', 'Components › Flash, Error states', [sr('Google disconnected, full width under the bar', 'errors', { kind: 'google' }), sr('Offline flash', 'offline', {})])] },
+    { id: 's-home', title: 'Home and events', icon: 'smartphone', groups: [
+      g('Member home', 'Layout › Screens designed so far › Member home; Page patterns › Home', [sr('Default', 'home', {}), sr('Loading', 'home', { loading: true }), sr('One box failed', 'home', { taskFail: true }), sr('Nothing yet (empty states)', 'home', { empty: true })]),
+      g('Events list', 'Layout › Events list (PR #159)', [sr('Upcoming, with Fits your free time', 'events', {}), sr('Not connected to Google Calendar', 'events', { notConnected: true }), sr('Past', 'events', { tab: 'past' })]),
+      g('Event page', 'Layout › Event page (phone, desktop), waiting list, held spot, linked events (PR #159)', [
+        sr('Open, with a calendar clash', 'event', { id: 'e1', my: 'none' }), sr('Signing up', 'event', { id: 'e1', my: 'loading' }, { viewport: true }), sr('Signed up, with toast', 'toastDemo', {}, { viewport: true }), sr('Already signed up', 'event', { id: 'e4', my: 'signed' }),
+        sr('Full', 'event', { id: 'e2' }), sr('Joining the waiting list', 'event', { id: 'e2', overlay: 'waitsheet' }, { viewport: true }), sr('On the waiting list', 'event', { id: 'e5' }),
+        sr('A spot held for the member', 'event', { id: 'e3' }), sr('After sign-ups lock', 'event', { id: 'e7' }), sr('A linked event', 'event', { id: 'e6' }), sr('Linked events sheet, part 1 attended', 'event', { id: 'e6', overlay: 'linked', attended: true }, { viewport: true }),
+        sr('Action failed toast', 'toastDemo', { error: true }, { viewport: true }), sr('Not found', 'errors', { kind: 'notfound' })])] },
+    { id: 's-people', title: 'Roster, profile and more', icon: 'smartphone', groups: [
+      g('Roster', 'Layout › Roster (phone, desktop); Filter panel (PR #159)', [sr('Actives', 'roster', {}), sr('Search with no match', 'roster', { q: 'zq' }), sr('Filter panel open', 'roster', { overlay: 'filter' }, { viewport: true }), sr('Filtered, with chips and copy buttons', 'roster', { filtered: true })]),
+      g('Member profile', 'Layout › Member profile (PR #159)', [sr('Own profile', 'profile', { id: 'ak' }), sr('Another member (Met, Can’t meet, counter)', 'profile', { id: 'hp' }), sr('Edit profile', 'profile-edit', {}), sr('Crop your photo', 'profile-edit', { overlay: 'crop' }, { viewport: true })]),
+      g('Tasks', 'Not drawn in DESIGN.md: list page pattern (see Gaps)', [sr('My tasks', 'tasks', {})]),
+      g('Announcements', 'Layout › Announcements; Images in announcements (PR #159)', [sr('List', 'announcements', {}), sr('Image opened', 'announcements', { overlay: 'image' }, { viewport: true }), sr('New announcement form', 'announcement-form', {}), sr('Form, image not chosen yet', 'announcement-form', { noFile: true })]),
+      g('Notifications page', 'Components › Bell and notifications', [sr('Unread', 'notifications', {}), sr('All', 'notifications', { tab: 'all' })]),
+      g('Shared files', 'Components › Large-icon view (PR #159); list page pattern', [sr('Large icons', 'files', {}), sr('List', 'files', { view: 'list' }), sr('Empty', 'files', { empty: true })]),
+      g('Calendar tab', 'Not designed yet (#119, #113)', [sr('Placeholder inside the shell', 'calendar', {})]),
+      g('No permission and page failed', 'Components › Error states', [sr('No permission', 'errors', { kind: 'permission', title: 'Money', nav: 'money' }), sr('Page failed to load', 'errors', { kind: 'failed', title: 'Roster', nav: 'roster' }), sr('Offline page', 'offline', { page: true })])] },
+    { id: 's-officer', title: 'Officer screens', icon: 'monitor', groups: [
+      g('Closing queue', 'List page pattern; Empty state copy', [sr('Waiting to be closed', 'closing', {}), sr('Empty', 'closing', { empty: true })]),
+      g('Closing an event', 'Layout › Closing an event (PR #159)', [sr('Attendance to decide', 'close', {}), sr('Row menu', 'close', { overlay: 'menu' }, { viewport: true }), sr('Change credit', 'close', { overlay: 'credit' }, { viewport: true }), sr('Confirm closing', 'close', { overlay: 'confirm' }, { viewport: true }),
+        sr('A past event waiting to close (event page)', 'event', { id: 'p1' }), sr('A closed event', 'event', { id: 'p2' }), sr('Reopen confirmation', 'event', { id: 'p2', overlay: 'reopen' }, { viewport: true })]),
+      g('Roster check', 'Layout › Roster check; Table › Editable cells (PR #159)', [sr('All', 'roster-check', {}), sr('Unsaved changes', 'roster-check', { mode: 'unsaved' }), sr('Some rows failed', 'roster-check', { mode: 'errors' }), sr('Leave without saving?', 'roster-check', { mode: 'unsaved', overlay: 'leave' }, { viewport: true }), sr('Email bounces tab, empty', 'roster-check', { tab: 'bounce', emptyTab: true })]),
+      g('Import a spreadsheet', 'Layout › Import a spreadsheet; Page patterns › Steps (PR #159)', [sr('1. Choose a file', 'import', { step: 1 }), sr('1. Drag over (desktop)', 'import', { step: 1, file: 'over' }), sr('1. Uploading', 'import', { step: 1, file: 'uploading' }), sr('1. Wrong kind of file', 'import', { step: 1, file: 'wrong' }), sr('1. File chosen', 'import', { step: 1, file: 'chosen' }),
+        sr('2. Match columns', 'import', { step: 2 }), sr('2. Name not matched', 'import', { step: 2, err: true }), sr('3. Check the preview', 'import', { step: 3 }), sr('4. Done', 'import', { step: 4 })])] },
+    { id: 's-forms', title: 'Forms, settings, system', icon: 'monitor', groups: [
+      g('Linked events on the event form', 'Layout › Linked events on the event form (PR #159)', [sr('Shares add up', 'event-form', {}), sr('Shares don’t add up', 'event-form', { err: true }), sr('Event picker open', 'event-form', { overlay: 'picker' }, { viewport: true })]),
+      g('Chapter settings', 'Page patterns › Settings; Logo and color fields (PR #159)', [sr('Settings (phone: groups; desktop: sub-navigation and form)', 'chapter', {}), sr('A group’s form (phone)', 'chapter', { group: true }), sr('Wrong colour value', 'chapter', { group: true, badColor: true })]),
+      g('Confirmation', 'Page patterns › Confirmation', [sr('Delete this event?', 'confirm', {}, { viewport: true })]),
+      g('System page', 'Layout › System page; Meter (PR #159)', [sr('Default', 'system', {}), sr('Reading', 'system', { loading: true }), sr('Backup overdue', 'system', { overdue: true })])] },
+    { id: 's-account', title: 'Sign-in and account', icon: 'lock', groups: [
+      g('Sign-in page', 'Layout › Sign-in page', [sr('Default', 'signin', {}), sr('Incorrect email or password', 'signin', { error: true }), sr('Signing in', 'signin', { filled: true, loading: true })]),
+      g('Two-step sign-in', 'Layout › Sign-in page › Two-step step; Backup codes (PR #159)', [sr('Code', 'twostep', {}), sr('Wrong code', 'twostep', { wrong: true }), sr('Backup code', 'twostep', { backup: true }), sr('Used backup code', 'twostep', { backup: true, used: true })]),
+      g('Two-step setup', 'Layout › Two-step sign-in setup (PR #159)', [sr('Scan the code', 'setup-2fa', {}), sr('Wrong code', 'setup-2fa', { wrong: true }), sr('Email codes only', 'setup-2fa', { email: true })]),
+      g('Backup codes', 'Layout › Backup codes (PR #159)', [sr('Not ticked yet', 'backup-codes', {}), sr('Ticked', 'backup-codes', { ticked: true })]),
+      g('Invitation', 'Layout › Invitation and onboarding (PR #159)', [sr('Join', 'invite', {}), sr('Expired', 'invite', { expired: true }), sr('Already used', 'invite', { used: true })]),
+      g('Onboarding', 'Layout › Invitation and onboarding; Page patterns › Steps (PR #159)', [sr('1. About you', 'onboarding', { step: 1 }), sr('1. Something else chosen', 'onboarding', { step: 1, other: true }), sr('2. Contact', 'onboarding', { step: 2 }), sr('3. Chapter details', 'onboarding', { step: 3 })])] },
+    { id: 's-reading', title: 'Reading pages', icon: 'file-text', groups: [
+      g('About', 'Layout › Reading pages; content/about-page.md', [sr('/about', 'about', {})]),
+      g('Privacy notice', 'Layout › Reading pages; content/privacy-notice.md', [sr('/privacy', 'privacy', {})])] },
+    { id: 'patterns', title: 'Page patterns', icon: 'layout-grid', groups: [
+      g('1. Home', 'Page patterns › Home', [sr('Blocks: one column, then 2/3 + 1/3 on desktop', 'home', {})]),
+      g('2. List page', 'Page patterns › List page', [sr('Roster', 'roster', {})]),
+      g('3. Detail page', 'Page patterns › Detail page', [sr('Event page', 'event', { id: 'e1', my: 'none', clash: false })]),
+      g('4. Form page', 'Page patterns › Form page', [sr('Edit profile', 'profile-edit', {})]),
+      g('5. Table page', 'Page patterns › Table page', [sr('Roster check', 'roster-check', {})]),
+      g('6. Settings', 'Page patterns › Settings', [sr('Chapter settings', 'chapter', {})]),
+      g('7. Confirmation', 'Page patterns › Confirmation', [sr('Delete this event?', 'confirm', {}, { viewport: true })]),
+      g('8. Steps', 'Page patterns › Steps (PR #159)', [sr('Import, step 2', 'import', { step: 2 })])] },
+    { id: 'not-designed', title: 'Not designed yet', icon: 'frame', groups: NOT_DESIGNED.map(function (n) { return g(n[0], 'Layout › Not designed yet', [r('Empty until designed', ndFrames(n[0], n[1]))]); }) },
+    { id: 'gaps', title: 'Gaps', icon: 'circle-alert', groups: [g('Gaps', 'What DESIGN.md doesn’t say yet', [r('List', [docFrame('Gaps', gapsDoc, 960)])])] }
+  ];
+  return { PAGES: PAGES, WIDTHS: WIDTHS, GAPS: GAPS, NOT_DESIGNED: NOT_DESIGNED };
+})();

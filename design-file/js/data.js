@@ -1,0 +1,160 @@
+/* Placeholder data. Every name, number, date, place, price and image here is made up for the design file
+   and labelled as placeholder wherever it shows. PRODUCT.md: "No real member data yet". */
+window.DATA = (function () {
+  var m = function (id, first, last, pronouns, type, cls, pos, extra) {
+    var o = { id: id, first: first, last: last, pronouns: pronouns, type: type, cls: cls, pos: pos || '',
+      phone: '(619) 555-01' + String(10 + (id.charCodeAt(0) + id.charCodeAt(1)) % 89).padStart(2, '0'),
+      email: (first + '.' + last).toLowerCase().replace(/[^a-z.]/g, '') + '@example.edu' };
+    for (var k in extra || {}) o[k] = extra[k];
+    return o;
+  };
+  var members = [
+    m('ak', 'Alex', 'Kim', 'he/him', 'Active', 'Fall 2025', 'Secretary', { fullFirst: 'Alexander', birthday: 'March 18' }),
+    m('pr', 'Priya', 'Raman', 'she/her', 'Active', 'Spring 2024', 'VP Service'),
+    m('jl', 'Jordan', 'Lee', 'they/them', 'Active', 'Fall 2024', 'Historian'),
+    m('mc', 'Maya', 'Chen', 'she/her', 'Active', 'Spring 2025', 'Treasurer'),
+    m('df', 'Diego', 'Flores', 'he/him', 'Active', 'Fall 2023', 'President'),
+    m('hp', 'Hannah', 'Park', 'she/her', 'Active', 'Fall 2024', 'VP Fellowship'),
+    m('nw', 'Noah', 'Williams', 'he/him', 'Active', 'Spring 2025', ''),
+    m('am', 'Aisha', 'Mohammed', 'she/her', 'Active', 'Fall 2025', 'VP Leadership'),
+    m('en', 'Ethan', 'Nguyen', 'he/him', 'Active', 'Spring 2024', ''),
+    m('gl', 'Grace', 'Liu', 'she/her', 'Active', 'Fall 2025', ''),
+    m('mb', 'Marcus', 'Brown', 'he/him', 'Active', 'Spring 2025', 'Parliamentarian'),
+    m('sg', 'Sofia', 'Garcia', 'she/her', 'Active', 'Fall 2024', ''),
+    m('lp', 'Liam', 'Patel', 'he/him', 'Pledge', 'Spring 2027', ''),
+    m('zm', 'Zoe', 'Martinez', 'she/her', 'Pledge', 'Spring 2027', ''),
+    m('rc', 'Ryan', 'Cooper', 'he/him', 'Pledge', 'Spring 2027', ''),
+    m('ed', 'Emma', 'Davis', 'she/her', 'Pledge', 'Spring 2027', ''),
+    m('kt', 'Kai', 'Tanaka', 'they/them', 'Pledge', 'Spring 2027', ''),
+    m('lr', 'Lucia', 'Romero', 'she/her', 'Pledge', 'Spring 2027', ''),
+    m('bc', 'Ben', 'Carter', 'he/him', 'Alum', 'Fall 2019', ''),
+    m('ns', 'Nina', 'Shah', 'she/her', 'Alum', 'Spring 2020', ''),
+    m('oh', 'Omar', 'Haddad', 'he/him', 'Alum', 'Fall 2020', ''),
+    m('cw', 'Chloe', 'Wright', 'she/her', 'Alum', 'Spring 2021', ''),
+    m('do', 'Daniel', 'Ortiz', 'he/him', 'Alum', 'Fall 2021', '')
+  ];
+  var byId = {}; members.forEach(function (x) { byId[x.id] = x; });
+
+  return {
+    chapter: { app: 'APO HQ', term: 'Spring 2027', week: 'Week 7 of 16', today: 'Mon, Mar 15' },
+    me: 'ak',
+    members: members,
+    member: function (id) { return byId[id]; },
+    counts: { Active: 52, Pledge: 18, Alum: 531 },
+
+    // The signed-in member's progress. Statuses follow DESIGN.md's Progress row table.
+    progress: [
+      { name: 'Service', status: 'pace', pct: 50, done: '12h 30m of 25h', need: '10h 56m needed by now', aria: '50%, on pace' },
+      { name: 'Fellowship', status: 'pace', pct: 50, done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace' },
+      { name: 'Leadership', status: 'pace', pct: 50, done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
+      { name: 'Chapter meetings', status: 'behind', pct: 71, done: '5 of 7 · target 75%', need: 'Needs 7 of the 8 left', aria: '71%, behind' }
+    ],
+    progressOther: [
+      { name: 'Service', status: 'met', pct: 100, done: '25h of 25h', need: 'Done for this term', aria: '100%, met' },
+      { name: 'Fellowship', status: 'cant', pct: 20, done: '1 of 6 events', need: 'Needs 9, only 8 left', aria: '20%, can’t meet this term' },
+      { name: 'Chapter meetings', status: 'pace', pct: 86, done: '6 of 7 · target 75%', need: '5 needed by now', excused: '1 excused', aria: '86%, on pace' },
+      { name: 'Interviews', status: 'count', done: '4 this term' }
+    ],
+
+    tasks: [
+      { id: 't1', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · $85.00', label: ['attention', 'Due soon'] },
+      { id: 't2', title: 'Fill out the pledge mentor form', meta: 'Was due Fri, Mar 12', label: ['danger', 'Overdue'] },
+      { id: 't3', title: 'Sign the risk waiver', meta: 'Sent Mon, Mar 8', label: ['attention', 'Waiting for approval'] },
+      { id: 't4', title: 'Submit your transcript', meta: 'Due Mon, Apr 5', label: null },
+      { id: 't5', title: 'Update your contact details', meta: 'Done Tue, Feb 2', label: ['done', 'Done'], done: true }
+    ],
+
+    events: [
+      { id: 'e7', title: 'Library book sale setup', date: 'Tue, Mar 16', time: '3:00–5:00 PM', week: 'This week', credit: ['Service 2h'], signed: 8, cap: 10, lock: 'Mon, Mar 15 at 12:00 PM', locked: true, my: 'signed', org: 'pr', chair: 'jl', place: 'Love Library, Room 430', address: '5500 Campanile Dr, San Diego', cal: 'Service calendar' },
+      { id: 'e1', title: 'Beach cleanup at Mission Bay', date: 'Thu, Mar 18', time: '2:00–5:00 PM', week: 'This week', credit: ['Service 3h', 'Fellowship 1'], signed: 14, cap: 20, lock: 'Wed, Mar 17 at 5:00 PM', my: 'none', org: 'pr', chair: 'jl', place: 'De Anza Cove, Mission Bay', address: '3000 N Mission Bay Dr, San Diego', cal: 'Service calendar', clash: 'CS 210 lab, 4:00–5:50 PM', carpools: '3 carpools · 9 seats free',
+        about: 'We’ll pick up litter along the shore with the Mission Bay conservancy. Gloves, bags and grabbers are provided. Wear closed-toe shoes and bring water and sunscreen.' },
+      { id: 'e3', title: 'Trivia night', date: 'Fri, Mar 19', time: '7:00–8:30 PM', week: 'This week', credit: ['Fellowship 1'], signed: 11, cap: 12, lock: 'Fri, Mar 19 at 12:00 PM', my: 'held', heldUntil: '10:00 AM Thu, Mar 18', org: 'hp', chair: 'gl', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Fellowship calendar' },
+      { id: 'e2', title: 'Food bank sorting shift', date: 'Sat, Mar 20', time: '9:00 AM–12:00 PM', week: 'This week', credit: ['Service 3h'], signed: 20, cap: 20, waiting: 3, lock: 'Thu, Mar 18 at 5:00 PM', my: 'none', org: 'pr', chair: 'nw', place: 'San Diego Food Bank', address: '9850 Distribution Ave, San Diego', cal: 'Service calendar' },
+      { id: 'e4', title: 'Chapter meeting', date: 'Sun, Mar 21', time: '6:00–7:30 PM', week: 'This week', credit: ['Chapter meetings 1'], signed: 41, cap: 80, lock: 'Sun, Mar 21 at 12:00 PM', my: 'signed', org: 'df', chair: 'ak', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter calendar' },
+      { id: 'e5', title: 'Leadership workshop', date: 'Wed, Mar 24', time: '7:00–8:30 PM', week: 'Next week', credit: ['Leadership 1'], signed: 15, cap: 15, waiting: 5, lock: 'Tue, Mar 23 at 5:00 PM', my: 'waiting', line: '4th', org: 'am', chair: 'mb', place: 'Arts and Letters, Room 101', address: '5500 Campanile Dr, San Diego', cal: 'Leadership calendar' },
+      { id: 'e6', title: 'Trail restoration at Mission Trails', date: 'Sat, Mar 27', time: '8:00 AM–12:00 PM', week: 'Next week', credit: ['Service 4h'], signed: 9, cap: 16, lock: 'Thu, Mar 25 at 5:00 PM', my: 'none', org: 'pr', chair: 'sg', place: 'Mission Trails Regional Park', address: '1 Father Junipero Serra Trail, San Diego', cal: 'Service calendar',
+        linked: { part: 1, of: 3, parts: [['Trail restoration at Mission Trails', 'Sat, Mar 27'], ['Trail restoration, part 2', 'Sat, Apr 10'], ['Trail restoration, part 3', 'Sat, Apr 24']] } },
+      { id: 'e8', title: 'Canyon cleanup', date: 'Sat, Apr 3', time: '9:00 AM–12:00 PM', week: 'April', credit: ['Service 3h'], signed: 4, cap: 20, lock: 'Thu, Apr 1 at 5:00 PM', my: 'none', org: 'pr', chair: 'en', place: 'Tecolote Canyon', address: '5180 Tecolote Rd, San Diego', cal: 'Service calendar' }
+    ],
+    past: [
+      { id: 'p1', title: 'Blood drive volunteers', date: 'Sat, Mar 13', time: '9:00 AM–1:00 PM', credit: ['Service 3h', 'Fellowship 1'], signed: 8, cap: 10, state: 'to-close', org: 'pr', chair: 'ak' },
+      { id: 'p2', title: 'Coffee social', date: 'Wed, Mar 10', time: '10:00–11:00 AM', credit: ['Fellowship 1'], signed: 12, cap: 20, state: 'closed', org: 'hp', chair: 'gl' },
+      { id: 'p3', title: 'Park cleanup at Balboa', date: 'Sat, Mar 6', time: '9:00 AM–12:00 PM', credit: ['Service 3h'], signed: 15, cap: 15, state: 'closed', org: 'pr', chair: 'jl' }
+    ],
+    attendance: [
+      { id: 'nw', what: 'Checked in 9:02 AM', d: 'ok' },
+      { id: 'gl', what: 'Checked in 9:05 AM', d: 'ok' },
+      { id: 'sg', what: 'Signed up, didn’t check in', d: null },
+      { id: 'en', what: 'Sent attendance: “Came at 10”', d: null },
+      { id: 'mb', what: 'Checked in 9:15 AM', d: 'ok', changed: 'Service 2h' },
+      { id: 'hp', what: 'Signed up, didn’t check in', d: 'ex' },
+      { id: 'lp', what: 'Checked in 9:00 AM', d: null },
+      { id: 'zm', what: 'Checked in 11:48 AM', d: 'no' }
+    ],
+
+    announcements: [
+      { who: 'df', when: '2h ago', aud: 'Actives, Pledges', urgent: true, text: 'Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.' },
+      { who: 'hp', when: 'Yesterday', aud: 'Everyone', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer' } },
+      { who: 'mc', when: 'Mon, Mar 8', aud: 'Actives', text: 'Spring dues are $85.00 and due Fri, Mar 19. Talk to me if you need a payment plan.' }
+    ],
+
+    notifications: [
+      { icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>.', when: '1h ago', unread: true },
+      { icon: 'megaphone', html: '<b>Diego Flores</b> posted an announcement.', when: '2h ago', unread: true },
+      { icon: 'list-checks', html: '<b>Pay spring dues</b> is due in 4 days.', when: '5h ago', unread: true },
+      { icon: 'inbox', html: '<b>Blood drive volunteers</b> is waiting to be closed.', when: 'Yesterday', unread: false },
+      { icon: 'check', html: 'Your attendance at <b>Coffee social</b> was approved.', when: 'Wed', unread: false }
+    ],
+
+    files: [
+      { name: 'Spring 2027 calendar.pdf', kind: 'file-text', meta: 'PDF', updated: 'Updated Mar 2' },
+      { name: 'Bylaws.pdf', kind: 'file-text', meta: 'PDF', updated: 'Updated Jan 18' },
+      { name: 'Service hours log.csv', kind: 'file-spreadsheet', meta: 'CSV', updated: 'Updated Mar 12' },
+      { name: 'Spring formal flyer.png', kind: 'image', meta: 'PNG', updated: 'Updated Mar 9' },
+      { name: 'Pledge handbook.pdf', kind: 'file-text', meta: 'PDF', updated: 'Updated Jan 21' },
+      { name: 'Meeting minutes, Mar 7.pdf', kind: 'file-text', meta: 'PDF', updated: 'Updated Mar 8' }
+    ],
+
+    links: ['Chapter website', 'National APO site', 'Service hour form'],
+
+    rosterCheck: [
+      { id: 'nw', email: 'noah.williams@example.edu', phone: '', type: 'Active', birthday: 'Apr 2', major: '', flag: ['attention', 'Missing fields'] },
+      { id: 'gl', email: 'grace.liu@example', phone: '(619) 555-0177', type: 'Active', birthday: 'Sep 30', major: 'Biology', flag: ['danger', 'Email bounces'] },
+      { id: 'lp', email: 'liam.patel@example.edu', phone: '(619) 555-0119', type: 'Pledge', birthday: '', major: '', flag: ['attention', 'Missing fields'] },
+      { id: 'mc', email: 'maya.chen@example.edu', phone: '(619) 555-0131', type: 'Active', birthday: 'Jun 11', major: 'Accounting', flag: null },
+      { id: 'sg', email: 'sofia.garcia@example.edu', phone: '(619) 555-0154', type: 'Active', birthday: '', major: 'Nursing', flag: ['attention', 'Missing fields'] },
+      { id: 'zm', email: 'zoe.martinez@example.edu', phone: '(619) 555-0162', type: 'Pledge', birthday: 'Dec 1', major: 'Kinesiology', flag: null }
+    ],
+
+    importCols: [
+      { col: 'Full name', sample: 'Diego Flores, Maya Chen, Alex Kim', to: 'Name' },
+      { col: 'E-mail', sample: 'diego.flores@example.edu, maya.chen@example.edu', to: 'Email' },
+      { col: 'Cell', sample: '(619) 555-0148, (619) 555-0131', to: 'Phone' },
+      { col: 'Class', sample: 'Fall 2023, Spring 2025, Fall 2025', to: 'Pledge class' },
+      { col: 'Status', sample: 'Active, Active, Alumni', to: 'Account type' },
+      { col: 'Notes', sample: 'Moved to Austin, (blank)', to: 'Don’t import' }
+    ],
+    importRows: [
+      ['Diego Flores', ['success', 'Ready'], 'diego.flores@example.edu', 'Fall 2023'],
+      ['Maya Chen', ['danger', 'Bad email'], 'maya.chen@example', 'Spring 2025'],
+      ['(no name)', ['danger', 'Missing name'], 'old.member@example.edu', 'Fall 2016'],
+      ['Diego Flores', ['danger', 'Duplicate'], 'diego.flores@example.edu', 'Fall 2023'],
+      ['Nina Shah', ['', 'No email'], '', 'Spring 2020'],
+      ['Ben Carter', ['success', 'Ready'], 'ben.carter@example.edu', 'Fall 2019'],
+      ['Chloe Wright', ['success', 'Ready'], 'chloe.wright@example.edu', 'Spring 2021']
+    ],
+
+    meters: [
+      { box: 'Database', plan: 'Neon free plan', items: [
+        { name: 'Compute hours', state: 'out', pct: 71, fig: '71.3 of 100 hours', note: 'Runs out Mar 24 at this pace', cost: 'The paid plan would cost about $6.40 for the rest of March.', aria: 'Compute hours, 71.3 of 100 used, runs out early' },
+        { name: 'Storage', state: 'ok', pct: 36, fig: '0.18 of 0.5 GB', note: 'No monthly reset', aria: 'Storage, 0.18 of 0.5 GB used, within limit' },
+        { name: 'Data transfer', state: 'ok', pct: 24, fig: '1.2 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 1.2 of 5 GB used, within limit' } ] },
+      { box: 'Hosting', plan: 'Vercel Hobby plan', items: [
+        { name: 'Function time', state: 'ok', pct: 12, fig: '12 of 100 GB-hours', note: 'Resets Apr 1', aria: 'Function time, 12 of 100 used, within limit' },
+        { name: 'Image optimisations', state: 'fail', service: 'Vercel' } ] }
+    ],
+
+    backupCodes: ['4f7k-29qd', 'm3x8-p2vt', 'h6rn-75cw', 'q9bz-k41e', 'w2td-8jxa', 'c5ym-3nfg', 'r8ue-61hs', 'z4pk-9dwb', 'j7ga-2tqm', 'x1vh-5ecr'],
+    authKey: 'JBSW Y3DP EHPK 3PXP KQ4R 2LMN 7YTA'
+  };
+})();

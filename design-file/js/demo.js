@@ -1,0 +1,264 @@
+/* The clickable demo: HQ with placeholder data, at phone, tablet or desktop width, light or dark. */
+window.DEMO = (function () {
+  var D = window.DATA, U = window.U, I = window.I, SCR = window.SCR, esc = U.esc;
+  var SIZES = { phone: [390, 844], tablet: [768, 1024], desktop: [1280, 800] };
+  var stage, device, panel, noteEl, timer;
+  var S;
+  function fresh() {
+    return {
+      size: 'phone', theme: 'light', role: 'officer', route: 'home', params: {}, stack: [],
+      overlay: null, toast: null, note: null,
+      my: { e1: 'none', e2: 'none', e3: 'held', e4: 'signed', e5: 'waiting', e6: 'none', e7: 'signed', e8: 'none' },
+      eventsTab: 'upcoming', rosterTab: 'Active', q: '', filtered: false, closed: false,
+      decisions: D.attendance.map(function (a) { return a.d; }),
+      check: { mode: '', tab: 'all', saves: 0 }, imp: { step: 1, file: 'none', tab: 'all' },
+      ticked: false, signinError: false, backup: false, onb: 1, unread: 3, ntab: 'unread', fview: 1, waitAsk: false, loading: null
+    };
+  }
+  S = fresh();
+  try { var saved = JSON.parse(localStorage.getItem('hq-design-file:demo-view') || 'null'); if (saved) { S.size = saved.size || S.size; S.theme = saved.theme || S.theme; } } catch (e) { /* no storage */ }
+  function remember() { try { localStorage.setItem('hq-design-file:demo-view', JSON.stringify({ size: S.size, theme: S.theme })); } catch (e) { /* no storage */ } }
+
+  /* ---------- Routes ---------- */
+  var JUMPS = [
+    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Calendar', 'calendar'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Shared files', 'files']]],
+    ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['New event (linked events)', 'event-form'], ['Chapter settings', 'chapter']]],
+    ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['About', 'about'], ['Privacy notice', 'privacy']]],
+    ['System admin login', [['System page', 'sys:system']]]
+  ];
+  var PLACEHOLDER = {
+    owe: ['What I owe', 'wallet'], requirements: ['Requirements', 'clipboard-list'], money: ['Money', 'banknote'], reports: ['Reports', 'chart-column'], groups: ['Groups and positions', 'network'],
+    permissions: ['Permissions', 'key-round'], switches: ['Feature switches', 'toggle-right'], audit: ['Audit log', 'scroll-text'], help: ['Help', 'circle-help'], bug: ['Report a bug', 'bug'],
+    members: ['Members and invitations', 'user-plus'], admins: ['Admins', 'shield'], sysset: ['Settings', 'settings'], link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
+  };
+
+  function eventMy(id) {
+    var e = D.events.filter(function (x) { return x.id === id; })[0];
+    var p = D.past.filter(function (x) { return x.id === id; })[0];
+    if (p) return id === 'p1' ? (S.closed ? 'closed' : 'to-close') : 'closed';
+    var my = S.my[id];
+    if (S.loading === id) return 'loading';
+    if (my === 'signed' || my === 'waiting' || my === 'held') return my;
+    if (e.locked) return 'locked';
+    if (e.signed >= e.cap) return 'full';
+    return 'none';
+  }
+  function screen() {
+    var r = S.route, p = S.params, ov = S.overlay;
+    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1] };
+    var id = r, st = {};
+    if (S.role === 'sysadmin' && r === 'system') st = { member: false };
+    switch (r) {
+      case 'home': st = {}; break;
+      case 'events': st = { tab: S.eventsTab }; break;
+      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' ? ov : null, ask: S.waitAsk, attended: false }; break;
+      case 'roster': st = { tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }; break;
+      case 'profile': st = { id: p.id || D.me }; break;
+      case 'profile-edit': st = { overlay: ov === 'crop' ? 'crop' : null }; break;
+      case 'notifications': st = { tab: S.ntab }; break;
+      case 'files': st = { view: S.fview ? 'grid' : 'list' }; break;
+      case 'closing': st = { empty: S.closed }; break;
+      case 'close': st = { id: 'p1', decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
+      case 'roster-check': st = { mode: S.check.mode, tab: S.check.tab, overlay: ov === 'leave' ? 'leave' : null, emptyTab: S.check.tab === 'bounce' && S.check.saves > 1 }; break;
+      case 'import': st = { step: S.imp.step, file: S.imp.file, tab: S.imp.tab }; break;
+      case 'event-form': st = { overlay: ov === 'picker' ? 'picker' : null }; break;
+      case 'chapter': st = {}; break;
+      case 'system': st = { member: S.role !== 'sysadmin' }; break;
+      case 'signin': st = { error: S.signinError, loading: S.loading === 'signin' }; break;
+      case 'twostep': st = { backup: S.backup }; break;
+      case 'backup-codes': st = { ticked: S.ticked }; break;
+      case 'onboarding': st = { step: S.onb }; break;
+      default:
+        if (PLACEHOLDER[r]) { id = 'placeholder'; st = { title: PLACEHOLDER[r][0], nav: r, sys: S.role === 'sysadmin', text: r === 'members' ? 'DESIGN.md doesn’t draw this page yet. Roster check and Import a spreadsheet start here; use the links in the note below.' : null }; }
+    }
+    var fn = SCR.S[{ 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'settings' }[id] || id] || SCR.S.placeholder;
+    var page = fn(ctx, st);
+    if (ov === 'more') page.overlay = SCR.moreSheet(ctx);
+    if (ov === 'bell') page.overlay = SCR.bellMenu(ctx);
+    if (ov === 'account') page.overlay = SCR.accountMenu(ctx);
+    if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
+    if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'notifications', 'event-form', 'announcement-form'].indexOf(r) >= 0) page.back = 'Back';
+    return SCR.shell(ctx, page);
+  }
+
+  /* ---------- Render ---------- */
+  function fitDevice() {
+    if (!device) return;
+    var wh = SIZES[S.size], r = stage.getBoundingClientRect();
+    var s = Math.min(1, (r.width - 48) / wh[0], (r.height - 48) / wh[1]);
+    device.style.width = wh[0] + 'px'; device.style.height = wh[1] + 'px'; device.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
+  }
+  function render(keepScroll) {
+    var sc = device.querySelector('.main-scroll'), top = keepScroll && sc ? sc.scrollTop : 0;
+    var active = document.activeElement, activeId = active && active.id, caret = active && active.selectionStart;
+    device.innerHTML = screen();
+    fitDevice();
+    var sc2 = device.querySelector('.main-scroll'); if (sc2) sc2.scrollTop = top;
+    if (activeId) { var el = device.querySelector('#' + activeId); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) { /* not a text input */ } } }
+    var auto = device.querySelector('[data-autofocus]'); if (auto) auto.focus();
+    renderNote();
+    renderPanel();
+  }
+  function renderNote() {
+    if (!S.note) { noteEl.innerHTML = ''; return; }
+    noteEl.innerHTML = '<div class="toast" role="status" style="align-items:flex-start">' + I('info', 16) + '<div style="flex:1"><b>Demo note.</b> ' + S.note.html + '</div>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Dismiss note', act: 'demo-note-close', size: 'md' }) + '</div>';
+  }
+  function renderPanel() {
+    var cur = S.route + (S.params.id ? ':' + S.params.id : '');
+    panel.innerHTML = '<div class="gh" style="padding-top:8px">Placeholder data</div><p class="t-small muted" style="padding:0 8px">Every name, number and date is made up. Click through the app, or jump straight to a screen:</p>' +
+      JUMPS.map(function (g) { return '<div class="gh">' + g[0] + '</div>' + g[1].map(function (j) { var on = j[1] === cur || (j[1] === 'sys:system' && S.role === 'sysadmin'); return '<a href="#" class="nav-item' + (on ? ' cur' : '') + '" data-act="jump:' + j[1] + '"><span>' + esc(j[0]) + '</span></a>'; }).join(''); }).join('') +
+      '<div class="gh">Demo</div><a href="#" class="nav-item" data-act="demo-reset">' + I('rotate-ccw', 16) + '<span>Start over</span></a>';
+  }
+
+  /* ---------- Navigation ---------- */
+  function go(target, opt) {
+    opt = opt || {};
+    if (S.route === 'roster-check' && (S.check.mode === 'unsaved') && target !== 'roster-check' && !opt.force) { S.pending = target; S.overlay = 'leave'; render(true); return; }
+    var parts = String(target).split(':'), r = parts[0], id = parts[1];
+    if (r === 'sys') { S.role = 'sysadmin'; r = id; id = null; S.stack = []; }
+    else if (S.role === 'sysadmin' && ['system', 'admins', 'sysset', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
+    if (r === 'signin') { S.role = 'officer'; }
+    if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
+    if (S.stack.length > 30) S.stack.shift();
+    S.route = r; S.params = id ? { id: id } : {};
+    if (r === 'import' && !opt.keep) S.imp = { step: 1, file: 'none', tab: 'all' };
+    if (r === 'onboarding' && !opt.keep) S.onb = 1;
+    S.overlay = null; S.note = null;
+    if (r === 'members') S.note = { html: 'Members and invitations isn’t drawn in DESIGN.md yet. <a href="#" data-act="jump:roster-check">Open Roster check</a> or <a href="#" data-act="jump:import">Import a spreadsheet</a>.' };
+    else if (PLACEHOLDER[r] && r !== 'members') S.note = { html: esc(PLACEHOLDER[r][0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
+    else if (r === 'calendar') S.note = { html: 'The month calendar isn’t designed yet (#119, #113).' };
+    render(false);
+  }
+  function back() {
+    var prev = S.stack.pop();
+    if (!prev) { go('home', { replace: true }); return; }
+    S.route = prev.route; S.params = prev.params; S.overlay = null; S.note = null; render(false);
+  }
+  function toast(text, kind, undo) {
+    clearTimeout(timer);
+    S.toast = { text: text, kind: kind || 'ok', undo: undo || null };
+    if (kind !== 'error') timer = setTimeout(function () { S.toast = null; render(true); }, undo ? 8000 : 4000);
+  }
+  function note(label) { S.note = { html: '“' + esc(label) + '” isn’t designed yet. It’s listed on the Gaps page.' }; renderNote(); }
+
+  /* ---------- Actions inside the app ---------- */
+  function act(a, el) {
+    var p = a.split(':'), k = p[0], v = p.slice(1).join(':');
+    var id = S.params.id;
+    switch (k) {
+      case 'back': return back();
+      case 'more': S.overlay = 'more'; break;
+      case 'bell': S.overlay = S.overlay === 'bell' ? null : 'bell'; break;
+      case 'account': S.overlay = S.overlay === 'account' ? null : 'account'; break;
+      case 'close-overlay': if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
+      case 'toast': toast(v); break;
+      case 'note': note(v); return;
+      case 'dismiss-toast': S.toast = null; break;
+      case 'mark-read': S.unread = 0; S.overlay = null; toast('Marked as read.'); break;
+      case 'tab': S.eventsTab = v; break;
+      case 'rtab': S.rosterTab = v; S.q = ''; break;
+      case 'ntab': S.ntab = v; break;
+      case 'ctab': S.check.tab = v; break;
+      case 'itab': S.imp.tab = v; break;
+      case 'fview': S.fview = +v; break;
+      case 'clear-search': S.q = ''; break;
+      case 'filter': S.overlay = 'filter'; break;
+      case 'apply-filter': S.filtered = true; S.overlay = null; break;
+      case 'unfilter': S.filtered = false; S.overlay = null; break;
+      case 'signup':
+        S.loading = id; render(true);
+        setTimeout(function () { S.loading = null; S.my[id] = 'signed'; toast('Signed up.', 'ok', { type: 'signup', id: id }); render(true); }, 700);
+        return;
+      case 'undo': var u = S.toast && S.toast.undo; S.toast = null; if (u && u.type === 'signup') S.my[u.id] = 'none'; if (u && u.type === 'cancel') S.my[u.id] = 'signed'; break;
+      case 'cancel-signup': S.my[id] = 'none'; toast('Removed from the list.', 'ok', { type: 'cancel', id: id }); break;
+      case 'waitsheet': S.overlay = 'waitsheet'; break;
+      case 'wait-auto': S.waitAsk = false; break;
+      case 'wait-ask': S.waitAsk = true; break;
+      case 'join-wait': S.my[id] = 'waiting'; S.overlay = null; toast('Joined the waiting list.'); break;
+      case 'leave-wait': S.my[id] = 'none'; toast('Left the waiting list.'); break;
+      case 'accept-spot': S.my[id] = 'signed'; toast('Signed up.'); break;
+      case 'decline-spot': S.my[id] = 'none'; toast('Declined. The spot goes to the next person.'); break;
+      case 'linked': S.overlay = 'linked'; break;
+      case 'reopen': S.overlay = 'reopen'; break;
+      case 'do-reopen': S.closed = false; S.overlay = null; toast('Reopened.'); break;
+      case 'approve-all': D.attendance.forEach(function (x, i) { if (/^Checked in/.test(x.what) && !S.decisions[i]) S.decisions[i] = 'ok'; }); break;
+      case 'close-menu': S.overlay = 'menu'; break;
+      case 'credit': S.overlay = 'credit'; break;
+      case 'confirm-close': S.overlay = 'confirm'; break;
+      case 'do-close': S.closed = true; S.overlay = null; S.route = 'event'; S.params = { id: 'p1' }; toast('Closed.'); break;
+      case 'edit-cell': if (!S.check.mode) S.check.mode = 'unsaved'; break;
+      case 'save-check': S.check.saves++; if (S.check.mode === 'unsaved' && S.check.saves === 1) { S.check.mode = 'errors'; } else { S.check.mode = ''; toast('Saved.'); } break;
+      case 'discard': S.check.mode = ''; break;
+      case 'choose-file': S.imp.file = 'uploading'; render(true); setTimeout(function () { if (S.imp.file === 'uploading') { S.imp.file = 'chosen'; render(true); } }, 900); return;
+      case 'import-next': if (S.imp.step < 4) S.imp.step++; break;
+      case 'import-back': if (S.imp.step > 1) S.imp.step--; break;
+      case 'event-picker': S.overlay = 'picker'; break;
+      case 'crop': S.overlay = 'crop'; break;
+      case 'save-photo': S.overlay = null; toast('Saved.'); break;
+      case 'signin': {
+        var pw = device.querySelector('input[type=password]');
+        if (pw && !pw.value) { S.signinError = true; break; }
+        S.signinError = false; S.loading = 'signin'; render(true);
+        setTimeout(function () { S.loading = null; go('twostep'); }, 600); return;
+      }
+      case 'verify': go('home'); return;
+      case 'use-backup': S.backup = true; break;
+      case 'use-app-code': S.backup = false; break;
+      case 'go': go(v); return;
+      case 'tick-codes': S.ticked = !S.ticked; break;
+      case 'onb-next': if (S.onb < 3) S.onb++; else { go('home'); return; } break;
+      case 'onb-back': if (S.onb > 1) S.onb--; break;
+      case 'demo-note-close': S.note = null; renderNote(); return;
+      default:
+        if (/^decide\d+$/.test(k)) { var i = +k.slice(6), j = +v; S.decisions[i] = ['ok', 'no', 'ex'][j]; break; }
+        if (k === 'jump') { go(v); return; }
+        return;
+    }
+    render(true);
+  }
+
+  function onClick(e) {
+    var t = e.target.closest('[data-act], [data-go]');
+    if (!t || !device.contains(t) && !noteEl.contains(t)) return;
+    e.preventDefault();
+    if (t.hasAttribute('data-act')) {
+      var a = t.getAttribute('data-act');
+      if (a === 'jump:roster-check' || a === 'jump:import') { go(a.split(':')[1]); return; }
+      if (a === 'demo-note-close') { S.note = null; renderNote(); return; }
+      if (t.disabled) return;
+      act(a, t); return;
+    }
+    var g = t.getAttribute('data-go');
+    if (g === 'signin' && S.overlay) S.overlay = null;
+    go(g);
+  }
+  function onInput(e) {
+    if (e.target.id === 'roster-q') { S.q = e.target.value; render(true); }
+  }
+  function onKey(e) {
+    if (e.key === 'Escape' && S.overlay) { S.overlay = null; render(true); }
+    if (e.key === 'Enter' && e.target.closest && e.target.closest('form.panel')) { e.preventDefault(); act('signin'); }
+  }
+
+  /* ---------- Public ---------- */
+  var mounted = false;
+  function show() {
+    if (!mounted) {
+      stage = document.querySelector('#stage'); device = document.querySelector('#device'); panel = document.querySelector('#demo-left'); noteEl = document.querySelector('#demo-note');
+      device.addEventListener('click', onClick); noteEl.addEventListener('click', onClick);
+      device.addEventListener('input', onInput); device.addEventListener('keydown', onKey);
+      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; render(false); return; } if (a.indexOf('jump:') === 0) go(a.slice(5)); });
+      window.addEventListener('resize', fitDevice);
+      if (window.ResizeObserver) new ResizeObserver(fitDevice).observe(stage);
+      mounted = true;
+    }
+    render(true);
+  }
+  function toolbar() {
+    return U.segs([['Phone', 'smartphone'], ['Tablet', 'tablet'], ['Desktop', 'monitor']], ['phone', 'tablet', 'desktop'].indexOf(S.size), { act: 'demo-size', aria: 'Width', alwaysIcon: true });
+  }
+  function chromeAct(a) {
+    if (a.indexOf('demo-size:') === 0) { S.size = ['phone', 'tablet', 'desktop'][+a.split(':')[1]]; S.overlay = null; remember(); render(true); window.VIEWER.topBar('demo'); }
+  }
+  return { show: show, toolbar: toolbar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
+})();
