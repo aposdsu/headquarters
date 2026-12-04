@@ -165,7 +165,7 @@
 
 /* ---------- Status label and counter ---------- */
 /* gap: 4px icon gap inside labels, segments and chips */
-.hq .lbl {
+.hq .lbl { /* gap: not in DESIGN.md, see Gaps > Measurements */
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
   border: 1px solid var(--border-default); border-radius: 9999px; background: transparent;
   color: var(--fg-muted); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 500; white-space: nowrap;
@@ -421,11 +421,11 @@
 .hq .tbl td.edit .inp { height: var(--cell-field-h); min-width: 140px; padding: 0 8px; }
 .hq .bulk-bar { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 16px; background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); }
 /* gap: pager spacing (16px) */
-.hq .pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; font-size: var(--fs-small); color: var(--fg-muted); }
+.hq .pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; font-size: var(--fs-small); color: var(--fg-muted); } /* gap: not in DESIGN.md, see Gaps > Measurements */
 
 /* ---------- Empty, loading, error ---------- */
 /* gap: space between the empty state's parts (8px) */
-.hq .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 32px; }
+.hq .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 32px; } /* gap: not in DESIGN.md, see Gaps > Measurements */
 .hq .empty > .i { color: var(--fg-muted); }
 .hq .empty p { color: var(--fg-muted); max-width: 70ch; }
 .hq .empty .btn { margin-top: 8px; }
@@ -441,7 +441,7 @@
 .hq .appbar { position: relative; z-index: 5; flex: none; display: flex; align-items: center; height: 56px; padding: 0 12px 0 16px; background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); }
 .hq .appbar .home { display: flex; align-items: center; gap: 8px; color: var(--fg-default); text-decoration: none; } /* gap: mark-to-name space */
 /* gap: back link icon gap (4px) and optical inset (-4px) */
-.hq .appbar .back { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-left: -4px; color: var(--link); font-size: var(--fs-body); text-decoration: none; }
+.hq .appbar .back { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-left: -4px; color: var(--link); font-size: var(--fs-body); text-decoration: none; } /* gap: not in DESIGN.md, see Gaps > Measurements */
 .hq .appbar .back .i { width: 20px; height: 20px; }
 .hq .appbar .end, .hq .topbar .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .hq .av-btn { border-radius: 9999px; cursor: pointer; position: relative; display: inline-flex; }
@@ -488,16 +488,16 @@
 
 /* ---------- Page header ---------- */
 /* gap: page header spacing: 16px below the header, 4px above its sub line, 16px under the term line, 16px around the search row */
-.hq .ph { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.hq .ph { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; } /* gap: not in DESIGN.md, see Gaps > Measurements */
 .hq .ph .t-page { flex: 1; min-width: 0; }
-.hq .ph-sub { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-top: 4px; }
-.hq .term-line { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-bottom: 16px; }
+.hq .ph-sub { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-top: 4px; } /* gap: not in DESIGN.md, see Gaps > Measurements */
+.hq .term-line { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-bottom: 16px; } /* gap: not in DESIGN.md, see Gaps > Measurements */
 .hq .term-line b { color: var(--fg-default); font-weight: 600; }
-.hq .searchrow { display: flex; gap: 8px; margin: 16px 0; }
+.hq .searchrow { display: flex; gap: 8px; margin: 16px 0; } /* gap: not in DESIGN.md, see Gaps > Measurements */
 .hq .searchrow .inp { flex: 1; }
 .hq.sz-desktop .searchrow .inp, .hq.sz-desktop .searchrow .btn { height: 32px; }
-.hq .chips { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 12px; margin: -4px 0 16px; }
-.hq .chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 12px; border-radius: 9999px; border: 1px solid var(--border-default); background: var(--button-default); color: var(--fg-muted); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; white-space: nowrap; }
+.hq .chips { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 12px; margin: -4px 0 16px; } /* gap: not in DESIGN.md, see Gaps > Measurements */
+.hq .chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 12px; border-radius: 9999px; border: 1px solid var(--border-default); background: var(--button-default); color: var(--fg-muted); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; white-space: nowrap; } /* gap: not in DESIGN.md, see Gaps > Measurements */
 .hq .chip b { color: var(--fg-default); font-weight: 600; }
 .hq .chip .i { width: 16px; height: 16px; }
 .hq .chip:hover { background: var(--control-hover); }
@@ -510,7 +510,7 @@
 
 /* ---------- Segmented control ---------- */
 .hq .segs { display: flex; height: var(--seg-h); border-radius: 6px; background: var(--control-hover); }
-.hq .seg { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-default); font-size: var(--fs-body); cursor: pointer; padding: 0 8px; white-space: nowrap; }
+.hq .seg { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-default); font-size: var(--fs-body); cursor: pointer; padding: 0 8px; white-space: nowrap; } /* gap: not in DESIGN.md, see Gaps > Measurements */
 .hq .seg .i { color: var(--fg-muted); }
 .hq .seg.sel { font-weight: 600; background: var(--canvas); border-color: var(--seg-selected-border); }
 .hq .seg.sel.ok { background: var(--success-muted); border-color: var(--success-fg); color: var(--success-fg); }
@@ -579,12 +579,12 @@
 .hq .auth { width: 340px; max-width: calc(100% - 32px); margin: 48px auto 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 48px; }
 /* gap: sign-in spacing: 4px above the sub line, 16px above the panel and around the or divider */
 .hq .auth h1 { font-size: 24px; line-height: 32px; font-weight: 400; margin-top: 16px; text-align: center; }
-.hq .auth .sub { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); text-align: center; margin-top: 4px; }
+.hq .auth .sub { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); text-align: center; margin-top: 4px; } /* gap: not in DESIGN.md, see Gaps > Measurements */
 .hq .auth > .flash { width: 100%; margin-top: 16px; }
 .hq .panel { width: 100%; margin-top: 16px; padding: 16px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--canvas-subtle); } /* gap: panel border and radius */
 .hq.sz-desktop .panel { padding: 20px; }
 .hq .panel .btn.full { margin-top: 16px; }
-.hq .or { display: flex; align-items: center; gap: 8px; width: 100%; margin: 16px 0; color: var(--fg-muted); font-size: var(--fs-small); }
+.hq .or { display: flex; align-items: center; gap: 8px; width: 100%; margin: 16px 0; color: var(--fg-muted); font-size: var(--fs-small); } /* gap: not in DESIGN.md, see Gaps > Measurements */
 .hq .or::before, .hq .or::after { content: ""; flex: 1; height: 1px; background: var(--border-default); }
 .hq .auth-foot { margin-top: 24px; font-size: var(--fs-small); color: var(--fg-muted); text-align: center; }
 .hq .read-h { display: flex; align-items: center; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--border-default); }
