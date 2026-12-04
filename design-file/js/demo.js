@@ -12,7 +12,8 @@ window.DEMO = (function () {
       eventsTab: 'upcoming', rosterTab: 'Active', q: '', filtered: false, closed: false,
       decisions: D.attendance.map(function (a) { return a.d; }),
       check: { mode: '', tab: 'all', saves: 0 }, imp: { step: 1, file: 'none', tab: 'all' },
-      ticked: false, signinError: false, backup: false, onb: 1, unread: 3, ntab: 'unread', fview: 1, waitAsk: false, loading: null
+      ticked: false, signinError: false, backup: false, onb: 1, unread: 3, ntab: 'unread', fview: 1, waitAsk: false, loading: null,
+      cal: { view: null, hidden: [], sel: 15, pop: null, dayPop: null }, gc: 'connected', gcAuto: true, gcState: 'connected'
     };
   }
   S = fresh();
@@ -21,7 +22,7 @@ window.DEMO = (function () {
 
   /* ---------- Routes ---------- */
   var JUMPS = [
-    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Calendar', 'calendar'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Shared files', 'files']]],
+    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Calendar: month', 'calview:month'], ['Calendar: week', 'calview:week'], ['Calendar: day', 'calview:day'], ['Calendar: list', 'calview:list'], ['Google Calendar settings', 'gcal'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Shared files', 'files']]],
     ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['New event (linked events)', 'event-form'], ['Chapter settings', 'chapter']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['System admin login', [['System page', 'sys:system']]]
@@ -51,7 +52,9 @@ window.DEMO = (function () {
     switch (r) {
       case 'home': st = {}; break;
       case 'events': st = { tab: S.eventsTab }; break;
-      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' ? ov : null, ask: S.waitAsk, attended: false }; break;
+      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' ? ov : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? null : S.gcAuto ? 'auto' : 'manual' }; break;
+      case 'calendar': st = { view: S.cal.view || (S.size === 'phone' ? 'list' : 'month'), hidden: S.cal.hidden, sel: S.cal.sel, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' ? 'cals' : null, gc: S.gc === 'none' ? false : true }; break;
+      case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
       case 'roster': st = { tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }; break;
       case 'profile': st = { id: p.id || D.me }; break;
       case 'profile-edit': st = { overlay: ov === 'crop' ? 'crop' : null }; break;
@@ -96,6 +99,9 @@ window.DEMO = (function () {
     var sc2 = device.querySelector('.main-scroll'); if (sc2) sc2.scrollTop = top;
     if (activeId) { var el = device.querySelector('#' + activeId); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) { /* not a text input */ } } }
     var auto = device.querySelector('[data-autofocus]'); if (auto) auto.focus();
+    if (window.CAL) CAL.scroll7(device);
+    var pop = device.querySelector('.cal-pop'), app = device.querySelector('.hq.app');
+    if (pop && app) { var key = S.cal.pop ? 'calpop:' + S.cal.pop : 'calday:' + S.cal.dayPop; var anchor = device.querySelector('[data-act="' + key + '"]'); if (anchor) { var a = anchor.getBoundingClientRect(), b = app.getBoundingClientRect(), sc = b.width / app.offsetWidth; var left = (a.right - b.left) / sc + 8, top = (a.top - b.top) / sc; if (left + 330 > app.offsetWidth) left = (a.left - b.left) / sc - 328; pop.style.left = Math.max(8, left) + 'px'; pop.style.top = Math.max(8, Math.min(top, app.offsetHeight - pop.offsetHeight - 8)) + 'px'; } }
     renderNote();
     renderPanel();
   }
@@ -115,6 +121,7 @@ window.DEMO = (function () {
     opt = opt || {};
     if (S.route === 'roster-check' && (S.check.mode === 'unsaved') && target !== 'roster-check' && !opt.force) { S.pending = target; S.overlay = 'leave'; render(true); return; }
     var parts = String(target).split(':'), r = parts[0], id = parts[1];
+    if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'calendar'; id = null; }
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = null; S.stack = []; }
     else if (S.role === 'sysadmin' && ['system', 'admins', 'sysset', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
@@ -126,7 +133,6 @@ window.DEMO = (function () {
     S.overlay = null; S.note = null;
     if (r === 'members') S.note = { html: 'Members and invitations isn’t drawn in DESIGN.md yet. <a href="#" data-act="jump:roster-check">Open Roster check</a> or <a href="#" data-act="jump:import">Import a spreadsheet</a>.' };
     else if (PLACEHOLDER[r] && r !== 'members') S.note = { html: esc(PLACEHOLDER[r][0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
-    else if (r === 'calendar') S.note = { html: 'The month calendar isn’t designed yet (#119, #113).' };
     render(false);
   }
   function back() {
@@ -209,9 +215,24 @@ window.DEMO = (function () {
       case 'onb-next': if (S.onb < 3) S.onb++; else { go('home'); return; } break;
       case 'onb-back': if (S.onb > 1) S.onb--; break;
       case 'demo-note-close': S.note = null; renderNote(); return;
+      case 'calview': S.cal.view = isNaN(+v) ? v : ['month', 'week', 'day', 'list'][+v]; S.cal.pop = S.cal.dayPop = null; break;
+      case 'calprev': case 'calnext': note('Other months (the demo has March 2027 only)'); return;
+      case 'caltoday': S.cal.sel = 15; S.cal.pop = S.cal.dayPop = null; break;
+      case 'calcals': S.overlay = 'cals'; break;
+      case 'caltoggle': var hi = S.cal.hidden.indexOf(v); if (hi >= 0) S.cal.hidden.splice(hi, 1); else S.cal.hidden.push(v); break;
+      case 'calshowall': S.cal.hidden = []; break;
+      case 'calsel': S.cal.sel = +v; break;
+      case 'calday': S.cal.dayPop = +v; S.cal.pop = null; break;
+      case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone') { go('event:' + en.id); return; } S.cal.pop = v; S.cal.dayPop = null; break;
+      case 'calsignup': var ce = window.CAL.findEntry(S.cal.pop); if (ce) { ce.k = 's'; S.my[ce.id] = 'signed'; } S.cal.pop = null; toast(S.gc !== 'none' && S.gcAuto ? 'Signed up. Added to Google Calendar.' : 'Signed up.'); break;
+      case 'calconnect': S.gc = 'connected'; S.gcState = 'catchup'; go('gcal'); toast('Connected.'); render(true); return;
+      case 'calauto': S.gcAuto = !S.gcAuto; if (S.gcAuto) S.gcState = 'catchup'; toast('Saved.'); break;
+      case 'caladd6': S.gcState = 'adding'; render(true); setTimeout(function () { S.gcState = 'connected'; toast('Added 6 events.'); render(true); }, 800); return;
+      case 'caldisconnect': S.overlay = 'disconnect'; break;
+      case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
         if (/^decide\d+$/.test(k)) { var i = +k.slice(6), j = +v; S.decisions[i] = ['ok', 'no', 'ex'][j]; break; }
-        if (k === 'jump') { go(v); return; }
+        if (k === 'jump') { if (v.indexOf('calview:') === 0) { S.cal.view = v.split(':')[1]; S.cal.pop = S.cal.dayPop = null; go('calendar'); return; } go(v); return; }
         return;
     }
     render(true);
@@ -219,6 +240,7 @@ window.DEMO = (function () {
 
   function onClick(e) {
     var t = e.target.closest('[data-act], [data-go]');
+    if ((S.cal.pop || S.cal.dayPop) && device.contains(e.target) && !e.target.closest('.cal-pop') && !(t && /^cal(pop|day):/.test(t.getAttribute('data-act') || ''))) { S.cal.pop = S.cal.dayPop = null; if (!t) { render(true); return; } }
     if (!t || !device.contains(t) && !noteEl.contains(t)) return;
     e.preventDefault();
     if (t.hasAttribute('data-act')) {
@@ -236,7 +258,7 @@ window.DEMO = (function () {
     if (e.target.id === 'roster-q') { S.q = e.target.value; render(true); }
   }
   function onKey(e) {
-    if (e.key === 'Escape' && S.overlay) { S.overlay = null; render(true); }
+    if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop)) { S.overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
     if (e.key === 'Enter' && e.target.closest && e.target.closest('form.panel')) { e.preventDefault(); act('signin'); }
   }
 

@@ -154,6 +154,37 @@ window.DATA = (function () {
         { name: 'Image optimisations', state: 'fail', service: 'Vercel' } ] }
     ],
 
+    // Calendar (proposed in the calendar PR). Day numbers are March 2027 (Mar 1 is a Monday); 32+ means April.
+    // k: 'c' chapter, 's' signed up (or held), 'g' the member's own Google event. s/e: start and end in hours.
+    calendars: ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Pledge program'],
+    googleCals: ['Personal', 'CS classes', 'Holidays in United States'],
+    calEvents: [
+      { d: 6, s: 9, e: 12, k: 's', t: 'Park cleanup at Balboa', id: 'p3', cal: 'Service', place: 'Balboa Park' },
+      { d: 7, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
+      { d: 10, s: 10, e: 11, k: 'c', t: 'Coffee social', id: 'p2', cal: 'Socials', place: 'Starbucks, Aztec Walk' },
+      { d: 13, s: 9, e: 13, k: 's', t: 'Blood drive volunteers', id: 'p1', cal: 'Service', place: 'Student union' },
+      { d: 14, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
+      { d: 16, s: 15, e: 17, k: 's', t: 'Library book sale setup', id: 'e7', cal: 'Service', place: 'Love Library, Room 430' },
+      { d: 17, s: 18, e: 19, k: 'c', t: 'Pledge study hall', id: 'e8', cal: 'Pledge program', place: 'Love Library, 2nd floor' },
+      { d: 18, s: 14, e: 17, k: 'c', t: 'Beach cleanup at Mission Bay', id: 'e1', cal: 'Service', place: 'De Anza Cove, Mission Bay', clash: true },
+      { d: 18, s: 20, e: 21, k: 'c', t: 'Exec board meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 210' },
+      { d: 19, s: 19, e: 20.5, k: 's', t: 'Trivia night', id: 'e3', cal: 'Fellowship', place: 'Student union, Room 220', held: true },
+      { d: 20, s: 9, e: 12, k: 'c', t: 'Food bank sorting shift', id: 'e2', cal: 'Service', place: 'San Diego Food Bank', full: true },
+      { d: 21, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
+      { d: 24, s: 19, e: 20.5, k: 'c', t: 'Leadership workshop', id: 'e5', cal: 'Leadership', place: 'Arts and Letters, Room 101', waiting: true },
+      { d: 25, s: 20, e: 22, k: 'c', t: 'Bowling social', id: 'e3', cal: 'Socials', place: 'Kearny Mesa Bowl', cancelled: true },
+      { d: 27, s: 8, e: 12, k: 'c', t: 'Trail restoration at Mission Trails', id: 'e6', cal: 'Service', place: 'Mission Trails Regional Park' },
+      { d: 28, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
+      { d: 34, s: 9, e: 12, k: 'c', t: 'Canyon cleanup', id: 'e8', cal: 'Service', place: 'Tecolote Canyon' }
+    ],
+    googleEvents: [
+      { days: [2, 4, 9, 11, 16, 18, 23, 25, 30], s: 16, e: 17.84, t: 'CS 210 lab', cal: 'CS classes' },
+      { days: [17], s: 10, e: 11, t: 'Dentist', cal: 'Personal' },
+      { days: [18], s: 12, e: 13, t: 'Office hours', cal: 'CS classes' },
+      { days: [13, 27], s: 13, e: 17, t: 'Work shift', cal: 'Personal' },
+      { days: [31], allDay: true, t: 'César Chávez Day', cal: 'Holidays in United States' }
+    ],
+
     backupCodes: ['4f7k-29qd', 'm3x8-p2vt', 'h6rn-75cw', 'q9bz-k41e', 'w2td-8jxa', 'c5ym-3nfg', 'r8ue-61hs', 'z4pk-9dwb', 'j7ga-2tqm', 'x1vh-5ecr'],
     authKey: 'JBSW Y3DP EHPK 3PXP KQ4R 2LMN 7YTA'
   };

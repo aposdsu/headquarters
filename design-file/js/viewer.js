@@ -58,6 +58,7 @@
       h += '</section>';
     });
     world.innerHTML = h;
+    if (window.CAL) CAL.scroll7(world);
     leftPanel();
     topBar('canvas');
   }
@@ -136,6 +137,7 @@
       '<span class="t-small muted tnum">' + (i + 1) + ' of ' + V.items.length + '</span>' + U.segs([['Fit', null], ['100%', null]], V.focusScale === '100' ? 1 : 0, { act: 'f-scale', aria: 'Scale', style: 'width:140px' }) +
       U.btn('', { v: 'icon', icon: 'x', aria: 'Close (Esc)', act: 'f-close' }) + '</div><div class="fscroll"><div class="fwrap"><div class="fstage"><div class="vw-fbody" style="width:' + it.f.w + 'px' + (it.f.h ? ';height:' + it.f.h + 'px' : '') + '" inert>' + it.f.render(it.theme) + '</div></div></div></div>';
     layoutFocus();
+    if (window.CAL) CAL.scroll7(focus);
     focus.querySelector('[data-act="f-close"]').focus();
   }
   function layoutFocus() {

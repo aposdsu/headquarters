@@ -149,7 +149,7 @@ window.CATALOG = (function () {
     return '<div class="doc"><h1 class="doc-h1">Gaps</h1><p class="doc-lead">What DESIGN.md (with PR #159) doesn’t say, which this mock needed. Each is a choice the mock made, not a decision, and needs a line in DESIGN.md before engineers build it.</p>' +
       Object.keys(groups).map(function (k) { return '<h2 class="doc-h2">' + k + '</h2><div class="box">' + groups[k].map(function (t, i) { return '<div class="row"><span class="counter" style="flex:none">' + (i + 1) + '</span><div class="row-main">' + esc(t) + '</div></div>'; }).join('') + '</div>'; }).join('') + '</div>';
   }
-  var NOT_DESIGNED = [['Month calendar and the member’s own calendar view', '#119, #113'], ['Free-time heat map', '#114, #118'], ['QR check-in screens for organisers and members', '#106, #107'], ['Family tree', '#74'], ['Report builder and charts', '#154, #155 (wait on the chart package)'], ['Form builder, with file upload questions', '#147, #148, #150'], ['Chapter store', '#131'], ['Setup checklist', '#81'], ['App icon artwork beyond the placeholder', '#52']];
+  var NOT_DESIGNED = [['Free-time heat map', '#114, #118'], ['QR check-in screens for organisers and members', '#106, #107'], ['Family tree', '#74'], ['Report builder and charts', '#154, #155 (wait on the chart package)'], ['Form builder, with file upload questions', '#147, #148, #150'], ['Chapter store', '#131'], ['Setup checklist', '#81'], ['App icon artwork beyond the placeholder', '#52']];
 
   /* ---------- Frame helpers ---------- */
   function hqRoot(theme, size, inner, pad) { return '<div class="hq t-' + theme + ' sz-' + size + ' spec-root" style="padding:' + (pad == null ? 24 : pad) + 'px">' + inner + '</div>'; }
@@ -157,7 +157,7 @@ window.CATALOG = (function () {
   function screenFrames(id, st, o) {
     o = o || {};
     return WIDTHS.map(function (w) {
-      return { name: w[2], size: w[0], w: w[1], viewport: !!o.viewport, placeholder: true, render: function (theme) { return SCR.render({ size: w[0], theme: theme, viewport: !!o.viewport, role: 'officer' }, id, st); } };
+      return { name: w[2], size: w[0], w: w[1], viewport: !!o.viewport, placeholder: true, render: function (theme) { var c = { size: w[0], theme: theme, viewport: !!o.viewport, role: 'officer' }; for (var k in o.ctx || {}) c[k] = o.ctx[k]; return SCR.render(c, id, st); } };
     });
   }
   function specFrames(key) {
@@ -235,7 +235,6 @@ window.CATALOG = (function () {
       g('Announcements', 'Layout › Announcements; Images in announcements (PR #159)', [sr('List', 'announcements', {}), sr('Image opened', 'announcements', { overlay: 'image' }, { viewport: true }), sr('New announcement form', 'announcement-form', {}), sr('Form, image not chosen yet', 'announcement-form', { noFile: true })]),
       g('Notifications page', 'Components › Bell and notifications', [sr('Unread', 'notifications', {}), sr('All', 'notifications', { tab: 'all' })]),
       g('Shared files', 'Components › Large-icon view (PR #159); list page pattern', [sr('Large icons', 'files', {}), sr('List', 'files', { view: 'list' }), sr('Empty', 'files', { empty: true })]),
-      g('Calendar tab', 'Not designed yet (#119, #113)', [sr('Placeholder inside the shell', 'calendar', {})]),
       g('No permission and page failed', 'Components › Error states', [sr('No permission', 'errors', { kind: 'permission', title: 'Money', nav: 'money' }), sr('Page failed to load', 'errors', { kind: 'failed', title: 'Roster', nav: 'roster' }), sr('Offline page', 'offline', { page: true })])] },
     { id: 's-officer', title: 'Officer screens', icon: 'monitor', groups: [
       g('Closing queue', 'List page pattern; Empty state copy', [sr('Waiting to be closed', 'closing', {}), sr('Empty', 'closing', { empty: true })]),
@@ -259,6 +258,15 @@ window.CATALOG = (function () {
     { id: 's-reading', title: 'Reading pages', icon: 'file-text', groups: [
       g('About', 'Layout › Reading pages; content/about-page.md', [sr('/about', 'about', {})]),
       g('Privacy notice', 'Layout › Reading pages; content/privacy-notice.md', [sr('/privacy', 'privacy', {})])] },
+    { id: 'calendar', title: 'Calendar (proposed)', icon: 'calendar-days', groups: [
+      g('Month', 'Proposed for DESIGN.md: Calendar, Calendar month grid, Calendar entry (#119)', [sr('March, with signed-up events, a clash, a cancelled event and Google events (phone: Mar 18 selected)', 'calendar', { view: 'month', sel: 18 }), sr('Event popover (phones open the event page instead)', 'calendar', { view: 'month', pop: '18:BeachcleanupatMissionBay' }, { viewport: true }), sr('Day popover from “1 more”', 'calendar', { view: 'month', dayPop: 18 }, { viewport: true }), sr('Calendars: show or hide', 'calendar', { view: 'month', overlay: 'cals', hidden: ['Socials'] }, { viewport: true }), sr('Two calendars hidden', 'calendar', { view: 'month', hidden: ['Socials', 'Holidays in United States'] }), sr('Loading', 'calendar', { view: 'month', loading: true }), sr('No events in March', 'calendar', { view: 'month', emptyPeriod: true }), sr('Google Calendar failed', 'calendar', { view: 'month', gfail: true }), sr('Google access ended', 'calendar', { view: 'month', gend: true }), sr('Calendar failed to load', 'calendar', { view: 'month', failed: true })]),
+      g('Week', 'Proposed for DESIGN.md: Calendar time grid', [sr('Mar 14 – 20, opened at 7 AM, with the now line', 'calendar', { view: 'week' }), sr('Event popover', 'calendar', { view: 'week', pop: '18:BeachcleanupatMissionBay' }, { viewport: true })]),
+      g('Day', 'Proposed for DESIGN.md: Calendar time grid', [sr('Thu, Mar 18: a clash side by side with the Google event', 'calendar', { view: 'day' })]),
+      g('List', 'Proposed for DESIGN.md: Calendar list', [sr('Upcoming', 'calendar', { view: 'list' }), sr('Nothing in the calendars shown', 'calendar', { view: 'list', hidden: ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Pledge program', 'Personal', 'CS classes', 'Holidays in United States'] }), sr('Loading', 'calendar', { view: 'list', loading: true })]),
+      g('Milestone 1: your Google events only (#113)', 'Proposed for DESIGN.md: Calendar › Before the month calendar is built', [sr('Not connected', 'calendar-m1', { gc: false }), sr('Connected', 'calendar-m1', {}), sr('Calendars: Google only', 'calendar-m1', { overlay: 'cals' }, { viewport: true })]),
+      g('Google Calendar settings (#113)', 'Proposed for DESIGN.md: Google Calendar settings', [sr('Not connected', 'gcal', { state: 'none' }), sr('Connected, with the catch-up offer', 'gcal', { state: 'catchup' }), sr('Adding the events', 'gcal', { state: 'adding' }), sr('Adding switched off', 'gcal', { state: 'connected', auto: false }), sr('Disconnect?', 'gcal', { state: 'connected', overlay: 'disconnect' }, { viewport: true }), sr('Cancelled on Google’s screen', 'gcal', { state: 'cancelled' }), sr('Google refused', 'gcal', { state: 'failed' })]),
+      g('Event page: signing up and Google Calendar', 'Proposed change to DESIGN.md: Event page (no “Add to my calendar”)', [sr('Before signing up: Sign up is the only way onto the calendar', 'event', { id: 'e1', my: 'none', calPR: true }), sr('Signed up, added to Google Calendar', 'event', { id: 'e4', my: 'signed', calPR: true, gcal: 'auto' }), sr('Signed up, adding switched off', 'event', { id: 'e4', my: 'signed', calPR: true, gcal: 'manual' })]),
+      g('Navigation with the calendar switched off', 'Proposed for DESIGN.md: Calendar › Switches', [sr('Four tabs, no Calendar in the rail or sidebar', 'home', {}, { ctx: { noCal: true } })])] },
     { id: 'patterns', title: 'Page patterns', icon: 'layout-grid', groups: [
       g('1. Home', 'Page patterns › Home', [sr('Blocks: one column, then 2/3 + 1/3 on desktop', 'home', {})]),
       g('2. List page', 'Page patterns › List page', [sr('Roster', 'roster', {})]),
