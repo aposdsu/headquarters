@@ -66,6 +66,16 @@ colors:
   focus-ring-dark: "#1F6FEB"
   chapter: "#003087"
   on-chapter: "#FFFFFF"
+  heat-0: "#EFF2F5"
+  heat-0-dark: "#151B23"
+  heat-1: "#ACEEBB"
+  heat-1-dark: "#033A16"
+  heat-2: "#4AC26B"
+  heat-2-dark: "#196C2E"
+  heat-3: "#2DA44E"
+  heat-3-dark: "#2EA043"
+  heat-4: "#116329"
+  heat-4-dark: "#56D364"
 typography:
   page-title:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif"
@@ -234,6 +244,20 @@ components:
     textColor: "{colors.on-chapter}"
     rounded: "{rounded.md}"
     size: "28px"
+  app-icon:
+    backgroundColor: "{colors.chapter}"
+    textColor: "{colors.on-chapter}"
+    size: "512px"
+  heat-cell:
+    backgroundColor: "{colors.heat-0}"
+    textColor: "{colors.fg-muted}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    height: "22px"
+  tree-row-current:
+    backgroundColor: "{colors.control-hover}"
+    textColor: "{colors.fg-default}"
+    padding: "10px 12px 10px 16px"
 ---
 
 # Design System: HQ
@@ -253,7 +277,7 @@ The chapter's identity lives only in its logo mark and app icon. HQ is neutral b
 - System fonts, flat surfaces, 6px corners, 1px borders.
 - Light and dark mode follow the device, each a full palette.
 
-**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page, the event page with sign-up, and the roster, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). Seven page patterns (list, detail, form, table, settings, confirmation, home) and the components inside them, with their states and copy. Every other screen is built from those patterns. Screens that need their own design before they're built are listed at the end of Layout.
+**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page, the event page with sign-up, and the roster, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). The family tree, the free-time heat map (on its own page and on the create-event form), the setup checklist, and the installed app's icon. Seven page patterns (list, detail, form, table, settings, confirmation, home) and the components inside them, with their states and copy. Every other screen is built from those patterns. Screens that need their own design before they're built are listed at the end of Layout.
 
 ## Colors
 
@@ -261,7 +285,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 
 ### Primary
 - **Primer Green** (`button-primary`, `progress-fill`): the one primary button on a screen (Sign up, Save, Sign in, Close event) and the fill of a progress bar that's on pace.
-- **Primer Blue** (`link`, `accent-emphasis`, `focus-ring`): links, the unread badge on the bell, the "Signed up" label, selected checkboxes and switches, and the focus ring. Never a primary button.
+- **Primer Blue** (`link`, `accent-emphasis`, `focus-ring`): links, the unread badge on the bell, the "Signed up" label, selected checkboxes and switches, and the focus ring. Also the setup checklist's progress bar and the outline of an event's time on the heat map, which mark progress and selection without being good or bad. Never a primary button.
 
 ### Secondary (status)
 - **Success Green** (`success-fg`, `success-muted`): "On pace", saved and approved.
@@ -272,6 +296,9 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 ### Tertiary
 - **Underline Orange** (`tab-indicator`): the 2px marker under the current tab, in both the underline tabs and the bottom tab bar. It's darkened from GitHub's `#FD8C73` to `#E16F24` (Primer's orange-5), because the lighter orange measures 2.29:1 on white and a current-state marker needs 3:1.
 - **Chapter Color** (`chapter`, `on-chapter`): the chapter's own color from settings. This chapter's is APO blue `#003087`, a placeholder until it's confirmed. It's used only for the logo mark, the app icon and the installed app's splash screen. HQ chooses the text on it (`on-chapter`) as white or `#1F2328`, whichever measures higher.
+
+### Heat map
+- **Heat map greens** (`heat-0` to `heat-4`): the five steps of the free-time heat map, from "nobody free" to "most people free". They're GitHub's own contribution-graph greens, so the map reads like the grid on a GitHub profile. They're used nowhere else. Each step has its own text color for the count printed on it (see Heat map in Components).
 
 ### Neutral
 - **Canvas** (`canvas`): the page and the inside of boxes.
@@ -289,6 +316,8 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 **The Word Beside the Color Rule.** Status color always comes with the word: "Behind" in a red label, never only a red bar. A progress bar's figures are always printed beside it.
 
 **The Chapter Color Stays in the Logo Rule.** The chapter's color never tints buttons, links, headers or text. That keeps every chapter's HQ readable, whatever color they pick.
+
+**The Counts Are Printed Rule.** Every heat map cell shows its number. The green only ranks the cells, so the map still works for someone who can't tell the greens apart, and nothing depends on hovering.
 
 ### Tokens for shadcn/ui
 
@@ -311,7 +340,7 @@ Engineers set these CSS variables in `app/globals.css`: light under `:root`, dar
 | `--sidebar-accent` (selected item) | `#EFF2F5` | `#262C36` |
 | `--sidebar-border` | `#D1D9E0` | `#3D444D` |
 
-Every other token in the frontmatter (`link`, `success-fg`, `attention-fg`, `danger-fg`, `done-fg`, the `-muted` backgrounds, `border-muted`, `counter-bg`, `avatar-bg`, the progress colors, `tab-indicator`, `chapter`) becomes its own CSS variable under the same name. Chart colors (`--chart-1` to `--chart-5`) aren't set yet. They come with the chart package (see the gaps at the end of Layout).
+Every other token in the frontmatter (`link`, `success-fg`, `attention-fg`, `danger-fg`, `done-fg`, the `-muted` backgrounds, `border-muted`, `counter-bg`, `avatar-bg`, the progress colors, `tab-indicator`, `chapter`, the `heat-` steps) becomes its own CSS variable under the same name. Chart colors (`--chart-1` to `--chart-5`) aren't set yet. They come with the chart package (see the gaps at the end of Layout).
 
 ### Measured contrast
 
@@ -358,6 +387,24 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 Two exceptions are on purpose:
 - **Box and row borders** (`border-default` 1.43 / 1.92, `border-muted`) are below 3:1. Content is readable without them, as on GitHub. Anything the user has to find, such as a field's edge, uses `border-field`.
 - **The chapter-color logo square** measures 1.46:1 on the dark app bar. Logos are exempt from contrast rules, but the mark still gets a 1px inner outline (`rgba(255,255,255,.15)` in dark, `rgba(31,35,40,.15)` in light) so its edge shows.
+
+**Heat map, family tree and setup checklist** (added with those screens, same formula, light / dark):
+
+| Text or part | On | Light | Dark |
+|---|---|---|---|
+| Count: muted text | `heat-0` | 5.44 | 5.94 |
+| Count: default text | `heat-1` | 11.81 | 11.90 |
+| Count: default text | `heat-2` | 6.94 | 5.98 |
+| Count: default text (light), `canvas-dark` `#0D1117` (dark) | `heat-3` | 4.91 | 5.61 |
+| Count: white (light), `canvas-dark` `#0D1117` (dark) | `heat-4` | 7.39 | 9.82 |
+| Link ("You" label on the current tree row) | Control hover | 4.62 | 4.53 |
+| Done purple (setup step check, UI) | Canvas | 5.05 | 6.33 |
+| Accent fill (setup progress bar, UI) | Progress track | 4.10 | 3.03 |
+| `on-chapter` white (app icon monogram) | Chapter color `#003087` | 11.85 | 11.85 |
+
+- White on `heat-3` measures only 3.22 (light) and 3.10 (dark), which is why that step's count is dark in both modes.
+- The heat cells themselves are 1.12:1 (`heat-0` on canvas) to the page. That's allowed because the printed count carries the meaning and the color only ranks (The Counts Are Printed Rule).
+- The family tree's guide lines use `border-default` and fall under the box-border exception above: every relationship is also written in words ("Big", "Little").
 
 ## Typography
 
@@ -579,18 +626,142 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Footer:** "About · Privacy notice" in small `fg-muted`, 48px below the text.
 - **The text itself:** from `content/about-page.md` and `content/privacy-notice.md` (pull request #11). Their facts stay as written, because Google's branding check reads these pages.
 
+**Family tree (#74)**
+
+The tree is browsed the way GitHub browses a repository's folders: a picker for the line (like GitHub's branch picker), a path of who's above, and a box showing one family at a time. Moving up or down the tree means tapping a person. It works one-handed at any depth, and it needs no diagram package.
+
+- **Where it lives:** a default button "Family tree" with the `network` icon, right-aligned in the Roster page header, on phone and desktop. On a member's profile, a facts row with the `network` icon reads "Phoenix line" (the line name and the chapter's word for line) with "Big: Ben Ortiz" under it, and opens the tree on that member. A member with no line and no big shows "No line" and "No big on record". With the `family-tree` switch off, the button, the profile row and the page don't exist.
+- **It opens on:** the member who opened it (or the member whose profile it came from), with the line picker set to their line.
+- **Phone:**
+  - App bar with "Roster" as the back button. Page title "Family tree". With "manage the roster", a 40px `cog` icon button "Manage lines" sits at the title row's right end.
+  - A toolbar row, 12px under the title: the line picker (see Picker button) and, filling the rest of the row 8px away, a search field "Find a member".
+  - The path (see Breadcrumb path), 12px below.
+  - The tree box "Big and littles" (see Family tree rows): the big, then every one of the big's littles with the member among them, and the member's own littles nested under the member.
+  - Under the box, 12px away: "View profile" (`user` icon) as a full-width default button. With "manage the roster", "Edit big and line" (`pencil` icon) joins it and the two share the width.
+  - The line box, 16px below: header "Phoenix line" (the line's name, then the chapter's word for line). A facts list:
+    - `users` icon: "38 members", with "29 alumni, 7 actives, 2 pledges" under it;
+    - `sprout` icon: "Starts with Rosa Delgado", with "Fall 2019 · 8 generations" under it;
+    - a link row "Everyone in the Phoenix line", which opens a list page of the line's members grouped by pledge class, newest first.
+- **Desktop:** the detail page layout.
+  - Page header: title "Family tree", and on the right a default "Manage lines" button (`cog` icon, only with "manage the roster").
+  - Main column: the toolbar row (the line picker, then a 320px search field), the path (never shortened, wrapping if it must), and the tree box, which adds one more generation (the littles of the member's littles).
+  - Right column: a box with the member in its header row (32px avatar, name, pronouns, "Active · Fall 2025" in small `fg-muted`) and facts rows "Big" (`user` icon, the name under it) and "2 littles" (`users` icon, their names under it). Then "View profile" and (with "manage the roster") "Edit big and line" as invisible buttons with icons, then the line box 24px below.
+- **The line picker's menu,** like GitHub's branch picker: a popover 296px wide on desktop and a sheet titled "Choose a line" on phones.
+  - A search field "Find a line" at the top, once there are more than 6 lines.
+  - Rows, 40px on phones and 32px on desktop: "All lines" first, then each line by name, then "No line". Each has its member count as a counter on the right, and the chosen one has a 16px check on the left (the others keep that space empty).
+  - With "manage the roster", a footer row under a top border: "Manage lines" as a link with the `cog` icon.
+  - Choosing a line with one start opens the tree on that member.
+  - Choosing a line with more than one start, or "All lines", shows the box "Where each line starts" (with a counter): one row per member with no big on record in that line, each with its line as a default label on the right. Under the box in small `fg-muted`: "A line starts with each member who has no big on record."
+- **Search** looks in the chosen line (all members on "All lines"). Results open under the field as a menu (a sheet on phones): a 24px avatar, the name, and "Fall 2025 · Phoenix" in small `fg-muted`. Choosing one opens the tree on them. No match: "No members match "{search}"."
+- **Edit big and line** (with "manage the roster"): a sheet on phones and a 480px dialog on desktop, titled "Maya Chen's big and line".
+  - "Big": a picker that chooses one member (see Picker in Components; until that's on `main`, a select of members works the same way), with an x to clear it.
+  - "Line": a select of the lines plus "No line", with the hint "Lines are added in Manage lines."
+  - Buttons: green "Save" and invisible "Cancel", as on a phone form.
+  - Errors under the Big field: "Leo Park can't be Maya's big, because Leo is already below Maya in the tree." and "A member can't be their own big." Saved: the toast "Saved." and the tree redraws around the same member.
+- **Manage lines** (with "manage the roster"): the list page pattern. Title "Lines", primary "New line". One box of rows: the line's name, and "38 members · starts with Rosa Delgado" in small `fg-muted`. A row opens the line's form: "Name", and "Members" as a picker choosing several, with its chosen list. "Delete line…" is a danger outline button that confirms: "Delete the Phoenix line?", "38 members lose their line. Their bigs and littles don't change.", red "Delete line".
+- **States:**
+  - Loading: the title, line picker and search show at once. The path is one skeleton bar, and the tree box shows its header with 3 skeleton rows (a 32px `canvas-subtle` circle and two text bars each).
+  - A member with no big: the box's first row is "No big on record." in `fg-muted`, and the member's row has no guide line. With no littles, a row "No littles yet." in `fg-muted`, indented to the littles' level, follows the member.
+  - Nobody has a big recorded yet: the title, picker and search, then an empty state in a box: the `network` icon, "No family tree yet", and for officers "Find a member above, then add their big. Bigs can also be added from a member's profile." Members see "Officers haven't added any bigs yet." There's no button, because the search field above is the way in.
+  - A line with nobody in it: one muted row "No one is in the Phoenix line yet."
+  - Failed to load: the box error flash "Couldn't load the family tree." with "Try again".
+- **Words:** the chapter's word for "line" comes from settings everywhere it shows: the picker ("Line: Phoenix"), the line box ("Phoenix line"), "Manage lines", "Everyone in the Phoenix line" and the profile row.
+
+**Free time (#114) and the create-event form (#118)**
+
+An officer picks who they're planning for and sees, for every half hour of a week, how many of those people are free. Counts only, never names or event details.
+
+- **Where it lives (#114):** "Free time" with the `calendar-clock` icon, in the Officer group of the desktop sidebar and the More sheet, right after "Closing queue". Shown only to people who can create events, while the `calendar-reading` switch is on. The page is opened from More, so the phone app bar shows the logo and app name, and More is the current tab.
+- **Phone:**
+  - Page title "Free time", then one line in body `fg-muted`: "How many people are free at each time, from those who connected Google Calendar."
+  - "Who": a picker choosing several account types, groups and positions (not single members), placeholder "Search account types, groups and positions", with its chosen list.
+  - The coverage line, 12px below, in small `fg-muted` with the `info` icon: "**34 of 70** have connected Google Calendar. You see how many are free, never who." The figures are `fg-default` 600.
+  - The heat map box, 16px below (see Heat map in Components).
+  - Under the box, in small `fg-muted`: "Shows 7:00 AM to 11:00 PM. HQ looks 8 weeks ahead."
+- **Desktop:** two columns, as on a detail page.
+  - Main column: title, the one-line explanation, "Who" with its chosen list (480px wide), the heat map box 16px below, and the line under it.
+  - Right column: a facts box "About these counts":
+    - `users` icon: "**34 of 70** have connected Google Calendar", with "Counts come only from them." under it;
+    - `lock` icon: "How many are free, never who", with "Names and event details never show here.";
+    - `calendar` icon: "Busy times only", with "From the calendars each member chose to show, for the next 8 weeks."
+- **On the create-event form (#118):** the form page pattern. In the "Who can sign up" section, under the audience picker, its chosen list and "Covers 70 members", a box 16px below:
+  - The header row "When they're free", with the aside "34 of 70 connected" (desktop adds " · counts only").
+  - Then the heat map's week row on `canvas` (not `canvas-subtle`, since it sits under a header), the grid and the legend.
+  - The map opens on the week of the event's date once the date field has one, otherwise this week. Changing the date moves the map to that week.
+  - Once the date, start and end are filled in, the event's time is outlined on the map: a 2px `accent-emphasis` border with a 5px radius drawn 3px outside the cells it covers (one per day it touches). Under the box, in small `fg-muted`: "The outlined cells are the date and time below."
+  - The cells aren't buttons: tapping one doesn't fill in the date or time. Officers read the map, then type the time.
+  - Changing the audience refreshes the map in place. The old counts stay at 50% opacity with `aria-busy="true"` until the new ones arrive, with no spinner.
+  - The "Date and time" section follows the box. On phones the sticky save bar ("Create event", "Cancel") stays.
+  - With calendar reading switched off, the box isn't there and nothing else on the form changes.
+- **States** (the same on the page and the form):
+  - Nobody chosen yet: the box shows its week row and one muted row: "Choose who to see when they're free." On the form: "Choose who can sign up to see when they're free."
+  - Nobody in the audience has connected: the box's empty state with the `calendar-x` icon, "No calendars connected", and "None of these 18 members have connected Google Calendar. The map shows as soon as one does." The coverage line doesn't show.
+  - Loading: the coverage line is a skeleton bar; the box shows the week row and day headers, then skeleton cells (`canvas-subtle`, dark `control-hover`, 3px radius) in the grid's shape.
+  - Failed to load: the danger flash "Couldn't load free time." with a small "Try again" button, in the box's place.
+  - Without "create events", the page shows the no-permission state.
+
+**Setup checklist (#81)**
+
+The checklist walks a new chapter's admins through setup. Each step links to the screen that does it, and ticks itself once HQ sees it done. Finishing gives the starting permissions, once.
+
+- **Where it lives:** "Setup checklist" with the `list-checks` icon, first in the Admin group of the desktop sidebar and the More sheet. After setup is finished, it moves to the end of the Admin group. The page is opened from More, so the phone app bar shows the logo and app name.
+- **On an admin's home page,** until setup is finished: the first box of the main column, above My progress.
+  - Header "Set up APO HQ" (the app name from settings), with the aside "3 of 5 done".
+  - A row holding the progress bar.
+  - A link row with the `circle` icon: "Next: Groups and positions" in item title type, with the step's description under it in small `fg-muted`.
+  - A last link row: "See all steps".
+  - Other members never see this box.
+- **The page, phone:**
+  - Page title "Set up APO HQ". Under it, in body `fg-muted`: "Get APO HQ ready before you invite members. You can come back to any step."
+  - The progress, 16px below: "**3 of 5** required steps done" in small `fg-muted` (the figures `fg-default` 600), then an 8px bar (`progress-track` filled with `accent-emphasis`, full radius), with 16px under it. The fill is blue, not green, because finishing setup isn't "on pace" or "behind": blue is for things that fill without being good or bad.
+  - The steps box: header "Steps" (aside "All done" once finished), one row per step (see Checklist row in Components).
+  - The "Finish setup" section under the box: section title "Finish setup", hint "Finishing gives your executive board, Treasurer and admins their starting permissions.", then a full-width "Finish setup" button. Until the required steps are done it's a disabled default button, with "Finish the 2 required steps left first." in small `fg-muted` under it. Once they're done it's the green button.
+- **The page, desktop:** the detail page layout.
+  - Main column: the title, explanation, progress and the steps box.
+  - Right column: a box "Finishing gives" listing the permissions (see the confirmation below), then the "Finish setup" button full width, then "Finish the 2 required steps left first. You can change these permissions later in Permissions." in small `fg-muted`.
+- **The steps,** in this order:
+
+| Step | While not done | Once done (example) | Button on the next step | Opens |
+|---|---|---|---|---|
+| Chapter settings | Your chapter's name, timezone, words, color and logo. | Alpha Phi Omega, San Diego State · Pacific time | Open chapter settings | Chapter settings |
+| Terms | Add the current term with its start and end dates. | Spring 2027 · current | Add a term | Terms |
+| Account types | The kinds of member you have, such as Pledge, Active and Alumni. | Pledge, Active, Alumni | Add account types | Account types |
+| Groups and positions | Your executive board, committees and the positions in each. | 6 groups · 24 positions | Add groups | Groups and positions |
+| Executive board and Treasurer | Choose which group is your executive board, and which position is the Treasurer. | Executive board · Treasurer | Choose them | A form page with two selects: "Executive board" (groups, hint "Members holding a position in this group are officers.") and "Treasurer" (positions, hint "This position can waive dues.") |
+| Roles (Optional) | Look over the starting roles, such as Event organiser, and add your own. | 3 roles | Review roles | Permissions, on its Roles tab |
+| Invite members (Optional) | Invite people one at a time, or import a spreadsheet. | 68 invited | Invite members | Members and invitations |
+
+  The first five are required. "Finish setup" waits only for them, because the starting permissions need the executive board and the Treasurer. Roles and invitations can carry on after setup is finished.
+- **A step that needs another first:** "Executive board and Treasurer" can't be done until there's at least one group with a position. Until then its row isn't a link and has no chevron, and a third line in small `fg-muted` with a 14px `lock` icon says "Add groups and positions first."
+- **Where the green button goes:**
+  - While a required step is left, the first one not done gets it, inside its row.
+  - Once all five required steps are done, it moves to "Finish setup", and the hint gains "Roles and invitations can wait until after." Optional steps still open show as normal rows with chevrons, never with a button.
+  - There's never more than one green button, as everywhere.
+- **Finish setup, confirmed first:** the confirmation pattern, but nothing is destroyed, so its button is green.
+  - Title "Finish setup?", then "HQ gives these starting permissions. You can change any of them later in Permissions."
+  - A box with one row per grant: the name in item title type, its kind after it in small `fg-muted`, and what it can do on the line under it:
+    - "**Executive board** Group": "Delete an account, set requirements, create tasks, create events, manage shared files, download member details".
+    - "**Event organiser** Starting role": "Create events".
+    - "**Treasurer** Position": "Waive dues".
+    - "**Admins** Everyone with the admin role": "Feature switches, share calendars, add menu links".
+  - The group and position names are the ones chosen in step 5.
+  - Buttons: green "Finish setup" and default "Cancel". On phones they're stacked full width with the green one on top. On desktop they're right-aligned, Cancel then Finish setup.
+  - While saving: "Finishing…". Failed: the error toast "Couldn't finish setup. Nothing was changed. Try again." Done: the toast "Setup finished."
+- **Finished:**
+  - A success flash at the top of the page: "**Setup is finished.**", and on its second line "Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then."
+  - Every step shows its check and summary, and still opens its page.
+  - The Finish section is replaced by one line in small `fg-muted`: "Changing a step later doesn't change anyone's permissions. Change those in Permissions." (the last word a link).
+  - The home page box is gone.
+- **Loading:** the progress line and bar as skeletons, and the steps box with 7 skeleton rows. **Failed to load:** the page error flash.
+
 ### Not designed yet
 
 These need a design before they're built. Their tickets stay blocked until `DESIGN.md` covers them:
 - the month calendar (#119);
-- the free-time heat map (#114, #118);
 - the QR check-in screens for organisers and members (#106, #107);
-- the family tree (#74);
 - the report builder and charts (#154, #155), which wait on the chart package;
 - the form builder (#147, #148);
-- the chapter store (#131);
-- the setup checklist (#81);
-- the app icon artwork beyond the placeholder (#52).
+- the chapter store (#131).
 
 Every other screen is built from the patterns and components here.
 
@@ -842,13 +1013,124 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Offline:** an attention flash under the app bar: "You're offline. Changes won't save until you reconnect." The offline page (installed app, ticket #52) is a whole-page empty state: "You're offline", "HQ needs a connection to load this page.", "Try again".
 - **An action failed:** an error toast: "Couldn't sign you up. Try again." The button returns to its normal state, and what was typed stays.
 
-### Logo mark
-- **Placeholder** (until the chapter's file arrives through chapter settings):
-  - a square in the `chapter` color, 6px radius, with "HQ" centred in `on-chapter`, 600 weight, at 43% of the square's size (12px in the 28px mark);
-  - a 1px inner outline (see Colors);
-  - sizes 28px (app bar), 32px (desktop sidebar), 48px (sign-in page).
-- **App icon** (installed app): the same mark filling a 512px and a 192px square on the chapter color, with the letters at 40% inside the maskable safe zone.
-- **The chapter's real logo:** an upload in chapter settings. It replaces the placeholder everywhere, in the same square sizes, on its own background. HQ never has a logo in its code.
+### Breadcrumb path (the family tree)
+- **Shape:** a `nav` with an `aria-label` ("Where you are in the tree"). Items in body type, 22px line height (20px on desktop), wrapping onto more lines with a 2px gap.
+- **Items:** links in `link` color, separated by "/" in `fg-muted` with 6px on each side. The last item is `fg-default` 600, isn't a link, and has `aria-current="page"`. On phones each link gets a 44px tall tap area without changing the line height.
+- **Phone, more than 2 items above the current one:** the first item, then a "…" button, then the last 2. The button is 22px tall and at least 28px wide, in the default button style with a 14px `ellipsis` icon and the `aria-label` "Show 3 more". It opens a menu (a sheet on phones) listing the hidden items in order.
+- **Desktop:** never shortened.
+
+### Picker button (choosing a line)
+- **Shape:** a default button, 40px on phones and 32px on desktop, 12px side padding, 6px gaps. It holds the label ("Line:") in `fg-muted`, the chosen value in 600 `fg-default`, and a 16px `chevron-down` in `fg-muted`.
+- **Long values:** the value is cut short with an ellipsis, so the button is at most 200px wide on phones and 280px on desktop.
+- **What it opens:** a menu, as described for the family tree's line picker. Its `aria-label` says the whole choice: "Line: Phoenix".
+
+### Family tree rows
+- **Row:** at least 60px tall on phones and 52px on desktop. Padding 10px 12px 10px, with the left padding 16px + 28px × the row's level.
+  - A 32px avatar, then the name in item title type with the pronouns 4px after it in small `fg-muted`.
+  - Under it, in small `fg-muted`: the relation in label weight ("Big", "Little", "Same big"), then " · " and the pledge class, then " · 2 littles" when they have any.
+  - A `chevron-right` in `fg-muted` on the right.
+- **Levels:** the big is level 0. The big's littles, the member among them, are level 1. The member's littles are level 2, and on desktop their littles are level 3. Within a level, the oldest pledge class comes first, then by preferred first name. The littles of the member's "same big" siblings aren't drawn; their count is in the row.
+- **The current member's row:** `control-hover` background, `aria-current="true"`, no chevron, and an accent "You" label on the right when it's the person looking.
+- **Guide lines:** 1px `border-default`, the way GitHub's file tree draws them.
+  - A row at level n has a line on its parent's avatar centre (32px + 28px × (n − 1) from the box's left edge). It runs from the row's top to its middle, then turns right in a 10px arm towards the avatar.
+  - If another row at the same level under the same parent follows, the line carries on to the row's bottom.
+  - Lines of higher levels that carry on further down pass through as plain vertical lines.
+  - A row whose littles are drawn below it gets a short line from the bottom of its avatar (its centre + 16px) to the row's bottom.
+- **Tapping a row** moves the tree to that member on the same page: the box, the path and the right column redraw. The address gets `?member=` so the browser's Back goes back up. Nothing slides; the change is instant.
+- **Keyboard:** each row is a link. The focus ring sits inside the row (offset −2px) so the box doesn't clip it.
+
+### Heat map (free time)
+- **The week row:** at the top of the box, 6px 8px 6px 4px padding, `canvas-subtle` (or `canvas` under a box header), with a bottom border. In order:
+  - a "Previous week" icon button (`chevron-left`);
+  - the week, "Mar 21 – 27", in section title type, centred on phones and left-aligned on desktop;
+  - a small default button "This week";
+  - a "Next week" icon button (`chevron-right`).
+  - On this week, "Previous week" and "This week" are disabled. On the eighth week ahead, "Next week" is disabled: HQ only reads 8 weeks ahead.
+- **The grid:** a real table (day columns and time rows as headers), 8px 8px 4px padding, 2px gaps. Columns: the times (44px on phones, 52px on desktop), then 7 equal day columns, Sunday to Saturday.
+  - **Day headers,** 6px above the cells. Phone: "Sun" in label type `fg-muted` over "21" in 15/20 600 `fg-default`. Desktop: "Sun 21" on one line in label type, the number 600 `fg-default`.
+  - **Rows:** 32 half hours, 7:00 AM to 10:30 PM, so the last ends at 11:00 PM. Hours outside that aren't shown.
+  - **Time labels** only on the hour ("7 AM", "12 PM", "10 PM"), label type, `fg-muted`, right-aligned 4px from the cells (8px on desktop), never wrapping.
+  - **Cells:** 22px tall on phones and 18px on desktop, 3px radius, with a 1px inner outline (`rgba(31,35,40,0.06)`, dark `rgba(240,246,252,0.06)`). The count sits centred in label type, 500, tabular figures.
+  - **Past half hours** (earlier this week) are empty: `canvas`, no outline, no count.
+- **Steps:** a cell's step comes from the share of connected people who are free then.
+
+| Share free | Step | Count color, light | Count color, dark |
+|---|---|---|---|
+| Nobody | `heat-0` | `fg-muted` | `fg-muted` |
+| Under 25% | `heat-1` | `fg-default` | `fg-default` |
+| 25% to under 50% | `heat-2` | `fg-default` | `fg-default` |
+| 50% to under 75% | `heat-3` | `fg-default` | `#0D1117` |
+| 75% or more | `heat-4` | white | `#0D1117` |
+
+- **Legend row:** under the grid, with a `border-muted` top border, 8px 16px 10px padding, small `fg-muted`. "Fewer free", the five steps as 12px squares (3px radius, with the inner outline), "More free", and at the right end the chapter's timezone ("Pacific time").
+- **Accessible text** for each cell: "Thursday, March 25, 7:00 PM: 28 of 34 free".
+- **The cells aren't interactive:** no hover, no tooltip, nothing to tap. Everything the map says is printed.
+- **Phone, scrolled:** the week row and day headers stick under the app bar on `canvas`, with a bottom border.
+- **Changing week** swaps the grid at once, with no slide.
+
+### Checklist row (the setup checklist)
+- **Row:** 12px 12px 12px 16px padding.
+  - A 20px icon: `circle` in `fg-muted` while not done, `circle-check` in `done-fg` once done.
+  - 12px to its right, the step's title in item title type, followed 8px later by a default "Optional" label on optional steps.
+  - Under it, in small `fg-muted`: the description while not done, or what was set up once done.
+  - A `chevron-right` on the right. The row is a link to the step's page.
+- **The next step:** its green button sits 12px under the description (large on phones, medium on desktop), and the row has no chevron. The button opens the step's page.
+- **A step that's waiting on another:** no chevron, not a link, and a third line with a 14px `lock` icon saying what's needed first.
+
+### Logo mark and app icon (#52)
+- **The HQ monogram:** the placeholder mark is a drawing, not typed letters, so it looks the same on every device and in icons made on the server. On a 512 × 512 grid, the default app icon is:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#003087"/>
+  <g fill="#FFFFFF">
+    <path d="M127 196H151V245H199V196H223V316H199V267H151V316H127Z"/>
+    <path fill-rule="evenodd" d="M249 256a63.5 63.5 0 1 0 127 0a63.5 63.5 0 1 0-127 0ZM274 256a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0-77 0Z"/>
+    <path d="M334.8 271.2L382.8 319.2L365.2 336.8L317.2 288.8Z"/>
+  </g>
+</svg>
+```
+
+  - `#003087` is the chapter color and `#FFFFFF` is `on-chapter`, both from settings. HQ picks white or `#1F2328` for the monogram, whichever measures higher on the chapter's color.
+  - In the app icons the monogram is 50% of the square's width, as drawn.
+  - At 48px and under it's 68% of the width: wrap the paths in `<g transform="translate(256 256) scale(1.36) translate(-256 -256)">`. That keeps its strokes at least 1.5px at 32px.
+- **16px favicon:** the vector blurs at 16px, so the 16px favicon is its own drawing on the pixel grid, with `shape-rendering="crispEdges"`:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <rect width="16" height="16" rx="3" fill="#003087" shape-rendering="geometricPrecision"/>
+  <g fill="#FFFFFF">
+    <path d="M2 4H4V7H6V4H8V12H6V9H4V12H2Z"/>
+    <path fill-rule="evenodd" d="M10 4H14V5H15V11H14V12H10V11H9V5H10ZM11 6V10H13V6Z"/>
+    <path d="M12 12H15V13H12Z"/>
+  </g>
+</svg>
+```
+
+- **The placeholder mark in the app** (until the chapter uploads a logo): a square in the `chapter` color with a 6px radius, the monogram at 68%, and the 1px inner outline (see Colors). Sizes: 28px (app bar), 32px (desktop sidebar), 48px (sign-in page). It replaces the typed "HQ" letters used before.
+- **The icon files,** made from chapter settings (file names are the engineer's choice):
+
+| What | Size | Background | Art | Corners |
+|---|---|---|---|---|
+| Manifest icon, purpose `any` | 512, 192 | Chapter color | Monogram 50%, or the logo fitted in 70% | 20% of the size, transparent outside |
+| Manifest icon, purpose `maskable` | 512, 192 | Chapter color, full bleed | Monogram 50%, or the logo fitted in 56%, inside the middle 80% circle | None |
+| Manifest icon, purpose `monochrome` | 512 | Transparent | The monogram or the logo's shape, in white, 50% or 56% | None |
+| Apple touch icon | 180 | Chapter color, no transparency | Monogram 50%, or the logo fitted in 70% | None (iOS rounds it) |
+| Favicon | 32 | Chapter color | Monogram 68%, or the logo fitted in 86% | 6/28 of the size |
+| Favicon | 16 | Chapter color | The 16px drawing, or the logo fitted in 86% | 3px |
+
+- **With the chapter's uploaded logo:** it replaces the monogram everywhere, the in-app mark included. HQ never has a chapter's logo in its code.
+  - The background becomes white `#FFFFFF` in every icon and in the in-app mark, because chapter logos are made to sit on white and often contain the chapter color themselves.
+  - The logo keeps its proportions, centred in the square sizes in the table. It's never stretched or recolored.
+  - The monochrome icon is the logo's shape (its transparent background cut away), in white. A logo with no transparent background can't be cut out, so the monochrome icon falls back to the monogram.
+  - A detailed logo blurs at 16px to 32px. HQ uses the chapter's file as it is; a simpler logo reads better small.
+- **The manifest** (built from chapter settings):
+  - `name`: the app name ("APO HQ"); `short_name` is the same when it's 12 characters or fewer, otherwise "HQ";
+  - `display`: `standalone`, and `start_url`: `/`;
+  - `background_color`: the chapter color, or `#FFFFFF` when there's an uploaded logo, so the opening screen matches the icon;
+  - `theme_color`: as the browser theme color below.
+- **Opening screen:** Android draws it from `background_color`, the icon and the name. iOS gets no start-up images (it needs one per device size), so it shows a plain screen for a moment.
+- **When the logo or color changes,** the icons are made again under new file names, so phones and browsers fetch them instead of keeping the old ones.
 - **Browser theme color:** `canvas-subtle` (light) and `canvas-subtle-dark` (dark), so the browser bar matches the app bar.
 
 ## Do's and Don'ts
@@ -876,3 +1158,5 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Don't** use a full-page spinner or a modal where a toast or an inline message will do.
 - **Don't** hide anything behind hover only. Phones can't hover.
 - **Don't** copy GitHub's logo, Octicons or any GitHub branding. HQ follows GitHub's conventions with its own name, mark and the `lucide-react` icons.
+- **Don't** use the heat map greens for anything but the heat map, and never put a name, an event title or a hover detail on it. It shows counts.
+- **Don't** type the HQ monogram in a font. Use the drawing in Logo mark and app icon.
