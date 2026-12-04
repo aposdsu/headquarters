@@ -15,8 +15,8 @@
     var themeSeg = U.segs(mode === 'demo' ? [['Light', 'sun'], ['Dark', 'moon']] : [['Light', 'sun'], ['Dark', 'moon'], ['Both', 'layers']], mode === 'demo' ? (window.DEMO && DEMO.theme() === 'dark' ? 1 : 0) : ['light', 'dark', 'both'].indexOf(V.theme), { act: 'theme', aria: 'Theme', alwaysIcon: true });
     var mid = mode === 'demo' ? (window.DEMO ? DEMO.toolbar() : '') :
       U.btn('', { v: 'icon', icon: 'zoom-out', aria: 'Zoom out', act: 'zoom-out' }) + '<button type="button" class="btn invisible zoomv" data-act="zoom-100" title="Zoom to 100%">' + Math.round(V.zoom * 100) + '%</button>' + U.btn('', { v: 'icon', icon: 'zoom-in', aria: 'Zoom in', act: 'zoom-in' }) + U.btn('Fit width', { v: 'invisible', icon: 'maximize', act: 'fit-width' }) + U.btn('Fit all', { v: 'invisible', act: 'fit-all' });
-    $('#top').innerHTML = '<div class="ttl">' + U.mark(28) + '<span class="appname">HQ design file</span><span class="crumb">/ ' + esc(mode === 'demo' ? 'Clickable demo' : page.title) + '</span></div>' +
-      '<div class="mid">' + mid + '</div><div class="end">' + themeSeg + (mode === 'demo' ? U.btn('Back to design file', { icon: 'arrow-left', act: 'leave-demo' }) : U.btn('Open demo', { v: 'primary', icon: 'play', act: 'open-demo' })) + '</div>';
+    $('#top').innerHTML = U.btn('', { v: 'icon', icon: 'panel-left', aria: mode === 'demo' ? 'Screens' : 'Pages', act: 'toggle-left', cls: 'vw-navbtn' }) + '<div class="ttl">' + U.mark(28) + '<span class="appname">HQ design file</span><span class="crumb">/ ' + esc(mode === 'demo' ? 'Clickable demo' : page.title) + '</span></div>' +
+      '<div class="mid">' + mid + '</div><div class="end">' + themeSeg + (mode === 'demo' ? U.btn('Back to design file', { icon: 'arrow-left', act: 'leave-demo' }) : U.btn('Open demo', { icon: 'play', act: 'open-demo' })) + '</div>';
   }
 
   /* ---------- Left panel ---------- */
@@ -161,6 +161,7 @@
       V.theme = ['light', 'dark', 'both'][i]; store.set('theme', V.theme); setChromeTheme(chromeTheme());
       var keep = { x: V.x, y: V.y, z: V.zoom }; renderPage(); V.x = keep.x; V.y = keep.y; V.zoom = keep.z; apply(); return;
     }
+    if (act === 'toggle-left') { root.classList.toggle('left-open'); return; }
     if (act === 'zoom-in') return zoomAt(V.zoom * 1.25);
     if (act === 'zoom-out') return zoomAt(V.zoom / 1.25);
     if (act === 'zoom-100') return zoomAt(1);
@@ -168,7 +169,7 @@
     if (act === 'fit-all') return fit('all');
     if (act === 'open-demo') { location.hash = 'demo'; return; }
     if (act === 'leave-demo') { location.hash = V.page; return; }
-    if (act.indexOf('goto-group:') === 0) { var gEl = world.querySelector('.vw-group[data-g="' + act.split(':')[1] + '"]'); if (gEl) gotoEl(gEl); return; }
+    if (act.indexOf('goto-group:') === 0) { root.classList.remove('left-open'); var gEl = world.querySelector('.vw-group[data-g="' + act.split(':')[1] + '"]'); if (gEl) gotoEl(gEl); return; }
     if (act === 'f-close') return closeFocus();
     if (act === 'f-prev') return openFocus(Math.max(0, V.focusIdx - 1));
     if (act === 'f-next') return openFocus(Math.min(V.items.length - 1, V.focusIdx + 1));
@@ -198,6 +199,7 @@
 
   /* ---------- Routing: #<page id> or #demo ---------- */
   function route() {
+    root.classList.remove('left-open');
     var h = (location.hash || '').slice(1);
     var isDemo = h === 'demo';
     $('#canvas-view').hidden = isDemo;

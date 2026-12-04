@@ -8,7 +8,7 @@
 }
 html, body { margin: 0; height: 100%; }
 body { overflow: hidden; }
-.vw { height: 100vh; display: flex; flex-direction: column; background: var(--canvas); }
+.vw { position: relative; height: 100vh; display: flex; flex-direction: column; background: var(--canvas); }
 .vw-top { flex: none; display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 12px 0 16px; background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); position: relative; z-index: 20; }
 .vw-top .ttl { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .vw-top .ttl .crumb { color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -51,10 +51,9 @@ body { overflow: hidden; }
 .vw-zoombox { position: absolute; right: 16px; bottom: 16px; z-index: 5; display: flex; gap: 4px; padding: 4px; border-radius: 6px; border: 1px solid var(--border-default); background: var(--canvas); box-shadow: var(--overlay-shadow); }
 
 /* Not designed frames */
-.nd-frame { width: 100%; height: 100%; display: grid; place-items: center; text-align: center; padding: 32px; background: var(--canvas); color: var(--fg-muted); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; border: 2px dashed var(--border-field); }
-.nd-frame .nd-k { font-size: 13px; font-weight: 600; }
+.nd-frame { width: 100%; height: 100%; display: grid; place-items: center; text-align: center; padding: 32px; background: var(--canvas); color: var(--fg-muted); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; border: 1px dashed var(--border-field); }
 .nd-frame .nd-t { font-size: 24px; line-height: 32px; font-weight: 600; color: var(--fg-default); margin: 8px 0; max-width: 520px; }
-.nd-frame .nd-s { font-size: 14px; }
+.nd-frame .nd-s { font-size: 14px; display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
 
 /* Focus view: a frame opened larger */
 .vw-focus { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--canvas-subtle); }
@@ -71,7 +70,7 @@ body { overflow: hidden; }
 .vw-demo { flex: 1; display: flex; min-height: 0; }
 .vw-demo[hidden] { display: none; }
 .vw-stage { flex: 1; position: relative; overflow: hidden; background: var(--canvas-subtle); display: grid; place-items: center; }
-.vw-device { position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; border: 1px solid var(--border-default); border-radius: 12px; overflow: hidden; box-shadow: var(--overlay-shadow); background: var(--canvas); }
+.vw-device { position: absolute; left: 50%; top: 24px; transform-origin: 50% 0; border: 1px solid var(--border-default); border-radius: 12px; overflow: hidden; box-shadow: var(--overlay-shadow); background: var(--canvas); }
 .vw-device > .hq.app { height: 100%; }
 .vw-note { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: 520px; width: calc(100% - 48px); }
 .vw-ph { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; }
@@ -112,8 +111,12 @@ body { overflow: hidden; }
 .icon-cell { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border-muted); border-radius: 6px; color: var(--fg-default); }
 .icon-cell code { margin-left: auto; color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.vw-top .vw-navbtn { display: none; }
 @media (max-width: 900px) {
   .vw-left { display: none; }
+  .vw-top .vw-navbtn { display: inline-flex; }
+  /* The page list opens as a sheet from the left, as the tablet More sheet does */
+  .vw.left-open .vw-left { display: block; position: absolute; top: 56px; left: 0; bottom: 0; z-index: 25; border-radius: 0 12px 12px 0; border: 1px solid var(--border-default); border-left: 0; box-shadow: var(--overlay-shadow); }
   .vw-top .crumb { display: none; }
 }
 /* Narrow screens: icon-only controls in the top bar (their words stay for screen readers) */
@@ -124,4 +127,10 @@ body { overflow: hidden; }
   .vw-top [data-act="fit-width"] span, .vw-top [data-act="leave-demo"] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .vw-top [data-act="fit-width"], .vw-top [data-act="leave-demo"] { width: 32px; padding: 0; }
   .vw-top .mid { margin: 0; }
+}
+@media (max-width: 480px) {
+  .vw-top [data-act="zoom-in"], .vw-top [data-act="zoom-out"] { display: none; }
+  .vw-top [data-act="open-demo"] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .vw-top [data-act="open-demo"] { width: 32px; padding: 0; }
+  .vw-top .ttl .mark { display: none; }
 }

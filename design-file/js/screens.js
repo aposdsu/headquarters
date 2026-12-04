@@ -95,8 +95,8 @@ window.SCR = (function () {
   function modal(ctx, o) { return isD(ctx) ? dialog(ctx, o) : sheet(ctx, o); }
   function confirmBox(ctx, o) {
     var body = '<p>' + o.text + '</p>' + (o.affected ? '<div style="margin-top:16px">' + o.affected + '</div>' : '');
-    if (isD(ctx)) return dialog(ctx, { title: o.title, body: body, foot: U.btn('Cancel', { act: 'close-overlay', attrs: { 'data-autofocus': '' } }) + o.danger });
-    return sheet(ctx, { title: o.title, body: body, foot: o.danger + U.btn('Cancel', { act: 'close-overlay', size: 'lg' }), stack: true });
+    if (isD(ctx)) return dialog(ctx, { title: o.title, body: body, foot: U.btn(o.cancel || 'Cancel', { act: 'close-overlay', attrs: { 'data-autofocus': '' } }) + o.danger });
+    return sheet(ctx, { title: o.title, body: body, foot: o.danger + U.btn(o.cancel || 'Cancel', { act: 'close-overlay', size: 'lg' }), stack: true });
   }
 
   /* ---------------- Shared pieces ---------------- */
@@ -513,7 +513,7 @@ window.SCR = (function () {
     var flash = st.mode === 'errors' ? U.flash('danger', '1 row wasn’t saved. Your other changes are still here.', '<a href="#">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '';
     var body = pageHead(ctx, 'Roster check') + '<div class="bleed">' + U.tabs([{ t: 'All', n: D.rosterCheck.length, cur: tab === 'all', act: 'ctab:all' }, { t: 'Missing fields', n: 3, cur: tab === 'missing', act: 'ctab:missing' }, { t: 'Email bounces', n: 1, cur: tab === 'bounce', act: 'ctab:bounce' }]) + '</div><div style="height:16px"></div>' +
       flash + U.box({ head: head, aside: aside, body: table });
-    var overlay = st.overlay === 'leave' ? confirmBox(ctx, { title: 'Leave without saving?', text: '2 changes will be lost.', danger: U.btn('Leave', { v: 'danger', size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay' }) }) : '';
+    var overlay = st.overlay === 'leave' ? confirmBox(ctx, { title: 'Leave without saving?', text: '2 changes will be lost.', cancel: 'Stay', danger: U.btn('Leave', { v: 'danger', size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay' }) }) : '';
     return { nav: 'members', width: 'wide', body: body, actionBar: unsaved ? U.btn('Save 2 changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'save-check' }) + U.btn('Discard', { size: 'bar', act: 'discard' }) : null, overlay: overlay, toast: st.toast };
   };
 

@@ -138,6 +138,8 @@ window.CATALOG = (function () {
     ['Components', 'The danger button has no hover colour. The mock keeps it unchanged.'],
     ['Components', 'Info flash icon: “the variant’s -fg”, but there’s no info or accent foreground token. The mock uses link.'],
     ['Measurements', 'Not given, so the mock uses a value from the 4px scale: icon-to-label gap in buttons (8px), space between labels in a label line (8px) and above it (8px), the check icon in a label (12px), avatar initials sizes, checkbox check (12px), radio dot, switch knob (16px with a field-border edge), bell spacing with a badge, sidebar padding (16px) and top height (56px), rail inset (4px), tab hover height (32px), logo-to-name gap (8px), sheet handle position (8px from the top), facts icon gap (12px), hint and error spacing, sign-in panel border, textarea padding (8px), picker row spacing, tile footer padding, the desktop right column’s spacing (16px), and the spinner speed.'],
+    ['Measurements', 'Spacing DESIGN.md doesn’t give, where the mock uses the 4px scale: the unread notification row’s 24px inset for its dot; the pager’s 16px; the back link’s 4px icon gap; the page header (16px below it, 4px above its sub line, 16px under the term line, 16px around the search row); 8px between an empty state’s parts; the sign-in page’s 4px under the heading and 16px around the panel and the or divider; 32px reading-page padding on tablets (only phone 16px and desktop 32px are given); 4px between an icon and its text in labels, segments and chips; and the event page’s vertical rhythm (4px under the title, 12px above the credit row, 16px between blocks).'],
+    ['Motion', 'Skeleton pulse “1.5s; still under reduce motion” can mean it keeps pulsing or that it holds still. The mock keeps it pulsing.'],
     ['Measurements', 'Toast position on tablets (no tab bar). The mock puts it 8px above the bottom or the action bar.'],
     ['Content', 'The QR code is a drawn, non-scannable pattern. The real one comes from the approved qrcode package.'],
     ['Content', 'Chart colours (--chart-1 to --chart-5) aren’t set yet; they come with the chart package.']
@@ -162,7 +164,7 @@ window.CATALOG = (function () {
     return WIDTHS.map(function (w) { return { name: w[2], size: w[0], w: w[1], placeholder: true, render: function (theme) { return hqRoot(theme, w[0], SPEC.C[key]({ size: w[0], theme: theme }), w[0] === 'phone' ? 16 : 24); } }; });
   }
   function ndFrames(title, tickets) {
-    return WIDTHS.map(function (w) { return { name: w[2], size: w[0], w: w[1], h: { phone: 844, tablet: 1024, desktop: 800 }[w[0]], nd: true, render: function (theme) { return '<div class="nd-frame t-' + theme + '"><div><div class="nd-k">Not designed yet</div><div class="nd-t">' + esc(title) + '</div><div class="nd-s">' + esc(tickets) + ' · ' + w[2] + '</div></div></div>'; } }; });
+    return WIDTHS.map(function (w) { return { name: w[2], size: w[0], w: w[1], h: { phone: 844, tablet: 1024, desktop: 800 }[w[0]], nd: true, render: function (theme) { return '<div class="nd-frame hq t-' + theme + '"><div><div class="nd-t">' + esc(title) + '</div><div class="nd-s"><span class="lbl">Not designed yet</span><span>' + esc(tickets) + ' · ' + w[2] + '</span></div></div></div>'; } }; });
   }
   // A group is one component or screen: rows of states, each a set of frames.
   function g(title, ref, rows, note) { return { title: title, ref: ref, note: note, rows: rows }; }
