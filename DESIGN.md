@@ -280,7 +280,7 @@ The chapter's identity lives only in its logo mark and app icon. HQ is neutral b
 - System fonts, flat surfaces, 6px corners, 1px borders.
 - Light and dark mode follow the device, each a full palette.
 
-**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page, the event page with sign-up, and the roster, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). Seven page patterns (list, detail, form, table, settings, confirmation, home) and the components inside them, with their states and copy. Every other screen is built from those patterns. Screens that need their own design before they're built are listed at the end of Layout.
+**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page, the event page with sign-up, and the roster, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). Eight page patterns (home, list, detail, form, table, settings, confirmation, steps) and the components inside them, with their states and copy, including the parts many screens share: pickers, file uploads, the step indicator, meters and filters. The screens built on those parts are designed too: two-step sign-in setup, onboarding, the System page, the member profile, importing a spreadsheet, the roster check, closing an event, the waiting list, linked events and announcements. Every other screen is built from the patterns. Screens that need their own design before they're built are listed at the end of Layout.
 
 ## Colors
 
@@ -453,7 +453,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
 - **More** opens a bottom sheet with every other destination as a list, in this order:
   1. Tasks, What I owe, Shared files, Announcements.
   2. **Officer:** Closing queue, Requirements, Money, Reports. Shown only with permission.
-  3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings. Shown only with permission.
+  3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings, and System for anyone given "see the System page". Shown only with permission.
   4. **Links:** the chapter's own links from settings.
   5. Help, Report a bug, Sign out.
 - **Sticky action bar:** a detail page's primary action sits in a bar fixed above the tab bar (see Components).
@@ -474,6 +474,12 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
 - **Top bar:** 56px over the content area, `canvas` with a bottom border. Right side: the bell and the avatar. No page title here; the page's own `h1` sits in the content.
 - **Content:** max 1012px wide, plus the sidebar. Tables may use up to 1280px. Forms and reading text stop at 640px and 720px. Page padding 32px.
 - No bottom bar and no sticky action bar. Primary actions sit in the page header or the detail page's right column.
+
+**The system admin login**
+- The system admin isn't a chapter member, so its login has its own short navigation: System (`gauge`), Admins (`shield`) and Settings (`settings`).
+- Phone: a three-tab bottom bar. Tablet: the same three in the rail. Desktop: the same three in the sidebar, with Help and Sign out at the bottom.
+- The app bar is unchanged. There are no member pages, no More list and no chapter links.
+- An admin given "see the System page" finds "System" in the Admin group (More on phones, the sidebar on desktop).
 
 ### Page patterns
 
@@ -529,6 +535,11 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
   - then the buttons: the destructive one names the action ("Delete event") and is red (`button-danger`), and "Cancel" is a default button.
 - Phone: the buttons stack full width, destructive on top. Desktop: right-aligned, Cancel then the destructive button.
 
+**8. Steps** (importing a spreadsheet, onboarding).
+- A form page with the step indicator above the title (see Components).
+- Each step has its own address, so the browser's back button works, and what's entered is saved at each step. Leaving midway and coming back returns to the step the member reached.
+- The green button names the next step ("Preview import"), and "Back" goes to the previous one. On the last step it names the outcome ("Import 197 people", "Go to HQ").
+
 ### Screens designed so far
 
 **Member home (phone)**
@@ -560,6 +571,13 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Already signed up:** the bar shows a "Signed up" accent label, then default "Edit note" and default "Cancel sign-up".
 - **Full:** the bar shows "Join waiting list" (default) and the spots fact reads "20 of 20 signed up · 3 waiting".
 - **After sign-ups lock:** the bar shows a default label "Sign-ups locked" and no buttons.
+- **Joining the waiting list:** "Join waiting list" opens a sheet: "You'd be 4th in line.", then a "When a spot opens" radio group:
+  - "Move me in automatically" (chosen to start), with "You'll get a notification." under it;
+  - "Ask me first", with "HQ holds the spot for 3 hours, counting only 8 AM to 10 PM." under it (the hours come from app settings).
+  Then a green "Join waiting list" and a default "Cancel".
+- **On the waiting list:** the bar shows an attention "Waiting list" label, "4th in line" in small `fg-muted`, and a default "Leave waiting list".
+- **A spot held for the member:** an attention flash with a clock icon at the top: "**A spot opened for you.**", and on its second line "Accept it by 10:00 AM Thu, Mar 18, or it goes to the next person on the waiting list." The spots fact gets a second line, "Held for you until 10:00 AM Thu, Mar 18". The bar shows a green "Accept spot" and a default "Decline".
+- **A linked event:** a facts row with the `link-2` icon: "Part 1 of 3 linked events", with "Credit comes after you attend all 3" under it. It opens a sheet listing the parts with their dates, each with a done "Attended" label once the member has attended it.
 
 **Event page (desktop)**
 - Main column: title, labels, flash, About, sign-up list.
@@ -611,15 +629,96 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Footer:** "About · Privacy notice" in small `fg-muted`, 48px below the text.
 - **The text itself:** from `content/about-page.md` and `content/privacy-notice.md` (pull request #11). Their facts stay as written, because Google's branding check reads these pages.
 
+**Two-step sign-in setup (#38, #47)**
+- **Layout:** the sign-in page's: a 340px centred column, the 48px logo mark and a 24/32 heading.
+- **Heading:** "Set up two-step sign-in", with "Your account needs it before you continue." under it in small `fg-muted`, centred.
+- **Panel** (`canvas-subtle`, as on sign-in):
+  - "**1.** Scan this code with an authenticator app, such as Google Authenticator.";
+  - the QR code: 160px, white with an 8px quiet zone, 1px `border-default`, 6px radius, centred. It stays dark on white in dark mode so phones can read it. It's made with the approved `qrcode` package;
+  - "Can't scan it? Enter this key in the app:" in small `fg-muted`, then the key as a code to copy (see Codes);
+  - a divider (1px `border-default`, 16px above and below);
+  - "**2.** Enter the 6-digit code the app shows.", the "Code" field from the two-step step, and a full-width green "Verify".
+- **Wrong code:** under the field: "That code didn't work. Try the newest code in the app."
+- **Footer:** a "Sign out" link, centred, 16px under the panel.
+- **Email codes:** when only email codes are allowed there's nothing to scan, so the page is the two-step step with "Enter the 6-digit code we emailed to p•••••@example.edu." and a "Send a new code" link, which waits 60 seconds between sends ("Send a new code in 0:45").
+
+**Backup codes (#38, #47)**
+- Straight after setup, before anything else. The same layout, with the heading "Save your backup codes".
+- **Panel:** "If you lose your phone, each code signs you in once. Keep them somewhere safe, like a password manager.", the backup codes with Copy and Download (see Codes), a checkbox "I've saved my backup codes", and a full-width green "Continue", disabled until the box is ticked.
+- **Signing in with one:** the two-step step's "Use a backup code" link swaps the code field for a "Backup code" field in mono. A used code gets "That code has already been used."
+
+**Invitation and onboarding (#71)**
+- **The invitation link:** the sign-in layout, with the heading "Join APO HQ", the member's email in small `fg-muted`, a "Password" field with its rules as a hint, and a green "Create account".
+- **Expired or used link:** the same layout, with the heading "This invitation has expired" (or "This invitation was already used") and "Ask an officer to send you a new one." A used link also gets a "Sign in" link.
+- **Onboarding:** the steps pattern, without the app shell: a 56px header with the logo mark and app name, and "Sign out" on the right, as on the reading pages.
+  1. **About you:** first, middle and last name; preferred first name (Optional); pronouns as radios: He/him, She/her, They/them, and "Something else", which shows a text field (Optional).
+  2. **Contact:** phone and email.
+  3. **Chapter details:** the fields the chapter marks required. Skipped, and not counted in the steps, when there are none.
+  The last step's green button is "Go to HQ".
+
+**System page (#39)**
+- **Shell:** the system admin login's (see The shell).
+- **Header:** the page title "System", then a small muted line: "Read when you opened this page, 9:41 AM." and a "Read again" link.
+- **One box per service:** Database first, then the others as they're built, each holding its meters (see Meter). The box header's aside names the plan ("Neon free plan").
+- **Backups box:** one facts row with the `archive` icon: "Last backup Thu, Mar 18, 3:12 AM", with "30 hours ago" under it. After 48 hours without a backup, a danger "Overdue" label sits on the right, and the second line turns `danger-fg` 600: "52 hours ago".
+
+**Member profile (#50, #63)**
+- **Phone:**
+  - **Header:** the 64px avatar, and beside it the name in page title type, the pronouns in small `fg-muted` under it, and the labels 8px below (account type, then positions).
+  - **"Edit profile":** a default button with the pencil icon, 16px below, shown on the member's own profile and to officers with "manage the roster".
+  - **Contact box:** a facts list. Phone and email are links (to call and to write), each with a copy icon button on the right. The birthday shows as "March 18", with no year. "Full first name" shows only to officers with "manage the roster", with a default "Officers only" label. A fact with no value is left out.
+  - **Positions box:** one row per position: "VP Service", then "Executive board · Spring 2027".
+  - **Progress box:** progress rows, shown to the member and to officers allowed to see progress.
+  - **About box:** the chapter's own profile fields, as the labelled facts list.
+- **Desktop:** laid out the way GitHub lays out a profile, with a 296px column on the left and the main column (max 720px) on the right, 24px apart. This is the one detail page whose side column is on the left.
+  - **Left column:** the 96px avatar, the name (24/32, 600), pronouns, labels, a full-width "Edit profile", then the contact facts without a box.
+  - **Main column:** the Progress, Positions and About boxes.
+- **Editing:** the form pattern, with the profile photo field at the top, then the names, the pronouns (as in onboarding) and the contact fields.
+
+**Import a spreadsheet (#69, #70)**
+- The steps pattern, started from the Invitations page:
+  1. **Choose a file:** a one-file upload field for a CSV. Hint: "A CSV file with a column of names and, if you have them, a column of emails."
+  2. **Match columns:** a box headed "Columns" with a counter, and one row per column in the file: the column's name in item title type, a few of its values in small `fg-muted`, then a select of HQ's fields, with "Don't import" as a choice. A required field left unmatched is a form error: "Match a column to Name."
+  3. **Check the preview:** "Nothing is saved until you import, and HQ doesn't keep the file." Then a summary line, "**197** ready · 3 won't import" (the second part in `danger-fg` 600), underline tabs "All", "Ready" and "Won't import" with counters, and a table: Name (sticky), Result, then the other matched columns. The Result labels: success "Ready"; danger "Bad email", "Missing name" or "Duplicate"; default "No email" (imported, but nobody contacts them). The green button counts them: "Import 197 people".
+  4. **Done:** an empty-state box: "197 people imported", "Invitations go out over the next few minutes.", and a "See invitations" button.
+
+**Roster check (#72)**
+- A table page: the title "Roster check", then underline tabs "All", "Missing fields" and "Email bounces", with counters.
+- The table: Name (sticky, with an attention "Missing fields" or danger "Email bounces" label under the name when it applies), Email, Phone, Account type for this term, then the chapter's required fields. Every cell except Name is editable (see Table, Editable cells).
+
+**Closing an event (#97)**
+- Reached from the event page's "Close event", by the organiser, the event's chairs, and anyone with permission to close it.
+- **Header:** the title "Close event", then a small muted line with the date and the credit: "Sat, Mar 20 · Credit: Service 3h, Fellowship 1".
+- **The Attendance box:** the header "Attendance" with a counter, and "3 to decide" as its aside.
+  - **First row:** a full-width default button with a check icon, "Approve everyone who checked in". On desktop it's a small button in the box header.
+  - **One row per person (phone):** the avatar (32px), the name, and a small muted line saying what happened ("Checked in 9:02 AM", "Signed up, didn't check in", "Sent attendance: "Came at 10""). 8px below, the decision as a full-width segmented control: Approved, Rejected, Excused. A "…" icon button on the right opens "Change credit…" (a sheet with a number field per requirement) and "View profile". A changed amount adds a small line in `attention-fg`: "Credit changed: Service 2h".
+  - **Desktop:** a table: Member, What happened, Credit, Decision (a 32px segmented control, 300px wide), and "…".
+- **Closing:** a green "Close event" in the sticky bar (phone) or the right column (desktop). It opens the confirmation pattern with the counts, "18 approved, 2 rejected, 1 excused", and how many have no decision yet.
+- **A closed event:** a done "Closed" label under its title, and a danger outline "Reopen event…" whose confirmation says "This removes the credit closing gave to 18 members. Credit added by hand stays."
+
+**Events list (phone)**
+- The title "Events", then underline tabs "Upcoming", "Signed up" and "Past" with counters.
+- **Fits your free time box:** for members who've connected Google Calendar, while calendar reading is on. A first row in small `fg-muted` says why the order ("You're behind on Service, so Service events come first."), then event rows. A member who hasn't connected sees the box's empty state instead (see Empty state).
+- **The rest:** event rows in boxes by week ("This week", "Next week", then by month). Each row shows the title, then "Thu, Mar 18 · 7:00–8:30 PM · 6 of 12 spots", then its labels: Clash first, then Signed up, then the credit.
+
+**Linked events on the event form (#111)**
+- A form section, "Linked events", with the hint "A member gets the credit only after attending every part. Each part gives its share."
+- A box with one row per part: the title and date (this event's date line ends "· This event", and it can't be removed), a 72px share field with a "%" suffix, and an x icon button. A last row, `canvas-subtle` and 600: "Total" and "100%". When the shares don't add up to 100, a small `danger-fg` line under the box: "Shares add up to 90%. Make them add up to 100%."
+- "Add an event" (a default button with the plus icon) opens the event picker, choosing one.
+
+**Announcements (#136)**
+- The list page pattern. Each row: the poster's avatar (32px), name and a small muted line with when and who it's for ("2h ago · Actives, Pledges"), an "Urgent" label when marked, the text, then the image (see Images in announcements).
+- **The form:** the text, the image as a one-file upload field, its description, the audience as a picker, and an "Urgent" checkbox with the hint "Pushed to phones once push notifications are on."
+
 ### Not designed yet
 
 These need a design before they're built. Their tickets stay blocked until `DESIGN.md` covers them:
-- the month calendar (#119);
+- the month calendar and the member's own calendar view (#119, #113);
 - the free-time heat map (#114, #118);
 - the QR check-in screens for organisers and members (#106, #107);
 - the family tree (#74);
 - the report builder and charts (#154, #155), which wait on the chart package;
-- the form builder (#147, #148);
+- the form builder, including its file upload questions (#147, #148, #150);
 - the chapter store (#131);
 - the setup checklist (#81);
 - the app icon artwork beyond the placeholder (#52).
@@ -706,7 +805,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | success | On pace, Approved, Paid, Ready, Within limit |
 | danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Urgent |
 | attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Clash, Missing fields |
-| done | Met, Done, Closed |
+| done | Met, Done, Closed, Attended |
 | accent | Signed up, You |
 | default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Officers only, No email, Couldn't read |
 
