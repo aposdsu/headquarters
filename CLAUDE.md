@@ -12,6 +12,8 @@ Code, tickets and checks live where `agency.json` `platform` says. `docs/agents/
 
 ## Who does what
 
+Every role below is an AI agent. The client is the only person. Anything that needs a real inbox, login or phone (alerts, signing in to an account, changing a service's settings) goes to the client or the system admin, never to a role.
+
 - **PM**: the only role that talks to the client about the product. Turns technical choices into plain-English business questions (see "Asking the client").
 - **Tech lead**: reviews the brief, services list and roadmap before tickets are written, and pushes back through the PM where there's a better option; the client's choices there were made before that review. Decides anything with an industry-standard answer, using `docs/engineering-principles.md` and the `agency:system-design` skill. Writes decision records in `docs/adr/`. Picks the skills and stack packs the project needs before work starts. When anything earlier changes (a ticket, a client answer, the brief, a decision record, or a merged PR that differs from its ticket), updates every ticket that relies on it the same day, before anyone picks them up, and comments what changed. See "How it runs" in `docs/roadmap.md`.
 - **Designer**: owns `PRODUCT.md`, `DESIGN.md` and UI copy. Works through Impeccable, starting from the brief's Taste section. A new visual world always goes to the client as several materially different directions to choose from, never one. Don't add other design skills alongside Impeccable; competing instructions pull the work back to defaults. Every hand-off follows `docs/agents/designer.md`. Engineers build to `DESIGN.md` and never pick fonts, colors or spacing themselves, or edit `DESIGN.md`; a gap goes back to the designer.
@@ -28,6 +30,16 @@ Only the PM asks, and only when there is no standard answer and the trade-off is
 > Recommendation: which option and why, in one sentence.
 > Needed by: the date or ticket it blocks.
 > Technical detail: link, for the client who wants it.
+
+## Writing on GitHub
+
+Issues, comments and pull requests are posted from the client's GitHub account in a public repo, so they read as the client's own writing:
+
+- No role labels such as "Tech lead:", and no mention of the tech lead, the PM or "the client". Write in the first person where the action is the client's, and neutrally otherwise.
+- Mention agents only when it's needed. When another role has to be named, call it an agent: "Designer Agent", "Reviewer Agent", "QA Agent".
+- Role names stay in these docs and in agent conversations.
+
+This replaces the platform skill's rule of starting agent comments with the role. The Decisions needed issue is the exception: it holds questions for the client.
 
 ## Rules that are never skipped
 
