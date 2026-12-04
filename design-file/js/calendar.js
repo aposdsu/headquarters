@@ -26,7 +26,7 @@
   }
   function line(e, o) {
     o = o || {};
-    var icon = e.clash ? I('calendar-x', 16, 'clash') : e.k === 's' ? I('check', 16, 'ok') : '';
+    var icon = (e.clash ? I('calendar-x', 16, 'clash') : '') + (e.k === 's' ? I('check', 16, 'ok') : '');
     var cls = 'cal-line' + (e.k === 's' ? ' s' : '') + (e.k === 'g' ? ' g' : '') + (e.cancelled ? ' x' : '') + (o.hover ? ' is-hover' : '');
     var tm = e.allDay ? '' : '<span class="tm">' + fmt(e.s) + '</span>';
     var a = e.k === 'g' ? '' : ' href="#" data-act="calpop:' + e.d + ':' + e.t.replace(/[^a-z]/gi, '') + '" role="button"';
@@ -91,7 +91,7 @@
   function block(e, dayView) {
     var hr = 48, top = e.s * hr, ht = Math.max(20, (e.e - e.s) * hr - 2);
     var w = 100 / e._n, left = e._lane * w;
-    var icon = e.clash ? I('calendar-x', 16, 'clash') : e.k === 's' ? I('check', 16, 'ok') : '';
+    var icon = (e.clash ? I('calendar-x', 16, 'clash') : '') + (e.k === 's' ? I('check', 16, 'ok') : '');
     var cls = 'cal-blk' + (e.k === 's' ? ' s' : '') + (e.k === 'g' ? ' g' : '') + (e.cancelled ? ' x' : '');
     var a = e.k === 'g' ? '' : ' data-act="calpop:' + e.d + ':' + e.t.replace(/[^a-z]/gi, '') + '" role="button" tabindex="0"';
     return '<div class="' + cls + '"' + a + ' style="top:' + top + 'px;height:' + ht + 'px;left:calc(' + left + '% + 2px);right:auto;width:calc(' + w + '% - 4px)" aria-label="' + esc(kindLabel(e) + e.t + ', ' + range(e)) + '">' +
