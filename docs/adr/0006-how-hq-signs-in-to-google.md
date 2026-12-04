@@ -41,7 +41,7 @@ Checked on Google's own pages, 2026-12-02:
 
 - Sign in with Google: name, email and profile only.
 - Members' own calendars, read-only, behind the feature switch: the list of their calendars (`calendar.calendarlist.readonly`) and their events (`calendar.events.readonly`). HQ works out busy times from the events, so it doesn't ask for a separate free/busy permission.
-- This is the project that goes through Google's branding check and permission review, with the public home page and privacy notice on `hq.aposdsu.org`.
+- This is the project that goes through Google's branding check and permission review, with the About page (`hq.aposdsu.org/about`) as its home page and the privacy notice on `hq.aposdsu.org`.
 
 ### Tokens
 

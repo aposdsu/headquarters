@@ -32,7 +32,7 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 ### What is recorded
 
 - Only on the live site (`hq.aposdsu.org`). PostHog doesn't load in development, preview deployments or CI.
-- Only signed-in pages. The public home page and sign-in pages aren't recorded.
+- Only signed-in pages. The sign-in screen, the About page, the privacy notice and the other sign-in pages aren't recorded.
 - Visits shorter than a few seconds are skipped, so they don't count toward the allowance.
 - Click events, page views and recordings. Heat maps on the 3 pages the client picks, starting with the home screen, an event page and the calendar.
 

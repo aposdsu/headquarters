@@ -14,7 +14,7 @@ The system admin login must use two-step sign-in. For admins and members, the sy
 - Better Auth's two-step plugin offers authenticator apps, codes sent by email or phone, backup codes and trusted devices. It can't require two-step sign-in for particular people, and it only asks for the second step on password sign-in. Both need code in HQ.
 - Better Auth has rate limits built in, and can keep its counts in the database, which works on serverless.
 - Vercel Hobby allows one rate-limit rule per project in its firewall. Vercel BotID's basic mode is free on all plans, but it's another package.
-- There is no public guest form: guests are added by organisers inside HQ and never use HQ themselves (client answer to question 19, 2026-12-03). The public surface is the home page, the privacy notice and sign-in.
+- There is no public guest form: guests are added by organisers inside HQ and never use HQ themselves (client answer to question 19, 2026-12-03). The public surface is the sign-in screen at `/`, the About page, the privacy notice and the password reset pages.
 - The bug button was planned with a GitHub token. A personal token belongs to one person, posts as that person, and stops working when it expires or they leave.
 
 ## Decision
