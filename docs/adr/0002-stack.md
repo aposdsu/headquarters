@@ -18,6 +18,7 @@ The tech lead changed three smaller things. HQ connects to Neon the way Neon now
 - Next.js 16 with the App Router and React 19. HQ already runs it. Engineers read the Next.js docs bundled in `node_modules/next/dist/docs/` before writing code (see `AGENTS.md`).
 - Vercel Hobby with Fluid compute and the Node.js runtime. Nothing that touches the database runs on the Edge runtime.
 - Node.js 24 LTS and pnpm, as in `package.json` and CI.
+- The app's name, its address and its email addresses come only from settings, never written into the code, because the name and subdomain aren't final and other chapters use their own. A check in CI fails if `aposdsu` (which covers the address and the chapter's domain) appears in code outside the settings and test data, and the reviewer checks that the app's name is never written into screens or emails (`docs/accounts.md`, decided 2026-12-04).
 
 ### How each kind of page is rendered
 
