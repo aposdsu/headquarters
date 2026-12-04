@@ -1,8 +1,8 @@
 # How HQ signs in to Google: two Google Cloud projects, no domain-wide delegation
 
 - **Status:** Proposed
-- **Decided by:** tech lead, in the plan review
-- **Date:** 2026-12-02
+- **Decided by:** tech lead, in the plan review; updated for adding members' events (the client's calendar decisions, 2026-12-04)
+- **Date:** 2026-12-02, updated 2026-12-04
 
 ## In plain English
 
@@ -19,6 +19,8 @@ Checked on Google's own pages, 2026-12-02:
 - Domain-wide delegation gives an app "access to the data belonging to all of your users". It can't be limited to particular accounts. Cloud organizations created since May 3, 2024 also block service account keys by default.
 - Google revokes a refresh token when the user revokes it, after about 6 months unused, when an admin restricts the app, and, for tokens with Gmail permissions, when the account's password changes.
 - Reading a person's calendar events is a sensitive permission, so the external project needs Google's review. Sign in with Google alone (name, email, profile) needs only the branding check.
+- Google asks apps to plan verification time for "any new features that require a new scope", up to 10 days, and to explain for each sensitive permission why a narrower one isn't enough (checked 2026-12-04).
+- The narrowest permission that lets an app add events to a person's own calendars is `calendar.events.owned`: "See, create, change, and delete events on Google calendars you own." `calendar.app.created` covers only calendars the app made, and `calendar.events` covers every calendar, including ones shared with them (checked 2026-12-04).
 
 ## Decision
 
@@ -40,7 +42,8 @@ Checked on Google's own pages, 2026-12-02:
 ### Project "HQ members" (external, verified)
 
 - Sign in with Google: name, email and profile only.
-- Members' own calendars, read-only, behind the feature switch: the list of their calendars (`calendar.calendarlist.readonly`) and their events (`calendar.events.readonly`). HQ works out busy times from the events, so it doesn't ask for a separate free/busy permission.
+- Members' own calendars, behind the feature switch: the list of their calendars (`calendar.calendarlist.readonly`) and their events (`calendar.events.readonly`). HQ works out busy times from the events, so it doesn't ask for a separate free/busy permission.
+- Adding the events a member signs up for to a calendar they own (`calendar.events.owned`, the client's decision of 2026-12-04). HQ asks for it with incremental authorization, only once adding events is switched on, so its review can come after reading's (question 31). The "Add them to" choice lists only calendars the member owns. If a member unticks it on Google's screen, adding stays off and their Google Calendar settings say so.
 - This is the project that goes through Google's branding check and permission review, with the About page (`hq.aposdsu.org/about`) as its home page and the privacy notice on `hq.aposdsu.org`.
 
 ### Tokens
@@ -64,6 +67,7 @@ After reconnecting, the waiting changes go out in order.
 - An admin signs in as each HQ account once at setup, and again after any password change on it. HQ's accounts should have two-step verification with a recovery method the admins control.
 - Two OAuth clients, two secrets and an API key live in Vercel's environment.
 - Every chapter running HQ creates both projects. The external one needs its own Google review if the chapter wants calendar reading.
+- The About page and privacy notice say HQ can't change a member's calendar. They have to say that it adds the events members sign up for before Google reviews `calendar.events.owned`.
 
 ## Alternatives considered
 
