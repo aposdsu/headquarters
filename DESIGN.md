@@ -605,7 +605,7 @@ Designed 2026-12-04 (#142, ADR 0007). An officer with "email members" writes one
 **The Group email page** (list page pattern)
 - **Page header:** "Group email", and the primary action "New email": a green large button on desktop, a `plus` icon button (`aria-label` "New email") on phones and tablets.
 - **One box, "Sent"**, with a counter, newest first. Everyone with "email members" sees every group email the chapter has sent, so two officers don't send the same news twice.
-  - **Phone and tablet rows:** the subject in item title type (two lines at most, then an ellipsis), then a small `fg-muted` line, "To Actives, Pledges, Behind on Service · Priya Raman · Mon, Mar 15", then a second, "68 sent · 2 skipped". While it's sending, an attention "Sending" label sits on the right of the subject. The row opens the email's page.
+  - **Phone and tablet rows:** the subject in item title type (two lines at most, then an ellipsis), then a small `fg-muted` line, "To Actives, Pledges, Behind on Service · Priya Raman · Mon, Mar 15", then a second, "68 sent · 2 skipped", with "2 skipped" in `danger-fg`. While it's sending, an attention "Sending" label sits on the right of the subject. The row opens the email's page.
   - **Desktop:** a table in the box. Columns: Subject (a link), To, Sent by (24px avatar and name), Sent (date and time, never wrapping) and Delivered ("68 of 70", tabular, right-aligned). The Subject cell holds the "Sending" label after the text while it sends.
   - **Long lists:** "Show more" on phones and tablets; pagination on desktop.
 - **Empty:** the empty state, `mail` icon, "No group emails yet", "Emails you send to members show up here.", and a default "New email" button.
@@ -613,7 +613,7 @@ Designed 2026-12-04 (#142, ADR 0007). An officer with "email members" writes one
 
 **New email** (form page pattern, 640px)
 - **Title:** "New email". Phone and tablet: back to "Group email" in the app bar.
-- **To:** the picker, choosing several, placeholder "Search saved filters, account types, groups and positions". Its groups, in order: "Your saved filters", Account types, Groups, Positions. Single members aren't offered: to write to one person, use their email.
+- **To:** the picker, choosing several, placeholder "Search saved filters, account types, groups and positions" (cut short with an ellipsis where it doesn't fit). On tablets its sheet is a dialog titled "Choose who gets this email", with "3 chosen" on the left of its footer and the green "Done" on the right. Its groups, in order: "Your saved filters", Account types, Groups, Positions. Single members aren't offered: to write to one person, use their email.
   - The hint under the label: "Saved filters are counted again when you send."
   - Its chosen list follows, each row's line saying its kind and size: "Saved filter · 14 members now", "Account type · 52 members", "Group · 6 members".
   - The audience count, 8px under the list, in small `fg-muted`: "Covers 70 members". When some of them have an email marked bouncing, a second sentence follows in the same line: "2 will be skipped because their email bounces."
@@ -628,7 +628,7 @@ Designed 2026-12-04 (#142, ADR 0007). An officer with "email members" writes one
   - `reply`: "Replies go to you", with "priya.raman@gmail.com" (the officer's contact email) under it, and a "Change it in your profile" link after the address.
 - **Buttons:**
   - **Desktop:** a green "Send" and a default "Preview" (`eye` icon) at the bottom of the form, left-aligned, then "Cancel" as an invisible button.
-  - **Phone and tablet:** the sticky action bar holds the green "Send", filling the width, and a default "Preview" at its natural width. There's no Cancel in the bar; the app bar's back button leaves.
+  - **Phone and tablet:** the sticky action bar holds the green "Send" and a default "Preview" (on phones Send fills the remaining width; on tablets both keep their natural width, as the sticky action bar does). There's no Cancel in the bar; the app bar's back button leaves.
 - **Errors** (the form rules in Components; checked when Send is pressed):
   - "Choose who gets this email." (under To);
   - "Add a subject.";
@@ -646,14 +646,14 @@ Designed 2026-12-04 (#142, ADR 0007). An officer with "email members" writes one
   - the message with the name filled in, 16px padding, paragraphs 16px apart, links underlined;
   - the footer as the email shows it (below).
 - **Footer:** a default "Close". The preview sends nothing.
-- With nobody chosen yet, the preview uses the officer's own name and shows "To" as "(nobody chosen yet)" in `fg-muted`.
+- With nobody chosen yet, the first line reads "Nobody is chosen yet, so this shows your own name.", the message uses the officer's own name, and "To" shows "(nobody chosen yet)" in `fg-muted` (an empty subject shows "(no subject yet)").
 
 **Sending** (confirmation pattern; nothing is deleted, so the button is green, the screen's one primary action)
 - **Title:** "Send this email to 70 members?"
 - **Text:** "Each member gets their own copy with their first name filled in. Replies go to priya.raman@gmail.com."
 - **Box:** one row per chosen audience with its count ("Actives · 52 members"), then, when anyone overlaps, a small `fg-muted` line under the box, "Members in more than one are emailed once."
 - **Skipped**, only when some emails bounce: a second box under the first, whose one row has a `danger-muted` square with a `danger-fg` `circle-alert` icon, "2 skipped", and under it, small `fg-muted`, "Their email bounces: Grace Liu, Noah Williams." (up to 5 names, then "and 3 more").
-- **Buttons:** green "Send email" and default "Cancel". While it queues: "Sending…", and the dialog can't be closed.
+- **Buttons:** green "Send email" and default "Cancel". While it queues: "Sending…", Cancel is disabled, the x is hidden and the backdrop doesn't close it.
 - **Sent:** the email's page opens, with the toast "Sending to 70 members." The draft on this device is cleared.
 - **Failed to queue:** the error toast "Couldn't send. Try again.", the dialog stays open, and the form keeps everything.
 
@@ -707,7 +707,7 @@ HQ uses lucide icons for these, never Google's product icons.
 - **Page header:** "Shared files".
   - **"Add from Google Drive"** (`plus` icon), for members who can add files: a green large button on the right on desktop; a full-width default button under the title on phones and tablets.
   - **Someone with "manage shared files" but no position account:** no button. Under the title, small `fg-muted`: "To add files, you need to hold a position with its own chapter Google account."
-  - **Holding two or more position accounts:** the button opens a menu (a sheet on phones, titled "Add from Google Drive") with one item per position: the position's name, and its account in small `fg-muted` under it ("VP Service", "service@aposdsu.org"). Choosing one opens Google with that account suggested.
+  - **Holding two or more position accounts:** the button opens a menu (a sheet on phones, titled "Add from Google Drive") with one item per position: the position's name, and its account in small `fg-muted` under it ("VP Service", "service@aposdsu.org"). On tablet and desktop it's a 264px menu under the button (right-aligned to it on desktop). The phone sheet starts with a small `fg-muted` line, "Sign in to Google as the position's account." Choosing one opens Google with that account suggested.
 - **Search and filter row:** "Search files", then a "Sort" default button (`arrow-up-down`; on phones and tablets a 40px icon button, `aria-label` "Sort"), then filters:
   - **Phone and tablet:** a "Filter" button opening the filter panel (a sheet titled "Filter files", no saved filters) with three fields: "Kind" (a select: Any kind, Google Docs, Google Sheets, Google Slides, PDFs, Images, Other files), "Added by" (a select of the people who added files) and a checkbox, "Only files that no longer open". Its footer: "Clear all" and a green "Show 12 files".
   - **Desktop:** the three as inline dropdown buttons after the search field: "Kind", "Added by" and "Status" (Any, Opens, No longer available), each a default button with `chevron-down`, then Sort.
@@ -720,6 +720,8 @@ HQ uses lucide icons for these, never Google's product icons.
 - **Desktop:** a table in the box. Columns: Name (the kind's icon, then the name as a link), Kind, Added by (24px avatar and name), Added, Last updated, and, for people who manage shared files, a 44px column of "…" buttons. Name, Added and Last updated are sortable. Dates never wrap.
 - **Opening a file:** the row, or the name on desktop, opens the file in Google in a new tab. Its accessible name says so: "Rush week schedule, Google Doc, opens in Google Drive".
 - **"…" (with "manage shared files"):** a 32px icon button (40px on phones), `aria-label` "More for Rush week schedule", opening a menu: "Rename…", then a divider and "Remove…" in `danger-fg`. On phones the button sits after the `external-link` icon, inside the row.
+
+**Menus:** on tablet and desktop every menu here ("…", Sort, the position accounts) opens under its own button, 4px below it, right-aligned to buttons on the right; on phones they're sheets.
 
 **Large-icon view:** as Components › Large-icon view, with the kinds' icons above. The tile's "…" holds the same menu.
 
@@ -765,7 +767,7 @@ HQ uses lucide icons for these, never Google's product icons.
    | In the trash | This file is in the trash | Restore it in Google Drive, then pick it again. |
 
    "Open in Google Drive" is a link that opens the file in a new tab. When the member holds several position accounts, the account row names them all: "…signed in as leadership@aposdsu.org or service@aposdsu.org."
-7. **Already in the list:** in place of the checks, an info flash: "Rush week schedule is already in shared files.", second line "Added by Priya Raman on Mar 2." Buttons: "Pick another file" and "Cancel".
+7. **Already in the list:** in place of the checks, an info flash: "Rush week schedule is already in shared files.", second line "Added by Priya Raman on Mar 12." and a "Show it" link that closes the dialog and scrolls the list to the file. Buttons: "Pick another file" and "Cancel".
 8. **Google didn't answer:** a danger flash in the dialog, "Google didn't answer. Try again in a minute.", with default "Try again" and "Cancel".
 9. **The member can't add files anymore** (their position or permission changed since the page loaded): a danger flash, "You can't add files right now.", second line "Ask an admin if you think you should." and a "Close" button.
 10. **The browser blocked Google's window:** no dialog; the error toast "Your browser blocked Google's sign-in window. Allow pop-ups for this site, then try again."
