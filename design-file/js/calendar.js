@@ -247,7 +247,9 @@
     var state = st.state || 'connected';
     var d = ctx.size === 'desktop';
     var body;
-    if (state === 'none' || state === 'cancelled' || state === 'failed') {
+    if (state === 'loading') {
+      body = '<div class="stack">' + U.box({ body: U.skelRows(1) }) + U.box({ title: 'Show in HQ', body: U.skelRows(3) }) + U.box({ title: 'Events you sign up for', body: U.skelRows(1) }) + '</div>';
+    } else if (state === 'none' || state === 'cancelled' || state === 'failed') {
       var fl = state === 'cancelled' ? U.flash('attention', 'Google Calendar wasn’t connected. Connect it when you’re ready.') + '<div style="height:16px"></div>'
         : state === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
       body = fl + U.box({ body: U.empty({ icon: 'calendar', title: 'Google Calendar isn’t connected', text: 'Connect it to see your own events next to the chapter’s and add events you sign up for to your calendar. Officers only ever see how many people are free, never who or why.', btn: U.btn('Connect Google Calendar', { v: 'primary', size: d ? 'md' : 'lg', act: 'calconnect' }) }) });
@@ -263,11 +265,8 @@
     }
     var overlay = st.overlay === 'disconnect' ? SCR.modal(ctx, { title: 'Disconnect Google Calendar?', body: '<p>HQ stops reading your calendars and deletes the busy times it kept. Events HQ added to your Google Calendar stay there.</p>',
       foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Disconnect', { v: 'danger', act: 'caldodisconnect' }) : U.btn('Disconnect', { v: 'danger', size: 'lg', act: 'caldodisconnect' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true }) : '';
-    if (d) {
-      var sub = '<nav style="width:220px;flex:none"><a href="#" class="nav-item">Notifications</a><a href="#" class="nav-item cur">Google Calendar</a></nav>';
-      return { nav: '', body: '<h1 class="t-page" style="margin-bottom:16px">Settings</h1><div style="display:flex;gap:32px;align-items:flex-start">' + sub + '<div style="flex:1;min-width:0;max-width:640px"><h2 class="t-section" style="margin-bottom:16px">Google Calendar</h2>' + body + '</div></div>', overlay: overlay, toast: st.toast };
-    }
-    return { nav: 'more', back: 'Settings', width: 'form', body: '<h1 class="t-page" style="margin-bottom:16px">Google Calendar</h1>' + body, overlay: overlay, toast: st.toast };
+    // Shown inside the member's Settings (settings.js): the sub-navigation on desktop, its own page with "Settings" as the back button on phones and tablets.
+    return window.SETTINGS_FRAME(ctx, 'gcal', 'Google Calendar', body, { overlay: overlay, toast: st.toast });
   };
 
   // Scroll every time grid to 7:00 AM (the frames and the demo call this after drawing).

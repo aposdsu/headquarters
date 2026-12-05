@@ -13,7 +13,8 @@ window.DEMO = (function () {
       decisions: D.attendance.map(function (a) { return a.d; }),
       check: { mode: '', tab: 'all', saves: 0 }, imp: { step: 1, file: 'none', tab: 'all' },
       ticked: false, signinError: false, backup: false, onb: 1, unread: 3, ntab: 'unread', fview: 1, waitAsk: false, loading: null,
-      cal: { view: null, hidden: [], sel: 15, pop: null, dayPop: null }, gc: 'connected', gcAuto: true, gcState: 'connected'
+      cal: { view: null, hidden: [], sel: 15, pop: null, dayPop: null }, gc: 'connected', gcAuto: true, gcState: 'connected',
+      set: { google: 'connected', tf: 'optional', rec: true, push: 'off', over: {}, flash: null, ticked: false, unsub: 'off' }
     };
   }
   S = fresh();
@@ -22,9 +23,9 @@ window.DEMO = (function () {
 
   /* ---------- Routes ---------- */
   var JUMPS = [
-    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Calendar: month', 'calview:month'], ['Calendar: week', 'calview:week'], ['Calendar: day', 'calview:day'], ['Calendar: list', 'calview:list'], ['Google Calendar settings', 'gcal'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Shared files', 'files']]],
+    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Calendar: month', 'calview:month'], ['Calendar: week', 'calview:week'], ['Calendar: day', 'calview:day'], ['Calendar: list', 'calview:list'], ['Settings', 'settings'], ['Settings: Account', 'set-account'], ['Settings: Notifications', 'set-notifications'], ['Settings: Google Calendar', 'gcal'], ['Settings: Privacy', 'set-privacy'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Shared files', 'files']]],
     ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['New event (linked events)', 'event-form'], ['Chapter settings', 'chapter']]],
-    ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['About', 'about'], ['Privacy notice', 'privacy']]],
+    ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['System admin login', [['System page', 'sys:system']]]
   ];
   var PLACEHOLDER = {
@@ -55,6 +56,13 @@ window.DEMO = (function () {
       case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; break;
       case 'calendar': st = { view: S.cal.view || (S.size === 'phone' ? 'list' : 'month'), hidden: S.cal.hidden, sel: S.cal.sel, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
+      case 'settings': st = { tf: S.set.tf, push: S.set.push, gc: S.gc !== 'none', rec: S.set.rec, google: S.set.google, flash: S.set.flash }; break;
+      case 'set-account': st = { google: S.set.google, tf: S.set.tf, flash: S.set.flash, overlay: ['gdisc', 'tfchange', 'tfcodes', 'tfoff'].indexOf(ov) >= 0 ? ov : null }; break;
+      case 'set-password': st = { mode: p.id === 'set' ? 'set' : 'change' }; break;
+      case 'set-codes': st = { ticked: S.set.ticked }; break;
+      case 'set-notifications': st = { push: S.set.push, over: S.set.over }; break;
+      case 'set-privacy': st = { rec: S.set.rec }; break;
+      case 'unsubscribe': st = { state: S.set.unsub }; break;
       case 'roster': st = { tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }; break;
       case 'profile': st = { id: p.id || D.me }; break;
       case 'profile-edit': st = { overlay: ov === 'crop' ? 'crop' : null }; break;
@@ -127,6 +135,7 @@ window.DEMO = (function () {
     if (r === 'signin') { S.role = 'officer'; }
     if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
     if (S.stack.length > 30) S.stack.shift();
+    if (S.route === 'set-account' && r !== 'set-account') S.set.flash = null; // a page's flash goes when the member leaves it
     S.route = r; S.params = id ? { id: id } : {};
     if (r === 'import' && !opt.keep) S.imp = { step: 1, file: 'none', tab: 'all' };
     if (r === 'onboarding' && !opt.keep) S.onb = 1;
@@ -234,6 +243,26 @@ window.DEMO = (function () {
       case 'calauto': S.gcAuto = !S.gcAuto; if (S.gcAuto) S.gcState = 'catchup'; toast('Saved.'); break;
       case 'caladd6': S.gcState = 'adding'; render(true); setTimeout(function () { S.gcState = 'connected'; toast('Added 6 events.'); render(true); }, 800); return;
       case 'caldisconnect': S.overlay = 'disconnect'; break;
+      case 'set-gconnect': S.set.google = 'connecting'; S.set.flash = null; render(true); setTimeout(function () { S.set.google = 'connected'; toast('Connected.'); render(true); }, 700); return;
+      case 'set-gdisc': S.overlay = 'gdisc'; break;
+      case 'set-gdodisc': S.set.google = 'none'; S.overlay = null; toast('Disconnected.'); break;
+      case 'set-tfchange': S.overlay = 'tfchange'; break;
+      case 'set-tfdochange': S.overlay = null; go('set-tfsetup'); return;
+      case 'set-tfverify': go('set-account', { replace: true }); toast('Authenticator app changed.'); render(true); return;
+      case 'set-tfcodes': S.overlay = 'tfcodes'; break;
+      case 'set-tfdocodes': S.overlay = null; S.set.ticked = false; go('set-codes'); return;
+      case 'set-tick': S.set.ticked = !S.set.ticked; break;
+      case 'set-codesdone': go('set-account', { replace: true }); toast('New backup codes saved.'); render(true); return;
+      case 'set-tfoff': S.overlay = 'tfoff'; break;
+      case 'set-tfdooff': S.set.tf = 'off'; S.overlay = null; toast('Two-step sign-in turned off.'); break;
+      case 'set-pwsave': go('set-account', { replace: true }); toast('Password changed. You’re signed out on your other devices.'); render(true); return;
+      case 'set-emailsave': go('set-account', { replace: true }); S.set.flash = 'pending'; toast('Link sent.'); render(true); return;
+      case 'set-cancelemail': S.set.flash = null; toast('Change cancelled.'); break;
+      case 'set-ntoggle': { var nk = v.split('.'), def = window.SETTINGS_KINDS[+nk[0]][1][+nk[1]][2][+nk[2]], cur = S.set.over[v] != null ? S.set.over[v] : def; S.set.over[v] = cur ? 0 : 1; toast('Saved.'); break; }
+      case 'set-pushon': S.set.push = 'on'; toast('Push is on for this device.'); break;
+      case 'set-pushoff': S.set.push = 'off'; toast('Push is off for this device.'); break;
+      case 'set-rec': S.set.rec = !S.set.rec; toast('Saved.'); break;
+      case 'set-unsubundo': S.set.unsub = 'undone'; break;
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
         if (/^decide\d+$/.test(k)) { var i = +k.slice(6), j = +v; S.decisions[i] = ['ok', 'no', 'ex'][j]; break; }

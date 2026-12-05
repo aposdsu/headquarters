@@ -360,8 +360,11 @@ window.SCR = (function () {
     return { nav: own ? 'home' : 'roster', back: isD(ctx) ? null : own ? null : 'Roster', body: body, toast: st.toast, overlay: overlay };
   };
   function accountMenu(ctx) {
-    var items = '<a href="#" class="menu-item" data-go="profile:' + D.me + '">' + I('user', 16) + 'Your profile</a><div class="menu-div"></div><a href="#" class="menu-item" data-go="signin">' + I('log-out', 16) + 'Sign out</a>';
-    return '<div class="popover menu open-in" style="top:60px;right:' + (isD(ctx) ? 32 : 12) + 'px" role="menu">' + items + '</div>';
+    // DESIGN.md › Member settings: the name and sign-in email (not a button), then Your profile and Settings, then Sign out.
+    var me = ME();
+    var items = '<div class="menu-who"><div class="row-title">' + esc(U.name(me)) + '</div><div class="row-meta">' + esc(me.email) + '</div></div><div class="menu-div"></div>' +
+      '<a href="#" class="menu-item" role="menuitem" data-go="profile:' + D.me + '">' + I('user', 16) + 'Your profile</a><a href="#" class="menu-item" role="menuitem" data-go="settings">' + I('settings', 16) + 'Settings</a><div class="menu-div"></div><a href="#" class="menu-item" role="menuitem" data-go="signin">' + I('log-out', 16) + 'Sign out</a>';
+    return '<div class="popover menu acct-menu open-in" style="top:60px;right:' + (isD(ctx) ? 32 : 12) + 'px" role="menu" aria-label="Account">' + items + '</div>';
   }
 
   S.profileEdit = function (ctx, st) {
@@ -416,7 +419,9 @@ window.SCR = (function () {
     st = st || {};
     var all = st.tab === 'all', list = all ? D.notifications : D.notifications.filter(function (n) { return n.unread; });
     var rows = list.map(notifRow).join('');
-    return { nav: 'home', back: isD(ctx) ? null : 'Home', body: pageHead(ctx, 'Notifications') + '<div class="bleed">' + U.tabs([{ t: 'Unread', n: 3, cur: !all, act: 'ntab:unread' }, { t: 'All', n: D.notifications.length, cur: all, act: 'ntab:all' }]) + '</div><div style="height:16px"></div>' +
+    // The page header opens notification settings (DESIGN.md › Bell and notifications).
+    var nhead = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Notifications</h1></div>' + (isD(ctx) ? U.btn('Notification settings', { icon: 'settings', size: 'lg', go: 'set-notifications' }) : U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div>';
+    return { nav: 'home', back: isD(ctx) ? null : 'Home', body: nhead + '<div class="bleed">' + U.tabs([{ t: 'Unread', n: 3, cur: !all, act: 'ntab:unread' }, { t: 'All', n: D.notifications.length, cur: all, act: 'ntab:all' }]) + '</div><div style="height:16px"></div>' +
       U.box({ body: st.empty ? U.emptyRow('No notifications.') : rows }) };
   };
   function notifRow(n) { return '<div class="notif-row' + (n.unread ? ' unread' : '') + '">' + I(n.icon, 16) + '<div class="row-main"><div>' + n.html + '</div><div class="row-meta">' + esc(n.when) + '</div></div></div>'; }
@@ -431,7 +436,7 @@ window.SCR = (function () {
     var list = '<div class="more-list">' + [MEMBER_NAV[3], MEMBER_NAV[7], MEMBER_NAV[5], MEMBER_NAV[6]].map(it).join('') +
       (ctx.role !== 'member' ? '<div class="gh">Officer</div>' + OFFICER_NAV.map(it).join('') + '<div class="gh">Admin</div>' + ADMIN_NAV.map(it).join('') : '') +
       '<div class="gh">Links</div>' + D.links.map(function (l, i) { return it(['link' + i, l, 'external-link']); }).join('') +
-      '<div class="menu-div"></div>' + it(['help', 'Help', 'circle-help']) + it(['bug', 'Report a bug', 'bug']) + it(['signin', 'Sign out', 'log-out']) + '</div>';
+      '<div class="menu-div"></div>' + it(['settings', 'Settings', 'settings']) + it(['help', 'Help', 'circle-help']) + it(['bug', 'Report a bug', 'bug']) + it(['signin', 'Sign out', 'log-out']) + '</div>';
     if (ctx.size === 'tablet') return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet left open-in" role="dialog" aria-label="More"><div class="dlg-h"><h2 class="t-section">More</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'close-overlay' }) + '</div><div class="dlg-b">' + list + '</div></div>';
     return sheet(ctx, { title: 'More', body: list, cls: 'tall' });
   }

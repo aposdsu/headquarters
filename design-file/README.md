@@ -18,6 +18,7 @@ Open `index.html` in a browser. Nothing needs installing or serving.
 | Actions and status, Boxes, Fields, Feedback | Every component in `DESIGN.md`'s Components section, with its states, at phone (390), tablet (768) and desktop (1280) |
 | Shell and navigation | App bar and tab bar, tablet rail, desktop sidebar and top bar, More sheet, bell and account menus, the system admin's navigation |
 | Home and events, Roster and more, Officer screens, Forms and settings, Sign-in, Reading pages | Every designed screen and its states, full length, at the three widths |
+| Settings | The member's own Settings, proposed in PR #166: the account menu and More doors, Account (email, password, Google sign-in, two-step sign-in), Notifications, Google Calendar, Privacy and the unsubscribe page, with their states |
 | Page patterns | One example of each of the eight patterns |
 | Not designed yet | Empty, labelled frames for the screens `DESIGN.md` hasn't designed |
 | Gaps | What `DESIGN.md` doesn't say yet, and the smallest choice the mock made in each case |
@@ -26,6 +27,7 @@ Open `index.html` in a browser. Nothing needs installing or serving.
 
 - `DESIGN.md` and `PRODUCT.md` on `main` at `22744a0`.
 - PR #159 (`design/missing-components` at `20eb255`), which adds pickers, file uploads, the step indicator, meters, filters and the screens built on them. It wasn't merged when this was drawn.
+- PR #166 (`design/member-settings`), which adds the member's own Settings. `js/settings.js` draws it.
 - `content/about-page.md` and `content/privacy-notice.md` for the reading pages. After either changes, run `node design-file/tools/embed-content.mjs` from the repo root to refresh `js/content.js`.
 - Icons are [Lucide](https://lucide.dev) (ISC licence), copied as inline SVG.
 
