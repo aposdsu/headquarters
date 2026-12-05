@@ -608,7 +608,6 @@ Designed 2026-12-04: the admins' settings for the chapter, with its real groups.
 | Group | Icon | Address | Summary line (phone and tablet list) | Permission (default holders) | Ticket |
 |---|---|---|---|---|---|
 | General | `settings` | `/chapter/general` | "APO HQ · Pacific time" | Change chapter settings (admins) | #66 |
-| Words | `type` | `/chapter/words` | "Line, Big, Little, Pledge class" (the chapter's words) | Change chapter settings (admins) | #66 |
 | Menu links | `external-link` | `/chapter/links` | "3 links" or "No links" | Add navigation links (admins) | #66 |
 | Terms | `calendar-range` | `/chapter/terms` | "Spring 2027 is current" or "No current term" | Change chapter settings; "Change term dates" for the dates (admins) | #48 |
 | Account types | `users` | `/chapter/account-types` | "Pledge, Active, Alumni" | Change chapter settings (admins) | #49 |
@@ -617,7 +616,7 @@ Designed 2026-12-04: the admins' settings for the chapter, with its real groups.
 | Money | `banknote` | `/chapter/money` | "Venmo @apo-sdsu" or "No Venmo account" | PR #167 | #131 |
 | Google connection | `link-2` | `/chapter/google` | "Both accounts connected", or "Sending account disconnected" in `danger-fg` | Manage HQ's Google connection (admins) | #40 |
 
-A group added later goes before Google connection.
+A group added later goes before Google connection. There is no group for renaming words: HQ uses APO SDSU's own words everywhere (Family, Line, Big, Little, Pledge class), as `GLOSSARY.md` gives them (Kingsley, 2026-12-04).
 
 **Layout:** the Member settings layout (PR #166), word for word, with "Chapter settings" in place of "Settings":
 - **Phone and tablet, `/chapter`:** the page title "Chapter settings", then one box with a link row per group: its 16px icon in `fg-muted`, its name in item title type, the summary line under it in small `fg-muted`, and the chevron. Tablets use the phone layout in a 640px column.
@@ -634,12 +633,6 @@ A group added later goes before Google connection.
   - not square: HQ fits it inside the square on a transparent background and says so in small `fg-muted` under the preview: "Your logo isn't square, so HQ fits it inside the square."
   - Saved logos are kept as a 512-pixel PNG (ADR 0002). "Remove logo" confirms ("Remove the logo?", "HQ shows the placeholder mark until you upload another.", danger "Remove logo").
 - **Saving** a new name or logo changes the app bar at once, behind the toast.
-
-**Words** (#66). The chapter's own words for what HQ names on screen.
-- One box, "Words". Each row: HQ's word in item title type ("Family"), where it shows in small `fg-muted` ("The family tree and profiles"), then two fields side by side, "One" and "More than one", each half the width, 8px apart. A field left empty uses HQ's word, which shows as its placeholder.
-- **Desktop:** the same box as a table: "HQ's word" (with the where-it-shows line under it), "One", "More than one". Fields 28px, as editable cells.
-- **The words** (proposed, for the tech lead to confirm against the screens that use them): Family (Line, Lines), Big (Big, Bigs), Little (Little, Littles), Pledge class (Pledge class, Pledge classes).
-- Over 24 characters: "Keep it to 24 characters or fewer."
 
 **Menu links** (#66). Links the chapter adds to everyone's menu, under Links.
 - **The box:** "Links" with a counter. Each row: a square avatar with the `external-link` icon, the link's name in item title type, its address in small `fg-muted` (cut short with an ellipsis), and a "…" icon button (`aria-label` "More for Discord") opening a menu: "Edit", "Move up", "Move down", a divider, "Remove…" (`danger-fg`). The first row has no "Move up" and the last no "Move down".
@@ -811,7 +804,7 @@ Designed 2026-12-04: the system admin login's other two pages (The shell › The
 - **"Who can see the System page"**, a second box, 24px below: "These admins find System in their Admin menu. They see the numbers but can't change these settings." Then a picker limited to admins ("Add an admin"), and the chosen list. Adding and removing save at once ("Saved."). Empty: a muted row, "Only you can see the System page."
 - **No admins yet** (a new copy of HQ): the empty state in the box, `shield` icon, "No admins yet", "Add the first admin. They set up the chapter from there."
 
-**Settings** (`/system/settings`): the settings pattern, laid out as Member settings (PR #166) with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`). Summary lines: "Database hours on; 3 off", "Photos 80, graphics 92", "Off for admins and members" (or "Required for admins").
+**Settings** (`/system/settings`): the settings pattern, laid out as Member settings (PR #166) with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`). Summary lines: "Database hours on; 3 off", "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
 
 **Alerts** (#45)
 - One box, "Alerts", with a link row per meter: its name in item title type ("Database hours"), a summary in small `fg-muted` ("At 50% and 80% · System admin, Kingsley Ramos", or "Off"), an "On" success or "Off" default label on the right, and the chevron. Rows: Database hours (on), Emails sent today, Jobs run today, Files stored (off). A meter built later adds a row, off.
@@ -830,11 +823,13 @@ Designed 2026-12-04: the system admin login's other two pages (The shell › The
 - Errors: "Enter a quality from 50 to 100.", "Enter a cap of 5 MB or less. Bigger images fail on phones.", "Enter a longest side from 640 to 4,096 pixels."
 - Under the sections, a small `fg-muted` line: "Changes apply to new uploads. Files already stored don't change." and a "Put back the defaults" link, which fills in the starting values (still saved with the button).
 
-**Two-step sign-in** (#47). A form:
-- **"For admins"**, a radio group: "Off", "Required" (hint "Admins set it up the next time they sign in.").
-- **"For everyone"**, the same radio group. Required here includes admins, so "For admins" shows Required and is disabled, with the hint "Included in Everyone."
+**Two-step sign-in** (#47). A form. Each of the two settings has three values (Kingsley, 2026-12-04): Off (no one is asked), Optional (each person can turn it on for themselves in Settings › Account, PR #166) and Required. Both start Off.
+- **"For admins"**, a radio group: "Off", "Optional" (hint "Each admin can turn it on in their own Settings."), "Required" (hint "Admins set it up the next time they sign in.").
+- **"For everyone"**, the same radio group, with the hints "Each member can turn it on in their own Settings." and "Every member sets it up the next time they sign in."
+- **Admins never get less than everyone.** With "For everyone" on Required, "For admins" shows Required and is disabled, with the hint "Included in Everyone." With "For everyone" on Optional, "For admins" offers only Optional and Required ("Off" disabled), with the hint "Can't be lower than Everyone's setting."
 - **"Kinds allowed"**, checkboxes: "An authenticator app (like Google Authenticator)" and "A code sent by email" (hint "Less safe: anyone who can read the member's email can sign in."). Neither: "Choose at least one kind." Under them: "Backup codes always come with it."
 - **Saving Required** confirms first: "Require two-step sign-in for everyone?" (or "for admins?"), "71 members haven't set it up. They'll set it up the next time they sign in.", green "Require it".
+- **Saving Off** while people have it set up confirms too: "Turn off two-step sign-in for everyone?" (or "for admins?"), "12 members set it up. HQ stops asking them for a code, and their authenticator app and backup codes stop working.", danger "Turn it off". Moving from Required to Optional needs no confirmation: everyone who set it up keeps it.
 - Members' setup and sign-in screens: Two-step sign-in setup and Backup codes (PR #159), and Member settings › Account (PR #166).
 - **While the `two-step-sign-in` switch is off:** an info flash above the form, "Two-step sign-in for members waits for its feature switch. An admin turns it on in Feature switches.", and the fields disabled. The system admin's own two-step sign-in is always on.
 
@@ -850,7 +845,7 @@ Designed 2026-12-04.
 - **Header:** the reading pages' 56px header, with the avatar on the right when signed in. The logo links home.
 - **Content:** the h1 "Help", one paragraph ("How to do the main things in HQ. If something's missing or broken, report a bug from the menu."), then "On this page": a list of links to the sections below.
 - **Sections,** each an h2 with its own anchor (`/help#tasks`), in this order: Signing in (#signing-in), Adding HQ to your home screen (#home-screen), Checking your progress (#progress), Signing up for events (#signing-up), Checking in (#checking-in), Sending attendance (#attendance), Tasks (#tasks), Dues and what you owe (#dues), Notifications (#notifications), Reporting a bug (#report-a-bug). Each is a few short paragraphs or a numbered list, with the button names in bold as they appear on screen.
-- **The text:** `content/help-page.md`, a draft for Kingsley to approve in the PR that builds it (#55). It names the chapter's words and buttons as DESIGN.md gives them, so a renamed button means an edit there too.
+- **The text:** `content/help-page.md`, a draft for Kingsley to approve in the PR that builds it (#55). It uses `GLOSSARY.md`'s words and the button names DESIGN.md gives, so a renamed button means an edit there too.
 - **Other pages link to sections:** PR #166's iPhone push flash links to `/help#home-screen`.
 
 **Tooltips:** the Tooltip component. Two kinds:
@@ -859,7 +854,7 @@ Designed 2026-12-04.
 
 | Where | Term | Text |
 |---|---|---|
-| Progress rows, the "needed by now" figure | needed by now | Where you'd be if you spread the target evenly over the term. |
+| Progress rows, the "needed by now" figure | needed by now | Where you'd be if you spread this term's required amount evenly over the term. |
 | Event page, "Excused" | Excused | Excused events don't count for or against you. |
 | Status label "Waiting for approval" in the events list | Waiting for approval | The organiser hasn't closed this event yet, so its credit isn't counted. |
 | Feature switches, the "Testers" segment | Testers | Only people in the Testers group see the feature. |
@@ -1154,7 +1149,7 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Do** use exactly one green button per screen, and name it after its action ("Sign up", "Close event").
 - **Do** show status as a label with a word ("Behind"), plus a figure or a "needs" line, never color alone.
 - **Do** use tabular figures for anything that lines up, and write durations as "12h 30m", money as "$85.00", times as "2:00–5:00 PM", and dates as "Thu, Mar 18" (with the year only when it isn't this year).
-- **Do** use the chapter's own words from settings, and the words in `GLOSSARY.md` ("Credit", "Task", "Sign-up list"), never "points" or "to-do".
+- **Do** use APO SDSU's own words, as `GLOSSARY.md` gives them ("Credit", "Task", "Sign-up list", "Family", "Line", "Pledge class"), never "points" or "to-do". Chapters can't rename them.
 - **Do** show the preferred first name everywhere, with pronouns after the name on profiles and the roster.
 - **Do** check every new color pairing with `scripts/agency/contrast.py` and add it to the table in Colors.
 - **Do** underline links in running text (reading pages, flashes, help). Links that are whole rows or nav items don't need it.

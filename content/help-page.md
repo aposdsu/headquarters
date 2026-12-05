@@ -23,7 +23,7 @@ Sign in with the email your invitation went to and your password. If you've conn
 
 Forgot your password? Choose **Forgot password?** on the sign-in page, and HQ emails you a link to set a new one.
 
-If your chapter requires two-step sign-in, HQ asks for a code from your authenticator app after your password. Lost your phone? Choose **Use a backup code** and enter one of the codes you saved when you set it up. Each code works once.
+If you use two-step sign-in, HQ asks for a code from your authenticator app after your password. HQ may require it, or you can turn it on yourself in **Settings**, under **Account**, when HQ lets members choose. Lost your phone? Choose **Use a backup code** and enter one of the codes you saved when you set it up. Each code works once.
 
 ## Adding HQ to your home screen
 
@@ -36,7 +36,7 @@ HQ works in your phone's browser, and you can add it to your home screen so it o
 
 Your home page starts with **My progress**: one row for each requirement you have this term. Each row shows what you've done, what you need, and a label:
 
-- **On pace:** you're where you'd be if you spread the target evenly over the term.
+- **On pace:** you're where you'd be if you spread this term's required amount evenly over the term.
 - **Behind:** you need to catch up. The row says how much.
 - **Met:** you're done for this term.
 
@@ -72,7 +72,7 @@ Some tasks you tick off yourself. Some HQ ticks off when it sees them happen. So
 
 ## Notifications
 
-The bell at the top shows what's new: changes to events you signed up for, credit, tasks, and announcements. Choose which ones also come by email or push in **Settings**, under **Notifications**. A few, like a cancelled event, always come in the app and by email.
+The bell at the top shows what's new: changes to events you signed up for, credit, tasks, and announcements. Everything comes in the app. Choose which ones also come by email or push in **Settings**, under **Notifications**.
 
 ## Reporting a bug
 
