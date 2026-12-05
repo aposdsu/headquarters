@@ -126,16 +126,16 @@
     var tools = U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move up', size: 'md' }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move down', size: 'md' }) + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for question ' + n, size: 'md' });
     return U.box({ head: '<h2 class="t-section">Question ' + n + '</h2>', aside: tools, body: '<div class="set-pad">' + body + '</div>' });
   }
-  function sectionBox(n, of, title, after) {
+  function sectionBox(n, of, title, after, err) {
     return U.box({ cls: 'fe-sec', head: '<h2 class="t-section">Section ' + n + ' of ' + of + '</h2>', aside: U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for section ' + n, size: 'md' }),
-      body: '<div class="set-pad">' + U.field({ label: 'Section title', inp: { value: title } }) + U.field({ label: 'Description', opt: true, inp: {} }) + U.field({ label: 'After this section', inp: { value: after, select: true } }) + '</div>' });
+      body: '<div class="set-pad">' + U.field({ label: 'Section title', inp: { value: title } }) + U.field({ label: 'Description', opt: true, inp: {} }) + U.field({ label: 'After this section', inp: { value: after, select: true, state: err ? 'error' : '' }, err: err ? 'Choose a later section or Submit form.' : null }) + '</div>' });
   }
   // st.mode: default | file | sections | errors | answered
   S.formEditor = function (ctx, st) {
     st = st || {};
     var m = st.mode || 'default', boxes;
     if (m === 'sections' || m === 'loop') {
-      boxes = [sectionBox(1, 3, 'Term and ID', 'Go to the next section'), openQ(ctx, 1, QS[0], { sections: true, branch: true }), sectionBox(2, 3, 'Fall paperwork', 'Submit form'), closedQ(2, { t: 'Your fall advisor’s name', type: 'Short answer', req: true }), sectionBox(3, 3, 'Spring paperwork', m === 'loop' ? 'Go to section 1: Term and ID' : 'Submit form'), closedQ(3, QS[2])];
+      boxes = [sectionBox(1, 3, 'Term and ID', 'Go to the next section'), openQ(ctx, 1, QS[0], { sections: true, branch: true }), sectionBox(2, 3, 'Fall paperwork', 'Submit form'), closedQ(2, { t: 'Your fall advisor’s name', type: 'Short answer', req: true }), sectionBox(3, 3, 'Spring paperwork', m === 'loop' ? 'Go to section 1: Term and ID' : 'Submit form', m === 'loop'), closedQ(3, QS[2])];
     } else {
       boxes = QS.map(function (q, i) {
         var open = (m === 'file' && i === 2) || ((m === 'default' || m === 'answered') && i === 0) || (m === 'errors' && i === 1);
