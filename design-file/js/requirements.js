@@ -231,10 +231,10 @@
       var m = D.member(r[0]), bad, cells;
       if (pct) {
         bad = r[4] === 'behind' || r[4] === 'cant';
-        cells = { mem: '<td class="sticky-col nw">' + who(m) + '</td>', type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span class="rq-pc">' + miniBar(r[5], bad, d ? 96 : 64) + '<span>' + r[1] + '</span></span></td>', tgt: '<td class="r">' + r[2] + '</td>', need: '<td class="r' + (bad ? ' danger-text strong' : '') + '">' + r[3] + '</td>', stat: '<td>' + statusLbl(r[4]) + '</td>' };
+        cells = { mem: '<td class="sticky-col nw">' + who(m) + '</td>', type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span class="rq-pc">' + (d ? miniBar(r[5], bad, 96) : '') + '<span>' + r[1] + '</span></span></td>', tgt: '<td class="r">' + r[2] + '</td>', need: '<td class="r' + (bad ? ' danger-text strong' : '') + '">' + r[3] + '</td>', stat: '<td>' + statusLbl(r[4]) + '</td>' };
       } else {
         bad = r[5] === 'behind';
-        cells = { mem: '<td class="sticky-col nw">' + who(m) + '</td>', type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span class="rq-pc">' + miniBar(r[2], bad, d ? 96 : 64) + '<span>' + r[1] + '</span></span></td>',
+        cells = { mem: '<td class="sticky-col nw">' + who(m) + '</td>', type: '<td class="nw">' + m.type + '</td>', prog: '<td class="nw"><span class="rq-pc">' + (d ? miniBar(r[2], bad, 96) : '') + '<span>' + r[1] + '</span></span></td>',
           tgt: '<td class="r">' + r[3] + (r[6] ? '<div class="t-small muted">Override</div>' : '') + '</td>', need: '<td class="r">' + (r[4] || dash()) + '</td>', stat: '<td>' + statusLbl(r[5]) + '</td>' };
       }
       var order = d ? ['mem', 'type', 'prog', 'tgt', 'need', 'stat'] : ['mem', 'prog', 'stat', 'tgt', 'need', 'type'];
@@ -462,7 +462,7 @@
     var dl = function (full) { return U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + file + '.', full: full }); };
     var edit = function (full) { return U.btn('Edit task', { icon: 'pencil', size: 'lg', go: 'task-edit', full: full }); };
     var top = head(ctx, 'Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, Pledges · 48 members', d ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (d ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
-      '<div class="bleed">' + U.tabs([['all', 'All', 48], ['done', 'Done', 43], ['waiting', 'Waiting for approval', st.none ? 0 : 2], ['overdue', 'Overdue', 3]].map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members:tab:' + t[0] }; })) + '</div>' +
+      '<div class="bleed">' + U.tabs([['all', 'All', 48], ['done', 'Done', st.none ? 45 : 43], ['waiting', 'Waiting for approval', st.none ? 0 : 2], ['overdue', 'Overdue', 3]].map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members:tab:' + t[0] }; })) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = st.none ? [] : TM.filter(function (r) { return tab === 'all' || r[1] === tab || (tab === 'overdue' && r[1] === 'sentback'); });
     var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Account type</th>';
