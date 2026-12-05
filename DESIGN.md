@@ -354,6 +354,8 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Progress fill (UI) | Progress track | 3.57 | 4.16 |
 | Progress fill danger (UI) | Progress track | 4.14 | 4.19 |
 | Focus ring (UI) | Canvas | 5.19 | 4.08 |
+| Locked checkbox: `fg-muted` fill on canvas, and its `canvas` check on that fill (UI) | Canvas / `fg-muted` | 6.11 | 6.50 |
+| Backup codes running low (`attention-fg`, small 600) | Canvas | 4.87 | 7.50 |
 
 Two exceptions are on purpose:
 - **Box and row borders** (`border-default` 1.43 / 1.92, `border-muted`) are below 3:1. Content is readable without them, as on GitHub. Anything the user has to find, such as a field's edge, uses `border-field`.
@@ -414,7 +416,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
 **Phone (under 768px)**
 - **App bar:** 56px, sticky at the top, `canvas-subtle` with a bottom border.
   - Left: the logo mark (28px) and the app name ("APO HQ", from settings), 16/24 600, linking home. On a detail page the left side is a back button instead: chevron-left plus the parent's name ("Events"), in link blue, with a 44px tap area.
-  - Right, 8px apart: the bell (see Components) and the member's avatar (32px, opens the account menu). There is no global search; lists have their own search fields.
+  - Right, 8px apart: the bell (see Components) and the member's avatar (32px, opens the account menu: Your profile, Settings and Sign out; see Member settings). There is no global search; lists have their own search fields.
 - **Bottom tab bar:** 64px plus the phone's safe-area inset, `canvas` with a top border.
   - Five equal tabs, each an icon (24px) over a label (label type): Home (`house`), Events (`map-pin`), Calendar (`calendar-days`), Roster (`users`), More (`menu`). The desktop sidebar and tablet rail use the same icons.
   - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
@@ -423,7 +425,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
   2. **Officer:** Closing queue, Requirements, Money, Reports. Shown only with permission.
   3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings. Shown only with permission.
   4. **Links:** the chapter's own links from settings.
-  5. Help, Report a bug, Sign out.
+  5. Settings, Help, Report a bug, Sign out.
 - **Sticky action bar:** a detail page's primary action sits in a bar fixed above the tab bar (see Components).
 - **Page content:** scrolls between the app bar and the tab bar, with 16px side padding.
 
@@ -482,9 +484,10 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - Never turn a table into a stack of cards.
 - Totals sit in a final row in 600 weight.
 
-**6. Settings** (Chapter settings, notification settings, system admin settings).
-- Phone: a list of setting groups as rows with chevrons. Each opens its own form page.
-- Desktop: a 220px sub-navigation on the left (the same nav item style as the sidebar) and the form on the right.
+**6. Settings** (Chapter settings, the member's own Settings, system admin settings).
+- Phone and tablet: a list of setting groups as rows with chevrons. Each opens its own form page.
+- Desktop: a 220px sub-navigation on the left (the same nav item style as the sidebar) and the form on the right, max 640px, 24px apart.
+- Drawn in full for the member's own Settings (see Member settings).
 - **Switches** save immediately and confirm with a toast.
 - **Fields** save with the form's button.
 
@@ -594,6 +597,153 @@ These need a design before they're built. Their tickets stay blocked until `DESI
 
 Every other screen is built from the patterns and components here.
 
+### Member settings (#42, #46, #47, #132, #113)
+
+Designed 2026-12-04: one Settings page for a member's own account, notifications, Google Calendar and privacy, built on the settings pattern. It uses parts from PR #159 (the two-step setup steps, backup codes, Codes) and hosts PR #163's Google Calendar settings.
+
+**Getting there**
+- **The account menu:** the avatar in the app bar (phone, tablet) or the top bar (desktop) opens a menu (see Menu and popover), right-aligned with the avatar, 4px below the bar, at least 240px wide:
+  1. the member's name (item title type) and sign-in email (small `fg-muted`, cut short with an ellipsis), with 4px 8px padding so they line up with the items' text. It isn't a button;
+  2. a divider;
+  3. "Your profile" (`user`) and "Settings" (`settings`);
+  4. a divider;
+  5. "Sign out" (`log-out`).
+  It has fewer than 7 items, so phones get the menu too, not a sheet.
+- **More (phone and tablet):** the last group is "Settings, Help, Report a bug, Sign out", Settings with the `settings` icon.
+- **The desktop sidebar** doesn't change. On desktop, Settings is in the account menu, as on GitHub.
+- **Other ways in:** the notifications page (see Bell and notifications) opens Notifications. The Calendars sheet's "Google Calendar settings" link and "Connect Google Calendar" open Google Calendar (PR #163). An email's "Turn off these emails" link opens the unsubscribe page (below).
+
+**Addresses:** `/settings` (the list of groups on phones and tablets; on desktop it opens Account), `/settings/account`, `/settings/account/password`, `/settings/account/email`, `/settings/notifications`, `/settings/google-calendar` and `/settings/privacy`. Each has its own address, so the back button works.
+
+**Groups,** in this order. A group shows only while its feature is on.
+
+| Group | Icon | Summary line (phone and tablet list) | Shown while |
+|---|---|---|---|
+| Account | `shield` | The sign-in email, then " · Two-step sign-in on" when it's on ("alex.kim@example.edu · Two-step sign-in on"). "Two-step sign-in on" never breaks across lines | Always |
+| Notifications | `bell` | "Push is on for this device" or "Push is off for this device" | `notifications` is on |
+| Google Calendar | `calendar` | "Connected as alex.kim@gmail.com" or "Not connected" | `calendar-reading` is on |
+| Privacy | `eye` | "Recording your visits is on" or "Recording your visits is off" | Always |
+
+**Layout**
+- **Phone and tablet, `/settings`:** the page title "Settings", then one box with a link row per group: the group's 16px icon in `fg-muted`, its name in item title type with the summary line under it in small `fg-muted`, and the chevron. 8px under the box, in small `fg-muted`: "Your name, pronouns and photo are on your profile." and an "Edit profile" link. Tablets use the phone layout in a 640px column.
+- **A group's page (phone and tablet):** the back button "Settings" in the app bar, the group's name as the page title, then its boxes. A form page opened from a group (Change password) has its group's name as the back button. Pages with fields have the sticky action bar. Pages that save as they change (Notifications, Privacy, and Google Calendar's switches) have none.
+- **Desktop:** the page title "Settings" (the one `h1`), then, 16px below it, two columns 24px apart:
+  - the sub-navigation, 220px: one item per group in the sidebar's nav item style (32px tall, the 16px icon, body text, `control-hover` and 600 for the current group). 16px under the last item, the profile line and its "Edit profile" link in small `fg-muted`;
+  - the group, max 640px: its name as a section title (`h2`), 16px above its first box. A form page opened from a group keeps that group current in the sub-navigation and uses its own name as the `h2` ("Change password"). Cancel goes back to the group.
+- **Boxes** stack 16px apart on phones and tablets and 24px apart on desktop, as everywhere.
+- **Flashes** about the page (Google said no, a link expired) sit above the first box, 16px above it, and go when the member leaves the page.
+
+**Account** (#42, #46, #47). Up to three boxes:
+1. **"Email and password"**
+   - **Email** (`mail`): a link row, "Email" in item title type and the sign-in address under it in small `fg-muted`. It opens Change email.
+     - Emails to it bounce: a danger "Email bounces" label on the right, before the chevron.
+     - A change waiting to be confirmed: the second line reads "Changing to jordan.lee@example.edu, waiting for you to confirm".
+     - Changing the email isn't in a ticket yet. Until it is, the row isn't a link: no chevron, and a third small `fg-muted` line says "Ask an officer to change it."
+   - **Password** (`rectangle-ellipsis`): a link row, "Password", with "Changed Feb 3" under it ("Set when you joined" until it's changed). It opens Change password.
+   - Profile details stay on Edit profile, including the contact phone and email that other members see. If the contact email and the sign-in email are one address, Edit profile shows it read only, with the hint "Change it in Settings, under Account."
+2. **"Sign in with Google"** (#46, while `google-sign-in` is on). One row, no icon:
+   - **Not connected:** "Not connected" in item title type, "Connect your Google account to sign in with it instead of your password." in small `fg-muted`, then, 8px below, a default button with Google's "G" and "Continue with Google" (Google's own wording, as on the sign-in page). Full width on phones and tablets, its natural width on desktop. While Google's screen loads, it reads "Connecting…".
+   - **Connected:** the Google account's email in item title type, "Connected Mon, Mar 15" under it, and a danger outline "Disconnect…" on the right (large on phones and tablets, medium on desktop).
+   - **Connected, with no password set:** no Disconnect button. The second line ends "Set a password before you disconnect it, so you can still sign in." and a "Set a password" link opens Change password without its Current password field, titled "Set a password", with the line "Then you can sign in with your email and this password, as well as with Google." and a green "Set password" ("Setting…").
+   - **Disconnect?** The confirmation pattern: "Disconnect Google sign-in?", "You'll sign in with your email and password." When Google Calendar is connected, a second sentence: "Google Calendar stays connected." A danger "Disconnect" ("Disconnecting…") and a default "Cancel". Afterwards, the not-connected row and the toast "Disconnected."
+   - **Back from Google:** connected, the toast "Connected."; cancelled on Google's screen, an attention flash, "Google wasn't connected. Connect it when you're ready."; a Google account another member already connected, a danger flash, "That Google account is connected to another HQ account. Choose a different one."; refused or failed, a danger flash, "Couldn't connect to Google. Try again.", with a default "Try again" button (as on Google Calendar settings).
+3. **"Two-step sign-in"** (#47, while `two-step-sign-in` is on). The header's aside is a label: success "On" or default "Off".
+   - **On:** a row per way in, each with its 16px icon, a title in item title type and a small `fg-muted` line:
+     - "Authenticator app" (`smartphone`), "Set up Mar 2", with a default "Change" button on the right. Shown when the chapter allows authenticator apps.
+     - "Codes by email" (`mail`), "Sent to a•••••••@example.edu when you ask for one at sign-in". Shown when the chapter allows email codes. No button.
+     - "Backup codes" (`key-round`), "8 of 10 left", with a default "Make new codes…" on the right. With 2 or fewer left, the line turns `attention-fg` 600 ("2 of 10 left"), beside the button that fixes it.
+     - Required for this member: under the box, in small `fg-muted`, "Your chapter requires two-step sign-in for admins, so it can't be turned off." ("for everyone" when it's required for all).
+     - Not required (left on from when it was): 16px under the box, a danger outline "Turn off two-step sign-in…".
+   - **Off** (not required and not set up): one muted row, "Your chapter doesn't ask for two-step sign-in for your account." If members may turn it on themselves (a question in this design's PR), this row gets a default "Set up two-step sign-in" button 8px under the sentence, which opens the same steps as Change.
+   - **Change:** a dialog (a sheet on phones), "Change authenticator app", "Your current app keeps working until you've set up the new one.", the password field (below), a green "Continue" and a default "Cancel". Continue opens the setup page.
+   - **The setup page from Settings:** a form page titled "Change authenticator app", holding the two-step setup steps from PR #159 (the numbered steps, QR code, key and Code field) in a box with 16px padding. A green "Verify" and an invisible "Cancel" sit in the sticky action bar (phone, tablet) or 24px under the box (desktop). Wrong code: the setup page's message. Verified: back to Account with the toast "Authenticator app changed."
+   - **Make new codes?** The confirmation pattern: "Make new backup codes?", "Your 8 unused codes stop working.", the password field, a danger "Make new codes" ("Making codes…") and a default "Cancel". Then the backup codes page from PR #159 as a form page, titled "Save your new backup codes", with its green button named "Done" (disabled until "I've saved my backup codes" is ticked). Done goes back to Account with the toast "New backup codes saved."
+   - **Turn off?** The confirmation pattern: "Turn off two-step sign-in?", "You'll sign in with only your password or Google. Your authenticator app and backup codes stop working.", the password field, a danger "Turn off" ("Turning off…") and a default "Cancel". Then the box reads Off, with the toast "Two-step sign-in turned off."
+   - **The password field in these dialogs:** 16px under the sentence, labelled "Password" (`autocomplete="current-password"`), focused when the dialog opens. Wrong: "That's not your password." under it, and it's emptied. After too many tries: "Too many tries. Try again in a few minutes."
+
+**Change password** (#42). The form page pattern:
+- 8px under the title, small `fg-muted`: "Changing it signs you out of HQ on your other devices." Fields start 16px below it.
+- Fields: "Current password", with a "Forgot password?" link right-aligned on its label line, which opens the forgot-password page with the email filled in; "New password", hint "At least 8 characters."; "Confirm new password".
+- A green "Change password" ("Changing…") and an invisible "Cancel".
+- Errors, under their fields (two or more also get the "Fix 2 problems before saving." flash): "That's not your current password.", "Use at least 8 characters.", "The new passwords don't match." A field with an error is emptied; the others keep what was typed. Too many tries: a danger flash, "Too many tries. Try again in a few minutes."
+- Saved: back to Account with the toast "Password changed. You're signed out on your other devices."
+
+**Change email** (needs a ticket). The form page pattern:
+- 8px under the title, small `fg-muted`: "You sign in with this address. It changes once you open the link we send to the new one."
+- Fields: "New email" (`type="email"`) and "Password".
+- A green "Send link" ("Sending…") and an invisible "Cancel".
+- Errors: "Enter an email address, like name@example.com.", "That's already your email.", "Another HQ account uses that address.", "That's not your password."
+- Sent: back to Account with the toast "Link sent." and an info flash above the first box: "Confirm your new email address.", second line "We sent a link to jordan.lee@example.edu. Until you open it, you sign in with alex.kim@example.edu.", then 8px below, "Send it again" and "Cancel the change" links, 16px apart. "Cancel the change" removes the flash, with the toast "Change cancelled."
+- The link: opens Account with the toast "Email changed." HQ also emails the old address to say so. An expired or used link opens Account with a danger flash, "That link has expired. Change your email again to get a new one."
+
+**Notifications** (#132)
+- **Push, for this device:** one flash above the table, depending on the device:
+  - push can work but isn't on: an info flash, "Push goes to devices where you turn it on.", with a small default button "Turn on push for this device". It asks for the browser's permission. Allowed: the toast "Push is on for this device.";
+  - the browser blocks it: an attention flash, "This browser blocks notifications from HQ.", second line "Allow them in the browser's site settings to get push here.";
+  - an iPhone or iPad without HQ on its Home Screen: an info flash, "To get push on an iPhone or iPad, add HQ to your Home Screen and open it from there.", with a "How to add HQ" link to Help;
+  - on for this device: no flash. 8px under the table, in small `fg-muted`: "Push is on for this device." and a "Turn it off" link.
+- **The table:** one box holding a table (see Table):
+  - **Header row**, sticky: an empty first cell (with the accessible text "Notification"), then "In app", "Push" and "Email", centred.
+  - **Group rows** in the picker's heading style (`canvas-subtle`, small 600 `fg-muted`, 6px 16px padding), across the whole row: Events, Progress, Tasks and forms, Money, Chapter news, For officers.
+  - **A row per kind:** the kind in body type (it wraps), an optional second line in small `fg-muted`, and a checkbox per channel, centred in its column. 12px 16px padding.
+  - **Columns:** each channel column is 52px on phones and tablets (each checkbox keeps a 44px tap target) and 72px on desktop. The kind takes the rest. It fits from 360px wide. Narrower, it scrolls sideways with the kind column sticky, as tables do.
+  - **Saving:** each checkbox saves when it changes, like a switch. One toast, "Saved.", which restarts its 4 seconds while changes keep coming. Failure: the checkbox goes back, with the error toast "Couldn't save. Try again."
+  - **Can't be turned off:** the checkbox is locked on (see Fields), and the row's second line says "Always on in the app and by email." Push stays the member's choice.
+  - **For officers** shows only the kinds the member's permissions can receive. So does "A file you shared stopped opening", only for people who add shared files.
+- **The kinds and their starting values** (proposed; In app, Push, Email):
+
+  | Group | Kind | Second line | In app | Push | Email |
+  |---|---|---|---|---|---|
+  | Events | An event you signed up for is moved or changed | | On | On | On |
+  | Events | An event you signed up for is cancelled | Always on in the app and by email. | Locked | On | Locked |
+  | Events | Your sign-up is confirmed, or a spot opens for you | | On | On | Off |
+  | Progress | Attendance or credit changes | Approved, rejected, added or removed | On | Off | Off |
+  | Progress | You're falling behind on a requirement | | On | On | On |
+  | Tasks and forms | A task is added for you | | On | On | Off |
+  | Tasks and forms | A task is coming due or is overdue | | On | On | On |
+  | Tasks and forms | A form you sent is approved or sent back | | On | On | Off |
+  | Money | Dues are coming due, or a late fee is added | Always on in the app and by email. | Locked | On | Locked |
+  | Money | A store order is marked paid | Always on in the app and by email. | Locked | Off | Locked |
+  | Chapter news | An announcement is posted | Urgent ones always come as push. | On | Off | Off |
+  | Chapter news | Meeting minutes are posted or updated | | On | Off | Off |
+  | Chapter news | A file is added to shared files | | On | Off | Off |
+  | Chapter news | A file you shared stopped opening | | On | On | On |
+  | For officers | A proposal is waiting for your approval | | On | On | On |
+  | For officers | Your proposal is approved or rejected | | On | On | Off |
+  | For officers | An event is waiting for you to close it | | On | On | Off |
+  | For officers | A form is waiting for your approval | | On | On | Off |
+
+- **Loading:** the header row and 5 skeleton rows. **Failed:** the page failed flash in the table's place.
+
+**The unsubscribe page** (#132)
+- Every notification email ends with a small line: "You get these emails because they're on in your settings. Turn off these emails · Notification settings". Emails that can't be turned off end with "You always get emails about cancellations and money." instead.
+- "Turn off these emails" opens a page in the sign-in page's layout (no app shell; the 340px column, 48px logo mark and 24/32 heading), signed in or not:
+  - the heading "Emails turned off", then "You won't get emails about meeting minutes anymore. You'll still see them in HQ." (the kind in its own words), centred;
+  - a default "Undo" button, full width, and 16px under it a centred "Notification settings" link. Undo turns them back on and changes the heading to "Emails turned back on", with only the link under it.
+  - **A link that doesn't work** (too old, or changed): the heading "This link doesn't work anymore", "Turn emails on or off in your notification settings.", and the link.
+- One-click unsubscribe from the mail app turns that kind's emails off with no page.
+
+**Google Calendar** (#113, #117): PR #163's "Google Calendar settings", unchanged, as this group's page. While it loads: the account row and each box's rows as skeletons.
+
+**Privacy** (#132, ADR 0015)
+- One box, "Recordings":
+  - the switch row "Record my visits", on to start. It saves when it changes, with the toast "Saved.";
+  - under it, inside the box, small `fg-muted`: "HQ records how members use it, so bugs and confusing screens get fixed. Names, numbers and everything you type show as blank blocks, and HQ never tells the recording service who you are. Recordings are kept for up to 30 days." and a "Privacy notice" link;
+  - off: that text reads "Your visits aren't recorded. When something breaks, HQ still sends an error report, without your name or anything you typed." and the "Privacy notice" link.
+
+**States on every group's page**
+- **Loading:** each box's header shows, and its rows are skeletons (the table: its header and 5 rows).
+- **Failed:** the page failed flash in place of the boxes, with "Try again".
+- **Saving a switch or checkbox:** it changes at once. Failed: it changes back, with the error toast "Couldn't save. Try again."
+- **Offline:** the offline flash under the app bar, and every switch, checkbox and button that saves is disabled until HQ is back online.
+- **Saved:** a toast. The page stays where it is.
+
+**Don't**
+- Don't put the name, pronouns, photo or phone in Settings. They're on Edit profile.
+- Don't add a Save button to Notifications or Privacy. They save as they change.
+- Don't put a green button on Account. Nothing there is the page's one main action. Green appears on the form pages and dialogs it opens.
+- Don't draw a locked notification as a 50% disabled checkbox. It's locked on, with its "Always on…" line.
+
 ## Elevation & Depth
 
 Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows, the app bar and the tab bar have no shadow. Only things that float above the page get one:
@@ -657,12 +807,12 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 | Variant | Words |
 |---|---|
-| success | On pace, Approved, Paid |
+| success | On pace, Approved, Paid, On (two-step sign-in) |
 | danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available |
 | attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed |
 | done | Met, Done, Closed |
 | accent | Signed up, You |
-| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers |
+| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Off (two-step sign-in) |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 
@@ -715,6 +865,7 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Search field:** the search icon inside on the left, a clear button (x) on the right once there's text.
 - **Textarea:** at least 3 lines and grows with its text, up to 12 lines.
 - **Checkbox:** 16px, 3px radius, `border-field`. Checked is `accent-emphasis` fill with a white check. The whole row (box plus label) is the tap target, at least 44px tall on phones.
+  - **Locked on** (a setting that can't be turned off, such as a notification about money): checked, with `fg-muted` fill and border and the check in `canvas`. `aria-checked="true"` and `aria-disabled="true"`, no hover, `cursor: not-allowed`. Words beside it always say why ("Always on in the app and by email.").
 - **Radio:** 16px circle with the same colors. In a vertical list, 12px apart.
 - **Switch:** 32×20px track, full radius. Off: `border-field` border and `canvas-subtle` fill. On: `button-primary` fill. White knob. The label sits left, the switch right, and the row is the tap target.
 - **Date and time:** the device's own pickers (`type="date"`, `type="time"`), styled as text fields. Shown in the chapter's timezone, with the zone named under the field when the device's zone differs ("Times are Pacific").
@@ -775,7 +926,7 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
   - the time in small `fg-muted` ("2h ago");
   - unread rows marked with an 8px `accent-emphasis` dot on the left.
 - **The menu's footer:** "Mark all as read" (link) and "See all notifications" (link).
-- **The notifications page:** the list page pattern, one box, with "Unread" and "All" underline tabs.
+- **The notifications page:** the list page pattern, one box, with "Unread" and "All" underline tabs. Its page header opens notification settings: on desktop a default "Notification settings" button with the `settings` icon, right of the title; on phones and tablets a `settings` icon button (`aria-label` "Notification settings") in the header's top right.
 
 ### Avatar
 - **Shape:** a circle with a 1px inner outline (`rgba(31,35,40,0.15)`, dark `rgba(255,255,255,0.15)`).
