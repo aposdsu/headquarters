@@ -1169,3 +1169,4 @@
 .hq .tk-lbl-in { display: none; }
 .hq.sz-phone .tk-lbl-in { display: flex; }
 .hq.sz-phone .tk-lbl-out { display: none; }
+.hq .ta.error { border-color: var(--danger-fg); } /* a textarea with an error (the note over 200 characters) */
