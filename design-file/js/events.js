@@ -107,6 +107,14 @@
     var signups = U.field({ label: 'Attendance limit', opt: true, hint: 'Guests count toward it. Leave it empty for no limit.', input: num('20', 'people', { w: 96 }) }) +
       '<div class="field"><div class="f-label"><span>Sign-ups open</span><span class="opt">Optional</span></div><div class="f-hint">Leave it empty to open them as soon as you save.</div>' + two(U.input({ ph: 'Date', icon: 'calendar' }), U.input({ ph: 'Time' })) + '</div>' +
       '<div class="field"><div class="f-label"><span>Sign-ups lock</span></div><div class="f-hint">After this, members can’t sign up or cancel. You can still change the list.</div>' + two(U.input({ value: 'Wed, Mar 17', icon: 'calendar' }), U.input({ value: '5:00 PM' })) + '</div>';
+    // Check-in times (Kingsley, 2026-12-04): opens 30 min before or at the start; closes halfway by default; only choices inside the event; at least 30 minutes open.
+    var cerr = !!st.checkErr;
+    var closeOpts = [['At the start', '2:00 PM'], ['10 minutes after the start', '2:10 PM'], ['20 minutes after the start', '2:20 PM'], ['30 minutes after the start', '2:30 PM'], ['1 hour after the start', '3:00 PM'], ['Halfway through', '3:30 PM'], ['1 hour before the end', '4:00 PM'], ['30 minutes before the end', '4:30 PM'], ['10 minutes before the end', '4:50 PM'], ['At the end', '5:00 PM']];
+    var closesSel = U.input({ value: cerr ? '20 minutes after the start (2:20 PM)' : 'Halfway through (3:30 PM)', select: true, state: cerr ? 'error' : (st.overlay === 'closes' ? 'focus' : '') });
+    var checkin = U.field({ label: 'Check-in opens', inp: { value: cerr ? 'At the start (2:00 PM)' : '30 minutes before the start (1:30 PM)', select: true } }) +
+      U.field({ label: 'Check-in closes', input: st.overlay === 'closes' ? '<span class="menu-anchor ev-selm">' + closesSel + menu(closeOpts.map(function (o) { return { t: o[0] + ' (' + o[1] + ')', radio: o[0] === 'Halfway through' }; })) + '</span>' : closesSel,
+        err: cerr ? 'Check-in has to be open for at least 30 minutes. Choose a later time.' : null, id: 'ev-checkin' }) +
+      (cerr ? '' : '<div class="t-small muted">Members can check in from 1:30 PM to 3:30 PM. You can check people in by hand at any time, even after it closes.</div>');
     var linked = '<p class="f-hint" style="margin:0 0 8px">A member gets the credit only after attending every part. Each part gives its share.</p>' +
       U.box({ body: '<div class="row ev-req"><div class="row-main"><div class="row-title">Beach cleanup at Mission Bay</div><div class="row-meta">Thu, Mar 18 · This event</div></div>' + num('100', '%', { w: 72 }) + '<span class="ev-xsp"></span></div>' +
         '<div class="row ev-req ev-total"><div class="row-main">Total</div><span class="tnum">100%</span><span class="ev-xsp"></span></div>' }) +
@@ -119,7 +127,7 @@
     var green = edit ? 'Save changes' : 'Create event', busy = st.uploading ? 'Uploading…' : null;
     var saveAct = edit && rep !== 'none' ? 'ev:ov:series' : edit && someSign ? 'ev:ov:audience' : 'toast:' + (edit ? 'Saved.' : 'Event created.');
     var btns = d ? '<div class="btn-row" style="margin-top:32px">' + U.btn(busy || green, { v: 'primary', act: saveAct, disabled: !!busy }) + U.btn('Cancel', { v: 'invisible', act: 'ev:ov:leave' }) + '</div>' : '';
-    var form = errFlash + '<div class="form">' + details + '</div>' + sec('Who can see and sign up', who) + sec('Date and time', when) + sec('Credit', credit) + sec('People', people) + sec('Sign-ups', signups) + sec('Linked events', linked) + sec('Files', files) + btns;
+    var form = errFlash + '<div class="form">' + details + '</div>' + sec('Who can see and sign up', who) + sec('Date and time', when) + sec('Credit', credit) + sec('People', people) + sec('Sign-ups', signups) + sec('Check-in', checkin) + sec('Linked events', linked) + sec('Files', files) + btns;
 
     var overlay = '';
     if (st.overlay === 'custom') {
@@ -195,10 +203,12 @@
     var people = D.members.filter(function (x) { return x.type === 'Active' && x.id !== D.me; }).slice(0, guests.length ? 4 : 5);
     var mine = my === 'signed' || my === 'ended' || my === 'sent';
     if (mine) people = [D.member(D.me)].concat(people.slice(0, people.length - 1));
-    var notes = { jl: 'I’ll bring extra gloves and the grabbers.' };
-    if (st.note) notes[D.me] = st.note;
+    // Who sees a note is the writer's choice: 'org' (the organiser and chairs, the default) or 'all' (everyone signed up).
+    var notes = { jl: ['I’ll bring extra gloves and the grabbers.', 'org'] };
+    if (people[2]) notes[people[2].id] = ['I can drive two people from campus.', 'all'];
+    if (st.note) notes[D.me] = [st.note, st.noteWho || 'org'];
     var listRows = people.map(function (x) {
-      var n = notes[x.id] && (org || x.id === D.me) ? '<div class="row-meta ev-notel">“' + esc(notes[x.id]) + '”</div>' : '';
+      var nt = notes[x.id], n = nt && (org || x.id === D.me || (nt[1] === 'all' && mine)) ? '<div class="row-meta ev-notel">“' + esc(nt[0]) + '”</div>' : '';
       return U.row({ lead: U.av(x, d ? 32 : 40), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', meta: esc(x.cls), extra: n, right: x.id === D.me ? U.lbl('accent', 'You') : '' });
     }).join('') + guests.map(function (g, i) { return guestRow(ctx, g, org, i, st.overlay === 'guestmenu' && i === 0); }).join('');
     var list = U.box({ cls: st.overlay === 'guestmenu' ? 'ev-ovf' : '', title: 'Sign-up list', counter: signedN + guests.length, aside: guests.length ? signedN + ' members · ' + guests.length + ' guests' : '', body: listRows });
@@ -260,7 +270,9 @@
     switch (ov) {
       case 'note': {
         var edit = my === 'signed', over = !!st.noteOver, text = over ? 'I’ll be about 15 minutes late because my lab runs until 1:45 and the 2:00 bus from campus usually gets to the cove around 2:20. I can stay until the end to help carry the bags back to the van, and I’ll bring my own gloves.' : edit ? (st.note || 'I’ll be 15 minutes late.') : '';
-        return SCR.modal(ctx, { title: edit ? 'Edit note' : 'Sign up with a note', body: U.field({ label: 'Note', hint: 'Only the organiser and the event’s chairs see it, on the sign-up list.', input: ta(text, 'For example, I’ll be 15 minutes late.', over ? 'error' : 'focus') + '<div class="t-small tnum ev-count' + (over ? ' ev-cbad' : ' muted') + '">' + text.length + ' of 200</div>', err: over ? 'Keep the note to 200 characters.' : null }),
+        var all = st.noteWho === 'all';
+        return SCR.modal(ctx, { title: edit ? 'Edit note' : 'Sign up with a note', body: U.field({ label: 'Note', input: ta(text, 'For example, I’ll be 15 minutes late.', over ? 'error' : 'focus') + '<div class="t-small tnum ev-count' + (over ? ' ev-cbad' : ' muted') + '">' + text.length + ' of 200</div>', err: over ? 'Keep the note to 200 characters.' : null }) +
+          '<div style="margin-top:16px">' + radios('Who sees it', [U.radio(!all, 'Only the organisers', 'The organiser and the event’s chairs.', 'ev:set:noteWho:org'), U.radio(all, 'Everyone on the list', 'Everyone signed up, and the organisers.', 'ev:set:noteWho:all')]) + '</div>',
           foot: foot(ctx, edit ? green('Save note', 'ev:notesave') : green('Sign up', 'ev:notesignup'), cancelBtn()), stack: true });
       }
       case 'attend': case 'attendedit': {
@@ -289,11 +301,12 @@
       case 'delete': {
         var closed = my === 'closed';
         var aff2 = U.box({ body: U.fact('users', e.signed + ' members' + (guests.length ? ' and ' + guests.length + ' guests' : '') + ' lose their spot') +
+          (e.signed ? U.fact('bell', e.signed + ' members get a notification in HQ', 'And by email or push, if they turned it on.') : '') +
           (closed ? U.fact('award', '18 members lose the credit closing gave', esc(e.credit.join(', '))) : '') +
           U.fact('calendar-x', 'It comes off the ' + esc((e.cal || 'Service calendar').replace(/ calendar$/, '')) + ' calendar in Google', guests.length ? 'Guests get Google’s cancellation.' : null) +
           U.fact('paperclip', '3 files are deleted') });
-        return confirmBox(ctx, { title: 'Delete this event?', text: 'This can’t be undone. HQ deletes its sign-up list, files and check-ins, and nobody is emailed.', affected: aff2,
-          after: my === 'cancelled' ? '' : '<p class="t-small muted" style="margin-top:12px">To keep a record and tell people, cancel it instead. <a href="#" data-act="ev:ov:cancel">Cancel it instead</a></p>',
+        return confirmBox(ctx, { title: 'Delete this event?', text: 'This can’t be undone. HQ deletes its sign-up list, files and check-ins.' + (e.signed ? ' Members signed up get a notification.' : ''), affected: aff2,
+          after: my === 'cancelled' ? '' : '<p class="t-small muted" style="margin-top:12px">To keep it in HQ and email everyone signed up, cancel it instead. <a href="#" data-act="ev:ov:cancel">Cancel it instead</a></p>',
           danger: dangerB('Delete event', 'ev:deleted'), cancel: cancelBtn() });
       }
       case 'guests': {
@@ -500,7 +513,7 @@
       case 'attendmode': routeSt().attendMode = a === '1' ? 'times' : 'summary'; break;
       case 'attendsent': routeSt().my = 'sent'; Sd.overlay = null; api.toast('Attendance sent.'); break;
       case 'cancelled': routeSt().cancelled = true; Sd.overlay = null; api.toast('Cancelled. Emails are on their way.'); break;
-      case 'deleted': Sd.overlay = null; api.go('events'); api.toast('Deleted.'); api.render(); return true;
+      case 'deleted': Sd.overlay = null; api.go('events'); api.toast('Deleted. Everyone signed up was notified.'); api.render(); return true;
       case 'guestmode': routeSt().guestMode = a === '1' ? 'name' : 'email'; break;
       case 'guestsadded': Sd.overlay = null; api.toast('Added 2 guests.'); break;
       case 'qtab': routeSt().tab = a; break;

@@ -1316,3 +1316,7 @@
 .hq .rq-adj { position: relative; display: inline-flex; vertical-align: middle; margin: -6px 0 -6px 2px; }
 .hq .rq-adj .btn.icon .i { color: var(--fg-muted); }
 .hq .rq-tip { position: absolute; z-index: 5; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); width: max-content; }
+/* A select opened in place: its list takes the field's width (the event form's Check-in closes). */
+.hq .menu-anchor.ev-selm { display: flex; }
+.hq .menu-anchor.ev-selm > .inp { flex: 1; }
+.hq .menu-anchor.ev-selm > .popover { right: 0; z-index: 5; }
