@@ -90,7 +90,8 @@ The **Requirement** that decides an **Event**'s type, its calendar, and who mana
 _Avoid_: Event type (as a separate list), primary
 
 **Calendar**:
-All events sharing one **Main requirement**, published as a Google calendar owned by HQ's calendar account. Members follow calendars, and calendars can be shared outside the chapter.
+A set of chapter **Event**s published as a Google calendar owned by HQ's calendar account: a **Main requirement**'s calendar, or another kind, such as a meetings calendar. Members choose which calendars to show; nobody follows or unfollows one. Calendars can be shared outside the chapter.
+_Avoid_: follow, subscribe (inside HQ)
 
 **Guest**:
 A person outside the chapter on an **Event**'s **Sign-up list**, added by email or through a shared link. A guest has no HQ account and never earns **Credit**.
