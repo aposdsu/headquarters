@@ -625,7 +625,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - **The table,** in a box whose header reads "601 members":
   - **Columns:** the checkbox; Name (24px avatar, the name in 600, pronouns in small `fg-muted`; links to the profile); Account type for this term ("Active"); Position (default labels, or `fg-muted` "—"); Last signed in ("Mar 14"; "Never" in `fg-muted`; "Not joined yet" for an invitation not accepted; "No email" for a record without one); and a "…" icon button.
   - **Sorting:** Name to start. Account type sorts by stage order (see Membership stages).
-  - **Phone and tablet:** it scrolls sideways. The checkbox sits inside the sticky Name cell, 12px before the avatar, so both stay in view.
+  - **Phone and tablet:** it scrolls sideways. The sticky Name cell, 240px wide, holds the checkbox (12px before the avatar, with a 44px tap area around it), the avatar and name, and the row's "…" icon button at its right end, so the checkbox and the actions never scroll out of view. There's no actions column at these widths.
   - **Desktop:** pagination, 50 a page.
 - **"…" menu** on each row (and on the profile, see below), with permission: "View profile" (`user`), a divider, "Force password reset…" (`key-round`), a divider, "Remove from chapter…" (`user-minus`, `danger-fg`) and "Delete account…" (`trash-2`, `danger-fg`). With 4 items it's a menu on phones too. A member's own row has only "View profile".
 - **Selected rows:** the bulk bar replaces the box header (see Table): "3 selected", then a small default "Graduate…" (`graduation-cap`). There's no bulk remove or delete: each needs its own "what changes" step.
@@ -638,7 +638,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
   - "Account type", a select of the account types in stage order, starting on the first stage ("Pledge"), with the hint "For Spring 2027." (the current term).
   - A green "Send invitation" ("Sending…") and a default "Cancel".
 - **Errors,** under their fields: "Enter a first name.", "Enter a last name.", "Enter an email address, like name@example.com.". An email that already belongs to a member: "This email belongs to Jordan Lee." followed by a "View profile" link. One that already has an invitation waiting: "This email already has an invitation. Resend it from the invitation list.", the last three words a link to that row.
-- **Sent:** the dialog closes, the toast says "Invitation sent to Liam Patel.", and the Invitations tab opens with Liam's row on top.
+- **Sent:** the dialog closes, the toast says "Invitation sent to Liam Patel.", and the Invitations tab opens on "Not accepted" with Liam's new row listed first. It stays first until the page is reloaded, then takes its place in the usual order.
 - **The email** (sent from HQ's sending account through the outbox): subject "Join APO HQ" (the app name). Body: "Priya Raman invited you to APO HQ, Alpha Phi Omega's app for events, credit and dues." (the inviter, the app name, and the chapter's name from settings), a green "Accept invitation" button, then "This link works until Fri, Mar 19. If you weren't expecting this email, you can ignore it." in small `fg-muted`. The link opens PR #159's invitation page.
 - **How long a link lasts:** 7 days (proposed; a chapter setting later if wanted). Resending sends a new link and the old one stops working.
 
@@ -651,7 +651,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
   - **No email** (default "No email"): "Add email".
   - **Waiting** (default "Waiting"): no button. A "…" icon button on the right of the first line opens "Resend invitation" and "Change email".
   - **Accepted** (success "Accepted"): no button. The row links to the profile, with its chevron.
-- **Desktop:** a table in the box: Name, Email, Status, Sent, Expires (or "Accepted Mar 9", "Expired Mar 11", "—"), and the action as a small default button or the "…" icon button, right-aligned.
+- **Desktop:** a table in the box: Name, Email (with "Bounced Mar 13" under a bouncing address, in small `danger-fg`), Status, Sent ("Mar 12", or "Imported Mar 8" for a record without an email), Expires (or "Accepted Mar 9", "Expired Mar 11", "—"), and the action as a small default button or the "…" icon button, right-aligned.
 - **Fix email, Change email, Add email:** one dialog (a sheet on phones). Titles: "Fix the email for Grace Liu", "Change the email for Grace Liu", "Add an email for Ben Carter". One "Email" field, filled with the current address and focused (empty for Add), with the hint "HQ sends a new invitation to this address." A green "Send invitation" ("Sending…") and a default "Cancel". The same errors as Invite someone. Then the toast "Invitation sent to grace.liu@example.edu." Changing an email in Roster check sends the invitation the same way, with the same toast.
 - **Resend:** no confirmation. The toast "Sent a new invitation. The old link no longer works."
 - **Empty:** a tab with none at all is the page empty state: `mail`, "No invitations yet", "Invite people one at a time, or import a spreadsheet.", and a default "Invite someone". A "Show" choice with none is one muted row: "No invitations are bouncing.", "No invitations have expired.", "Everyone has an email.", "No invitations are waiting.", "No one has accepted yet."
@@ -665,7 +665,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - **The "…" button:** for an officer with any of the actions above, viewing someone else's profile, a square default button holding the `ellipsis` icon (40px on phones and tablets, 32px on desktop, `aria-label` "More for Jordan Lee") sits 8px right of "Edit profile", which fills the rest of the row. It opens the row menu above, without "View profile".
 - **Stage** (while stages are set): the first labelled fact in the About box: "Stage", then the account type ("Active"), with "Pledge, then **Active**, then Alumni" under it in small `fg-muted`, the member's stage in 600.
 - **Required fields missing** (own profile only): an attention flash above the boxes: "Add your major. Your chapter asks every member for it." and an "Edit profile" link. Two or more: "Add 2 details your chapter asks for: major and hometown."
-- **A removed member** (seen by officers who manage the roster or remove members): a default "Removed" label first in the label line, and an info flash under the header: "Removed from the chapter Mar 15 by Diego Flores.", with a small default "Restore…" (with permission). Other members can't open the profile; their links to it are plain text.
+- **A removed member** (seen by officers who manage the roster or remove members): a default "Removed" label first in the label line, and an info flash under the header: "Removed from the chapter Mar 15 by Diego Flores.", with a small default "Restore…" (with permission). "Edit profile" and the "…" button are hidden until they're restored. Other members can't open the profile; their links to it are plain text.
 - **A deleted account:** the initials avatar, the name, a default "Account deleted" label, and one muted line: "This account was deleted Mar 2. Its name stays on past events and credit." Nothing else. Past sign-up lists, credit and payments still show the name, as plain text.
 
 **Remove from chapter** (#79). The confirmation pattern:
@@ -695,20 +695,20 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - A danger "Reset password" ("Resetting…") and a default "Cancel".
 - **Done:** the toast "Password reset. Jordan Lee was emailed a link."
 - **A member who signs in only with Google** has no password: the menu item shows disabled, with "Signs in with Google only" under it in small `fg-muted`.
-- **The member's side:** signing in with the old password opens a page in the sign-in layout: the heading "Set a new password", then "An officer reset your password. We emailed a link to j•••••@example.edu to set a new one." in `fg-muted`, centred. A full-width default "Send the link again", which waits 60 seconds between sends ("Send it again in 0:45"), and a "Back to sign in" link. The link opens the forgot-password page's "Set a new password" step (#42).
+- **The member's side:** signing in with the old password opens a page in the sign-in layout: the heading "Set a new password", then "An officer reset your password. We emailed a link to j•••••@example.edu to set a new one." in `fg-muted`, centred. A full-width default "Send the link again", which waits 60 seconds between sends ("Send it again in 0:45"), and a "Back to sign in" link. Sending again shows the toast "Link sent." The link opens the forgot-password page's "Set a new password" step (#42).
 
 **Membership stages** (#73). In Chapter settings, at the bottom of the Account types group, a form section "Membership stages" (32px above it, as form sections have; the rest of the group comes with #49):
 - The hint: "Members move through these in order. Profiles and Roster check show each member's stage."
-- **A box,** "Stage order", with one row per stage: "1." in `fg-muted` tabular, the account type in item title type, then on the right a "Move up" and a "Move down" icon button (`arrow-up`, `arrow-down`, `aria-label` "Move Active up") and an x icon button ("Remove Active from the stages"). The first row's up and the last row's down are disabled.
+- **A box,** "Stage order" with a counter, and one row per stage: "1." in `fg-muted` tabular, the account type in item title type, then on the right a "Move up" and a "Move down" icon button (`arrow-up`, `arrow-down`, `aria-label` "Move Active up") and an x icon button ("Remove Active from the stages"). The first row's up and the last row's down are disabled.
 - Under the box, 8px: "Add a stage" (a default button with the plus icon), which opens a menu of the account types not in the order. With none left, it's hidden.
 - **"Graduating makes members"**, a select of the account types, with the hint "The account type members get when you graduate them. Usually the last stage." It starts on the last stage.
 - Saved with the group's green "Save changes", like any field. Types not in the order still exist; they just have no stage.
 - **Roster check** (#72) shows the stage through its Account type column: the select lists account types in stage order, and the column sorts by stage.
 
 **Graduate members** (#73)
-- From the Members tab's bulk bar, "Graduate…" opens a dialog (a sheet on phones, 90% tall), titled "Graduate 3 members":
+- From the Members tab's bulk bar, "Graduate…" opens a dialog (a sheet on phones, 90% tall). Its title counts everyone selected ("Graduate 4 members"):
   - "Term", a select of the current and later terms, the current one to start, with the hint "Their account type for this term becomes Alumni. Earlier terms don't change." (naming the "Graduating makes members" type);
-  - 16px below, a box "Who changes" with a counter: one row each, the 32px avatar, the name, and "Active, then Alumni" in small `fg-muted`. A member already of that type is listed after the others with a default "No change" label, and isn't counted;
+  - 16px below, a box "Who changes" with a counter: one row each, the 32px avatar, the name, and "Active, then Alumni" in small `fg-muted`. A member already of that type is listed after the others with "Already Alumni" as the second line and a default "No change" label, and isn't counted;
   - a green "Graduate 3 members" ("Graduating…") and a default "Cancel". The button counts only the members who change.
 - **Done:** the toast "Graduated 3 members." The selection clears, and the Account type column shows the new type.
 - **Nobody would change:** the box's rows all read "No change", and the green button is disabled with "Graduate 0 members".
@@ -720,28 +720,29 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
   - position: `briefcase`, "Historian", with "Executive board";
   - joining: `user-plus`, "Joined the chapter", with "Sep 14, 2024 · Fall 2024 pledge class". Always the last entry;
   - note: `sticky-note`, the note in body type (it wraps, up to 12 lines, then "Show all"), with "Mar 3 · Priya Raman" under it and a default "Private" label on the right. Shown only to people who manage the roster.
-  Dates are in the chapter's time zone.
+  Within a term, entries are newest first by date. On the same date, notes come first, then positions, then the account type. Dates are in the chapter's time zone.
 - **Add note:** with "manage the roster", the box header's aside is a small default "Add note" (`plus`). It opens a dialog (a sheet on phones), "Add a note to Jordan's timeline": "Date" (today to start) and "Note" (textarea), with the hint "Only officers who manage the roster see notes." A green "Add note" ("Adding…") and a default "Cancel". Then the toast "Note added."
 - **Long timelines:** after 12 entries, a link row "Show earlier entries".
 - **Loading:** the header and 3 skeleton rows.
 
 **Profile fields** (#67). The "Profile fields" group in Chapter settings (settings pattern).
+- **Above the list,** in small `fg-muted`: "Profiles show these in this order. The first seven are built into HQ."
 - **The list:** a box "Profile fields" with a counter, and a small default "Add field" (`plus`) in the header (on phones, a full-width default "Add field" under the box). One row per field, in the order profiles show them:
   - the name in item title type, then a small `fg-muted` line: the kind, who sees it and who edits it ("Short text · Every member sees it · The member and officers edit it");
   - a default "Required" label on the right when onboarding asks for it;
   - the built-in fields come first, in this order, and can't be moved or deleted: Name, Pronouns, Contact phone, Contact email, Birthday (month and day), Birth year, Home address. Their rows open the same form with the name and kind read only;
   - the chapter's own fields follow, each with a "…" icon button on the right: "Move up", "Move down", and "Delete field…" in `danger-fg`. The row itself opens the form.
 - **The form** (form page pattern, "New field" or the field's name as the title):
-  - "Name" ("Major");
+  - "Name" ("Major"). Left empty: "Give the field a name." On a built-in field it's read only, with the hint "Built into HQ, so it can't be renamed or deleted.";
   - "Kind", a select: Short text, Paragraph, Date, Choice from a list. A choice field gets an "Options" list under it, one text field per option with an x icon button, then an "Add option" link;
   - "Who can see it", a radio group: "Every member" and "Private", with "Only the member and officers who manage the roster." under Private;
   - "Who can edit it", a radio group: "The member and officers" and "Only officers", with "Officers who manage the roster." under the second;
-  - a checkbox "Ask for it during onboarding", with "New members fill it in before they reach HQ. Members already here see it as missing on Roster check." under it. Built-in Name, Contact phone and Contact email are always asked for and show this checkbox locked on;
+  - a checkbox "Ask for it during onboarding", with "New members fill it in before they reach HQ. Members already here see it as missing on Roster check." under it. Built-in Name, Contact phone and Contact email are always asked for and show this checkbox locked on, with "HQ always asks for this." under it;
   - a green "Save field" (or "Add field") and an invisible "Cancel". A chapter field has a danger outline "Delete field…" at the bottom.
   - **Starting values** for the built-ins: Name, Pronouns, Contact phone, Contact email and Birthday: every member sees them. Birth year and Home address: private. All: the member and officers edit them.
 - **Delete field?** The confirmation pattern: "Delete the Major field?", "It comes off every profile, and the answers 48 members gave are deleted.", a danger "Delete field" ("Deleting…") and a default "Cancel". Then the toast "Field deleted."
 - **On profiles:** the chapter's fields show in the About box in this order. A private field shows only to the member and officers who manage the roster (it's never sent to anyone else's browser), with a default "Private" label on its right. A field with no value is left out, except on the member's own profile, where a required one shows "Not filled in" in `fg-muted`. The Full first name fact in PR #159 follows the same rule, so it takes the "Private" label too.
-- **On Edit profile:** a form section "Chapter details" after Contact, holding the chapter's fields. A field the member can't edit shows as a disabled field with the hint "Only officers can change this." Officers editing someone else's profile use the same form, titled "Edit Jordan Lee's profile".
+- **On Edit profile:** the built-in Birthday ("Birthday", a date field with the hint "Month and day. Every member sees these."), Birth year (Optional) and Home address (Optional) join the Contact section, after Email. A form section "Chapter details" after Contact holds the chapter's own fields. A field the member can't edit shows as a disabled field with the hint "Only officers can change this." Officers editing someone else's profile use the same form, titled "Edit Jordan Lee's profile".
 
 **Don't**
 - Don't remove, delete or reset from a bulk action. Each person gets their own "what changes" step.
@@ -920,6 +921,7 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Items:** 32px tall (40px on phones), 8px padding, 6px radius, `control-hover` on hover. Optional 16px icon in `fg-muted`.
 - **Dividers:** 1px `border-muted` with 8px around them.
 - **Destructive items:** `danger-fg`.
+- **Disabled items** (Members and access): the icon and text at 50% opacity, no hover, and a small `fg-muted` line under the text at full strength saying why ("Signs in with Google only"), so the reason stays readable.
 - **Phone:** menus with more than 6 items open as a sheet instead.
 
 ### Bell and notifications
