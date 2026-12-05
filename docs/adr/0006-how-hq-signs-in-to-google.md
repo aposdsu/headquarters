@@ -24,7 +24,7 @@ Checked on Google's own pages, 2026-12-02:
 
 ## Decision
 
-- Both projects are created and owned by `services@hq.aposdsu.org`, so they sit inside the chapter's Google Workspace organization (which an internal project requires) and hand over with `services@` at transitions. The chapter's Workspace administrator can always reach them (the client's question, 2026-12-03).
+- Both projects are created with Kingsley's `@aposdsu.org` account, so they sit inside the chapter's Google Workspace organization, which an internal project requires, and the chapter's Workspace administrator can always reach them. When HQ's services move to the chapter's services account, that account is added as an owner of both (`docs/accounts.md`, decided 2026-12-04).
 
 ### Project "HQ internal" (internal)
 
