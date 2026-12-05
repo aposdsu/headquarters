@@ -619,7 +619,7 @@ Designed 2026-12-04: one Settings page for a member's own account, notifications
 
 | Group | Icon | Summary line (phone and tablet list) | Shown while |
 |---|---|---|---|
-| Account | `shield` | The sign-in email, then " · Two-step sign-in on" when it's on ("alex.kim@example.edu · Two-step sign-in on"). "Two-step sign-in on" never breaks across lines | Always |
+| Account | `shield` | The sign-in email, with "Two-step sign-in on" on a second line when it's on | Always |
 | Notifications | `bell` | "Push is on for this device" or "Push is off for this device" | `notifications` is on |
 | Google Calendar | `calendar` | "Connected as alex.kim@gmail.com" or "Not connected" | `calendar-reading` is on |
 | Privacy | `eye` | "Recording your visits is on" or "Recording your visits is off" | Always |
@@ -629,7 +629,7 @@ Designed 2026-12-04: one Settings page for a member's own account, notifications
 - **A group's page (phone and tablet):** the back button "Settings" in the app bar, the group's name as the page title, then its boxes. A form page opened from a group (Change password) has its group's name as the back button. Pages with fields have the sticky action bar. Pages that save as they change (Notifications, Privacy, and Google Calendar's switches) have none.
 - **Desktop:** the page title "Settings" (the one `h1`), then, 16px below it, two columns 24px apart:
   - the sub-navigation, 220px: one item per group in the sidebar's nav item style (32px tall, the 16px icon, body text, `control-hover` and 600 for the current group). 16px under the last item, the profile line and its "Edit profile" link in small `fg-muted`;
-  - the group, max 640px: its name as a section title (`h2`), 16px above its first box. A form page opened from a group keeps that group current in the sub-navigation and uses its own name as the `h2` ("Change password"). Cancel goes back to the group.
+  - the group, max 640px: its name as a section title (`h2`) with a 1px `border-muted` line under it and 8px padding below, as reading-page headings have, then 16px to its first box. The line makes it read as the group's heading over the boxes' own header rows. A form page opened from a group keeps that group current in the sub-navigation and uses its own name as the `h2` ("Change password"). Cancel goes back to the group.
 - **Boxes** stack 16px apart on phones and tablets and 24px apart on desktop, as everywhere.
 - **Flashes** about the page (Google said no, a link expired) sit above the first box, 16px above it, and go when the member leaves the page.
 
@@ -641,7 +641,7 @@ Designed 2026-12-04: one Settings page for a member's own account, notifications
      - Changing the email isn't in a ticket yet. Until it is, the row isn't a link: no chevron, and a third small `fg-muted` line says "Ask an officer to change it."
    - **Password** (`rectangle-ellipsis`): a link row, "Password", with "Changed Feb 3" under it ("Set when you joined" until it's changed). It opens Change password.
    - Profile details stay on Edit profile, including the contact phone and email that other members see. If the contact email and the sign-in email are one address, Edit profile shows it read only, with the hint "Change it in Settings, under Account."
-2. **"Sign in with Google"** (#46, while `google-sign-in` is on). One row, no icon:
+2. **"Sign in with Google"** (#46, while `google-sign-in` is on). One row, with Google's "G" at 16px as its icon, so its text lines up with the other rows':
    - **Not connected:** "Not connected" in item title type, "Connect your Google account to sign in with it instead of your password." in small `fg-muted`, then, 8px below, a default button with Google's "G" and "Continue with Google" (Google's own wording, as on the sign-in page). Full width on phones and tablets, its natural width on desktop. While Google's screen loads, it reads "Connecting…".
    - **Connected:** the Google account's email in item title type, "Connected Mon, Mar 15" under it, and a danger outline "Disconnect…" on the right (large on phones and tablets, medium on desktop).
    - **Connected, with no password set:** no Disconnect button. The second line ends "Set a password before you disconnect it, so you can still sign in." and a "Set a password" link opens Change password without its Current password field, titled "Set a password", with the line "Then you can sign in with your email and this password, as well as with Google." and a green "Set password" ("Setting…").
