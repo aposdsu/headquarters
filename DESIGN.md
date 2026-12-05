@@ -1353,6 +1353,174 @@ Designed 2026-12-04. A report is a table of one kind of thing (members, credit, 
   - **Dark mode:** the same marks on `canvas-dark`, with `accent-emphasis-dark` and `border-muted-dark`, checked against the dark canvas.
   - **Built with Recharts** (approved on 2026-12-04), through shadcn's chart component. It's styled to the specs above, not Recharts' defaults: colors come only from the tokens, text uses HQ's type, the tooltip is Tooltip's inverted style, there's no legend, and the entry animation is off. The bar chart may stay plain HTML rows, as long as it looks as above.
 
+### Groups, positions and permissions (#75, #77, #78, #83, #84, #86, #92)
+
+Designed 2026-12-04. Who can do what is set on two admin pages, **Groups and positions** and **Permissions**, both already in the Admin nav group. Pickers and chosen lists are the ones in PR #159 (Picker, Chosen list); confirmations follow Page patterns › Confirmation. Each page sits behind its ticket's feature switch: with the switch off, its nav item, links and buttons don't exist.
+
+**No requests or approvals inside HQ** (Kingsley, 2026-12-04). Someone who needs a permission asks the President outside HQ, and whoever can change permissions grants it. Grants are always direct: there's no "with approval" grant, no proposals and no Approvals page. Proposals (#85) move to a later backlog. Form answers are still approved by the responsible exec member (Forms for tasks), which is separate.
+
+**The words on screen.** A permission is always written as the action, in sentence case: "Create events", "Change permissions". Where a permission comes from is always written the same way, so the pages agree:
+
+| Source | Written as |
+|---|---|
+| A grant to a group | "Event organiser · Group: Executive Board · Spring 2027" |
+| A grant to a position | "Treasurer money · Position: Treasurer · Spring 2027" |
+| A grant to an account type | "Members · Account type: Active · Spring 2027" |
+| A grant to one member | "Event organiser · Given to Alex Kim · Spring 2027" |
+| An override on a position | "Override on Secretary · added by Diego Flores, Mar 2" |
+| The admin role | "Admin role · no term" |
+
+**HQ's list of permissions.** Role forms, overrides and the "where it comes from" page show the same list, grouped under these headings in this order. The real list comes from the permission check (#26); the names here are the brief's, and engineers keep the headings and the action wording.
+
+| Heading | Permissions |
+|---|---|
+| Members | Invite and import members, Edit member details, Remove members, Delete an account, Force a password reset, Download member details |
+| Events | Create events, Close events, Share calendars |
+| Requirements and credit | Set requirements, Add credit by hand |
+| Tasks | Create tasks, Approve form answers |
+| Money | Manage dues and fees (setting dues and fees, recording payments, changing one member's dues), Manage the ledger (and budgets) |
+| Telling people things | Send announcements, Email a group, Manage shared files |
+| Chapter | Manage groups and positions, Change permissions, Manage feature switches, See the audit log, Change chapter settings, Add menu links |
+
+**Last-admin protection, everywhere.** Whatever the action (removing someone's admin role, an override, removing them from the chapter, deleting their account, forcing a reset or turning off their sign-in), when it would leave nobody who can change permissions, HQ refuses with the same copy. In a dialog or sheet, a danger flash above the buttons; after a button on a page, an error toast with the same words:
+- "HQ can't do this. {Name} is the only person who can change permissions."
+- second line: "Make someone else an admin first."
+Where HQ already knows (the only admin's row on the Admins tab), it says so before anyone tries, and the action isn't offered (see Admins).
+
+**Groups and positions** (`/groups`, list page, #75)
+- **Header:** "Groups and positions". Primary action "New group" (desktop: green, in the header; phone: a `plus` icon button, `aria-label` "New group").
+- **Under the header,** a small `fg-muted` line: "**Spring 2027** · holders shown for this term" (term name in 600 `fg-default`).
+- **No executive board yet:** an attention flash under that line: "No group is marked as the executive board, so nobody is an officer yet." with a link, "Choose a group", opening the group form of the first group.
+- **One box of group rows,** in the chapter's order (alphabetical, executive board first):
+  - title: the group's name, then a default "Executive board" label on that group;
+  - meta: "6 positions · 9 holders";
+  - a chevron; the row opens the group page.
+- **Empty:** the page empty state: `network` icon, "No groups yet", "Make a group for each part of the chapter, such as the Executive Board or a committee.", green "New group".
+- **Loading:** 3 skeleton rows. **Failed:** Error states › Page failed to load.
+
+**A group's page** (`/groups/{id}`, detail page)
+- **Title:** the group's name; the "Executive board" label under it when it is one.
+- **Under the title,** small `fg-muted`: "Holders of its positions this term are officers." (executive board only), or "Its positions don't make anyone an officer."
+- **Positions box:** header "Positions" with a counter. A row per position:
+  - title: the position's name;
+  - meta: this term's holders by name ("Maya Chen, Ethan Nguyen"), or "No one this term";
+  - right: a default "Next term" label when next term's holders are set;
+  - a chevron to the position page.
+  - Empty: "No positions yet." as one muted row.
+- **Actions.** Primary "New position" (phone: sticky action bar, green, full width; desktop: right column, green, full width). Secondary: "Edit group" (`pencil`) and "Delete group" (`trash-2`, `danger-fg` text): phone, default buttons in a row under the title; desktop, invisible buttons under the facts box.
+- **Facts box** (desktop right column; phone, under the title): "6 positions", "9 holders in Spring 2027", "Created by Diego Flores, Dec 10".
+- **New position:** a dialog (sheet on phones), "New position", one field "Name" (hint "Such as Treasurer or Service Chair. HQ never reads anything into the name."), green "Add position". The new position opens.
+- **Group form** (New group and Edit group, a dialog; sheet on phones):
+  - "Name";
+  - a checkbox "This is the executive board", hint: "Holders of its positions this term are officers. Only one group can be the executive board.";
+  - no other fields. There is no "inside another group" field: groups don't nest.
+  - Green "Create group" or "Save changes".
+- **Changing the executive board** shows who's affected before it saves (Page patterns › Confirmation, with a green confirm button since nothing is deleted): "Make Service Committee the executive board?", "Officers are whoever holds an executive board position this term.", then the affected box: "8 people stop being officers" and "4 people become officers", each a link row that expands to the names. Buttons "Make it the executive board" and "Cancel".
+- **Delete group** (confirmation): "Delete Service Committee?", "Its 4 positions go with it. Their holders lose what those positions give them now. Past terms' records keep them.", affected box: "4 positions · 6 holders · 2 grants", red "Delete group". The executive board group has no "Delete group" button while it's marked; to delete it, mark another group first.
+
+**A position's page** (`/groups/{group}/positions/{id}`, detail page, #75, #83, #86, #92)
+- **Back** (phones): the group's name. **Title:** the position's name. **Under it,** small `fg-muted`: the group as a link ("Executive Board"), then "· makes its holders officers" for the executive board.
+- **Sections, in this order** (main column on desktop):
+  1. **This term's holders.** A box with the header "Spring 2027 holders", a counter, and the aside "Jan 20 to May 22" in small `fg-muted` tabular figures. Rows: avatar 32, name, and a meta line "Also holds it in Fall 2027" for someone in both terms. Right: an x icon button, `aria-label` "Remove Maya Chen". Under the rows, a link row with a `plus`: "Add holders", opening the people picker (several, members only). Empty: "No one holds this position in Spring 2027." as a muted row, above the link row.
+  2. **Next term's holders** (#86). The same box for "Fall 2027 holders", aside "From Aug 24". Above its rows, one small `fg-muted` line: "They get the position's permissions when the hand-over is done, or on Aug 24." (or, with transitions off: "They get the position's permissions on Aug 24. Spring 2027 holders keep theirs until May 22.").
+     - **No one yet:** "No one holds this position in Fall 2027." as a muted row, above "Add holders".
+     - **No next term yet:** the box holds one muted row, "Fall 2027 isn't set up yet." and a link "Add it in Chapter settings, under Terms" (admins only).
+     - **Adding next term's holders** starts the hand-over (transitions on): the picker's Done saves, then a toast "Added Grace Liu. The hand-over task is on both terms' holders' task lists."
+  3. **Hand-over** (#92, only while a transition exists). A box, header "Hand-over to Fall 2027", with a status label: default "Not started" until the first step or tick, then default "In progress", attention "Due soon" in the last 7 days before the term's last day, done "Done".
+     - Rows: "Account steps · 2 of 4 done" (only for a position with its own account), "Outgoing · ticked off by Maya Chen, Mar 21" or "Outgoing · waiting for Maya Chen" (or "waiting for Maya Chen or Ethan Nguyen" with two outgoing holders), "Incoming · waiting for Grace Liu".
+     - A link row "Open the hand-over task".
+     - For admins and the executive board: a default "Complete it for them" button under the rows (see the hand-over task).
+  4. **Position account** (#86). A box, header "Position account". One fact row: `mail` icon, the address in mono ("treasurer@aposdsu.org"), and a copy icon button (`aria-label` "Copy address"; toast "Copied"). The second line in small `fg-muted`: "Shared by everyone holding Treasurer. Its password and recovery details change at each hand-over." Admins get a default "Change" button: on the row's right on desktop, under the line on phones and tablets (so the address never wraps beside it). Holders see it read only.
+     - **None set:** a muted row "No chapter Google account for this position." and, for admins, a default "Set an account" button.
+     - **Setting it:** a dialog (sheet on phones), "Position account", field "Chapter Google account" with hint "An address in the chapter's Google Workspace (@aposdsu.org).", green "Save". Outside the domain, the field error: "Use an @aposdsu.org address. HQ can't use accounts outside the chapter's Google Workspace." Removing it: an invisible "Remove account" in the dialog's footer, left-aligned, `danger-fg`.
+  5. **Permissions** (#83). A box, header "What this position can do". Two parts, each a group heading row (`canvas-subtle`, small 600 `fg-muted`, as in the Picker):
+     - **From roles:** a row per grant that reaches this position, title the role's name, meta the source line ("Group: Executive Board · Spring 2027", "Position: Treasurer · Spring 2027"). A chevron to the role. Empty: "No roles reach this position."
+     - **Overrides:** a row per override: title the permission, a default "Added" (`plus`) or "Taken away" (`minus`) label on the right, meta "Set by Diego Flores, Mar 2". An x icon button removes it (`aria-label` "Remove override: Create events"; toast "Override removed." with Undo). Empty: "No overrides." Under the rows, a link row with a `plus`: "Add an override" (admins with "Change permissions" only).
+- **Actions:** desktop right column: no green button (the page's actions live in its boxes); the facts box ("2 holders this term", "1 next term", "Created by Diego Flores, Dec 10"); then invisible "Rename" (`pencil`) and "Delete position" (`trash-2`, `danger-fg`). Phone: "Rename" and "Delete position" as default buttons in a row under the title, and no sticky action bar.
+- **Removing a holder** (confirmation): "Remove Maya Chen from Treasurer?", "They lose what Treasurer gives them now. Past records keep that they held it in Spring 2027.", red "Remove", Cancel.
+- **Add an override** (a dialog, a sheet on phones):
+  - "Permission": a select of HQ's list, grouped under the headings above;
+  - "What it does": a segmented control, "Add it" or "Take it away", nothing chosen to start;
+  - a small `fg-muted` line once both are chosen: "Treasurer's 2 holders will be able to create events." or "Treasurer's 2 holders won't be able to create events, even though Executive Board's role gives it.";
+  - green "Add override". Errors: "Choose a permission." and "Choose whether it adds or takes away." under the fields. Last-admin refusal as above.
+- **Delete position** (confirmation, #75): "Delete Treasurer?", "Its holders lose what Treasurer gives them now, and its grants and overrides go. Past terms' records keep the position.", affected box with three rows: "2 holders: Maya Chen, Ethan Nguyen", "2 grants: Treasurer money, Event organiser", "1 override". Red "Delete position".
+
+**Permissions** (`/permissions`, list page with underline tabs, #77, #78)
+- **Header:** "Permissions". The primary action follows the tab: "New role" (Roles), "Grant a role" (Grants), "Add an admin" (Admins). Desktop: green in the header. Phone: a full-width default button under the title (it's text, per the list page pattern).
+- **Look up a person** (#84), above the tabs: a picker field (choose one, members only) labelled "See where someone's permissions come from", placeholder "Search members". Choosing opens that person's permissions page.
+- **Tabs:** "Roles 4", "Grants 12", "Admins 3".
+- **Roles tab:** one box. The admin role first: title "Admin", a default "Built in" label, meta "Every permission · given by name, no term". Then each role: title, meta "5 permissions · granted 3 times". The starter "Event organiser" is a role like any other. Rows open the role page.
+- **Grants tab:** a term select first ("Spring 2027", "Fall 2027", past terms; current term selected), 40px on phones, 32px on desktop.
+  - **Desktop:** a table in the box: Role | Given to (24px avatar or square, the name, then its kind in small `fg-muted`) | Term | an x icon button.
+  - **Phone:** rows. Title the role; meta "Group: Executive Board · Spring 2027"; tapping opens the grant's sheet (who it covers, its term, and a red "Remove grant").
+  - **Empty:** "No grants in Fall 2027." as a muted row.
+- **Admins tab** (#78): a box, header "Admins" with a counter, and under it, small `fg-muted`: "Admins can change everyone's permissions. The role has no term, and hand-overs never change it."
+  - Rows: avatar 32, name, meta "Admin since Dec 10, 2026 · added by the system admin" (or "· added by Diego Flores"); right, a default small "Remove" button.
+  - **The only admin:** no Remove button on the row, and a muted line under the box: "Diego Flores is the only admin. Add another admin before removing them." (If someone else can still change permissions through a role, Remove shows as normal.)
+  - **Add an admin:** a dialog (sheet on phones), "Add an admin", a picker (choose one) over every person with an HQ account, alumni included ("Search everyone with an HQ account"), hint "Officers, members and alumni can all be admins.", green "Make admin". Then a toast "Hannah Park is now an admin."
+  - **Remove** (confirmation): "Remove Hannah Park as an admin?", "They lose every admin permission now. Anything else they've been granted stays. This is recorded in the audit log.", red "Remove admin".
+
+**A role's page** (`/permissions/roles/{id}`, form page, #77)
+- **Title:** the role's name, or "New role".
+- **Fields:** "Name" (hint "Such as Event organiser or Money team."); then "Permissions", a checkbox per permission under HQ's headings, each heading a section title with a "Choose all" link on the right of it. A small `fg-muted` line under the label counts them: "5 chosen".
+- **Granted to** (existing roles only, under the form): a box with a counter, rows in the grants tab's phone style, and a link row "Grant this role", opening the grant form with the role chosen.
+- **Buttons:** green "Create role" or "Save changes", Cancel. A role's changes reach everyone it's granted to: when it's granted at all, saving shows a confirmation first: "Save changes to Event organiser?", "It's granted 3 times, covering 14 people. They get these changes on their next action.", affected box: "Adds: Close events", "Takes away: Share calendars", green "Save changes".
+- **Delete role** (invisible, `danger-fg`, at the foot of the form): confirmation "Delete Event organiser?", "Its 3 grants go with it, and the 14 people they cover lose these permissions on their next action.", red "Delete role".
+- **Errors:** "Give the role a name.", "Choose at least one permission.", "There's already a role called Event organiser."
+- **The admin role's page** has no form: the title "Admin", a "Built in" label, the sentence "Admins have every permission. The role is given by name on the Admins tab and has no term.", and a link "Go to Admins".
+
+**Grant a role** (`/permissions/grants/new`, form page, #77)
+- "Role": a select.
+- "Give it to": a picker (choose one) of groups, positions, account types and members, placeholder "Search people, groups and positions"; the choice shows in the field. Under it, the audience line (as in Chosen list): "Covers 9 members", counting each person once.
+- "Term": a select, current term chosen. Hint: "The grant ends with the term."
+- Green "Grant role", Cancel. Errors: "Choose a role.", "Choose who gets it.", and "Event organiser is already granted to Executive Board for Spring 2027."
+- **Saved:** back to the Grants tab with a toast "Granted Event organiser to Executive Board for Spring 2027."
+- **Removing a grant** (confirmation): "Remove this grant?", "The 9 people it covers lose its permissions on their next action, unless another grant gives them the same ones.", red "Remove grant".
+
+**Where someone's permissions come from** (`/members/{id}/permissions`, #84)
+- **How to get there:** the Look up a person field on Permissions; a "Permissions" link row in the member profile's facts box (admins, and the member on their own profile); and "Your permissions" in the account menu's list, under Settings.
+- **Title:** "Alex Kim's permissions", or "Your permissions". **Under it,** small `fg-muted`: "What they can do in Spring 2027, and where each comes from." ("What you can do…" on your own).
+- **Summary box** (facts list): "Officer · Secretary, Executive Board" (or "Not an officer"), "Admin" or "Not an admin", "Account type · Active".
+- **A search field** "Search permissions" (40px on phones, 32px on desktop).
+- **One box per heading** that has something in it (HQ's headings, in order). Each permission is a row:
+  - title: the permission;
+  - under it, one small `fg-muted` line per source, in the source wording above, each with a 16px icon: `users` group, `briefcase` position, `id-card` account type, `user` given to the member, `sliders-horizontal` override, `shield` admin role. Two sources show two lines.
+- **Taken away:** when an override takes away something a role would give, a last box "Taken away", rows with the permission and the line "Override on Secretary · set by Diego Flores, Mar 2".
+- **Only what holds today:** a grant from a past term, or a position whose hand-over has finished, isn't listed. Next term's holders don't see next term's permissions until they start.
+- **Empty:** an empty state with the `key-round` icon, "Nothing beyond every member", "Liam has no permissions beyond what every member can do." ("You have…" on your own), and no button.
+- **No match in search:** "No permissions match "{search}"." with Clear search.
+- **Desktop:** the same boxes, max 720px, no right column. Phone and tablet: the same, full width.
+
+**The hand-over task** (`/tasks/{id}`, detail page, #92)
+- It's a task on both terms' holders' task lists, titled "Hand over Treasurer", due on the term's last day. Its page follows the Task detail page, with this body.
+- **Under the title,** small `fg-muted`: "Spring 2027 to Fall 2027 · due May 22". Labels: default "In progress", attention "Due soon" in the last 7 days, done "Done" when complete.
+- **Who's in it** (facts box): "Outgoing **Maya Chen**", "Incoming **Grace Liu**". Someone in both terms isn't in either list; a third fact says "Ethan Nguyen holds Treasurer in both terms and keeps its permissions."
+- **1. The position account** (only when the position has one). A box, header "First, take over the position account", then a small `fg-muted` line: the address in mono and "· for Fall 2027's holders" (the address stays out of the header so it never squeezes on phones). The checklist rows (Checklist row, PR #161), each ticked by an incoming holder:
+  - "Change the backup phone number" · "In the account's Google settings, under Security. Use your own number.";
+  - "Change the backup email" · "Use your own email, not the outgoing holder's.";
+  - "Turn on two-step verification on your phone" · "Remove the outgoing holders' phones.";
+  - "Change the password" · "Then the outgoing holders can't sign in.".
+  - Done rows read "Done by Grace Liu, Mar 20" in place of the description. Any one incoming holder can tick a step. Everyone else in the hand-over (the other incoming holders and the outgoing holders) sees the same list read only, with who did each step.
+  - An info flash above the rows, for incoming holders: "Do these signed in to treasurer@aposdsu.org."
+- **2. Tick it off.** A box, header "Hand it over", two rows: "Outgoing holders" and "Incoming holders", each with "Waiting for Maya Chen" or, once ticked, a `circle-check` in `done-fg` and "Ticked off by Maya Chen, Mar 21".
+- **The action** (sticky action bar on phones, right column on desktop): green "Tick off my part". For incoming holders it's disabled until the account steps are done, with the line "Finish the account steps first." in small `fg-muted` beside it (under it on desktop). After ticking: the bar shows "You ticked it off. Waiting for Grace Liu."
+- **When the second person ticks it:** the page shows a success flash "Hand-over done. Grace Liu has Treasurer's permissions now. Maya Chen's have ended." The task is Done for everyone in it.
+- **Complete it for them** (admins and the executive board): an invisible button under the action ("Complete it for them", `user-check`), opening a confirmation: "Complete the hand-over without Maya Chen?", "Maya Chen loses Treasurer's permissions now, and Grace Liu gets them, before Fall 2027 starts. This is recorded in the audit log.", green "Complete hand-over" (account steps not done yet adds an attention flash in the dialog: "The account steps aren't all done, so the outgoing holders may still be able to sign in to treasurer@aposdsu.org.").
+- **The term ended first:** a done "Closed" label and the line "Spring 2027 ended before the hand-over was done. Maya Chen's permissions ended on May 22; Grace Liu's start on Aug 24." No action.
+
+**Phones, tablets and desktop.** Every page above follows its pattern's rules (list, detail, form, confirmation) with nothing extra. Two notes:
+- **Position page on desktop:** main column with the five boxes, the right column with the facts box and secondary actions only.
+- **Tables:** the Grants table is the only one; on tablets it stays as phone rows (the same rows as on phones, so the two narrow widths agree).
+
+**Don't**
+- Don't decide anything from a position's or group's name: no "Exec" badges from titles, only the Executive board label from the group setting.
+- Don't offer a field that puts a group inside another group.
+- Don't show a permission without its source, or a source in any wording other than the table above.
+- Don't list ended grants or next term's permissions as current.
+- Don't add a way to ask for a permission, propose a change or wait for an approver inside HQ.
+- Don't show the admin role as a grant with a term, and don't let a hand-over touch it.
+- Don't use red for "Taken away" or green for "Added": overrides aren't good or bad, so their labels are default with an icon.
+
 ## Elevation & Depth
 
 Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows, the app bar and the tab bar have no shadow. Only things that float above the page get one:
@@ -1438,7 +1606,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
-| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Hidden, Off (two-step sign-in), In Google Calendar, Officers only, No email, Couldn't read |
+| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, Officers only, No email, Couldn't read |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 - **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
