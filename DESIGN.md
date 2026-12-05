@@ -755,7 +755,7 @@ Designed 2026-12-04, following ADR 0006. A group in Chapter settings, for people
 - **The box** "HQ's Google accounts", two rows:
   1. `mail` icon; "Sending account" in item title type; "notifications@hq.aposdsu.org" in small `fg-muted`; and "Sends HQ's emails and reads bounces." in small `fg-muted`.
   2. `calendar` icon; "Calendar account"; "calendar@hq.aposdsu.org"; "Keeps the chapter's calendars and shares them."
-- **Each row's state,** shown on its right (desktop) or under its text, 8px below (phones):
+- **Each row's state,** shown on its right (desktop) or under its text, 8px below (phones and tablets; the button is full width on phones and its own width on tablets):
 
 | State | Label | Under the text | Button |
 |---|---|---|---|
@@ -785,7 +785,7 @@ Designed 2026-12-04: the boxes the System page (PR #159) gains as the services a
 1. **Database** (#39, PR #159).
 2. **Email**, aside "Gmail, through the sending account": the meter "Emails sent today", "120 of 2,000", note "Counted since midnight". HQ stops sending at the limit and queues the rest, so on pace to pass it the label is danger "Runs out early" with "Runs out around 8 PM at this pace".
 3. **Background jobs**, aside "Upstash QStash free plan": "Jobs run today", "40 of 1,000", note "Resets at 4:00 PM" (QStash's day ends at midnight UTC, shown in the chapter's time zone).
-4. **File storage**, aside "Cloudflare R2 free plan": "Files stored", "1.4 of 10 GB", note "No monthly reset". It doesn't run out by date, so from 80% it gets a new status, attention "Near the limit", with the note in `attention-fg` 600 ("8.6 of 10 GB used") and a small muted line under the row: "Past 10 GB, R2 charges about $0.015 per GB a month." The bar stays `accent-emphasis`.
+4. **File storage**, aside "Cloudflare R2 free plan": "Files stored", "1.4 of 10 GB", note "No monthly reset". It doesn't run out by date, so from 80% it gets a new status, attention "Near the limit", with the note in `attention-fg` 600 ("86% used") and a small muted line under the row: "Past 10 GB, R2 charges about $0.015 per GB a month." The bar stays `accent-emphasis`.
 5. **Google connection:** the two accounts as rows, as on the Google connection page, read only: the account's name and address, and its label. A broken one adds "Google ended HQ's access on Mar 14 at 9:20 AM." Then a last row, `inbox` icon, "Waiting to go out", with "37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM", or "Nothing waiting" in `fg-muted`. Admins who can manage it get a "Google connection" link in the box header's aside. The system admin, who isn't a member, gets a small muted line under the rows instead: "An admin reconnects it in Chapter settings."
 6. **Backups** (PR #159).
 7. **Usage elsewhere:** link rows that open in a new tab, each with the `external-link` icon on the right in place of the chevron: "PostHog" ("Errors and recordings") and "Vercel" ("Hosting").
