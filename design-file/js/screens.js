@@ -79,7 +79,7 @@ window.SCR = (function () {
     return '<div class="' + cls + '"' + style + '><div class="body-row">' + sidebar(ctx, p) + '<div class="main-col">' + topbar(ctx, p) + gflash + main + '</div></div>' + ov + '</div>';
   }
   function toastSlot(ctx, p) {
-    var bottom = ctx.size === 'phone' ? 64 + 8 + (p.actionBar ? 69 : 0) : ctx.size === 'tablet' ? 8 + (p.actionBar ? 69 : 0) : 24;
+    var bottom = ctx.size === 'phone' ? 64 + 8 + (p.actionBar ? 69 : 0) : ctx.size === 'tablet' ? (p.actionBar ? 69 + 8 : 24) : 24; // Toast › Position: tablet bottom right, 24px, or 8px above the action bar
     return '<div class="toast-slot open-in" style="bottom:' + bottom + 'px">' + p.toast + '</div>';
   }
 

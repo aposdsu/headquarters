@@ -11,7 +11,7 @@ window.CATALOG = (function () {
     ['fg-default', '#1F2328', '#F0F6FC', 'Titles and body text'], ['fg-muted', '#59636E', '#9198A1', 'Metadata, hints, placeholders'],
     ['link', '#0969DA', '#4493F8', 'Links'], ['accent-emphasis', '#0969DA', '#1F6FEB', 'Bell badge, selected checkboxes, meters, step indicator'],
     ['focus-ring', '#0969DA', '#1F6FEB', 'Keyboard focus ring'], ['button-primary', '#1F883D', '#238636', 'The one green button'],
-    ['button-primary-hover', '#1C8139', '#29903B', 'Green button hover'], ['button-danger', '#CF222E', '#DA3633', 'The final button of a confirmation'],
+    ['button-primary-hover', '#1C8139', '#29903B', 'Green button hover'], ['button-danger', '#CF222E', '#DA3633', 'The final button of a confirmation'], ['button-danger-hover', '#A40E26', '#B62324', 'Red button hover (darker in both modes)'],
     ['button-default', '#F6F8FA', '#212830', 'Default buttons'], ['button-default-fg', '#25292E', '#F0F6FC', 'Default button text'],
     ['on-emphasis', '#FFFFFF', '#FFFFFF', 'Text on green, red and blue fills'], ['success-fg', '#1A7F37', '#3FB950', 'On pace, approved, saved'],
     ['attention-fg', '#9A6700', '#D29922', 'Waiting, due soon, clashes'], ['danger-fg', '#D1242F', '#F85149', 'Behind, overdue, errors'],
@@ -40,7 +40,7 @@ window.CATALOG = (function () {
     ['Danger text on canvas', 'danger-fg', 'canvas', 5.24, 5.65], ['Danger text on subtle canvas', 'danger-fg', 'canvas-subtle', 4.93, 5.16], ['Danger text on danger muted', 'danger-fg', 'danger-muted', 4.57, 5.14],
     ['Done text on canvas', 'done-fg', 'canvas', 5.05, 6.33], ['Done text on subtle canvas', 'done-fg', 'canvas-subtle', 4.74, 5.79],
     ['Default text on accent muted', 'fg-default', 'accent-muted', 13.89, 15.53], ['Default text on success muted', 'fg-default', 'success-muted', 14.19, 14.60], ['Default text on attention muted', 'fg-default', 'attention-muted', 14.66, 14.68], ['Default text on danger muted', 'fg-default', 'danger-muted', 13.78, 15.84],
-    ['Muted text on accent muted', 'fg-muted', 'accent-muted', 5.37, 5.80], ['White on primary button', 'on-emphasis', 'button-primary', 4.52, 4.63], ['White on danger button', 'on-emphasis', 'button-danger', 5.36, 4.61],
+    ['Muted text on accent muted', 'fg-muted', 'accent-muted', 5.37, 5.80], ['White on primary button', 'on-emphasis', 'button-primary', 4.52, 4.63], ['White on danger button', 'on-emphasis', 'button-danger', 5.36, 4.61], ['White on danger button, hover', 'on-emphasis', 'button-danger-hover', 7.87, 6.45],
     ['White on accent emphasis (bell badge)', 'on-emphasis', 'accent-emphasis', 5.19, 4.63], ['Default button text on default button', 'button-default-fg', 'button-default', 13.74, 13.67], ['Default text on counter', 'fg-default', 'counter-bg', 13.95, 14.48],
     ['Muted text (initials) on avatar', 'fg-muted', 'avatar-bg', 5.25, 5.11], ['White on chapter color', 'on-chapter', 'chapter', 11.85, 11.85], ['Field border on canvas (UI)', 'border-field', 'canvas', 3.45, 3.57],
     ['Tab indicator on canvas (UI)', 'tab-indicator', 'canvas', 3.23, 7.47], ['Tab indicator on subtle canvas (UI)', 'tab-indicator', 'canvas-subtle', 3.03, null], ['Progress fill on track (UI)', 'progress-fill', 'progress-track', 3.57, 4.16],
@@ -95,10 +95,10 @@ window.CATALOG = (function () {
   }
   var ICON_SET = [
     ['Named in DESIGN.md', ['house', 'map-pin', 'calendar-days', 'users', 'menu', 'bell', 'chevron-left', 'chevron-right', 'sliders-horizontal', 'calendar', 'share', 'circle-alert', 'info', 'check', 'x', 'search', 'arrow-up-down', 'arrow-up', 'arrow-down', 'gauge', 'shield', 'settings', 'archive', 'link-2', 'clock', 'pencil', 'copy', 'briefcase', 'mail', 'upload', 'file-text', 'file-spreadsheet', 'trash-2', 'calendar-x', 'calendar-check', 'calendar-plus', 'external-link', 'palette', 'list', 'layout-grid', 'bookmark', 'download', 'lock', 'plus', 'zoom-in', 'zoom-out']],
-    ['Chosen for this mock (not named in DESIGN.md, see Gaps)', ['list-checks', 'wallet', 'folder', 'megaphone', 'inbox', 'clipboard-list', 'banknote', 'chart-column', 'user-plus', 'network', 'key-round', 'toggle-right', 'scroll-text', 'circle-help', 'bug', 'log-out', 'user', 'car', 'image', 'phone', 'ellipsis', 'loader-circle', 'sticky-note', 'wifi-off', 'chevron-down']]
+    ['Navigation and the rest (DESIGN.md › The shell › Icons for every destination)', ['list-checks', 'wallet', 'folder', 'megaphone', 'inbox', 'clipboard-list', 'banknote', 'chart-column', 'user-plus', 'network', 'key-round', 'toggle-right', 'scroll-text', 'circle-help', 'bug', 'log-out', 'user', 'car', 'image', 'phone', 'ellipsis', 'loader-circle', 'sticky-note', 'wifi-off', 'chevron-down']]
   ];
   function iconsDoc() {
-    return '<div class="doc"><h1 class="doc-h1">Icons</h1><p class="doc-lead">Lucide, stroke width 1.75: 16px inline, 20px in the app bar, 24px in the tab bar. Lucide has since renamed three of DESIGN.md’s names: circle-alert is now circle-exclamation-point, link-2 is link-horizontal, and trash-2 is trash.</p>' +
+    return '<div class="doc"><h1 class="doc-h1">Icons</h1><p class="doc-lead">Lucide, stroke width 1.75: 16px inline, 20px in the app bar, 24px in the tab bar. Lucide has since renamed four of these: circle-alert is now circle-exclamation-point, link-2 is link-horizontal, trash-2 is trash, and circle-help is circle-question-mark (the name DESIGN.md uses).</p>' +
       ICON_SET.map(function (g) { return '<h2 class="doc-h2">' + g[0] + '</h2><div class="icon-grid">' + g[1].map(function (n) { return '<div class="icon-cell">' + I(n, 24) + I(n, 20) + I(n, 16) + '<code>' + n + '</code></div>'; }).join('') + '</div>'; }).join('') + '</div>';
   }
 
@@ -106,41 +106,24 @@ window.CATALOG = (function () {
   function startDoc() {
     return '<div class="doc"><h1 class="doc-h1">HQ design file</h1><p class="doc-lead">Everything in DESIGN.md, drawn: the tokens, every component with its states, and every designed screen at phone (390), tablet (768) and desktop (1280) widths, in light and dark. Use the switch at the top for light, dark or both side by side.</p>' +
       '<div class="box"><div class="fact-l"><span class="k">Built from</span><span><code>DESIGN.md</code> and <code>PRODUCT.md</code> on main (22744a0), plus PR #159’s branch <code>design/missing-components</code> (20eb255), which isn’t merged yet.</span></div>' +
-      '<div class="fact-l"><span class="k">Placeholder data</span><span>Every name, number, date, place, price and image is a placeholder. There’s no real member data, logo file or photography yet. Frames carry a “Placeholder data” tag.</span></div>' +
+      '<div class="fact-l"><span class="k">Placeholder data</span><span>Every name, number, date, place, price and image is a placeholder. There’s no real member data, logo file or photography yet. Frames carry a “Placeholder data” tag. QR codes are drawn, not scannable; the real ones come from the approved qrcode package.</span></div>' +
       '<div class="fact-l"><span class="k">Nothing invented</span><span>Colors, sizes and spacing come only from DESIGN.md. Where DESIGN.md doesn’t say, the mock makes the smallest choice it can and lists it on the Gaps page.</span></div>' +
       '<div class="fact-l"><span class="k">Not designed yet</span><span>Screens DESIGN.md lists as not designed appear as empty, labelled frames.</span></div>' +
       '<div class="fact-l"><span class="k">Moving around</span><span>Drag to pan. Scroll to pan, Ctrl or ⌘ + scroll (or pinch) to zoom. Keys: + and − zoom, 0 is 100%, 1 fits the page. Click a frame to open it larger.</span></div>' +
       '<div class="fact-l"><span class="k">Clickable demo</span><span>“Open demo” at the top runs HQ with placeholder data: Home, Events, an event page (sign up, waiting list, held spot), Calendar, Roster, a profile, Tasks, the More sheet and the officer screens.</span></div></div></div>';
   }
   var GAPS = [
-    ['Layout', 'Tablet: settled in PR #159. The sticky action bar sits at the bottom of the content column with natural-width buttons, and overlays are centred dialogs, not bottom sheets. (Until #159 merges, DESIGN.md on main still says the bar is phone only.)'],
-    ['Layout', 'Tablet: the width of the More sheet that opens from the left. The mock uses 320px.'],
-    ['Layout', 'Which bottom tab is current on pages reached from More (Tasks, Announcements, officer pages). The mock marks More.'],
-    ['Layout', 'The Members and invitations page, and where Roster check and Import start from (DESIGN.md says only that Import starts from the Invitations page). The demo links to them from a note.'],
-    ['Layout', 'The Tasks page and the task row. DESIGN.md says “Rows are task items” but doesn’t draw one. The mock uses a box row: title, a metadata line and a status label.'],
-    ['Layout', 'Desktop Events list and desktop Notifications page aren’t drawn separately. The mock uses the list page pattern.'],
-    ['Layout', 'Chapter settings: the names of the setting groups. The mock’s group names are placeholders.'],
-    ['Screens', 'Onboarding’s green button on steps 1 and 2 (only the last, “Go to HQ”, is named). The mock uses “Add contact details” and “Add chapter details”.'],
-    ['Screens', 'The invitation page’s password rules hint.'],
-    ['Screens', 'Step 1 of a steps flow has no “Back”. The mock offers an invisible “Cancel”.'],
-    ['Screens', 'System admin: the Admins and Settings pages.'],
-    ['Components', 'A confirmation that isn’t destructive (closing an event): its button color. The mock uses green.'],
-    ['Components', 'Icons for every nav item except the five main ones (Tasks, Shared files, Announcements, What I owe, the Officer and Admin items, Links, Help, Report a bug, Sign out), and for phone and the photo placeholder (Add a note is sticky-note and Carpools is car, settled in PR “Design: events”). The Icons page lists the ones the mock chose.'],
-    ['Components', 'Sheet header: DESIGN.md specifies the dialog’s header, not the sheet’s. The mock reuses the dialog’s (16px padding, section title, an x).'],
-    ['Components', 'Group headings in the More sheet. The mock reuses the sidebar’s (small, 600, muted).'],
-    ['Components', 'Default button side padding: the frontmatter’s button-default says 12px at 40px tall; the Buttons table says Large is 16px. The mock follows the table.'],
-    ['Components', 'The danger button has no hover color. The mock keeps it unchanged.'],
-    ['Components', 'Info flash icon: “the variant’s -fg”, but there’s no info or accent foreground token. The mock uses link.'],
-    ['Measurements', 'Not given, so the mock uses a value from the 4px scale: icon-to-label gap in buttons (8px), space between labels in a label line (8px) and above it (8px), the check icon in a label (12px), avatar initials sizes, checkbox check (12px), radio dot, switch knob (16px with a field-border edge), bell spacing with a badge, sidebar padding (16px) and top height (56px), rail inset (4px), tab hover height (32px), logo-to-name gap (8px), sheet handle position (8px from the top), facts icon gap (12px), hint and error spacing, sign-in panel border, textarea padding (8px), picker row spacing, tile footer padding, the desktop right column’s spacing (16px), and the spinner speed.'],
-    ['Measurements', 'Spacing DESIGN.md doesn’t give, where the mock uses the 4px scale: the unread notification row’s 24px inset for its dot; the pager’s 16px; the back link’s 4px icon gap; the page header (16px below it, 4px above its sub line, 16px under the term line, 16px around the search row); 8px between an empty state’s parts; the sign-in page’s 4px under the heading and 16px around the panel and the or divider; 32px reading-page padding on tablets (only phone 16px and desktop 32px are given); 4px between an icon and its text in labels, segments and chips;  the filter chips’ margins (4px tighter above, 16px below); and the event page’s vertical rhythm (4px under the title, 12px above the credit row, 16px between blocks, 24px above the sign-up list and 16px above Show more).'],
-    ['Motion', 'Skeleton pulse “1.5s; still under reduce motion” can mean it keeps pulsing or that it holds still. The mock keeps it pulsing.'],
-    ['Measurements', 'Toast position on tablets (no tab bar). The mock puts it 8px above the bottom or the action bar.'],
-    ['Content', 'The QR code is a drawn, non-scannable pattern. The real one comes from the approved qrcode package.'],
-    ['Content', 'Chart colors (--chart-1 to --chart-5) aren’t set yet; they come with the chart package.']
+    ['Being designed now: Members and access', 'The Members and invitations page, and where Roster check and Import start from (DESIGN.md says only that Import starts from the Invitations page). The demo links to them from a note.'],
+    ['Being designed now: Requirements, credit and tasks', 'The Tasks page and the task row. DESIGN.md says “Rows are task items” but doesn’t draw one. The mock uses a box row: title, a metadata line and a status label.'],
+    ['Being designed now: Chapter admin', 'Chapter settings: the names of the setting groups. The mock’s group names are placeholders.'],
+    ['Being designed now: Chapter admin', 'System admin: the Admins and Settings pages.'],
+    ['Settled in open pull requests', 'Tablet layout: PR #159 (the sticky action bar at the bottom of the content column, centred dialogs instead of bottom sheets). Until #159 merges, DESIGN.md on main still says the bar is phone only.'],
+    ['Settled in open pull requests', 'The invitation page’s password rules hint: PR #166 (“At least 8 characters.”).'],
+    ['Settled in open pull requests', 'Chart colors (--chart-1 to --chart-5): PR #167.']
   ];
   function gapsDoc() {
     var groups = {}; GAPS.forEach(function (g) { (groups[g[0]] = groups[g[0]] || []).push(g[1]); });
-    return '<div class="doc"><h1 class="doc-h1">Gaps</h1><p class="doc-lead">What DESIGN.md (with PR #159) doesn’t say, which this mock needed. Each is a choice the mock made, not a decision, and needs a line in DESIGN.md before engineers build it.</p>' +
+    return '<div class="doc"><h1 class="doc-h1">Gaps</h1><p class="doc-lead">What DESIGN.md doesn’t say yet. Every component and measurement gap was settled in “Design: settle the open gaps”; what’s left are screens being designed now, and items settled in a pull request that hasn’t merged.</p>' +
       Object.keys(groups).map(function (k) { return '<h2 class="doc-h2">' + k + '</h2><div class="box">' + groups[k].map(function (t, i) { return '<div class="row"><span class="counter" style="flex:none">' + (i + 1) + '</span><div class="row-main">' + esc(t) + '</div></div>'; }).join('') + '</div>'; }).join('') + '</div>';
   }
   var NOT_DESIGNED = [['Free-time heat map', '#114, #118 (designed in PR #161)'], ['Family tree', '#74 (designed in PR #161)'], ['Setup checklist', '#81 (designed in PR #161)'], ['App icon artwork beyond the placeholder', '#52 (designed in PR #161)']];
