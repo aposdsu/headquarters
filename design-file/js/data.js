@@ -47,7 +47,7 @@ window.DATA = (function () {
       { name: 'Service', status: 'pace', pct: 50, done: '12h 30m of 25h', need: '10h 56m needed by now', aria: '50%, on pace' },
       { name: 'Fellowship', status: 'pace', pct: 50, done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace' },
       { name: 'Leadership', status: 'pace', pct: 50, done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
-      { name: 'Chapter meetings', status: 'behind', pct: 71, done: '5 of 7 · target 75%', need: 'Needs 7 of the 8 left', aria: '71%, behind' }
+      { name: 'Chapter meetings', status: 'behind', pct: 22, done: '2 of 12 attended', need: 'Needs 7 of the 8 left', aria: '22%, behind, needs 7 of the 8 left' }
     ],
     progressOther: [
       { name: 'Service', status: 'met', pct: 100, done: '25h of 25h', need: 'Done for this term', aria: '100%, met' },

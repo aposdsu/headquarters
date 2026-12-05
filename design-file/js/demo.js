@@ -116,6 +116,7 @@ window.DEMO = (function () {
     if (activeId) { var el = device.querySelector('#' + activeId); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) { /* not a text input */ } } }
     var auto = device.querySelector('[data-autofocus]'); if (auto) auto.focus();
     if (window.CAL) CAL.scroll7(device);
+    if (window.REQ) REQ.tabsIntoView(device);
     var pop = device.querySelector('.cal-pop'), app = device.querySelector('.hq.app');
     if (pop && app) { var key = S.cal.pop ? 'calpop:' + S.cal.pop : 'calday:' + S.cal.dayPop; var anchor = device.querySelector('[data-act="' + key + '"]'); if (anchor) { var a = anchor.getBoundingClientRect(), b = app.getBoundingClientRect(), sc = b.width / app.offsetWidth; var left = (a.right - b.left) / sc + 8, top = (a.top - b.top) / sc; if (left + 330 > app.offsetWidth) left = (a.left - b.left) / sc - 328; pop.style.left = Math.max(8, left) + 'px'; pop.style.top = Math.max(8, Math.min(top, app.offsetHeight - pop.offsetHeight - 8)) + 'px'; } }
     renderNote();
