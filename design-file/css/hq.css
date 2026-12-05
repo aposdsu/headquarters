@@ -1318,3 +1318,6 @@
 .hq .menu-anchor.ev-selm { display: flex; }
 .hq .menu-anchor.ev-selm > .inp { flex: 1; }
 .hq .menu-anchor.ev-selm > .popover { right: 0; z-index: 5; }
+.hq .mn-vis > .t-small { margin: 4px 0 4px; }
+.hq .mn-checks { display: flex; flex-direction: column; }
+.hq .mn-dlg p.t-small + .field { margin-top: 16px; }
