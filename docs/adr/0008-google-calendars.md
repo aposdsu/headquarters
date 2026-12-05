@@ -1,7 +1,7 @@
 # Google calendars: HQ keeps the master copy and reads Google's answers when needed
 
 - **Status:** Proposed
-- **Decided by:** tech lead, in the plan review, updated with the client's answers to questions 18 and 19 on 2026-12-03, and with the client's calendar decisions (questions 26 to 30, 32 and 33) on 2026-12-04
+- **Decided by:** tech lead, in the plan review, updated with the client's answers to questions 18 and 19 on 2026-12-03, and with the client's calendar decisions (questions 26 to 30 and 32 to 34) on 2026-12-04
 - **Date:** 2026-12-02, updated 2026-12-03 and 2026-12-04
 
 ## In plain English
