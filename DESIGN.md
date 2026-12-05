@@ -635,8 +635,14 @@ Designed 2026-12-04. "New event" (from the Events page header) and "Edit event" 
      - "Attendance limit" (Optional): a 136px number field with "people", hint "Guests count toward it. Leave it empty for no limit." When full, members join the waiting list.
      - "Sign-ups open" (Optional): date and time fields side by side, hint "Leave it empty to open them as soon as you save."
      - "Sign-ups lock": date and time, starting on the day before the event at 5:00 PM, hint "After this, members can't sign up or cancel. You can still change the list."
-  7. **Linked events** (#111): as drawn in PR #159.
-  8. **Files** (#109)
+  7. **Check-in** (#106, #107; the check-in screens are PR #167's)
+     - "Check-in opens", a select: "30 minutes before the start (1:30 PM)" (to start) and "At the start (2:00 PM)".
+     - "Check-in closes", a select. To start: "Halfway through (3:30 PM)", so a 2-hour event closes an hour before its end and a 30-minute one 15 minutes before. The other choices, in time order with halfway among them: "At the start", "10 minutes after the start", "20 minutes after the start", "30 minutes after the start", "1 hour after the start", "1 hour before the end", "30 minutes before the end", "10 minutes before the end", "At the end". Each option ends with its clock time in brackets, as above.
+     - **Only choices inside the event, and at least 30 minutes open:** the list leaves out any choice outside the event's times, any that would close check-in less than 30 minutes after it opens, and any that lands on the same time as one before it. Opening "At the start" of a 3-hour event leaves "30 minutes after the start (2:30 PM)" as the first choice. When the event is under 30 minutes, "At the start" isn't offered for opening. When halfway is too soon, the starting choice is the first one that keeps check-in open 30 minutes.
+     - Under the two selects, in small `fg-muted`: "Members can check in from 1:30 PM to 3:30 PM. You can check people in by hand at any time, even after it closes."
+     - Error: when a later change (the times, or opening "At the start") leaves the chosen close outside the list, the select keeps it and gets the error border, with "Check-in has to be open for at least 30 minutes. Choose a later time." under it, or "Choose a time during the event." when it now falls outside the event. It never changes on its own.
+  8. **Linked events** (#111): as drawn in PR #159.
+  9. **Files** (#109)
      - "Flyers and documents" (Optional): the file upload field, choosing several, hint "Images (PNG or JPG) or PDFs up to 10 MB. Members who can see the event can open them."
      - "Photos from the event" (Optional): the same field for images only, hint "PNG or JPG. Often added after the event."
      - Images are made small in the browser before they upload (flyers as graphics, photos at the event photo size), so the row's size is the small one.
@@ -659,7 +665,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
 - **Actions, desktop:** the right column's invisible buttons are "Edit event", "Share", "Add guests", then "More actions" (`ellipsis`) with the two danger items. The member's own "Add a note" stays above them while the organiser can still sign up.
 - **The primary action** (sticky bar on phone and tablet, the right column's full-width button on desktop), in this order:
   - before the event: the organiser's own sign-up, as any member's ("Sign up", "Signed up" and so on);
-  - while check-in is open: "Open check-in" (PR #167);
+  - from when check-in opens until the event ends: "Open check-in" (PR #167). After check-in closes, that page still lets organisers check someone in by hand;
   - **once the event has ended and until it's closed: a green "Close event"**, opening the Close event page. This settles where Close event sits. It shows only to people who can close the event, never before the event ends;
   - after closing: the done "Closed" label under the title and a danger outline "Reopen event…", as in PR #159.
 - **Facts box additions:**
@@ -695,24 +701,30 @@ The organiser, the event's chairs and admins see the member's event page (Layout
   - No sign-up, check-in or note buttons, and no sticky bar. The facts box stays.
   - In lists it keeps its row, with the danger "Cancelled" label first in its label line and the spots left out of its metadata. In the calendar it's struck through (PR #163).
 - **Delete event…** (#108): the confirmation pattern (Layout › Page patterns 7), drawn in the design file.
-  - Title "Delete this event?" and "This can't be undone. HQ deletes its sign-up list, files and check-ins, and nobody is emailed."
+  - Title "Delete this event?" and "This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification."
   - The affected box lists what changes, one facts row each, leaving out any that don't apply:
     - `users`: "14 members and 2 guests lose their spot";
+    - `bell`: "14 members get a notification in HQ", with "And by email or push, if they turned it on." under it. Nobody else is told;
     - `award`: "18 members lose the credit closing gave" (a closed event only), with "Service 3h, Fellowship 1" under it;
     - `calendar-x`: "It comes off the Service calendar in Google", with "Guests get Google's cancellation." under it;
     - `paperclip`: "3 files are deleted".
-  - Under the box, in small `fg-muted`: "To keep a record and tell people, cancel it instead." with "Cancel it instead" as a link that swaps to the cancel dialog.
+  - Under the box, in small `fg-muted`: "To keep it in HQ and email everyone signed up, cancel it instead." with "Cancel it instead" as a link that swaps to the cancel dialog.
   - One event of a series adds the same radio group.
-  - A danger "Delete event" ("Deleting…") and a default "Cancel". Afterwards the Events page and the toast "Deleted."
+  - A danger "Delete event" ("Deleting…") and a default "Cancel". Afterwards the Events page and the toast "Deleted. Everyone signed up was notified." (just "Deleted." when nobody was).
+  - **The notification** (Layout › Bell and notifications): `trash-2` icon, "**Beach cleanup at Mission Bay** on Thu, Mar 18 was deleted. You're no longer signed up.", with no link, since the event is gone. It always shows in HQ. Email and push follow the member's choice for a new kind in the Events group of Settings › Notifications (PR #166), "An event you signed up for is deleted", which starts with push and email on, as the cancelled kind does. Guests and members who weren't signed up get nothing from HQ; Google sends guests its own cancellation.
 - **Who sees what:** a member who isn't the organiser, a chair or an admin never sees these controls, and the server refuses them anyway (the error toast "You can't change this event.").
 
 ### Notes, attendance and the closing queue (#96, #101, #97)
 
 - **Add a note and Edit note** (the event page's buttons):
   - A sheet (phone) or 480px dialog. "Add a note" before signing up is titled "Sign up with a note"; "Edit note" is titled "Edit note".
-  - "Note", a textarea, hint "Only the organiser and the event's chairs see it, on the sign-up list.", placeholder "For example, I'll be 15 minutes late." Under it on the right, "0 of 200" in small `fg-muted`, tabular. Over 200: the counter turns `danger-fg` 600 ("214 of 200"), the field gets the error border, and "Keep the note to 200 characters." sits under it.
+  - "Note", a textarea, placeholder "For example, I'll be 15 minutes late." Under it on the right, "0 of 200" in small `fg-muted`, tabular. Over 200: the counter turns `danger-fg` 600 ("214 of 200"), the field gets the error border, and "Keep the note to 200 characters." sits under it.
+  - "Who sees it", a radio group, 16px under the note: "Only the organisers" (chosen to start; second line "The organiser and the event's chairs.") and "Everyone on the list" (second line "Everyone signed up, and the organisers."). The writer picks it for each note; "Edit note" opens on the note's current choice.
   - Buttons: green "Sign up" (signing up with the note, toast "Signed up.") or "Save note" (toast "Saved."), and a default "Cancel". Emptying the field and saving removes the note ("Note removed.").
-  - **Where notes show:** on the member's own row of the sign-up list, and on everyone's rows for the organiser and chairs: the note in quotes as a second muted line, cut short after 2 lines.
+  - **Where notes show,** on the sign-up list, the note in quotes as a second muted line, cut short after 2 lines:
+    - the writer always sees their own;
+    - the organiser and chairs see every note;
+    - members signed up also see the notes marked "Everyone on the list". Members who aren't signed up see no notes.
 - **Submitting attendance** (#96):
   - **When:** from the moment the event ends until it's closed, for members on the list who didn't check in. The primary action is a green "Submit attendance" (sticky bar, or the right column's full-width button).
   - **The sheet** (phone) or 480px dialog, "Submit attendance":
@@ -782,10 +794,11 @@ Behind the `calendar-sharing` switch. With the same steps and wording as Google 
 **Don't (events):**
 - Don't put Close event anywhere before the event has ended, or show it to people who can't close the event.
 - Don't call a dialog's way out "Cancel" when its action is "Cancel event". It's "Keep event".
-- Don't show a guest's email to members, or a member's note to anyone but its writer, the organiser and the chairs.
+- Don't show a guest's email to members, or a note to anyone its writer didn't choose ("Only the organisers" is the default).
 - Don't offer "Never" for a repeating event. Every series ends.
 - Don't make organiser controls look like member controls: the organiser's management sits in Edit, Share and More actions, and the primary action stays the one the event's state calls for.
 - Don't let a cancelled event offer sign-up, check-in or a note.
+- Don't offer a check-in close time outside the event, or one that leaves check-in open less than 30 minutes.
 
 ## Elevation & Depth
 
