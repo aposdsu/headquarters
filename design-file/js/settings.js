@@ -1,12 +1,12 @@
-/* The member's own Settings, as proposed in the member settings PR (DESIGN.md › Layout › Member settings):
+/* The member's own Settings (DESIGN.md › Layout › Member settings):
    the Settings list and sub-navigation, Account (email, password, Google sign-in, two-step sign-in), Notifications,
-   Google Calendar (PR #163's page, in this frame), Privacy, and the unsubscribe page. Placeholder data throughout. */
+   Google Calendar (the Google Calendar settings page, in this frame), Privacy, and the unsubscribe page. Placeholder data throughout. */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
   var GROUPS = [['account', 'Account', 'shield'], ['notifications', 'Notifications', 'bell'], ['gcal', 'Google Calendar', 'calendar'], ['privacy', 'Privacy', 'eye']];
   var isD = function (ctx) { return ctx.size === 'desktop'; };
   var ME = function () { return D.member(D.me); };
-  var NEW_EMAIL = 'jordan.lee@example.edu', GOOGLE = 'alex.kim@gmail.com';
+  var NEW_EMAIL = 'alex.kim@gmail.com', GOOGLE = 'alex.kim@gmail.com', GSIGN = 'alex.kim@example.edu'; // GOOGLE: the connected Google Calendar; GSIGN: Google sign-in, always the sign-in email
   var ic = function (name) { return '<span class="set-ic">' + I(name, 16) + '</span>'; };
   var go = function (key) { return key === 'gcal' ? 'gcal' : 'set-' + key; };
 
@@ -35,7 +35,7 @@
 
   // A confirmation (phone: a sheet with stacked buttons; tablet and desktop: a 480px dialog), optionally with the password field.
   function confirmIt(ctx, o) {
-    var body = '<p>' + o.text + '</p>' + (o.pw ? pwField(o.pw) : '');
+    var body = (o.text ? '<p>' + o.text + '</p>' : '') + (o.pw ? pwField(o.pw) : '');
     var danger = U.btn(o.loading ? o.loadingText : o.danger, { v: o.primary ? 'primary' : 'danger', size: ctx.size === 'phone' ? 'lg' : 'md', act: o.act, loading: o.loading, loadingText: o.loadingText });
     if (ctx.size !== 'phone') return SCR.dialog(ctx, { title: o.title, body: body, foot: U.btn('Cancel', { act: 'close-overlay', size: ctx.size === 'tablet' ? 'lg' : 'md', attrs: o.pw ? null : { 'data-autofocus': '' } }) + danger });
     return SCR.sheet(ctx, { title: o.title, body: body, foot: danger + U.btn('Cancel', { act: 'close-overlay', size: 'lg' }), stack: true });
@@ -57,11 +57,12 @@
 
   /* ---------- Account ---------- */
   // st.google: none | connected | nopass | connecting ; st.tf: required | optional | low | off (Optional, not set up) | sysoff (the system admin's setting is Off) ; st.emailCodes ; st.bounce
-  // st.flash: cancelled | taken | mismatch | failed | pending | expired ; st.overlay: gdisc | tfchange | tfcodes | tfoff ; st.pw: wrong | many | typed
+  // st.flash: cancelled | taken | mismatch | failed | pending | expired ; st.overlay: gdisc | tfchange | tfsetup | tfcodes | tfoff ; st.pw: wrong | many | typed
+  // st.changed: the member opened the confirm link, so the Email row shows the new address (with the toast "Email changed.")
   S.setAccount = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), me = ME(), bsz = d ? 'md' : 'lg';
-    var g = st.google || 'none', tf = st.tf || 'required';
+    var g = st.google || 'none', tf = st.tf || 'required', email = st.changed ? NEW_EMAIL : me.email;
     var flashes = {
       cancelled: U.flash('attention', 'Google wasn’t connected. Connect it when you’re ready.'),
       taken: U.flash('danger', 'That Google account is connected to another HQ account. Choose a different one.'),
@@ -79,10 +80,11 @@
     // 1. Email and password
     // With Google sign-in connected, the email can't change (the Google account has to match it), so the row isn't a link.
     var emailRow = g === 'connected' || g === 'nopass'
-      ? '<div class="row">' + ic('mail') + '<div class="row-main"><div class="row-title">Email</div><div class="row-meta">' + esc(me.email) + '</div><div class="row-meta">To change it, disconnect Google sign-in first.</div></div>' + (st.bounce ? '<div style="flex:none;align-self:center">' + U.lbl('danger', 'Email bounces') + '</div>' : '') + '</div>'
-      : U.row({ lead: ic('mail'), title: 'Email', meta: st.flash === 'pending' ? 'Changing to ' + NEW_EMAIL + ', waiting for you to confirm' : esc(me.email), link: true, go: 'set-email', right: st.bounce ? U.lbl('danger', 'Email bounces') : '' });
+      ? '<div class="row">' + ic('mail') + '<div class="row-main"><div class="row-title">Email</div><div class="row-meta">' + esc(email) + '</div><div class="row-meta">To change it, disconnect Google sign-in first.</div></div>' + (st.bounce ? '<div style="flex:none;align-self:center">' + U.lbl('danger', 'Email bounces') + '</div>' : '') + '</div>'
+      : U.row({ lead: ic('mail'), title: 'Email', meta: st.flash === 'pending' ? 'Changing to ' + NEW_EMAIL + ', waiting for you to confirm' : esc(email), link: true, go: 'set-email', right: st.bounce ? U.lbl('danger', 'Email bounces') : '' });
     var pwRow = U.row({ lead: ic('rectangle-ellipsis'), title: 'Password', meta: 'Changed Feb 3', link: true, go: 'set-password' });
-    var box1 = U.box({ title: 'Email and password', body: emailRow + pwRow });
+    // Signing in only with Google, there's no password yet: no Password row (the Google row's "Set a password" link sets one).
+    var box1 = U.box({ title: 'Email and password', body: emailRow + (g === 'nopass' ? '' : pwRow) });
 
     // 2. Sign in with Google
     var gRow, gIc = '<span class="set-ic set-g">' + window.GOOGLE_G + '</span>';
@@ -91,7 +93,7 @@
       // Not connected: the button carries Google's G, so the row keeps the icon's space empty (no second G) and its text lines up with the other rows.
       gRow = '<div class="row"><span class="set-ic set-ic-blank" aria-hidden="true"></span><div class="row-main"><div class="row-title">Not connected</div><div class="row-meta">Connect your Google account to sign in with it instead of your password.</div><div style="margin-top:8px">' + gBtn + '</div></div></div>';
     } else {
-      gRow = '<div class="row">' + gIc + '<div class="row-main"><div class="row-title">' + GOOGLE + '</div><div class="row-meta">Connected Mon, Mar 15' + (g === 'nopass' ? '. Set a password before you disconnect it, so you can still sign in. <a href="#" data-go="set-password:set">Set a password</a>' : '') + '</div></div>' +
+      gRow = '<div class="row">' + gIc + '<div class="row-main"><div class="row-title">' + GSIGN + '</div><div class="row-meta">Connected Mon, Mar 15' + (g === 'nopass' ? '. Set a password before you disconnect it, so you can still sign in. <a href="#" data-go="set-password:set">Set a password</a>' : '') + '</div></div>' +
         (g === 'nopass' ? '' : '<div style="flex:none;align-self:center">' + U.btn('Disconnect…', { v: 'danger-outline', size: bsz, act: 'set-gdisc' }) + '</div>') + '</div>';
     }
     var box2 = st.noGoogle ? '' : U.box({ title: 'Sign in with Google', body: gRow });
@@ -100,21 +102,23 @@
     var on = tf !== 'off' && tf !== 'sysoff';
     var rows = on
       ? U.row({ lead: ic('smartphone'), title: 'Authenticator app', meta: 'Set up Mar 2', right: U.btn('Change', { size: bsz, act: 'set-tfchange' }) }) +
-        (st.emailCodes ? U.row({ lead: ic('mail'), title: 'Codes by email', meta: 'Sent to a•••••••@example.edu when you ask for one at sign-in' }) : '') +
+        (st.emailCodes ? U.row({ lead: ic('mail'), title: 'Codes by email', meta: 'Sent to a•••••••@' + (st.changed ? 'gmail.com' : 'example.edu') + ' when you ask for one at sign-in' }) : '') +
         U.row({ lead: ic('key-round'), title: 'Backup codes', meta: tf === 'low' ? '<span class="set-low">2 of 10 left</span>' : '8 of 10 left', right: U.btn('Make new codes…', { size: bsz, act: 'set-tfcodes' }) })
-      : '<div class="row"><div class="row-main"><div class="row-meta">Add a second step when you sign in, so a stolen password isn’t enough.</div><div style="margin-top:8px">' + U.btn('Set up two-step sign-in', { size: bsz, go: 'set-tfsetup:new' }) + '</div></div></div>';
+      : '<div class="row"><div class="row-main"><div class="row-meta">Add a second step when you sign in, so a stolen password isn’t enough.</div><div style="margin-top:8px">' + U.btn('Set up two-step sign-in', { size: bsz, act: 'set-tfsetup' }) + '</div></div></div>';
     var box3 = tf === 'sysoff' ? '' : U.box({ head: '<h2 class="t-section">Two-step sign-in</h2>', aside: on ? U.lbl('success', 'On') : U.lbl('', 'Off'), body: rows });
     var after3 = tf === 'required' || tf === 'low' ? '<p class="set-note">Your chapter requires two-step sign-in, so it can’t be turned off.</p>'
       : tf === 'optional' ? '<div style="margin-top:16px">' + U.btn('Turn off two-step sign-in…', { v: 'danger-outline', size: bsz, act: 'set-tfoff' }) + '</div>' : '';
 
     var overlay = '';
     if (st.overlay === 'gdisc') overlay = confirmIt(ctx, { title: 'Disconnect Google sign-in?', text: 'You’ll sign in with your email and password. Google Calendar stays connected.', danger: 'Disconnect', act: 'set-gdodisc', loading: st.busy, loadingText: 'Disconnecting…' });
-    if (st.overlay === 'tfcodes') overlay = confirmIt(ctx, { title: 'Make new backup codes?', text: 'Your 8 unused codes stop working.', pw: st.pw || 'empty', danger: 'Make new codes', act: 'set-tfdocodes', loading: st.busy, loadingText: 'Making codes…' });
+    if (st.overlay === 'tfcodes') overlay = confirmIt(ctx, { title: 'Make new backup codes?', text: 'Your ' + (tf === 'low' ? 2 : 8) + ' unused codes stop working.', pw: st.pw || 'empty', danger: 'Make new codes', act: 'set-tfdocodes', loading: st.busy, loadingText: 'Making codes…' });
     if (st.overlay === 'tfoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in?', text: 'You’ll sign in with only your password or Google. Your authenticator app and backup codes stop working.', pw: st.pw || 'empty', danger: 'Turn off', act: 'set-tfdooff', loading: st.busy, loadingText: 'Turning off…' });
+    // Set up opens the same steps as Change, password first, titled "Set up two-step sign-in" (DESIGN.md › Member settings › Account).
+    if (st.overlay === 'tfsetup') overlay = confirmIt(ctx, { title: 'Set up two-step sign-in', pw: st.pw || 'empty', danger: 'Continue', primary: true, act: 'set-tfdosetup', loading: st.busy, loadingText: 'Checking…' });
     if (st.overlay === 'tfchange') overlay = confirmIt(ctx, { title: 'Change authenticator app', text: 'Your current app keeps working until you’ve set up the new one.', pw: st.pw || 'empty', danger: 'Continue', primary: true, act: 'set-tfdochange', loading: st.busy, loadingText: 'Checking…' });
 
     var body = '<div class="stack">' + box1 + box2 + (box3 ? '<div>' + box3 + after3 + '</div>' : '') + '</div>';
-    return frame(ctx, 'account', 'Account', body, { flash: flashes[st.flash], overlay: overlay, toast: st.toast });
+    return frame(ctx, 'account', 'Account', body, { flash: flashes[st.flash], overlay: overlay, toast: st.toast || (st.changed ? U.toast('Email changed.') : undefined) });
   };
 
   /* ---------- Change password (and Set a password) ---------- */
@@ -129,8 +133,8 @@
     var val = function (k, dots) { return e[k] ? '' : st.filled || n ? dots : ''; };
     var form = '<p class="set-lead">' + (set ? 'Then you can sign in with your email and this password, as well as with Google.' : 'Changing it signs you out of HQ on your other devices.') + '</p>' + (top ? top + '<div class="set-gap"></div>' : '') +
       (set ? '' : U.field({ label: 'Current password', right: '<a href="#" data-act="note:Forgot password">Forgot password?</a>', inp: { value: val('cur', '••••••••••'), state: e.cur ? 'error' : '' }, err: e.cur })) +
-      U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: val('neu', '••••••'), state: e.neu ? 'error' : '' }, err: e.neu }) +
-      U.field({ label: 'Confirm new password', inp: { value: val('conf', '•••••••••••••'), state: e.conf ? 'error' : '' }, err: e.conf });
+      U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: val('neu', '••••••••••••'), state: e.neu ? 'error' : '' }, err: e.neu }) +
+      U.field({ label: 'Confirm new password', inp: { value: val('conf', '••••••••••••'), state: e.conf ? 'error' : '' }, err: e.conf });
     var label = set ? 'Set password' : 'Change password', busy = set ? 'Setting…' : 'Changing…';
     var green = function (size, cls) { return U.btn(label, { v: 'primary', size: size, cls: cls, act: 'set-pwsave', loading: st.saving, loadingText: busy }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'set-account' }); };
@@ -142,7 +146,7 @@
   // st.err: format | same | taken | password ; st.saving
   S.setEmail = function (ctx, st) {
     st = st || {};
-    var msgs = { format: ['email', 'Enter an email address, like name@example.com.', 'jordan.lee@example'], same: ['email', 'That’s already your email.', ME().email], taken: ['email', 'Another HQ account uses that address.', 'hana.park@example.edu'], password: ['pw', 'That’s not your password.', NEW_EMAIL] };
+    var msgs = { format: ['email', 'Enter an email address, like name@example.com.', 'alex.kim@gmail'], same: ['email', 'That’s already your email.', ME().email], taken: ['email', 'Another HQ account uses that address.', 'hana.park@example.edu'], password: ['pw', 'That’s not your password.', NEW_EMAIL] };
     var m = msgs[st.err];
     var form = '<p class="set-lead">You sign in with this address. It changes once you open the link we send to the new one.</p>' +
       U.field({ label: 'New email', inp: { value: m ? m[2] : st.filled ? NEW_EMAIL : '', state: m && m[0] === 'email' ? 'error' : '' }, err: m && m[0] === 'email' ? m[1] : null }) +

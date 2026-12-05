@@ -10,28 +10,29 @@ window.DATA = (function () {
   };
   var members = [
     m('ak', 'Alex', 'Kim', 'he/him', 'Active', 'Fall 2025', 'Secretary', { fullFirst: 'Alexander', birthday: 'March 18' }),
-    m('pr', 'Priya', 'Raman', 'she/her', 'Active', 'Spring 2024', 'VP Service'),
-    m('jl', 'Jordan', 'Lee', 'they/them', 'Active', 'Fall 2024', 'Historian'),
-    m('mc', 'Maya', 'Chen', 'she/her', 'Active', 'Spring 2025', 'Treasurer'),
-    m('df', 'Diego', 'Flores', 'he/him', 'Active', 'Fall 2023', 'President'),
-    m('hp', 'Hannah', 'Park', 'she/her', 'Active', 'Fall 2024', 'VP Fellowship'),
-    m('nw', 'Noah', 'Williams', 'he/him', 'Active', 'Spring 2025', ''),
-    m('am', 'Aisha', 'Mohammed', 'she/her', 'Active', 'Fall 2025', 'VP Leadership'),
-    m('en', 'Ethan', 'Nguyen', 'he/him', 'Active', 'Spring 2024', ''),
-    m('gl', 'Grace', 'Liu', 'she/her', 'Active', 'Fall 2025', ''),
-    m('mb', 'Marcus', 'Brown', 'he/him', 'Active', 'Spring 2025', 'Parliamentarian'),
-    m('sg', 'Sofia', 'Garcia', 'she/her', 'Active', 'Fall 2024', ''),
-    m('lp', 'Liam', 'Patel', 'he/him', 'Pledge', 'Spring 2027', ''),
-    m('zm', 'Zoe', 'Martinez', 'she/her', 'Pledge', 'Spring 2027', ''),
-    m('rc', 'Ryan', 'Cooper', 'he/him', 'Pledge', 'Spring 2027', ''),
-    m('ed', 'Emma', 'Davis', 'she/her', 'Pledge', 'Spring 2027', ''),
-    m('kt', 'Kai', 'Tanaka', 'they/them', 'Pledge', 'Spring 2027', ''),
-    m('lr', 'Lucia', 'Romero', 'she/her', 'Pledge', 'Spring 2027', ''),
-    m('bc', 'Ben', 'Carter', 'he/him', 'Alum', 'Fall 2019', ''),
-    m('ns', 'Nina', 'Shah', 'she/her', 'Alum', 'Spring 2020', ''),
-    m('oh', 'Omar', 'Haddad', 'he/him', 'Alum', 'Fall 2020', ''),
-    m('cw', 'Chloe', 'Wright', 'she/her', 'Alum', 'Spring 2021', ''),
-    m('do', 'Daniel', 'Ortiz', 'he/him', 'Alum', 'Fall 2021', '')
+    m('pr', 'Priya', 'Raman', 'she/her', 'Active', 'Spring 2024', 'VP Service', { birthday: 'August 14' }),
+    m('jl', 'Jordan', 'Lee', 'they/them', 'Active', 'Fall 2024', 'Historian', { birthday: 'November 2' }),
+    m('mc', 'Maya', 'Chen', 'she/her', 'Active', 'Spring 2025', 'Treasurer', { birthday: 'June 11' }),
+    m('df', 'Diego', 'Flores', 'he/him', 'Active', 'Fall 2023', 'President', { birthday: 'January 9' }),
+    m('hp', 'Hannah', 'Park', 'she/her', 'Active', 'Fall 2024', 'VP Fellowship', { birthday: 'July 23' }),
+    m('nw', 'Noah', 'Williams', 'he/him', 'Active', 'Spring 2025', '', { birthday: 'April 2' }),
+    m('am', 'Aisha', 'Mohammed', 'she/her', 'Active', 'Fall 2025', 'VP Leadership', { birthday: 'October 5' }),
+    m('en', 'Ethan', 'Nguyen', 'he/him', 'Active', 'Spring 2024', '', { birthday: 'February 27' }),
+    m('gl', 'Grace', 'Liu', 'she/her', 'Active', 'Fall 2025', '', { birthday: 'September 30' }),
+    m('mb', 'Marcus', 'Brown', 'he/him', 'Active', 'Spring 2025', 'Parliamentarian', { birthday: 'May 19' }),
+    m('sg', 'Sofia', 'Garcia', 'she/her', 'Active', 'Fall 2024', ''), // no birthday: Roster check lists her under Missing fields
+    m('lp', 'Liam', 'Patel', 'he/him', 'Pledge', 'Spring 2027', ''), // no birthday: Roster check lists him under Missing fields
+    m('zm', 'Zoe', 'Martinez', 'she/her', 'Pledge', 'Spring 2027', '', { birthday: 'December 1' }),
+    m('rc', 'Ryan', 'Cooper', 'he/him', 'Pledge', 'Spring 2027', '', { birthday: 'March 3' }),
+    m('ed', 'Emma', 'Davis', 'she/her', 'Pledge', 'Spring 2027', '', { birthday: 'July 8' }),
+    m('kt', 'Kai', 'Tanaka', 'they/them', 'Pledge', 'Spring 2027', '', { birthday: 'January 25' }),
+    m('lr', 'Lucia', 'Romero', 'she/her', 'Pledge', 'Spring 2027', '', { birthday: 'October 17' }),
+    m('bc', 'Ben', 'Carter', 'he/him', 'Alum', 'Fall 2019', '', { birthday: 'April 29' }),
+    m('ns', 'Nina', 'Shah', 'she/her', 'Alum', 'Spring 2020', '', { birthday: 'December 12' }),
+    m('oh', 'Omar', 'Haddad', 'he/him', 'Alum', 'Fall 2020', '', { birthday: 'June 30' }),
+    m('cw', 'Chloe', 'Wright', 'she/her', 'Alum', 'Spring 2021', '', { birthday: 'September 6' }),
+    m('do', 'Daniel', 'Ortiz', 'he/him', 'Alum', 'Fall 2021', '', { birthday: 'February 14' }),
+    m('sr', 'Sam', 'Rivera', 'he/him', 'Associate', 'Fall 2025', '', { birthday: 'May 5' })
   ];
   var byId = {}; members.forEach(function (x) { byId[x.id] = x; });
 
@@ -44,17 +45,45 @@ window.DATA = (function () {
 
     // The signed-in member's progress. Statuses follow DESIGN.md's Progress row table.
     progress: [
-      { name: 'Service', status: 'pace', pct: 50, done: '12h 30m of 25h', need: '10h 56m needed by now', aria: '50%, on pace' },
+      { name: 'Service', status: 'pace', pct: 63, done: '9h 30m of 15h', need: '6h 34m needed by now', aria: '63%, on pace' },
       { name: 'Fellowship', status: 'pace', pct: 50, done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace' },
       { name: 'Leadership', status: 'pace', pct: 50, done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
       { name: 'Chapter meetings', status: 'behind', pct: 22, done: '2 of 12 attended', need: 'Needs 7 of the 8 left', aria: '22%, behind, needs 7 of the 8 left' }
     ],
+    // Another member's progress, one row per kind of status (week 7 of 16: 4 of the 12 chapter meetings held, 8 left).
     progressOther: [
-      { name: 'Service', status: 'met', pct: 100, done: '25h of 25h', need: 'Done for this term', aria: '100%, met' },
-      { name: 'Fellowship', status: 'cant', pct: 20, done: '1 of 6 events', need: 'Needs 9, only 8 left', aria: '20%, can’t meet this term' },
-      { name: 'Chapter meetings', status: 'pace', pct: 67, done: '6 of 11 attended', need: 'Needs 3 of the 7 left', excused: '1 excused', aria: '67%, on pace, needs 3 of the 7 left' },
+      { name: 'Service', status: 'met', pct: 100, done: '15h of 15h', need: 'Done for this term', aria: '100%, met' },
+      { name: 'Fellowship', status: 'cant', pct: 17, done: '1 of 6 events', need: 'Needs 5, only 4 left', aria: '17%, can’t meet this term' },
+      { name: 'Chapter meetings', status: 'pace', pct: 27, done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '27%, on pace, needs 6 of the 8 left' },
       { name: 'Interviews', status: 'count', done: '4 this term' }
     ],
+    // What an Active owes, on another Active's profile (the rows above, with Leadership).
+    progressActive: [
+      { name: 'Service', status: 'met', pct: 100, done: '15h of 15h', need: 'Done for this term', aria: '100%, met' },
+      { name: 'Fellowship', status: 'cant', pct: 17, done: '1 of 6 events', need: 'Needs 5, only 4 left', aria: '17%, can’t meet this term' },
+      { name: 'Leadership', status: 'pace', pct: 50, done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
+      { name: 'Chapter meetings', status: 'pace', pct: 27, done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '27%, on pace, needs 6 of the 8 left' }
+    ],
+    // Members whose own figures show elsewhere (the requirement tables and leaderboards), by id.
+    progressBy: {
+      jl: [
+        { name: 'Service', status: 'pace', pct: 56, done: '4h 30m of 8h', need: '3h 30m needed by now', aria: '56%, on pace' },
+        { name: 'Fellowship', status: 'pace', pct: 83, done: '5 of 6 events', need: '3 needed by now', aria: '83%, on pace' },
+        { name: 'Leadership', status: 'pace', pct: 50, done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
+        { name: 'Chapter meetings', status: 'pace', pct: 25, done: '3 of 12 attended', need: 'Needs 6 of the 8 left', aria: '25%, on pace, needs 6 of the 8 left' }
+      ],
+      gl: [
+        { name: 'Service', status: 'behind', pct: 40, done: '6h of 15h', need: 'Needs 34m to be on pace', aria: '40%, behind' },
+        { name: 'Fellowship', status: 'pace', pct: 50, done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace' },
+        { name: 'Leadership', status: 'behind', pct: 0, done: '0 of 2 events', need: 'Needs 1 more to be on pace', aria: '0%, behind' },
+        { name: 'Chapter meetings', status: 'pace', pct: 25, done: '3 of 12 attended', need: 'Needs 6 of the 8 left', aria: '25%, on pace, needs 6 of the 8 left' }
+      ],
+      lp: [
+        { name: 'Service', status: 'pace', pct: 50, done: '5h of 10h', need: '4h 23m needed by now', aria: '50%, on pace' },
+        { name: 'Fellowship', status: 'behind', pct: 25, done: '1 of 4 events', need: 'Needs 1 more to be on pace', aria: '25%, behind' },
+        { name: 'Chapter meetings', status: 'pace', pct: 33, done: '4 of 12 attended', need: 'Needs 5 of the 8 left', aria: '33%, on pace, needs 5 of the 8 left' }
+      ]
+    },
 
     tasks: [
       { id: 't1', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · $85.00', label: ['attention', 'Due soon'] },
@@ -66,10 +95,10 @@ window.DATA = (function () {
 
     events: [
       { id: 'e7', title: 'Library book sale setup', date: 'Tue, Mar 16', time: '3:00–5:00 PM', week: 'This week', credit: ['Service 2h'], signed: 8, cap: 10, lock: 'Mon, Mar 15 at 12:00 PM', locked: true, my: 'signed', org: 'pr', chair: 'jl', place: 'Love Library, Room 430', address: '5500 Campanile Dr, San Diego', cal: 'Service calendar' },
-      { id: 'e1', title: 'Beach cleanup at Mission Bay', date: 'Thu, Mar 18', time: '2:00–5:00 PM', week: 'This week', credit: ['Service 3h', 'Fellowship 1'], signed: 14, cap: 20, lock: 'Wed, Mar 17 at 5:00 PM', my: 'none', org: 'pr', chair: 'jl', place: 'De Anza Cove, Mission Bay', address: '3000 N Mission Bay Dr, San Diego', cal: 'Service calendar', clash: 'CS 210 lab, 4:00–5:50 PM', carpools: '3 carpools · 9 seats free',
+      { id: 'e1', title: 'Beach cleanup at Mission Bay', date: 'Thu, Mar 18', time: '2:00–5:00 PM', week: 'This week', credit: ['Service 3h', 'Fellowship 1'], signed: 14, cap: 20, lock: 'Wed, Mar 17 at 5:00 PM', my: 'none', org: 'pr', chair: 'jl', place: 'De Anza Cove, Mission Bay', address: '3000 N Mission Bay Dr, San Diego', cal: 'Service calendar', clash: 'CS 210 lab, 4:00–5:50 PM', carpools: '3 carpools · 9 seats free', ciAt: '1:58 PM',
         about: 'We’ll pick up litter along the shore with the Mission Bay conservancy. Gloves, bags and grabbers are provided. Wear closed-toe shoes and bring water and sunscreen.' },
       { id: 'e3', title: 'Trivia night', date: 'Fri, Mar 19', time: '7:00–8:30 PM', week: 'This week', credit: ['Fellowship 1'], signed: 11, cap: 12, lock: 'Fri, Mar 19 at 12:00 PM', my: 'held', heldUntil: '10:00 AM Thu, Mar 18', org: 'hp', chair: 'gl', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Fellowship calendar' },
-      { id: 'e2', title: 'Food bank sorting shift', date: 'Sat, Mar 20', time: '9:00 AM–12:00 PM', week: 'This week', credit: ['Service 3h'], signed: 20, cap: 20, waiting: 3, lock: 'Thu, Mar 18 at 5:00 PM', my: 'none', org: 'pr', chair: 'nw', place: 'San Diego Food Bank', address: '9850 Distribution Ave, San Diego', cal: 'Service calendar' },
+      { id: 'e2', title: 'Food bank sorting shift', date: 'Sat, Mar 20', time: '9:00 AM–12:00 PM', week: 'This week', credit: ['Service 3h'], signed: 20, cap: 20, waiting: 3, heldUntil: '10:00 AM Thu, Mar 18', lock: 'Thu, Mar 18 at 5:00 PM', my: 'none', org: 'pr', chair: 'nw', place: 'San Diego Food Bank', address: '9850 Distribution Ave, San Diego', cal: 'Service calendar' },
       { id: 'e4', title: 'Chapter meeting', date: 'Sun, Mar 21', time: '6:00–7:30 PM', week: 'This week', credit: ['Chapter meetings 1'], signed: 41, cap: 80, lock: 'Sun, Mar 21 at 12:00 PM', my: 'signed', org: 'df', chair: 'ak', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar' },
       { id: 'e5', title: 'Leadership workshop', date: 'Wed, Mar 24', time: '7:00–8:30 PM', week: 'Next week', credit: ['Leadership 1'], signed: 15, cap: 15, waiting: 5, lock: 'Tue, Mar 23 at 5:00 PM', my: 'waiting', line: '4th', org: 'am', chair: 'mb', place: 'Arts and Letters, Room 101', address: '5500 Campanile Dr, San Diego', cal: 'Leadership calendar' },
       { id: 'e6', title: 'Trail restoration at Mission Trails', date: 'Sat, Mar 27', time: '8:00 AM–12:00 PM', week: 'Next week', credit: ['Service 4h'], signed: 9, cap: 16, lock: 'Thu, Mar 25 at 5:00 PM', my: 'none', org: 'pr', chair: 'sg', place: 'Mission Trails Regional Park', address: '1 Father Junipero Serra Trail, San Diego', cal: 'Service calendar',
@@ -78,7 +107,7 @@ window.DATA = (function () {
     ],
     past: [
       { id: 'p1', title: 'Blood drive volunteers', date: 'Sat, Mar 13', time: '9:00 AM–1:00 PM', credit: ['Service 3h', 'Fellowship 1'], signed: 8, cap: 10, state: 'to-close', org: 'pr', chair: 'ak' },
-      { id: 'p2', title: 'Coffee social', date: 'Wed, Mar 10', time: '10:00–11:00 AM', credit: ['Fellowship 1'], signed: 12, cap: 20, state: 'closed', org: 'hp', chair: 'gl' },
+      { id: 'p2', title: 'Coffee social', date: 'Wed, Mar 10', time: '10:00–11:00 AM', credit: ['Fellowship 1'], signed: 12, cap: 20, state: 'closed', approved: 11, org: 'hp', chair: 'gl' },
       { id: 'p3', title: 'Park cleanup at Balboa', date: 'Sat, Mar 6', time: '9:00 AM–12:00 PM', credit: ['Service 3h'], signed: 15, cap: 15, state: 'closed', org: 'pr', chair: 'jl' }
     ],
     attendance: [
@@ -99,9 +128,10 @@ window.DATA = (function () {
     ],
 
     notifications: [
+      { icon: 'circle-alert', html: 'You’re behind on <b>Chapter meetings</b>: 2 of the 3 needed by now.', when: '20m ago', unread: true },
       { icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>.', when: '1h ago', unread: true },
       { icon: 'megaphone', html: '<b>Diego Flores</b> posted an announcement.', when: '2h ago', unread: true },
-      { icon: 'list-checks', html: '<b>Pay spring dues</b> is due in 4 days.', when: '5h ago', unread: true },
+      { icon: 'clock', html: '<b>Pay spring dues</b> is due in 3 days (Fri, Mar 19).', when: '5h ago', unread: false },
       { icon: 'inbox', html: '<b>Blood drive volunteers</b> is waiting to be closed.', when: 'Yesterday', unread: false },
       { icon: 'check', html: 'Your attendance at <b>Coffee social</b> was approved.', when: 'Wed', unread: false }
     ],
@@ -118,7 +148,7 @@ window.DATA = (function () {
     links: ['Chapter website', 'National APO site', 'Service hour form'],
 
     rosterCheck: [
-      { id: 'nw', email: 'noah.williams@example.edu', phone: '', type: 'Active', birthday: 'Apr 2', major: '', flag: ['attention', 'Missing fields'] },
+      { id: 'nw', email: 'noah.williams@example.ed', phone: '', type: 'Active', birthday: 'Apr 2', major: '', flag: ['attention', 'Missing fields'], flag2: ['danger', 'Email bounces'] },
       { id: 'gl', email: 'grace.liu@example', phone: '(619) 555-0177', type: 'Active', birthday: 'Sep 30', major: 'Biology', flag: ['danger', 'Email bounces'] },
       { id: 'lp', email: 'liam.patel@example.edu', phone: '(619) 555-0119', type: 'Pledge', birthday: '', major: '', flag: ['attention', 'Missing fields'] },
       { id: 'mc', email: 'maya.chen@example.edu', phone: '(619) 555-0131', type: 'Active', birthday: 'Jun 11', major: 'Accounting', flag: null },
@@ -154,7 +184,7 @@ window.DATA = (function () {
         { name: 'Image optimisations', state: 'fail', service: 'Vercel' } ] }
     ],
 
-    // Calendar (proposed in the calendar PR). Day numbers are March 2027 (Mar 1 is a Monday); 32+ means April.
+    // Calendar. Day numbers are March 2027 (Mar 1 is a Monday); 32+ means April.
     // k: 'c' chapter, 's' signed up (or held), 'g' the member's own Google event. s/e: start and end in hours.
     calendars: ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Pledge program'],
     googleCals: ['Personal', 'CS classes', 'Holidays in United States'],

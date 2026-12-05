@@ -1,4 +1,4 @@
-/* Check-in, forms for tasks, the chapter store and reports, as proposed in PR #167 (DESIGN.md › Layout).
+/* Check-in, forms for tasks, the chapter store and reports (DESIGN.md › Layout).
    Every name, number, date, price and photo is placeholder data. In the demo, buttons marked rs:<route>:<key>:<value>
    change that screen's state (demo.js). */
 (function () {
@@ -16,7 +16,7 @@
   function bigQR(px) { return U.qr().replace('class="qr"', 'class="qr ci-qr" style="width:' + px + 'px;height:' + px + 'px"'); }
   function photo(label, cls) { return '<div class="rs-photo' + (cls ? ' ' + cls : '') + '" role="img" aria-label="' + esc(label) + ' (placeholder photo)">' + I('image', 24) + '<span class="t-small">Placeholder photo</span></div>'; }
 
-  /* ================= Check-in (#106, #107) ================= */
+  /* ================= Check-in ================= */
   // The organiser's screen. st.mode: live | online | closed | full ; st.overlay: manual (check someone in by hand)
   S.checkinScreen = function (ctx, st) {
     st = st || {};
@@ -24,7 +24,7 @@
     var code = '<section class="box ci-code">' + bigQR(qs) + '<div class="ci-timer" style="width:' + qs + 'px" role="progressbar" aria-label="Time until the code changes" aria-valuenow="12" aria-valuemin="0" aria-valuemax="20"><i style="width:60%"></i></div><div class="t-small muted tnum">New code in 12s</div>' +
       (online ? '<div class="ci-typed t-mono" aria-label="Code K 7 Q 2 X M">K7Q2XM</div><p class="t-small muted ci-help">Share this screen in the call, or read the code out. Members type it at hq.aposdsu.org/check-in.</p>' : '') + '</section>';
     if (mode === 'full') return { bare: true, body: '<div class="ci-full">' + U.btn('Close', { size: 'md', cls: 'ci-close', act: 'rs:checkin-screen:mode:live' }) + code + '</div>' };
-    var times = ['9:14 AM', '9:11 AM', '9:08 AM', '9:06 AM', '9:03 AM', '9:02 AM'];
+    var times = ['1:58 PM', '1:55 PM', '1:51 PM', '1:47 PM', '1:44 PM', '1:40 PM'];
     var rows = people(6).map(function (m, i) {
       if (i === 1 && !online) return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'Sent a photo', right: U.lbl('attention', 'To review') });
       if (i === 0 && mode === 'closed') return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'By hand', right: '<span class="t-small muted tnum">5:12 PM</span>' });
@@ -37,8 +37,8 @@
       '<div style="margin-top:24px">' + U.box({ title: 'Checked in', counter: 6, aside: '14 of 20 signed up', body: rows }) + '</div>';
     var overlay = '';
     if (st.overlay === 'manual') {
-      var waiting = D.members.filter(function (x) { return x.type === 'Active'; }).slice(6, 11);
-      var list = '<div class="f-label" style="margin-top:16px">Signed up, not checked in (6)</div>' + waiting.map(function (m, i) { return U.check(i < 2, U.name(m)); }).join('') + U.check(false, 'Taylor Brooks', 'Not signed up');
+      var waiting = D.members.filter(function (x) { return x.type === 'Active' || x.type === 'Pledge'; }).slice(6, 14);
+      var list = '<div class="f-label" style="margin-top:16px">Signed up, not checked in (' + waiting.length + ')</div>' + waiting.map(function (m, i) { return U.check(i < 2, U.name(m)); }).join('');
       var dlgBody = U.field({ label: 'Find a member', inp: { value: '', ph: 'Name', icon: 'search' } }) + list;
       overlay = SCR.modal(ctx, { title: 'Check someone in', body: dlgBody, foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Check in 2', { v: 'primary', act: 'toast:Checked in 2 people.' }) : U.btn('Check in 2', { v: 'primary', size: 'lg', act: 'toast:Checked in 2 people.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
     }
@@ -68,8 +68,8 @@
     switch (s) {
       case 'ask': case 'checking':
         inner = U.mark(48) + '<h1>Check in to ' + EVENT + '</h1><p class="ci-line">HQ checks that you’re at the event. It uses your location once and doesn’t keep it.</p><div class="ci-act">' + U.btn('Share my location', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:ok', loading: s === 'checking', loadingText: 'Checking…' }) + '</div>'; break;
-      case 'ok': inner = result('circle-check', 'ok', 'You’re checked in', EVENT + ', 9:02 AM', back); break;
-      case 'already': inner = result('circle-check', 'ok', 'You’re already checked in', 'You checked in at 9:02 AM.', back); break;
+      case 'ok': inner = result('circle-check', 'ok', 'You’re checked in', EVENT + ', 1:58 PM', back); break;
+      case 'already': inner = result('circle-check', 'ok', 'You’re already checked in', 'You checked in at 1:58 PM.', back); break;
       case 'walkin': inner = result('circle-check', 'ok', 'You’re checked in', 'You weren’t signed up, so HQ added you to the list.', back); break;
       case 'far': inner = result('map-pin', 'warn', 'You seem to be too far away', 'HQ placed you 2.4 km from De Anza Cove. If you’re there, send a photo instead.', photoBtn); break;
       case 'noloc': inner = result('map-pin', 'warn', 'HQ couldn’t get your location', 'Allow location for this site in your browser’s settings and scan again, or send a photo instead.', photoBtn); break;
@@ -91,7 +91,7 @@
   S.checkinPhoto = function (ctx, st) { st = st || {}; return S.checkinPage(ctx, { state: st.state || 'photo' }); };
 
   // Chapter settings with the Check-in and Money groups.
-  var GROUPS = ['Name and look', 'Terms', 'Account types', 'Profile fields', 'Check-in', 'Money', 'Notifications', 'Google Workspace'];
+  // The sub-navigation is admin.js's Chapter settings groups (window.CH_GROUPS, read at render time because admin.js loads later).
   S.chapterGroup = function (ctx, st) {
     st = st || {};
     var g = st.group || 'Check-in', form;
@@ -106,19 +106,26 @@
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size }); };
     var b = bar2(ctx, green, cancel);
     if (isD(ctx)) {
-      var sub = '<nav class="set-sub" aria-label="Chapter settings">' + GROUPS.map(function (x) { return '<a href="#" class="nav-item' + (x === g ? ' cur' : '') + '">' + esc(x) + '</a>'; }).join('') + '</nav>';
+      var sub = '<nav class="set-sub" aria-label="Chapter settings">' + (window.CH_GROUPS || []).map(function (x) { var cur = x[1] === g; return '<a href="#" class="nav-item' + (cur ? ' cur' : '') + '" data-go="' + x[3] + '"' + (cur ? ' aria-current="page"' : '') + '>' + I(x[2], 16) + '<span>' + esc(x[1]) + '</span></a>'; }).join('') + '</nav>';
       return { nav: 'chapter', body: '<h1 class="t-page set-h1">Chapter settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(g) + '</h2><div class="form">' + form + '</div>' + b.foot + '</div></div>', toast: st.toast };
     }
     return { nav: 'chapter', back: 'Chapter settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(g) + '</h1><div class="form">' + form + '</div>', actionBar: b.actionBar, toast: st.toast };
   };
 
-  /* ================= Forms for tasks (#147, #148, #150) ================= */
+  /* ================= Forms for tasks ================= */
   var QS = [
     { t: 'Which term is this transcript for?', type: 'Multiple choice', req: true, opts: ['Fall 2026', 'Spring 2027'] },
     { t: 'Your student ID', type: 'Short answer', req: true },
     { t: 'Transcript', type: 'File upload', req: true },
     { t: 'Anything the exec board should know?', type: 'Paragraph', req: false }
   ];
+  // Other tasks' forms, by the task's title (st.title). Placeholder questions.
+  var FORM_QS = {
+    'Read the chapter bylaws': [
+      { t: 'Have you read the chapter bylaws?', type: 'Checkboxes', req: true, opts: ['I’ve read the bylaws'] },
+      { t: 'Anything you’d like explained?', type: 'Paragraph', req: false }
+    ]
+  };
   function closedQ(n, q, section) { return U.box({ body: U.row({ title: n + '. ' + esc(q.t || 'Untitled question'), meta: q.type, right: q.req ? U.lbl('', 'Required') : '', link: true }) }); }
   function openQ(ctx, n, q, o) {
     o = o || {};
@@ -139,25 +146,25 @@
     return U.box({ cls: 'fe-sec', head: '<h2 class="t-section">Section ' + n + ' of ' + of + '</h2>', aside: U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for section ' + n, size: 'md' }),
       body: '<div class="set-pad">' + U.field({ label: 'Section title', inp: { value: title } }) + U.field({ label: 'Description', opt: true, inp: {} }) + U.field({ label: 'After this section', inp: { value: after, select: true, state: err ? 'error' : '' }, err: err ? 'Choose a later section or Submit form.' : null }) + '</div>' });
   }
-  // st.mode: default | file | sections | errors | answered
+  // st.mode: default | file | sections | errors | answered ; st.title: the task's title (default Spring transcript)
   S.formEditor = function (ctx, st) {
     st = st || {};
-    var m = st.mode || 'default', boxes;
+    var m = st.mode || 'default', boxes, qs = FORM_QS[st.title] || QS;
     if (m === 'sections' || m === 'loop') {
       boxes = [sectionBox(1, 3, 'Term and ID', 'Go to the next section'), openQ(ctx, 1, QS[0], { sections: true, branch: true }), sectionBox(2, 3, 'Fall paperwork', 'Submit form'), closedQ(2, { t: 'Your fall advisor’s name', type: 'Short answer', req: true }), sectionBox(3, 3, 'Spring paperwork', m === 'loop' ? 'Go to section 1: Term and ID' : 'Submit form', m === 'loop'), closedQ(3, QS[2])];
     } else {
-      boxes = QS.map(function (q, i) {
+      boxes = qs.map(function (q, i) {
         var open = (m === 'file' && i === 2) || ((m === 'default' || m === 'answered') && i === 0) || (m === 'errors' && i === 1);
         return open ? openQ(ctx, i + 1, q, { noTitle: m === 'errors' }) : closedQ(i + 1, q);
       });
     }
     var flash = m === 'loop' ? U.flash('danger', 'Section 3 can’t go back to section 1. Choose a later section or Submit form.')
       : m === 'answered' ? U.flash('attention', '12 members have sent answers.', 'Changing a question changes it for them too, and removing one removes their answers to it.') : '';
-    var del = true ? '<div class="form-section"><h2 class="t-section">When uploaded files are deleted</h2><div class="radios">' + U.radio(true, 'After they’re approved', 'The record of who sent what, and when, stays.') + U.radio(false, 'When the task closes') + '</div></div>' : '';
+    var del = qs.some(function (q) { return q.type === 'File upload'; }) ? '<div class="form-section"><h2 class="t-section">When uploaded files are deleted</h2><div class="radios">' + U.radio(true, 'After they’re approved', 'The record of who sent what, and when, stays.') + U.radio(false, 'When the task closes') + '</div></div>' : '';
     var green = function (size, cls) { return U.btn('Save form', { v: 'primary', size: size, cls: cls, act: 'toast:Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'task-form' }); };
     var b = bar2(ctx, green, cancel);
-    var body = head(ctx, 'Form for Spring transcript', 'Members fill this in from the task. <a href="#" data-act="note:Preview">Preview</a>' + (isD(ctx) ? ' · <a href="#" data-go="task-form">Back to the task</a>' : '')) + (flash ? flash + '<div class="set-gap"></div>' : '') +
+    var body = head(ctx, 'Form for ' + (st.title || 'Spring transcript'), 'Members fill this in from the task. <a href="#" data-act="note:Preview">Preview</a>' + (isD(ctx) ? ' · <a href="#" data-go="task-form">Back to the task</a>' : '')) + (flash ? flash + '<div class="set-gap"></div>' : '') +
       '<div class="stack fe-stack">' + boxes.join('') + '</div><div class="btn-row" style="margin-top:16px">' + U.btn('Add question', { icon: 'plus', size: bsz(ctx) }) + U.btn('Add section', { icon: 'plus', size: bsz(ctx) }) + '</div>' + del + b.foot;
     return { nav: 'tasks', back: isD(ctx) ? null : 'Task', width: 'form', body: body, actionBar: b.actionBar, toast: st.toast };
   };
@@ -209,6 +216,7 @@
   // Approving a submission. st.overlay: sendback ; st.toast
   S.submission = function (ctx, st) {
     st = st || {};
+    if (st.waiver) return waiverSubmission(ctx, st);
     var m = D.member('jl') || people(2)[1];
     var fileH = '<div class="fa-file"><span class="thumb">' + I('file-text', 16) + '</span><div class="row-main"><div class="fn"><a href="#">transcript-spring-2027.pdf</a></div><div class="row-meta">PDF · 412 KB</div></div></div>';
     var ansBox = answers(false, false, fileH);
@@ -221,8 +229,25 @@
     }
     return { nav: 'tasks', back: 'Spring transcript', body: title + ansBox, actionBar: U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Approved.' }) + U.btn('Send back…', { size: 'bar', act: 'rs:submission:overlay:sendback' }), overlay: overlay, toast: st.toast };
   };
+  // st.waiver: Ryan Cooper's "Sign the risk waiver" submission, opened from that task's Who's done. st.approved: after Approve, no buttons.
+  function waiverSubmission(ctx, st) {
+    var m = D.member('rc'), ok = !!st.approved;
+    var file = ok ? '<span class="muted">risk-waiver-ryan-cooper.pdf</span><div class="t-small muted">Deleted Mar 15, after approval</div>'
+      : '<div class="fa-file"><span class="thumb">' + I('file-text', 16) + '</span><div class="row-main"><div class="fn"><a href="#">risk-waiver-ryan-cooper.pdf</a></div><div class="row-meta">PDF · 238 KB</div></div></div>';
+    var ansBox = U.box({ body: ans('Your full name', 'Ryan Cooper') + ans('Emergency contact', 'Laura Cooper, <span class="tnum">(619) 555-0142</span>') + ans('The signed waiver', file) + ans('Anything the exec board should know?', '<span class="muted">No answer</span>') });
+    var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1><div class="t-small muted" style="margin:4px 0 ' + (ok ? 8 : 16) + 'px"><a href="#" data-go="task-members">Sign the risk waiver</a> · Sent Sun, Mar 14, 8:02 PM</div>' +
+      (ok ? '<div class="labels" style="margin-bottom:16px">' + U.lbl('success', 'Approved') + '<span class="t-small muted">by you, Mon, Mar 15</span></div>' : '');
+    var toastTxt = 'Approved. ' + U.name(m) + '’s files were deleted.';
+    var overlay = st.overlay === 'sendback' ? SCR.modal(ctx, { title: 'Send back to ' + U.name(m) + '?', body: U.field({ label: 'What needs to change?', input: '<div class="ta">The waiver isn’t signed.</div>' }),
+      foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Send back', { v: 'primary', act: 'toast:Sent back.' }) : U.btn('Send back', { v: 'primary', size: 'lg', act: 'toast:Sent back.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true }) : '';
+    if (isD(ctx)) {
+      var side = ok ? '' : '<div class="side"><div style="display:flex;flex-direction:column;gap:8px">' + U.btn('Approve', { v: 'primary', size: 'lg', full: true, act: 'rst:submission:approved:true|' + toastTxt }) + U.btn('Send back…', { size: 'lg', full: true, act: 'rs:submission:overlay:sendback' }) + '</div></div>';
+      return { nav: 'tasks', body: ok ? '<div style="max-width:720px">' + title + ansBox + '</div>' : '<div class="detail"><div>' + title + ansBox + '</div>' + side + '</div>', overlay: overlay, toast: st.toast };
+    }
+    return { nav: 'tasks', back: 'Sign the risk waiver', body: title + ansBox, actionBar: ok ? null : U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'rst:submission:approved:true|' + toastTxt }) + U.btn('Send back…', { size: 'bar', act: 'rs:submission:overlay:sendback' }), overlay: overlay, toast: st.toast };
+  }
 
-  /* ================= The chapter store (#131) ================= */
+  /* ================= The chapter store ================= */
   var ITEMS = [
     { id: 'hoodie', n: 'Chapter hoodie', p: '$35.00 – $40.00', photo: true }, { id: 'polo', n: 'Service polo', p: '$28.00', photo: true }, { id: 'stickers', n: 'Sticker pack', p: '$5.00', photo: true },
     { id: 'bottle', n: 'Water bottle', p: '$15.00', photo: true }, { id: 'tote', n: 'Tote bag', p: '$12.00', photo: false }, { id: 'pin', n: 'Letter pin', p: '$8.00', photo: true, hidden: true }
@@ -234,7 +259,7 @@
   S.store = function (ctx, st) {
     st = st || {};
     var t = st.role === 'treasurer';
-    var tabs = t ? '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, cur: true }, { t: 'Orders', n: 14, act: 'go:store-orders' }]) + '</div><div style="height:16px"></div>' : '';
+    var tabs = t ? '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, cur: true }, { t: 'Orders', n: 4, act: 'go:store-orders' }]) + '</div><div style="height:16px"></div>' : '';
     var orders = t || st.noOrders || st.empty ? '' : U.box({ title: 'Your orders', body: U.row({ title: 'Chapter hoodie, M', meta: 'Order 1042 · $35.00', right: U.lbl('attention', 'Not paid'), link: true, go: 'store-order' }) + U.row({ title: 'Sticker pack', meta: 'Order 1017 · $5.00', right: U.lbl('success', 'Paid') }) }) + '<div style="height:' + (isD(ctx) ? 24 : 16) + 'px"></div>';
     var items = st.empty ? U.box({ body: U.empty({ icon: 'shopping-bag', title: 'Nothing in the store yet.', btn: t ? U.btn('New item', { size: bsz(ctx), go: 'store-item-form' }) : '' }) })
       : U.box({ title: 'Items', counter: t ? null : 5, body: '<div class="grid-tiles">' + ITEMS.filter(function (x) { return t || !x.hidden; }).map(function (x) { return tile(x, t); }).join('') + '</div>' });
@@ -268,44 +293,48 @@
     }
     return { nav: 'store', back: isD(ctx) ? null : 'Store', width: 'form', body: body, toast: st.toast };
   };
-  // st.tab: unpaid | paid | picked | all ; st.selected ; st.toast
+  // st.tab: unpaid | paid | picked | all ; st.selected ; st.toast ; st.markedPaid (Jordan Lee's order 1041 just marked paid)
   S.storeOrders = function (ctx, st) {
     st = st || {};
-    var tab = st.tab || 'unpaid', sel = !!st.selected;
+    var tab = st.tab || 'unpaid', sel = !!st.selected, mp = !!st.markedPaid;
+    var toast = mp && !('toast' in st) ? U.toast('Marked paid. Jordan Lee was notified.', 'ok', 'Undo') : st.toast;
     var O = [['1042', 'ak', 'Chapter hoodie, M', '35.00', 'Mar 15', 'unpaid'], ['1041', 'jl', 'Service polo, L', '28.00', 'Mar 15', 'unpaid'], ['1039', 'pr', 'Chapter hoodie, XL', '40.00', 'Mar 14', 'unpaid'], ['1036', 'mb', 'Water bottle', '15.00', 'Mar 12', 'unpaid'], ['1031', 'hp', 'Sticker pack × 2', '10.00', 'Mar 10', 'paid'], ['1017', 'ak', 'Sticker pack', '5.00', 'Mar 4', 'picked']];
+    if (mp) O[1] = O[1].slice(0, 5).concat('paid');
     var rows = O.filter(function (o) { return tab === 'all' || o[5] === tab; });
     var label = { unpaid: ['attention', 'Not paid'], paid: ['success', 'Paid'], picked: ['done', 'Picked up'] };
     var tr = rows.map(function (o, i) {
       var m = D.member(o[1]) || people(1)[0];
-      var btn = o[5] === 'unpaid' ? U.btn('Mark paid', { size: 'sm', act: 'toast:Marked paid. ' + U.name(m) + ' was notified.' }) : o[5] === 'paid' ? U.btn('Mark picked up', { size: 'sm', act: 'toast:Marked picked up.' }) : '';
+      var btn = o[5] === 'unpaid' ? U.btn('Mark paid', { size: 'sm', act: o[0] === '1041' ? 'rs:store-orders:markedPaid:true' : 'toast:Marked paid. ' + U.name(m) + ' was notified.' }) : o[5] === 'paid' ? U.btn('Mark picked up', { size: 'sm', act: 'toast:Marked picked up.' }) : '';
       return '<tr><td class="cbcol"><span class="cb' + (sel && i < 3 ? ' on' : '') + '" role="checkbox" aria-checked="' + (sel && i < 3) + '" aria-label="Select order ' + o[0] + '">' + (sel && i < 3 ? I('check', 16) : '') + '</span></td><td class="sticky-col nw strong">' + esc(U.name(m)) + '</td><td class="tnum">' + o[0] + '</td><td class="nw">' + esc(o[2]) + '</td><td class="r tnum">$' + o[3] + '</td><td class="nw">' + o[4] + '</td><td>' + U.lbl(label[o[5]][0], label[o[5]][1]) + '</td><td>' + btn + '</td></tr>';
     }).join('');
-    var show = { unpaid: 'Not paid (4)', paid: 'Paid (1)', picked: 'Picked up (1)', all: 'All (6)' }[tab];
+    var show = { unpaid: mp ? 'Not paid (3)' : 'Not paid (4)', paid: mp ? 'Paid (2)' : 'Paid (1)', picked: 'Picked up (1)', all: 'All (6)' }[tab];
     var headRow = sel ? '<div class="bulk-bar"><b>3 selected</b>' + U.btn('Mark paid', { size: 'sm', act: 'toast:Marked 3 orders paid.' }) + U.btn('Mark picked up', { size: 'sm' }) + '</div>' : '<h2 class="t-section">Orders</h2>';
     var aside = sel ? '' : '<span class="t-small muted">Show</span>' + U.input({ value: show, select: true, cls: 'rs-show', aria: 'Show' });
     var table = rows.length ? '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="cbcol"><span class="sr-only">Select</span></th><th class="sticky-col">Member</th><th>Order</th><th>Item and size</th><th class="r">Total</th><th>Ordered</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + tr + '</tbody></table>' + (isD(ctx) ? '' : '<span class="fade-edge"></span>') + '</div>'
       : U.emptyRow('No orders waiting to be paid.');
-    var body = head(ctx, 'Store', null, headAction(ctx, 'New item', 'plus', 'store-item-form')) + '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, act: 'go:store' }, { t: 'Orders', n: 14, cur: true }]) + '</div><div style="height:16px"></div>' +
+    var body = head(ctx, 'Store', null, headAction(ctx, 'New item', 'plus', 'store-item-form')) + '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, act: 'go:store' }, { t: 'Orders', n: mp ? 3 : 4, cur: true }]) + '</div><div style="height:16px"></div>' +
       (sel ? '<section class="box"><div class="box-h" style="padding:0">' + headRow + '</div>' + table + '</section>' : U.box({ head: headRow, aside: aside, body: table }));
-    return { nav: 'store', width: isD(ctx) ? 'wide' : '', body: body, toast: st.toast };
+    return { nav: 'store', width: isD(ctx) ? 'wide' : '', body: body, toast: toast };
   };
+  // st.mode: edit (default, the hoodie, which has orders) | new (blank)
   S.storeItemForm = function (ctx, st) {
     st = st || {};
-    var sizes = [['S', '35.00'], ['M', '35.00'], ['L', '35.00'], ['XL', '40.00']];
-    var rows = sizes.map(function (s) { return '<div class="row" style="align-items:flex-start;gap:8px">' + U.input({ value: s[0], style: 'width:120px;flex:none', aria: 'Size' }) + '<div class="inp rs-money" style="flex:1"><span class="pre">$</span><span class="v"><span class="vt tnum">' + s[1] + '</span></span></div>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove size ' + s[0], size: bsz(ctx) }) + '</div>'; }).join('');
-    var form = U.field({ label: 'Name', inp: { value: 'Chapter hoodie' } }) +
-      '<div class="field"><div class="f-label">Photo<span class="opt">Optional</span></div>' + U.box({ body: U.fileRow({ name: 'hoodie-front.jpg', meta: 'JPG · 96 KB', icon: 'image', one: true, saved: true }) }) + '</div>' +
-      U.field({ label: 'Description', opt: true, input: '<div class="ta">Heavyweight navy hoodie with the chapter letters on the front. Pick it up from the Treasurer at a chapter meeting.</div>' }) +
+    var isNew = st.mode === 'new';
+    var sizes = isNew ? [['', '']] : [['S', '35.00'], ['M', '35.00'], ['L', '35.00'], ['XL', '40.00']];
+    var rows = sizes.map(function (s) { return '<div class="row" style="align-items:flex-start;gap:8px">' + U.input({ value: s[0], style: 'width:120px;flex:none', aria: 'Size' }) + '<div class="inp rs-money" style="flex:1"><span class="pre">$</span><span class="v">' + (s[1] ? '<span class="vt tnum">' + s[1] + '</span>' : '<span class="ph-text"></span>') + '</span></div>' + U.btn('', { v: 'icon', icon: 'x', aria: s[0] ? 'Remove size ' + s[0] : 'Remove size', size: bsz(ctx) }) + '</div>'; }).join('');
+    var form = U.field({ label: 'Name', inp: { value: isNew ? '' : 'Chapter hoodie', state: isNew ? 'focus' : '' } }) +
+      '<div class="field"><div class="f-label">Photo<span class="opt">Optional</span></div>' + (isNew ? (isD(ctx) ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag a file here or <a href="#">choose a file</a></div><div class="t-small">A PNG or JPG photo.</div></div>' : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg' })) : U.box({ body: U.fileRow({ name: 'hoodie-front.jpg', meta: 'JPG · 96 KB', icon: 'image', one: true, saved: true }) })) + '</div>' +
+      U.field({ label: 'Description', opt: true, input: isNew ? '<div class="ta"><span class="ph-text"></span></div>' : '<div class="ta">Heavyweight navy hoodie with the chapter letters on the front. Pick it up from the Treasurer at a chapter meeting.</div>' }) +
       '<div class="field"><div class="f-label">Sizes and prices</div>' + U.box({ body: rows }) + '<a href="#" class="fe-add">Add size</a><div style="margin-top:4px">' + U.check(false, 'One size only') + '</div></div>' +
       '<div style="margin-top:8px">' + U.switchRow('Show in the store', true) + '</div>' +
-      '<p class="t-small muted" style="margin-top:8px">This item has orders, so it can be hidden but not deleted.</p>';
-    var green = function (size, cls) { return U.btn('Save item', { v: 'primary', size: size, cls: cls, act: 'toast:Saved.' }); };
+      (isNew ? '' : '<p class="t-small muted" style="margin-top:8px">This item has orders, so it can be hidden but not deleted.</p>');
+    var green = function (size, cls) { return U.btn(isNew ? 'Create item' : 'Save item', { v: 'primary', size: size, cls: cls, act: isNew ? 'toast:Item created.' : 'toast:Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'store' }); };
     var b = bar2(ctx, green, cancel);
-    return { nav: 'store', back: isD(ctx) ? null : 'Store', width: 'form', body: head(ctx, 'Edit item') + '<div class="form">' + form + '</div>' + b.foot, actionBar: b.actionBar };
+    return { nav: 'store', back: isD(ctx) ? null : 'Store', width: 'form', body: head(ctx, isNew ? 'New item' : 'Edit item') + '<div class="form">' + form + '</div>' + b.foot, actionBar: b.actionBar };
   };
 
-  /* ================= Reports (#154, #155) ================= */
+  /* ================= Reports ================= */
   S.reports = function (ctx) {
     var ready = [['Attendance across events', 'Who came to each event this term'], ['Progress on each requirement', 'Everyone’s figures and status'], ['Who owes what', 'Dues, fees and store orders not paid'], ['Member details', 'Contact details and profile fields you can see']];
     var saved = [['Hours by member', 'Credit · Saved by Priya Raman, Mar 12'], ['Chapter meetings by week', 'Attendance · Saved by you, Mar 8'], ['Spring dues paid', 'Money · Saved by Marcus Brown, Feb 27']];
@@ -347,7 +376,7 @@
     var viewSeg = U.segs([['Table', 'table'], ['Bar', 'chart-bar'], ['Line', 'chart-line']], views.indexOf(view), { act: 'rs:report:view', aria: 'View', alwaysIcon: true });
     var tools = '<div class="rp-tools"><button type="button" class="btn' + (d ? '' : ' lg') + '" data-act="rs:report:overlay:columns">' + I('list-checks', 16) + '<span>Columns</span>' + U.counter(4) + '</button><button type="button" class="btn' + (d ? '' : ' lg') + '" data-act="filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + U.counter(1) + '</button>' + (d ? '<span class="grow"></span>' + viewSeg : '') + '</div>' +
       (d ? '' : '<div style="margin-top:12px">' + viewSeg + '</div>') + (st.nonum ? '<p class="t-small muted" style="margin-top:8px">Add a number column, like Hours, to see a chart.</p>' : '') +
-      '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Requirement is Service">Requirement <b>Service</b>' + I('x', 16) + '</button><a href="#">Clear filters</a></div>';
+      '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Requirement is ' + (att ? 'Chapter meetings' : 'Service') + '">Requirement <b>' + (att ? 'Chapter meetings' : 'Service') + '</b>' + I('x', 16) + '</button><a href="#">Clear filters</a></div>';
     var ms = people(8), box;
     if (st.loading) box = U.box({ head: '<h2 class="t-section">Rows</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>Requirement</th><th class="r">Hours</th><th class="r">Events</th></tr></thead></table></div>' + U.skelRows(5) });
     else if (st.empty) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx) }) }) });
