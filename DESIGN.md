@@ -36,6 +36,8 @@ colors:
   button-primary-hover-dark: "#29903B"
   button-danger: "#CF222E"
   button-danger-dark: "#DA3633"
+  button-danger-hover: "#A40E26"
+  button-danger-hover-dark: "#B62324"
   button-default: "#F6F8FA"
   button-default-dark: "#212830"
   button-default-fg: "#25292E"
@@ -238,7 +240,7 @@ components:
     backgroundColor: "{colors.button-default}"
     textColor: "{colors.button-default-fg}"
     rounded: "{rounded.md}"
-    padding: "0 12px"
+    padding: "0 16px"
     height: "40px"
   button-default-hover:
     backgroundColor: "{colors.control-hover}"
@@ -249,6 +251,9 @@ components:
     rounded: "{rounded.md}"
     padding: "0 16px"
     height: "40px"
+  button-danger-hover:
+    backgroundColor: "{colors.button-danger-hover}"
+    textColor: "{colors.on-emphasis}"
   input:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.fg-default}"
@@ -473,6 +478,7 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Muted text | Accent muted | 5.37 | 5.80 |
 | White | Primary button | 4.52 | 4.63 |
 | White | Danger button | 5.36 | 4.61 |
+| White | Danger button, hover | 7.87 | 6.45 |
 | White | Accent emphasis (bell badge) | 5.19 | 4.63 |
 | Default button text | Default button | 13.74 | 13.67 |
 | Default text | Counter | 13.95 | 14.48 |
@@ -571,18 +577,19 @@ Tailwind 4's defaults, no custom ones:
 
 ### Spacing
 
-A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page padding is 16px on phones, 24px on tablets and 32px on desktop. Boxes stack 16px apart on phones and 24px on desktop. Rows inside a box have 12px vertical and 16px horizontal padding. There's always more space above a heading than below it: 24px above a section title, 8px below.
+A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three optical exceptions sit off it on purpose: 7px side padding in counters and the bell, and a filter chip's 10px on the side of its x. Page padding is 16px on phones, 24px on tablets and 32px on desktop. Boxes stack 16px apart on phones and 24px on desktop. Rows inside a box have 12px vertical and 16px horizontal padding. There's always more space above a heading than below it: 24px above a section title, 8px below.
 
 ### The shell
 
 **Phone (under 768px)**
-- **App bar:** 56px, sticky at the top, `canvas-subtle` with a bottom border.
+- **App bar:** 56px, sticky at the top, `canvas-subtle` with a bottom border. The logo mark and app name sit 8px apart. A back button's chevron is 20px and 4px from its text, and starts 4px left of the padding edge, so the arrow's point lines up with the page text.
   - Left: the logo mark (28px) and the app name ("APO HQ", from settings), 16/24 600, linking home. On a detail page the left side is a back button instead: chevron-left plus the parent's name ("Events"), in link blue, with a 44px tap area.
   - Right, 8px apart: the bell (see Components) and the member's avatar (32px, opens the account menu: Your profile, Settings and Sign out; see Member settings). There is no global search; lists have their own search fields.
 - **Bottom tab bar:** 64px plus the phone's safe-area inset, `canvas` with a top border.
   - Five equal tabs, each an icon (24px) over a label (label type): Home (`house`), Events (`map-pin`), Calendar (`calendar-days`), Roster (`users`), More (`menu`). The desktop sidebar and tablet rail use the same icons.
   - The Calendar tab shows only while the calendar is switched on (see Calendar). Without it the bar has four equal tabs.
   - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
+  - On a page reached from More (Tasks, Announcements, the Officer and Admin pages, Settings), More is the current tab. On that page's own detail pages too.
 - **More** opens a bottom sheet with every other destination as a list, in this order:
   1. Tasks, Leaderboards, What I owe, Store (while the store is switched on), Shared files, Announcements. Leaderboards uses the `list-ordered` icon and shows only while leaderboards are on.
   2. **Officer:** Closing queue, Requirements, Money, Reports. Shown only with permission.
@@ -591,14 +598,33 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
   5. Settings, Help, Report a bug, Sign out.
 - **Sticky action bar:** a detail page's primary action sits in a bar fixed above the tab bar (see Components).
 - **Page content:** scrolls between the app bar and the tab bar, with 16px side padding.
+- **The More list:** items are menu items (see Menu and popover), 40px tall, with a 16px `fg-muted` icon 8px from the name.
+  - Group headings ("Officer", "Admin", "Links"), here and in the desktop sidebar: small type, 600, `fg-muted`, 16px above and 4px below, inset 8px so they line up with the items' icons. The first group has no heading. A 1px `border-muted` divider (8px around it) comes before group 5.
+- **Icons for every destination** (lucide names, used in the More list, the sidebar and the rail):
+
+| Destination | Icon | Destination | Icon |
+|---|---|---|---|
+| Tasks | `list-checks` | Members and invitations | `user-plus` |
+| What I owe | `wallet` | Groups and positions | `network` |
+| Shared files | `folder` | Permissions | `key-round` |
+| Announcements | `megaphone` | Feature switches | `toggle-right` |
+| Closing queue | `inbox` | Audit log | `scroll-text` |
+| Requirements | `clipboard-list` | Chapter settings, Settings | `settings` |
+| Money | `banknote` | Each chapter link | `external-link` |
+| Reports | `chart-column` | Help | `circle-question-mark` |
+| Report a bug | `bug` | Sign out | `log-out` |
+| System (PR #159) | `gauge` | | |
+
+  Elsewhere: "Add a note" and "Edit note" use `sticky-note`, the Carpools fact `car`, a phone number `phone`, an image placeholder `image`, a "…" icon button `ellipsis`, a select's arrow `chevron-down`, the account menu's Your profile `user`, the offline page `wifi-off`, and the button spinner `loader-circle`. A page added later gets its icon here before it's built.
 
 **Tablet (768–1023px)**
-- The bottom tab bar becomes a **left rail**, 72px wide, full height under the app bar, with a right border. Same five items, icon (24px) over label, each 64px tall. The current item gets a `control-hover` background, a 6px radius and `fg-default` 600 text. More opens the same list as a sheet from the left.
+- The bottom tab bar becomes a **left rail**, 72px wide, full height under the app bar, with a right border. Same five items, icon (24px) over label (4px apart), each 64px tall, inset 4px from the rail's edges and 4px apart. The current item gets a `control-hover` background, a 6px radius and `fg-default` 600 text. Pages reached from More mark More, as on phones.
+- **More** opens the same list as a sheet from the left: 320px wide, the screen's full height (over the app bar and the rail), `canvas`, 12px radius on its right corners, the overlay shadow and backdrop. Its header is the sheet header ("More" and an x; see Dialog and sheet), and the list scrolls under it. Escape, the backdrop and the x close it.
 - One column, max 720px, centred in the space right of the rail. Page padding 24px.
 
 **Desktop (1024px and up)**
-- **Sidebar:** 248px, full height, `canvas`, right border, scrolls on its own.
-  - Top: the logo mark (32px) and the app name.
+- **Sidebar:** 248px, full height, `canvas`, right border, scrolls on its own. 16px padding at the sides and bottom; nav items have 8px side padding.
+  - Top: a 56px row, matching the top bar, with the logo mark (32px) and the app name, 8px apart.
   - Then nav items 32px tall: a 16px icon and body text, 8px between them, 6px radius.
   - Groups in this order: the member's own pages (Home, Events, Calendar, Tasks, Leaderboards, Roster, Shared files, Announcements, What I owe, and Store while it's switched on); **Officer** and **Admin** (each only with permission); **Links** (the chapter's own links).
   - Group headings are small type, 600, `fg-muted`, 16px above the group.
@@ -623,19 +649,21 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - Desktop: two columns, a 2/3 main column and a 1/3 side column, 24px apart. Each block has a home column, and the chapter's order applies within each column.
   - Main: My progress, My tasks, My upcoming events, Events you can sign up for.
   - Side: What I owe, Announcements, Recently shared files.
-- Above the blocks, one small line: "**Spring 2027** · Week 7 of 16" (term name in 600 `fg-default`, the rest `fg-muted`).
+- Above the blocks, one small line: "**Spring 2027** · Week 7 of 16" (term name in 600 `fg-default`, the rest `fg-muted`), 16px above the first block.
 
 **2. List page** (Events, Roster, Shared files, Audit log, Invitations, Notifications).
-- **Page header:** the title, then (desktop) the primary action, right-aligned, such as "New event". On phones the primary action is an icon button in the page header's top right, or a full-width default button under the title when it's text.
+- **Page header:** the title, then (desktop) the primary action, right-aligned, such as "New event". On phones the primary action is an icon button in the page header's top right, or a full-width default button under the title when it's text. A sub line under the title (small `fg-muted`) sits 4px below it. 16px separates the header from what follows (tabs, the search row or the first box).
 - **Underline tabs** when the list has kinds (Actives, Pledges, Alumni), each with a counter.
-- **Search and filter row:** a search field filling the row and a "Filter" default button with the sliders icon. Phone: both 40px tall and 8px apart. Desktop: 32px tall, with filter dropdowns inline when there are 3 or fewer.
+- **Search and filter row:** a search field filling the row and a "Filter" default button with the sliders icon. Phone: both 40px tall and 8px apart. Desktop: 32px tall, with filter dropdowns inline when there are 3 or fewer. 16px above and below the row.
 - **The list:** one box of rows. On desktop, a list whose rows have 3 or more attributes becomes a table inside the box (Roster, Audit log). On phone the same rows stay rows, with attributes in the metadata line.
-- **Long lists:** a "Show more" default button centred under the box, loading 50 more. Tables on desktop use pagination instead (see Components).
+- **Long lists:** a "Show more" default button centred 16px under the box, loading 50 more. Tables on desktop use pagination instead (see Components), 16px under the box, with 16px between its buttons and the count.
+- **Lists that stay rows on desktop:** Events and Notifications keep their rows at every width, inside the 1012px content column, because their rows read as sentences rather than columns. Desktop Events has the phone page's tabs and boxes (Fits your free time, then by week) with "New event" (green) in the header for anyone who may create events. Desktop Notifications has "Notification settings" (a default button with the settings icon) in the header; on phones it's a settings icon button.
 
 **3. Detail page** (Event, Member profile, Proposal, Task).
 - **Phone:** one column. Title, then labels, then any warning flash, then a box of facts, then sections (About, lists). The primary action goes in the sticky action bar. Secondary actions are default buttons in a row under the title.
+- **Spacing down the main column** (phone and desktop): the lines under the title (organiser, dates) start 4px below it; a credit or label line comes 12px below those, its labels 8px apart; then 16px between blocks (the button row, a flash, the facts box). Sections and the list boxes get 24px above them, and a "Show more" button 16px above it.
 - **Desktop:** a main column (max 720px) and a 296px right column, 24px apart.
-  - The right column holds the primary action (full-width green button), then the facts box, then secondary actions as invisible buttons with icons.
+  - The right column holds the primary action (full-width green button), then the facts box, then secondary actions as invisible buttons with icons, full width and left-aligned. 16px between those three parts, 8px between buttons stacked in the same part.
   - The main column holds the title, labels, flash, About and lists.
 
 **4. Form page** (New event, Requirement, Chapter settings forms).
@@ -668,6 +696,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
   - a box listing who or what is affected, with a count ("14 members lose their sign-up");
   - then the buttons: the destructive one names the action ("Delete event") and is red (`button-danger`), and "Cancel" is a default button.
 - Phone: the buttons stack full width, destructive on top. Desktop: right-aligned, Cancel then the destructive button.
+- **When nothing is lost** (closing an event, sending invitations, saving a setting that changes what people owe): the same layout, but the action button is green (`button-primary`) and still names the action ("Close event"). While the confirmation is open it's the screen's one green button; the page's own green button is behind the backdrop. Red is only for something that deletes or takes away.
 
 **8. Steps** (importing a spreadsheet, onboarding).
 - A form page with the step indicator above the title (see Components).
@@ -740,12 +769,12 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 **Sign-in page (`/`)** (decided 2026-12-03: as simple as possible, no explanation of HQ)
 - **Layout:** a single centred column 340px wide (phone: full width minus 32px), starting 48px from the top, on `canvas`.
 - **Logo mark:** 48px, centred.
-- **Heading:** "Sign in to APO HQ" (the app name from settings), 24/32, weight 400, centred, 16px below the mark.
-- **Sign-in panel:** a `canvas-subtle` box, 16px padding (20px on desktop), containing:
+- **Heading:** "Sign in to APO HQ" (the app name from settings), 24/32, weight 400, centred, 16px below the mark. A line under the heading, when a screen has one, is small `fg-muted`, centred, 4px below it.
+- **Sign-in panel:** 16px below the heading (or the error flash). A `canvas-subtle` box with a 1px `border-default` border and 6px radius, 16px padding (20px on desktop), containing:
   - "Email" label and field;
   - "Password" label with a "Forgot password?" link right-aligned on the same line, then the field;
   - a full-width green "Sign in" button, 40px.
-- **Divider:** a centred "or" in small `fg-muted` between two border lines.
+- **Divider:** a centred "or" in small `fg-muted` between two border lines, 8px from each, with 16px above and below.
 - **Google button:** a full-width default button with Google's "G" mark and "Sign in with Google", following Google's sign-in branding rules (Google's colored G on a neutral button, the exact wording).
 - **Footer:** 24px below, small `fg-muted` links "About" · "Privacy notice", centred.
 - **Nothing else on the page.**
@@ -754,7 +783,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 
 **Reading pages (`/about`, `/privacy`, the help page)**
 - **No app shell.** A 56px header: the logo mark and app name linking to `/`, and a "Sign in" link on the right (the member's avatar instead when signed in).
-- **Content:** max 720px, centred. Padding 16px on phones, 32px on desktop.
+- **Content:** max 720px, centred. Padding 16px on phones, 24px on tablets and 32px on desktop, matching the app's page padding.
 - **Styled like a GitHub README:**
   - h1 and h2 with a 1px `border-muted` line under them and 8px padding below;
   - paragraphs 16px apart;
@@ -2244,7 +2273,7 @@ Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows
 
 ## Components
 
-Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come from `lucide-react` (already approved), with stroke width 1.75: 16px inline, 20px in the app bar, 24px in the tab bar. Every interactive element shows the focus ring on keyboard focus: a 2px `focus-ring` outline with a 2px offset, following the element's radius. Hover changes only the background, so nothing moves. Motion: hover and selection changes take 80ms. Sheets, dialogs and menus open in 200ms with an ease-out curve (`cubic-bezier(0.16, 1, 0.3, 1)`) and close in 150ms. With "reduce motion" on, everything changes instantly.
+Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come from `lucide-react` (already approved), with stroke width 1.75: 16px inline, 20px in the app bar, 24px in the tab bar. Every interactive element shows the focus ring on keyboard focus: a 2px `focus-ring` outline with a 2px offset, following the element's radius. Hover changes only the background, so nothing moves. Motion: hover and selection changes take 80ms. Sheets, dialogs and menus open in 200ms with an ease-out curve (`cubic-bezier(0.16, 1, 0.3, 1)`) and close in 150ms. With "reduce motion" on, everything changes instantly, and nothing loops: skeletons hold still and spinners stop, while the words ("Saving…", "Still loading…") say that something is happening.
 
 ### Box (shadcn `Card`)
 - **Shape:** 1px `border-default`, 6px radius, `canvas` background, no shadow.
@@ -2314,6 +2343,9 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 - **A label is never the only thing a member can tap.** It isn't a button.
 - **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
 
+- **Icon:** when a label has one (Met's check), it's 12px, in the label's color, 4px before the word.
+- **A label line** (several labels together, under a row's title or a page title): labels 8px apart, wrapping to a new line 8px below. 8px above the line under a row's title; on a detail page, 12px below the lines under the title (see Detail page).
+
 ### Counter
 - **Shape:** 20px tall, at least 22px wide, 7px side padding, full radius, `counter-bg`, `fg-default`, label type, tabular figures.
 - **Where:** in box headers and underline tabs, beside the title, 8px away.
@@ -2322,7 +2354,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 - **Height:** 48px.
 - **Items:** 8px padding each side, 8px apart, each with its counter.
 - **The tab row:** has a 1px `border-default` bottom border running the full width (bleeding to the screen edges on phones).
-- **States:** the current tab is `fg-default` 600 with a 2px `tab-indicator` line on the bottom border. The others are `fg-default` 400, with a `control-hover` 6px-radius background on hover.
+- **States:** the current tab is `fg-default` 600 with a 2px `tab-indicator` line on the bottom border. The others are `fg-default` 400, with a `control-hover` 6px-radius background on hover, 32px tall and centred in the 48px row.
 - **Phone:** if the tabs don't fit, the row scrolls sideways with no visible scrollbar, and the current tab scrolls into view.
 - **Desktop:** tabs sit left-aligned under the page title.
 
@@ -2337,12 +2369,12 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | Large | 40px | 16px | body, 500 | Phone default, and desktop page actions |
 | Action bar | 44px | 16px | body, 600 | Phone sticky bars |
 
-Every button has at least a 44×44px tap area on phones, even when it looks smaller.
+Every button has at least a 44×44px tap area on phones, even when it looks smaller. The padding is the same for every variant at a size: a 40px default button has 16px, like the green one. An icon before the label is 16px, 8px from the text.
 
 **Variants:**
 - **Primary:** `button-primary`, white text, a `rgba(31,35,40,0.15)` border (dark: `rgba(240,246,252,0.1)`), `button-primary-hover` on hover. One per screen.
 - **Default:** `button-default`, `button-default-fg` text, `border-default`, `control-hover` on hover. Icons in it are `fg-muted`.
-- **Danger:** `button-danger` with white text. Used only as the final button of a confirmation.
+- **Danger:** `button-danger` with white text and the primary's border, `button-danger-hover` on hover (darker in both modes: a lighter red fails 4.5:1 with white in dark). Used only as the final button of a confirmation.
 - **Danger outline:** a default button with `danger-fg` text, for starting something destructive ("Delete event…", which then confirms).
 - **Invisible:** no background or border, `fg-default` text, `control-hover` on hover. For secondary actions in toolbars and side columns.
 - **Link:** `link` color, underline on hover.
@@ -2350,21 +2382,23 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 
 **States:**
 - **Disabled:** 50% opacity, no hover, `cursor: not-allowed`.
-- **Loading:** a 16px spinner replaces the icon, and the label changes to the verb in progress ("Signing up…", "Saving…"). The button stays its width and is disabled.
+- **Loading:** a 16px spinner (`loader-circle`, one turn every 0.8s, linear) replaces the icon, and the label changes to the verb in progress ("Signing up…", "Saving…"). The button stays its width and is disabled.
 
 **Copy:** buttons name their action: "Sign up", "Close event", "Save changes", never "OK" or "Submit".
 
 ### Fields (shadcn `Input`, `Textarea`, `Select`, `Checkbox`, `RadioGroup`, `Switch`)
 - **Text fields and selects:** 40px tall on phones, 32px on desktop. 12px padding, 1px `border-field`, 6px radius, `canvas` background, input type. The placeholder is `fg-muted`.
   - **Focus:** the focus ring plus `focus-ring` border.
-  - **Error:** `danger-fg` border, plus a message under the field in small `danger-fg` with a circle-alert icon.
+  - **Error:** `danger-fg` border, plus a message 4px under the field in small `danger-fg` with a 16px circle-alert icon, 4px from the text.
   - **Disabled:** `canvas-subtle` background, `fg-muted` text.
-- **Labels:** above the field, 600, 8px gap. "Optional" in `fg-muted` after the label when the field isn't required. Required fields aren't starred.
+  - **Icons inside** (search, the clear x): 16px, `fg-muted`, 8px from the text.
+- **Labels:** above the field, 600, 8px gap. "Optional" in `fg-muted` after the label when the field isn't required. Required fields aren't starred. A hint sits between the label and the field: 4px under the label and 8px above the field.
 - **Search field:** the search icon inside on the left, a clear button (x) on the right once there's text.
-- **Textarea:** at least 3 lines and grows with its text, up to 12 lines.
+- **Textarea:** 8px 12px padding. At least 3 lines and grows with its text, up to 12 lines.
 - **Checkbox:** 16px, 3px radius, `border-field`. Checked is `accent-emphasis` fill with a white check. The whole row (box plus label) is the tap target, at least 44px tall on phones.
 - **Radio:** 16px circle with the same colors. In a vertical list, 12px apart.
-- **Switch:** 32×20px track, full radius. Off: `border-field` border and `canvas-subtle` fill. On: `button-primary` fill. White knob. The label sits left, the switch right, and the row is the tap target.
+- **Switch:** 32×20px track, full radius. Off: `border-field` border and `canvas-subtle` fill. On: `button-primary` fill. A white 16px knob, 1px in from the track's edge, with a 1px `border-field` edge while off (none while on). The label sits left, the switch right, 16px apart at least, and the row is the tap target.
+- **Check and dot:** a checked box holds a white 12px check (stroke 2.5) and sits 8px from its label. A chosen radio is a 5px `accent-emphasis` ring around a 6px white centre, 8px from its label.
 - **Date and time:** the device's own pickers (`type="date"`, `type="time"`), styled as text fields. Shown in the chapter's timezone, with the zone named under the field when the device's zone differs ("Times are Pacific").
 
 ### Forms
@@ -2544,7 +2578,7 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 
 ### Flash (shadcn `Alert`)
 - **Shape:** full 1px border in the variant's border color, 6px radius, the variant's muted background, 12px 16px padding.
-- **Content:** a 16px icon on the left in the variant's `-fg`, `fg-default` text, and an optional second line in small type (`attention-subtle-fg` for the light attention flash, `fg-muted` otherwise). Never a colored stripe down one side.
+- **Content:** a 16px icon on the left in the variant's `-fg` (info, which has no `-fg` of its own, uses `link`), 8px from `fg-default` text, and an optional second line in small type (`attention-subtle-fg` for the light attention flash, `fg-muted` otherwise). Never a colored stripe down one side.
 - **Variants:**
 
 | Variant | Light border | Dark border | Icon | Use |
@@ -2563,7 +2597,9 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
   - Header: 16px padding, section title, an x close button.
   - Body: 16px padding.
   - Footer: 16px padding, top border, buttons right-aligned.
-- **Phone sheet:** from the bottom, full width, 12px top corners, a 4px × 32px `border-default` grab handle centred at the top, max 90% of the screen tall, scrolling inside.
+- **Phone sheet:** from the bottom, full width, 12px top corners, a 4px × 32px `border-default` grab handle centred 8px from the top, max 90% of the screen tall, scrolling inside.
+  - **Header:** the dialog's: 16px padding, the title in section title type, and an x icon button (40px, `aria-label` "Close") on the right, under the handle. No border under it. A sheet without a title (a picker's search) has the handle only.
+  - **Body and footer:** as in the dialog. A footer's buttons stack full width, the main action on top.
 - **Both:** behind them a `rgba(31,35,40,0.5)` backdrop (dark `rgba(1,4,9,0.8)`). Escape, the backdrop and the x close them, except while saving. Focus starts on the first field, or on Cancel in a confirmation.
 
 ### Menu and popover (shadcn `DropdownMenu`, `Popover`)
@@ -2586,17 +2622,18 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 
 ### Bell and notifications
 - **The bell:** a default-style bordered button, 32px tall with a 44px tap area, holding a 16px bell icon in `fg-muted`. Its `aria-label` says the count ("Notifications, 3 unread").
-- **Unread badge:** inside the button, right of the icon. A full-radius badge, 20px tall, at least 20px wide, `accent-emphasis` with white label text. More than 99 shows "99+". No unread: no badge, and the button is a 32px square.
+- **Unread badge:** inside the button, 4px right of the icon, with 7px padding on the button's sides. A full-radius badge, 20px tall, at least 20px wide, `accent-emphasis` with white label text. More than 99 shows "99+". No unread: no badge, and the button is a 32px square.
 - **The bell's menu:** on desktop a 360px popover, on phones a sheet. It holds the latest 5 notifications as rows:
   - a 16px icon for the kind;
   - the text in body type, with the subject in 600;
   - the time in small `fg-muted` ("2h ago");
-  - unread rows marked with an 8px `accent-emphasis` dot on the left.
+  - unread rows marked with an 8px `accent-emphasis` dot on the left, 8px from the row's edge and centred on the first line. Every row (read or not) has 24px left padding, so the icons line up whether or not the dot shows.
 - **The menu's footer:** "Mark all as read" (link) and "See all notifications" (link).
 - **The notifications page:** the list page pattern, one box, with "Unread" and "All" underline tabs. Its page header opens notification settings: on desktop a default "Notification settings" button with the `settings` icon, right of the title; on phones and tablets a `settings` icon button (`aria-label` "Notification settings") in the header's top right.
 
 ### Avatar
 - **Shape:** a circle with a 1px inner outline (`rgba(31,35,40,0.15)`, dark `rgba(255,255,255,0.15)`).
+- **Initials size**, at every width: 12px in a 24px avatar, 13px in 32px, 14px in 40px, 20px in 64px and 32px in 96px.
 - **Photo:** the member's photo, cropped square.
 - **No photo:** their initials (first letters of the preferred first name and last name) in `fg-muted` 600 on `avatar-bg`.
 - **Sizes:** 24px (tables, desktop pickers), 32px (app bar, lists on desktop, phone pickers), 40px (lists on phones), 64px (the profile on phones), 96px (the profile on desktop, and editing a profile).
@@ -2610,7 +2647,7 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **Urgent:** an urgent announcement has a danger "Urgent" label on the right of its first line.
 
 ### Facts list (inside a box)
-- **Rows:** a 16px `fg-muted` icon, then the value in body type, with an optional second line in small `fg-muted`.
+- **Rows:** a 16px `fg-muted` icon, 12px from the value in body type, with an optional second line in small `fg-muted`.
 - **Links:** a value that opens something is a link row with a chevron.
 - **Desktop forms and admin pages:** the labelled version: a 120px muted label column, then the value.
 
@@ -2623,7 +2660,7 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 ### Toast (`sonner`, already approved)
 - **Shape:** `canvas` (dark `canvas-subtle`), 1px border, 6px radius, overlay shadow, 12px 16px padding.
 - **Content:** a 16px icon (success check in `success-fg`, error circle-alert in `danger-fg`), body text, and optional action text as a link ("Undo").
-- **Position:** phones, bottom, 8px above the tab bar or action bar. Desktop, bottom right, 24px from the edges.
+- **Position:** phones, bottom, 8px above the tab bar or action bar, 16px from the sides. Tablet and desktop, bottom right, 24px from the edges, or 8px above a tablet's action bar. At its own width there, up to 400px.
 - **Timing:** 4 seconds, or 8 with an Undo. Errors stay until dismissed.
 - **Copy:** past tense, short. "Signed up.", "Saved.", "Copied 14 emails.", "Removed from the list."
 
@@ -2632,7 +2669,7 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **Use:** only to name icon-only buttons and explain a term. Never the only way to find something, since phones have no hover. Wherever a tooltip explains a term, a small info icon button opens the same text on tap. Which terms get one, and their text: Layout › Help page and tooltips.
 
 ### Empty state
-- Inside a box: one muted row. On a whole page with nothing yet: centred in the box, 32px padding, then:
+- Inside a box: one muted row. On a whole page with nothing yet: centred in the box, 32px padding, 8px between its parts (16px above the button), then:
   - a 24px `fg-muted` icon;
   - a section title ("No shared files yet");
   - one sentence in `fg-muted`;
@@ -2666,7 +2703,7 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 | Roster check, Email bounces tab | No emails are bouncing. | none |
 
 ### Loading
-- **Pages and boxes:** skeleton bars in the shape of what's coming. Text lines are 12px tall with full radius, `canvas-subtle` (dark `control-hover`), and a slow pulse (1.5s; still under reduce motion). Never a full-page spinner.
+- **Pages and boxes:** skeleton bars in the shape of what's coming. Text lines are 12px tall with full radius, `canvas-subtle` (dark `control-hover`), and a slow pulse: opacity from 100% to 50% and back over 1.5s, ease-in-out, repeating. With reduce motion on, the bars hold still at full opacity. Never a full-page spinner.
 - **Box lists:** 3 skeleton rows.
 - **Tables:** the header row plus 5 skeleton rows.
 - **Images:** a `canvas-subtle` block of the image's size.
