@@ -63,14 +63,15 @@
 
   /* ================= The page ================= */
   // st.tab: members | invitations | removed ; st.sel (rows selected) ; st.show ; st.loading ; st.empty ; st.q
-  // st.overlay: invite | invite-member | invite-waiting | fix | add | change | rowmenu | waitmenu | graduate | graduate-none | restore | lastadmin
+  // st.canceled (Liam's invitation cancelled)
+  // st.overlay: invite | invite-member | invite-waiting | fix | add | change | rowmenu | waitmenu | cancelinv | graduate | graduate-none | restore | lastadmin
   S.members = function (ctx, st) {
     st = st || {};
     var tab = st.tab || (st.sent ? 'invitations' : 'members'), d = isD(ctx);
     var action = d ? '<div class="btn-row">' + U.btn('Roster check', { icon: 'list-checks', size: 'lg', go: 'roster-check' }) + U.btn('Import', { icon: 'upload', size: 'lg', go: 'import' }) + U.btn('Invite someone', { v: 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
       : U.btn('', { v: 'icon', icon: 'user-plus', aria: 'Invite someone', size: 'lg', act: 'rs:members:overlay:invite' });
     var under = d ? '' : '<div class="mb-two">' + U.btn('Import', { icon: 'upload', size: 'lg', go: 'import' }) + U.btn('Roster check', { icon: 'list-checks', size: 'lg', go: 'roster-check' }) + '</div>';
-    var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: 601, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : 25, cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: 4, cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
+    var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: 601, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : st.canceled ? 24 : 25, cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: 4, cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
     var body = tab === 'invitations' ? invitations(ctx, st) : tab === 'removed' ? removed(ctx, st) : membersTab(ctx, st);
     return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Members and invitations', action) + under + tabs + body, overlay: overlays(ctx, st), toast: st.toast ? U.toast(st.toast) : null };
   };
@@ -99,6 +100,7 @@
     var d = isD(ctx), show = st.show || 'open';
     if (st.empty) return '<div style="height:16px"></div>' + U.box({ body: U.empty({ icon: 'mail', title: 'No invitations yet', text: 'Invite people one at a time, or import a spreadsheet.', btn: U.btn('Invite someone', { size: bsz(ctx), act: 'rs:members:overlay:invite' }) }) });
     var pool = st.sent ? [INVITES[4]].concat(INVITES.filter(function (x, i) { return i !== 4; })) : INVITES;
+    if (st.canceled) pool = pool.filter(function (x) { return x.id !== 'lp'; });
     var list = pool.filter(function (x) { return show === 'all' || (show === 'open' ? x.st !== 'accepted' : x.st === show); });
     if (st.emptyShow) list = [];
     var action = function (x) {
@@ -128,7 +130,7 @@
         return '<div class="row"><div class="row-main">' + lines + '</div></div>';
       }).join('');
     }
-    var aside = '<span class="t-small muted">Show</span>' + U.input({ value: SHOW[show], select: true, cls: 'mb-show', aria: 'Show' });
+    var aside = '<span class="t-small muted">Show</span>' + U.input({ value: st.canceled ? SHOW[show].replace('(25)', '(24)').replace('(12)', '(11)').replace('(205)', '(204)') : SHOW[show], select: true, cls: 'mb-show', aria: 'Show' });
     return '<div style="height:16px"></div>' + U.box({ head: '<h2 class="t-section">Invitations</h2>', aside: aside, body: body });
   }
 
@@ -173,7 +175,8 @@
       return modal(ctx, { title: t, body: emailField({ value: v, focus: true, hint: 'HQ sends a new invitation to this address.' }), foot: foot(ctx, greenBtn('Send invitation', 'rsx:members:overlay::Invitation sent to ' + (ov === 'add' ? 'ben.carter@example.edu' : ov === 'fix' ? 'zoe.martinez@example.edu' : 'liam.patel@example.edu') + '.')) });
     }
     if (ov === 'rowmenu') return menuPop(ctx, rowMenu(ctx, 'jl', true), menuPos(ctx, 'row'));
-    if (ov === 'waitmenu') return menuPop(ctx, [{ t: 'Resend invitation', icon: 'mail', act: 'rsx:members:overlay::Sent a new invitation. The old link no longer works.' }, { t: 'Change email', icon: 'pencil', act: 'rs:members:overlay:change' }], menuPos(ctx, 'wait', st.show));
+    if (ov === 'waitmenu') return menuPop(ctx, [{ t: 'Resend invitation', icon: 'mail', act: 'rsx:members:overlay::Sent a new invitation. The old link no longer works.' }, { t: 'Change email', icon: 'pencil', act: 'rs:members:overlay:change' }, '-', { t: 'Cancel invitation…', icon: 'trash-2', danger: true, act: 'rs:members:overlay:cancelinv' }], menuPos(ctx, 'wait', st.show));
+    if (ov === 'cancelinv') return modal(ctx, { title: 'Cancel Liam Patel’s invitation?', body: '<p>Their link stops working, and HQ deletes the member record made for them. You can invite them again later.</p>', foot: foot(ctx, dangerBtn('Cancel invitation', 'rsx:members:overlay,canceled:,true:Invitation cancelled.'), 'Keep invitation') });
     if (ov === 'graduate' || ov === 'graduate-none') {
       var none = ov === 'graduate-none';
       var who = (none ? [['bc', 'Alumni'], ['ns', 'Alumni']] : [['df', 'Active'], ['jl', 'Active'], ['mc', 'Active'], ['bc', 'Alumni']]).map(function (w) {
@@ -212,7 +215,7 @@
 
   /* ================= A member's profile (officer view, with the timeline) ================= */
   var TIMELINE = [
-    ['Spring 2027', [['sticky-note', 'Stepping back from Historian duties until after midterms. Check in again in April.', 'Mar 3 · Priya Raman', true], ['briefcase', 'Historian', 'Executive board'], ['users', 'Active', 'From Jan 20, 2027']]],
+    ['Spring 2027', [['sticky-note', 'Asked to help plan the spring banquet slideshow with the Fellowship chair.', 'Mar 12 · Alex Kim', true, true], ['sticky-note', 'Stepping back from Historian duties until after midterms. Check in again in April.', 'Mar 3 · Priya Raman', true], ['briefcase', 'Historian', 'Executive board'], ['users', 'Active', 'From Jan 20, 2027']]],
     ['Fall 2026', [['users', 'Active', 'From Aug 24, 2026']]],
     ['Spring 2026', [['briefcase', 'Fellowship chair', 'Fellowship committee'], ['users', 'Active', 'From Jan 21, 2026']]],
     ['Fall 2025', [['users', 'Active', 'From Aug 25, 2025']]],
@@ -222,14 +225,14 @@
   function timelineBox(ctx, o) {
     o = o || {};
     var rows = TIMELINE.map(function (t) {
-      return '<div class="pick-h mb-term">' + t[0] + '</div>' + t[1].filter(function (e) { return o.officer || !e[3]; }).map(function (e) {
-        return U.fact(e[0], e[3] ? '<span class="mb-note">' + esc(e[1]) + '</span>' : esc(e[1]), e[2], { tail: e[3] ? U.lbl('', 'Private') : '' });
+      return '<div class="pick-h mb-term">' + t[0] + '</div>' + t[1].filter(function (e) { return (o.officer || !e[3]) && !(e[4] && o.noteGone); }).map(function (e) {
+        return U.fact(e[0], e[3] ? '<span class="mb-note">' + esc(e[1]) + '</span>' : esc(e[1]), e[2], { tail: e[3] ? U.lbl('', 'Private') + (e[4] ? U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Delete note', size: 'sm', act: 'rs:profile:overlay:delnote' }) : '') : '' });
       }).join('');
     }).join('');
     if (o.loading) rows = U.skelRows(3);
     return U.box({ title: 'Timeline', aside: o.officer ? U.btn('Add note', { icon: 'plus', size: 'sm', act: 'rs:profile:overlay:note' }) : '', body: rows, cls: 'mb-tl' });
   }
-  // st.id ; st.overlay: menu | menu-google | remove | remove-none | delete | reset | reset-bounce | lastadmin | note ; st.typed ; st.removed ; st.deleted ; st.own ; st.missing ; st.tlLoading
+  // st.id ; st.overlay: menu | menu-google | remove | remove-none | delete | reset | reset-bounce | lastadmin | note | delnote ; st.noteGone ; st.typed ; st.removed ; st.deleted ; st.own ; st.missing ; st.tlLoading
   S.memberProfile = function (ctx, st) {
     st = st || {};
     var id = st.own ? D.me : (st.id || 'jl'), mm = M(id) || M('jl'), own = id === D.me, d = isD(ctx), officer = ctx.role !== 'member';
@@ -247,7 +250,7 @@
     var about = U.box({ title: 'About', body: fl('Stage', stage + '<div class="t-small muted">' + stageLine + '</div>') + fl('Major', st.missing ? '<span class="muted">Not filled in</span>' : 'Computer science') + fl('Pledge class', esc(mm.cls)) +
       ((officer || own) ? fl('Birth year', '2005', true) + fl('Home address', '4512 College Ave, San Diego', true) : '') });
     var prog = U.box({ title: 'Progress', body: D.progressOther.slice(0, 3).map(U.progRow).join('') });
-    var tl = timelineBox(ctx, { officer: officer, loading: st.tlLoading });
+    var tl = timelineBox(ctx, { officer: officer, loading: st.tlLoading, noteGone: st.noteGone });
     var flash = st.removed ? U.flash('info', 'Removed from the chapter Mar 15 by Diego Flores.', null, { extra: '<div style="margin-top:8px">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:profile:overlay:restore' }) + '</div>' })
       : st.missing ? U.flash('attention', 'Add your major. Your chapter asks every member for it. <a href="#" data-go="profile-edit">Edit profile</a>') : '';
     var body;
@@ -296,6 +299,7 @@
     }
     if (ov === 'lastadmin') return lastAdmin(ctx, name, 'removed');
     if (ov === 'restore') return modal(ctx, { title: 'Restore ' + name + '?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:profile:removed:false:Restored. Jordan Lee can sign in again.')) });
+    if (ov === 'delnote') return modal(ctx, { title: 'Delete this note?', body: '<p>It comes off ' + mm.first + '’s timeline for everyone. The audit log keeps a record that you deleted it.</p>', foot: foot(ctx, dangerBtn('Delete note', 'rsx:profile:overlay,noteGone:,true:Note deleted.')) });
     if (ov === 'note') {
       var nb = U.field({ label: 'Date', inp: { value: 'Mar 15, 2027' } }) + U.field({ label: 'Note', hint: 'Only officers who manage the roster see notes.', input: '<div class="ta is-focus">Asked about moving to the Fundraising committee next term.</div>' });
       return modal(ctx, { title: 'Add a note to ' + mm.first + '’s timeline', body: nb, foot: foot(ctx, greenBtn('Add note', 'rsx:profile:overlay::Note added.')) });
