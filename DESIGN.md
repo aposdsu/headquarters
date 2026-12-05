@@ -598,9 +598,11 @@ Every other screen is built from the patterns and components here.
 
 Designed 2026-12-04. Built from the page patterns and from the components in PRs #159 (picker, chosen list, filters, segmented control), #163 (requirement colors, the filled requirement label, the Color field) and #167 (forms for tasks). Officers find requirements under **Requirements** in the Officer group. Members find their tasks under **Tasks** and leaderboards under **Leaderboards** (see The shell). Everything here is behind the `requirements`, `tasks` or `leaderboards` feature switch: with a switch off, its nav item, links and home rows are gone and its pages answer not found.
 
+**Words on screen** (decided 2026-12-04): HQ says "required amount" or "requirement for this term", never "target", and a member whose requirement an officer lowered for the term is "adjusted", never "override". A pledge class is a "new member class". `GLOSSARY.md`'s Target and Override are the same things under their domain names.
+
 **How figures are written** (everywhere in this section, in tabular figures):
 - Hours: "15h", "12h 30m", "45m". Never decimals ("12.5h") and never "hrs".
-- Counts: "6". Percentage targets: "75%".
+- Counts: "6". Percentages: "75%".
 - A cap on outside credit: "Up to 5h from outside events".
 - Nothing to show in a number cell: an en dash "–" in `fg-muted`.
 
@@ -610,11 +612,11 @@ Designed 2026-12-04. Built from the page patterns and from the components in PRs
 - **Term:** a "Term" select under the header (desktop: 200px; phones and tablets: full width), starting on the current term, which reads "Spring 2027 (current)". A past term's requirements open read only: no "New requirement", no "Edit" and no "Add credit", and a small `fg-muted` line under the select, "Past terms can't be changed."
 - **Phone and tablet:** one box of link rows, in the chapter's order:
   - the title line is the requirement's own filled label ("Service"), as GitHub's labels page does;
-  - the metadata line: the kind and the targets, "Hours · Pledge 10h, Active 15h";
+  - the metadata line: the kind and the required amounts, "Hours · Pledge 10h, Active 15h";
   - a second metadata line when it applies: "Up to 5h from outside events", or "Hand entry off";
   - on the right, when anyone is behind, a danger "6 behind" label; nothing when nobody is.
-- **Desktop:** a table in the box: **Requirement** (the filled label), **Kind**, **Targets** ("Pledge 10h · Active 15h"), **Outside credit** ("Up to 5h", "Hand entry off" as a default label, or "No cap"), **Behind** (a number, right-aligned, `danger-fg` 600 when above 0, "0" in `fg-muted` otherwise). The whole row opens the requirement.
-- **Kind words:** "Hours", "Count", "Percentage of events", "No target".
+- **Desktop:** a table in the box: **Requirement** (the filled label), **Kind**, **Required** ("Pledge 10h · Active 15h"), **Outside credit** ("Up to 5h", "Hand entry off" as a default label, or "No cap"), **Behind** (a number, right-aligned, `danger-fg` 600 when above 0, "0" in `fg-muted` otherwise). The whole row opens the requirement.
+- **Kind words:** "Hours", "Count", "Percentage of events", "Counter only".
 - **Empty:** the whole-page empty state: `clipboard-list` icon, "No requirements yet", "Requirements are what members owe each term, like 15 service hours.", and "New requirement" (with permission).
 - **Loading:** the header, then 3 skeleton rows (phone) or the table header and 5 skeleton rows (desktop). **Failed:** the page error flash.
 
@@ -622,31 +624,31 @@ Designed 2026-12-04. Built from the page patterns and from the components in PRs
 The form page pattern, max 640px. Title "New requirement" or "Edit Service".
 1. **Name:** a text field. "Give the requirement a name." when empty.
 2. **Color:** the Color field from PR #163 (eight swatches as a radio group, one row of eight on tablet and desktop, two rows of four on phones), with its hint "Its calendar and credit labels use this color." A new requirement starts on the first color nothing else uses. Under the swatches, 8px below, a small `fg-muted` "Preview" and the filled label as it will look, "Service 3h", updating as the name, color and kind change.
-3. **Target** (a section title, 32px above):
-   - **Kind of target:** a radio group, each with a hint:
+3. **Required amount** (a section title, 32px above):
+   - **How it's counted:** a radio group, each with a hint:
      - "Hours and minutes", hint "Like 15 service hours.";
      - "A count", hint "Like 6 interviews.";
      - "A percentage of events", hint "Like attending 75% of chapter meetings. Only events that give this requirement's credit count.";
-     - "No target", hint "A plain counter. Nobody is behind on it."
-   - **Targets by account type:** label, then the hint "Leave one empty to use the account type it builds on. An account type with no target doesn't owe this requirement." Then a box with one row per account type, in the chapter's order:
+     - "Counter only", hint "Nothing is required. Nobody is behind on it."
+   - **Required amount by account type:** label, then the hint "Leave one empty to use the account type it builds on. An account type with nothing required doesn't owe this requirement." Then a box with one row per account type, in the chapter's order:
      - left: the account type in item title type, and under it, for one that builds on another, "Builds on Active" in small `fg-muted`;
-     - right: the target field. Hours are two fields side by side, 72px each, with "h" and "m" suffixes. A count is one 72px field. A percentage is one 72px field with a "%" suffix. Fields are 40px on phones and 32px on desktop, as everywhere.
-     - an empty field for a type that builds on another shows that type's target as its placeholder ("15" and "0"). A type with no target and nothing to build on has empty fields and "Doesn't owe it" under its name in small `fg-muted`.
-     - No target hides the box.
-   - Under the box, a small `fg-muted` line: "Targets come only from account types and overrides. Groups and positions don't add requirements."
-   - **Overrides** aren't on this form: they're set per member (below).
+     - right: the amount field. Hours are two fields side by side, 72px each, with "h" and "m" suffixes. A count is one 72px field. A percentage is one 72px field with a "%" suffix. Fields are 40px on phones and 32px on desktop, as everywhere.
+     - an empty field for a type that builds on another shows that type's amount as its placeholder ("15" and "0"). A type with nothing required and nothing to build on has empty fields and "Doesn't owe it" under its name in small `fg-muted`.
+     - "Counter only" hides the box.
+   - Under the box, a small `fg-muted` line: "Required amounts come only from account types and adjustments for one member. Groups and positions don't add requirements."
+   - **Adjusting one member** isn't on this form: it's done per member (below).
 4. **Parts** (Optional): hint "Split it into named parts, like Chapter, Campus and Community. Each credit goes to one part." One row per part: a text field and an x icon button (`aria-label` "Remove part Campus"). An "Add a part" link under them.
 5. **Credit from outside chapter events:**
    - a checkbox, "Block credit added by hand", hint "Credit for it then comes only from events.";
-   - unless it's ticked, "Cap on outside credit" (Optional): one field in the target's unit (hours as h and m, or a count), hint "Credit added by hand counts up to this much a term. Leave it empty for no cap." A percentage requirement has no cap field.
+   - unless it's ticked, "Cap on outside credit" (Optional): one field in the requirement's unit (hours as h and m, or a count), hint "Credit added by hand counts up to this much a term. Leave it empty for no cap." A percentage requirement has no cap field.
 6. **Errors** (forms rules): a count that isn't whole, "Enter a whole number, like 6."; minutes over 59, "Enter minutes from 0 to 59."; a percentage outside 1 to 100, "Enter a percentage from 1 to 100."
 7. **Saving:** green "Create requirement" or "Save changes" ("Saving…"), then an invisible "Cancel". The toast is "Saved." and the page goes to the requirement.
-8. **A change to targets that changes what members owe** opens the confirmation pattern before it saves, with a green button, because nothing is destroyed:
-   - title "Save new targets?";
+8. **A change to required amounts that changes what members owe** opens the confirmation pattern before it saves, with a green button, because nothing is destroyed:
+   - title "Save new required amounts?";
    - sentence "This changes what 34 members owe for Service this term.";
    - the affected box: one row per changed account type, "**Active** 15h → 18h" with "34 members" on the right in `fg-muted`; under the rows, a "Show the 34 members" link that opens the names in the same box (rows of a 24px avatar and the name, the box scrolling inside at 240px);
-   - buttons "Save new targets" (green) and "Cancel".
-9. **Delete** (edit form only): a last section, "Delete requirement", with the hint "Its credit and targets are deleted for every term." and a danger outline "Delete requirement…". It opens the confirmation pattern:
+   - buttons "Save new amounts" (green) and "Cancel".
+9. **Delete** (edit form only): a last section, "Delete requirement", with the hint "Its credit and required amounts are deleted for every term." and a danger outline "Delete requirement…". It opens the confirmation pattern:
    - title "Delete Service?";
    - the affected box lists what changes, one row each: "214 credits for 52 members are deleted", "9 events stop giving Service credit", and, once requirement calendars exist, "The Service calendar is removed from Google Calendar";
    - a requirement with no credit only says "Nobody has credit for it yet.";
@@ -658,13 +660,13 @@ The form page pattern, max 640px. Title "New requirement" or "Edit Service".
 - **Actions:**
   - Desktop: on the header's right, "Edit" (default, `pencil` icon, with "set requirements") and the green "Add credit" (`plus` icon, unless hand entry is blocked).
   - Phones and tablets: a row of default buttons under the header sharing the width, "Add credit" and "Edit". There's no green button on this page on phones: the table is the page.
-- **Underline tabs:** "Progress" with a counter of members who owe it, "Credit" with a counter of this term's credits, and "Targets".
+- **Underline tabs:** "Progress" with a counter of members who owe it, "Credit" with a counter of this term's credits, and "Required amounts".
 - **Progress tab, the officer's progress table (#99):** the table page pattern.
   - **Summary line**, small `fg-muted`, over the table: "52 members · **6 behind** · 3 met" ("6 behind" in `danger-fg` 600).
   - **Search and filter:** a "Search members" field, and on desktop two inline selects, "Status" (Everyone, Behind, On pace, Met, Can't meet) and "Account type". On phones a "Filter" button opens the filter panel with the same two, and chips show what's on ("Status **Behind**").
-  - **Columns, desktop:** **Member** (avatar 24px and the name, sticky), **Account type**, **Progress** (left-aligned: an 8px bar 96px wide, then the figure, "12h 30m", right-aligned in its own 56px slot so the figures line up), **Target** ("15h"; an override adds "Override" under it in small `fg-muted`), **Needed by now** ("7h 30m", or "–" when met), **Status** (the progress row's labels: On pace, Behind, Met, Can't meet).
-  - **Columns, phone:** the table scrolls sideways with the Member column sticky, in this order: Member, Progress, Status, Target, Needed by now, Account type, so the first view holds the name, the figure and the status label. The Progress cell has no bar below desktop: the figure alone, so the columns fit (on tablets, all six). The current underline tab scrolls into view, as Underline tabs says.
-  - **Percentage targets:** Progress "3 of 12", Target "75% (9)", Needed "Needs 6 of the 8 left" (`danger-fg` 600 when behind); in the "so far" view, Progress "3 of 4 so far (75%)". **No target:** Progress "4", Target and Needed "–", no Status.
+  - **Columns, desktop:** **Member** (avatar 24px and the name, sticky), **Account type**, **Progress** (left-aligned: an 8px bar 96px wide, then the figure, "12h 30m", right-aligned in its own 56px slot so the figures line up), **Required** ("15h"; an adjusted member's amount has "Adjusted" under it in small `fg-muted`), **Needed by now** ("7h 30m", or "–" when met), **Status** (the progress row's labels: On pace, Behind, Met, Can't meet).
+  - **Columns, phone:** the table scrolls sideways with the Member column sticky, in this order: Member, Progress, Status, Required, Needed by now, Account type, so the first view holds the name, the figure and the status label. The Progress cell has no bar below desktop: the figure alone, so the columns fit (on tablets, all six). The current underline tab scrolls into view, as Underline tabs says.
+  - **Percentage requirements:** Progress "3 of 12", Required "75% (9)", Needed "Needs 6 of the 8 left" (`danger-fg` 600 when behind); in the "so far" view, Progress "3 of 4 so far (75%)". **Counter only:** Progress "4", Required and Needed "–", no Status.
   - **Sorting:** Member, Progress and Status. It starts on Progress, least done first, because the officer's question is who's behind.
   - **A row** opens that member's page for this requirement (below).
   - **Long tables:** pagination on desktop (50 a page), "Show more" on phones.
@@ -677,10 +679,10 @@ The form page pattern, max 640px. Title "New requirement" or "Edit Service".
   - **Credit from an event** can't be deleted here. Its "…" isn't shown; reopening the event removes it.
   - **Hand entry blocked:** an info flash at the top of the tab, "Credit for Chapter meetings comes only from events. Hand entry is off in its settings."
   - **Empty:** "No credit for Service yet this term."
-- **Targets tab (#88):**
-  - **By account type box:** header "By account type", aside "Edit targets" link (to the form's Target section, with "set requirements"). One row per account type: the type, and the target on the right ("15h"; "18h, from Active" when it builds on another; "Doesn't owe it" in `fg-muted`).
-  - **Overrides box:** header "Overrides" with a counter, and on the right a small default "Add override" button. One row per override: avatar 32px, the name, the target on the right ("8h"), and two small `fg-muted` lines under the name: the reason, then "Set by Priya Raman · Mar 2". The row opens the override dialog.
-  - **No overrides:** one muted row, "No overrides. Each member owes their account type's target."
+- **Required amounts tab (#88):**
+  - **By account type box:** header "By account type", aside "Edit amounts" link (to the form's Required amount section, with "set requirements"). One row per account type: the type, and the amount on the right ("15h"; "18h, from Active" when it builds on another; "Doesn't owe it" in `fg-muted`).
+  - **Adjusted for one member box:** header "Adjusted for one member" with a counter, and on the right a small default "Adjust a member" button. One row per adjusted member: avatar 32px, the name, their amount on the right ("8h"), and two small `fg-muted` lines under the name: the reason, then "Set by Priya Raman · Mar 2". The row opens the adjustment dialog.
+  - **Nobody adjusted:** one muted row, "Nobody is adjusted. Each member owes their account type's amount."
 
 **One member on one requirement** (`/requirements/{id}/members/{member}`, #88, #89, #98)
 The detail page pattern.
@@ -690,8 +692,8 @@ The detail page pattern.
   - a "Credit" box with a counter: this member's credits for it, rows as in the Credit tab without the avatar and name. Event credit first by date, then hand credit, newest first.
 - **Right column (desktop), or under the title (phone):**
   - the primary action, green "Add credit" (phone: the sticky action bar);
-  - a facts box: "Target **15h**" with "From Active" under it, or "Override **8h**" with "Set by Priya Raman · Mar 2" and the reason under it;
-  - "Set an override" (or "Change override") as an invisible button with the `pencil` icon, for people with "set requirements".
+  - a facts box: "Required **15h**" with "From Active" under it, or "Adjusted to **8h**" with "Set by Priya Raman · Mar 2" and the reason under it (this page is for officers, so the reason shows);
+  - "Adjust for this member" (or "Change adjustment") as an invisible button with the `pencil` icon, for people with "set requirements".
 - **Credit capped:** a small `fg-muted` line under the Credit box: "Up to 5h of hand credit counts. Jordan has 5h of it."
 
 **Adding credit** (#89): a sheet on phones, a 640px dialog on tablet and desktop, titled "Add credit".
@@ -707,23 +709,24 @@ The detail page pattern.
 
 **Deleting credit** (#89): "Delete credit…" opens the confirmation pattern: "Delete this credit?", "Jordan Lee's Service progress drops by 2h. The audit log keeps a record of it.", the affected box with the credit's row, then "Delete credit" (danger) and "Cancel". The toast is "Deleted."
 
-**Overrides** (#88): a sheet on phones, a 480px dialog on tablet and desktop, titled "Override for Jordan Lee" (or "Add override", with the member picker first, when opened from the Targets tab).
-- A small `fg-muted` line: "Their target now: 15h, from Active."
-- **Target:** the target field in the requirement's unit.
+**Adjusting one member** (#88, called an override in `GLOSSARY.md`): a sheet on phones, a 480px dialog on tablet and desktop, titled "Adjust Jordan Lee's requirement" (or "Adjust a member", with the member picker first, when opened from the Required amounts tab).
+- A small `fg-muted` line: "Required now: 15h, from Active."
+- **Required this term:** the amount field in the requirement's unit.
 - **Reason:** a textarea, required, hint "Officers with permission for Service see this. Jordan doesn't." Empty: "Say why, like "Studying abroad until April"."
-- **Buttons:** green "Save override" and default "Cancel". Changing an existing one adds a danger outline "Remove override" on the left of the footer (desktop) or under the buttons (phone).
-- **Toasts:** "Saved. Jordan Lee owes 8h." and "Override removed. Jordan Lee owes 15h again."
-- **Members** see only the result: their progress row uses the override's target. They never see the reason.
+- **Buttons:** green "Save adjustment" and default "Cancel". Changing an existing one adds a danger outline "Remove adjustment" on the left of the footer (desktop) or under the buttons (phone).
+- **Toasts:** "Saved. Jordan Lee owes 8h." and "Adjustment removed. Jordan Lee owes 15h again."
+- **The reason is for officers only:** officers with permission for the requirement see it. The member and everyone else see only the result.
+- **The "Adjusted" marker:** wherever anyone who isn't such an officer sees an adjusted amount (the member's own progress, a member profile's Progress box), the progress row's bottom line adds, after the figures, " · Adjusted" in `fg-muted` and the info icon button from Tooltip (a 16px `info` icon in `fg-muted`, a 44px tap area on phones, `aria-label` "About Adjusted"). Its tooltip, or a popover on tap, says "Changed for this term by the requirement's owner." It never shows the reason. Leaderboards show credit, not required amounts, so they have no marker.
 
 **Percentage targets and the "so far" view** (#98)
 The progress row (Components) already holds every state. For a percentage target:
 - **Whole term (the default):** left "3 of 12 attended", right "Needs 6 of the 8 left" (muted when on pace; `danger-fg` 600 when behind, that is, needing more than half of what's left).
 - **Can't meet it:** the danger "Can't meet" label and "Needs 9, only 8 left".
-- **"So far" view:** left "3 of 4 so far (75%)", right "Target 75%".
+- **"So far" view:** left "3 of 4 so far (75%)", right "75% required".
 - **Met:** "9 of 12 attended" and "Done for this term".
 - **Excused:** "· 1 excused" in `fg-muted` after the left figure. Excused events, events the member couldn't sign up for, and cancelled events are left out of every figure.
 - **The bar** fills by attended ÷ needed for the term (3 of 9 is 33%), in both views. Its accessible name says it: "33%, needs 6 of the 8 left".
-- **The chapter setting** sits in Chapter settings, in a "Requirements" group (settings pattern): "How percentage targets show", a radio group with "Over the whole term" (hint "Attended 3 of 12, needs 6 of the 8 left.") and "So far" (hint "3 of 4 so far (75%)."), saved with "Save changes".
+- **The chapter setting** sits in Chapter settings, in a "Requirements" group (settings pattern): "How percentage requirements show", a radio group with "Over the whole term" (hint "Attended 3 of 12, needs 6 of the 8 left.") and "So far" (hint "3 of 4 so far (75%)."), saved with "Save changes".
 
 **The Tasks page** (`/tasks`, #91, #102)
 - **Page header:** "Tasks". With "create tasks", "New task" is the primary action (green on desktop, the `plus` icon button on phones).
@@ -788,23 +791,25 @@ The table page pattern.
 
 **Leaderboards** (`/leaderboards`, #103)
 - **Page header:** "Leaderboards", then a small `fg-muted` line, "This term's credit, Spring 2027".
-- **Underline tabs:** one per requirement that earns credit, by name, without counters, scrolling sideways on phones. Requirements with a percentage target count events attended.
-- **Who:** a select under the tabs (desktop 240px, phones full width): "Whole chapter" (to start), then each pledge class, newest first ("Spring 2027 class", "Fall 2026 class"). A pledge class is the members who joined in the same term.
-- **The box:** header "Service" with, as its aside, "You're 7th of 52" in small `fg-muted` (left out when the member has no credit).
-- **Phone and tablet rows:** the rank (32px wide, right-aligned, `fg-muted` 600, tabular), the avatar (32px), the name (the preferred first name and last name, as everywhere), the pledge class under it in small `fg-muted`, and the credit on the right ("18h 30m", tabular, 600). The member's own row has an accent "You" label after the name.
-- **Desktop:** a table, max 720px wide (the page's content stops there, with no side column): **Rank** (right), **Member**, **Pledge class**, **Credit** (right).
+- **Underline tabs:** one per requirement that earns credit, by name, without counters, scrolling sideways on phones. Percentage requirements count events attended.
+- **Who:** a select under the tabs (desktop 240px, phones full width): "Whole chapter" (to start), then each new member class, newest first ("Spring 2027 new member class", "Fall 2026 new member class"). A new member class (what was called a pledge class) is the members who joined in the same term.
+- **The box:** header "Service" with, as its aside, "You're 5th of 52" in small `fg-muted`.
+- **Phone and tablet rows:** the rank (32px wide, right-aligned, `fg-muted` 600, tabular), the avatar (32px), the name (the preferred first name and last name, as everywhere), their new member class under it in small `fg-muted`, and the credit on the right ("18h 30m", tabular, 600). The member's own row has an accent "You" label after the name.
+- **Desktop:** a table, max 720px wide (the page's content stops there, with no side column): **Rank** (right), **Member**, **New member class**, **Credit** (right).
 - **Ties share a rank,** and the next rank skips: 1, 2, 2, 4.
-- **No credit yet:** members with none aren't ranked. One muted row ends the list: "14 members have no Service credit yet."
+- **Everyone is listed** (decided 2026-12-04), members with no credit too. They come last, sharing one rank ("14" for everyone at nothing), with "0h" or "0" in `fg-muted`, in name order.
 - **Long lists:** "Show more" on phones, pagination on desktop.
-- **Empty:** "No Service credit yet this term." **Loading:** 5 skeleton rows.
+- **Nobody has credit yet:** the box's empty row, "No Service credit yet this term.", since everyone tied at nothing says nothing. **Loading:** 5 skeleton rows.
 
 **Don't**
 - Don't let anyone add credit for themselves, or show a member a way to add their own.
 - Don't store or show a progress total that wasn't added up when the page loaded.
-- Don't make a leaderboard a podium, medals or a trophy graphic: it's a ranked list.
+- Don't leave anyone off a leaderboard, or make it a podium, medals or a trophy graphic: it's a ranked list.
 - Don't strike through done tasks, or hide done ones from the Done tab.
 - Don't put a requirement's color anywhere but its filled label and the Color field (the Requirement Color Rule).
-- Don't save a target change that alters what members owe without the "Save new targets?" confirmation.
+- Don't save a change to required amounts that alters what members owe without the "Save new required amounts?" confirmation.
+- Don't show the reason for an adjustment to anyone but officers with permission for that requirement.
+- Don't write "target", "override" or "pledge class" on screen.
 - Don't give tasks HQ adds a tick box: they tick themselves off.
 
 ## Elevation & Depth
@@ -855,8 +860,9 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | Behind | danger "Behind" | red | danger 600, "Needs …" |
 | Met | done "Met", with a check icon | green, full | muted, "Done for this term" |
 | Can't meet this term | danger "Can't meet" | red | danger 600, "Needs 9, only 8 left" |
-| No target (a counter) | none | none | the count only: "4 this term" |
+| Counter only (nothing required) | none | none | the count only: "4 this term" |
 | Excused events | — | — | muted, "1 excused" after the figures |
+| Adjusted (an officer lowered it for this term) | — | — | muted " · Adjusted" and an info button after the figures, explained in Layout › Requirements, credit and tasks › Adjusting one member |
 
 - **"The so far view"** (a chapter setting) changes only the left figure: "3 of 4 so far (75%)".
 
