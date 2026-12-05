@@ -420,7 +420,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
   - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
 - **More** opens a bottom sheet with every other destination as a list, in this order:
   1. Tasks, What I owe, Shared files, Announcements.
-  2. **Officer:** Closing queue, Requirements, Money, Reports. Shown only with permission.
+  2. **Officer:** Closing queue, Requirements, Money, Reports, Group email. Shown only with permission.
   3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings. Shown only with permission.
   4. **Links:** the chapter's own links from settings.
   5. Help, Report a bug, Sign out.
@@ -594,6 +594,245 @@ These need a design before they're built. Their tickets stay blocked until `DESI
 
 Every other screen is built from the patterns and components here.
 
+### Group email
+
+Designed 2026-12-04 (#142, ADR 0007). An officer with "email members" writes one email to a chosen audience. HQ sends each member their own copy from the app's sending account, with their preferred first name filled in and replies going to the officer. It uses the picker, the chosen list and saved filters from Components (PR #159).
+
+**Where it lives**
+- "Group email" (`mail` icon) is the last item of the Officer group, in More on phones and tablets and in the desktop sidebar. It shows only with "email members" and while the `group-email` switch is on.
+- Opening it without the permission (a typed address) shows the No permission state. With the switch off, the page is Not found.
+
+**The Group email page** (list page pattern)
+- **Page header:** "Group email", and the primary action "New email": a green large button on desktop, a `plus` icon button (`aria-label` "New email") on phones and tablets.
+- **One box, "Sent"**, with a counter, newest first. Everyone with "email members" sees every group email the chapter has sent, so two officers don't send the same news twice.
+  - **Phone and tablet rows:** the subject in item title type (two lines at most, then an ellipsis), then a small `fg-muted` line, "To Actives, Pledges, Behind on Service · Priya Raman · Mon, Mar 15", then a second, "68 sent · 2 skipped". While it's sending, an attention "Sending" label sits on the right of the subject. The row opens the email's page.
+  - **Desktop:** a table in the box. Columns: Subject (a link), To, Sent by (24px avatar and name), Sent (date and time, never wrapping) and Delivered ("68 of 70", tabular, right-aligned). The Subject cell holds the "Sending" label after the text while it sends.
+  - **Long lists:** "Show more" on phones and tablets; pagination on desktop.
+- **Empty:** the empty state, `mail` icon, "No group emails yet", "Emails you send to members show up here.", and a default "New email" button.
+- **Loading:** 3 skeleton rows (desktop: the header row and 5). **Failed:** the page failed flash.
+
+**New email** (form page pattern, 640px)
+- **Title:** "New email". Phone and tablet: back to "Group email" in the app bar.
+- **To:** the picker, choosing several, placeholder "Search saved filters, account types, groups and positions". Its groups, in order: "Your saved filters", Account types, Groups, Positions. Single members aren't offered: to write to one person, use their email.
+  - The hint under the label: "Saved filters are counted again when you send."
+  - Its chosen list follows, each row's line saying its kind and size: "Saved filter · 14 members now", "Account type · 52 members", "Group · 6 members".
+  - The audience count, 8px under the list, in small `fg-muted`: "Covers 70 members". When some of them have an email marked bouncing, a second sentence follows in the same line: "2 will be skipped because their email bounces."
+- **Subject:** a text field.
+- **Message:** a textarea, 240px tall at the start (200px on phones), growing with the text up to 480px, then scrolling inside.
+  - It starts with "Hi {first name}," and an empty line, the cursor after them.
+  - On the label's line, right-aligned: "Insert first name", a link-style button that puts `{first name}` where the cursor is.
+  - The hint under the label: "Plain text. A blank line starts a new paragraph, and links work. {first name} becomes each member's preferred first name."
+  - No formatting toolbar, no attachments and no images. The email is plain text plus the simple HTML HQ builds from it (see The email itself).
+- **From and replies:** a box 16px under the message, with two fact rows:
+  - `mail`: "From APO HQ" (the app's name from settings), with "notifications@hq.aposdsu.org" under it;
+  - `reply`: "Replies go to you", with "priya.raman@gmail.com" (the officer's contact email) under it, and a "Change it in your profile" link after the address.
+- **Buttons:**
+  - **Desktop:** a green "Send" and a default "Preview" (`eye` icon) at the bottom of the form, left-aligned, then "Cancel" as an invisible button.
+  - **Phone and tablet:** the sticky action bar holds the green "Send", filling the width, and a default "Preview" at its natural width. There's no Cancel in the bar; the app bar's back button leaves.
+- **Errors** (the form rules in Components; checked when Send is pressed):
+  - "Choose who gets this email." (under To);
+  - "Add a subject.";
+  - "Write a message.";
+  - "HQ only fills in {first name}. Change or remove {name}." for any other word in braces;
+  - two or more: the "Fix 2 problems before sending." flash at the top.
+- **Leaving with something typed:** nothing is lost. What's typed is kept on this device until it's sent or discarded. Opening New email again shows an info flash at the top, "Picking up where you left off.", with a "Discard" link that empties the form (no confirmation; it's only a draft on this device).
+- **Loading:** the form shows at once. The picker loads its results when opened (its own loading rows).
+
+**Preview** (a 640px dialog on desktop and tablet, a sheet on phones, titled "Preview")
+- First line, small `fg-muted`: "As Jordan Lee will get it." with a "Show another member" link that moves to the next member in the audience.
+- Then a box drawn like an email:
+  - a labelled facts list (the 120px label column on desktop; label over value on phones): From "APO HQ <notifications@hq.aposdsu.org>", Reply to "Priya Raman <priya.raman@gmail.com>", To "Jordan Lee <jordan.lee@example.edu>", Subject;
+  - a 1px `border-muted` line;
+  - the message with the name filled in, 16px padding, paragraphs 16px apart, links underlined;
+  - the footer as the email shows it (below).
+- **Footer:** a default "Close". The preview sends nothing.
+- With nobody chosen yet, the preview uses the officer's own name and shows "To" as "(nobody chosen yet)" in `fg-muted`.
+
+**Sending** (confirmation pattern; nothing is deleted, so the button is green, the screen's one primary action)
+- **Title:** "Send this email to 70 members?"
+- **Text:** "Each member gets their own copy with their first name filled in. Replies go to priya.raman@gmail.com."
+- **Box:** one row per chosen audience with its count ("Actives · 52 members"), then, when anyone overlaps, a small `fg-muted` line under the box, "Members in more than one are emailed once."
+- **Skipped**, only when some emails bounce: a second box under the first, whose one row has a `danger-muted` square with a `danger-fg` `circle-alert` icon, "2 skipped", and under it, small `fg-muted`, "Their email bounces: Grace Liu, Noah Williams." (up to 5 names, then "and 3 more").
+- **Buttons:** green "Send email" and default "Cancel". While it queues: "Sending…", and the dialog can't be closed.
+- **Sent:** the email's page opens, with the toast "Sending to 70 members." The draft on this device is cleared.
+- **Failed to queue:** the error toast "Couldn't send. Try again.", the dialog stays open, and the form keeps everything.
+
+**The email's page** (detail page pattern)
+- **Title:** the subject. Under it, small `fg-muted`: "Sent by **Priya Raman** · Mon, Mar 15 at 4:12 PM" (the name in `fg-default` 600).
+- **Label:** attention "Sending" while copies are going out, then success "Sent".
+- **Facts box:**
+  - `users`: "To Actives, Pledges, Behind on Service", with "70 members" under it;
+  - `send`: "68 sent", with "2 skipped" under it in `danger-fg` when there are any;
+  - `reply`: "Replies go to priya.raman@gmail.com".
+- **While sending:** the `send` fact reads "40 of 68 sent", with a 4px bar under it (`progress-track` filled with `accent-emphasis`, as uploads do) and "You can leave this page. Sending carries on." in small `fg-muted`. The page refreshes the figure every few seconds.
+- **Gmail's daily limit reached:** an attention flash under the title: "Gmail's daily limit was reached.", second line "HQ sends the other 28 tomorrow from 8:00 AM. Nobody gets a second copy." The label stays "Sending".
+- **Google can't send at all** (the connection is broken): an attention flash: "HQ can't reach Gmail right now.", second line "It keeps trying and sends the rest once the Google connection works again. Admins see this on the System page."
+- **Message:** a section title, then a box holding the message as written, `{first name}` and all, keeping its line breaks.
+- **Skipped** (only when some were skipped): a box titled "Skipped" with a counter. Its first row is small `fg-muted` text: "Their email bounces, so HQ didn't send to them. Once their address is corrected, email them yourself." Then a row per member: the avatar, the name, and their address in small `fg-muted` with a danger "Email bounces" label on the right. For people who can manage the roster, the box ends with a link row: "Correct them on the roster check", opening its Email bounces tab.
+- **Later bounces:** under the facts box, small `fg-muted`: "Addresses that bounce after sending are marked on the roster check within the hour."
+- **Phone and tablet:** title, label, flash, facts box, Message, Skipped. No sticky action bar: the page has no action.
+- **Desktop:** the main column holds the title, label, flash, Message and Skipped. The right column holds only the facts box.
+
+**The email itself** (what members receive)
+- **Sender:** "APO HQ" <notifications@hq.aposdsu.org>. **Reply-To:** the officer's name and contact email. **To:** the member alone. **Subject:** as written.
+- **HTML part:** no images, no logo, no colors behind the text, so mail apps' own light and dark modes work. The system font stack, 16px on 24px, `#1F2328` text, at most 600px wide. Paragraphs from the blank lines, 16px apart. Links in `#0969DA`, underlined.
+- **Footer:** 32px under the message, after a 1px `#D1D9E0` line, in 13px `#59636E`: "Priya Raman sent this to Actives, Pledges and Behind on Service through APO HQ. Reply to reach Priya." A saved filter is named by its name.
+- **Plain text part:** the same words, with the footer after a line of two dashes.
+- **No unsubscribe link:** group emails aren't a notification kind, so members can't turn them off (see Still to decide in the PR).
+
+**Don't**
+- Don't let the picker add single members, or a pasted list of addresses. Audiences come from the chapter's own groupings.
+- Don't add a rich-text editor, attachments or images.
+- Don't show other members' addresses to the officer anywhere on these pages, except the skipped list.
+- Don't send from the officer's own Gmail. Every copy comes from the app's sending account.
+
+### Shared files
+
+Designed 2026-12-04 (#138, #139, #144, ADR 0009). One list of files from the chapter's own Google Drive that every member can open. People with "manage shared files" who hold a position with its own chapter Google account add files with Google's own file picker; HQ checks each file once and keeps only its details. The list uses the list page pattern, plus the filter panel, the large-icon view and the segmented control from Components (PR #159).
+
+**Kinds of file and their icons** (16px in rows, 32px in tiles, in `fg-muted`)
+
+| Kind | Word in the metadata line | Icon |
+|---|---|---|
+| Google Doc | Google Doc | `file-text` |
+| Google Sheet | Google Sheet | `file-spreadsheet` |
+| Google Slides | Google Slides | `presentation` |
+| PDF | PDF | `file` |
+| Image | Image | `image` |
+| Anything else | File | `file` |
+
+HQ uses lucide icons for these, never Google's product icons.
+
+**The page** (list page pattern)
+- **Page header:** "Shared files".
+  - **"Add from Google Drive"** (`plus` icon), for members who can add files: a green large button on the right on desktop; a full-width default button under the title on phones and tablets.
+  - **Someone with "manage shared files" but no position account:** no button. Under the title, small `fg-muted`: "To add files, you need to hold a position with its own chapter Google account."
+  - **Holding two or more position accounts:** the button opens a menu (a sheet on phones, titled "Add from Google Drive") with one item per position: the position's name, and its account in small `fg-muted` under it ("VP Service", "service@aposdsu.org"). Choosing one opens Google with that account suggested.
+- **Search and filter row:** "Search files", then a "Sort" default button (`arrow-up-down`; on phones and tablets a 40px icon button, `aria-label` "Sort"), then filters:
+  - **Phone and tablet:** a "Filter" button opening the filter panel (a sheet titled "Filter files", no saved filters) with three fields: "Kind" (a select: Any kind, Google Docs, Google Sheets, Google Slides, PDFs, Images, Other files), "Added by" (a select of the people who added files) and a checkbox, "Only files that no longer open". Its footer: "Clear all" and a green "Show 12 files".
+  - **Desktop:** the three as inline dropdown buttons after the search field: "Kind", "Added by" and "Status" (Any, Opens, No longer available), each a default button with `chevron-down`, then Sort.
+  - Filters that are on show as filter chips under the row.
+- **Sort:** the menu from the large-icon view: "Name", "Date added" and "Last updated" as radio items. It starts on Date added, newest first, so new files are on top. On desktop, the table's sortable headers set the same sort, and pressing the sorted header again reverses it.
+- **The box:** "Files" with a counter. On the right of its header: the current sort in small `fg-muted` ("Date added"), then the view switch (List, Large icons). The view starts as List, and each member's choice is kept.
+
+**List view**
+- **Phone and tablet rows** (one box of rows): a 40px preview square (6px radius, `canvas-subtle`, 1px inner `border-muted` outline, as in the file upload field) holding the kind's icon; the name in item title type (two lines at most, then an ellipsis); a small `fg-muted` line, "Google Doc · Updated Mar 10"; and a second, "Added by Priya Raman, Mar 2". The row ends with a 16px `external-link` icon in `fg-muted` where other rows have a chevron.
+- **Desktop:** a table in the box. Columns: Name (the kind's icon, then the name as a link), Kind, Added by (24px avatar and name), Added, Last updated, and, for people who manage shared files, a 44px column of "…" buttons. Name, Added and Last updated are sortable. Dates never wrap.
+- **Opening a file:** the row, or the name on desktop, opens the file in Google in a new tab. Its accessible name says so: "Rush week schedule, Google Doc, opens in Google Drive".
+- **"…" (with "manage shared files"):** a 32px icon button (40px on phones), `aria-label` "More for Rush week schedule", opening a menu: "Rename…", then a divider and "Remove…" in `danger-fg`. On phones the button sits after the `external-link` icon, inside the row.
+
+**Large-icon view:** as Components › Large-icon view, with the kinds' icons above. The tile's "…" holds the same menu.
+
+**A file that no longer opens** (marked by the daily check, #144)
+- **Row:** the preview square turns `danger-muted` with a `danger-fg` `circle-alert` icon. The name is plain text, not a link, and the row has no `external-link` icon. The first metadata line becomes a danger "No longer available" label followed by "Added by Priya Raman, Mar 2" in small `fg-muted`.
+- **For the person who added it and for people who manage shared files**, a second line in small `fg-muted`: "Google can't open it anymore. Fix its sharing in Drive, or remove it." Their "…" menu starts with "Open in Google Drive", for an owner who can still reach it.
+- **Desktop table:** the same label in the Last updated cell.
+- **Tile:** the preview area shows the `circle-alert` icon in `danger-fg` on `danger-muted`, and the label replaces "Updated Mar 2".
+- **When it opens again,** the next check removes the mark.
+
+**States**
+- **Empty, for someone who can add files:** the empty state: `folder` icon, "No shared files yet", "Files the chapter needs, like schedules and handbooks, live here.", and a default "Add from Google Drive" button.
+- **Empty, for everyone else:** the same, with "Files your officers share show up here." and no button.
+- **Search with no results:** "No files match "{search}"." and "Clear search". **Filters with no results:** "Nothing matches these filters." and "Clear filters".
+- **Loading:** list view, 3 skeleton rows (desktop: the header row and 5); large icons, 4 skeleton tiles (a `canvas-subtle` preview block and two text bars).
+- **Failed:** the page failed flash.
+
+**Adding a file**
+1. **The button:** "Add from Google Drive" shows "Opening Google Drive…" with the spinner while Google's script loads (usually under a second).
+2. **Google's sign-in,** in Google's own window, only when Google doesn't remember the account. HQ suggests the position's account.
+3. **Google's file picker,** Google's own screen over HQ. HQ asks it to show My Drive and the chapter's shared drives, one file at a time, titled "Choose a file to share with the chapter". HQ draws nothing of its own while it's open.
+4. **HQ checks the file** in a dialog titled "Add to shared files" (480px on desktop and tablet, a sheet on phones):
+   - at the top, the file as a row: its preview square, its name, and its kind;
+   - under it, the checks, one row each, 8px apart: a 16px icon and the text, with a second line in small `fg-muted` when there's something to say;
+   - while checking (usually under 2 seconds), the check rows are skeleton bars and the buttons are disabled.
+5. **Every check passed:**
+   - the checks, each with a `success-fg` `check` icon:
+     - "From leadership@aposdsu.org, a position account you hold";
+     - "Owned by aposdsu.org", or "In the Exec board shared drive";
+     - "Anyone with the link can open it";
+   - then the field "Name in HQ", filled with the name from Drive, with the hint "Only changes the name in HQ. The file in Drive keeps its name.";
+   - then, in small `fg-muted`: "Every member gets a notification.";
+   - buttons: green "Add file" and default "Cancel". While it saves: "Adding…".
+   - **Added:** the dialog closes, the toast says "Added Rush week schedule. Members were notified.", and the file is in the list.
+6. **A check failed:** HQ stops at the first failure. The checks that passed keep their `check` icons; the failed one has a `danger-fg` `circle-alert` icon and says what to change. There's no name field, and no green button: default "Pick another file" and "Cancel".
+
+   | Failed check | First line | Second line |
+   |---|---|---|
+   | The account | Picked as treasurer@aposdsu.org | That isn't the account of a position you hold. Pick again, signed in to Google as leadership@aposdsu.org. |
+   | The owner | Owned by marcus.brown@gmail.com, outside aposdsu.org | Shared files must live in the chapter's Drive. Move it to a chapter shared drive, or make a copy in leadership@aposdsu.org's Drive, then pick that. |
+   | Link sharing | Only people given access can open it | In Google Drive, choose Share and set General access to "Anyone with the link", then pick it again. **Open in Google Drive** |
+   | Sharing can't be read | You can't see who this file is shared with | Ask its owner, Marcus Brown, to set General access to "Anyone with the link". |
+   | In the trash | This file is in the trash | Restore it in Google Drive, then pick it again. |
+
+   "Open in Google Drive" is a link that opens the file in a new tab. When the member holds several position accounts, the account row names them all: "…signed in as leadership@aposdsu.org or service@aposdsu.org."
+7. **Already in the list:** in place of the checks, an info flash: "Rush week schedule is already in shared files.", second line "Added by Priya Raman on Mar 2." Buttons: "Pick another file" and "Cancel".
+8. **Google didn't answer:** a danger flash in the dialog, "Google didn't answer. Try again in a minute.", with default "Try again" and "Cancel".
+9. **The member can't add files anymore** (their position or permission changed since the page loaded): a danger flash, "You can't add files right now.", second line "Ask an admin if you think you should." and a "Close" button.
+10. **The browser blocked Google's window:** no dialog; the error toast "Your browser blocked Google's sign-in window. Allow pop-ups for this site, then try again."
+11. **Closing Google's picker without choosing:** nothing happens.
+
+**Renaming** (#139): "Rename…" opens a dialog (a sheet on phones) titled "Rename file": the field "Name in HQ", focused with its text selected, and under it, small `fg-muted`, "Name in Drive: Rush_schedule_FINAL_v3". Green "Save" and default "Cancel". Empty: "Give the file a name." Saved: the toast "Renamed."
+
+**Removing** (#139): the confirmation pattern, without the affected box. "Remove Rush week schedule?", "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified.", red "Remove file". Done: the toast "Removed from the list."
+
+**On the home page:** the "Recently shared files" block (side column on desktop) is a box with that title, the 3 newest files as rows (the 32px preview square, the name, and "Added Mar 2 by Priya Raman" in small `fg-muted`), each opening the file in Google, and on the right of the box header an "All files" link to the page. With no files: one muted row, "No shared files yet."
+
+**Notifications** (the bell, the notifications page, and the email's subject)
+
+| What happened | Icon | In HQ | Email subject | Opens |
+|---|---|---|---|---|
+| A file was added | `folder` | **Priya Raman** added **Rush week schedule** to shared files. | Rush week schedule was added to shared files | The file, in Google |
+| A file stopped opening | `circle-alert` | **Rush week schedule** stopped opening. Fix its sharing in Drive, or remove it. | Rush week schedule stopped opening | Shared files, filtered to files that no longer open |
+| Minutes were linked | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 are posted. | Minutes are posted: Chapter meeting, Sun, Mar 14 | The event page |
+| Minutes changed in Drive | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 were updated. | Minutes were updated: Chapter meeting, Sun, Mar 14 | The event page |
+
+**Don't**
+- Don't offer a field for pasting a link. Files come only through Google's picker.
+- Don't draw Google's picker or sign-in, or copy Google's product icons or the Drive logo into HQ.
+- Don't show the position account's address to members who can't add files.
+- Don't add folders.
+
+### Meeting minutes
+
+Designed 2026-12-04 (#145, ADR 0009). The minutes of a meeting are a Google Doc from the chapter's Drive, linked on the event's page. They're picked with the same Google picker and checked by the same rules as shared files. There's no "meeting" kind of event: any event can have minutes.
+
+**Who can link them:** the event's organiser, its chairs, and anyone with "manage shared files", while the `minutes` switch is on.
+
+**Before minutes are linked**
+- Members see nothing about minutes.
+- People who can link them get a secondary action, "Link minutes" (`file-text` icon): on phones and tablets a default button after "Share" in the row under the title (the row wraps, 8px apart); on desktop an invisible button after "Share" in the right column.
+
+**Linked** (everyone who can see the event)
+- **Where:** a box titled "Minutes", 16px under the facts box on phones and tablets. On desktop, at the top of the main column's content: after the title, labels and any flash, before About.
+- **The row:** the 40px preview square with `file-text` (32px on desktop), the Doc's name in item title type, then two small `fg-muted` lines: "Google Doc · Updated Mon, Mar 15 at 9:40 AM" and "Linked by Jordan Lee". It ends with the 16px `external-link` icon and opens the Doc in Google in a new tab.
+- **"…" for people who can link minutes:** "Change minutes…", then a divider and "Unlink…" in `danger-fg`.
+- **No longer opens:** the row is drawn as a shared file that no longer opens: the danger square, the name as plain text, and a danger "No longer available" label. People who can link minutes also see "Google can't open it anymore. Fix its sharing in Drive, or change the minutes."
+
+**Linking** (the same steps as adding a shared file)
+- Google's picker shows only Google Docs, titled "Choose the minutes".
+- The dialog is titled "Link minutes". Its checks:
+  - "A Google Doc" (failed: "Minutes have to be a Google Doc." / "Pick a Doc, or make one from this file in Google Drive.");
+  - "Owned by aposdsu.org", or "In the Exec board shared drive" (failed: as for shared files);
+  - "Anyone with the link can open it" (failed: as for shared files).
+- No name field: HQ shows the Doc's own name.
+- Under the checks, in small `fg-muted`: "52 members who can see this event get a notification."
+- Buttons: green "Link minutes" and default "Cancel". While it saves: "Linking…".
+- **Linked:** the toast "Minutes linked. 52 members were notified.", and the Minutes box appears.
+- Failed checks, Google not answering and a blocked window: as for shared files.
+
+**Changing:** "Change minutes…" opens Google's picker again. The dialog is titled "Change minutes", its button "Link these minutes", and its line "52 members who can see this event get a notification." Done: the toast "Minutes changed. 52 members were notified."
+
+**Unlinking:** the confirmation pattern, without the affected box: "Unlink the minutes?", "They leave this event's page. The Doc stays in Google Drive, and nobody is notified.", red "Unlink". Done: the toast "Minutes unlinked."
+
+**Updated in Drive:** the daily check reads the Doc's last change. When it's newer, the "Updated" line changes and the people who can see the event are notified (see Shared files › Notifications).
+
+**Loading and errors:** the Minutes box loads with the event page (one skeleton row). If only the minutes fail to load, the box shows "Couldn't load the minutes." and "Try again", and the rest of the page works.
+
+**Don't**
+- Don't write or show the minutes' text inside HQ. HQ links the Doc; Google shows it.
+- Don't show the Minutes box, or an empty one, to members before minutes are linked.
+- Don't add minutes to the shared file list. They live on their event.
+
 ## Elevation & Depth
 
 Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows, the app bar and the tab bar have no shadow. Only things that float above the page get one:
@@ -657,9 +896,9 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 | Variant | Words |
 |---|---|
-| success | On pace, Approved, Paid |
+| success | On pace, Approved, Paid, Sent |
 | danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending |
 | done | Met, Done, Closed |
 | accent | Signed up, You |
 | default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers |
@@ -821,7 +1060,9 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 | Roster search | No members match "{search}". | Clear search |
 | Filters with no results | Nothing matches these filters. | Clear filters |
 | Notifications | No notifications. | none |
-| Shared files | No shared files yet. | Add from Google Drive (with permission) |
+| Shared files | No shared files yet. | Add from Google Drive (with permission; see Shared files) |
+| Shared files search | No files match "{search}". | Clear search |
+| Group email | No group emails yet. | New email |
 | Closing queue | No events waiting to be closed. | none |
 | Audit log | Nothing has been recorded yet. | none |
 | Announcements | No announcements. | New announcement (with permission) |
