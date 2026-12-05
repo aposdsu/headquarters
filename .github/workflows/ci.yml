@@ -14,6 +14,19 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      # vercel.json skips deployments for design/, decisions/ and docs/ branches,
+      # so app code on one of them would get no preview for QA. Fail instead.
+      - name: Docs branches change docs only
+        if: startsWith(github.head_ref, 'design/') || startsWith(github.head_ref, 'decisions/') || startsWith(github.head_ref, 'docs/')
+        run: |
+          bad=$(git diff --name-only HEAD^1 HEAD | grep -vE '^(docs/|design-file/|\.github/|\.impeccable/|content/[^/]+\.md$|[^/]+\.md$|vercel\.json$|eslint\.config\.mjs$)' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::These files change the app, but this branch gets no Vercel preview. Move them to a branch that doesn't start with design/, decisions/ or docs/:"
+            echo "$bad"
+            exit 1
+          fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
