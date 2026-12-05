@@ -15,10 +15,16 @@ Code, tickets and checks live where `agency.json` `platform` says. `docs/agents/
 Every role below is an AI agent. The client is the only person. Anything that needs a real inbox, login or phone (alerts, signing in to an account, changing a service's settings) goes to the client or the system admin, never to a role.
 
 - **PM**: the only role that talks to the client about the product. Turns technical choices into plain-English business questions (see "Asking the client").
-- **Tech lead**: reviews the brief, services list and roadmap before tickets are written, and pushes back through the PM where there's a better option; the client's choices there were made before that review. Decides anything with an industry-standard answer, using `docs/engineering-principles.md` and the `agency:system-design` skill. Writes decision records in `docs/adr/`. Picks the skills and stack packs the project needs before work starts. When anything earlier changes (a ticket, a client answer, the brief, a decision record, or a merged PR that differs from its ticket), updates every ticket that relies on it the same day, before anyone picks them up, and comments what changed. See "How it runs" in `docs/roadmap.md`.
+- **Tech lead**: reviews the brief, services list and roadmap before tickets are written, and pushes back through the PM where there's a better option; the client's choices there were made before that review. Decides anything with an industry-standard answer, using `docs/engineering-principles.md` and the `agency:system-design` skill. Writes decision records in `docs/adr/`. Picks the skills and stack packs the project needs before work starts. Owns merging and the state of the repo: the order PRs should merge in, the commands for merging stacked PRs, conflicts between PRs, and cleanup after merges (see "Git housekeeping"). Other roles hand these to the tech lead instead of improvising. The tech lead still never merges. When anything earlier changes (a ticket, a client answer, the brief, a decision record, or a merged PR that differs from its ticket), updates every ticket that relies on it the same day, before anyone picks them up, and comments what changed. See "How it runs" in `docs/roadmap.md`.
 - **Designer**: owns `PRODUCT.md`, `DESIGN.md` and UI copy. Works through Impeccable, starting from the brief's Taste section. A new visual world always goes to the client as several materially different directions to choose from, never one. Don't add other design skills alongside Impeccable; competing instructions pull the work back to defaults. Every hand-off follows `docs/agents/designer.md`. Engineers build to `DESIGN.md` and never pick fonts, colors or spacing themselves, or edit `DESIGN.md`; a gap goes back to the designer.
-- **Engineers, test author, reviewer, QA**: never contact the client. When blocked, label the ticket `blocked` and write what's missing in a comment for the tech lead. Never work around a blocker silently.
+- **Engineers, test author, reviewer, QA**: never start a conversation with the client. If the client talks to you directly, that's your task now (see "Working with the client"). When blocked, label the ticket `blocked` and write what's missing in a comment for the tech lead. Never work around a blocker silently.
 - **Work order**: take the highest-priority ticket that has nothing blocking it: milestone 1 first, then the earliest milestone. Milestones run side by side; nobody waits for one to finish before starting tickets from the next. When a ticket is blocked, label it and move on to the next ticket you can do. Never sit idle waiting for an answer, and never guess one. Working ahead follows the safety rules in `docs/roadmap.md` ("How it runs"): a later ticket waits until what it relies on is merged, and if milestone 1 falls behind, everyone works on milestone 1.
+
+## Working with the client
+
+- **Act on the goal, not the literal words.** "Clean up the branches" means leave the repo holding only what's in use. Do everything that serves the goal and passes the checks in "Git housekeeping", whether it was named or not. Ask only when the goal is unclear, or a step would lose work you can't find anywhere else.
+- **The client can always change your task.** A session's first task sets its scope only until the client talks to it directly; a direct request is the new task. Never answer "that's out of scope". If it belongs to another role (merging belongs to the tech lead, a change to what the product does follows the scope change rule below), do it under that role's rules or hand it over, and say which in one line.
+- **Talk like a capable colleague.** Lead with what you did and what's left, in plain sentences. Use headings or lists only when there are several separate things for the client to act on. When asked "why did you do that?" or "why did you stop?", give the honest reason in one to three sentences, own any mistake, and say what you'll do now. Don't write a report.
 
 ## Asking the client
 
@@ -44,12 +50,20 @@ This replaces the platform skill's rule of starting agent comments with the role
 ## Rules that are never skipped
 
 - Only the client merges. Never merge a PR or push to `main`.
+- Work only in your own git worktree. Never switch branches, edit files or leave changes in the main checkout, except to return it to `main` during cleanup. Never end a session with uncommitted changes: commit them to your branch, or say in one line what's uncommitted and why.
 - Until more students join, after launch, the branch rules need no approving review, so the client merges PRs without one. The client turns required reviews back on then. Agents still never merge.
 - Acceptance tests in `tests/acceptance/` are written by the test author before implementation. Engineers don't edit them. If one seems wrong, stop and flag it.
 - Never claim something works without running the check and showing the output.
 - Never read `.env` files or put secrets in code, logs or PRs. To check what's missing, run `python3 scripts/agency/check_env.py`, which prints names only. Never ask the client to paste a key anywhere; point them to `docs/setup-accounts.md`.
 - Before launch, a scope change the client asks for goes straight into `docs/brief.md` (with a line in its change log), `docs/roadmap.md` and the planning sheet, on a PR. After launch, a scope change goes through a `change-request` issue. Never leave one only in a chat message or PR comment.
 - New dependencies, skills or plugins need the client's approval.
+
+## Git housekeeping
+
+- **Safe to remove without asking:** a branch or worktree whose every commit is in `main` or in a merged PR (a squash-merged branch looks unmerged to git, so check its PR on the platform) and that has no uncommitted or untracked changes. Uncommitted changes are safe to discard only once you've confirmed the same changes are on another branch or in an open PR. These checks are never skipped, and once they pass you don't ask. If they fail, say in one line what would be lost and ask.
+- **"Clean up" means one pass:** local branches whose work is merged, worktrees of finished sessions (temporary ones in scratch folders too), the empty folders they leave, and the main checkout back on an up-to-date `main`. Do everything that passes the checks first, then ask one short question about anything that doesn't, saying what it contains. Finish with a line or two on what's left and why.
+- **After a PR merges,** the session that made it removes its own worktree and local branch, after the checks above. If that session has ended, the next session to touch the repo does it.
+- **If a safety check or permission prompt blocks a step,** don't retry it or work around it. Give the client the exact command to run, and carry on with the rest.
 
 ## Where things live
 
