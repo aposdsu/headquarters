@@ -603,10 +603,10 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 | Part | Permission | Switch |
 |---|---|---|
 | Members tab | any of the four | `roster` |
-| Invitations tab, Invite someone, Import | invite members | `invitations` |
+| Invitations tab, Invite someone, Cancel invitation, Import | invite members | `invitations` |
 | Roster check | manage the roster | `roster` |
 | Graduate (bulk action), the Stage fact, Membership stages | manage the roster (stages: admins) | `membership-stages` |
-| Timeline box, Add note | everyone who can open the profile (notes: manage the roster) | `member-timeline` |
+| Timeline box, Add note, Delete note | everyone who can open the profile (notes: manage the roster; Delete note: only the officer who wrote it) | `member-timeline` |
 | Remove from chapter, Restore, Removed tab | remove members | `remove-members` |
 | Delete account | delete an account (the executive board by default) | `remove-members` |
 | Force password reset | force a password reset | `force-password-reset` |
@@ -649,11 +649,12 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
   - **Email bounces** (danger "Email bounces"): the third line reads "Bounced Mar 13" in small `danger-fg`, and the button is "Fix email".
   - **Expired** (attention "Expired"): "Resend".
   - **No email** (default "No email"): "Add email".
-  - **Waiting** (default "Waiting"): no button. A "…" icon button on the right of the first line opens "Resend invitation" and "Change email".
+  - **Waiting** (default "Waiting"): no button. A "…" icon button on the right of the first line opens "Resend invitation", "Change email", a divider, and "Cancel invitation…" (`trash-2`, in `danger-fg`).
   - **Accepted** (success "Accepted"): no button. The row links to the profile, with its chevron.
 - **Desktop:** a table in the box: Name, Email (with "Bounced Mar 13" under a bouncing address, in small `danger-fg`), Status, Sent ("Mar 12", or "Imported Mar 8" for a record without an email), Expires (or "Accepted Mar 9", "Expired Mar 11", "—"), and the action as a small default button or the "…" icon button, right-aligned.
 - **Fix email, Change email, Add email:** one dialog (a sheet on phones). Titles: "Fix the email for Grace Liu", "Change the email for Grace Liu", "Add an email for Ben Carter". One "Email" field, filled with the current address and focused (empty for Add), with the hint "HQ sends a new invitation to this address." A green "Send invitation" ("Sending…") and a default "Cancel". The same errors as Invite someone. Then the toast "Invitation sent to grace.liu@example.edu." Changing an email in Roster check sends the invitation the same way, with the same toast.
 - **Resend:** no confirmation. The toast "Sent a new invitation. The old link no longer works."
+- **Cancel invitation?** For an invitation sent by mistake. The confirmation pattern: "Cancel Liam Patel's invitation?", "Their link stops working, and HQ deletes the member record made for them. You can invite them again later.", a danger "Cancel invitation" ("Cancelling…") and a default "Keep invitation" (a plain "Cancel" would read as the same action). Then the row leaves the list, the tab count drops by one ("Invitations 24"), and the toast "Invitation cancelled." The audit log records who cancelled it. Only a waiting invitation offers it: someone who accepted is a member, so they're removed from the chapter instead.
 - **Empty:** a tab with none at all is the page empty state: `mail`, "No invitations yet", "Invite people one at a time, or import a spreadsheet.", and a default "Invite someone". A "Show" choice with none is one muted row: "No invitations are bouncing.", "No invitations have expired.", "Everyone has an email.", "No invitations are waiting.", "No one has accepted yet."
 
 **Removed tab** (#79, #80)
@@ -719,9 +720,10 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
   - account type: `users`, "Active", with "From Jan 20, 2027" (the term's start, or the date it changed mid-term);
   - position: `briefcase`, "Historian", with "Executive board";
   - joining: `user-plus`, "Joined the chapter", with "Sep 14, 2024 · Fall 2024 pledge class". Always the last entry;
-  - note: `sticky-note`, the note in body type (it wraps, up to 12 lines, then "Show all"), with "Mar 3 · Priya Raman" under it and a default "Private" label on the right. Shown only to people who manage the roster.
+  - note: `sticky-note`, the note in body type (it wraps, up to 12 lines, then "Show all"), with "Mar 3 · Priya Raman" under it and a default "Private" label on the right. Shown only to people who manage the roster. On a note you wrote, a small invisible icon button (`trash-2`, "Delete note") follows the label; other officers' notes have none.
   Within a term, entries are newest first by date. On the same date, notes come first, then positions, then the account type. Dates are in the chapter's time zone.
 - **Add note:** with "manage the roster", the box header's aside is a small default "Add note" (`plus`). It opens a dialog (a sheet on phones), "Add a note to Jordan's timeline": "Date" (today to start) and "Note" (textarea), with the hint "Only officers who manage the roster see notes." A green "Add note" ("Adding…") and a default "Cancel". Then the toast "Note added."
+- **Delete note?** Only the officer who wrote a note can delete it. The confirmation pattern: "Delete this note?", "It comes off Jordan's timeline for everyone. The audit log keeps a record that you deleted it.", a danger "Delete note" ("Deleting…") and a default "Cancel". Then the toast "Note deleted." Notes can't be edited: to correct one, delete it and add a new note.
 - **Long timelines:** after 12 entries, a link row "Show earlier entries".
 - **Loading:** the header and 3 skeleton rows.
 
@@ -750,6 +752,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - Don't use a red label for an expired invitation or a member without an email. Only a bouncing email is danger.
 - Don't put the Graduate action on the roster. It lives on Members and invitations, where the selection is.
 - Don't show notes or private fields to anyone outside the rule, not even as a blurred or locked row.
+- Don't offer "Delete note" on someone else's note, not even to admins.
 
 ## Elevation & Depth
 
