@@ -419,7 +419,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
   - Five equal tabs, each an icon (24px) over a label (label type): Home (`house`), Events (`map-pin`), Calendar (`calendar-days`), Roster (`users`), More (`menu`). The desktop sidebar and tablet rail use the same icons.
   - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
 - **More** opens a bottom sheet with every other destination as a list, in this order:
-  1. Tasks, What I owe, Approvals, Shared files, Announcements. Approvals shows only to someone who approves proposals or whose grant needs approval, with a counter of proposals waiting for them (see Groups, positions and permissions).
+  1. Tasks, What I owe, Approvals, Shared files, Announcements. Approvals (lucide `clipboard-check`; when the shell gets its table of destination icons, it goes there too) shows only to someone who approves proposals or whose grant needs approval, with a counter of proposals waiting for them (see Groups, positions and permissions).
   2. **Officer:** Closing queue, Requirements, Money, Reports. Shown only with permission.
   3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings. Shown only with permission.
   4. **Links:** the chapter's own links from settings.
