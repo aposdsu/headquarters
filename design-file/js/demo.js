@@ -25,7 +25,8 @@ window.DEMO = (function () {
   /* ---------- Routes ---------- */
   var JUMPS = [
     ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Calendar: month', 'calview:month'], ['Calendar: week', 'calview:week'], ['Calendar: day', 'calview:day'], ['Calendar: list', 'calview:list'], ['Settings', 'settings'], ['Settings: Account', 'set-account'], ['Settings: Notifications', 'set-notifications'], ['Settings: Google Calendar', 'gcal'], ['Settings: Privacy', 'set-privacy'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Shared files', 'files']]],
-    ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['New event (linked events)', 'event-form'], ['Chapter settings', 'chapter']]],
+    ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['Chapter settings', 'chapter']]],
+    ['Events (PR Design: events)', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Check-in, forms, store, reports (PR #167)', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
     ['System admin login', [['System page', 'sys:system']]]
@@ -47,6 +48,7 @@ window.DEMO = (function () {
     if (e.signed >= e.cap) return 'full';
     return 'none';
   }
+  function evMerge(st, x, keepOverlay) { for (var k in x || {}) if (keepOverlay || k !== 'overlay') st[k] = x[k]; return st; }
   function screen() {
     var r = S.route, p = S.params, ov = S.overlay;
     var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1] };
@@ -55,7 +57,7 @@ window.DEMO = (function () {
     switch (r) {
       case 'home': st = {}; break;
       case 'events': st = { tab: S.eventsTab }; break;
-      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; break;
+      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]); break;
       case 'calendar': st = { view: S.cal.view || (S.size === 'phone' ? 'list' : 'month'), hidden: S.cal.hidden, sel: S.cal.sel, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
       case 'settings': st = { tf: S.set.tf, push: S.set.push, gc: S.gc !== 'none', rec: S.set.rec, google: S.set.google, flash: S.set.flash }; break;
@@ -70,11 +72,11 @@ window.DEMO = (function () {
       case 'profile-edit': st = { overlay: ov === 'crop' ? 'crop' : null }; break;
       case 'notifications': st = { tab: S.ntab }; break;
       case 'files': st = { view: S.fview ? 'grid' : 'list' }; break;
-      case 'closing': st = { empty: S.closed }; break;
+      case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
       case 'roster-check': st = { mode: S.check.mode, tab: S.check.tab, overlay: ov === 'leave' ? 'leave' : null, emptyTab: S.check.tab === 'bounce' && S.check.saves > 1 }; break;
       case 'import': st = { step: S.imp.step, file: S.imp.file, tab: S.imp.tab }; break;
-      case 'event-form': st = { overlay: ov === 'picker' ? 'picker' : null }; break;
+      case 'event-form': st = evMerge({}, S.rs['event-form']); break;
       case 'chapter': st = {}; break;
       case 'system': st = { member: S.role !== 'sysadmin' }; break;
       case 'signin': st = { error: S.signinError, loading: S.loading === 'signin' }; break;
@@ -82,16 +84,17 @@ window.DEMO = (function () {
       case 'backup-codes': st = { ticked: S.ticked }; break;
       case 'onboarding': st = { step: S.onb }; break;
       default:
-        if (!PLACEHOLDER[r]) st = S.rs[r] || {}; // screens from settings.js and remaining.js keep their state in S.rs
+        if (!PLACEHOLDER[r]) st = evMerge({}, S.rs[r], true); // screens from settings.js, remaining.js and events.js keep their state in S.rs
         if (PLACEHOLDER[r]) { id = 'placeholder'; st = { title: PLACEHOLDER[r][0], nav: r, sys: S.role === 'sysadmin', text: r === 'members' ? 'DESIGN.md doesn’t draw this page yet. Roster check and Import a spreadsheet start here; use the links in the note below.' : null }; }
     }
-    var fn = SCR.S[{ 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'settings' }[id] || id] || SCR.S.placeholder;
+    if (ov && ov.indexOf('ev-') === 0 && r !== 'event') st.overlay = ov.slice(3); // events.js overlays
+    var fn = SCR.S[{ 'ev-org': 'evOrg', 'ev-member': 'evMember', 'cal-share': 'calShare', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'settings' }[id] || id] || SCR.S.placeholder;
     var page = fn(ctx, st);
     if (ov === 'more') page.overlay = SCR.moreSheet(ctx);
     if (ov === 'bell') page.overlay = SCR.bellMenu(ctx);
     if (ov === 'account') page.overlay = SCR.accountMenu(ctx);
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
-    if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'notifications', 'event-form', 'announcement-form'].indexOf(r) >= 0) page.back = 'Back';
+    if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'notifications', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0) page.back = 'Back';
     return SCR.shell(ctx, page);
   }
 
@@ -175,7 +178,8 @@ window.DEMO = (function () {
       case 'calsetcolor': var cc = v.split(':'); window.DATA.calColors[cc[0]] = cc[1]; S.overlay = 'cals'; toast('Saved.'); break;
       case 'addcal-done': S.overlay = null; break;
       case 'gadd': S.gAdded = S.gAdded || {}; S.gAdded[id] = true; toast('Added to Google Calendar.'); break;
-      case 'note': note(v); return;
+      case 'note': if (v === 'Carpools') { go('carpools'); return; } if (v === 'Add a note' || v === 'Edit note') { S.overlay = 'ev-note'; break; } note(v); return;
+      case 'ev': if (window.EVENTS && window.EVENTS.act(S, v, { go: go, toast: toast, render: function () { render(true); }, act: act })) return; return;
       case 'dismiss-toast': S.toast = null; break;
       case 'mark-read': S.unread = 0; S.overlay = null; toast('Marked as read.'); break;
       case 'tab': S.eventsTab = v; break;
@@ -271,6 +275,7 @@ window.DEMO = (function () {
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
         if (/^decide\d+$/.test(k)) { var i = +k.slice(6), j = +v; S.decisions[i] = ['ok', 'no', 'ex'][j]; break; }
+        if (k === 'jump' && v === 'ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; go('event-form'); return; }
         if (k === 'jump') { if (v.indexOf('calview:') === 0) { S.cal.view = v.split(':')[1]; S.cal.pop = S.cal.dayPop = null; go('calendar'); return; } go(v); return; }
         return;
     }
@@ -308,7 +313,7 @@ window.DEMO = (function () {
       stage = document.querySelector('#stage'); device = document.querySelector('#device'); panel = document.querySelector('#demo-left'); noteEl = document.querySelector('#demo-note');
       device.addEventListener('click', onClick); noteEl.addEventListener('click', onClick);
       device.addEventListener('input', onInput); device.addEventListener('keydown', onKey);
-      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; render(false); return; } if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
+      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; render(false); return; } if (a === 'jump:ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; document.querySelector('#vw').classList.remove('left-open'); go('event-form'); return; } if (a === 'jump:event-form') S.rs['event-form'] = {}; if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
       window.addEventListener('resize', fitDevice);
       if (window.ResizeObserver) new ResizeObserver(fitDevice).observe(stage);
       mounted = true;

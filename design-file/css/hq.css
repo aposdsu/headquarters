@@ -960,3 +960,53 @@
 .hq .fa-file { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
 .hq .rs-show { width: 168px; } .hq.sz-desktop .rs-show { width: 152px; } /* the orders box header's Show select */
 .hq .box-h .bulk-bar { flex: 1; border-bottom: 0; }
+
+/* ---------- Events (PR "Design: events": DESIGN.md › The event form, The event page for organisers, Notes, attendance and the closing queue, Carpools, Sharing calendars and events) ---------- */
+.hq .ev-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.hq .ev-2 > .field + .field { margin-top: 0; }
+.hq * + .ev-2, .hq .ev-2 + .field { margin-top: 16px; }
+.hq .field .ev-2 { margin-top: 0; }
+.hq .inp.ev-num { flex: none; }
+.hq .inp.ev-num.w72 { width: 72px; } .hq .inp.ev-num.w96 { width: 96px; }
+.hq .inp.ev-num.w96:has(.suffix) { width: 136px; } /* the unit ("hours", "events") needs room after the number */
+.hq .inp.grow { flex: 1; min-width: 0; width: auto; }
+.hq .ev-sub { margin-top: 8px; }
+.hq .ev-sub + .field { margin-top: 16px; }
+.hq .ev-note { display: flex; gap: 8px; align-items: flex-start; margin-top: 16px; }
+.hq .ev-note .i { flex: none; margin-top: 2px; color: var(--fg-muted); }
+.hq .ev-endrow { align-items: center; gap: 12px; }
+.hq .ev-endrow > span:nth-child(2) { width: 44px; flex: none; }
+.hq .ev-every, .hq .ev-add { display: flex; gap: 8px; align-items: center; }
+.hq .ev-days { display: flex; gap: 8px; flex-wrap: wrap; }
+.hq .ev-day { width: 40px; height: 40px; border-radius: 9999px; border: 1px solid var(--border-default); background: var(--button-default); color: var(--button-default-fg); font-weight: 500; cursor: pointer; }
+.hq.sz-desktop .ev-day { width: 32px; height: 32px; }
+.hq .ev-day:hover { background: var(--control-hover); }
+.hq .ev-day.on { background: var(--accent-emphasis); border-color: var(--accent-emphasis); color: var(--on-emphasis); font-weight: 600; }
+.hq .row.ev-req { align-items: center; gap: 8px; }
+.hq .row.ev-total { background: var(--canvas-subtle); font-weight: 600; }
+.hq .ev-xsp { width: 40px; flex: none; } .hq.sz-desktop .ev-xsp { width: 32px; }
+.hq .inp.ev-one { padding-left: 8px; }
+.hq .ev-skf + .ev-skf { margin-top: 16px; }
+.hq .ev-skf .skel { display: block; margin-bottom: 8px; }
+.hq .ev-skin { display: block; height: var(--ctl-h); border-radius: 6px; background: var(--skeleton); }
+.hq .ev-mh { padding: 6px 8px 4px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; color: var(--fg-muted); }
+.hq .ev-mspace { width: 16px; flex: none; }
+.hq .menu-anchor.r > .popover { left: auto; right: 0; }
+.hq .ev-right { display: inline-flex; gap: 8px; align-items: center; }
+.hq .ev-notel { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hq .ev-count { text-align: right; margin-top: 4px; }
+.hq .ev-tile { position: relative; cursor: pointer; }
+.hq .ev-tile .tile-prev { border-bottom: 0; }
+.hq .ev-tilemenu { position: absolute; top: 4px; right: 4px; background: var(--canvas); }
+.hq .ev-over { display: inline-flex; gap: 8px; align-items: center; color: var(--danger-fg); font-weight: 600; }
+.hq .tbl.ev-q tr.row-link { cursor: pointer; }
+.hq .tbl.ev-q tr.row-link:hover td { background: var(--control-hover); }
+.hq .ev-car { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
+.hq .ev-caraside { display: inline-flex; gap: 8px; align-items: center; }
+.hq .check-row .cal-share { margin-left: auto; margin-block: calc((var(--lh-body) - var(--ctl-h)) / 2); align-self: flex-start; }
+.hq.sz-tablet .cal-pop .check-row .cal-share, .hq:not(.sz-phone) .popover .check-row .cal-share { margin-block: calc((var(--lh-body) - 32px) / 2); }
+.hq .check-row .cal-share + .cal-pal { margin-left: 0; }
+.hq .dialog.ev-wide { width: 640px; }
+.hq .inp.ev-num { padding: 0 8px; gap: 4px; } /* short number fields: 8px side padding so "100 %" fits in 72px */
+.hq.sz-phone .menu-anchor.ev-ma > .popover { left: -48px; } /* keeps a menu from a button mid-row inside a 390px screen */
+.hq .box.ev-ovf { overflow: visible; } /* a row's menu can reach past the box while it's open */
