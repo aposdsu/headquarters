@@ -606,8 +606,8 @@ Designed 2026-12-04. Built from the page patterns and from the components in PRs
 
 **The requirements list** (`/requirements`, #87)
 - **Who sees it:** people with "set requirements" see every requirement. An officer with permission for some requirements sees only those, and no "New requirement".
-- **Page header:** the title "Requirements", then a small `fg-muted` line, "For **Spring 2027**" (the current term in `fg-default` 600). "New requirement" is the primary action: green on desktop, the `plus` icon button on phones (list page pattern).
-- **Term:** a "Term" select under the header (desktop: 200px; phones: full width), starting on the current term. A past term's requirements open read only: no "New requirement", no "Edit" and no "Add credit", and a small `fg-muted` line under the select, "Past terms can't be changed."
+- **Page header:** the title "Requirements". "New requirement" is the primary action: green on desktop, the `plus` icon button on phones (list page pattern).
+- **Term:** a "Term" select under the header (desktop: 200px; phones and tablets: full width), starting on the current term, which reads "Spring 2027 (current)". A past term's requirements open read only: no "New requirement", no "Edit" and no "Add credit", and a small `fg-muted` line under the select, "Past terms can't be changed."
 - **Phone and tablet:** one box of link rows, in the chapter's order:
   - the title line is the requirement's own filled label ("Service"), as GitHub's labels page does;
   - the metadata line: the kind and the targets, "Hours · Pledge 10h, Active 15h";
@@ -631,7 +631,7 @@ The form page pattern, max 640px. Title "New requirement" or "Edit Service".
    - **Targets by account type:** label, then the hint "Leave one empty to use the account type it builds on. An account type with no target doesn't owe this requirement." Then a box with one row per account type, in the chapter's order:
      - left: the account type in item title type, and under it, for one that builds on another, "Builds on Active" in small `fg-muted`;
      - right: the target field. Hours are two fields side by side, 72px each, with "h" and "m" suffixes. A count is one 72px field. A percentage is one 72px field with a "%" suffix. Fields are 40px on phones and 32px on desktop, as everywhere.
-     - an empty field shows what applies in its placeholder: "15h" (from the type it builds on) or "None".
+     - an empty field for a type that builds on another shows that type's target as its placeholder ("15" and "0"). A type with no target and nothing to build on has empty fields and "Doesn't owe it" under its name in small `fg-muted`.
      - No target hides the box.
    - Under the box, a small `fg-muted` line: "Targets come only from account types and overrides. Groups and positions don't add requirements."
    - **Overrides** aren't on this form: they're set per member (below).
@@ -662,7 +662,7 @@ The form page pattern, max 640px. Title "New requirement" or "Edit Service".
 - **Progress tab, the officer's progress table (#99):** the table page pattern.
   - **Summary line**, small `fg-muted`, over the table: "52 members · **6 behind** · 3 met" ("6 behind" in `danger-fg` 600).
   - **Search and filter:** a "Search members" field, and on desktop two inline selects, "Status" (Everyone, Behind, On pace, Met, Can't meet) and "Account type". On phones a "Filter" button opens the filter panel with the same two, and chips show what's on ("Status **Behind**").
-  - **Columns, desktop:** **Member** (avatar 24px and the name, sticky), **Account type**, **Progress** (an 8px bar 96px wide, then the figure, "12h 30m"), **Target** ("15h"; an override adds "Override" under it in small `fg-muted`), **Needed by now** ("7h 30m", or "–" when met), **Status** (the progress row's labels: On pace, Behind, Met, Can't meet).
+  - **Columns, desktop:** **Member** (avatar 24px and the name, sticky), **Account type**, **Progress** (left-aligned: an 8px bar 96px wide, then the figure, "12h 30m", right-aligned in its own 56px slot so the figures line up), **Target** ("15h"; an override adds "Override" under it in small `fg-muted`), **Needed by now** ("7h 30m", or "–" when met), **Status** (the progress row's labels: On pace, Behind, Met, Can't meet).
   - **Columns, phone:** the table scrolls sideways with the Member column sticky, in this order: Member, Status, Progress, Target, Needed by now, Account type. The bar is 64px wide.
   - **Percentage targets:** Progress "3 of 12", Target "75% (9)", Needed "6 of the 8 left"; in the "so far" view, Progress "3 of 4 so far (75%)". **No target:** Progress "4", Target and Needed "–", no Status.
   - **Sorting:** Member, Progress and Status. It starts on Progress, least done first, because the officer's question is who's behind.
@@ -672,7 +672,7 @@ The form page pattern, max 640px. Title "New requirement" or "Edit Service".
 - **Credit tab (#89):** every credit for this requirement this term, newest first.
   - A "Search members" field and a "Source" select: All, From events, Added by hand.
   - **Phone rows:** the member's avatar (32px) and name, then a small `fg-muted` line saying where it came from: "Beach cleanup at Mission Bay · Mar 13" (the event a link) or "Added by Priya Raman · Mar 15". A hand credit's note follows on its own line in body type. On the right, the amount ("2h") in tabular figures. A hand credit also has a "…" icon button for "Delete credit…".
-  - **Over the cap:** the amount line gets a second line in small `attention-fg`: "1h counts · over the 5h cap".
+  - **Over the cap:** a line in small `attention-fg`, "1h counts · over the 5h cap": on phones, the row's last line, under the note; on desktop, under the amount in its cell.
   - **Desktop:** a table: **Member**, **Amount** (right), **Part**, **From** (the event link, or "Added by Priya Raman"), **Note**, **Date**, and a 32px column for "…".
   - **Credit from an event** can't be deleted here. Its "…" isn't shown; reopening the event removes it.
   - **Hand entry blocked:** an info flash at the top of the tab, "Credit for Chapter meetings comes only from events. Hand entry is off in its settings."
@@ -742,7 +742,7 @@ The progress row (Components) already holds every state. For a percentage target
   - **Done:** whatever the kind, a 16px `circle-check` in `done-fg`, and the checkbox (for ticked tasks) shows checked.
 - **Title** in item title type, wrapping. Done tasks keep `fg-default`; they're never struck through.
 - **Metadata line,** small `fg-muted`, saying when and how: "Due Fri, Mar 19", "Was due Fri, Mar 12 · Closes Fri, May 14", "Ticks off when your dues are paid", "Done Tue, Feb 2", "Closed Fri, May 14".
-- **Status label** on the right, at most one: attention "Due soon", danger "Overdue", attention "Waiting for approval", danger "Sent back", done "Done", done "Closed". Nothing for a task not yet due soon.
+- **Status label,** at most one: on the right on tablet and desktop; on phones, on its own line under the metadata (8px above it), so long titles keep the row's width. The words: attention "Due soon", danger "Overdue", attention "Waiting for approval", danger "Sent back", done "Done", done "Closed". Nothing for a task not yet due soon.
 - **Home's My tasks box:** open tasks only, at most 5, overdue first, with "See all" as the box's aside, linking to Tasks.
 
 **Tasks HQ adds** (#102): ordinary task rows with the `zap` lead, in To do and then Done.
@@ -778,11 +778,11 @@ The form page pattern, max 640px. Title "New task" or "Edit Pay spring dues".
 **Who's done: the officers' task table** (`/tasks/{id}/members`, #100)
 The table page pattern.
 - **Header:** the task's title, then a small `fg-muted` line: "Due Fri, Mar 19 · For Actives, Pledges · 48 members". On desktop, on the right: "Download CSV" (default, `download` icon) and "Edit task" (default). On phones both are default buttons in a row under the header.
-- **Underline tabs as the filter:** "All", "Done", "Waiting for approval" (form tasks only), "Overdue" and "Not yet due", each with its counter.
+- **Underline tabs as the filter:** "All", "Done", "Waiting for approval" (form tasks only), then "Not yet due" until the due date and "Overdue" after it, each with its counter.
 - **Search:** "Search members".
 - **Columns:** **Member** (sticky), **Status** (done "Done", attention "Waiting for approval", danger "Sent back", danger "Overdue", default "Not yet due"), **Done on** (a date, or "–"), **Account type**. A form task's rows open the submission (PR #167's Approving).
 - **Download CSV** downloads what's shown, tab and search applied, named after the task and the tab: `pay-spring-dues-overdue-2027-03-15.csv`. The toast: "Downloaded pay-spring-dues-overdue-2027-03-15.csv."
-- **Empty tab:** "No one is overdue." / "No one has done it yet." / "Nothing is waiting for approval."
+- **Empty tab:** "No one is overdue." / "No one has done it yet." / "Nothing is waiting for approval." / "Everyone has done it."
 - **Loading:** the header row and 5 skeleton rows.
 
 **Leaderboards** (`/leaderboards`, #103)
