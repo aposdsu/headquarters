@@ -685,6 +685,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
   - **Google access ended** (revoked or expired): an attention flash, "Google Calendar stopped working. Reconnect it to see your own events.", with a "Reconnect" link.
   - **Offline:** the offline flash under the app bar, and the last view stays.
 - **Switches:** the Calendar tab, its sidebar item and its routes exist only while `month-calendar` or `calendar-reading` is on. Without either, the bottom tab bar has four equal tabs (Home, Events, Roster, More) and the rail and sidebar leave Calendar out.
+- **Adding events** (`calendar-adding`, on once Google approves its second review): while it's off, Google Calendar settings have no "Events you sign up for" box and no catch-up flash, and the event page shows "Add to calendar" after signing up whether or not the member has connected.
 - **Before the month calendar is built (#113, milestone 1):** with only `calendar-reading` on, the Calendar tab shows the List view of the member's Google calendars and nothing else: no view switch, no chapter calendars. Not connected, it's the Google Calendar empty state with "Connect Google Calendar".
 
 **Google Calendar settings (#113)**
