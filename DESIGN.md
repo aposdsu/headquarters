@@ -706,7 +706,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 **Setting dues** (`/money/dues/{term}`), the form page pattern
 - **Title:** "Spring 2027 dues" (from "Set dues": "Set dues", with a "Term" select first).
 - **"Due date":** a date field, hint "Members get a notification as it comes due."
-- **"Amounts":** hint "Leave an amount empty for account types that don't pay dues." Then a box with a row per account type: the type in item title type, "52 members" in small `fg-muted` under it, and the money field (120px) on the right.
+- **"Amounts":** hint "Leave an amount empty for account types that don't pay dues." Then a box with a row per account type: the type in item title type, "52 members" in small `fg-muted` under it, and the money field (120px) on the right. An empty field shows the placeholder "No dues".
 - **Buttons:** green "Save dues" and Cancel.
 - **Saving confirms** (Page patterns › Confirmation, with a green button, as Close event does), because it changes what many people owe:
   - new: "Set Spring 2027 dues?", "Members owe these from today, due Fri, Mar 19.", a box listing "52 actives owe $85.00" and "18 pledges owe $120.00", green "Set dues";
@@ -748,7 +748,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 
 **Budgets (#129)**, the fourth tab. One column, max 720px on desktop.
 - **"Term"** select at the top, as on Dues and fees.
-- **The box:** header "Spring 2027 budgets" with a counter, aside "$1,240.00 of $2,300.00 spent". One meter row per budget (Meter, PR #159), the whole row a link:
+- **The box:** header "Spring 2027 budgets" with a counter, aside "$592.50 of $1,050.00 spent" (on phones the aside would crowd the title, so it moves to a small `fg-muted` line 8px under the box). One meter row per budget (Meter, PR #159), the whole row a link:
   - top line: the group or position's name in item title type, then its kind in small `fg-muted` ("Group", "Position"), then the label on the right: success "Within budget" or danger "Over budget";
   - the 8px bar: `accent-emphasis` for what's spent, because spending isn't good or bad by itself; full and `progress-fill-danger` when over;
   - bottom line: "$240.00 of $500.00 spent" on the left; on the right "$260.00 left" in `fg-muted`, or "Over by $35.00" in `danger-fg` 600.
@@ -757,7 +757,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 
 **A budget** (`/money/budgets/{id}`), the detail page pattern
 - **Title:** "Service Committee". Sub line: "Group · Spring 2027 budget". Label: "Within budget" or "Over budget".
-- **Main column:** the meter row in a box with no header; then a "Spending" box with a counter: a table of the ledger entries against it, Date, What, Category, Amount (right-aligned), with a Total row. Rows open the entry dialog. Empty: the muted row "Nothing spent yet."
+- **Main column:** a box with no header holding the meter's bar and bottom line only (the title and label above already say the name and status); then a "Spending" box with a counter: a table of the ledger entries against it, Date (sticky on phones), What, Category, Amount (right-aligned), with a Total row. On phones it scrolls sideways like any table of 4 columns. Rows open the entry dialog. Empty: the muted row "Nothing spent yet."
 - **Desktop right column:** green "Record spending" (the entry dialog with Money out and this budget already chosen); a facts box: "Budget" $500.00, "Spent" $240.00, "Left" $260.00 (or "Over by" $35.00 in `danger-fg` 600), "For" the group or position as a link; invisible "Edit budget" (`pencil`); a danger outline "Delete budget…".
 - **Phone and tablet:** "Record spending" in the sticky action bar; "Edit budget" a default button under the title; "Delete budget…" at the bottom of the page.
 - **Delete budget…** confirms: "Delete Service Committee's budget?", "Its 4 entries stay in the ledger, without a budget.", red "Delete budget".
