@@ -651,7 +651,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **The invitation link:** the sign-in layout, with the heading "Join APO HQ", the member's email in small `fg-muted`, a "Password" field with its rules as a hint, and a green "Create account".
 - **Expired or used link:** the same layout, with the heading "This invitation has expired" (or "This invitation was already used") and "Ask an officer to send you a new one." A used link also gets a "Sign in" link.
 - **Onboarding:** the steps pattern, without the app shell: a 56px header with the logo mark and app name, and "Sign out" on the right, as on the reading pages.
-  1. **About you:** first, middle and last name; preferred first name (Optional); pronouns as radios: He/him, She/her, They/them, and "Something else", which shows a text field (Optional).
+  1. **About you:** first, middle and last name; preferred first name (Optional); pronouns (Optional) as a select, starting on the placeholder "Choose your pronouns", with He/him, She/her, They/them and "Something else"; "Something else" shows a "Your pronouns" text field under it, with the placeholder "For example, ze/zir".
   2. **Contact:** phone and email.
   3. **Chapter details:** the fields the chapter marks required. Skipped, and not counted in the steps, when there are none.
   The last step's green button is "Go to HQ".
