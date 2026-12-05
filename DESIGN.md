@@ -2252,6 +2252,212 @@ The table page pattern.
 - Don't write "target", "override" or "pledge class" on screen.
 - Don't give tasks HQ adds a tick box: they tick themselves off.
 
+### The event form (#93, #94, #104, #105, #109)
+
+Designed 2026-12-04. "New event" (from the Events page header) and "Edit event" (from the event page) are the same form: the form page pattern, one column, max 640px. It uses parts from PR #159 (picker, chosen list, file upload field, segmented control) and PR #161 (the heat map on this form). Only people with "create events" see "New event"; the organiser, the event's chairs and admins see "Edit event".
+
+- **Title:** "New event" or "Edit event". Editing adds a small `fg-muted` line under it naming the event ("Beach cleanup at Mission Bay").
+- **Sections, in this order,** each under a section title with 32px above it:
+  1. **Details**
+     - "Title" (text field).
+     - "Description" (Optional, textarea), hint "What to bring, where to meet, who to ask."
+     - "Where", a radio group: "In person" (chosen to start) and "Online".
+       - In person: "Place" (Optional, "De Anza Cove, Mission Bay") and "Address" (Optional), hint "Members get a link to maps."
+       - Online: "Call link" (Optional), hint "Members who can see the event see this link." Check-in at an online event uses the typed code (PR #167).
+  2. **Who can see and sign up** (#94)
+     - "Who can see it", a radio group: "Everyone in the chapter" (chosen to start) and "Only some people".
+     - "Only some people" shows a picker choosing several account types, groups and positions (no single members, no saved filters), placeholder "Search account types, groups and positions", its chosen list, and "Covers 46 members" 8px under the list.
+     - "Who can sign up", the same radio group with "Everyone who can see it" (chosen to start) and "Only some people", hint "Others can see the event but can't sign up." Its picker offers only what "Who can see it" covers. Choosing someone outside it is a form error: the picker gets the error border, and the chosen row gets a `danger-muted` square holding a `danger-fg` circle-alert icon, with "Pledges can't see this event. Add them to who can see it first." under its name in small `danger-fg` (the several-addresses error, applied to the chosen list).
+     - The "When they're free" heat map box from PR #161 follows, while calendar reading is on.
+  3. **Date and time** (#105)
+     - "Date", then "Starts" and "Ends" side by side (two equal columns, 12px apart, on every size). "Times are Pacific" under the date when the device's zone differs.
+     - "Repeat", a select with Google Calendar's own list, its labels built from the date: "Doesn't repeat" (to start), "Daily", "Weekly on Thursday", "Monthly on the third Thursday", "Every weekday (Monday to Friday)", "Custom…".
+     - Choosing any repeat shows **"Ends"** under it, because every series ends: a radio group "On" with a date field (starting on the last day of the term, "Sun, May 9") and "After" with a 72px number field and "events". There's no "Never".
+     - Under "Ends", in small `fg-muted`, the series in words: "Every Thursday, 8 events, until Thu, May 6."
+     - **Custom…** opens a sheet (phone) or 480px dialog, "Custom repeat":
+       - "Repeat every": a 72px number field and a select (day, week, month), side by side;
+       - for weeks, "On": the day buttons (below), starting with the event's day;
+       - for months, a radio group "On day 18" and "On the third Thursday";
+       - "Ends", as on the form;
+       - a green "Done" and a default "Cancel". The select then shows the rule in words ("Every 2 weeks on Tuesday and Thursday").
+     - **Day buttons:** seven full-radius toggle buttons in a row, 40px on phones and 32px on desktop, 8px apart, each a day's first letter ("S", "M", "T" …) with the full name as its `aria-label` and `aria-pressed`. Off: the default button. On: `accent-emphasis` fill, white 600 text and no border (5.19 / 4.63, measured as the bell badge). At least one stays on.
+     - Errors: "Enter an end time after the start time." under Ends (the time); "Choose an end date after the event's date." or "A series needs at least 2 events." under the "Ends" row it belongs to, indented to line up with the field, in place of the series line.
+  4. **Credit** (#93)
+     - "Main requirement": a select of the chapter's requirements, placeholder "Choose a requirement", hint "The event shows on its calendar." Then "Credit" for it, a number field with the requirement's unit as its suffix ("hours" or "events"). **Number fields:** 72px for a bare number (the series count, seats, a linked part's share with its "%"), 136px with a unit word as the suffix, both with 8px side padding.
+     - "Other requirements" (Optional): a box with one row per requirement, the requirement label (filled in its color), a 136px number field with its unit, and an x icon button (`aria-label` "Remove Fellowship"). Under the box, "Add a requirement" (a default button with the plus icon) opens a menu of the requirements not used yet. Hint: "Credit can be 0, to count the event without giving credit."
+     - Errors: "Choose a main requirement.", "Enter the credit, or 0."
+  5. **People**
+     - "Organiser": a picker choosing one member, starting on the person creating the event.
+     - "Event chairs" (Optional): a picker choosing several members, with its chosen list. Hint: "Chairs can edit the event, run check-in, add guests and close it."
+  6. **Sign-ups** (#104)
+     - "Attendance limit" (Optional): a 136px number field with "people", hint "Guests count toward it. Leave it empty for no limit." When full, members join the waiting list.
+     - "Sign-ups open" (Optional): date and time fields side by side, hint "Leave it empty to open them as soon as you save."
+     - "Sign-ups lock": date and time, starting on the day before the event at 5:00 PM, hint "After this, members can't sign up or cancel. You can still change the list."
+  7. **Check-in** (#106, #107; the check-in screens are PR #167's)
+     - "Check-in opens", a select: "30 minutes before the start (1:30 PM)" (to start) and "At the start (2:00 PM)".
+     - "Check-in closes", a select. To start: "Halfway through (3:30 PM)", so a 2-hour event closes an hour before its end and a 30-minute one 15 minutes before. The other choices, in time order with halfway among them: "At the start", "10 minutes after the start", "20 minutes after the start", "30 minutes after the start", "1 hour after the start", "1 hour before the end", "30 minutes before the end", "10 minutes before the end", "At the end". Each option ends with its clock time in brackets, as above.
+     - **Only choices inside the event, and at least 30 minutes open:** the list leaves out any choice outside the event's times, any that would close check-in less than 30 minutes after it opens, and any that lands on the same time as one before it. Opening "At the start" of a 3-hour event leaves "30 minutes after the start (2:30 PM)" as the first choice. When the event is under 30 minutes, "At the start" isn't offered for opening. When halfway is too soon, the starting choice is the first one that keeps check-in open 30 minutes.
+     - Under the two selects, in small `fg-muted`: "Members can check in from 1:30 PM to 3:30 PM. You can check people in by hand at any time, even after it closes."
+     - Error: when a later change (the times, or opening "At the start") leaves the chosen close outside the list, the select keeps it and gets the error border, with "Check-in has to be open for at least 30 minutes. Choose a later time." under it, or "Choose a time during the event." when it now falls outside the event. It never changes on its own.
+  8. **Linked events** (#111): as drawn in PR #159.
+  9. **Files** (#109)
+     - "Flyers and documents" (Optional): the file upload field, choosing several, hint "Images (PNG or JPG) or PDFs up to 10 MB. Members who can see the event can open them."
+     - "Photos from the event" (Optional): the same field for images only, hint "PNG or JPG. Often added after the event."
+     - Images are made small in the browser before they upload (flyers as graphics, photos at the event photo size), so the row's size is the small one.
+- **Buttons:** the form pattern's. The green button is "Create event" ("Creating…") on a new event and "Save changes" ("Saving…") when editing, with an invisible "Cancel". While a file uploads it reads "Uploading…" and is disabled.
+- **Saved:** a new event opens its event page with the toast "Event created." An edited one goes back to its page with "Saved." When the date, time or place changed and people are signed up: "Saved. Everyone signed up was told."
+- **Leaving with changes:** the confirmation from Roster check: "Leave without saving?", "Your changes will be lost.", a danger "Leave" and a default "Stay".
+- **Editing one event of a series:** "Save changes" first opens a sheet (phone) or 480px dialog, "Change repeating event", with Google Calendar's radio group: "This event" (chosen to start), "This and following events", "All events". Then a green "Save changes" and a default "Cancel".
+- **Changing who can sign up when people already have** (#94): "Save changes" opens the confirmation pattern: "Save these changes?", "3 people on the list aren't in the new audience. They keep their spot unless you take them off the list.", the box listing them (avatar, name, account type), a green "Save changes" and a default "Cancel".
+- **Loading (editing):** the title, then skeleton fields: a 12px label bar over a 40px (desktop 32px) `canvas-subtle` block, for the first two sections.
+- **Couldn't save:** the error toast "Couldn't save the event. Try again." Everything typed stays. A server refusal names the field like any form error.
+- **Phone:** sections stack at full width; pickers open their sheet; the sticky save bar holds "Create event" and "Cancel".
+- **Tablet:** the phone layout in the 720px column (the form stops at 640px), with the sticky bar at the bottom of the column.
+- **Desktop:** the 640px column; the buttons sit 32px under the Files section.
+
+### The event page for organisers (#93, #108, #109, #121, and where Close event sits)
+
+The organiser, the event's chairs and admins see the member's event page (Layout › Event page) plus these. A member sees none of them.
+
+- **Actions, phone and tablet:** the default buttons under the title become "Edit" (`pencil`), "Share" (`share`) and a "More actions" icon button (`ellipsis`). More actions opens a menu: "Add guests" (`user-plus`, while the `guests` switch is on), a divider, then "Cancel event…" (`calendar-x`) and "Delete event…" (`trash-2`), both `danger-fg`. A cancelled event's menu has only "Delete event…".
+- **Actions, desktop:** the right column's invisible buttons are "Edit event", "Share", "Add guests", then "More actions" (`ellipsis`) with the two danger items. The member's own "Add a note" stays above them while the organiser can still sign up.
+- **The primary action** (sticky bar on phone and tablet, the right column's full-width button on desktop), in this order:
+  - before the event: the organiser's own sign-up, as any member's ("Sign up", "Signed up" and so on);
+  - from when check-in opens until the event ends: "Open check-in" (PR #167). After check-in closes, that page still lets organisers check someone in by hand;
+  - **once the event has ended and until it's closed: a green "Close event"**, opening the Close event page. This settles where Close event sits. It shows only to people who can close the event, never before the event ends;
+  - after closing: the done "Closed" label under the title and a danger outline "Reopen event…", as in PR #159.
+- **Facts box additions:**
+  - **Repeating:** a row with the `repeat` icon, "Repeats every Thursday", with "Until Thu, May 6 · 8 events" under it. Members see it too.
+  - **Online:** the place row becomes the `video` icon, "Online", with the call link under it as a link. Members see the link only once they can see the event.
+  - **Guests:** the spots row gets a third line when guests are on the list: "Includes 2 guests". Members see it too.
+- **Files box** (#109), under About, 24px above the sign-up list:
+  - **"Files"** with a counter. One row per flyer or PDF, as the file upload field's saved rows: the 40px preview, the name as a link and "PDF · 1.2 MB". The link opens the file in a new tab through a link that lasts an hour, so a reload always gets a fresh one. Organisers also get the trash icon button, which confirms ("Remove Flyer.png?", "It's deleted for everyone.", danger "Remove file").
+  - **"Photos"** with a counter: the large-icon view's tile grid (2 columns on phones, 3 on tablets, 4 on desktop), with no name line. A tile opens the photo full size, as announcement images do. Organisers get a "…" on each tile with "Remove photo…".
+  - Organisers add more with "Add files" (default, upload icon): the last row of the Files box on phones and tablets (full width), a small button in its header on desktop. It opens the device's file chooser and the rows upload in place.
+  - Members see a box only when it has something. Organisers with nothing yet see the Files box with "No files yet." and "Add files".
+- **Guests on the sign-up list** (#121):
+  - The list box's header aside: "14 members · 2 guests". The counter counts everyone who takes a spot.
+  - A guest's row: a `mail` square (an email guest) or initials (a guest added by name), the name, a default "Guest" label on the right, and a small muted line with their answer: "Going", "Maybe", "Hasn't answered", or "Not going · doesn't take a spot". Organisers also see the email address before the answer ("sam.rivera@gmail.com · Going"). Members see "Guest" in place of a name when Google gives only an email.
+  - Organisers get a "…" icon button on each guest row: radio items "Going", "Maybe", "Not going" under a heading "Answer", a divider, then "Remove guest…" in `danger-fg`. Changing the answer saves at once with the toast "Saved. Google Calendar was updated." Removing confirms: "Remove Sam Rivera?", "Google tells them they're no longer invited.", a danger "Remove guest" and a default "Cancel".
+- **Add guests** (#121): a sheet (phone) or 480px dialog, "Add guests".
+  - A segmented control, "By email" and "By name only".
+  - By email: the several email addresses field (PR #159), hint "Google emails each one an invitation from the Service calendar. They answer in Google."
+  - By name only: a "Name" field with a default "Add" beside it (the several-addresses layout), for someone without an email. Hint: "They're on the list, but nobody contacts them."
+  - Everyone added waits in one chosen list (both kinds together) until the green "Add 2 guests" (the count; "Adding…" while it saves) and a default "Cancel". Toast: "Added 2 guests."
+  - **Spots:** when the limit is set, a small `fg-muted` line under the chosen list: "6 spots left." Adding more than are left replaces that line with the form error "Only 1 spot is left. Remove a guest or raise the attendance limit."
+  - **Full:** an attention flash at the top, "The event is full. Raise the attendance limit to add guests.", with an "Edit event" link, and the fields disabled.
+- **Cancel event…** (#108): the confirmation pattern with danger wording.
+  - Title "Cancel this event?" and "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up gets an email."
+  - "Message" (Optional, textarea), hint "Added to the email."
+  - The affected box: "16 people are told", rows for members (avatar, name) and guests (with "Google sends their update."), with "Show 12 more" after 4.
+  - One event of a series adds Google's radio group above the buttons: "This event", "This and following events", "All events".
+  - The buttons: a danger "Cancel event" and a default "Keep event" (never "Cancel", next to "Cancel event"). While saving: "Cancelling…".
+  - Afterwards the toast "Cancelled. Emails are on their way."
+- **A cancelled event:**
+  - A danger "Cancelled" label under the title, where "Closed" goes.
+  - An info flash above the facts: "**Priya Raman** cancelled this event on Mon, Mar 15.", with the message as its second line in quotes when there is one.
+  - No sign-up, check-in or note buttons, and no sticky bar. The facts box stays.
+  - In lists it keeps its row, with the danger "Cancelled" label first in its label line and the spots left out of its metadata. In the calendar it's struck through (PR #163).
+- **Delete event…** (#108): the confirmation pattern (Layout › Page patterns 7), drawn in the design file.
+  - Title "Delete this event?" and "This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification."
+  - The affected box lists what changes, one facts row each, leaving out any that don't apply:
+    - `users`: "14 members and 2 guests lose their spot";
+    - `bell`: "14 members get a notification in HQ", with "And by email or push, if they turned it on." under it. Nobody else is told;
+    - `award`: "18 members lose the credit closing gave" (a closed event only), with "Service 3h, Fellowship 1" under it;
+    - `calendar-x`: "It comes off the Service calendar in Google", with "Guests get Google's cancellation." under it;
+    - `paperclip`: "3 files are deleted".
+  - Under the box, in small `fg-muted`: "To keep it in HQ and email everyone signed up, cancel it instead." with "Cancel it instead" as a link that swaps to the cancel dialog.
+  - One event of a series adds the same radio group.
+  - A danger "Delete event" ("Deleting…") and a default "Cancel". Afterwards the Events page and the toast "Deleted. Everyone signed up was notified." (just "Deleted." when nobody was).
+  - **The notification** (Layout › Bell and notifications): `trash-2` icon, "**Beach cleanup at Mission Bay** on Thu, Mar 18 was deleted. You're no longer signed up.", with no link, since the event is gone. It always shows in HQ. Email and push follow the member's choice for a new kind in the Events group of Settings › Notifications (PR #166), "An event you signed up for is deleted", which starts with push and email on, as the cancelled kind does. Guests and members who weren't signed up get nothing from HQ; Google sends guests its own cancellation.
+- **Who sees what:** a member who isn't the organiser, a chair or an admin never sees these controls, and the server refuses them anyway (the error toast "You can't change this event.").
+
+### Notes, attendance and the closing queue (#96, #101, #97)
+
+- **Add a note and Edit note** (the event page's buttons):
+  - A sheet (phone) or 480px dialog. "Add a note" before signing up is titled "Sign up with a note"; "Edit note" is titled "Edit note".
+  - "Note", a textarea, placeholder "For example, I'll be 15 minutes late." Under it on the right, "0 of 200" in small `fg-muted`, tabular. Over 200: the counter turns `danger-fg` 600 ("214 of 200"), the field gets the error border, and "Keep the note to 200 characters." sits under it.
+  - "Who sees it", a radio group, 16px under the note: "Only the organisers" (chosen to start; second line "The organiser and the event's chairs.") and "Everyone on the list" (second line "Everyone signed up, and the organisers."). The writer picks it for each note; "Edit note" opens on the note's current choice.
+  - Buttons: green "Sign up" (signing up with the note, toast "Signed up.") or "Save note" (toast "Saved."), and a default "Cancel". Emptying the field and saving removes the note ("Note removed.").
+  - **Where notes show,** on the sign-up list, the note in quotes as a second muted line, cut short after 2 lines:
+    - the writer always sees their own;
+    - the organiser and chairs see every note;
+    - members signed up also see the notes marked "Everyone on the list". Members who aren't signed up see no notes.
+- **Submitting attendance** (#96):
+  - **When:** from the moment the event ends until it's closed, for members on the list who didn't check in. The primary action is a green "Submit attendance" (sticky bar, or the right column's full-width button).
+  - **The sheet** (phone) or 480px dialog, "Submit attendance":
+    - "The closer approves it when they close the event. It doesn't give credit by itself." in small `fg-muted`.
+    - A segmented control, "Summary" and "Times".
+    - Summary: "What you did", a textarea, placeholder "For example, came at 10 and sorted cans until noon."
+    - Times: "Arrived" and "Left" time fields side by side, starting on the event's start and end. "Enter a time you left after the time you arrived."
+    - A green "Submit attendance" ("Sending…") and a default "Cancel". Toast: "Attendance sent."
+  - **Sent:** the bar shows the attention "Waiting for approval" label and a default "Edit attendance", which opens the same sheet filled in, its button "Save changes". On desktop, the label sits above a full-width default "Edit attendance".
+  - **Checked in:** no Submit attendance; the success "Checked in" label stays (PR #167).
+  - **Closed:** the bar shows the done "Closed" label. Sending after the event closed: a danger flash in the sheet, "This event was closed, so attendance can't be sent. Ask the organiser.", and the button disabled.
+  - **On the Close event page:** "Sent attendance: "Came at 10"" or "Sent attendance: 10:00 AM–12:15 PM", always the latest version.
+- **The Close event page names the event** (settles a Gaps item): on desktop, where there's no back link, the small line under "Close event" starts with the event's name as a link: "**Blood drive volunteers** · Sat, Mar 13 · Credit: Service 3h, Fellowship 1". Phones and tablets keep the name in the back link.
+- **Sheet and button names** (settles a Gaps item):
+  - The linked events sheet is titled "Linked events". It holds "Credit comes after you attend all 3." in small `fg-muted`, then a box with one row per part: its title as a link to that event, its date, a default "This event" label on the one open, and a done "Attended" label once attended. No buttons: the x closes it.
+  - The credit sheet on the Close event page is titled "Change credit", with "For Marcus Brown at Blood drive volunteers." in small `fg-muted`, one number field per requirement with its unit as the suffix, the hint "The event gives Service 3h." under a changed one, a green "Save credit" and a default "Cancel". Toast: "Credit changed."
+- **The closing queue** (#101):
+  - **Where:** "Closing queue" (`inbox`) in the Officer group. Shown to anyone who can close at least one event: the organiser and chairs see their own events, people with permission to close any see all of them.
+  - **Underline tabs**, only for people who can close any event: "Mine" (events they organise or chair) and "All", each with a counter. Others see their own list with no tabs.
+  - **Oldest first**, always: the event that ended longest ago is at the top.
+  - **Phone and tablet:** one box, "Waiting to be closed" with a counter. Each row is a link to the Close event page: the title, then "Ended Sat, Mar 13 · waiting 2 days · 8 on the list", then the label line: a danger "Overdue" first once it has waited more than 7 days (the chapter's goal is a week), then the credit labels.
+  - **Desktop:** a table in the box: Event (title, a link), Ended ("Sat, Mar 13"), Waiting (right-aligned, "2 days"; more than 7 is `danger-fg` 600 with the "Overdue" label before it), On the list (right-aligned), Sent attendance (right-aligned), Credit (the labels). Rows are 44px; the whole row opens the Close event page.
+  - **States:** loading is the header plus 3 skeleton rows (a table: its header plus 5); empty is the box's row "No events waiting to be closed." (Empty state); failed is the one-box flash "Couldn't load the closing queue." with "Try again". A closed event leaves the list the next time it loads.
+
+### Carpools (#112)
+
+Behind the `carpools` switch. With it off, the event page has no Carpools row.
+
+- **The event page's row:** "Carpools", with a second line saying where the member stands: "3 cars · 4 seats left", "No one's driving yet", "You're riding with Jordan Lee" or "You're driving · 1 seat left". It's a link row to the Carpools page.
+- **The Carpools page:** the list page pattern at `/events/<id>/carpools`. The back link (phone and tablet) is the event's name.
+  - Title "Carpools", with a small `fg-muted` line: the event's name (a link on desktop), date and time.
+  - The primary action "Offer to drive": a green button at the right of the page header on desktop, a full-width default button under the title on phones and tablets (the list page rule). Shown only to members signed up who aren't driving or riding.
+  - **One box per car,** the member's own car first, then by seats left. Header: the driver's 24px avatar and "Jordan Lee's car", then the aside "1 of 3 seats left" (or the default "Full" label). Rows: "Leaving from Aztec Student Union lot at 1:30 PM" in small `fg-muted` when given, then one row per rider (avatar, name, accent "You" on the member's own).
+  - **Taking a seat:** a default "Take a seat" when there's a seat and the member is signed up and in no car: a small button at the right of the box header on tablet and desktop, and a full-width button as the box's last row on phones, so the driver's name keeps its line. Toast: "You're riding with Jordan Lee." Riding, that box holds "Leave car" in the same place instead, and the other boxes hold nothing.
+  - **Driving:** the driver's own box has a "…" icon button: "Change seats…" and "Stop driving…" (`danger-fg`).
+- **Offer to drive:** a sheet (phone) or 480px dialog, "Offer to drive": "Seats for riders" (a 72px number field, starting on 3), "Leaving from" (Optional), "Leaving at" (Optional, time), a green "Offer to drive" and a default "Cancel". Toast: "You're driving. 3 seats are open." "Change seats…" is the same sheet with "Save changes"; fewer seats than riders is an error: "You have 2 riders, so you need at least 2 seats."
+- **Stop driving:** the confirmation pattern: "Stop driving?", "Your 2 riders are told and lose their seat.", a danger "Stop driving" and a default "Keep driving". Cancelling the sign-up while driving adds the same sentence to its confirmation.
+- **A rider whose driver stopped:** an attention flash at the top of the Carpools page, "Jordan Lee stopped driving, so you don't have a seat. Take another one below.", and the event page's row reads "You don't have a seat".
+- **Not signed up:** the page shows the cars with an info flash, "Sign up for the event to drive or take a seat.", and no buttons. The server refuses anyway.
+- **States:** no cars is the whole-page empty state with the `car` icon, "No one's driving yet", "Offer to drive and others can take a seat.", and "Offer to drive" (signed-up members only). Loading is 2 box skeletons. The last seat taken a moment earlier: the error toast "That seat was just taken." and the box shows "Full".
+
+### Sharing calendars and events (#120)
+
+Behind the `calendar-sharing` switch. With the same steps and wording as Google Calendar's share screens.
+
+- **Sharing an event:** the event page's "Share" opens a sheet (phone) or 480px dialog, "Share event":
+  - **"Link for members"**: the HQ link as a code to copy (PR #159), hint "Opens the event in HQ, for members who can see it."
+  - **"Public link"** (organiser and chairs only): the event's Google Calendar link as a code to copy, hint "Anyone with this link can see the title, time, place and description, and save it to their own calendar."
+  - On phones that can share, a full-width default "Share with another app" (`share`) under them, opening the phone's own share sheet with the HQ link.
+  - Copying shows the "Copied." toast. No footer: the x closes it.
+- **Sharing a calendar:**
+  - **Where:** in the Calendars sheet or popover (PR #163), each chapter calendar's row gets a 32px invisible `share` icon button (`aria-label` "Share Service calendar") before its color button. Everyone sees it; what opens depends on permission.
+  - **The screen:** a sheet (phone, 90% tall) or a 640px dialog, "Share Service calendar", in two sections under section titles:
+    1. **"Share with specific people"** (people with "share calendars" only):
+       - the several email addresses field, hint "They can see all event details. Google emails them a link.";
+       - a box "Shared with" with a counter, one row per person (the `mail` square, the address, "Can see all event details"), and an x icon button (`aria-label` "Stop sharing with sam@example.com") that removes them at once with the toast "Stopped sharing with sam@example.com.";
+       - empty: no box.
+    2. **"Subscribe"** (everyone):
+       - when the member adds events they sign up for to Google Calendar: an attention flash first, "You already add events you sign up for to Google Calendar. Subscribing as well shows them twice.", with a small default "Turn off adding" (toast "Saved. HQ no longer adds the events you sign up for.");
+       - "Public URL to this calendar" and "Public address in iCal format", each a code to copy;
+       - "In Google Calendar, choose Other calendars, then From URL, and paste the iCal address. In Apple Calendar, choose File, then New Calendar Subscription." in small `fg-muted`;
+       - on phones, two default buttons sharing the width: "Add to Google Calendar" and "Add to Apple Calendar", which open each app's own subscribe step.
+  - **Buttons:** people who can share get a footer with a default "Close" and a green "Share with 2 people" (the count of addresses typed; disabled with none; "Sharing…" while it saves; toast "Shared with 2 people."). Everyone else gets no footer.
+  - **Errors:** a wrong address stays in the list (PR #159). Google failing: a danger flash at the top of the sheet's body, above both sections, "Google didn't share the calendar. Try again.", and the addresses stay.
+- **No permission:** the server refuses "share calendars" actions with the error toast "You can't share this calendar."
+
+**Don't (events):**
+- Don't put Close event anywhere before the event has ended, or show it to people who can't close the event.
+- Don't call a dialog's way out "Cancel" when its action is "Cancel event". It's "Keep event".
+- Don't show a guest's email to members, or a note to anyone its writer didn't choose ("Only the organisers" is the default).
+- Don't offer "Never" for a repeating event. Every series ends.
+- Don't make organiser controls look like member controls: the organiser's management sits in Edit, Share and More actions, and the primary action stays the one the event's state calls for.
+- Don't let a cancelled event offer sign-up, check-in or a note.
+- Don't offer a check-in close time outside the event, or one that leaves check-in open less than 30 minutes.
+
 ## Elevation & Depth
 
 Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows, the app bar and the tab bar have no shadow. Only things that float above the page get one:
@@ -2338,7 +2544,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You, Current |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
-| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Not yet due, Hand entry off, Not connected, Off, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, Officers only, No email, Couldn't read |
+| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, This event, Not yet due, Hand entry off, Not connected, Off, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, Officers only, No email, Couldn't read |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 - **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
@@ -2689,6 +2895,7 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 | Audit log | Nothing has been recorded yet. | none |
 | Announcements | No announcements. | New announcement (with permission) |
 | What I owe | You don't owe anything. | none |
+| Carpools | No one's driving yet. | Offer to drive (signed-up members) |
 | Calendar list | Nothing coming up. | Show all calendars (when some are hidden) |
 | Calendar, calendars hidden | No events in the calendars you're showing. | Show all calendars |
 | Calendar month, week or day | No events in March. (this week, on Thu, Mar 18) | none |
