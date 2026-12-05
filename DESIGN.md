@@ -519,7 +519,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Under the title**, small `fg-muted`: "Organiser **Priya Raman**, VP Service" and "Event chair **Jordan Lee**" on their own lines, names in `fg-default` 600.
 - **Credit row:** "Credit" in `fg-muted`, then default labels "Service 3h" and "Fellowship 1".
 - **One default button:** "Share" (share icon). There's no "Add to my calendar": signing up is how an event gets onto a member's calendar (see "Event page: signing up and Google Calendar" below).
-- **A calendar clash, when there is one:** an attention flash, "Clashes with CS 210 lab, 4:00–5:50 PM", second line "From your Google Calendar".
+- **A calendar clash, when there is one** (the event's own copy in Google Calendar never counts): an attention flash, "Clashes with CS 210 lab, 4:00–5:50 PM", second line "From your Google Calendar".
 - **Facts box** with icon rows, 16px icons in `fg-muted`:
   - date and time;
   - place, with the address as a link to maps;
@@ -624,16 +624,22 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
     - a switch row, "Add events I sign up for to Google Calendar", on from the moment the member connects;
     - while it's on, a select "Add them to", listing the member's Google calendars they can add to, starting on their main one;
     - the hint "Cancelling in HQ takes the event off again."
-  - **The catch-up flash** (info), shown after connecting, or after turning the switch back on, when the member is signed up for events this term that aren't in Google Calendar: "You're signed up for 6 events this term that aren't in your Google Calendar." with a small default button "Add 6 events to Personal" (the chosen calendar's name). While adding, the button reads "Adding…". Afterwards the flash goes, with the toast "Added 6 events."
+  - **The catch-up flash** (info), shown after connecting, or after turning the switch back on, when the member is signed up for events this term that aren't in Google Calendar (ones they already added themselves don't count): "You're signed up for 6 events this term that aren't in your Google Calendar." with a small default button "Add 6 events to Personal" (the chosen calendar's name). While adding, the button reads "Adding…". Afterwards the flash goes, with the toast "Added 6 events."
   - **Disconnect:** a danger outline button "Disconnect Google Calendar…" at the bottom. It opens the confirmation pattern: "Disconnect Google Calendar?", "HQ stops reading your calendars and deletes the busy times it kept. Events HQ added to your Google Calendar stay there.", a danger "Disconnect" and a default "Cancel". Afterwards: the not-connected page and the toast "Disconnected."
 
 **Event page: signing up and Google Calendar** (decided 2026-12-04)
 
 - **No "Add to my calendar" button.** Signing up is the one way to put an event on a member's calendar: a signed-up event shows on their HQ calendar at once.
+- **In your Google Calendar** (decided 2026-12-04): whenever the event is in the member's Google Calendar, whether HQ added it or they did, the facts box's calendar row gets a second line naming the calendar: "In your Google Calendar (Personal)". It can show before signing up too, if they saved the event from its public link.
 - **After signing up**, when Google Calendar is connected:
-  - with "Add events I sign up for to Google Calendar" on, the facts box's calendar row gets a second line: "Added to your Google Calendar (Personal)";
-  - with it off, a default "Add to Google Calendar" button joins "Share" (phone), or an invisible "Add to Google Calendar" button with the `calendar` icon joins the right column (desktop). It adds the event to the chosen calendar, with the toast "Added to Google Calendar.", and the row's second line appears.
-- **Not connected:** nothing about Google Calendar shows on the event page.
+  - with "Add events I sign up for to Google Calendar" on, HQ adds the event and the row's second line appears;
+  - with it off, and the event not already there, a default "Add to Google Calendar" button joins "Share" (phone), or an invisible "Add to Google Calendar" button with the `calendar` icon joins the right column (desktop). It adds the event to the chosen calendar, with the toast "Added to Google Calendar.", and the button gives way to the row's second line.
+- **After signing up, not connected** (decided 2026-12-04): HQ adds nothing and sends no invitation. A default "Add to calendar" button with the `calendar-plus` icon joins "Share" (phone), or an invisible one joins the right column (desktop). It opens a menu:
+  - "Google Calendar" (`external-link` icon): opens Google Calendar's new-event page in a new tab, with the event filled in, for the member to save;
+  - "Apple, Outlook or another app" (`download` icon): downloads the event as a file their calendar app opens;
+  - a divider, then "Connect Google Calendar" (`calendar` icon), which opens Google Calendar settings. Shown only while `calendar-reading` is on.
+  HQ can't tell whether they saved it, so the button stays while they're signed up. Cancelling the sign-up removes it.
+- **Not signed up and not connected:** nothing about Google Calendar shows on the event page.
 
 ### Not designed yet
 
@@ -717,7 +723,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed |
 | done | Met, Done, Closed |
 | accent | Signed up, You |
-| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers |
+| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, In Google Calendar |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 
@@ -801,7 +807,8 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 | The member's own Google event | Whole line `fg-muted`, 400, not a link | `canvas` fill, 1px dashed `border-field`, text `fg-muted` | Title `fg-muted`, the second line names the Google calendar ("Personal"), no chevron |
 
 - **Time:** before the title in small `fg-muted` tabular figures: "2 PM", "2:30 PM", or nothing for all-day events.
-- **Clash:** a chapter event that overlaps a shown Google event gets the clash mark (#159): a 12px `calendar-x` icon in `attention-fg` first (before the `check` when it's also signed up), accessible text "Clashes with your calendar". In List it's the attention "Clash" label, first.
+- **Clash:** a chapter event that overlaps a shown Google event (other than its own copy) gets the clash mark (#159): a 12px `calendar-x` icon in `attention-fg` first (before the `check` when it's also signed up), accessible text "Clashes with your calendar". In List it's the attention "Clash" label, first.
+- **Already in your Google Calendar** (decided 2026-12-04): when the member's Google Calendar has a copy of a chapter event, whether HQ added it or they did, the copy isn't shown, so the event appears once. The chapter entry gets a 12px `calendar-check` icon in `fg-muted` after the clash and `check` icons, with the accessible text "In your Google Calendar". In List and the event popover it's the default "In Google Calendar" label, after "Signed up". Only connected members have it, since HQ only sees connected calendars.
 - **Cancelled:** the title is struck through in `fg-muted`, and the accessible name starts "Cancelled:". In List it's the danger "Cancelled" label, first.
 - **Waiting list and full:** only in List, as the attention "Waiting list" and default "Full" labels. The grid stays uncluttered.
 - **Hover and press:** chapter lines and chapter blocks get `control-hover`; signed-up blocks keep their `accent-muted` fill. Google entries have no hover and aren't links.
@@ -809,7 +816,7 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
   - the title in section title type, linking to the event page;
   - the date and time, and the place, in small `fg-muted`;
   - "14 of 20 signed up" in small type, tabular;
-  - the label line (Clash, Signed up or Waiting list, Cancelled, then the credit labels);
+  - the label line (Clash, Signed up or Waiting list, In Google Calendar, Cancelled, then the credit labels);
   - 12px below, the event's action as on its page: a full-width green "Sign up", or the state the event page shows instead ("Signed up" label and "Cancel sign-up", "Join waiting list", "Accept spot", "Sign-ups locked");
   - a centred "Open event" link 8px below.
   Phones skip the popover: tapping a chapter row opens the event page, where Sign up sits in the sticky bar.
