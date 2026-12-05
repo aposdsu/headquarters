@@ -663,8 +663,8 @@ The form page pattern, max 640px. Title "New requirement" or "Edit Service".
   - **Summary line**, small `fg-muted`, over the table: "52 members · **6 behind** · 3 met" ("6 behind" in `danger-fg` 600).
   - **Search and filter:** a "Search members" field, and on desktop two inline selects, "Status" (Everyone, Behind, On pace, Met, Can't meet) and "Account type". On phones a "Filter" button opens the filter panel with the same two, and chips show what's on ("Status **Behind**").
   - **Columns, desktop:** **Member** (avatar 24px and the name, sticky), **Account type**, **Progress** (left-aligned: an 8px bar 96px wide, then the figure, "12h 30m", right-aligned in its own 56px slot so the figures line up), **Target** ("15h"; an override adds "Override" under it in small `fg-muted`), **Needed by now** ("7h 30m", or "–" when met), **Status** (the progress row's labels: On pace, Behind, Met, Can't meet).
-  - **Columns, phone:** the table scrolls sideways with the Member column sticky, in this order: Member, Status, Progress, Target, Needed by now, Account type. The bar is 64px wide.
-  - **Percentage targets:** Progress "3 of 12", Target "75% (9)", Needed "6 of the 8 left"; in the "so far" view, Progress "3 of 4 so far (75%)". **No target:** Progress "4", Target and Needed "–", no Status.
+  - **Columns, phone:** the table scrolls sideways with the Member column sticky, in this order: Member, Progress, Status, Target, Needed by now, Account type, so the first view holds the name, the bar and its figure. The bar is 64px wide. The current underline tab scrolls into view, as Underline tabs says.
+  - **Percentage targets:** Progress "3 of 12", Target "75% (9)", Needed "Needs 6 of the 8 left" (`danger-fg` 600 when behind); in the "so far" view, Progress "3 of 4 so far (75%)". **No target:** Progress "4", Target and Needed "–", no Status.
   - **Sorting:** Member, Progress and Status. It starts on Progress, least done first, because the officer's question is who's behind.
   - **A row** opens that member's page for this requirement (below).
   - **Long tables:** pagination on desktop (50 a page), "Show more" on phones.
@@ -740,6 +740,7 @@ The progress row (Components) already holds every state. For a percentage target
   - **A form:** the `file-text` icon, 16px, `fg-muted`.
   - **Done automatically** (the dues task, and tasks HQ adds): the `zap` icon, 16px, `fg-muted`.
   - **Done:** whatever the kind, a 16px `circle-check` in `done-fg`, and the checkbox (for ticked tasks) shows checked.
+  - **In the Managing tab** nobody ticks anything, so a ticked task's lead is the `list-checks` icon instead of a checkbox, and the metadata line counts: "Due Fri, Apr 2 · For Pledges · 6 of 18 done". The row opens Who's done.
 - **Title** in item title type, wrapping. Done tasks keep `fg-default`; they're never struck through.
 - **Metadata line,** small `fg-muted`, saying when and how: "Due Fri, Mar 19", "Was due Fri, Mar 12 · Closes Fri, May 14", "Ticks off when your dues are paid", "Done Tue, Feb 2", "Closed Fri, May 14".
 - **Status label,** at most one: on the right on tablet and desktop; on phones, on its own line under the metadata (8px above it), so long titles keep the row's width. The words: attention "Due soon", danger "Overdue", attention "Waiting for approval", danger "Sent back", done "Done", done "Closed". Nothing for a task not yet due soon.
@@ -843,7 +844,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 - **Top line:** the requirement name (item title type) on the left, its status label on the right.
 - **Bar:** 8px, full radius, `progress-track`, filled from the left with `progress-fill`. Behind uses `progress-fill-danger`. Margins 10px above, 8px below.
 - **Bottom line:** small type, two parts.
-  - Left, `fg-default`: what's done ("12h 30m of 25h", "3 of 6 events", "5 of 7 · target 75%").
+  - Left, `fg-default`: what's done ("12h 30m of 25h", "3 of 6 events", "3 of 12 attended"; see Percentage targets in Layout).
   - Right, `fg-muted`, right-aligned: what's needed ("10h 56m needed by now"). When behind it's `danger-fg` 600: "Needs 7 of the 8 left".
 - **The bar's accessible name** says it in words ("50%, on pace").
 - **Statuses:**
