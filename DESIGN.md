@@ -618,7 +618,7 @@ Designed 2026-12-04. Who can do what is set on two admin pages, **Groups and pos
 | Events | Create events, Close events, Share calendars |
 | Requirements and credit | Set requirements, Add credit by hand |
 | Tasks | Create tasks, Approve form answers |
-| Money | Manage dues and fees, Waive dues, Mark payments, See the ledger |
+| Money | Manage dues and fees (setting dues and fees, recording payments), Waive dues, Manage the ledger (and budgets) |
 | Telling people things | Send announcements, Email a group, Manage shared files |
 | Chapter | Manage groups and positions, Change permissions, Manage feature switches, See the audit log, Change chapter settings, Add menu links |
 
@@ -656,20 +656,21 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
   - no other fields. There is no "inside another group" field: groups don't nest.
   - Green "Create group" or "Save changes".
 - **Changing the executive board** shows who's affected before it saves (Page patterns › Confirmation, with a green confirm button since nothing is deleted): "Make Service Committee the executive board?", "Officers are whoever holds an executive board position this term.", then the affected box: "8 people stop being officers" and "4 people become officers", each a link row that expands to the names. Buttons "Make it the executive board" and "Cancel".
-- **Delete group** (confirmation): "Delete Service Committee?", "Its 4 positions go with it. Their holders lose what those positions give them now. Past terms' records keep them.", affected box: "4 positions · 6 holders · 2 grants", red "Delete group". The executive board group can't be deleted while it's marked: its menu item reads "Delete group" disabled, with the hint "Mark another group as the executive board first."
+- **Delete group** (confirmation): "Delete Service Committee?", "Its 4 positions go with it. Their holders lose what those positions give them now. Past terms' records keep them.", affected box: "4 positions · 6 holders · 2 grants", red "Delete group". The executive board group has no "Delete group" button while it's marked; to delete it, mark another group first.
 
 **A position's page** (`/groups/{group}/positions/{id}`, detail page, #75, #83, #86, #92)
 - **Back** (phones): the group's name. **Title:** the position's name. **Under it,** small `fg-muted`: the group as a link ("Executive Board"), then "· makes its holders officers" for the executive board.
 - **Sections, in this order** (main column on desktop):
   1. **This term's holders.** A box with the header "Spring 2027 holders", a counter, and the aside "Jan 20 to May 22" in small `fg-muted` tabular figures. Rows: avatar 32, name, and a meta line "Also holds it in Fall 2027" for someone in both terms. Right: an x icon button, `aria-label` "Remove Maya Chen". Under the rows, a link row with a `plus`: "Add holders", opening the people picker (several, members only). Empty: "No one holds this position in Spring 2027." as a muted row, above the link row.
   2. **Next term's holders** (#86). The same box for "Fall 2027 holders", aside "From Aug 24". Above its rows, one small `fg-muted` line: "They get the position's permissions when the hand-over is done, or on Aug 24." (or, with transitions off: "They get the position's permissions on Aug 24. Spring 2027 holders keep theirs until May 22.").
+     - **No one yet:** "No one holds this position in Fall 2027." as a muted row, above "Add holders".
      - **No next term yet:** the box holds one muted row, "Fall 2027 isn't set up yet." and a link "Add it in Chapter settings, under Terms" (admins only).
      - **Adding next term's holders** starts the hand-over (transitions on): the picker's Done saves, then a toast "Added Grace Liu. The hand-over task is on both terms' holders' task lists."
-  3. **Hand-over** (#92, only while a transition exists). A box, header "Hand-over to Fall 2027", with the task's status label: default "Not started", attention "Due soon" in the last 7 days, done "Done".
-     - Rows: "Account steps · 2 of 4 done" (only for a position with its own account), "Outgoing · ticked off by Maya Chen, Mar 21" or "Outgoing · waiting for Maya Chen or Ethan Nguyen", "Incoming · waiting for Grace Liu".
+  3. **Hand-over** (#92, only while a transition exists). A box, header "Hand-over to Fall 2027", with a status label: default "Not started" until the first step or tick, then default "In progress", attention "Due soon" in the last 7 days before the term's last day, done "Done".
+     - Rows: "Account steps · 2 of 4 done" (only for a position with its own account), "Outgoing · ticked off by Maya Chen, Mar 21" or "Outgoing · waiting for Maya Chen" (or "waiting for Maya Chen or Ethan Nguyen" with two outgoing holders), "Incoming · waiting for Grace Liu".
      - A link row "Open the hand-over task".
      - For admins and the executive board: a default "Complete it for them" button under the rows (see the hand-over task).
-  4. **Position account** (#86). A box, header "Position account". One fact row: `mail` icon, the address in mono ("treasurer@aposdsu.org"), and a copy icon button (`aria-label` "Copy address"; toast "Copied"). The second line in small `fg-muted`: "Shared by everyone holding Treasurer. Its password and recovery details change at each hand-over." Admins get a default "Change" button on the row; holders see it read only.
+  4. **Position account** (#86). A box, header "Position account". One fact row: `mail` icon, the address in mono ("treasurer@aposdsu.org"), and a copy icon button (`aria-label` "Copy address"; toast "Copied"). The second line in small `fg-muted`: "Shared by everyone holding Treasurer. Its password and recovery details change at each hand-over." Admins get a default "Change" button: on the row's right on desktop, under the line on phones and tablets (so the address never wraps beside it). Holders see it read only.
      - **None set:** a muted row "No chapter Google account for this position." and, for admins, a default "Set an account" button.
      - **Setting it:** a dialog (sheet on phones), "Position account", field "Chapter Google account" with hint "An address in the chapter's Google Workspace (@aposdsu.org).", green "Save". Outside the domain, the field error: "Use an @aposdsu.org address. HQ can't use accounts outside the chapter's Google Workspace." Removing it: an invisible "Remove account" in the dialog's footer, left-aligned, `danger-fg`.
   5. **Permissions** (#83). A box, header "What this position can do". Two parts, each a group heading row (`canvas-subtle`, small 600 `fg-muted`, as in the Picker):
@@ -691,7 +692,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - **Roles tab:** one box. The admin role first: title "Admin", a default "Built in" label, meta "Every permission · given by name, no term". Then each role: title, meta "5 permissions · granted 3 times". The starter "Event organiser" is a role like any other. Rows open the role page.
 - **Grants tab:** a term select first ("Spring 2027", "Fall 2027", past terms; current term selected), 40px on phones, 32px on desktop.
   - **Desktop:** a table in the box: Role | Given to (24px avatar or square, the name, then its kind in small `fg-muted`) | Term | Approval ("Needs approval" label and "Diego Flores" under it, or nothing) | an x icon button.
-  - **Phone:** rows. Title the role; meta "Group: Executive Board · Spring 2027"; a "Needs approval" label on the right when it does; tapping opens the grant's sheet (who it covers, its approver, and a red "Remove grant").
+  - **Phone:** rows. Title the role; meta "Group: Executive Board · Spring 2027"; a "Needs approval" label under the meta when it does (not on the right, so the title and meta keep the full width); tapping opens the grant's sheet (who it covers, its approver, and a red "Remove grant").
   - **Empty:** "No grants in Fall 2027." as a muted row.
 - **Admins tab** (#78): a box, header "Admins" with a counter, and under it, small `fg-muted`: "Admins can change everyone's permissions. The role has no term, and hand-overs never change it."
   - Rows: avatar 32, name, meta "Admin since Dec 10, 2026 · added by the system admin" (or "· added by Diego Flores"); right, a default small "Remove" button.
@@ -710,7 +711,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 
 **Grant a role** (`/permissions/grants/new`, form page, #77)
 - "Role": a select.
-- "Give it to": a picker (choose one) of groups, positions, account types and members. Under it, the chosen list's audience line: "Covers 9 members", counting each person once.
+- "Give it to": a picker (choose one) of groups, positions, account types and members, placeholder "Search people, groups and positions"; the choice shows in the field. Under it, the audience line (as in Chosen list): "Covers 9 members", counting each person once.
 - "Term": a select, current term chosen. Hint: "The grant ends with the term."
 - "Needs approval": a checkbox, hint "Their actions under this role wait for an approver."
   - When ticked, "Approver" appears under it: a picker (choose one) of positions and members, hint "Choosing a position means whoever holds it that term."
@@ -729,21 +730,21 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
   - a default "Needs approval" label on the right when every source needs approval.
 - **Taken away:** when an override takes away something a role would give, a last box "Taken away", rows with the permission and the line "Override on Secretary · set by Diego Flores, Mar 2".
 - **Only what holds today:** a grant from a past term, or a position whose hand-over has finished, isn't listed. Next term's holders don't see next term's permissions until they start.
-- **Empty:** "Alex has no permissions beyond what every member can do." ("You have…" on your own), as an empty state with the `key-round` icon and no button.
+- **Empty:** an empty state with the `key-round` icon, "Nothing beyond every member", "Liam has no permissions beyond what every member can do." ("You have…" on your own), and no button.
 - **No match in search:** "No permissions match "{search}"." with Clear search.
 - **Desktop:** the same boxes, max 720px, no right column. Phone and tablet: the same, full width.
 
 **Approvals** (`/approvals`, list page, #85)
 - **Header:** "Approvals". **Tabs:** "Waiting for you 3", "Your proposals 2". A person who only proposes sees only the second tab's content, with no tabs.
-- **Waiting for you:** one box, oldest first. Row: title the action in plain words ("Create event: Beach cleanup at Mission Bay", "Waive dues: Liam Patel, $40"); meta "Alex Kim · waited 3 days" ("waited 5 hours", "waited 2 weeks"), in tabular figures; a chevron. Empty: `inbox` icon, "Nothing waiting for you", "Proposals you approve show here, oldest first."
-- **Your proposals:** the same rows, with the label on the right: attention "Waiting for approval", success "Approved" or danger "Rejected"; meta "To Diego Flores · 2 days ago". Empty: "You haven't proposed anything."
+- **Waiting for you:** one box, oldest first. Row: title the action in plain words ("Create event: Beach cleanup at Mission Bay", "Waive dues: Liam Patel, $40.00"); meta "Alex Kim · waited 3 days" ("waited 5 hours", "waited 2 weeks"), in tabular figures; a chevron. Empty: `inbox` icon, "Nothing waiting for you", "Proposals you approve show here, oldest first."
+- **Your proposals:** the same rows, with a label (on the right on tablet and desktop, under the meta on phones): attention "Waiting for approval", success "Approved" or danger "Rejected"; meta "To Diego Flores · 2 days ago". Empty: "You haven't proposed anything."
 
 **A proposal's page** (`/approvals/{id}`, detail page)
 - **Title:** the action ("Create event: Beach cleanup at Mission Bay"). **Labels:** "Waiting for approval", "Approved" or "Rejected".
 - **Facts box:** "Proposed by **Alex Kim**, Mar 12 at 4:10 PM"; "Waited 3 days" (while waiting); "Approver **Diego Flores**" (or "Approver: whoever holds President"); "Because of Event organiser · Given to Alex Kim · Spring 2027 · needs approval".
 - **What changes** (main column): a box. A new record lists its fields as a facts list (label in `fg-muted`, value in `fg-default`). A change is a table with three columns, Field | Now | Proposed, only the fields that change; on phones each field is a row with "Now" and "Proposed" as two lines.
 - **Approving:** phone, a sticky action bar with green "Approve" and default "Reject"; desktop, green "Approve" full width in the right column, then a default "Reject" full width under it.
-  - **Approve** runs straight away (it's the approver's own decision, and the audit log names both people): the button reads "Approving…", then the label turns "Approved", the bar shows "Approved by you, just now" in small `fg-muted`, and a toast "Approved. The event was created." links to the record.
+  - **Approve** runs straight away (it's the approver's own decision, and the audit log names both people): the button reads "Approving…", then the label turns "Approved", the line under it reads "Approved by you, just now", the buttons go (no sticky bar once it's decided), and a toast "Approved. The event was created." links to the record.
   - **Reject** opens a dialog (sheet on phones), "Reject this proposal?", a "Note for Alex" textarea (optional, hint "Say what to change, if they should try again."), red "Reject".
   - **The record is gone:** after Approve, a danger flash under the labels: "This can't be approved. The event it changes was deleted on Mar 14." with the second line "Reject it to clear it from your list." Approve is then disabled.
 - **Someone else's view:** the proposer sees no buttons, and a small `fg-muted` line in the bar (desktop: under the facts box): "Waiting for Diego Flores." A proposer who is also an approver sees the same, plus an info flash: "You proposed this, so someone else approves it."
@@ -756,19 +757,19 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 
 **The hand-over task** (`/tasks/{id}`, detail page, #92)
 - It's a task on both terms' holders' task lists, titled "Hand over Treasurer", due on the term's last day. Its page follows the Task detail page, with this body.
-- **Under the title,** small `fg-muted`: "Spring 2027 to Fall 2027 · due May 22". Labels: "Due soon" in the last 7 days, "Done" when complete.
-- **Who's in it** (facts box): "Outgoing **Maya Chen**, **Ethan Nguyen**", "Incoming **Grace Liu**". Someone in both terms shows "Maya Chen holds Treasurer in both terms and keeps its permissions." as a third fact.
-- **1. The position account** (only when the position has one). A box, header "First, take over treasurer@aposdsu.org" and the aside "For Fall 2027's holders". The checklist rows (Checklist row, PR #161), each ticked by an incoming holder:
+- **Under the title,** small `fg-muted`: "Spring 2027 to Fall 2027 · due May 22". Labels: default "In progress", attention "Due soon" in the last 7 days, done "Done" when complete.
+- **Who's in it** (facts box): "Outgoing **Maya Chen**", "Incoming **Grace Liu**". Someone in both terms isn't in either list; a third fact says "Ethan Nguyen holds Treasurer in both terms and keeps its permissions."
+- **1. The position account** (only when the position has one). A box, header "First, take over the position account", then a small `fg-muted` line: the address in mono and "· for Fall 2027's holders" (the address stays out of the header so it never squeezes on phones). The checklist rows (Checklist row, PR #161), each ticked by an incoming holder:
   - "Change the backup phone number" · "In the account's Google settings, under Security. Use your own number.";
   - "Change the backup email" · "Use your own email, not the outgoing holder's.";
   - "Turn on two-step verification on your phone" · "Remove the outgoing holders' phones.";
   - "Change the password" · "Then the outgoing holders can't sign in.".
   - Done rows read "Done by Grace Liu, Mar 20" in place of the description. Outgoing holders see the list read only.
   - An info flash above the rows, for incoming holders: "Do these signed in to treasurer@aposdsu.org."
-- **2. Tick it off.** A box, header "Hand it over", two rows: "Outgoing holders" and "Incoming holders", each with "Waiting for Maya Chen or Ethan Nguyen" or, once ticked, a `circle-check` in `done-fg` and "Ticked off by Maya Chen, Mar 21".
+- **2. Tick it off.** A box, header "Hand it over", two rows: "Outgoing holders" and "Incoming holders", each with "Waiting for Maya Chen" or, once ticked, a `circle-check` in `done-fg` and "Ticked off by Maya Chen, Mar 21".
 - **The action** (sticky action bar on phones, right column on desktop): green "Tick off my part". For incoming holders it's disabled until the account steps are done, with the line "Finish the account steps first." in small `fg-muted` beside it (under it on desktop). After ticking: the bar shows "You ticked it off. Waiting for Grace Liu."
-- **When the second person ticks it:** the page shows a success flash "Hand-over done. Grace Liu has Treasurer's permissions now. Maya Chen's and Ethan Nguyen's have ended." The task is Done for everyone in it.
-- **Complete it for them** (admins and the executive board): an invisible button under the action ("Complete it for them", `user-check`), opening a confirmation: "Complete the hand-over without Maya Chen?", "Maya Chen and Ethan Nguyen lose Treasurer's permissions now, and Grace Liu gets them, before Fall 2027 starts. This is recorded in the audit log.", green "Complete hand-over" (account steps not done yet adds an attention flash in the dialog: "The account steps aren't all done, so the outgoing holders may still be able to sign in to treasurer@aposdsu.org.").
+- **When the second person ticks it:** the page shows a success flash "Hand-over done. Grace Liu has Treasurer's permissions now. Maya Chen's have ended." The task is Done for everyone in it.
+- **Complete it for them** (admins and the executive board): an invisible button under the action ("Complete it for them", `user-check`), opening a confirmation: "Complete the hand-over without Maya Chen?", "Maya Chen loses Treasurer's permissions now, and Grace Liu gets them, before Fall 2027 starts. This is recorded in the audit log.", green "Complete hand-over" (account steps not done yet adds an attention flash in the dialog: "The account steps aren't all done, so the outgoing holders may still be able to sign in to treasurer@aposdsu.org.").
 - **The term ended first:** a done "Closed" label and the line "Spring 2027 ended before the hand-over was done. Maya Chen's permissions ended on May 22; Grace Liu's start on Aug 24." No action.
 
 **Phones, tablets and desktop.** Every page above follows its pattern's rules (list, detail, form, confirmation) with nothing extra. Two notes:
@@ -853,7 +854,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed |
 | done | Met, Done, Closed |
 | accent | Signed up, You |
-| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Executive board, Built in, Needs approval, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started |
+| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Executive board, Built in, Needs approval, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 
