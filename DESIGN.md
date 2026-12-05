@@ -659,7 +659,7 @@ A group added later goes before Google connection.
 - **Empty:** the page empty state in the box: `calendar-range` icon, "No terms yet", "Add the term you're in now, then make it current.", and a default "New term" button.
 - **The term form** (form page): the page title "New term" or the term's name.
   - "Name", placeholder "Spring 2027". Taken: "There's already a term called Spring 2027."
-  - "First day" and "Last day", date fields side by side on tablet and desktop (each 200px), stacked on phones. The Last day hint: "Position permissions end on this day, unless a transition ends them sooner." Last before first: "Enter a last day after the first day." Overlapping another term: "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it." (on both date fields, the message under Last day).
+  - "First day" and "Last day", date fields side by side on tablet and desktop (each 200px, 16px apart), stacked on phones. Under both, 8px below, a hint in small `fg-muted`: "Position permissions end on the last day, unless a transition ends them sooner." Last before first: "Enter a last day after the first day." Overlapping another term: "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it." (on both date fields, the message under Last day).
   - A checkbox, "This is the current term", hint "Only one term is current. Home pages, requirements and the roster use it."
   - Someone with "Change term dates" but not "Change chapter settings" sees the name and checkbox disabled, and the line "You can change this term's dates." in small `fg-muted` under the title.
   - Buttons: green "Create term" or "Save changes" ("Creating…", "Saving…") and "Cancel".
@@ -699,7 +699,7 @@ A group added later goes before Google connection.
 Designed 2026-12-04, following ADR 0013. "Feature switches" (`toggle-right`) in the Admin group, for people with "Manage feature switches" (admins). Address `/admin/switches`, with `?tab=testers`.
 
 - **Header:** the page title "Feature switches", then a small `fg-muted` line: "Changes reach everyone within a minute."
-- **Underline tabs:** "Switches" and "Testers", each with a counter (14, 6).
+- **Underline tabs:** "Switches" and "Testers", each with a counter (8, 6).
 
 **Switches tab**
 - **Desktop:** a table in a box, one row per switch, in the code's order:
@@ -861,14 +861,12 @@ Designed 2026-12-04.
 | Progress rows, the "needed by now" figure | needed by now | Where you'd be if you spread the target evenly over the term. |
 | Event page, "Excused" | Excused | Excused events don't count for or against you. |
 | Status label "Waiting for approval" in the events list | Waiting for approval | The organiser hasn't closed this event yet, so its credit isn't counted. |
-| Account type form, "Builds on" | Builds on | Members of this type also get every role given to the type it builds on. |
-| Term form, "Last day" | Last day | Position permissions end at the end of this day, unless a transition ends them sooner. |
 | Feature switches, the "Testers" segment | Testers | Only people in the Testers group see the feature. |
 | System page, "Runs out early" | Runs out early | At this month's pace, the free limit runs out before it resets. |
 | Alerts, "First alert at" | Alert levels | HQ checks once a day and emails the people chosen when a meter passes a level. |
 | Closing an event, "Excused" segment | Excused | No credit, and it doesn't count against them. |
 
-A tooltip never holds the only copy of something a member needs to finish a task.
+A tooltip never holds the only copy of something a member needs to finish a task, and a term whose field already has a hint saying the same thing gets no info button.
 
 ### Report a bug (#53)
 
