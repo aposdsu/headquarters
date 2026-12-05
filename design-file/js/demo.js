@@ -31,10 +31,10 @@ window.DEMO = (function () {
     ['Check-in, forms, store, reports (PR #167)', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
     ['Groups, positions, permissions (PR #168)', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Approvals', 'approvals'], ['A proposal', 'proposal'], ['Send for approval', 'proposal-form'], ['Hand-over task', 'handover']]],
     ['Money (PR Design: money)', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget'], ['A waiver to approve', 'money-proposal']]],
+    ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['System admin login', [['System page', 'sys:system']]]
   ];
   var PLACEHOLDER = {
-    requirements: ['Requirements', 'clipboard-list'],
     switches: ['Feature switches', 'toggle-right'], audit: ['Audit log', 'scroll-text'], help: ['Help', 'circle-help'], bug: ['Report a bug', 'bug'],
     members: ['Members and invitations', 'user-plus'], admins: ['Admins', 'shield'], sysset: ['Settings', 'settings'], link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
   };
@@ -199,7 +199,7 @@ window.DEMO = (function () {
         S.loading = id; render(true);
         setTimeout(function () { S.loading = null; S.my[id] = 'signed'; toast('Signed up.', 'ok', { type: 'signup', id: id }); render(true); }, 700);
         return;
-      case 'undo': var u = S.toast && S.toast.undo; S.toast = null; if (u && u.type === 'signup') S.my[u.id] = 'none'; if (u && u.type === 'cancel') S.my[u.id] = 'signed'; break;
+      case 'undo': var u = S.toast && S.toast.undo; S.toast = null; if (u && u.type === 'signup') S.my[u.id] = 'none'; if (u && u.type === 'cancel') S.my[u.id] = 'signed'; if (u && u.type === 'tick' && S.rs.tasks && S.rs.tasks.ticked) S.rs.tasks.ticked[u.id] = false; break;
       case 'cancel-signup': S.my[id] = 'none'; toast('Removed from the list.', 'ok', { type: 'cancel', id: id }); break;
       case 'waitsheet': S.overlay = 'waitsheet'; break;
       case 'wait-auto': S.waitAsk = false; break;
@@ -274,6 +274,8 @@ window.DEMO = (function () {
       case 'set-rec': S.set.rec = !S.set.rec; toast('Saved.'); break;
       case 'set-unsubundo': S.set.unsub = 'undone'; break;
       case 'rs': { var rp = v.split(':'), rr = rp[0], rk = rp[1], rv = rp.slice(2).join(':'); S.rs[rr] = S.rs[rr] || {}; S.rs[rr][rk] = rv === 'true' ? true : rv === 'false' ? false : rv; if (rk === 'overlay') S.overlay = null; if (S.route !== rr) { go(rr); return; } break; }
+      case 'rst': { var rq = v.split('|'), rr2 = rq[0].split(':'); S.rs[rr2[0]] = S.rs[rr2[0]] || {}; S.rs[rr2[0]][rr2[1]] = rr2.slice(2).join(':'); S.overlay = null; if (rq[1]) toast(rq[1]); if (S.route !== rr2[0]) { go(rr2[0]); return; } break; }
+      case 'tick': { S.rs.tasks = S.rs.tasks || {}; var tk = S.rs.tasks.ticked = S.rs.tasks.ticked || {}; tk[v] = !tk[v]; window.REQ_TICKED = tk; if (tk[v]) toast('Marked done.', 'ok', { type: 'tick', id: v }); else toast('Marked not done.'); break; }
       case 'ci-sheet': S.overlay = 'ci-sheet'; break;
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
@@ -305,7 +307,7 @@ window.DEMO = (function () {
     if (e.target.id === 'roster-q') { S.q = e.target.value; render(true); }
   }
   function onKey(e) {
-    if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop)) { S.overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
+    if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (S.rs[S.route] && S.rs[S.route].overlay))) { S.overlay = null; if (S.rs[S.route]) S.rs[S.route].overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
     if (e.key === 'Enter' && e.target.closest && e.target.closest('form.panel')) { e.preventDefault(); act('signin'); }
   }
 

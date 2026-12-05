@@ -1113,3 +1113,59 @@
 .hq .mn-lead + .field { margin-top: 16px; }
 .hq .mn-wrap { overflow-wrap: normal; overflow: hidden; }
 .hq .mn-wrap a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+/* ================= Requirements, credit and tasks (DESIGN.md › Layout › Requirements, credit and tasks) ================= */
+.hq .attention-text { color: var(--attention-fg); }
+/* The task row: a lead (checkbox or icon) beside a link that fills the rest of the row. */
+.hq .row.tk-row { padding: 0; gap: 0; align-items: stretch; }
+.hq .tk-lead { flex: none; width: 36px; padding: 12px 0 12px 16px; display: flex; align-items: flex-start; }
+.hq .tk-lead.tk-ic { color: var(--fg-muted); padding-top: calc(12px + (var(--lh-item) - 16px) / 2); }
+.hq .tk-lead.tk-ic.done { color: var(--done-fg); }
+.hq .tk-box { margin: calc((var(--lh-item) - 16px) / 2 - 14px) -14px -14px -14px; padding: 14px; background: none; border: 0; cursor: pointer; display: grid; place-items: center; border-radius: 6px; } /* a 44px tap area around the 16px box */
+.hq .tk-box:disabled { cursor: not-allowed; opacity: .5; }
+.hq .tk-link { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px 12px 12px; }
+/* Progress figures in tables: a small bar, then the figure. */
+.hq .rq-pc { display: inline-flex; align-items: center; gap: 8px; }
+.hq .rq-pc > span:last-child { min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; } /* the figure sits in its own right-aligned slot after the bar */
+.hq .rq-mini { display: inline-block; height: 8px; border-radius: 9999px; background: var(--progress-track); overflow: hidden; flex: none; }
+.hq .rq-mini > i { display: block; height: 100%; border-radius: 9999px; background: var(--progress-fill); }
+.hq .rq-mini.behind > i { background: var(--progress-fill-danger); }
+.hq .rq-sum { margin: 0 0 8px; }
+.hq .rq-term { margin: 0 0 16px; }
+.hq.sz-desktop .rq-term { width: 200px; }
+.hq .rq-term .field, .hq .rq-who .field { margin: 0; }
+.hq .rq-who { margin: 16px 0; display: flex; align-items: flex-end; gap: 12px; }
+.hq .rq-who .field { flex: 1; }
+.hq.sz-desktop .rq-who .field { flex: none; width: 240px; }
+.hq .rq-acts { display: flex; gap: 8px; margin: 0 0 16px; }
+.hq .rq-acts .btn { flex: 1; }
+.hq .rq-prev { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.hq .rq-amt { display: flex; gap: 8px; flex: none; }
+.hq .rq-trow { align-items: center; }
+.hq .rq-part { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.hq .rq-part .inp { flex: 1; }
+.hq .opt-inline { font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 400; color: var(--fg-muted); margin-left: 4px; }
+.hq .rq-crow { align-items: flex-start; }
+.hq .rq-amtcol { flex: none; text-align: right; padding-top: 1px; }
+.hq .rq-menu { flex: none; width: 40px; margin: -8px -8px -8px 0; display: flex; justify-content: flex-end; }
+.hq.sz-desktop .rq-menu { width: 32px; margin: -4px -8px -4px 0; }
+.hq .rq-note { margin-top: 4px; }
+.hq .rq-fixed { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.hq .rq-pickres { margin: 8px -16px 0; border-top: 1px solid var(--border-muted); }
+.hq .rq-dis { cursor: not-allowed; }
+.hq .rq-dis .nm { color: var(--fg-muted); }
+.hq .rq-dis .av { opacity: .6; }
+.hq .rq-names { max-height: 240px; overflow-y: auto; border-top: 1px solid var(--border-muted); }
+.hq .rq-name { display: flex; align-items: center; gap: 8px; padding: 8px 16px; }
+.hq .rq-rank { color: var(--fg-muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hq .rq-lb { align-items: center; }
+.hq .rq-lb .rq-rank { width: 32px; flex: none; text-align: right; }
+.hq .rq-lb .lbl, .hq .tbl .who .lbl { margin-left: 8px; vertical-align: middle; }
+.hq .tbl td.rq-none { height: auto; padding: 12px 16px; }
+.hq .pick-one { gap: 8px; }
+.hq .row.rq-crow { align-items: flex-start; } /* top-aligned: credit rows run to several lines */
+/* Phones: a task's status label goes on its own line under the metadata, so long titles keep the row's width. */
+.hq .tk-lbl-in { display: none; }
+.hq.sz-phone .tk-lbl-in { display: flex; }
+.hq.sz-phone .tk-lbl-out { display: none; }

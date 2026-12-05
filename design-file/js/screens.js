@@ -4,7 +4,7 @@ window.SCR = (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc;
   var VH = { phone: 844, tablet: 1024, desktop: 800 };
 
-  var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'map-pin'], ['calendar', 'Calendar', 'calendar-days'], ['tasks', 'Tasks', 'list-checks'], ['roster', 'Roster', 'users'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['owe', 'What I owe', 'wallet'], ['store', 'Store', 'shopping-bag'], ['approvals', 'Approvals', 'clipboard-check', 3]];
+  var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'map-pin'], ['calendar', 'Calendar', 'calendar-days'], ['tasks', 'Tasks', 'list-checks'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['roster', 'Roster', 'users'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['owe', 'What I owe', 'wallet'], ['store', 'Store', 'shopping-bag'], ['approvals', 'Approvals', 'clipboard-check', 3]];
   var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column']];
   var ADMIN_NAV = [['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network'], ['permissions', 'Permissions', 'key-round'], ['switches', 'Feature switches', 'toggle-right'], ['audit', 'Audit log', 'scroll-text'], ['chapter', 'Chapter settings', 'settings'], ['system', 'System', 'gauge']];
   var TABS = [['home', 'Home', 'house'], ['events', 'Events', 'map-pin'], ['calendar', 'Calendar', 'calendar-days'], ['roster', 'Roster', 'users'], ['more', 'More', 'menu']];
@@ -443,7 +443,7 @@ window.SCR = (function () {
   function moreSheet(ctx) {
     if (isD(ctx)) return ''; // desktop shows everything in the sidebar
     var it = function (t) { return '<a href="#" class="menu-item" data-go="' + t[0] + '">' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
-    var list = '<div class="more-list">' + [MEMBER_NAV[3], MEMBER_NAV[7], MEMBER_NAV[9], MEMBER_NAV[8], MEMBER_NAV[5], MEMBER_NAV[6]].map(it).join('') +
+    var list = '<div class="more-list">' + [MEMBER_NAV[3], MEMBER_NAV[4], MEMBER_NAV[8], MEMBER_NAV[10], MEMBER_NAV[9], MEMBER_NAV[6], MEMBER_NAV[7]].map(it).join('') +
       (ctx.role !== 'member' ? '<div class="gh">Officer</div>' + OFFICER_NAV.map(it).join('') + '<div class="gh">Admin</div>' + ADMIN_NAV.map(it).join('') : '') +
       '<div class="gh">Links</div>' + D.links.map(function (l, i) { return it(['link' + i, l, 'external-link']); }).join('') +
       '<div class="menu-div"></div>' + it(['settings', 'Settings', 'settings']) + it(['help', 'Help', 'circle-help']) + it(['bug', 'Report a bug', 'bug']) + it(['signin', 'Sign out', 'log-out']) + '</div>';
