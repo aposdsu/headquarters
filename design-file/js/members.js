@@ -203,7 +203,8 @@
     o = o || {};
     var items = [];
     if (withProfile) items.push({ t: 'View profile', icon: 'user', go: 'profile:' + id }, '-');
-    items.push(o.google ? { t: 'Force password reset…', icon: 'key-round', disabled: true, note: 'Signs in with Google only' } : { t: 'Force password reset…', icon: 'key-round', act: 'rs:profile:overlay:reset' }, '-');
+    items.push(o.google ? { t: 'Force password reset…', icon: 'key-round', disabled: true, note: 'Signs in with Google only' } : { t: 'Force password reset…', icon: 'key-round', act: 'rs:profile:overlay:reset' });
+    items.push({ t: 'Change sign-in email…', icon: 'mail', act: 'rs:profile:overlay:' + (o.google ? 'email-google' : 'email') }, '-');
     items.push({ t: 'Remove from chapter…', icon: 'user-minus', danger: true, act: 'rs:profile:overlay:remove' }, { t: 'Delete account…', icon: 'trash-2', danger: true, act: 'rs:profile:overlay:delete' });
     return items;
   }
@@ -232,7 +233,7 @@
     if (o.loading) rows = U.skelRows(3);
     return U.box({ title: 'Timeline', aside: o.officer ? U.btn('Add note', { icon: 'plus', size: 'sm', act: 'rs:profile:overlay:note' }) : '', body: rows, cls: 'mb-tl' });
   }
-  // st.id ; st.overlay: menu | menu-google | remove | remove-none | delete | reset | reset-bounce | lastadmin | note | delnote ; st.noteGone ; st.typed ; st.removed ; st.deleted ; st.own ; st.missing ; st.tlLoading
+  // st.id ; st.overlay: menu | menu-google | remove | remove-none | delete | reset | reset-bounce | lastadmin | note | delnote | email | email-google | email-err | email-pending ; st.emailPending ; st.noteGone ; st.typed ; st.removed ; st.deleted ; st.own ; st.missing ; st.tlLoading
   S.memberProfile = function (ctx, st) {
     st = st || {};
     var id = st.own ? D.me : (st.id || 'jl'), mm = M(id) || M('jl'), own = id === D.me, d = isD(ctx), officer = ctx.role !== 'member';
@@ -242,7 +243,7 @@
     var canMore = officer && !own && !st.removed;
     var edit = (own || officer) ? '<div class="mb-edit">' + U.btn(editTxt, { icon: 'pencil', go: own ? 'profile-edit' : 'mprofile-edit', size: d ? 'md' : 'lg', cls: 'grow' }) + (canMore ? U.btn('', { icon: 'ellipsis', aria: 'More for ' + U.name(mm), size: d ? 'md' : 'lg', cls: 'sq', act: 'rs:profile:overlay:menu' }) : '') + '</div>' : '';
     var icoBtn = function (aria) { return U.btn('', { v: 'icon', icon: 'copy', aria: aria, act: 'toast:Copied.', size: d ? 'md' : 'lg' }); };
-    var contact = U.fact('phone', '<a href="#">' + esc(mm.phone) + '</a>', null, { tail: icoBtn('Copy phone number') }) + U.fact('mail', '<a href="#">' + esc(mm.email) + '</a>', null, { tail: icoBtn('Copy email') }) + U.fact('calendar', 'November 2', 'Birthday');
+    var contact = U.fact('phone', '<a href="#">' + esc(mm.phone) + '</a>', null, { tail: icoBtn('Copy phone number') }) + U.fact('mail', '<a href="#">' + esc(mm.email) + '</a>', officer && st.emailPending ? 'Changing to jordan.lee@gmail.com, waiting for ' + esc(mm.first) + ' to confirm' : null, { tail: icoBtn('Copy email') }) + U.fact('calendar', 'November 2', 'Birthday');
     var positions = U.box({ title: 'Positions', body: mm.pos ? U.row({ title: esc(mm.pos), meta: 'Executive board · Spring 2027' }) : U.emptyRow('No positions this term.') });
     var stage = mm.type === 'Alum' ? 'Alumni' : mm.type;
     var stageLine = ['Pledge', 'Active', 'Alumni'].map(function (s) { return s === stage ? '<b class="mb-cur">' + s + '</b>' : s; }).join(', then ');
@@ -299,6 +300,15 @@
     }
     if (ov === 'lastadmin') return lastAdmin(ctx, name, 'removed');
     if (ov === 'restore') return modal(ctx, { title: 'Restore ' + name + '?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:profile:removed:false:Restored. Jordan Lee can sign in again.')) });
+    if (ov === 'email' || ov === 'email-google' || ov === 'email-err' || ov === 'email-pending') {
+      var fn = mm.first, links = function (a, b) { return '<div class="mb-links">' + a + b + '</div>'; };
+      var eb = '<p>' + fn + ' signs in with this address, and members see it as ' + fn + '’s contact email. It changes once ' + fn + ' opens the link we send to the new address.</p>';
+      if (ov === 'email-google') eb += '<div style="margin-top:16px">' + U.flash('attention', fn + ' signs in with Google. When ' + fn + ' opens the link, HQ disconnects Google sign-in first, because a connected Google account must use the HQ email.', fn + ' can connect a Google account with the new address afterwards.') + '</div>';
+      if (ov === 'email-pending') eb += '<div style="margin-top:16px">' + U.flash('info', 'Waiting for ' + fn + ' to confirm jordan.lee@gmail.com.', 'We sent the link Mar 15.', { extra: links('<a href="#" data-act="rsx:profile:overlay::Link sent.">Send it again</a>', '<a href="#" data-act="rsx:profile:overlay,emailPending:,false:Change cancelled.">Cancel the change</a>') }) + '</div>';
+      var ev = ov === 'email-err' ? 'maya.chen@example.edu' : ov === 'email-pending' ? '' : 'jordan.lee@gmail.com';
+      eb += '<div style="margin-top:16px">' + U.field({ label: 'New email', hint: ov === 'email-pending' ? 'To use a different address, enter it here. The first link stops working.' : 'Now ' + esc(mm.email) + '.', inp: { value: ev, ph: ev ? '' : 'name@example.com', state: ov === 'email-err' ? 'error' : 'focus' }, err: ov === 'email-err' ? 'Another HQ account uses that address.' : null }) + '</div>';
+      return modal(ctx, { title: 'Change ' + name + '’s sign-in email', body: eb, foot: foot(ctx, greenBtn('Send link', 'rsx:profile:overlay,emailPending:,true:Link sent to jordan.lee@gmail.com.', { disabled: ov === 'email-pending' })) });
+    }
     if (ov === 'delnote') return modal(ctx, { title: 'Delete this note?', body: '<p>It comes off ' + mm.first + '’s timeline for everyone. The audit log keeps a record that you deleted it.</p>', foot: foot(ctx, dangerBtn('Delete note', 'rsx:profile:overlay,noteGone:,true:Note deleted.')) });
     if (ov === 'note') {
       var nb = U.field({ label: 'Date', inp: { value: 'Mar 15, 2027' } }) + U.field({ label: 'Note', hint: 'Only officers who manage the roster see notes.', input: '<div class="ta is-focus">Asked about moving to the Fundraising committee next term.</div>' });
@@ -317,7 +327,7 @@
     var form = '<div class="field"><div class="f-label">Profile photo<span class="opt">Optional</span></div>' + photo + '</div>' +
       '<div class="form-section"><h2 class="t-section">Name</h2>' + U.field({ label: 'First name', inp: { value: full } }) + U.field({ label: 'Middle name', opt: true, inp: {} }) + U.field({ label: 'Last name', inp: { value: mm.last } }) +
       U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in HQ.', inp: { value: mm.first } }) + U.field({ label: 'Pronouns', opt: true, inp: { value: own ? 'He/him' : 'They/them', select: true } }) + '</div>' +
-      '<div class="form-section"><h2 class="t-section">Contact</h2>' + U.field({ label: 'Phone', inp: { value: mm.phone } }) + U.field({ label: 'Email', inp: { value: mm.email } }) +
+      '<div class="form-section"><h2 class="t-section">Contact</h2>' + U.field({ label: 'Phone', inp: { value: mm.phone } }) + U.field({ label: 'Email', hint: own ? 'You also sign in with this. Change it in Settings, under Account.' : mm.first + ' also signs in with this. <a href="#" data-act="rsx:profile:overlay,id:email,jl:">Change sign-in email</a>', inp: { value: mm.email, state: 'disabled' } }) +
       U.field({ label: 'Birthday', hint: 'Month and day. Every member sees these.', inp: { value: own ? 'March 18' : 'November 2' } }) + U.field({ label: 'Birth year', opt: true, inp: { value: '2005' } }) + U.field({ label: 'Home address', opt: true, inp: { value: '4512 College Ave, San Diego' } }) + '</div>' +
       '<div class="form-section"><h2 class="t-section">Chapter details</h2>' + U.field({ label: 'Major', inp: { value: st.missing ? '' : 'Computer science', state: st.missing ? 'error' : '' }, err: st.missing ? 'Enter your major.' : null }) +
       U.field({ label: 'Hometown', opt: true, inp: { value: 'Chula Vista' } }) +
@@ -424,6 +434,31 @@
     return { bare: true, body: '<div class="auth">' + inner + '</div>', toast: st.sent ? U.toast('Link sent.') : null };
   };
 
-  var NAMES = { members: 'members', mprofile: 'memberProfile', 'mprofile-edit': 'memberProfileEdit', stages: 'stages', 'profile-fields': 'profileFields', 'profile-field': 'profileField', 'reset-page': 'resetPage' };
+  /* ---------- Change sign-in email: the two emails, and where the link lands ----------
+     st.which: new | new-google | old */
+  S.emailChangeMail = function (ctx, st) {
+    st = st || {};
+    var w = st.which || 'new', old = w === 'old';
+    var kv = function (k, v) { return '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
+    var bodyP = old ? '<p>Hi Jordan,</p><p>Alex Kim asked to change the email you sign in to APO HQ with to jo•••••••@gmail.com.</p><p>Until the new address is confirmed, you still sign in with this one. If you didn’t expect this, talk to an officer.</p>'
+      : '<p>Hi Jordan,</p><p>Alex Kim changed the email you sign in to APO HQ with to this address. Confirm it to start using it.</p>' + (w === 'new-google' ? '<p>Confirming disconnects Google sign-in, because a connected Google account must use your HQ email. You can connect a Google account that uses this address afterwards.</p>' : '') +
+        '<p>' + U.btn('Confirm email', { v: 'primary', size: 'lg', go: 'email-changed' }) + '</p>';
+    var foot = old ? 'HQ sends this to your old address so a change you didn’t ask for doesn’t go unnoticed.' : 'This link works until Mon, Mar 22. Until you open it, you sign in with jordan.lee@example.edu. If you weren’t expecting this email, you can ignore it.';
+    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@hq.aposdsu.org&gt;') + kv('To', 'Jordan Lee &lt;' + (old ? 'jordan.lee@example.edu' : 'jordan.lee@gmail.com') + '&gt;') +
+      kv('Subject', old ? 'Your APO HQ sign-in email is changing' : 'Confirm your new email for APO HQ') + '<div class="cm-mail-b">' + bodyP + '<div class="cm-mail-f">' + foot + '</div></div></section>';
+    return { bare: true, body: '<div class="mb-mailpage"><p class="t-small muted">' + (old ? 'To the old address, sent at once' : 'To the new address') + '</p>' + mail + '</div>' };
+  };
+  // st.which: done | done-google | setpw | expired
+  S.emailChanged = function (ctx, st) {
+    st = st || {};
+    var w = st.which || 'done', inner = U.mark(48);
+    if (w === 'setpw') inner += '<h1>Set a password</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now. Google sign-in was disconnected, so set a password to sign in with.</p>' +
+      '<div class="mb-auth-form">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '', state: 'focus' } }) + U.field({ label: 'Confirm new password', inp: {} }) + '</div><div class="ci-act">' + U.btn('Set password', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
+    else if (w === 'expired') inner += '<h1>This link has expired</h1><p class="mb-auth-line">You still sign in with jordan.lee@example.edu. To try again, ask an officer to send a new link.</p><div class="auth-foot"><a href="#" data-go="signin">Back to sign in</a></div>';
+    else inner += '<h1>Email changed</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now' + (w === 'done-google' ? ', and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Settings, under Account.' : '.') + '</p><div class="ci-act">' + U.btn('Continue to HQ', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
+    return { bare: true, body: '<div class="auth">' + inner + '</div>' };
+  };
+
+  var NAMES = { 'email-change-mail': 'emailChangeMail', 'email-changed': 'emailChanged', members: 'members', mprofile: 'memberProfile', 'mprofile-edit': 'memberProfileEdit', stages: 'stages', 'profile-fields': 'profileFields', 'profile-field': 'profileField', 'reset-page': 'resetPage' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();

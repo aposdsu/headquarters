@@ -1207,6 +1207,10 @@
 .hq .mb-stage { align-items: center; gap: 4px; padding-block: 6px; }
 .hq .mb-stage .mb-n { width: 24px; flex: none; }
 .hq .mb-auth-line { margin-top: 8px; text-align: center; color: var(--fg-muted); }
+.hq .mb-links { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 16px; }
+.hq .mb-mailpage { max-width: 600px; margin: 0 auto; padding: 24px 16px; }
+.hq .mb-mailpage > p { margin-bottom: 8px; }
+.hq .mb-auth-form { width: 100%; margin-top: 24px; text-align: left; display: flex; flex-direction: column; gap: 16px; }
 .hq .mb-name { color: var(--fg-default); }
 .hq .menu-anchor + .field, .hq .mb-stage-box + .field { margin-top: 16px; }
 .hq.sz-phone .mb-tbl .sticky-col, .hq.sz-tablet .mb-tbl .sticky-col { width: 240px; min-width: 240px; max-width: 240px; padding-right: 4px; }
