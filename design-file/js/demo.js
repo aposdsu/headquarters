@@ -52,8 +52,8 @@ window.DEMO = (function () {
     switch (r) {
       case 'home': st = {}; break;
       case 'events': st = { tab: S.eventsTab }; break;
-      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' ? ov : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? null : S.gcAuto ? 'auto' : 'manual' }; break;
-      case 'calendar': st = { view: S.cal.view || (S.size === 'phone' ? 'list' : 'month'), hidden: S.cal.hidden, sel: S.cal.sel, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' ? 'cals' : null, gc: S.gc === 'none' ? false : true }; break;
+      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; break;
+      case 'calendar': st = { view: S.cal.view || (S.size === 'phone' ? 'list' : 'month'), hidden: S.cal.hidden, sel: S.cal.sel, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' ? 'cals' : null, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
       case 'roster': st = { tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }; break;
       case 'profile': st = { id: p.id || D.me }; break;
@@ -158,6 +158,9 @@ window.DEMO = (function () {
       case 'account': S.overlay = S.overlay === 'account' ? null : 'account'; break;
       case 'close-overlay': if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
       case 'toast': toast(v); break;
+      case 'addcal': S.overlay = S.overlay === 'addcal' ? null : 'addcal'; break;
+      case 'addcal-done': S.overlay = null; break;
+      case 'gadd': S.gAdded = S.gAdded || {}; S.gAdded[id] = true; toast('Added to Google Calendar.'); break;
       case 'note': note(v); return;
       case 'dismiss-toast': S.toast = null; break;
       case 'mark-read': S.unread = 0; S.overlay = null; toast('Marked as read.'); break;

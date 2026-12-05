@@ -219,8 +219,16 @@ window.SCR = (function () {
       U.fact('users', '<span class="num">' + spotsV + '</span>', spots2) +
       (e.linked ? U.fact('link-2', 'Part ' + e.linked.part + ' of ' + e.linked.of + ' linked events', 'Credit comes after you attend all ' + e.linked.of, { link: true, act: 'linked' }) : '') +
       (e.carpools ? U.fact('car', 'Carpools', e.carpools, { link: true, act: 'note:Carpools' }) : '') +
-      (e.cal ? U.fact('calendar-days', esc(e.cal), st.calPR && my === 'signed' && st.gcal === 'auto' ? 'Added to your Google Calendar (Personal)' : null) : '') });
-    var addG = st.calPR && my === 'signed' && st.gcal === 'manual';
+      (e.cal ? U.fact('calendar-days', esc(e.cal), st.calPR && ((my === 'signed' && st.gcal === 'auto') || st.gAdded) ? 'In your Google Calendar (Personal)' : null) : '') });
+    // Connected with adding off: "Add to Google Calendar". Not connected: "Add to calendar", a menu the member uses themselves.
+    var addG = st.calPR && my === 'signed' && st.gcal === 'manual' && !st.gAdded;
+    var addCal = st.calPR && my === 'signed' && st.gcal === 'none';
+    var calMenu = addCal && st.overlay === 'addcal' ? '<div class="popover menu open-in" role="menu"><a href="#" class="menu-item" data-act="addcal-done">' + I('external-link', 16) + 'Google Calendar</a><a href="#" class="menu-item" data-act="addcal-done">' + I('download', 16) + 'Apple, Outlook or another app</a><div class="menu-div"></div><a href="#" class="menu-item" data-go="gcal">' + I('calendar', 16) + 'Connect Google Calendar</a></div>' : '';
+    var calBtn = function (o) {
+      if (addG) return U.btn('Add to Google Calendar', { v: o.v, icon: 'calendar', act: 'gadd' });
+      if (addCal) return '<span class="menu-anchor">' + U.btn('Add to calendar', { v: o.v, icon: 'calendar-plus', act: 'addcal' }) + calMenu + '</span>';
+      return '';
+    };
     var about = '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about || 'Placeholder description of the event: what to bring, where to meet and who to ask.') + '</p>';
     var people = D.members.filter(function (x) { return x.type === 'Active' && x.id !== D.me; }).slice(0, 6);
     if (my === 'signed') people = [ME()].concat(people.slice(0, 5));
@@ -273,11 +281,11 @@ window.SCR = (function () {
       }[my] || '';
       var noteBtn = officerOwned || my === 'locked' ? '' : U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'note:' + (my === 'signed' ? 'Edit note' : 'Add a note') });
       side = '<div class="side"><div style="display:flex;flex-direction:column;gap:8px">' + top + '</div>' + facts +
-        '<div>' + (st.calPR ? (addG ? U.btn('Add to Google Calendar', { v: 'invisible', icon: 'calendar', act: 'toast:Added to Google Calendar.' }) : '') : U.btn('Add to my calendar', { v: 'invisible', icon: 'calendar' })) + U.btn('Share', { v: 'invisible', icon: 'share' }) + noteBtn + '</div></div>';
+        '<div>' + (st.calPR ? calBtn({ v: 'invisible' }) : U.btn('Add to my calendar', { v: 'invisible', icon: 'calendar' })) + U.btn('Share', { v: 'invisible', icon: 'share' }) + noteBtn + '</div></div>';
       body = '<div class="detail"><div>' + (heldFlash ? heldFlash + '<div style="height:16px"></div>' : '') + '<h1 class="t-page">' + esc(e.title) + '</h1>' + who + statusLbl + credit + (clash ? '<div style="margin-top:16px">' + clash + '</div>' : '') + about + listBlock + '</div>' + side + '</div>';
     } else {
       body = (heldFlash ? heldFlash + '<div style="height:16px"></div>' : '') + '<h1 class="t-page">' + esc(e.title) + '</h1>' + who + statusLbl + credit +
-        '<div class="btn-row" style="margin-top:16px">' + (st.calPR ? (addG ? U.btn('Add to Google Calendar', { icon: 'calendar', act: 'toast:Added to Google Calendar.' }) : '') : U.btn('Add to my calendar', { icon: 'calendar' })) + U.btn('Share', { icon: 'share' }) + '</div>' +
+        '<div class="btn-row" style="margin-top:16px">' + (st.calPR ? calBtn({}) : U.btn('Add to my calendar', { icon: 'calendar' })) + U.btn('Share', { icon: 'share' }) + '</div>' +
         (clash ? '<div style="margin-top:16px">' + clash + '</div>' : '') + '<div style="margin-top:16px">' + facts + '</div>' + about + listBlock;
     }
     return { nav: officerOwned ? 'closing' : 'events', back: officerOwned ? 'Closing queue' : 'Events', body: body, actionBar: bar, overlay: overlay, toast: st.toast };

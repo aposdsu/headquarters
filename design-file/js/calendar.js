@@ -14,19 +14,26 @@
   function range(e) { return e.allDay ? 'All day' : fmt(e.s, true) + '–' + fmt(e.e, true); }
 
   // Everything on day d, filtered by the calendars shown. Google events only while connected.
+  // A Google copy of a chapter event is never shown: the chapter event is marked as in Google Calendar instead (_inG).
+  function inGoogle(e, d, st) {
+    if (st.gc === false || st.m1) return false;
+    if (e.k === 's' && st.gAuto !== false) return true;
+    return D.googleEvents.some(function (g) { return g.copyOf === e.id && g.days.indexOf(d) >= 0; });
+  }
   function entries(d, st) {
     var hid = st.hidden || [], out = [];
-    if (!st.m1) D.calEvents.forEach(function (e) { if (e.d === d && hid.indexOf(e.cal) < 0) out.push(e); });
-    if (st.gc !== false) D.googleEvents.forEach(function (g) { if (g.days.indexOf(d) >= 0 && hid.indexOf(g.cal) < 0) out.push({ d: d, s: g.s || 0, e: g.e || 24, allDay: g.allDay, k: 'g', t: g.t, cal: g.cal }); });
+    if (!st.m1) D.calEvents.forEach(function (e) { if (e.d === d && hid.indexOf(e.cal) < 0) { e._inG = inGoogle(e, d, st); out.push(e); } });
+    if (st.gc !== false) D.googleEvents.forEach(function (g) { if (g.days.indexOf(d) >= 0 && hid.indexOf(g.cal) < 0 && !(g.copyOf && !st.m1)) out.push({ d: d, s: g.s || 0, e: g.e || 24, allDay: g.allDay, k: 'g', t: g.t, cal: g.cal }); });
     return out.sort(function (a, b) { return (a.allDay ? -1 : a.s) - (b.allDay ? -1 : b.s); });
   }
   function kindLabel(e) {
     if (e.k === 'g') return 'Your Google Calendar: ';
-    return (e.cancelled ? 'Cancelled: ' : '') + (e.k === 's' ? 'Signed up: ' : '') + (e.clash ? 'Clashes with your calendar: ' : '');
+    return (e.cancelled ? 'Cancelled: ' : '') + (e.k === 's' ? 'Signed up: ' : '') + (e.clash ? 'Clashes with your calendar: ' : '') + (e._inG ? 'In your Google Calendar: ' : '');
   }
+  function marks(e) { return (e.clash ? I('calendar-x', 16, 'clash') : '') + (e.k === 's' ? I('check', 16, 'ok') : '') + (e._inG ? I('calendar-check', 16, 'ing') : ''); }
   function line(e, o) {
     o = o || {};
-    var icon = (e.clash ? I('calendar-x', 16, 'clash') : '') + (e.k === 's' ? I('check', 16, 'ok') : '');
+    var icon = marks(e);
     var cls = 'cal-line' + (e.k === 's' ? ' s' : '') + (e.k === 'g' ? ' g' : '') + (e.cancelled ? ' x' : '') + (o.hover ? ' is-hover' : '');
     var tm = e.allDay ? '' : '<span class="tm">' + fmt(e.s) + '</span>';
     var a = e.k === 'g' ? '' : ' href="#" data-act="calpop:' + e.d + ':' + e.t.replace(/[^a-z]/gi, '') + '" role="button"';
@@ -35,7 +42,7 @@
   function labelsFor(e) {
     if (e.k === 'g') return '';
     return (e.clash ? U.lbl('attention', 'Clash') : '') + (e.cancelled ? U.lbl('danger', 'Cancelled') : '') + (e.k === 's' ? U.lbl('accent', 'Signed up') : '') +
-      (e.waiting ? U.lbl('attention', 'Waiting list') : '') + (e.full ? U.lbl('', 'Full') : '');
+      (e.waiting ? U.lbl('attention', 'Waiting list') : '') + (e._inG ? U.lbl('', 'In Google Calendar') : '') + (e.full ? U.lbl('', 'Full') : '');
   }
 
   /* ---------- Header ---------- */
@@ -91,7 +98,7 @@
   function block(e, dayView) {
     var hr = 48, top = e.s * hr, ht = Math.max(20, (e.e - e.s) * hr - 2);
     var w = 100 / e._n, left = e._lane * w;
-    var icon = (e.clash ? I('calendar-x', 16, 'clash') : '') + (e.k === 's' ? I('check', 16, 'ok') : '');
+    var icon = marks(e);
     var cls = 'cal-blk' + (e.k === 's' ? ' s' : '') + (e.k === 'g' ? ' g' : '') + (e.cancelled ? ' x' : '');
     var a = e.k === 'g' ? '' : ' data-act="calpop:' + e.d + ':' + e.t.replace(/[^a-z]/gi, '') + '" role="button" tabindex="0"';
     return '<div class="' + cls + '"' + a + ' style="top:' + top + 'px;height:' + ht + 'px;left:calc(' + left + '% + 2px);right:auto;width:calc(' + w + '% - 4px)" aria-label="' + esc(kindLabel(e) + e.t + ', ' + range(e)) + '">' +

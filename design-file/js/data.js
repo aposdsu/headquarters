@@ -182,7 +182,9 @@ window.DATA = (function () {
       { days: [17], s: 10, e: 11, t: 'Dentist', cal: 'Personal' },
       { days: [18], s: 12, e: 13, t: 'Office hours', cal: 'CS classes' },
       { days: [13, 27], s: 13, e: 17, t: 'Work shift', cal: 'Personal' },
-      { days: [31], allDay: true, t: 'César Chávez Day', cal: 'Holidays in United States' }
+      { days: [31], allDay: true, t: 'César Chávez Day', cal: 'Holidays in United States' },
+      // A copy of a chapter event the member saved to Google themselves. HQ hides it and marks the chapter event instead.
+      { days: [17], s: 18, e: 19, t: 'Pledge study hall', cal: 'Personal', copyOf: 'e8' }
     ],
 
     backupCodes: ['4f7k-29qd', 'm3x8-p2vt', 'h6rn-75cw', 'q9bz-k41e', 'w2td-8jxa', 'c5ym-3nfg', 'r8ue-61hs', 'z4pk-9dwb', 'j7ga-2tqm', 'x1vh-5ecr'],

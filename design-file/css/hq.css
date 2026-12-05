@@ -640,6 +640,9 @@
 .hq .cal-line .i { width: 12px; height: 12px; flex: none; }
 .hq .cal-line .i.ok, .hq .cal-blk .i.ok { color: var(--link); }
 .hq .cal-line .i.clash, .hq .cal-blk .i.clash { color: var(--attention-fg); }
+.hq .cal-line .i.ing, .hq .cal-blk .i.ing { color: var(--fg-muted); }
+.hq .menu-anchor { position: relative; display: inline-flex; }
+.hq .menu-anchor > .popover { top: calc(100% + 4px); left: 0; }
 .hq .cal-line.s .nm { font-weight: 600; }
 .hq .cal-line.g, .hq .cal-line.g .tm { color: var(--fg-muted); cursor: default; }
 .hq .cal-line.g:hover { background: none; }
