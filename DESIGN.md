@@ -1,4 +1,4 @@
----
+--- `#5C6570` / `#92A1B5` | `#005FCC` / `#4DA0FF` | `#2B6E3F` / `#41B445` | `#805900` / `#D3910D` | `#A24610` / `#ED8326` | `#C50D28` / `#F27D83` | `#B12F79` / `#E57BB2` | `#783AE4` / `#B687F7` |
 name: "HQ"
 description: "A chapter's members, requirements, events and money, in GitHub's own plain, dense look."
 colors:
@@ -66,6 +66,55 @@ colors:
   focus-ring-dark: "#1F6FEB"
   chapter: "#003087"
   on-chapter: "#FFFFFF"
+  cal-gray: "#647182"
+  cal-gray-dark: "#6E7F96"
+  cal-gray-muted: "#E8ECF2"
+  cal-gray-text: "#5C6570"
+  cal-gray-text-dark: "#92A1B5"
+  cal-gray-muted-dark: "#1C1C1C"
+  cal-blue: "#006EDB"
+  cal-blue-dark: "#0576FF"
+  cal-blue-muted: "#D1F0FF"
+  cal-blue-text: "#005FCC"
+  cal-blue-text-dark: "#4DA0FF"
+  cal-blue-muted-dark: "#001A47"
+  cal-green: "#2C8141"
+  cal-green-dark: "#388F3F"
+  cal-green-muted: "#CAF7CA"
+  cal-green-text: "#2B6E3F"
+  cal-green-text-dark: "#41B445"
+  cal-green-muted-dark: "#122117"
+  cal-yellow: "#946A00"
+  cal-yellow-dark: "#AA7109"
+  cal-yellow-muted: "#FFEC9E"
+  cal-yellow-text: "#805900"
+  cal-yellow-text-dark: "#D3910D"
+  cal-yellow-muted-dark: "#2E1A00"
+  cal-orange: "#B8500F"
+  cal-orange-dark: "#C46212"
+  cal-orange-muted: "#FFE7D1"
+  cal-orange-text: "#A24610"
+  cal-orange-text-dark: "#ED8326"
+  cal-orange-muted-dark: "#311708"
+  cal-red: "#DF0C24"
+  cal-red-dark: "#EB3342"
+  cal-red-muted: "#FFE2E0"
+  cal-red-text: "#C50D28"
+  cal-red-text-dark: "#F27D83"
+  cal-red-muted-dark: "#3C0614"
+  cal-pink: "#CE2C85"
+  cal-pink-dark: "#D34591"
+  cal-pink-muted: "#FFE5F1"
+  cal-pink-text: "#B12F79"
+  cal-pink-text-dark: "#E57BB2"
+  cal-pink-muted-dark: "#2D1524"
+  cal-purple: "#894CEB"
+  cal-purple-dark: "#975BF1"
+  cal-purple-muted: "#F1E5FF"
+  cal-purple-text: "#783AE4"
+  cal-purple-text-dark: "#B687F7"
+  cal-purple-muted-dark: "#211047"
+
   heat-0: "#EFF2F5"
   heat-0-dark: "#151B23"
   heat-1: "#ACEEBB"
@@ -305,7 +354,7 @@ The chapter's identity lives only in its logo mark and app icon. HQ is neutral b
 - System fonts, flat surfaces, 6px corners, 1px borders.
 - Light and dark mode follow the device, each a full palette.
 
-**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page, the event page with sign-up, and the roster, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). The family tree, the free-time heat map (on its own page and on the create-event form), the setup checklist, and the installed app's icon. Eight page patterns (home, list, detail, form, table, settings, confirmation, steps) and the components inside them, with their states and copy, including the parts many screens share: pickers, file uploads, the step indicator, meters and filters. The screens built on those parts are designed too: two-step sign-in setup, onboarding, the System page, the member profile, importing a spreadsheet, the roster check, closing an event, the waiting list, linked events and announcements. Every other screen is built from the patterns. Screens that need their own design before they're built are listed at the end of Layout.
+**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page, the event page with sign-up, the roster and the calendar, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). The family tree, the free-time heat map (on its own page and on the create-event form), the setup checklist, and the installed app's icon. Eight page patterns (home, list, detail, form, table, settings, confirmation, steps) and the components inside them, with their states and copy, including the parts many screens share: pickers, file uploads, the step indicator, meters and filters. The screens built on those parts are designed too: two-step sign-in setup, onboarding, the System page, the member profile, importing a spreadsheet, the roster check, closing an event, the waiting list, linked events and announcements. Every other screen is built from the patterns. Screens that need their own design before they're built are listed at the end of Layout.
 
 ## Colors
 
@@ -325,6 +374,27 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 - **Underline Orange** (`tab-indicator`): the 2px marker under the current tab, in both the underline tabs and the bottom tab bar. It's darkened from GitHub's `#FD8C73` to `#E16F24` (Primer's orange-5), because the lighter orange measures 2.29:1 on white and a current-state marker needs 3:1.
 - **Chapter Color** (`chapter`, `on-chapter`): the chapter's own color from settings. This chapter's is APO blue `#003087`, a placeholder until it's confirmed. It's used only for the logo mark, the app icon and the installed app's splash screen. HQ chooses the text on it (`on-chapter`) as white or `#1F2328`, whichever measures higher.
 
+### Requirement and calendar colors (decided 2026-12-04)
+- Each requirement has one of eight colors, and its calendar and its credit labels use it, so "Service" looks the same on the calendar, on an event and in a list. Calendars that aren't a requirement's (a meetings calendar) have a color of their own. A glance at the month then shows what kind of events each day has, as in Google Calendar.
+- They're the eight GitHub offers for a project's options, from Primer's display palette. Each has a strong value (`cal-blue`) for dots, borders and swatches, a muted value (`cal-blue-muted`) for fills, and a text value (`cal-blue-text`) for the words on a filled requirement label.
+
+  | Color | Strong, light / dark | Muted, light / dark | Text, light / dark |
+  |---|---|---|---|
+  | Gray | `#647182` / `#6E7F96` | `#E8ECF2` / `#1C1C1C` | `#5C6570` / `#92A1B5` |
+  | Blue | `#006EDB` / `#0576FF` | `#D1F0FF` / `#001A47` | `#005FCC` / `#4DA0FF` |
+  | Green | `#2C8141` / `#388F3F` | `#CAF7CA` / `#122117` | `#2B6E3F` / `#41B445` |
+  | Yellow | `#946A00` / `#AA7109` | `#FFEC9E` / `#2E1A00` | `#805900` / `#D3910D` |
+  | Orange | `#B8500F` / `#C46212` | `#FFE7D1` / `#311708` | `#A24610` / `#ED8326` |
+  | Red | `#DF0C24` / `#EB3342` | `#FFE2E0` / `#3C0614` | `#C50D28` / `#F27D83` |
+  | Pink | `#CE2C85` / `#D34591` | `#FFE5F1` / `#2D1524` | `#B12F79` / `#E57BB2` |
+  | Purple | `#894CEB` / `#975BF1` | `#F1E5FF` / `#211047` | `#783AE4` / `#B687F7` |
+
+- **Who sets it:** a requirement's color is a "Color" field on the requirement's form, set by people who can set requirements (the executive board by default). Another calendar's color is set by people with the "Manage calendars" permission (also the executive board by default). Both can also change it from the Calendars sheet (see Calendar color menu); for a requirement's calendar that changes the requirement's color.
+- **The "Color" field** on the requirement form: the eight swatches as a radio group (as in the Calendar color menu, in one row of eight on tablet and desktop and two rows of four on phones), with the hint "Its calendar and credit labels use this color."
+- **New ones:** a new requirement or calendar takes the first of Blue, Green, Purple, Orange, Pink, Yellow, Red and Gray that nothing else uses, so they differ without anyone choosing. Two can share a color once all eight are used.
+- The color only says which requirement or calendar. The name is always beside it. Text on a muted fill is `fg-default` or `fg-muted`, except a requirement label's own words, which use the color's text value.
+- The member's own Google events never take a calendar color. They stay muted with a dashed border, whatever color Google shows them in.
+
 ### Heat map
 - **Heat map greens** (`heat-0` to `heat-4`): the five steps of the free-time heat map, from "nobody free" to "most people free". They're GitHub's own contribution-graph greens, so the map reads like the grid on a GitHub profile. They're used nowhere else. Each step has its own text color for the count printed on it (see Heat map in Components).
 
@@ -342,6 +412,8 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 **The One Green Rule.** At most one green button is visible on a screen. Everything else is a default (gray) button, an invisible button or a link.
 
 **The Word Beside the Color Rule.** Status color always comes with the word: "Behind" in a red label, never only a red bar. A progress bar's figures are always printed beside it.
+
+**The Requirement Color Rule.** Requirement and calendar colors appear only on calendar entries, requirement labels, the Calendars sheet, the color menu and field, and the dot beside a calendar's name. Never on buttons, links, status labels or body text.
 
 **The Chapter Color Stays in the Logo Rule.** The chapter's color never tints buttons, links, headers or text. That keeps every chapter's HQ readable, whatever color they pick.
 
@@ -411,6 +483,16 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Progress fill (UI) | Progress track | 3.57 | 4.16 |
 | Progress fill danger (UI) | Progress track | 4.14 | 4.19 |
 | Focus ring (UI) | Canvas | 5.19 | 4.08 |
+| Clash icon (`attention-fg`, UI) on a signed-up calendar block | Accent muted | 4.28 | 6.70 |
+| Signed-up calendar block border (`accent-emphasis`, UI) | Accent muted | 4.56 | 3.65 |
+| Google event dashed border (`border-field`, UI) | Canvas | 3.45 | 3.57 |
+| Calendar color, strong (UI: dots, borders, swatches), lowest of the eight | Canvas | 4.86 | 4.53 |
+| Calendar color, strong (UI), lowest of the eight | Subtle canvas | 4.56 | 4.15 |
+| Calendar color, strong (UI: a signed-up block's border), lowest of the eight | Its own muted fill | 4.05 | 4.02 |
+| Default text and the `check` icon, lowest of the eight | Calendar muted fills | 12.94 | 15.26 |
+| Muted text, lowest of the eight | Calendar muted fills | 5.01 | 5.70 |
+| White `check` on the chosen swatch (UI), lowest of the eight | Calendar color, strong | 4.86 | 4.06 |
+| Requirement label text (`cal-*-text`), lowest of the eight | Its own muted fill | 4.94 | 6.19 |
 | Meter, upload and step fill (`accent-emphasis`, UI) | Progress track | 4.10 | 3.03 |
 | Selected segment border (UI): `border-field` light, `fg-muted` dark | Control hover | 3.07 | 4.82 |
 | Approved segment border (`success-fg`, UI) | Control hover | 4.52 | 5.53 |
@@ -497,6 +579,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
   - Right, 8px apart: the bell (see Components) and the member's avatar (32px, opens the account menu). There is no global search; lists have their own search fields.
 - **Bottom tab bar:** 64px plus the phone's safe-area inset, `canvas` with a top border.
   - Five equal tabs, each an icon (24px) over a label (label type): Home (`house`), Events (`map-pin`), Calendar (`calendar-days`), Roster (`users`), More (`menu`). The desktop sidebar and tablet rail use the same icons.
+  - The Calendar tab shows only while the calendar is switched on (see Calendar). Without it the bar has four equal tabs.
   - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
 - **More** opens a bottom sheet with every other destination as a list, in this order:
   1. Tasks, What I owe, Shared files, Announcements.
@@ -605,15 +688,15 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Back to Events** in the app bar.
 - **Title** (page title type).
 - **Under the title**, small `fg-muted`: "Organiser **Priya Raman**, VP Service" and "Event chair **Jordan Lee**" on their own lines, names in `fg-default` 600.
-- **Credit row:** "Credit" in `fg-muted`, then default labels "Service 3h" and "Fellowship 1".
-- **Two default buttons:** "Add to my calendar" (calendar icon) and "Share" (share icon).
-- **A calendar clash, when there is one:** an attention flash, "Clashes with CS 210 lab, 4:00–5:50 PM", second line "From your Google Calendar".
+- **Credit row:** "Credit" in `fg-muted`, then requirement labels "Service 3h" and "Fellowship 1", each filled in its requirement's color.
+- **One default button:** "Share" (share icon). There's no "Add to my calendar": signing up is how an event gets onto a member's calendar (see "Event page: signing up and Google Calendar" below).
+- **A calendar clash, when there is one** (the event's own copy in Google Calendar never counts): an attention flash, "Clashes with CS 210 lab, 4:00–5:50 PM", second line "From your Google Calendar".
 - **Facts box** with icon rows, 16px icons in `fg-muted`:
   - date and time;
   - place, with the address as a link to maps;
   - "14 of 20 signed up" with "Sign-ups lock Wed, Mar 17 at 5:00 PM" under it;
   - Carpools (a link row with a chevron);
-  - the calendar.
+  - the calendar, with an 8px dot in its color before the name.
 - **About:** a section title, then text.
 - **Sign-up list box.**
 - **Sticky action bar:** green "Sign up" plus default "Add a note".
@@ -630,7 +713,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 
 **Event page (desktop)**
 - Main column: title, labels, flash, About, sign-up list.
-- Right column: "Sign up" (green, full width), the facts box, then "Add to my calendar", "Share" and "Add a note" as invisible buttons with icons.
+- Right column: "Sign up" (green, full width), the facts box, then "Share" and "Add a note" as invisible buttons with icons.
 
 **Roster (phone)**
 - **Page title** "Roster".
@@ -677,6 +760,65 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
   - tables in the table style.
 - **Footer:** "About · Privacy notice" in small `fg-muted`, 48px below the text.
 - **The text itself:** from `content/about-page.md` and `content/privacy-notice.md` (pull request #11). Their facts stay as written, because Google's branding check reads these pages.
+
+**Calendar (#119, #113)** (decided 2026-12-04: four views like Google and Apple Calendar; members show or hide calendars, and nobody follows or unfollows one). It uses three parts from #159: the segmented control, the picker's group headings and the clash mark.
+
+- **Where:** the Calendar tab (`calendar-days`), at `/calendar`. Every chapter calendar the member can see is on it. A calendar can be a requirement's calendar, a meetings calendar, or any other kind the chapter sets up.
+- **The four views:** Month, Week, Day and List, chosen with a segmented control. HQ remembers the member's last view. The first time, phones open on List, and tablets and desktops on Month.
+- **Header, phone:**
+  - First line: a "Previous" icon button (`chevron-left`), the period as the page's `h1` in page title type ("March 2027", "Mar 14 – 20", "Thu, Mar 18", or "Upcoming" in List), a "Next" icon button (`chevron-right`), then "Today" as a default button on the right. Previous and Next aren't shown in List.
+  - Second line, 8px below: the segmented control (Month, Week, Day, List) filling the row, then a "Calendars" icon button (`sliders-horizontal`, `aria-label` "Calendars") 8px to its right.
+- **Header, tablet and desktop:** one line. The period `h1`, then Previous and Next (32px icon buttons) and "Today" (default, medium). On the right: the segmented control (Month, Week, Day, List; 32px tall) and a "Calendars" default button with the `sliders-horizontal` icon.
+- **When calendars are hidden:** a small `fg-muted` line 8px under the header: "Showing 4 of 6 calendars." followed by a "Show all" link.
+- **The views** are in Components (Calendar month grid, Calendar time grid, Calendar list). Chapter events open their event page; on desktop and tablet, a click first opens the event popover (see Calendar entry).
+- **Times** are in the chapter's timezone. When the device's zone differs, "Times are Pacific" sits in small `fg-muted` after the header.
+- **Calendars (show or hide):** a sheet titled "Calendars" on phones; a 360px popover under the "Calendars" button on tablet and desktop. It saves each change at once, with no toast, and the view behind it updates.
+  - **Chapter calendars:** a group heading (picker heading style), then one checkbox row per calendar: a 10px dot in its color, then its name ("Service", "Fellowship", "Chapter meetings"). The whole row is the tap target, 44px tall on phones. For people who can set that calendar's color (see Requirement and calendar colors), each row also has a 32px invisible icon button on the right (`palette`, `aria-label` "Color for Service") that opens the Calendar color menu.
+  - **Your Google calendars** (only while `calendar-reading` is on): connected, one checkbox row per Google calendar ("Personal", "CS classes"), then the hint "Hidden calendars don't count toward your free time." and a "Google Calendar settings" link. Not connected: one muted line, "See your own events next to the chapter's.", and a default "Connect Google Calendar" button.
+  - **Phone footer:** an invisible "Show all" and a green "Done".
+- **States:**
+  - **Loading:** the header shows; the view is its skeleton (the month grid's weekday row and empty cells with one skeleton bar each, the time grid's hours, or 3 skeleton rows in two day boxes for List).
+  - **Nothing in the period:** Month, Week and Day show their empty grid with a muted line under the header: "No events in March." (or "this week", "on Thu, Mar 18"). List shows its empty state (see Empty state).
+  - **Nothing in the calendars shown:** "No events in the calendars you're showing." with "Show all calendars".
+  - **Chapter events failed:** the page failed flash in the view's place: "Couldn't load the calendar. Check your connection and try again." with "Try again".
+  - **Google failed** (connected, chapter events fine): an attention flash under the header, "Couldn't load your Google Calendar. Chapter events are still here.", with a small default "Try again". Everything else works.
+  - **Google access ended** (revoked or expired): an attention flash, "Google Calendar stopped working. Reconnect it to see your own events.", with a "Reconnect" link.
+  - **Offline:** the offline flash under the app bar, and the last view stays.
+- **Switches:** the Calendar tab, its sidebar item and its routes exist only while `month-calendar` or `calendar-reading` is on. Without either, the bottom tab bar has four equal tabs (Home, Events, Roster, More) and the rail and sidebar leave Calendar out.
+- **Adding events** (`calendar-adding`, on once Google approves its second review): while it's off, Google Calendar settings have no "Events you sign up for" box and no catch-up flash, and the event page shows "Add to calendar" after signing up whether or not the member has connected.
+- **Before the month calendar is built (#113, milestone 1):** with only `calendar-reading` on, the Calendar tab shows the List view of the member's Google calendars and nothing else: no view switch, no chapter calendars. Not connected, it's the Google Calendar empty state with "Connect Google Calendar".
+
+**Google Calendar settings (#113)**
+
+- **Where:** "Google Calendar" in the member's own settings, next to their notification settings (the settings pattern: a row on phones, a sub-navigation item on desktop). It's also reached from the Calendars sheet's "Google Calendar settings" link and the Calendar tab's "Connect Google Calendar". Only while `calendar-reading` is on.
+- **Not connected:** an empty state in a box: `calendar` icon, "Google Calendar isn't connected", "Connect it to see your own events next to the chapter's and add events you sign up for to your calendar. Officers only ever see how many people are free, never who or why.", and a green "Connect Google Calendar". It opens Google's permission screen.
+- **Coming back from Google:**
+  - Connected: the connected page, a "Connected." toast, and, if the member is signed up for events this term, the catch-up flash below.
+  - Cancelled on Google's screen: an attention flash, "Google Calendar wasn't connected. Connect it when you're ready."
+  - Google refused or failed: the danger flash "Couldn't connect to Google. Try again." with "Try again".
+- **Connected page:**
+  - **Account:** a facts row with the `calendar` icon: the Google account's email ("alex.kim@gmail.com"), with "Connected Mon, Mar 15" under it.
+  - **"Show in HQ" box:** one switch row per Google calendar ("Personal", "CS classes", "Holidays in United States"). Switches save at once with the "Saved." toast. A small muted line under the box: "Hidden calendars don't show in HQ and don't count toward your free time."
+  - **"Events you sign up for" box:**
+    - a switch row, "Add events I sign up for to Google Calendar", on from the moment the member connects;
+    - while it's on, a select "Add them to", listing the member's Google calendars they can add to, starting on their main one;
+    - the hint "Cancelling in HQ takes the event off again."
+  - **The catch-up flash** (info), shown after connecting, or after turning the switch back on, when the member is signed up for events this term that aren't in Google Calendar (ones they already added themselves don't count): "You're signed up for 6 events this term that aren't in your Google Calendar." with a small default button "Add 6 events to Personal" (the chosen calendar's name). While adding, the button reads "Adding…". Afterwards the flash goes, with the toast "Added 6 events."
+  - **Disconnect:** a danger outline button "Disconnect Google Calendar…" at the bottom. It opens the confirmation pattern: "Disconnect Google Calendar?", "HQ stops reading your calendars and deletes the busy times it kept. Events HQ added to your Google Calendar stay there.", a danger "Disconnect" and a default "Cancel". Afterwards: the not-connected page and the toast "Disconnected."
+
+**Event page: signing up and Google Calendar** (decided 2026-12-04)
+
+- **No "Add to my calendar" button.** Signing up is the one way to put an event on a member's calendar: a signed-up event shows on their HQ calendar at once.
+- **In your Google Calendar** (decided 2026-12-04): whenever the event is in the member's Google Calendar, whether HQ added it or they did, the facts box's calendar row gets a second line naming the calendar: "In your Google Calendar (Personal)". It can show before signing up too, if they saved the event from its public link.
+- **After signing up**, when Google Calendar is connected:
+  - with "Add events I sign up for to Google Calendar" on, HQ adds the event and the row's second line appears;
+  - with it off, and the event not already there, a default "Add to Google Calendar" button joins "Share" (phone), or an invisible "Add to Google Calendar" button with the `calendar` icon joins the right column (desktop). It adds the event to the chosen calendar, with the toast "Added to Google Calendar.", and the button gives way to the row's second line.
+- **After signing up, not connected** (decided 2026-12-04): HQ adds nothing and sends no invitation. A default "Add to calendar" button with the `calendar-plus` icon joins "Share" (phone), or an invisible one joins the right column (desktop). It opens a menu:
+  - "Google Calendar" (`external-link` icon): opens Google Calendar's new-event page in a new tab, with the event filled in, for the member to save;
+  - "Apple, Outlook or another app" (`download` icon): downloads the event as a file their calendar app opens;
+  - a divider, then "Connect Google Calendar" (`calendar` icon), which opens Google Calendar settings. Shown only while `calendar-reading` is on.
+  HQ can't tell whether they saved it, so the button stays while they're signed up. Cancelling the sign-up removes it.
+- **Not signed up and not connected:** nothing about Google Calendar shows on the event page.
 
 **Family tree (#74)**
 
@@ -900,7 +1042,6 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 ### Not designed yet
 
 These need a design before they're built. Their tickets stay blocked until `DESIGN.md` covers them:
-- the month calendar and the member's own calendar view (#119, #113);
 - the QR check-in screens for organisers and members (#106, #107);
 - the report builder and charts (#154, #155), which wait on the chart package;
 - the form builder, including its file upload questions (#147, #148, #150);
@@ -977,10 +1118,12 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 ### Status label (shadcn `Badge`, outline)
 - **Shape:** 22px tall, 8px side padding, full radius, 1px border, transparent background, label type, never wraps.
+- **Text centring:** the words are centred on their capital height, not their line box, so they look centred in every font: the text sits in its own block with `line-height: 1` and `text-box: trim-both cap alphabetic`. Counters do the same. Browsers without `text-box` show it centred on the line box, which is close.
 - **Variants:** text and border color.
   - **default:** `fg-muted` text on a `border-default` border.
   - **accent:** `link` text and border.
   - **success, attention, danger, done:** their `-fg` color for both text and border.
+  - **requirement** (decided 2026-12-04): filled, not outlined. The requirement's muted color as the background, its text value for the words, and a 1px border in the muted color so the height stays 22px. Used for requirement names and credit ("Service 3h", "Fellowship 1"). In dark the border takes the color's strong value, because the muted fill is close to the page (Fellowship's measures about 1.07:1 on `canvas`).
 - **Words used, and their variants:**
 
 | Variant | Words |
@@ -990,7 +1133,8 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Clash, Missing fields |
 | done | Met, Done, Closed, Attended |
 | accent | Signed up, You |
-| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Officers only, No email, Couldn't read |
+| requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
+| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, In Google Calendar, Officers only, No email, Couldn't read |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 - **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
@@ -1165,6 +1309,64 @@ Used for the decision on each person when closing an event, and for the list or 
   - **Under it:** the name in small type, 600, at most 2 lines, then "Updated Mar 2" in small `fg-muted`, with a 32px "…" icon button on the right for Rename and Remove (with permission). This part has 8px padding (4px on the right, beside the button) and 4px between the text and the button.
 - **Sorting:** a "Sort" default button (arrow-up-down icon) beside the search opens a menu with Name, Date added and Last updated as radio items. The box header shows the current sort in small `fg-muted`.
 
+### Calendar entry (an event on the calendar)
+Three kinds, told apart by fill, border, weight and a word, never by color alone. Every chapter entry also carries its calendar's color (see Requirement and calendar colors):
+
+| Kind | In the month grid (desktop, tablet) | Block in the time grid | Row in List |
+|---|---|---|---|
+| Chapter event | An 8px dot in the calendar's color first, then the title in `fg-default`, 400 | `canvas` fill, 1px border in the calendar's strong color, title 600 | An 8px dot in the calendar's color before the title (item title type), which links to the event |
+| Signed up (or held for you) | The dot, then a 12px `check` icon in `link`, title 600 | The calendar's muted fill, 1px border in its strong color, `check` icon in `fg-default`, title 600 | The dot, and an accent "Signed up" label first in its label line |
+| The member's own Google event | No dot. Whole line `fg-muted`, 400, not a link | `canvas` fill, 1px dashed `border-field`, text `fg-muted` | An 8px `fg-muted` ring in place of the dot. Title `fg-muted`, the second line names the Google calendar ("Personal"), no chevron |
+
+- **Time:** before the title in small `fg-muted` tabular figures: "2 PM", "2:30 PM", or nothing for all-day events.
+- **Clash:** a chapter event that overlaps a shown Google event (other than its own copy) gets the clash mark (#159): a 12px `calendar-x` icon in `attention-fg` first, accessible text "Clashes with your calendar". In List it's the attention "Clash" label, first.
+- **Already in your Google Calendar** (decided 2026-12-04): when the member's Google Calendar has a copy of a chapter event, whether HQ added it or they did, the copy isn't shown, so the event appears once. In Day blocks the chapter entry gets a 12px `calendar-check` icon in `fg-muted` after the clash and `check` icons, with the accessible text "In your Google Calendar". In List and the event popover it's the default "In Google Calendar" label, after "Signed up". Only connected members have it, since HQ only sees connected calendars.
+- **One icon in tight places:** Month lines and Week blocks carry one icon at most, the clash icon or else the `check`, so the title keeps its room. The other marks stay in the accessible name there, and show in full in Day blocks, List and the event popover.
+- **Cancelled:** the title is struck through in `fg-muted`, and the accessible name starts "Cancelled:". In List it's the danger "Cancelled" label, first.
+- **Waiting list and full:** only in List, as the attention "Waiting list" and default "Full" labels. The grid stays uncluttered.
+- **Hover and press:** chapter lines and chapter blocks get `control-hover`; signed-up blocks keep their muted fill. Google entries have no hover and aren't links.
+- **The event popover** (tablet and desktop, clicking a chapter entry): the popover shape, 320px wide, 16px padding.
+  - a 10px dot in the calendar's color, then the title in section title type, linking to the event page;
+  - the date and time, the place, and the calendar ("Service calendar"), in small `fg-muted`;
+  - "14 of 20 signed up" in small type, tabular;
+  - the label line (Clash, Signed up or Waiting list, In Google Calendar, Cancelled, then the credit labels);
+  - 12px below, the event's action as on its page: a full-width green "Sign up", or the state the event page shows instead ("Signed up" label and "Cancel sign-up", "Join waiting list", "Accept spot", "Sign-ups locked");
+  - a centred "Open event" link 8px below.
+  Phones skip the popover: tapping a chapter row opens the event page, where Sign up sits in the sticky bar.
+
+### Calendar month grid
+- **Shape:** a box. Its header row is the weekday row: seven equal columns, "Sun" to "Sat" in label type, 600, `fg-muted`, 36px tall, `canvas-subtle`. Weeks start on Sunday.
+- **Cells:** 1px `border-muted` between them. Days outside the month show their number in `fg-muted`, with the same entries.
+- **The day number:** label type, 600, top left on desktop and tablet (8px in), centred on phones.
+  - **Today:** the number in a 24px `accent-emphasis` circle (28px on phones) with white text.
+  - **The selected day (phones):** a 28px `control-hover` circle with `fg-default` text. Today stays blue when selected.
+- **Desktop and tablet cells:** 120px tall, 4px padding. Up to three entries as 20px lines (4px side padding, 6px radius, small type, cut short with an ellipsis): signed-up events first, then other chapter events, then the member's Google events, each in time order. A fourth or more becomes a "2 more" link in small type, opening the day popover (the popover shape, the day as its section title, and every entry for the day as lines).
+- **Phone cells:** 48px tall. Under the number, up to three 4px dots, 2px apart: one per chapter event in its calendar's color, signed-up events first, then a 4px `fg-muted` ring for a Google event. Dots only say "something's here": the day box below says what.
+- **Phone day box:** 16px under the grid, a box for the selected day (today to start). Header: "Thu, Mar 18" with a counter. Rows as in Calendar list. Empty: one muted row, "Nothing on this day." Tapping a day changes the box; swiping the grid sideways changes month, as Previous and Next do.
+
+### Calendar time grid (week and day)
+- **Shape:** a box. Its header row is the days: a time gutter (44px on phones, 52px on desktop and tablet, as the heat map), then seven equal day columns (one in Day). Each day header: "Sun" in label type `fg-muted` over the number in 15/20 600 on phones; "Sun 14" on one line in label type on desktop, the number 600. Today's number sits in the 24px `accent-emphasis` circle.
+- **All-day row:** under the day headers when any day has an all-day event: entries as month-grid lines, with a `border-default` line under the row.
+- **Hours:** 24 rows, 48px each, with a 1px `border-muted` line at each hour. The labels ("7 AM", "12 PM") sit in the gutter in label type `fg-muted`, right-aligned 4px (8px on desktop) from the grid, level with their line. The grid scrolls inside the box, opening 12px above 7:00 AM so that label shows in full, or above the first event if it's earlier. The day headers stay put while it scrolls.
+- **Blocks:** placed by start and end, 2px in from the column edges, 6px radius, at least 20px tall. 4px 6px padding. The title in small type (600 for chapter events), then, when the block is 40px or taller, its start time in small `fg-muted` ("2 PM"). In Day, the full time and the place instead ("2:00–5:00 PM · De Anza Cove, Mission Bay"). Titles break only between words and end with "…" when they don't fit. When there's less than 40px for the text, the title and start time share one line ("CS 210 lab, 4 PM").
+- **Overlaps,** as Google Calendar does them: an event that starts 45 minutes or more after one it overlaps is indented 24px (12px in the phone Week) and drawn on top, reaching the column's right edge, with a 1px `canvas` outline. Events that start within 45 minutes of each other share the width side by side, three at most; a fourth is indented. The member's own Google events follow the same rule. A block's text stops above the point where a later event covers it, so its title and time stay readable.
+- **Now:** a 2px `accent-emphasis` line across today's column at the current time, with an 8px circle at its left end. None on other days.
+- **Phones:** Week squeezes seven columns into the screen. Blocks there show only the title, in label type, up to two lines, breaking inside words if they must and ending with "…". Day is the better phone view, and both work.
+- **Tapping a block:** as an entry (popover on tablet and desktop, the event page on phones).
+
+### Calendar list
+- **Grouping:** one box per day that has events, starting today. The header is the day ("Thu, Mar 18"), with "Today" before it for today ("Today · Mon, Mar 15") and a counter.
+- **Rows:** 12px 16px padding. On the left, the time column, 72px, small `fg-muted` tabular figures, "2:00 PM" or "All day", never wrapping. Then the calendar's 8px dot (a `fg-muted` ring for Google events), level with the title's first line, and 8px after it the title (item title type), a second line in small `fg-muted` ("De Anza Cove · Service calendar", or "Your Google Calendar · Personal"), then the label line. Chapter rows are links with a chevron.
+- **More:** a "Show more" default button under the last box adds the next two weeks.
+- **Empty:** the empty state, "Nothing coming up." with "Show all calendars" when calendars are hidden.
+
+### Calendar color menu
+- **Who:** for a requirement's calendar, people who can set requirements; for another calendar, people with "Manage calendars". They open it from the `palette` button on the calendar's row in the Calendars sheet or popover.
+- **Tablet and desktop:** a popover under the button, the popover shape with 12px padding: the calendar's name in label type, 600, then the eight swatches in a 4 by 2 grid, 8px apart.
+- **Phone:** a sheet titled "Color for Service" with the same grid, centred.
+- **Swatches:** 24px circles in each color's strong value (32px on phones, with 44px tap targets). They're a radio group, each named for its color ("Blue"). The chosen one has a 12px white `check` inside and a 2px `fg-default` ring 2px outside it. Arrow keys move between them.
+- **Saving:** a click saves at once, for everyone, with the toast "Saved.", and the calendar updates behind it.
+
 ### Flash (shadcn `Alert`)
 - **Shape:** full 1px border in the variant's border color, 6px radius, the variant's muted background, 12px 16px padding.
 - **Content:** a 16px icon on the left in the variant's `-fg`, `fg-default` text, and an optional second line in small type (`attention-subtle-fg` for the light attention flash, `fg-muted` otherwise). Never a colored stripe down one side.
@@ -1275,6 +1477,11 @@ Used for the decision on each person when closing an event, and for the list or 
 | Audit log | Nothing has been recorded yet. | none |
 | Announcements | No announcements. | New announcement (with permission) |
 | What I owe | You don't owe anything. | none |
+| Calendar list | Nothing coming up. | Show all calendars (when some are hidden) |
+| Calendar, calendars hidden | No events in the calendars you're showing. | Show all calendars |
+| Calendar month, week or day | No events in March. (this week, on Thu, Mar 18) | none |
+| Calendar day box (phone) | Nothing on this day. | none |
+| Google Calendar settings | Google Calendar isn't connected | Connect Google Calendar |
 | Picker search | No one matches "{search}". | none |
 | Fits your free time, not connected | Connect Google Calendar to see events that fit your free time. | Connect Google Calendar |
 | Fits your free time, nothing fits | No open events fit your free time right now. | none |
