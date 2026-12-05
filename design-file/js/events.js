@@ -1,4 +1,4 @@
-/* Events, as proposed in PR "Design: events" (DESIGN.md › Layout › The event form, The event page for organisers,
+/* Events (DESIGN.md › Layout › The event form, The event page for organisers,
    Notes, attendance and the closing queue, Carpools, Sharing calendars and events).
    Every name, number, date, address and file is placeholder data. In the demo, buttons marked ev:<command> change
    these screens' state (EVENTS.act, called from demo.js). */
@@ -57,7 +57,7 @@
   }
   function anchor(btn, open, items, right, up) { return '<span class="menu-anchor' + (right ? ' r' : ' ev-ma') + (up ? ' up' : '') + '">' + btn + (open ? menu(items) : '') + '</span>'; }
 
-  /* ================= The event form (#93, #94, #104, #105, #109) ================= */
+  /* ================= The event form ================= */
   var AUD = [['users', 'Actives', 'Account type · 52 members'], ['users', 'Service committee', 'Group · 6 members']];
   // st.mode new|edit; st.where person|online; st.see all|some; st.signup all|some; st.repeat none|weekly|custom;
   // st.errors; st.loading; st.uploading; st.overlay custom|series|audience|leave|picker
@@ -72,7 +72,7 @@
     }
     var err = !!st.errors, sec = function (t, inner, id) { return '<div class="form-section"' + (id ? ' id="' + id + '"' : '') + '><h2 class="t-section">' + esc(t) + '</h2>' + inner + '</div>'; };
     var online = st.where === 'online';
-    var details = U.field({ label: 'Title', inp: { value: 'Beach cleanup at Mission Bay' } }) +
+    var details = U.field({ label: 'Title', inp: { value: st.title || 'Beach cleanup at Mission Bay' } }) +
       U.field({ label: 'Description', opt: true, hint: 'What to bring, where to meet, who to ask.', input: ta('We’ll pick up litter along the shore with the Mission Bay conservancy. Gloves, bags and grabbers are provided.') }) +
       radios('Where', [U.radio(!online, 'In person', null, 'ev:set:where:person'), U.radio(online, 'Online', null, 'ev:set:where:online')]) +
       (online ? U.field({ label: 'Call link', opt: true, hint: 'Members who can see the event see this link.', inp: { value: 'https://meet.google.com/abc-defg-hij' } })
@@ -85,7 +85,7 @@
       (someSee ? '<div class="ev-sub">' + picker(AUD, 'Covers 58 members') + '</div>' : '') +
       radios('Who can sign up', [U.radio(!someSign, 'Everyone who can see it', null, 'ev:set:signup:all'), U.radio(someSign, 'Only some people', null, 'ev:set:signup:some')], 'Others can see the event but can’t sign up.') +
       (someSign ? '<div class="ev-sub">' + (st.audErr ? U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'error' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: '<span class="av sq s' + (d ? 24 : 32) + ' ev-bad" aria-hidden="true">' + I('circle-alert', 16) + '</span>', name: 'Pledges', meta: 'Account type · 18 members', err: 'Pledges can’t see this event. Add them to who can see it first.' }) + '</div>' : picker([AUD[0]], 'Covers 52 members')) + '</div>' : '') +
-      '<p class="t-small muted ev-note">' + I('info', 16) + '<span>The “When they’re free” heat map from PR #161 sits here while calendar reading is on.</span></p>';
+      '<p class="t-small muted ev-note">' + I('info', 16) + '<span>The “When they’re free” heat map from Free time and the create-event form sits here while calendar reading is on.</span></p>';
     var rep = st.repeat || 'none';
     var repLabel = { none: 'Doesn’t repeat', weekly: 'Weekly on Thursday', custom: 'Every 2 weeks on Tuesday and Thursday' }[rep];
     var serr = !!st.seriesErr;
@@ -167,7 +167,9 @@
   function evPage(ctx, st) {
     st = st || {};
     var e = findEvent(st.id || 'e1'), d = isD(ctx), org = !!st.org;
-    var past = !!(D.past.filter(function (x) { return x.id === e.id; })[0]);
+    // st.fresh: an event just created: nobody signed up or driving yet; its fields (title, date, time, lock) override the sample's.
+    if (st.fresh) e = mix(e, { signed: 0, waiting: 0, carpools: e.carpools ? CAR_ROW.none : null }, st.fresh);
+    var past =!!(D.past.filter(function (x) { return x.id === e.id; })[0]);
     var my = st.cancelled ? 'cancelled' : st.my || (past ? (e.state === 'closed' ? 'closed' : 'to-close') : 'none');
     var orgM = D.member(e.org), chair = D.member(e.chair);
     var guests = st.guests ? GUESTS : [];
@@ -185,7 +187,7 @@
       (e.carpools && !past && my !== 'cancelled' ? U.fact('car', 'Carpools', CAR_ROW[st.carState] || e.carpools, { link: true, act: 'ev:go:carpools' }) : '') +
       (e.cal ? U.fact('calendar-days', U.calDot(e.cal) + ' ' + esc(e.cal)) : '') });
     var about = '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about || 'Placeholder description of the event: what to bring, where to meet and who to ask.') + '</p>';
-    // Files (#109)
+    // Files
     var fileBoxes = '';
     if (st.files === 'some') {
       var add = org ? (d ? U.btn('Add files', { icon: 'upload', size: 'sm' }) : '') : '';
@@ -211,8 +213,9 @@
       var nt = notes[x.id], n = nt && (org || x.id === D.me || (nt[1] === 'all' && mine)) ? '<div class="row-meta ev-notel">“' + esc(nt[0]) + '”</div>' : '';
       return U.row({ lead: U.av(x, d ? 32 : 40), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', meta: esc(x.cls), extra: n, right: x.id === D.me ? U.lbl('accent', 'You') : '' });
     }).join('') + guests.map(function (g, i) { return guestRow(ctx, g, org, i, st.overlay === 'guestmenu' && i === 0); }).join('');
-    var list = U.box({ cls: st.overlay === 'guestmenu' ? 'ev-ovf' : '', title: 'Sign-up list', counter: signedN + guests.length, aside: guests.length ? signedN + ' members · ' + guests.length + ' guests' : '', body: listRows });
-    var listBlock = '<div style="margin-top:24px">' + list + '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: d ? 'md' : 'lg' }) + '</div></div>';
+    var noone = !signedN && !guests.length;
+    var list = U.box({ cls: st.overlay === 'guestmenu' ? 'ev-ovf' : '', title: 'Sign-up list', counter: signedN + guests.length, aside: guests.length ? signedN + ' members · ' + guests.length + ' guests' : '', body: noone ? U.emptyRow('No one has signed up yet.') : listRows });
+    var listBlock = '<div style="margin-top:24px">' + list + (noone ? '' : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: d ? 'md' : 'lg' }) + '</div>') + '</div>';
 
     // The primary action, by state
     var sz = d ? 'lg' : 'bar', full = d;
@@ -223,6 +226,8 @@
       case 'to-close': top = bar = U.btn('Close event', o2({ v: 'primary', go: 'close:' + (past ? e.id : 'p1') })); break;
       case 'closed': top = bar = U.btn('Reopen event…', o2({ v: 'danger-outline', act: 'reopen' })); break;
       case 'ended': top = bar = U.btn('Submit attendance', o2({ v: 'primary', act: 'ev:ov:attend' })); break;
+      // Check-in time: the organiser's action is Open check-in.
+      case 'organiser-live': top = bar = U.btn('Open check-in', o2({ v: 'primary', icon: 'qr-code', go: 'checkin-screen' })); break;
       case 'sent':
         bar = U.lbl('attention', 'Waiting for approval') + '<span class="grow"></span>' + U.btn('Edit attendance', { size: sz, act: 'ev:ov:attendedit' });
         top = '<div>' + U.lbl('attention', 'Waiting for approval') + '</div>' + U.btn('Edit attendance', { size: 'lg', full: true, act: 'ev:ov:attendedit' }); break;
@@ -302,8 +307,9 @@
         var closed = my === 'closed';
         var aff2 = U.box({ body: U.fact('users', e.signed + ' members' + (guests.length ? ' and ' + guests.length + ' guests' : '') + ' lose their spot') +
           (e.signed ? U.fact('bell', e.signed + ' members get a notification in HQ', 'And by email or push, if they turned it on.') : '') +
-          (closed ? U.fact('award', '18 members lose the credit closing gave', esc(e.credit.join(', '))) : '') +
-          U.fact('calendar-x', 'It comes off the ' + esc((e.cal || 'Service calendar').replace(/ calendar$/, '')) + ' calendar in Google', guests.length ? 'Guests get Google’s cancellation.' : null) +
+          (closed ? U.fact('award', (e.approved != null ? e.approved : e.signed) + ' members lose the credit closing gave', esc(e.credit.join(', '))) : '') +
+          // The event's calendar, or its main requirement's calendar when the sample data names none.
+          U.fact('calendar-x', 'It comes off the ' + esc((e.cal || e.credit[0].replace(/ [\d.]+h?$/, '') + ' calendar').replace(/ calendar$/, '')) + ' calendar in Google', guests.length ? 'Guests get Google’s cancellation.' : null) +
           U.fact('paperclip', '3 files are deleted') });
         return confirmBox(ctx, { title: 'Delete this event?', text: 'This can’t be undone. HQ deletes its sign-up list, files and check-ins.' + (e.signed ? ' Members signed up get a notification.' : ''), affected: aff2,
           after: my === 'cancelled' ? '' : '<p class="t-small muted" style="margin-top:12px">To keep it in HQ and email everyone signed up, cancel it instead. <a href="#" data-act="ev:ov:cancel">Cancel it instead</a></p>',
@@ -373,7 +379,7 @@
     return r;
   };
 
-  /* ================= The closing queue (#101) ================= */
+  /* ================= The closing queue ================= */
   var QUEUE = [
     { id: 'q1', title: 'Spring recruitment table', ended: 'Fri, Mar 5', days: 10, list: 6, sent: 2, credit: ['Leadership 1'], mine: false },
     { id: 'q2', title: 'Leadership retreat planning', ended: 'Mon, Mar 8', days: 7, list: 9, sent: 0, credit: ['Leadership 1'], mine: true },
@@ -410,7 +416,7 @@
     return { nav: 'closing', width: d ? 'wide' : '', body: head + body };
   };
 
-  /* ================= Carpools (#112) ================= */
+  /* ================= Carpools ================= */
   var CARS = [
     { driver: 'jl', seats: 3, riders: ['nw', 'gl'], from: 'Aztec Student Union lot at 1:30 PM' },
     { driver: 'sg', seats: 4, riders: ['en'], from: null },
@@ -460,7 +466,7 @@
     return { nav: 'events', back: d ? null : e.title, body: flashH ? head + flashH + body : head + body, overlay: overlay, toast: st.toast };
   };
 
-  /* ================= Sharing a calendar (#120) ================= */
+  /* ================= Sharing a calendar ================= */
   // st.canShare, st.adding (the member adds signed-up events to Google Calendar), st.typed, st.failed
   function calShare(ctx, st) {
     var d = isD(ctx), can = st.canShare !== false;

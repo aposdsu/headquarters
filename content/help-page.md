@@ -1,4 +1,4 @@
-<!-- Draft help page text (DESIGN.md › Layout › Help page and tooltips). Written 2026-12-04 for Kingsley to approve in the PR that builds the page (#55). Button names match DESIGN.md; if a button is renamed there, change it here too. -->
+<!-- Draft help page text (DESIGN.md › Layout › Help page and tooltips). Written 2026-12-04 for Kingsley to approve before the page is built. Button names match DESIGN.md; if a button is renamed there, change it here too. -->
 
 # Help
 

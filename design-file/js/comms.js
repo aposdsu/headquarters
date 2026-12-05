@@ -1,5 +1,5 @@
-/* Group email, shared files and meeting minutes, as proposed in PR "Design: group email, minutes and shared files"
-   (DESIGN.md › Layout › Group email, Shared files, Meeting minutes; #142, #138, #139, #144, #145).
+/* Group email, shared files and meeting minutes
+   (DESIGN.md › Layout › Group email, Shared files, Meeting minutes).
    Every name, address, date and file is placeholder data. In the demo, buttons marked rs:<route>:<key>:<value>
    change that screen's state (demo.js). Google's own sign-in and file picker are never drawn: a labelled
    placeholder stands where Google's screen opens. */
@@ -37,7 +37,7 @@
     return o.busy ? noClose(h) : h;
   }
 
-  /* ================= Group email (#142) ================= */
+  /* ================= Group email ================= */
   var SENDER = { name: 'Alex Kim', email: 'alex.kim@example.edu' };
   var EMAILS = [
     { s: 'Sunday’s meeting moves to Room 220', to: 'Actives, Pledges, Behind on Service', by: 'ak', when: 'Mon, Mar 15', time: '4:12 PM', sent: 68, of: 70, skipped: 2 },
@@ -153,7 +153,7 @@
       : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once the Google connection works again. Admins see this on the System page.') : '';
     var sentFact = sending
       ? '<div class="fact">' + I('send', 16) + '<div class="fv"><div class="tnum">40 of 68 sent</div><div class="pbar thin" role="progressbar" aria-label="40 of 68 sent" aria-valuenow="40" aria-valuemin="0" aria-valuemax="68"><i style="width:59%"></i></div><div class="f2" style="margin-top:8px">You can leave this page. Sending carries on.</div></div></div>'
-      : U.fact('send', '68 sent', st.noskip ? null : '2 skipped', { bad: true });
+      : U.fact('send', st.noskip ? '70 sent' : '68 sent', st.noskip ? null : '2 skipped', { bad: true });
     var facts = U.box({ body: U.fact('users', 'To ' + esc(e.to), '70 members') + sentFact + U.fact('reply', 'Replies go to ' + esc(SENDER.email)) }) +
       '<p class="t-small muted" style="margin-top:8px">Addresses that bounce after sending are marked on the roster check within the hour.</p>';
     var msg = '<h2 class="t-section section-h">Message</h2>' + U.box({ body: '<div class="cm-msg">' + esc(MESSAGE) + '</div>' });
@@ -169,7 +169,7 @@
     return { nav: 'group-email', back: d ? null : 'Group email', body: body, toast: toast };
   };
 
-  /* ================= Shared files (#138, #139, #144) ================= */
+  /* ================= Shared files ================= */
   var KIND = { doc: ['Google Doc', 'file-text'], sheet: ['Google Sheet', 'file-spreadsheet'], slides: ['Google Slides', 'presentation'], pdf: ['PDF', 'file'], image: ['Image', 'image'], other: ['File', 'file'] };
   var FILES = [
     { id: 'f1', name: 'Rush week schedule', drive: 'Rush_schedule_FINAL_v3', kind: 'doc', added: 'Mar 12', by: 'pr', updated: 'Mar 14' },
@@ -177,7 +177,7 @@
     { id: 'f7', name: 'Spring formal flyer', kind: 'image', added: 'Mar 5', by: 'hp', updated: 'Mar 5' },
     { id: 'f4', name: 'Chapter retreat slides', kind: 'slides', added: 'Feb 20', by: 'df', updated: 'Mar 1' },
     { id: 'f3', name: 'Pledge handbook', kind: 'pdf', added: 'Feb 2', by: 'am', updated: 'Jan 28' },
-    { id: 'f5', name: 'Service partner contacts', kind: 'sheet', added: 'Jan 30', by: 'pr', updated: 'Mar 10', gone: true },
+    { id: 'f5', name: 'Service partner contacts', kind: 'sheet', added: 'Jan 30', by: 'ak', updated: 'Mar 10', gone: true },
     { id: 'f6', name: 'Bylaws', kind: 'pdf', added: 'Jan 18', by: 'df', updated: 'Jan 18' }
   ];
   var GONE_LINE = 'Google can’t open it anymore. Fix its sharing in Drive, or remove it.';
@@ -345,7 +345,7 @@
     return { nav: 'home', width: 'form', body: '<div class="cm-block">' + block + '</div>' };
   };
 
-  /* ================= Meeting minutes (#145) ================= */
+  /* ================= Meeting minutes ================= */
   // A past chapter meeting for the minutes frames. Added to DATA.past only while its page is drawn, so other frames' lists don't change.
   var MEETING = { id: 'm1', title: 'Chapter meeting', date: 'Sun, Mar 14', time: '6:00–7:30 PM', credit: ['Chapter meetings 1'], signed: 52, cap: 80, lock: 'Sun, Mar 14 at 12:00 PM', locked: true, state: 'closed', org: 'df', chair: 'ak', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar',
     about: 'The weekly chapter meeting: committee reports, the spring retreat budget vote and announcements.' };

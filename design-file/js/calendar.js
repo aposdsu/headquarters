@@ -1,4 +1,4 @@
-/* The calendar, as proposed in the calendar PR: Month, Week, Day and List views, showing or hiding calendars,
+/* The calendar (DESIGN.md › Layout › Calendar): Month, Week, Day and List views, showing or hiding calendars,
    the event popover, and Google Calendar settings. Placeholder data is March 2027 (data.js calEvents). */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
@@ -66,11 +66,13 @@
   function month(ctx, st) {
     var h = '<div class="box cal-month"><div class="cal-wd">' + WD.map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div>';
     var sel = st.sel || TODAY;
+    // st.later: an empty month after this one (July 2027: the 1st is a Thursday, June has 30 days), with no today.
+    var off = st.later ? 3 : 0, prevLen = st.later ? 30 : 28, today = st.later ? -99 : TODAY;
     for (var w = 0; w < 5; w++) {
       h += '<div class="cal-week">';
       for (var i = 0; i < 7; i++) {
-        var d = w * 7 + i, out = d < 1 || d > 31, es = st.emptyPeriod ? [] : entries(d, st);
-        var num = '<span class="cal-num' + (d === TODAY ? ' today' : '') + (!big(ctx) && d === sel ? ' sel' : '') + '">' + (d <= 0 ? 28 + d : d > 31 ? d - 31 : d) + '</span>';
+        var d = w * 7 + i - off, out = d < 1 || d > 31, es = st.emptyPeriod || st.later ? [] : entries(d, st);
+        var num = '<span class="cal-num' + (d === today ? ' today' : '') + (!big(ctx) && d === sel ? ' sel' : '') + '">' + (d <= 0 ? prevLen + d : d > 31 ? d - 31 : d) + '</span>';
         if (big(ctx)) {
           var rank = { s: 0, c: 1, g: 2 }, shown = es.slice().sort(function (a, b) { return rank[a.k] - rank[b.k] || (a.allDay ? -1 : a.s) - (b.allDay ? -1 : b.s); });
           var lines = shown.slice(0, 3).map(function (e) { return line(e, { hover: st.hoverD === d && e.k !== 'g' }); }).join('');
@@ -195,7 +197,9 @@
     var hid = st.hidden || [];
     var chap = st.m1 ? '' : '<div class="cal-grp"><div class="pick-h">Chapter calendars</div>' + D.calendars.map(function (c) {
       var row = U.check(hid.indexOf(c) < 0, c, null, 'caltoggle:' + c).replace('<span><span>', '<span><span>' + U.calDot(c, true) + ' ');
-      return ctx.role === 'member' ? row : row.replace(/<\/label>$/, U.btn('', { v: 'icon', icon: 'palette', aria: 'Color for ' + c, act: 'calcolor:' + c, size: 'md', cls: 'cal-pal' }) + '</label>');
+      // Members get the Share button only (DESIGN.md › Sharing calendars: everyone sees it); color-setters also get the color button, and events.js puts Share before it.
+      if (ctx.role === 'member') return row.replace(/<\/label>$/, U.btn('', { v: 'icon', icon: 'share', aria: 'Share ' + c + ' calendar', act: 'ev:go:cal-share', size: 'md', cls: 'cal-share' }) + '</label>');
+      return row.replace(/<\/label>$/, U.btn('', { v: 'icon', icon: 'palette', aria: 'Color for ' + c, act: 'calcolor:' + c, size: 'md', cls: 'cal-pal' }) + '</label>');
     }).join('') + '</div>';
     var goog = st.gc === false
       ? '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">Your Google calendars</div><div style="padding:12px 16px"><p class="t-small muted" style="margin-bottom:8px">See your own events next to the chapter’s.</p>' + U.btn('Connect Google Calendar', { act: 'calconnect' }) + '</div></div>'
@@ -212,22 +216,22 @@
   S.calendar = function (ctx, st) {
     st = st || {};
     if (!st.view) st.view = big(ctx) ? 'month' : 'list';
-    var title = { month: 'March 2027', week: 'Mar 14 – 20', day: 'Thu, Mar 18', list: 'Upcoming' }[st.view];
+    var title = st.later && st.view === 'month' ? 'July 2027' : { month: 'March 2027', week: 'Mar 14 – 20', day: 'Thu, Mar 18', list: 'Upcoming' }[st.view];
     var gflash = st.gfail ? U.flash('attention', 'Couldn’t load your Google Calendar. Chapter events are still here.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' })
       : st.gend ? U.flash('attention', 'Google Calendar stopped working. Reconnect it to see your own events.', '<a href="#" data-go="gcal">Reconnect</a>') : '';
-    var stF = st.gfail || st.gend ? { view: st.view, hidden: st.hidden, gc: false, loading: st.loading, emptyPeriod: st.emptyPeriod, sel: st.sel, hoverD: st.hoverD } : st;
+    var stF = st.gfail || st.gend ? { view: st.view, hidden: st.hidden, gc: false, loading: st.loading, emptyPeriod: st.emptyPeriod, later: st.later, sel: st.sel, hoverD: st.hoverD } : st;
     var view;
     if (st.failed) view = U.flash('danger', 'Couldn’t load the calendar. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: big(ctx) ? 'md' : 'lg' }) + '</div>' });
     else if (st.view === 'month') view = month(ctx, stF);
     else if (st.view === 'week') view = timegrid(ctx, stF, [14, 15, 16, 17, 18, 19, 20]);
     else if (st.view === 'day') view = timegrid(ctx, stF, [18]);
     else view = list(ctx, stF);
-    var emptyNote = st.emptyPeriod && st.view !== 'list' ? '<p class="cal-note">' + { month: 'No events in March.', week: 'No events this week.', day: 'No events on Thu, Mar 18.' }[st.view] + '</p>' : '';
+    var emptyNote = st.later && st.view === 'month' ? '<p class="cal-note">No events in July.</p>' : st.emptyPeriod && st.view !== 'list' ? '<p class="cal-note">' + { month: 'No events in March.', week: 'No events this week.', day: 'No events on Thu, Mar 18.' }[st.view] + '</p>' : '';
     var overlay = st.overlay === 'color' ? colorMenu(ctx, st) : st.overlay === 'cals' ? calendarsOverlay(ctx, st) : st.pop && big(ctx) ? popover(ctx, st) : st.dayPop && big(ctx) ? dayPopover(ctx, st) : '';
     return { nav: 'calendar', width: big(ctx) ? 'wide' : '', body: header(ctx, st, title) + emptyNote + (gflash ? '<div style="margin-top:16px">' + gflash + '</div>' : '') + '<div class="cal-view">' + view + '</div>', overlay: overlay, toast: st.toast };
   };
 
-  // Milestone 1 (#113): only calendar-reading is on, so the tab lists the member's own Google events.
+  // Milestone 1: only calendar-reading is on, so the tab lists the member's own Google events.
   S.calendarM1 = function (ctx, st) {
     st = st || {};
     var s2 = { view: 'list', m1: true, gc: st.gc, hidden: st.hidden, loading: st.loading };
@@ -241,7 +245,7 @@
     return { nav: 'calendar', body: body, overlay: st.overlay === 'cals' ? calendarsOverlay(ctx, s2) : '' };
   };
 
-  /* ---------- Google Calendar settings (#113) ---------- */
+  /* ---------- Google Calendar settings ---------- */
   S.gcal = function (ctx, st) {
     st = st || {};
     var state = st.state || 'connected';

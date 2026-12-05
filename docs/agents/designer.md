@@ -15,5 +15,12 @@ Impeccable decides how directions are found. This list is what every design hand
 - Loading, empty, error and success states for every view and component that loads or submits data, including the copy for each.
 - What not to do.
 
+## The design stands on its own
+The code and the tickets are built from the design, never the other way round. So `DESIGN.md`, `PRODUCT.md` and the design file never mention pull requests or ticket numbers: no "(PR #159)", "Proposed in #166" or "Family tree (#74)". A PR merges and a ticket closes, and after that the number only points at history.
+- To point at something defined elsewhere in the design, name its section: "the filter panel (see Components › Filter panel)".
+- When several design PRs are open at once and one uses a part from another, say so in the PR description, not in the design.
+- Tickets link to the design by section name ("`DESIGN.md` › Layout › Member settings"), never the reverse.
+- Before opening a design PR, search `DESIGN.md` and `design-file/` for `PR #` and `#` followed by digits. Anything found is removed in the same PR.
+
 ## When an engineer is blocked on a design gap
 Answer in `DESIGN.md` in its own commit (`design: ...`), then tell the engineer. Engineers never edit `DESIGN.md`.

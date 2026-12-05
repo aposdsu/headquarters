@@ -1,5 +1,5 @@
 /* Chapter settings, feature switches, the audit log, the Google connection, the System page's boxes, the system admin's
-   Admins and Settings, the Help page, tooltips and Report a bug, as proposed in the chapter and system admin pages PR
+   Admins and Settings, the Help page, tooltips and Report a bug
    (DESIGN.md › Layout). Every name, number, date and address is placeholder data. In the demo, buttons marked
    rs:<route>:<key>:<value> change that screen's state (demo.js). */
 (function () {
@@ -22,19 +22,22 @@
   function addBtnHead(text, act) { return U.btn(text, { size: 'sm', icon: 'plus', act: act }); }
   function addBtnBelow(ctx, text, act) { return isD(ctx) ? '' : '<div style="margin-top:12px">' + U.btn(text, { size: 'lg', icon: 'plus', full: true, act: act }) + '</div>'; }
 
-  /* ---------- One settings frame for Chapter settings and the system admin's Settings (the Member settings layout, PR #166) ---------- */
+  /* ---------- One settings frame for Chapter settings and the system admin's Settings (the Member settings layout) ---------- */
   var CH = { title: 'Chapter settings', nav: 'chapter', home: 'chapter', groups: [
     ['general', 'General', 'settings', 'ch-general'], ['links', 'Menu links', 'external-link', 'ch-links'],
     ['terms', 'Terms', 'calendar-range', 'ch-terms'], ['types', 'Account types', 'users', 'ch-types'], ['fields', 'Profile fields', 'id-card', 'ch-fields'],
     ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['google', 'Google connection', 'link-2', 'ch-google']] };
   var SYS = { title: 'Settings', nav: 'sysset', home: 'sysset', sys: true, groups: [['alerts', 'Alerts', 'bell', 'ss-alerts'], ['uploads', 'Uploads', 'image', 'ss-uploads'], ['twostep', 'Two-step sign-in', 'key-round', 'ss-twostep']] };
-  // o: { back, bar, deskFoot, overlay, toast, flash, lead }
+  window.CH_GROUPS = CH.groups; // members.js, remaining.js and requirements.js draw their Chapter settings sub-navigation from this
+  // A group shows only to people with its permission: o.only / st.only (group labels, e.g. ['Terms']) keeps just those.
+  function visible(cfg, only) { return only ? cfg.groups.filter(function (g) { return only.indexOf(g[1]) >= 0; }) : cfg.groups; }
+  // o: { back, bar, deskFoot, overlay, toast, flash, lead, only }
   function frame(ctx, cfg, key, title, body, o) {
     o = o || {};
     var fl = o.flash ? o.flash + '<div class="set-gap"></div>' : '';
     var lead = o.lead ? '<p class="set-lead ad-lead">' + o.lead + '</p>' : '';
     if (isD(ctx)) {
-      var sub = '<nav class="set-sub" aria-label="' + esc(cfg.title) + '">' + cfg.groups.map(function (g) {
+      var sub = '<nav class="set-sub" aria-label="' + esc(cfg.title) + '">' + visible(cfg, o.only).map(function (g) {
         return '<a href="#" class="nav-item' + (g[0] === key ? ' cur' : '') + '" data-go="' + g[3] + '"' + (g[0] === key ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + g[1] + '</span></a>';
       }).join('') + '</nav>';
       return { sys: !!cfg.sys, nav: cfg.nav, body: '<h1 class="t-page set-h1">' + esc(cfg.title) + '</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + lead + fl + body + (o.deskFoot || '') + '</div></div>', overlay: o.overlay, toast: o.toast };
@@ -42,7 +45,7 @@
     return { sys: !!cfg.sys, nav: cfg.nav, back: o.back || cfg.title, width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + lead + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
   function home(ctx, cfg, summaries, st) {
-    var rows = cfg.groups.map(function (g, i) {
+    var rows = visible(cfg, st.only).map(function (g, i) {
       var sm = summaries[g[0]];
       return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? '<span class="skel" style="width:' + [70, 55, 65, 50][i % 4] + '%;margin-top:4px"></span>' : sm, link: true, go: g[3] });
     }).join('');
@@ -72,9 +75,9 @@
     }).join('') + '</div>';
   }
 
-  /* ================= Chapter settings (#66, #48, #49) ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', links: '3 links', terms: 'Spring 2027 is current', types: 'Pledge, Active, Alumni', fields: '4 fields', checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
-  S.settings = function (ctx, st) {
+  /* ================= Chapter settings ================= */
+  var CH_SUM = { general: 'APO HQ · Pacific time', links: '3 links', terms: 'Spring 2027 is current', types: 'Pledge, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
+  S.chapterSettings = function (ctx, st) {
     st = st || {};
     if (isD(ctx)) return S.chGeneral(ctx, st);
     var sums = {}; for (var k in CH_SUM) sums[k] = esc(CH_SUM[k]);
@@ -107,22 +110,23 @@
     return frame(ctx, CH, 'general', 'General', '<div class="form ad-form">' + name + tz + logoF + color + '</div>', { bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast });
   };
 
-  // Menu links. st.empty ; st.overlay: add | edit | remove | menu ; st.err: url | long
-  var LINKS = [['Chapter website', 'https://aposdsu.org'], ['Discord', 'https://discord.gg/apo-sdsu-placeholder'], ['Service hour form', 'https://forms.gle/placeholder']];
+  // Menu links. st.empty ; st.added (Instagram added at the end) ; st.removed (Discord gone) ; st.overlay: add | edit | remove | menu ; st.err: url | long
+  var LINKS0 = [['Chapter website', 'https://aposdsu.org'], ['Discord', 'https://discord.gg/apo-sdsu-placeholder'], ['Service hour form', 'https://forms.gle/placeholder']];
   S.chLinks = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
+    var LINKS = LINKS0.filter(function (l) { return !(st.removed && l[0] === 'Discord'); }).concat(st.added ? [['Instagram', 'https://instagram.com/aposdsu']] : []);
     var rows = st.empty ? U.emptyRow('No links yet. Links show in every member’s menu, under Links.') : LINKS.map(function (l, i) {
       return '<div class="row ad-row">' + U.av(null, 32, { icon: 'external-link' }) + '<div class="row-main"><div class="row-title">' + esc(l[0]) + '</div><div class="row-meta ad-ell">' + esc(l[1]) + '</div></div>' +
-        U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: i === 1 ? 'rs:ch-links:overlay:menu' : null }) + '</div>';
+        U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: l[0] === 'Discord' ? 'rs:ch-links:overlay:menu' : null }) + '</div>';
     }).join('');
     var box = U.box({ head: '<h2 class="t-section">Links</h2>' + (st.empty ? '' : U.counter(LINKS.length)), aside: d ? addBtnHead('Add link', 'rs:ch-links:overlay:add') : '', body: rows, cls: 'ad-relbox' });
     var overlay = '';
     if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>' + rowMenu('More for Discord', [['Edit', 'rs:ch-links:overlay:edit'], ['Move up', 'toast:Moved.'], ['Move down', 'toast:Moved.'], '-', ['Remove…', 'rs:ch-links:overlay:remove', true]], d ? 'top:368px;right:132px' : isP(ctx) ? 'top:336px;right:24px' : 'top:330px;right:52px');
     if (st.overlay === 'add' || st.overlay === 'edit') {
       var e = st.err;
-      var form = U.field({ label: 'Name', hint: 'As it shows in the menu, like Discord.', inp: { value: st.overlay === 'edit' ? 'Discord' : e === 'long' ? 'The chapter’s Discord server for everyone' : e ? 'Discord' : '', state: e === 'long' ? 'error' : st.overlay === 'add' && !e ? 'focus' : '' }, err: e === 'long' ? 'Keep the name to 30 characters or fewer.' : null }) +
-        U.field({ label: 'Address', inp: { value: st.overlay === 'edit' ? 'https://discord.gg/apo-sdsu-placeholder' : e === 'url' ? 'discord.gg/apo-sdsu' : e ? 'https://discord.gg/apo-sdsu' : '', ph: 'https://', state: e === 'url' ? 'error' : '' }, err: e === 'url' ? 'Enter an address that starts with https:// or http://.' : null });
+      var form = U.field({ label: 'Name', hint: 'As it shows in the menu, like Discord.', inp: { value: st.overlay === 'edit' ? 'Discord' : e === 'long' ? 'The chapter’s Instagram, for photos' : e ? 'Instagram' : '', state: e === 'long' ? 'error' : st.overlay === 'add' && !e ? 'focus' : '' }, err: e === 'long' ? 'Keep the name to 30 characters or fewer.' : null }) +
+        U.field({ label: 'Address', inp: { value: st.overlay === 'edit' ? 'https://discord.gg/apo-sdsu-placeholder' : e === 'url' ? 'instagram.com/aposdsu' : e ? 'https://instagram.com/aposdsu' : '', ph: 'https://', state: e === 'url' ? 'error' : '' }, err: e === 'url' ? 'Enter an address that starts with https:// or http://.' : null });
       var label = st.overlay === 'edit' ? 'Save link' : 'Add link';
       var green = U.btn(label, { v: 'primary', size: isP(ctx) || ctx.size === 'tablet' ? 'lg' : 'md', act: st.overlay === 'add' ? 'rs:ch-links:err:url' : 'toast:Saved.' });
       var cancel = U.btn('Cancel', { act: 'close-overlay', size: isP(ctx) || ctx.size === 'tablet' ? 'lg' : 'md' });
@@ -132,18 +136,18 @@
     return frame(ctx, CH, 'links', 'Menu links', box + addBtnBelow(ctx, 'Add link', 'rs:ch-links:overlay:add'), { lead: 'Links show in every member’s menu, under Links, and open in a new tab.', overlay: overlay, toast: st.toast });
   };
 
-  // Terms. st.empty ; st.nocurrent
-  var TERMS = [['Summer 2027', 'Jun 1 – Aug 13, 2027'], ['Spring 2027', 'Jan 20 – May 15, 2027', true], ['Fall 2026', 'Aug 24 – Dec 18, 2026'], ['Spring 2026', 'Jan 21 – May 16, 2026']];
+  // Terms. st.empty ; st.nocurrent ; st.noSummer (Summer 2027 not made yet, or deleted)
+  var TERMS0 = [['Summer 2027', 'Jun 1 – Aug 13, 2027'], ['Spring 2027', 'Jan 20 – May 15, 2027', true], ['Fall 2026', 'Aug 24 – Dec 18, 2026'], ['Spring 2026', 'Jan 21 – May 16, 2026']];
   S.chTerms = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx);
+    var d = isD(ctx), TERMS = st.noSummer ? TERMS0.slice(1) : TERMS0;
     var body = st.empty
       ? U.box({ body: U.empty({ icon: 'calendar-range', title: 'No terms yet', text: 'Add the term you’re in now, then make it current.', btn: U.btn('New term', { size: bsz(ctx), icon: 'plus', act: 'rs:ch-term:mode:new' }) }) })
       : U.box({ head: '<h2 class="t-section">Terms</h2>' + U.counter(TERMS.length), aside: d ? addBtnHead('New term', 'rs:ch-term:mode:new') : '', body: TERMS.map(function (t) {
         return U.row({ title: esc(t[0]), meta: esc(t[1]), right: t[2] && !st.nocurrent ? U.lbl('accent', 'Current') : '', link: true, act: t[2] ? 'rs:ch-term:mode:current' : 'rs:ch-term:mode:edit' });
       }).join('') }) + addBtnBelow(ctx, 'New term', 'rs:ch-term:mode:new');
     var flash = st.nocurrent ? U.flash('attention', 'No term is current. Open the term you’re in and make it current, so home pages and requirements know which term it is.') : null;
-    return frame(ctx, CH, 'terms', 'Terms', body, { flash: flash, toast: st.toast });
+    return frame(ctx, CH, 'terms', 'Terms', body, { flash: flash, toast: st.toast, only: st.only });
   };
 
   // A term. st.mode: new | edit ; st.err: dates | overlap | name ; st.overlay: current | lastday | delete | refuse ; st.datesOnly ; st.cur (this is the current term)
@@ -168,46 +172,48 @@
     if (st.overlay === 'lastday') overlay = confirmIt(ctx, { title: 'Change Spring 2027’s last day to May 8?', text: 'Officers whose position has no transition lose its permissions at the end of May 8, not May 15.', go: 'Change last day', green: true, act: 'toast:Saved.' });
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Summer 2027?', text: 'It has no records yet.', go: 'Delete term', act: 'toast:Deleted.' });
     if (st.overlay === 'refuse') overlay = refuse(ctx, 'Summer 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ account types' }) + U.row({ title: '14 positions held' }) + U.row({ title: '6 events' }) }) + '</div>');
-    var page = frame(ctx, CH, 'terms', title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Terms', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
+    var page = frame(ctx, CH, 'terms', title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Terms', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast, only: st.only });
     return page;
   };
 
-  // Account types. st.empty
-  var TYPES = [['Pledge', '18 members this term'], ['Active', 'Builds on Pledge · 52 members this term'], ['Alumni', '531 members this term']];
+  // Account types. st.empty ; st.added (Honorary, just made, at the end)
+  var TYPES0 = [['Pledge', '18 members this term', 'pledge'], ['Associate', 'Builds on Pledge · 0 members this term', 'associate'], ['Active', 'Builds on Pledge · 52 members this term', 'active'], ['Alumni', '531 members this term', 'alumni']];
   S.chTypes = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx);
+    var d = isD(ctx), TYPES = st.added ? TYPES0.concat([['Honorary', '0 members this term', 'honorary']]) : TYPES0;
     var body = st.empty
       ? U.box({ body: U.empty({ icon: 'users', title: 'No account types yet', text: 'Add the kinds of member your chapter has, like Pledge, Active and Alumni.', btn: U.btn('New account type', { size: bsz(ctx), icon: 'plus', act: 'rs:ch-type:mode:new' }) }) })
       : U.box({ head: '<h2 class="t-section">Account types</h2>' + U.counter(TYPES.length), aside: d ? addBtnHead('New account type', 'rs:ch-type:mode:new') : '', body: TYPES.map(function (t) {
-        return '<div class="row ad-row">' + U.av(null, 32, { icon: 'users' }) + '<a href="#" class="row-main ad-rowlink" data-act="rs:ch-type:mode:edit"><div class="row-title">' + esc(t[0]) + '</div><div class="row-meta">' + esc(t[1]) + '</div></a>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t[0], size: d ? 'md' : 'lg' }) + '</div>';
+        return '<div class="row ad-row">' + U.av(null, 32, { icon: 'users' }) + '<a href="#" class="row-main ad-rowlink" data-act="rsm:ch-type:mode=edit|id=' + t[2] + '|err=|overlay="><div class="row-title">' + esc(t[0]) + '</div><div class="row-meta">' + esc(t[1]) + '</div></a>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t[0], size: d ? 'md' : 'lg' }) + '</div>';
       }).join('') }) + addBtnBelow(ctx, 'New account type', 'rs:ch-type:mode:new');
     return frame(ctx, CH, 'types', 'Account types', body, { lead: 'The order here is the order of the roster’s tabs.', toast: st.toast });
   };
-  // An account type. st.mode: new | edit ; st.err: loop | name ; st.overlay: refuse | delete
+  // An account type. st.mode: new | edit ; st.id: active (default) | pledge | associate ; st.err: loop | name ; st.overlay: refuse | builds | delete
+  var TYPE = { active: ['Active', 'Actives', 'Pledge', 'refuse'], pledge: ['Pledge', 'Pledges', 'Nothing', 'builds'], associate: ['Associate', 'Associates', 'Pledge', 'delete'] };
   S.chType = function (ctx, st) {
     st = st || {};
     var isNew = st.mode === 'new', e = st.err;
-    var builds = e === 'loop' ? 'Active' : isNew ? 'Nothing' : 'Pledge';
+    var ty = TYPE[st.id] || (e === 'loop' ? TYPE.pledge : TYPE.active);
+    var builds = e === 'loop' ? 'Active' : isNew ? 'Nothing' : ty[2];
     var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About Builds on', size: 'sm', cls: 'ad-info' }) + (st.tip ? '<span class="tip ad-tip" role="tooltip">Members of this type also get every role given to the type it builds on.</span>' : '') + '</span>';
-    var form = U.field({ label: 'Name', inp: { value: isNew ? '' : e === 'loop' ? 'Pledge' : 'Active', state: e === 'name' ? 'error' : isNew ? 'focus' : '' }, err: e === 'name' ? 'There’s already an account type called Active.' : null }) +
-      U.field({ label: 'Name for more than one', hint: 'For the roster’s tabs.', inp: { value: isNew ? '' : e === 'loop' ? 'Pledges' : 'Actives' } }) +
+    var form = U.field({ label: 'Name', inp: { value: isNew ? '' : ty[0], state: e === 'name' ? 'error' : isNew ? 'focus' : '' }, err: e === 'name' ? 'There’s already an account type called Active.' : null }) +
+      U.field({ label: 'Name for more than one', hint: 'For the roster’s tabs.', inp: { value: isNew ? '' : ty[1] } }) +
       U.field({ label: 'Builds on', hint: 'Members of this type also get every role given to the type it builds on.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Pledge already, so Pledge can’t build on Active. Choose another type.' : null }) +
       (builds === 'Pledge' && !e ? '<p class="t-small muted" style="margin-top:8px">Also gets roles given to Pledge.</p>' : '');
     var b = saveBtns(ctx, isNew ? 'Create account type' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-types', isNew ? 'toast:Account type created.' : 'rs:ch-type:err:loop');
-    var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:refuse' }) + '</div>';
+    var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + ty[3] }) + '</div>';
     var overlay = '';
     if (st.overlay === 'refuse') overlay = refuse(ctx, 'Active can’t be deleted', '<p>52 members have it this term. Give them another account type first.</p><p style="margin-top:12px"><a href="#" data-go="roster">See them on the roster</a></p>');
     if (st.overlay === 'builds') overlay = refuse(ctx, 'Pledge can’t be deleted', '<p>Active builds on Pledge. Change Active first.</p>');
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Associate?', text: 'Members who had it in past terms keep it in those terms’ records.', go: 'Delete account type', act: 'toast:Deleted.' });
-    return frame(ctx, CH, 'types', isNew ? 'New account type' : e === 'loop' ? 'Pledge' : 'Active', '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
+    return frame(ctx, CH, 'types', isNew ? 'New account type' : ty[0], '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
   };
 
   S.chFields = function (ctx) {
-    return frame(ctx, CH, 'fields', 'Profile fields', '<div class="nd"><div class="t-section" style="color:var(--fg-default)">Designed with the member pages</div><p style="margin-top:8px">Profile fields, with who can see and edit each one, are designed with Members and access (#67). This group holds them.</p></div>');
+    return frame(ctx, CH, 'fields', 'Profile fields', '<div class="nd"><div class="t-section" style="color:var(--fg-default)">Designed with the member pages</div><p style="margin-top:8px">Profile fields, with who can see and edit each one, are designed with Members and access. This group holds them.</p></div>');
   };
 
-  // Check-in and Money: PR #167's groups, unchanged, in this frame.
+  // Check-in and Money: the groups from DESIGN.md › Check-in and The chapter store, unchanged, in this frame.
   S.chapterGroup = function (ctx, st) {
     st = st || {};
     var g = st.group === 'Money' ? 'Money' : 'Check-in', form;
@@ -220,7 +226,7 @@
   S.chCheckin = function (ctx, st) { return S.chapterGroup(ctx, { group: 'Check-in', toast: (st || {}).toast }); };
   S.chMoney = function (ctx, st) { return S.chapterGroup(ctx, { group: 'Money', toast: (st || {}).toast }); };
 
-  /* ================= Google connection (#40) ================= */
+  /* ================= Google connection ================= */
   // st.send, st.cal: connected | broken | none | connecting ; st.flash: wrong | cancelled
   function gAccount(ctx, kind, state, ro) {
     var d = isD(ctx), send = kind === 'send';
@@ -252,13 +258,13 @@
   var errors0 = S.errors;
   S.errors = function (ctx, st) { if (st && st.kind === 'google') return S.googleWarn(ctx, { which: 'send' }); return errors0(ctx, st); };
 
-  /* ================= Feature switches and the Testers group (#44) ================= */
+  /* ================= Feature switches and the Testers group ================= */
   var SW = [['Chapter setup', 'Chapter settings, terms and account types', 2, 'Mar 2 by Priya Raman'], ['Audit log', 'The audit log page', 2, 'Mar 2 by Priya Raman'], ['Two-step sign-in', 'Two-step sign-in for admins and members', 1, 'Mar 10 by Diego Flores'],
     ['Bug reports', 'Report a bug, on every page', 1, 'Mar 4 by Priya Raman'], ['Calendar reading', 'Members connecting Google Calendar', 1, 'Mar 12 by Priya Raman'], ['Check-in', 'QR check-in at events', 0, 'Never changed'], ['The store', 'The chapter store and orders', 0, 'Never changed'], ['Reports', 'Reports and charts', 0, 'Never changed']];
   var TESTERS = ['pr', 'df', 'mc', 'hp', 'am', 'mb'];
   // st.tab: switches | testers ; st.overlay: everyone | off ; st.loading ; st.over (index → state) ; st.emptyTesters
-  S.switches = function (ctx, st) {
-    st = st || {};
+  S.switches = function (ctx, st0) {
+    var st = {}; for (var sk in st0 || {}) st[sk] = st0[sk];
     var d = isD(ctx), over = {}; for (var ok in st.over || {}) over[ok] = st.over[ok];
     var opts = [['Off'], ['Testers'], ['Everyone']];
     // In the demo a segment sends rs:switches:overlay:row<i>:<state>. Testers saves at once; Everyone and Off ask first.
@@ -290,11 +296,23 @@
     return { nav: 'switches', width: '', body: head + tabs + '<div style="margin-top:16px">' + body + '</div>', overlay: overlay, toast: st.toast };
   };
 
-  /* ================= Audit log (#43) ================= */
+  // What testers see: Reports (on for testers only) with the Testers label after its title. remaining.js draws Reports.
+  S['reports-testers'] = function (ctx, st) {
+    var r = S.reports(ctx, st || {});
+    r.body = r.body.replace('>Reports</h1>', '>Reports ' + U.lbl('', 'Testers') + '</h1>');
+    return r;
+  };
+
+  /* ================= Audit log ================= */
   var AUDIT = [['pr', 'changed {r}’s last day from May 15 to May 8.', 'Spring 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'turned on {r} for testers.', 'Chapter setup', 'Feature switch', 'Mar 15, 9:12 AM'],
     ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Beach cleanup at Mission Bay', 'Event', 'Mar 14, 6:05 PM'], ['hq', 'added a $10.00 late fee for Liam Patel on {r}.', 'Spring dues', 'Dues', 'Mar 14, 12:00 AM'],
     ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'turned on the jobs alert at 80%.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
     ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true]];
+  // Filtered to Priya Raman, last 7 days: her two rows above and more of her changes, newest first (38 in all; the newest 10 drawn).
+  var AUDIT_PR = [AUDIT[0], ['pr', 'changed {r}’s first day from Jun 7 to Jun 1.', 'Summer 2027', 'Term', 'Mar 15, 9:30 AM'], ['pr', 'added the menu link {r}.', 'Service hour form', 'Menu link', 'Mar 14, 5:12 PM'],
+    ['pr', 'granted Event organiser to {r} for Spring 2027.', 'Service Chair', 'Position', 'Mar 14, 11:48 AM'], ['pr', 'added {r} to testers.', 'Maya Chen', 'Member', 'Mar 13, 4:40 PM'], AUDIT[4],
+    ['pr', 'changed the time zone in {r}.', 'Chapter settings', 'Chapter setting', 'Mar 12, 2:05 PM'], ['pr', 'renamed the position {r}.', 'Publicity', 'Position', 'Mar 11, 10:17 AM'],
+    ['pr', 'added the profile field {r}.', 'Hometown', 'Profile field', 'Mar 10, 7:55 PM'], ['pr', 'made {r} the executive board.', 'Executive Board', 'Group', 'Mar 9, 1:22 PM']];
   function auditWho(id, size) {
     if (id === 'hq') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
     if (id === 'sys') return [U.av(null, size, { icon: 'shield' }), 'System admin'];
@@ -303,7 +321,7 @@
   // st.filtered ; st.empty ; st.nomatch ; st.loading ; st.overlay: filter | dates ; st.failed
   S.audit = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx), rows = st.filtered ? AUDIT.filter(function (a) { return a[0] === 'pr'; }) : AUDIT;
+    var d = isD(ctx), rows = st.filtered ? AUDIT_PR : AUDIT;
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Audit log' + (st.testers ? ' ' + U.lbl('', 'Testers') : '') + '</h1><div class="ph-sub">Every change in HQ, newest first. Times are Pacific time.</div></div></div>';
     var filters;
     if (d) {
@@ -321,7 +339,7 @@
       var tr = st.loading ? [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:80%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:' + [85, 60, 75, 55, 70][i - 1] + '%"></span></td><td><span class="skel" style="width:60%"></span></td></tr>'; }).join('')
         : rows.map(function (a) { var w = auditWho(a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + (a[6] ? 'Deleted' : esc(a[3])) + '</div></td></tr>'; }).join('');
       body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr><th style="width:150px">When</th><th style="width:180px">Who</th><th>What</th><th style="width:220px">Record</th></tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
-        (st.loading ? '' : '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–50 of ' + (st.filtered ? '38' : '2,184') + '</span>' + U.btn('Next') + '</div>');
+        (st.loading ? '' : '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">' + (st.filtered ? '1–38 of 38' : '1–50 of 2,184') + '</span>' + U.btn('Next', { disabled: !!st.filtered }) + '</div>');
     } else {
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
         var w = auditWho(a[0], 32);
@@ -344,13 +362,13 @@
     return { nav: 'audit', width: d ? 'wide' : '', body: head + filters + body, overlay: overlay, toast: st.toast };
   };
 
-  /* ================= System page boxes (#41) ================= */
+  /* ================= System page boxes ================= */
   function nearRow(mt) {
     return '<div class="row" style="display:block"><div class="prog-top"><span class="row-title">' + esc(mt.name) + '</span>' + U.lbl('attention', 'Near the limit') + '</div>' +
       '<div class="pbar meter" role="meter" aria-valuenow="' + mt.pct + '" aria-valuemin="0" aria-valuemax="100" aria-valuetext="' + esc(mt.aria) + '"><i style="width:' + mt.pct + '%"></i></div>' +
       '<div class="prog-bot"><span>' + esc(mt.fig) + '</span><span class="need ad-warn">' + esc(mt.note) + '</span></div><div class="prog-note">' + esc(mt.cost) + '</div></div>';
   }
-  // st.member (an admin given the permission) ; st.gbroken ; st.near ; st.fail ; st.loading ; st.emailOut
+  // st.member (an admin given the permission) ; st.gbroken ; st.near ; st.fail ; st.loading ; st.emailOut ; st.overdue (no backup for 48 hours)
   S.system = function (ctx, st) {
     st = st || {};
     var sysadmin = !st.member;
@@ -365,14 +383,15 @@
     var gb = st.gbroken;
     var waiting = '<div class="row">' + ic('inbox') + '<div class="row-main"><div class="row-title">Waiting to go out</div><div class="row-meta">' + (gb ? '37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM' : 'Nothing waiting') + '</div></div></div>';
     boxes.push(U.box({ title: 'Google connection', aside: sysadmin ? '' : '<a href="#" data-go="ch-google">Google connection</a>', body: gAccount(ctx, 'send', gb ? 'broken' : 'connected', true) + gAccount(ctx, 'cal', 'connected', true) + waiting + (sysadmin ? '<div class="row t-small muted">An admin reconnects it in Chapter settings.</div>' : '') }));
-    boxes.push(U.box({ title: 'Backups', body: U.fact('archive', 'Last backup Thu, Mar 18, 3:12 AM', '30 hours ago') }));
+    boxes.push(U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Tue, Mar 16, 3:12 AM' : 'Thu, Mar 18, 3:12 AM'), st.overdue ? '52 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) }));
     var ext = function (t, s) { return '<a href="#" class="row row-link">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
     boxes.push(U.box({ title: 'Usage elsewhere', body: ext('PostHog', 'Errors and recordings') + ext('Vercel', 'Hosting') }));
     return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p><div class="stack">' + boxes.join('') + '</div>', gflash: !sysadmin && gb ? gWarn('send') : '', toast: st.toast };
   };
 
-  /* ================= System admin: Admins (#38, #78) ================= */
-  var ADMINS = [['pr', 'Admin since Jan 12 · Added by System admin'], ['df', 'Admin since Jan 12 · Added by System admin'], ['mc', 'Admin since Feb 3 · Added by Priya Raman']];
+  /* ================= System admin: Admins ================= */
+  // The same three as the chapter's Admins tab (permissions.js).
+  var ADMINS = [['pr', 'Admin since Dec 10 · Added by System admin'], ['df', 'Admin since Dec 10 · Added by System admin'], ['hp', 'Admin since Mar 13 · Added by Priya Raman']];
   // st.overlay: add | remove | last | menu ; st.empty ; st.one
   S.admins = function (ctx, st) {
     st = st || {};
@@ -397,7 +416,7 @@
     return { sys: true, nav: 'admins', body: head + box1 + box2, overlay: overlay, toast: st.toast };
   };
 
-  /* ================= System admin: Settings (#45, #47) ================= */
+  /* ================= System admin: Settings ================= */
   S.sysset = function (ctx, st) {
     st = st || {};
     if (isD(ctx)) return S.ssAlerts(ctx, st);
@@ -469,7 +488,7 @@
     return frame(ctx, SYS, 'twostep', 'Two-step sign-in', '<div class="form ad-form">' + form + '</div>', { lead: 'Your own two-step sign-in is always on.', flash: flash, bar: off ? null : b.bar, deskFoot: off ? '' : b.deskFoot, overlay: overlay, toast: st.toast });
   };
 
-  /* ================= Help page (#55) ================= */
+  /* ================= Help page ================= */
   S.help = function (ctx, st) {
     st = st || {};
     var md = String(window.HELP_MD || '');
@@ -477,7 +496,7 @@
     return { bare: true, body: head + '<article class="reading">' + U.md(md) + '<footer class="read-foot muted-links"><a href="#" data-go="about">About</a> · <a href="#" data-go="privacy">Privacy notice</a></footer></article>' };
   };
 
-  /* ================= Tooltips (#55): the info button, shown on a form ================= */
+  /* ================= Tooltips: the info button, shown on a form ================= */
   S.tooltips = function (ctx, st) {
     st = st || {};
     var r = S.ssAlert(ctx, { tip: !isP(ctx) });
@@ -485,7 +504,7 @@
     return r;
   };
 
-  /* ================= Report a bug (#53) ================= */
+  /* ================= Report a bug ================= */
   // st.state: empty | typed | err | sending | failed | limit | long | offline | norec
   function bugDialog(ctx, st) {
     var s = st.state || 'empty', d = isD(ctx), big = !d;
@@ -518,5 +537,5 @@
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();
 
-/* The help page text: a copy of content/help-page.md (the draft in the chapter and system admin pages PR). */
-window.HELP_MD = "<!-- Draft help page text (DESIGN.md › Layout › Help page and tooltips). Written 2026-12-04 for Kingsley to approve in the PR that builds the page (#55). Button names match DESIGN.md; if a button is renamed there, change it here too. -->\n\n# Help\n\nHow to do the main things in HQ. If something's missing or broken, report a bug from the menu.\n\nOn this page:\n\n- [Signing in](#signing-in)\n- [Adding HQ to your home screen](#home-screen)\n- [Checking your progress](#progress)\n- [Signing up for events](#signing-up)\n- [Checking in](#checking-in)\n- [Sending attendance](#attendance)\n- [Tasks](#tasks)\n- [Dues and what you owe](#dues)\n- [Notifications](#notifications)\n- [Reporting a bug](#report-a-bug)\n\n## Signing in\n\nSign in with the email your invitation went to and your password. If you've connected Google in **Settings**, you can use **Sign in with Google** instead.\n\nForgot your password? Choose **Forgot password?** on the sign-in page, and HQ emails you a link to set a new one.\n\nIf you use two-step sign-in, HQ asks for a code from your authenticator app after your password. HQ may require it, or you can turn it on yourself in **Settings**, under **Account**, when HQ lets members choose. Lost your phone? Choose **Use a backup code** and enter one of the codes you saved when you set it up. Each code works once.\n\n## Adding HQ to your home screen\n\nHQ works in your phone's browser, and you can add it to your home screen so it opens like an app.\n\n- **iPhone:** open HQ in Safari, tap the Share button, then **Add to Home Screen**. Push notifications on an iPhone work only from the home screen.\n- **Android:** open HQ in Chrome, tap the menu, then **Add to Home screen** or **Install app**.\n\n## Checking your progress\n\nYour home page starts with **My progress**: one row for each requirement you have this term. Each row shows what you've done, what you need, and a label:\n\n- **On pace:** you're where you'd be if you spread this term's required amount evenly over the term.\n- **Behind:** you need to catch up. The row says how much.\n- **Met:** you're done for this term.\n\nCredit comes from events once the organiser closes them, or from an officer who adds it. Until an event is closed, it shows as **Waiting for approval** and doesn't count yet.\n\n## Signing up for events\n\nOpen **Events**, choose an event, and tap **Sign up**. To add a note for the organiser, such as when you'll arrive, tap **Add a note**.\n\nIf an event is full, tap **Join waiting list**. When a spot opens, HQ moves you in or asks you first, whichever you chose. If HQ holds a spot for you, accept it before the time it shows, or it goes to the next person.\n\nChanged your mind? Open the event and tap **Cancel sign-up**. After sign-ups lock, ask the organiser.\n\n## Checking in\n\nAt the event, the organiser shows a QR code on their phone. Scan it with your phone's camera and open the link. HQ checks your location once to confirm you're there, and doesn't keep it.\n\nIf scanning doesn't work, choose **Send a photo instead** and take a photo that shows you're there. At online events, type the code from the organiser's screen.\n\n## Sending attendance\n\nIf you went to an event and didn't check in, open the event and send your attendance with a note saying what happened. The organiser approves it or not when they close the event.\n\n## Tasks\n\n**Tasks** are things you need to get done by a date, such as paying dues or turning in a transcript. They don't earn credit.\n\nSome tasks you tick off yourself. Some HQ ticks off when it sees them happen. Some ask you to fill in a form, which an officer approves or sends back with a reason.\n\n## Dues and what you owe\n\n**What I owe** lists your dues and fees, when each is due, and what you've paid. Pay the way your chapter asks, and the Treasurer marks it paid in HQ.\n\n## Notifications\n\nThe bell at the top shows what's new: changes to events you signed up for, credit, tasks, and announcements. Everything comes in the app. Choose which ones also come by email or push in **Settings**, under **Notifications**.\n\n## Reporting a bug\n\nChoose **Report a bug** in the menu, on any page. Describe what you did, what you expected, and what happened instead.\n\nReports are public on GitHub, so leave out names, phone numbers and anything private. HQ adds the page's address, your device and a link to a recording of your visit, but not your name or email. You can send 5 reports a day.\n";
+/* The help page text: a copy of content/help-page.md. */
+window.HELP_MD = "<!-- Draft help page text (DESIGN.md › Layout › Help page and tooltips). Written 2026-12-04 for Kingsley to approve before the page is built. Button names match DESIGN.md; if a button is renamed there, change it here too. -->\n\n# Help\n\nHow to do the main things in HQ. If something's missing or broken, report a bug from the menu.\n\nOn this page:\n\n- [Signing in](#signing-in)\n- [Adding HQ to your home screen](#home-screen)\n- [Checking your progress](#progress)\n- [Signing up for events](#signing-up)\n- [Checking in](#checking-in)\n- [Sending attendance](#attendance)\n- [Tasks](#tasks)\n- [Dues and what you owe](#dues)\n- [Notifications](#notifications)\n- [Reporting a bug](#report-a-bug)\n\n## Signing in\n\nSign in with the email your invitation went to and your password. If you've connected Google in **Settings**, you can use **Sign in with Google** instead.\n\nForgot your password? Choose **Forgot password?** on the sign-in page, and HQ emails you a link to set a new one.\n\nIf you use two-step sign-in, HQ asks for a code from your authenticator app after your password. HQ may require it, or you can turn it on yourself in **Settings**, under **Account**, when HQ lets members choose. Lost your phone? Choose **Use a backup code** and enter one of the codes you saved when you set it up. Each code works once.\n\n## Adding HQ to your home screen\n\nHQ works in your phone's browser, and you can add it to your home screen so it opens like an app.\n\n- **iPhone:** open HQ in Safari, tap the Share button, then **Add to Home Screen**. Push notifications on an iPhone work only from the home screen.\n- **Android:** open HQ in Chrome, tap the menu, then **Add to Home screen** or **Install app**.\n\n## Checking your progress\n\nYour home page starts with **My progress**: one row for each requirement you have this term. Each row shows what you've done, what you need, and a label:\n\n- **On pace:** you're where you'd be if you spread this term's required amount evenly over the term.\n- **Behind:** you need to catch up. The row says how much.\n- **Met:** you're done for this term.\n\nCredit comes from events once the organiser closes them, or from an officer who adds it. Until an event is closed, it shows as **Waiting for approval** and doesn't count yet.\n\n## Signing up for events\n\nOpen **Events**, choose an event, and tap **Sign up**. To add a note for the organiser, such as when you'll arrive, tap **Add a note**.\n\nIf an event is full, tap **Join waiting list**. When a spot opens, HQ moves you in or asks you first, whichever you chose. If HQ holds a spot for you, accept it before the time it shows, or it goes to the next person.\n\nChanged your mind? Open the event and tap **Cancel sign-up**. After sign-ups lock, ask the organiser.\n\n## Checking in\n\nAt the event, the organiser shows a QR code on their phone. Scan it with your phone's camera and open the link. HQ checks your location once to confirm you're there, and doesn't keep it.\n\nIf scanning doesn't work, choose **Send a photo instead** and take a photo that shows you're there. At online events, type the code from the organiser's screen.\n\n## Sending attendance\n\nIf you went to an event and didn't check in, open the event and send your attendance with a note saying what happened. The organiser approves it or not when they close the event.\n\n## Tasks\n\n**Tasks** are things you need to get done by a date, such as paying dues or turning in a transcript. They don't earn credit.\n\nSome tasks you tick off yourself. Some HQ ticks off when it sees them happen. Some ask you to fill in a form, which an officer approves or sends back with a reason.\n\n## Dues and what you owe\n\n**What I owe** lists your dues and fees, when each is due, and what you've paid. Pay the way your chapter asks, and the Treasurer marks it paid in HQ.\n\n## Notifications\n\nThe bell at the top shows what's new: changes to events you signed up for, credit, tasks, and announcements. Everything comes in the app. Choose which ones also come by email or push in **Settings**, under **Notifications**.\n\n## Reporting a bug\n\nChoose **Report a bug** in the menu, on any page. Describe what you did, what you expected, and what happened instead.\n\nReports are public on GitHub, so leave out names, phone numbers and anything private. HQ adds the page's address, your device and a link to a recording of your visit, but not your name or email. You can send 5 reports a day.\n";

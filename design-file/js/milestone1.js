@@ -1,4 +1,4 @@
-/* The free-time heat map (#114, #118), the setup checklist (#81) and the app icon (#52), as designed in PR #161
+/* The free-time heat map, the setup checklist and the app icon
    (DESIGN.md › Layout › Free time, Setup checklist; Components › Heat map, Checklist row, Logo mark and app icon).
    Every name, count, date and logo is placeholder data. */
 (function () {
@@ -57,7 +57,7 @@
   var coverage = function () { return '<p class="hm-cover">' + I('info', 16) + '<span><b>34 of 70</b> have connected Google Calendar. You see how many are free, never who.</span></p>'; };
   var lead = '<p class="t-small muted hm-lead">How many people are free at each time, from those who connected Google Calendar.</p>';
 
-  // The Free time page (#114). st.state: map | nobody | nocal | loading | error
+  // The Free time page. st.state: map | nobody | nocal | loading | error
   S.freeTime = function (ctx, st) {
     st = st || {};
     var s = st.state || 'map', d = isD(ctx);
@@ -77,7 +77,7 @@
     return { nav: 'freetime', body: head + '<div class="detail"><div><div style="max-width:480px">' + who + '</div><div style="margin-top:16px">' + box + '</div>' + note + '</div><div>' + (s === 'map' ? side : '') + '</div></div>' };
   };
 
-  // The create-event form's "Who can sign up" section with the map (#118). The event is Thu, Mar 25, 7:00–9:00 PM.
+  // The create-event form's "Who can sign up" section with the map. The event is Thu, Mar 25, 7:00–9:00 PM.
   S.eventHeat = function (ctx) {
     var d = isD(ctx), sel = [4, 24, 27];
     var head = '<div class="box-h"><h3 class="t-section">When they’re free</h3><div class="aside">34 of 70 connected' + (d ? ' · counts only' : '') + '</div></div>';
@@ -106,7 +106,7 @@
     return U.box({ title: 'Steps', aside: all ? 'All done' : '', body: STEPS.map(function (s, i) {
       var isDone = done.indexOf(i) >= 0, waiting = !isDone && s[4] != null && done.indexOf(s[4]) < 0, isNext = i === next && !waiting;
       var inner = I(isDone ? 'circle-check' : 'circle', 20, isDone ? 'su-done' : 'su-todo') + '<div class="row-main"><div class="row-title su-t">' + esc(s[0]) + (s[5] ? U.lbl('', 'Optional') : '') + '</div><div class="row-meta">' + esc(isDone ? s[2] : s[1]) + '</div>' +
-        (waiting ? '<div class="row-meta su-wait">' + I('lock', 16) + 'Add groups and positions first.</div>' : '') + (isNext ? '<div style="margin-top:12px">' + U.btn(s[3], { v: 'primary', size: isD(ctx) ? 'md' : 'lg' }) + '</div>' : '') + '</div>';
+        (waiting ? '<div class="row-meta su-wait">' + I('lock', 16) + 'Add groups and positions first.</div>' : '') + (isNext ? '<div style="margin-top:12px">' + U.btn(s[3], { v: 'primary', size: isD(ctx) ? 'md' : 'lg', go: i === 4 ? 'setup-exec' : null }) + '</div>' : '') + '</div>';
       return (isNext || waiting) ? '<div class="row su-row">' + inner + '</div>' : '<a class="row row-link su-row" href="#">' + inner + I('chevron-right', 16, 'chev') + '</a>';
     }).join('') });
   }
@@ -114,16 +114,17 @@
   var grantRows = function () { return GRANTS.map(function (g) { return '<div class="row"><div class="row-main"><div class="row-title">' + esc(g[0]) + ' <span class="t-small muted" style="font-weight:400">' + esc(g[1]) + '</span></div><div class="row-meta">' + esc(g[2]) + '</div></div></div>'; }).join(''); };
   function progress(n) { return '<p class="t-small muted su-prog"><b>' + n + ' of 5</b> required steps done</p><div class="pbar meter" role="progressbar" aria-label="' + n + ' of 5 required steps done"><i style="width:' + n * 20 + '%"></i></div>'; }
 
-  // st.state: progress | ready | done | loading. st.overlay: confirm
+  // st.state: progress (3 of 5) | four (4 of 5, "Choose them" next) | ready | done | loading. st.overlay: confirm
   S.setup = function (ctx, st) {
     st = st || {};
-    var s = st.state || 'progress', d = isD(ctx);
-    var done = s === 'progress' ? [0, 1, 2] : s === 'ready' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6], n = s === 'progress' ? 3 : 5;
+    var s = st.state || 'progress', d = isD(ctx), four = s === 'four';
+    if (four) s = 'progress';
+    var done = four ? [0, 1, 2, 3] : s === 'progress' ? [0, 1, 2] : s === 'ready' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6], n = four ? 4 : s === 'progress' ? 3 : 5;
     var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Set up APO HQ</h1></div></div>';
     if (s === 'loading') return { nav: 'setup', body: head + '<span class="skel" style="width:60%;margin-bottom:24px"></span>' + U.box({ title: 'Steps', body: U.skelRows(7) }) };
     var leadP = '<p class="t-small muted" style="margin:-8px 0 16px">Get APO HQ ready before you invite members. You can come back to any step.</p>';
     var finishBtn = U.btn('Finish setup', { v: s === 'ready' ? 'primary' : 'default', size: d ? 'md' : 'lg', full: true, disabled: s === 'progress', act: s === 'ready' ? 'rs:setup:overlay:confirm' : null });
-    var finishLine = s === 'progress' ? 'Finish the 2 required steps left first.' : '';
+    var finishLine = four ? 'Finish the 1 required step left first.' : s === 'progress' ? 'Finish the 2 required steps left first.' : '';
     var main, side = '';
     if (s === 'done') {
       main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.') + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
@@ -136,6 +137,18 @@
     var overlay = st.overlay === 'confirm' ? SCR.modal(ctx, { title: 'Finish setup?', stack: !d, body: '<p>HQ gives these starting permissions. You can change any of them later in Permissions.</p><div class="box" style="margin-top:12px">' + grantRows() + '</div>',
       foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Finish setup', { v: 'primary', act: 'toast:Setup finished.' }) : U.btn('Finish setup', { v: 'primary', size: 'lg', act: 'toast:Setup finished.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
     return { nav: 'setup', body: head + (d && side ? '<div class="detail"><div>' + main + '</div><div>' + side + '</div></div>' : main), overlay: overlay, toast: st.toast };
+  };
+
+  // The page "Choose them" opens: two selects (DESIGN.md › Setup checklist, the steps table). Pass st.inSetup for the setup-time Admin menu.
+  S.setupExec = function (ctx, st) {
+    st = st || {};
+    var d = isD(ctx);
+    var form = '<div class="form">' + U.field({ label: 'Executive board', hint: 'Members holding a position in this group are officers.', inp: { value: 'Executive Board', select: true } }) +
+      U.field({ label: 'Treasurer', hint: 'This position manages dues and fees.', inp: { value: 'Treasurer', select: true } }) + '</div>';
+    var green = function (sz, cls) { return U.btn('Save', { v: 'primary', size: sz, cls: cls }); };
+    var cancel = function (sz) { return U.btn('Cancel', { v: 'invisible', size: sz, go: 'setup' }); };
+    return { nav: 'setup', back: d ? null : 'Set up APO HQ', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' + form + (d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' : ''),
+      actionBar: d ? null : green('bar', 'grow') + cancel('bar'), toast: st.toast };
   };
 
   // An admin's home page until setup is finished: the setup box comes first.
@@ -167,7 +180,7 @@
   var cell = function (art, label) { return '<figure class="ai-cell">' + art + '<figcaption class="t-small muted">' + label + '</figcaption></figure>'; };
   function iconsDoc() {
     var k = 1.36, mk = function (s) { return icon(s, { k: k, r: 6 / 28 }); };
-    return '<div class="doc"><h1 class="doc-h1">App icon (#52)</h1><p class="doc-lead">The installed app’s icons, favicon and opening screen, made from chapter settings (DESIGN.md › Components › Logo mark and app icon). The HQ monogram is a drawing, not typed letters. APO blue <code>#003087</code>, the app name and the ring-and-building logo are placeholders.</p>' +
+    return '<div class="doc"><h1 class="doc-h1">App icon</h1><p class="doc-lead">The installed app’s icons, favicon and opening screen, made from chapter settings (DESIGN.md › Components › Logo mark and app icon). The HQ monogram is a drawing, not typed letters. APO blue <code>#003087</code>, the app name and the ring-and-building logo are placeholders.</p>' +
       '<h2 class="doc-h2">The default: HQ monogram on the chapter color</h2><div class="ai-row">' +
       cell('<span class="ai-safe">' + icon(192) + '</span>', 'Maskable 512 (shown at 192). The dashed circle is the safe zone.') + cell('<span class="ai-check">' + icon(192, { r: 0.2 }) + '</span>', '“Any” 512: corners 20%, transparent outside') +
       cell('<span class="ai-mono">' + icon(192, { bg: null }) + '</span>', 'Monochrome: white on transparent') + '</div>' +
@@ -183,6 +196,6 @@
   }
   window.M1 = { iconsDoc: iconsDoc, monogram: function (px) { return icon(px, { k: 1.36, bg: null }); } };
 
-  var NAMES = { 'free-time': 'freeTime', 'event-heat': 'eventHeat', setup: 'setup', 'setup-home': 'setupHome' };
+  var NAMES = { 'free-time': 'freeTime', 'event-heat': 'eventHeat', setup: 'setup', 'setup-home': 'setupHome', 'setup-exec': 'setupExec' };
   for (var n in NAMES) S[n] = S[NAMES[n]];
 })();

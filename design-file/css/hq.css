@@ -1421,3 +1421,32 @@
 .hq .ai-splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: 180px; height: 360px; border-radius: 20px; background: #003087; color: #FFFFFF; }
 .hq .ai-splash small { font-size: 11px; opacity: 0.8; }
 .hq .hm-dt { align-items: start; margin-top: 16px; } .hq .hm-dt > .field { margin-top: 0 !important; }
+
+/* ---------- Flows and Views by role (js/flows.js): the flow chart frames ---------- */
+.fl-root { padding: 40px 48px 48px; background: var(--canvas); color: var(--fg-default); font-family: var(--font); }
+.fl-head h1 { font-size: 32px; line-height: 40px; font-weight: 600; margin: 0; }
+.fl-head p { margin: 8px 0 0; max-width: 90ch; font-size: 16px; line-height: 24px; color: var(--fg-muted); }
+.fl-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.fl-lane { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border-default); }
+.fl-lane-h { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.fl-cond { font-size: 16px; line-height: 24px; font-weight: 600; }
+.fl-lane.branch .fl-cond::before { content: "If: "; color: var(--fg-muted); font-weight: 400; }
+.fl-from { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 9999px; background: var(--counter-bg); font-size: 12px; font-weight: 500; }
+.fl-steps { display: flex; align-items: flex-start; flex-wrap: nowrap; }
+.fl-step { flex: none; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.fl-cap { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
+.fl-n { flex: none; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 9999px; background: var(--fg-default); color: var(--canvas); font-size: 12px; font-weight: 600; }
+.fl-shot { position: relative; overflow: hidden; border-radius: 12px; box-shadow: 0 0 0 1px var(--border-default); background: var(--canvas); }
+.fl-shot.full { height: auto; }
+.fl-zoom { transform-origin: 0 0; pointer-events: none; }
+.fl-step figcaption { max-width: 240px; font-size: 13px; line-height: 18px; color: var(--fg-muted); }
+.fl-arrow { flex: none; width: 150px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 160px 10px 0; }
+.fl-act { font-size: 13px; line-height: 18px; text-align: center; color: var(--fg-default); }
+.fl-act b { font-weight: 600; }
+.fl-line { display: flex; align-items: center; color: var(--tab-indicator); }
+.fl-line i { flex: 1; height: 2px; background: var(--tab-indicator); }
+.fl-line .i { margin-left: -6px; }
+.fl-end { flex: none; max-width: 220px; align-self: center; margin-left: 8px; font-size: 13px; color: var(--fg-muted); }
+.fl-hit { outline: 4px solid var(--tab-indicator) !important; outline-offset: 3px; border-radius: 8px; }
+/* Inside a box (overflow hidden) the ring is drawn inward, so it isn't clipped. */
+.box .fl-hit, .fl-hit.row, .fl-hit.mrow { outline-offset: -4px; }

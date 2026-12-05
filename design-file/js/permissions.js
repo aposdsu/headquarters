@@ -1,6 +1,6 @@
-/* Groups, positions and permissions, as proposed in PR #168 (DESIGN.md › Layout › Groups, positions and permissions).
-   #75 groups and positions, #77 roles and grants, #78 admins, #83 overrides, #84 where permissions come from,
-   #86 next term's holders and position accounts, #92 hand-overs. Every name, address, date and amount is placeholder data.
+/* Groups, positions and permissions (DESIGN.md › Layout › Groups, positions and permissions): groups and positions,
+   roles and grants, admins, overrides, where permissions come from, next term's holders and position accounts,
+   hand-overs. Every name, address, date and amount is placeholder data.
    In the demo, buttons marked rs:<route>:<key>:<value> change that screen's state (demo.js). */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
@@ -47,8 +47,12 @@
     { id: 'exec', name: 'Executive Board', exec: true, pos: [['President', ['df']], ['VP Service', ['pr']], ['VP Fellowship', ['hp']], ['VP Leadership', ['am']], ['Secretary', ['ak']], ['Treasurer', ['mc', 'en'], true], ['Parliamentarian', ['mb']], ['Historian', ['jl']]] },
     { id: 'fellowship', name: 'Fellowship Committee', pos: [['Fellowship Chair', ['sg']], ['Social Lead', ['nw', 'gl']]] },
     { id: 'membership', name: 'Membership Committee', pos: [['Pledge Educator', ['en']], ['Recruitment Chair', ['gl']]] },
+    { id: 'leadership', name: 'Leadership Committee', pos: [['Leadership Chair', ['am']], ['Workshop Lead', ['hp']], ['Mentorship Lead', []], ['Retreat Lead', ['mb']]] },
+    { id: 'finance', name: 'Finance Committee', pos: [['Fundraising Chair', ['jl']], ['Store Manager', ['nw']], ['Sponsorship Lead', []], ['Budget Lead', ['ak']]] },
     { id: 'service', name: 'Service Committee', pos: [['Service Chair', ['sg']], ['Project Lead', ['nw', 'gl']], ['Publicity', []], ['Campus Liaison', ['ak']]] }
   ];
+  // A group just made with New group (st.added on the Groups page).
+  var NEW_GROUP = { id: 'alumni', name: 'Alumni Relations Committee', pos: [] };
   function holders(g) { var s = {}; g.pos.forEach(function (p) { p[1].forEach(function (x) { s[x] = 1; }); }); return Object.keys(s).length; }
   var PERMS = [
     ['Members', ['Invite and import members', 'Edit member details', 'Remove members', 'Delete an account', 'Force a password reset', 'Download member details']],
@@ -74,11 +78,14 @@
     ['Treasurer money', 'Position', 'Treasurer', TERM, null, 'briefcase'],
     ['Members', 'Account type', 'Active', TERM, null, 'id-card']
   ];
+  var GRANTS0 = GRANTS;
+  // The grant made in "Giving someone a permission" (st.added on the Grants tab).
+  var NEW_GRANT = ['Event organiser', 'Position', 'Fellowship Chair', TERM, null, 'briefcase'];
   function grantTo(g) { return g[1] === 'Given to' ? 'Given to ' + g[2] : g[1] + ': ' + g[2]; }
   function grantLead(g, size) { return g[5].length === 2 ? U.av(g[5], size) : U.av(null, size, { icon: g[5] }); }
 
-  /* ================= Groups and positions (#75) ================= */
-  // st.empty, st.noExec, st.loading, st.failed, st.overlay: group-form
+  /* ================= Groups and positions ================= */
+  // st.empty, st.noExec, st.loading, st.failed, st.added (a new group at the end), st.overlay: group-form
   S.pmGroups = function (ctx, st) {
     st = st || {};
     var a = listAction(ctx, 'New group', { icon: 'plus', act: rs('groups', 'overlay', 'group-form') });
@@ -88,7 +95,7 @@
     if (st.noExec) body += U.flash('attention', 'No group is marked as the executive board, so nobody is an officer yet. <a href="#" data-act="' + rs('group', 'overlay', 'group-form') + '">Choose a group</a>') + '<div style="height:16px"></div>';
     if (st.loading) body += U.box({ body: U.skelRows(3) });
     else if (st.empty) body += U.box({ body: U.empty({ icon: 'network', title: 'No groups yet', text: 'Make a group for each part of the chapter, such as the Executive Board or a committee.', btn: U.btn('New group', { v: 'primary', size: bsz(ctx), act: rs('groups', 'overlay', 'group-form') }) }) });
-    else body += U.box({ body: GROUPS.map(function (g) {
+    else body += U.box({ body: GROUPS.concat(st.added ? [NEW_GROUP] : []).map(function (g) {
       return U.row({ title: esc(g.name) + (g.exec && !st.noExec ? ' ' + U.lbl('', 'Executive board') : ''), meta: g.pos.length + ' positions · ' + holders(g) + ' holders', link: true, act: rs('group', 'id', g.id) });
     }).join('') });
     var overlay = st.overlay === 'group-form' ? groupForm(ctx, {}) : '';
@@ -132,7 +139,7 @@
     return { nav: 'groups', back: d ? null : 'Groups and positions', body: body, actionBar: d ? null : newPos('bar', 'grow'), overlay: ov, toast: st.toast };
   };
 
-  /* ================= A position's page (#75, #83, #86, #92) ================= */
+  /* ================= A position's page ================= */
   // st.view: admin | holder ; st.next: set | none | noterm ; st.account: set | none ; st.handover: progress | done | none ; st.overlay ; st.transitions: off
   S.pmPosition = function (ctx, st) {
     st = st || {};
@@ -208,11 +215,11 @@
     return '';
   }
 
-  /* ================= Permissions: roles, grants, admins (#77, #78) ================= */
-  // st.tab: roles | grants | admins ; st.only (one admin) ; st.overlay: add-admin | remove-admin | grant | remove-grant | lastadmin
+  /* ================= Permissions: roles, grants, admins ================= */
+  // st.tab: roles | grants | admins ; st.only (one admin) ; st.added (the new grant listed) ; st.overlay: add-admin | remove-admin | grant | remove-grant | lastadmin
   S.pmPermissions = function (ctx, st) {
     st = st || {};
-    var tab = st.tab || 'roles', d = isD(ctx);
+    var tab = st.tab || 'roles', d = isD(ctx), GRANTS = st.added ? GRANTS0.concat([NEW_GRANT]) : GRANTS0;
     var actions = { roles: ['New role', rs('role', 'id', 'new')], grants: ['Grant a role', rs('grant-form', 'errors', false)], admins: ['Add an admin', rs('permissions', 'overlay', 'add-admin')] }[tab];
     var a = listAction(ctx, actions[0], { act: actions[1] });
     var look = '<div class="pm-look">' + pickerField('See where someone’s permissions come from', 'Search members') + '</div>';
@@ -231,7 +238,7 @@
         content = term + U.box({ body: GRANTS.map(function (g) { return U.row({ lead: grantLead(g, 32), title: esc(g[0]), meta: esc(grantTo(g) + ' · ' + g[3]), link: true, act: rs('permissions', 'overlay', 'grant') }); }).join('') });
       }
     } else {
-      var admins = st.only ? [['df', 'Dec 10, 2026', 'the system admin']] : [['df', 'Dec 10, 2026', 'the system admin'], ['hp', 'Jan 14, 2027', 'Diego Flores'], ['bc', 'Jan 14, 2027', 'Diego Flores']];
+      var admins = st.only ? [['df', 'Dec 10, 2026', 'the system admin']] : [['df', 'Dec 10, 2026', 'the system admin'], ['pr', 'Dec 10, 2026', 'the system admin'], ['hp', 'Mar 13, 2027', 'Priya Raman']]; // the same three as the system admin's Admins page
       content = U.box({ title: 'Admins', counter: admins.length, body: '<div class="pm-note t-small muted">Admins can change everyone’s permissions. The role has no term, and hand-overs never change it.</div>' +
         admins.map(function (x) { return U.row({ lead: U.av(x[0], 32), title: esc(nm(x[0])), meta: 'Admin since ' + x[1] + ' · added by ' + x[2], right: st.only ? '' : U.btn('Remove', { size: d ? 'sm' : 'md', act: rs('permissions', 'overlay', x[0] === 'df' ? 'lastadmin' : 'remove-admin') }) }); }).join('') }) +
         (st.only ? '<p class="t-small muted" style="margin-top:8px">Diego Flores is the only admin. Add another admin before removing them.</p>' : '');
@@ -272,21 +279,21 @@
     return { nav: 'permissions', back: d ? null : 'Permissions', width: 'form', body: body, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar' }), overlay: ov, toast: st.toast };
   };
 
-  // Grant a role (form page). st.errors ; st.dup
+  // Grant a role (form page). st.errors ; st.dup (Service Chair, which already has it, chosen)
   S.pmGrantForm = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx), errs = st.errors === true;
+    var d = isD(ctx), errs = st.errors === true, to = st.dup ? ['Service Chair', 'Service Committee'] : ['Fellowship Chair', 'Fellowship Committee'];
     var form = '<div class="form">' +
       U.field({ label: 'Role', inp: { value: errs ? '' : 'Event organiser', ph: 'Choose a role', select: true, state: errs ? 'error' : '' }, err: errs ? 'Choose a role.' : null }) +
-      pickerField('Give it to', 'Search people, groups and positions', { chosen: errs ? null : chose(U.av(null, 24, { icon: 'briefcase' }), 'Service Chair · Service Committee'), err: errs ? 'Choose who gets it.' : null, after: errs ? '' : '<div class="t-small muted pm-covers">Covers 1 member</div>' }) +
+      pickerField('Give it to', 'Search people, groups and positions', { chosen: errs ? null : chose(U.av(null, 24, { icon: 'briefcase' }), to[0] + ' · ' + to[1]), err: errs ? 'Choose who gets it.' : null, after: errs ? '' : '<div class="t-small muted pm-covers">Covers 1 member</div>' }) +
       U.field({ label: 'Term', hint: 'The grant ends with the term.', inp: { value: TERM, select: true } }) +
       (st.dup ? U.flash('danger', 'Event organiser is already granted to Service Chair for ' + TERM + '.') : '') + '</div>';
-    var green = function (sz, cls) { return U.btn('Grant role', { v: 'primary', size: sz, cls: cls, act: 'toast:Granted Event organiser to Service Chair for ' + TERM + '.' }); };
+    var green = function (sz, cls) { return U.btn('Grant role', { v: 'primary', size: sz, cls: cls, act: 'toast:Granted Event organiser to ' + to[0] + ' for ' + TERM + '.' }); };
     var footBtns = d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + U.btn('Cancel', { v: 'invisible' }) + '</div>' : '';
     return { nav: 'permissions', back: d ? null : 'Permissions', width: 'form', body: '<h1 class="t-page set-h1">Grant a role</h1>' + form + footBtns, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar' }), toast: st.toast };
   };
 
-  /* ================= Where someone's permissions come from (#84) ================= */
+  /* ================= Where someone's permissions come from ================= */
   // st.own ; st.empty ; st.q
   var SRC_ICON = { group: 'users', position: 'briefcase', type: 'id-card', member: 'user', override: 'sliders-horizontal', admin: 'shield' };
   var MINE = [
@@ -314,7 +321,7 @@
     return { nav: own ? null : 'permissions', back: isD(ctx) ? null : (own ? 'Back' : 'Permissions'), body: '<div class="pm-720">' + body + '</div>' };
   };
 
-  /* ================= The hand-over task (#92) ================= */
+  /* ================= The hand-over task ================= */
   // st.who: incoming | outgoing | admin ; st.steps: 0-4 ; st.out: ticked ; st.mine: ticked ; st.done ; st.ended ; st.noAccount ; st.overlay: complete
   S.pmHandover = function (ctx, st) {
     st = st || {};
