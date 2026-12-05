@@ -7,6 +7,7 @@ import {
   NOINDEX,
   rewriteIndexLinks,
 } from "@/lib/design-access";
+import { liveDemoHtml } from "@/lib/design-live";
 
 // Serves the design file straight from design-file/, so there is one copy of it.
 // proxy.ts checks the password first; this checks again in case a matcher
@@ -23,15 +24,9 @@ export async function GET(request: Request, ctx: RouteContext<"/design/[[...path
 
   const { path: parts = [] } = await ctx.params;
 
-  // /design/live opens the clickable demo, which the viewer shows at #demo.
-  if (parts.length === 1 && parts[0] === "live") {
-    return new Response(null, {
-      status: 307,
-      headers: { ...NOINDEX, Location: "/design#demo", "Cache-Control": "no-store" },
-    });
-  }
-
-  const file = designFilePath(parts);
+  // /design/live is the clickable demo on its own, filling the window.
+  const live = parts.length === 1 && parts[0] === "live";
+  const file = live ? "index.html" : designFilePath(parts);
   if (!file) return new Response("Not found", { status: 404, headers: NOINDEX });
 
   let body: string;
@@ -40,7 +35,8 @@ export async function GET(request: Request, ctx: RouteContext<"/design/[[...path
   } catch {
     return new Response("Not found", { status: 404, headers: NOINDEX });
   }
-  if (file === "index.html") body = rewriteIndexLinks(body);
+  if (live) body = liveDemoHtml(body);
+  else if (file === "index.html") body = rewriteIndexLinks(body);
 
   return new Response(body, {
     headers: {
