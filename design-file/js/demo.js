@@ -33,11 +33,11 @@ window.DEMO = (function () {
     ['Money (PR Design: money)', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget'], ['A waiver to approve', 'money-proposal']]],
     ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['Members and access (PR: members and access)', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Membership stages', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page']]],
-    ['System admin login', [['System page', 'sys:system']]]
+    ['Chapter and system admin (PR #170)', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Words', 'ch-words'], ['Chapter settings: Menu links', 'ch-links'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Google connection', 'ch-google'], ['Feature switches', 'switches'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
+    ['System admin login', [['System page', 'sys:system'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]]
   ];
   var PLACEHOLDER = {
-    switches: ['Feature switches', 'toggle-right'], audit: ['Audit log', 'scroll-text'], help: ['Help', 'circle-help'], bug: ['Report a bug', 'bug'],
-    admins: ['Admins', 'shield'], sysset: ['Settings', 'settings'], link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
+    link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
   };
 
   function eventMy(id) {
@@ -96,6 +96,7 @@ window.DEMO = (function () {
     if (ov === 'more') page.overlay = SCR.moreSheet(ctx);
     if (ov === 'bell') page.overlay = SCR.bellMenu(ctx);
     if (ov === 'account') page.overlay = SCR.accountMenu(ctx);
+    if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
     if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'notifications', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0) page.back = 'Back';
     return SCR.shell(ctx, page);
@@ -139,9 +140,10 @@ window.DEMO = (function () {
     opt = opt || {};
     if (S.route === 'roster-check' && (S.check.mode === 'unsaved') && target !== 'roster-check' && !opt.force) { S.pending = target; S.overlay = 'leave'; render(true); return; }
     var parts = String(target).split(':'), r = parts[0], id = parts[1];
+    if (r === 'bug') { S.overlay = 'bug'; S.rs.bug = S.rs.bug || {}; render(true); return; } // Report a bug opens over the page
     if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'calendar'; id = null; }
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = null; S.stack = []; }
-    else if (S.role === 'sysadmin' && ['system', 'admins', 'sysset', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
+    else if (S.role === 'sysadmin' && ['system', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
     if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
     if (S.stack.length > 30) S.stack.shift();
@@ -174,9 +176,10 @@ window.DEMO = (function () {
       case 'more': S.overlay = 'more'; break;
       case 'bell': S.overlay = S.overlay === 'bell' ? null : 'bell'; break;
       case 'account': S.overlay = S.overlay === 'account' ? null : 'account'; break;
-      case 'close-overlay': if (S.rs[S.route]) S.rs[S.route].overlay = null; // rs: screens keep their overlay in S.rs
+      case 'close-overlay': if (S.rs[S.route]) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
         if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
       case 'toast': toast(v); if (S.rs[S.route]) S.rs[S.route].overlay = null; break;
+      case 'bugsent': S.overlay = null; S.rs.bug = {}; toast('Report sent. Thanks.'); break;
       case 'addcal': S.overlay = S.overlay === 'addcal' ? null : 'addcal'; break;
       case 'calcolor': S.cal.colorCal = v; S.overlay = 'color'; break;
       case 'calsetcolor': var cc = v.split(':'); window.DATA.calColors[cc[0]] = cc[1]; S.overlay = 'cals'; toast('Saved.'); break;
