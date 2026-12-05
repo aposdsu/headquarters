@@ -46,11 +46,11 @@ HQ also keeps the record of your time in the chapter:
 - the requirements you're working on, the credit you've earned, and whether you're behind
 - events you sign up for, check in to and attend
 - the tasks you've been given and whether you've done them
-- dues, payments, fees and waivers, and store orders
+- dues, payments, fees and changes to your dues, and store orders
 - your bigs and littles, and the dated timeline on your profile
 - your settings, such as which notifications you get
 
-Some of this is visible to other members. Sign-up lists show who's going to an event, and leaderboards show members' progress on a requirement. The rest is seen by you and by officers whose job needs it. The Treasurer sees dues and payments, and only officers who handle money can see why a member's dues were waived. Officers with permission see everyone's progress on a requirement, and can copy the email addresses or phone numbers of the people going to an event. Downloading member details is limited to officers given that permission, which starts with the exec board.
+Some of this is visible to other members. Sign-up lists show who's going to an event, and leaderboards show members' progress on a requirement. The rest is seen by you and by officers whose job needs it. The Treasurer sees dues and payments, and only officers who handle money can see the note saying why a member's dues were changed. Officers with permission see everyone's progress on a requirement, and can copy the email addresses or phone numbers of the people going to an event. Downloading member details is limited to officers given that permission, which starts with the exec board.
 
 HQ also keeps a log of every change made in it, recording who made the change and when. Admins can read it. It's how the chapter checks who gave credit, changed dues or edited a record.
 

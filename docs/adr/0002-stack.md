@@ -112,6 +112,7 @@ Already installed: `next`, `react`, `react-dom`, `tailwindcss`, `@tailwindcss/tu
 | `rrule` | Repeating events in Google Calendar's format | BSD-3-Clause |
 | `posthog-node` | Error tracking on the server: Next.js's own error hook (`onRequestError` in `instrumentation.ts`) sends errors from pages, form actions and route handlers to PostHog (`docs/adr/0015-recording-how-members-use-hq.md`) | MIT |
 | `posthog-js` | Click tracking, recordings of visits, heat maps and browser errors, approved by the client with question 21 (`docs/adr/0015-recording-how-members-use-hq.md`) | Apache-2.0 and MIT |
+| `recharts` | Charts in the report builder, through shadcn/ui's chart component and styled to match `DESIGN.md`, approved by the client on 2026-12-04 (#155) | MIT |
 | `radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `tw-animate-css`, `sonner` | What shadcn/ui components are built on | MIT, Apache-2.0, ISC |
 | Development: `drizzle-kit` | Writing and running migrations | MIT |
 | Development: `vitest`, `@electric-sql/pglite` | Unit and integration tests | MIT, Apache-2.0 |

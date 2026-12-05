@@ -43,10 +43,10 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 
 | # | Milestone | Dates | What works at the end |
 |---|---|---|---|
-| 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in, the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. Alongside these: the public home page, the privacy notice and the bare Google Calendar connection (connect, see your own events, show or hide them, disconnect), so Google's review can be sent by December 10 |
-| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in, attendance and closing, the calendar with its month, week, day and list views, one public Google calendar per requirement, adding signed-up events to members' own calendars (HQ adds them for members who connect Google Calendar, once Google's second review approves it; until then, and for everyone else, "Add to calendar"), sharing calendars, guests added by organisers and their answers from Google, and the rest of calendar reading: clash marks, event suggestions and the free-time heat map |
-| 3 | Money, notifications and reports | Dec 18 to Dec 26 | Dues and waivers, the ledger and budgets, announcements, notifications and reminders, the task list shown with requirements, transitions between terms, email from the app, the shared file list, minutes as linked Google Docs, and the report builder with charts (ready-made reports first) |
-| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards, waiting lists, carpools, linked events, push notifications, the help page and tooltips, the form builder for tasks, including tasks done by upload (behind a switch until it's ready), and a full test import. Stretch goal, only if everything else is on schedule: private messages, switched off at launch |
+| 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in (with members changing their own sign-in email), the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. Alongside these: the public home page, the privacy notice and the bare Google Calendar connection (connect, see your own events, show or hide them, disconnect), so Google's review can be sent by December 10 |
+| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in (opening and closing at times the organiser sets), attendance and closing, the calendar with its month, week, day and list views, one public Google calendar per requirement, adding signed-up events to members' own calendars (HQ adds them for members who connect Google Calendar, once Google's second review approves it; until then, and for everyone else, "Add to calendar"), sharing calendars, guests added by organisers and their answers from Google, and the rest of calendar reading: clash marks, event suggestions and the free-time heat map |
+| 3 | Money, notifications and reports | Dec 18 to Dec 26 | Dues (with the Treasurer changing one member's dues in place of waivers), the ledger and budgets (each with who can see it), announcements, notifications and reminders, the task list shown with requirements, transitions between terms, email from the app, the shared file list, minutes as linked Google Docs, and the report builder with charts (ready-made reports first) |
+| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards (listing everyone), waiting lists, carpools, linked events, push notifications, the help page and tooltips, the form builder for tasks, including tasks done by upload (behind a switch until it's ready), and a full test import. Stretch goal, only if everything else is on schedule: private messages, switched off at launch |
 | Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
 | Spring | During the semester | January to May 2027 | The "start a new term" screen, private messages if they weren't finished in milestone 4 (planned by the tech lead in December), full-page screenshot tests (`docs/adr/0014-catching-bugs-early.md`), and fixes from real use |
 | Later | After Spring | | Everything in the brief's Later list, starting with the React Native phone app |
@@ -69,7 +69,6 @@ The order inside the milestone, so that each step stands on the one before:
    - A short video of that flow, then Google's permission review, sent by about December 10. Google says the review can take up to 10 days.
 3. **Chapter settings and the setup checklist,** with terms and account types.
 4. **Groups, positions, roles and grants:**
-   - Proposals that need approval.
    - Last-admin protection.
    - Position dates: next term's holders added early, position accounts, and permissions that end on the term's last day. Transitions themselves come with tasks in milestone 3.
    - The screen that shows where each permission comes from.
@@ -78,9 +77,10 @@ The order inside the milestone, so that each step stands on the one before:
    - The invitation list, the spreadsheet and APOonline imports, and records without an email.
    - Invitation email from `notifications@hq.aposdsu.org`, through the outbox and QStash, with bounces read back.
    - Onboarding.
+   - Members changing their own sign-in email (after disconnecting Google sign-in), and officers changing it for them.
 6. **Roster tools:**
    - The roster check page and membership stages.
-   - The family tree and lines.
+   - The family tree: families, each holding several lines.
    - The member timeline.
    - Removing and deleting members.
 
@@ -88,7 +88,7 @@ The order inside the milestone, so that each step stands on the one before:
 
 ## Milestones 2 to 4
 
-Broken into tickets right after milestone 1, so any ticket with nothing blocking it can start early. Their contents are the brief's sections 4 to 9. Most of their tickets wait on milestone 1's project skeleton and permission check, so in practice they get going once those are merged.
+Broken into tickets right after milestone 1, so any ticket with nothing blocking it can start early. Their contents are the brief's sections 4 to 9. Proposals and "with approval" grants moved to Later on 2026-12-04, so they're in no milestone. Most of their tickets wait on milestone 1's project skeleton and permission check, so in practice they get going once those are merged.
 
 ## Risks
 
