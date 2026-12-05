@@ -417,7 +417,7 @@
       var side = '<div class="side">' + (ok ? '' : U.btn('Approve', { v: 'primary', size: 'lg', full: true, act: 'rs:money-proposal:state:approved' }) + U.btn('Reject', { size: 'lg', full: true })) + facts + '</div>';
       return { nav: 'approvals', body: '<div class="detail"><div>' + title + what + '</div>' + side + '</div>', toast: ok ? U.toast('Approved. Jordan Lee’s dues were waived.') : null };
     }
-    return { nav: 'approvals', back: 'Approvals', body: title + facts + '<div class="mn-gap"></div>' + what, actionBar: ok ? '<span class="t-small muted">Approved by you, just now</span>' : U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-proposal:state:approved' }) + U.btn('Reject', { size: 'bar' }), toast: ok ? U.toast('Approved. Jordan Lee’s dues were waived.') : null };
+    return { nav: 'approvals', back: 'Approvals', body: title + facts + '<div class="mn-gap"></div>' + what, actionBar: ok ? null : U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-proposal:state:approved' }) + U.btn('Reject', { size: 'bar' }), toast: ok ? U.toast('Approved. Jordan Lee’s dues were waived.') : null };
   };
 
   var NAMES = { 'money-member': 'moneyMember', 'money-dues-form': 'moneyDuesForm', 'money-late-fees': 'moneyLateFees', 'money-budget': 'moneyBudget', 'money-proposal': 'moneyProposal' };
