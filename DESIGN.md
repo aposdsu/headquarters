@@ -1027,7 +1027,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 - **Phone:**
   - **Header:** the 64px avatar, and beside it the name in page title type, the pronouns in small `fg-muted` under it, and the labels 8px below (account type, then positions).
   - **"Edit profile":** a default button with the pencil icon, 16px below, shown on the member's own profile and to officers with "manage the roster".
-  - **Contact box:** a facts list. Phone and email are links (to call and to write), each with a copy icon button on the right. The birthday shows as "March 18", with no year. "Full first name" shows only to officers with "manage the roster", with a default "Officers only" label. A fact with no value is left out.
+  - **Contact box:** a facts list. Phone and email are links (to call and to write), each with a copy icon button on the right. The birthday shows as "March 18", with no year. "Full first name" shows only to officers with "manage the roster", with a default "Private" label (see Members and access › Profile fields). A fact with no value is left out.
   - **Positions box:** one row per position: "VP Service", then "Executive board · Spring 2027".
   - **Progress box:** progress rows, shown to the member and to officers allowed to see progress.
   - **About box:** the chapter's own profile fields, as the labelled facts list.
@@ -2458,6 +2458,182 @@ Behind the `calendar-sharing` switch. With the same steps and wording as Google 
 - Don't let a cancelled event offer sign-up, check-in or a note.
 - Don't offer a check-in close time outside the event, or one that leaves check-in open less than 30 minutes.
 
+### Members and access (#68, #69, #72, #73, #76, #79, #80, #51, #67)
+
+Designed 2026-12-04. The admin's page for the people in the chapter, built the way GitHub builds an organisation's People page: one page with Members, Invitations and Removed tabs, where inviting, importing, checking the roster, graduating and removing all start. It uses parts from PR #159 (Picker, Table with selected rows and editable cells, Filter panel, Steps, Import a spreadsheet, Roster check, Member profile). Every name and date in the examples is placeholder.
+
+**Who sees it.** "Members and invitations" (`user-plus`) in the Admin group (More on phones and tablets, the sidebar on desktop), for anyone with "invite members", "manage the roster", "remove members" or "delete an account". Each tab, button and menu item shows only with its permission and while its feature switch is on:
+
+| Part | Permission | Switch |
+|---|---|---|
+| Members tab | any of the four | `roster` |
+| Invitations tab, Invite someone, Cancel invitation, Import | invite members | `invitations` |
+| Roster check | manage the roster | `roster` |
+| Graduate (bulk action), the Stage fact, Membership stages | manage the roster (stages: admins) | `membership-stages` |
+| Timeline box, Add note, Delete note | everyone who can open the profile (notes: manage the roster; Delete note: only the officer who wrote it) | `member-timeline` |
+| Remove from chapter, Restore, Removed tab | remove members | `remove-members` |
+| Delete account | delete an account (the executive board by default) | `remove-members` |
+| Force password reset, Change sign-in email | force a password reset | `force-password-reset` |
+
+**Addresses:** `/members` (the Members tab), `/members/invitations`, `/members/removed`, `/members/import` (PR #159's steps), `/members/check` (Roster check), `/settings/profile-fields` and `/settings/profile-fields/{id}`. The back button on Import and Roster check reads "Members and invitations".
+
+**The page** (list page pattern)
+- **Page header:** the title "Members and invitations".
+  - **Desktop:** on the right, 8px apart, all 40px: default "Roster check" (`list-checks`), default "Import" (`upload`) and green "Invite someone".
+  - **Phone and tablet:** an icon button (`user-plus`, `aria-label` "Invite someone") in the header's top right. Under the title, a row of two default buttons sharing the width, 8px apart: "Import" (`upload`) and "Roster check" (`list-checks`), then 16px to the tabs. With only one of them allowed, it keeps its natural width.
+- **Underline tabs:** "Members" with the count of member records that aren't removed ("Members 601"), "Invitations" with the count not yet accepted ("Invitations 25"), and "Removed" ("Removed 4").
+- **Loading, failed, no permission:** the standard states (see Loading and Error states). A tab that loads keeps the header and tabs and shows the table's skeleton.
+
+**Members tab** (table page pattern, inside the list page)
+- **Search row:** "Search members" and "Filter" (PR #159's filter panel: "Account type" select, checkboxes "Never signed in" and "Two-step sign-in off"). Desktop shows "Account type" as an inline select, "All account types" to start, between the search and Filter.
+- **The table,** in a box whose header reads "601 members":
+  - **Columns:** the checkbox; Name (24px avatar, the name in 600, pronouns in small `fg-muted`; links to the profile); Account type for this term ("Active"); Position (default labels, or `fg-muted` "—"); Last signed in ("Mar 14"; "Never" in `fg-muted`; "Not joined yet" for an invitation not accepted; "No email" for a record without one); and a "…" icon button.
+  - **Sorting:** Name to start. Account type sorts by stage order (see Membership stages).
+  - **Phone and tablet:** it scrolls sideways. The sticky Name cell, 240px wide, holds the checkbox (12px before the avatar, with a 44px tap area around it), the avatar and name (no pronouns at these widths; a name longer than the cell is cut short with an ellipsis, and the profile shows it whole), and the row's "…" icon button at its right end, so the checkbox and the actions never scroll out of view. There's no actions column at these widths.
+  - **Desktop:** pagination, 50 a page.
+- **"…" menu** on each row (and on the profile, see below), with permission: "View profile" (`user`), a divider, "Force password reset…" (`key-round`) and "Change sign-in email…" (`mail`), a divider, "Remove from chapter…" (`user-minus`, `danger-fg`) and "Delete account…" (`trash-2`, `danger-fg`). With 5 items it's a menu on phones too. A member's own row has only "View profile".
+- **Selected rows:** the bulk bar replaces the box header (see Table): "3 selected", then a small default "Graduate…" (`graduation-cap`). There's no bulk remove or delete: each needs its own "what changes" step.
+- **Empty search:** "No members match "{search}"." with "Clear search".
+
+**Invite someone** (#68)
+- "Invite someone" opens a dialog (a sheet on phones), titled "Invite someone":
+  - "First name" and "Last name", side by side on tablet and desktop (8px apart), stacked on phones;
+  - "Email" (`type="email"`);
+  - "Account type", a select of the account types in stage order, starting on the first stage ("Pledge"), with the hint "For Spring 2027." (the current term).
+  - A green "Send invitation" ("Sending…") and a default "Cancel".
+- **Errors,** under their fields: "Enter a first name.", "Enter a last name.", "Enter an email address, like name@example.com.". An email that already belongs to a member: "This email belongs to Jordan Lee." followed by a "View profile" link. One that already has an invitation waiting: "This email already has an invitation. Resend it from the invitation list.", the last three words a link to that row.
+- **Sent:** the dialog closes, the toast says "Invitation sent to Liam Patel.", and the Invitations tab opens on "Not accepted" with Liam's new row listed first. It stays first until the page is reloaded, then takes its place in the usual order.
+- **The email** (sent from HQ's sending account through the outbox): subject "Join APO HQ" (the app name). Body: "Priya Raman invited you to APO HQ, Alpha Phi Omega's app for events, credit and dues." (the inviter, the app name, and the chapter's name from settings), a green "Accept invitation" button, then "This link works until Fri, Mar 19. If you weren't expecting this email, you can ignore it." in small `fg-muted`. The link opens PR #159's invitation page.
+- **How long a link lasts:** 7 days (proposed; a chapter setting later if wanted). Resending sends a new link and the old one stops working.
+
+**Invitations tab** (#68, #69)
+- **The box header:** "Invitations", then on the right "Show" with a select, as on the store's orders tab: "Not accepted (25)" to start, "Email bounces (1)", "Expired (3)", "No email (9)", "Waiting (12)", "Accepted (180)", "All (205)".
+- **Order:** email bounces first, then expired, no email, waiting, and accepted, each newest first.
+- **Phone and tablet rows:** the name in item title type; the email in small `fg-muted` (or "No email"); a third small `fg-muted` line saying when ("Sent Mar 12 · expires Mar 19", "Expired Mar 11", "Accepted Mar 9", "Imported Mar 8"). The status label sits on the right of the first line. A row's action sits 8px under its text, a small default button:
+  - **Email bounces** (danger "Email bounces"): the third line reads "Bounced Mar 13" in small `danger-fg`, and the button is "Fix email".
+  - **Expired** (attention "Expired"): "Resend".
+  - **No email** (default "No email"): "Add email".
+  - **Waiting** (default "Waiting"): no button. A "…" icon button on the right of the first line opens "Resend invitation", "Change email", a divider, and "Cancel invitation…" (`trash-2`, in `danger-fg`).
+  - **Accepted** (success "Accepted"): no button. The row links to the profile, with its chevron.
+- **Desktop:** a table in the box: Name, Email (with "Bounced Mar 13" under a bouncing address, in small `danger-fg`), Status, Sent ("Mar 12", or "Imported Mar 8" for a record without an email), Expires (or "Accepted Mar 9", "Expired Mar 11", "—"), and the action as a small default button or the "…" icon button, right-aligned.
+- **Fix email, Change email, Add email:** one dialog (a sheet on phones). Titles: "Fix the email for Grace Liu", "Change the email for Grace Liu", "Add an email for Ben Carter". One "Email" field, filled with the current address and focused (empty for Add), with the hint "HQ sends a new invitation to this address." A green "Send invitation" ("Sending…") and a default "Cancel". The same errors as Invite someone. Then the toast "Invitation sent to grace.liu@example.edu." Changing an email in Roster check sends the invitation the same way, with the same toast.
+- **Resend:** no confirmation. The toast "Sent a new invitation. The old link no longer works."
+- **Cancel invitation?** For an invitation sent by mistake. The confirmation pattern: "Cancel Liam Patel's invitation?", "Their link stops working, and HQ deletes the member record made for them. You can invite them again later.", a danger "Cancel invitation" ("Cancelling…") and a default "Keep invitation" (a plain "Cancel" would read as the same action). Then the row leaves the list, the tab count drops by one ("Invitations 24"), and the toast "Invitation cancelled." The audit log records who cancelled it. Only a waiting invitation offers it: someone who accepted is a member, so they're removed from the chapter instead.
+- **Empty:** a tab with none at all is the page empty state: `mail`, "No invitations yet", "Invite people one at a time, or import a spreadsheet.", and a default "Invite someone". A "Show" choice with none is one muted row: "No invitations are bouncing.", "No invitations have expired.", "Everyone has an email.", "No invitations are waiting.", "No one has accepted yet."
+
+**Removed tab** (#79, #80)
+- One box, "4 removed". Phone and tablet rows: the 40px avatar, the name, and "Removed Mar 15 by Diego Flores" in small `fg-muted`, with a small default "Restore…" (`undo-2`) 8px under the text. A deleted account: initials only, its name, "Account deleted Mar 2 by Diego Flores", a default "Account deleted" label on the right, and no button. Desktop: a table: Name, Removed (date), By, and the button.
+- **Restore?** The confirmation pattern without the danger: "Restore Ben Carter?", "They can sign in again. Their old positions, sign-ups and tasks don't come back.", a green "Restore" ("Restoring…") and a default "Cancel". Then the toast "Restored. Ben Carter can sign in again."
+- **Empty:** one muted row, "No one has been removed."
+
+**On a member's profile** (adds to PR #159's Member profile)
+- **The "…" button:** for an officer with any of the actions above, viewing someone else's profile, a square default button holding the `ellipsis` icon (40px on phones and tablets, 32px on desktop, `aria-label` "More for Jordan Lee") sits 8px right of "Edit profile", which fills the rest of the row. It opens the row menu above, without "View profile".
+- **Stage** (while stages are set): the first labelled fact in the About box: "Stage", then the account type ("Active"), with "Pledge, then **Active**, then Alumni" under it in small `fg-muted`, the member's stage in 600.
+- **Required fields missing** (own profile only): an attention flash above the boxes: "Add your major. Your chapter asks every member for it." and an "Edit profile" link. Two or more: "Add 2 details your chapter asks for: major and hometown."
+- **A removed member** (seen by officers who manage the roster or remove members): a default "Removed" label first in the label line, and an info flash under the header: "Removed from the chapter Mar 15 by Diego Flores.", with a small default "Restore…" (with permission). "Edit profile" and the "…" button are hidden until they're restored. Other members can't open the profile; their links to it are plain text.
+- **A deleted account:** the initials avatar, the name, a default "Account deleted" label, and one muted line: "This account was deleted Mar 2. Its name stays on past events and credit." Nothing else. Past sign-up lists, credit and payments still show the name, as plain text.
+
+**Remove from chapter** (#79). The confirmation pattern:
+- "Remove Jordan Lee from the chapter?", "They're signed out and can't sign in. Their history stays for reports, and you can restore them later."
+- **The box,** headed "What changes", one facts row each:
+  - `briefcase`: "Leaves 1 position", with "Historian, Spring 2027" under it;
+  - `map-pin`: "Comes off 3 upcoming sign-ups", with "Beach cleanup at Mission Bay, Sat, Mar 20, and 2 more" under it. A full event's spot goes to its waiting list;
+  - `list-checks`: "2 open tasks no longer apply", with "Pay spring dues, Spring transcript" under it.
+  - With none of these: one muted row, "No positions, upcoming sign-ups or open tasks."
+- A danger "Remove from chapter" ("Removing…") and a default "Cancel".
+- **Done:** the toast "Removed. Jordan Lee can't sign in." The member moves to the Removed tab. There's no Undo, because restoring doesn't bring back positions or sign-ups.
+
+**The last admin.** Removing or deleting the chapter's only admin isn't offered as a choice that fails later. The menu item opens a dialog (a sheet on phones) instead of the confirmation: "Jordan Lee can't be removed" ("…can't be deleted"), "They're the chapter's only admin, and someone has to be able to change permissions. Make another member an admin in Permissions first.", "Permissions" a link, and one default "Close".
+
+**Delete account** (#80). The confirmation pattern, with one more guard because it can't be undone:
+- "Delete Jordan Lee's account?", "This can't be undone. HQ deletes their personal details and keeps their name in the chapter's history."
+- **The box,** "What changes":
+  - `user-minus`: "Removed from the chapter", with the remove step's summary under it ("Leaves 1 position, comes off 3 sign-ups"). Left out for someone already removed;
+  - `trash-2`: "Personal details deleted", with "Contact details, address, birthday, photo, profile fields and Google connection" under it;
+  - `archive`: "Name kept", with "On past events, credit and payments" under it.
+- 16px under the box, a field labelled "Type **Jordan Lee** to confirm" (the name as shown). The danger "Delete account" ("Deleting…") stays disabled until it matches, ignoring case and extra spaces. A default "Cancel".
+- **Done:** the Removed tab opens, with the toast "Account deleted." The audit log records who deleted whom, without the deleted details.
+
+**Force password reset** (#51). The confirmation pattern:
+- "Reset Jordan Lee's password?", "They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working."
+- No box. When their email bounces, an attention flash 16px under the sentence: "Emails to jordan.lee@example.edu bounce, so the link may not arrive. Fix their email first." with a "Fix email" link.
+- A danger "Reset password" ("Resetting…") and a default "Cancel".
+- **Done:** the toast "Password reset. Jordan Lee was emailed a link."
+- **A member who signs in only with Google** has no password: the menu item shows disabled, with "Signs in with Google only" under it in small `fg-muted`.
+- **The member's side:** signing in with the old password opens a page in the sign-in layout: the heading "Set a new password", then "An officer reset your password. We emailed a link to j•••••@example.edu to set a new one." in `fg-muted`, centred. A full-width default "Send the link again", which waits 60 seconds between sends ("Send it again in 0:45"), and a "Back to sign in" link. Sending again shows the toast "Link sent." The link opens the forgot-password page's "Set a new password" step (#42).
+
+**Change sign-in email.** A member's sign-in email is also their contact email, and a connected Google account must use it (members change their own in Settings › Account, PR #166). An officer changes it for them here, for example when a school address stops working:
+- **Where:** "Change sign-in email…" in the "…" menu on the member's row and profile, with "force a password reset" (it decides how someone signs in, so it goes with the reset). On "Edit Jordan Lee's profile", the Email field is read only, with the hint "Jordan also signs in with this." and a "Change sign-in email" link that opens the same dialog (without the permission, the hint ends after "this."). On your own Edit profile it's read only with PR #166's hint, "Change it in Settings, under Account."
+- **The dialog** (a sheet on phones): "Change Jordan Lee's sign-in email", "Jordan signs in with this address, and members see it as Jordan's contact email. It changes once Jordan opens the link we send to the new address." Then a "New email" field (`type="email"`, focused), with the hint "Now jordan.lee@example.edu." A green "Send link" ("Sending…") and a default "Cancel".
+- **Errors,** under the field: "Enter an email address, like name@example.com.", "That's already their email.", "Another HQ account uses that address."
+- **Sent:** the toast "Link sent to jordan.lee@gmail.com." On the profile, officers see the contact email's second line, "Changing to jordan.lee@gmail.com, waiting for Jordan to confirm", in small `fg-muted`. Opening the dialog again shows an info flash above the field: "Waiting for Jordan to confirm jordan.lee@gmail.com.", second line "We sent the link Mar 15.", then 8px below "Send it again" and "Cancel the change" links, 16px apart (as in PR #166). The field starts empty with the hint "To use a different address, enter it here. The first link stops working.", and "Send link" stays disabled until something is typed. "Cancel the change" shows the toast "Change cancelled."
+- **Google sign-in connected:** the menu item works the same; the dialog adds an attention flash above the field: "Jordan signs in with Google. When Jordan opens the link, HQ disconnects Google sign-in first, because a connected Google account must use the HQ email.", second line "Jordan can connect a Google account with the new address afterwards." Nothing is disconnected until then, so Jordan can still sign in while the link waits.
+- **The emails** (through the outbox, from APO HQ):
+  - **To the new address:** subject "Confirm your new email for APO HQ". "Hi Jordan,", "Alex Kim changed the email you sign in to APO HQ with to this address. Confirm it to start using it." (the officer's name). With Google connected, also: "Confirming disconnects Google sign-in, because a connected Google account must use your HQ email. You can connect a Google account that uses this address afterwards." A green "Confirm email" button, then in small `fg-muted`: "This link works until Mon, Mar 22. Until you open it, you sign in with jordan.lee@example.edu. If you weren't expecting this email, you can ignore it." Links last 7 days, like invitations.
+  - **To the old address, at once:** subject "Your APO HQ sign-in email is changing". "Hi Jordan,", "Alex Kim asked to change the email you sign in to APO HQ with to jo•••••••@gmail.com.", "Until the new address is confirmed, you still sign in with this one. If you didn't expect this, talk to an officer." No button. In small `fg-muted`: "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed." The new address is masked, as on the reset page.
+- **The link** opens a page in the sign-in layout:
+  - "Email changed", "You sign in with jordan.lee@gmail.com now." and a full-width green "Continue to HQ". With Google disconnected, the line goes on: ", and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Settings, under Account."
+  - A member who only signed in with Google has no password, so the link opens "Set a password" instead: "You sign in with jordan.lee@gmail.com now. Google sign-in was disconnected, so set a password to sign in with.", "New password" (hint "At least 8 characters.") and "Confirm new password", the errors of PR #166's Change password, and a full-width green "Set password" ("Setting…"), which signs them in.
+  - An expired or used link: "This link has expired", "You still sign in with jordan.lee@example.edu. To try again, ask an officer to send a new link." and a "Back to sign in" link.
+- The audit log records who asked for the change and when it was confirmed.
+
+**Membership stages** (#73). In Chapter settings, at the bottom of the Account types group, a form section "Membership stages" (32px above it, as form sections have; the rest of the group comes with #49):
+- The hint: "Members move through these in order. Profiles and Roster check show each member's stage."
+- **A box,** "Stage order" with a counter, and one row per stage: "1." in `fg-muted` tabular, the account type in item title type, then on the right a "Move up" and a "Move down" icon button (`arrow-up`, `arrow-down`, `aria-label` "Move Active up") and an x icon button ("Remove Active from the stages"). The first row's up and the last row's down are disabled.
+- Under the box, 8px: "Add a stage" (a default button with the plus icon), which opens a menu of the account types not in the order. With none left, it's hidden.
+- **"Graduating makes members"**, a select of the account types, with the hint "The account type members get when you graduate them. Usually the last stage." It starts on the last stage.
+- Saved with the group's green "Save changes", like any field. Types not in the order still exist; they just have no stage.
+- **Roster check** (#72) shows the stage through its Account type column: the select lists account types in stage order, and the column sorts by stage.
+
+**Graduate members** (#73)
+- From the Members tab's bulk bar, "Graduate…" opens a dialog (a sheet on phones, 90% tall). Its title counts everyone selected ("Graduate 4 members"):
+  - "Term", a select of the current and later terms, the current one to start, with the hint "Their account type for this term becomes Alumni. Earlier terms don't change." (naming the "Graduating makes members" type);
+  - 16px below, a box "Who changes" with a counter: one row each, the 32px avatar, the name, and "Active, then Alumni" in small `fg-muted`. A member already of that type is listed after the others with "Already Alumni" as the second line and a default "No change" label, and isn't counted;
+  - a green "Graduate 3 members" ("Graduating…") and a default "Cancel". The button counts only the members who change.
+- **Done:** the toast "Graduated 3 members." The selection clears, and the Account type column shows the new type.
+- **Nobody would change:** the box's rows all read "No change", and the green button is disabled with "Graduate 0 members".
+
+**Member timeline** (#76). A box on the profile, "Timeline": the last box on every size, after About (on desktop, in the main column). It runs long, so the details members look up stay near the top.
+- **Term headings:** a heading row per term, newest first, in the picker's heading style (`canvas-subtle`, small 600 `fg-muted`, 6px 16px padding): "Spring 2027".
+- **Entries,** under their term, each a facts row (16px `fg-muted` icon, the text, a small `fg-muted` second line):
+  - account type: `users`, "Active", with "From Jan 20, 2027" (the term's start, or the date it changed mid-term);
+  - position: `briefcase`, "Historian", with "Executive board";
+  - joining: `user-plus`, "Joined the chapter", with "Sep 14, 2024 · Fall 2024 pledge class". Always the last entry;
+  - note: `sticky-note`, the note in body type (it wraps, up to 12 lines, then "Show all"), with "Mar 3 · Priya Raman" under it and a default "Private" label on the right. Shown only to people who manage the roster. On a note you wrote, a small invisible icon button (`trash-2`, "Delete note") follows the label; other officers' notes have none.
+  Within a term, entries are newest first by date. On the same date, notes come first, then positions, then the account type. Dates are in the chapter's time zone.
+- **Add note:** with "manage the roster", the box header's aside is a small default "Add note" (`plus`). It opens a dialog (a sheet on phones), "Add a note to Jordan's timeline": "Date" (today to start) and "Note" (textarea), with the hint "Only officers who manage the roster see notes." A green "Add note" ("Adding…") and a default "Cancel". Then the toast "Note added."
+- **Delete note?** Only the officer who wrote a note can delete it. The confirmation pattern: "Delete this note?", "It comes off Jordan's timeline for everyone. The audit log keeps a record that you deleted it.", a danger "Delete note" ("Deleting…") and a default "Cancel". Then the toast "Note deleted." Notes can't be edited: to correct one, delete it and add a new note.
+- **Long timelines:** after 12 entries, a link row "Show earlier entries".
+- **Loading:** the header and 3 skeleton rows.
+
+**Profile fields** (#67). The "Profile fields" group in Chapter settings (settings pattern).
+- **Above the list,** in small `fg-muted`: "Profiles show these in this order. The first seven are built into HQ."
+- **The list:** a box "Profile fields" with a counter, and a small default "Add field" (`plus`) in the header (on phones, a full-width default "Add field" under the box). One row per field, in the order profiles show them:
+  - the name in item title type, then a small `fg-muted` line: the kind, who sees it and who edits it ("Short text · Every member sees it · The member and officers edit it");
+  - a default "Required" label on the right when onboarding asks for it;
+  - the built-in fields come first, in this order, and can't be moved or deleted: Name, Pronouns, Contact phone, Contact email, Birthday (month and day), Birth year, Home address. Their rows open the same form with the name and kind read only;
+  - the chapter's own fields follow, each with a "…" icon button on the right: "Move up", "Move down", and "Delete field…" in `danger-fg`. The row itself opens the form.
+- **The form** (form page pattern, "New field" or the field's name as the title):
+  - "Name" ("Major"). Left empty: "Give the field a name." On a built-in field it's read only, with the hint "Built into HQ, so it can't be renamed or deleted.";
+  - "Kind", a select: Short text, Paragraph, Date, Choice from a list. A choice field gets an "Options" list under it, one text field per option with an x icon button, then an "Add option" link;
+  - "Who can see it", a radio group: "Every member" and "Private", with "Only the member and officers who manage the roster." under Private;
+  - "Who can edit it", a radio group: "The member and officers" and "Only officers", with "Officers who manage the roster." under the second;
+  - a checkbox "Ask for it during onboarding", with "New members fill it in before they reach HQ. Members already here see it as missing on Roster check." under it. Built-in Name, Contact phone and Contact email are always asked for and show this checkbox locked on, with "HQ always asks for this." under it;
+  - a green "Save field" (or "Add field") and an invisible "Cancel". A chapter field has a danger outline "Delete field…" at the bottom.
+  - **Starting values** for the built-ins: Name, Pronouns, Contact phone, Contact email and Birthday: every member sees them. Birth year and Home address: private. All: the member and officers edit them.
+- **Delete field?** The confirmation pattern: "Delete the Major field?", "It comes off every profile, and the answers 48 members gave are deleted.", a danger "Delete field" ("Deleting…") and a default "Cancel". Then the toast "Field deleted."
+- **On profiles:** the chapter's fields show in the About box in this order. A private field shows only to the member and officers who manage the roster (it's never sent to anyone else's browser), with a default "Private" label on its right. A field with no value is left out, except on the member's own profile, where a required one shows "Not filled in" in `fg-muted`. The Full first name fact in PR #159 follows the same rule, so it takes the "Private" label too.
+- **On Edit profile:** the built-in Birthday ("Birthday", a date field with the hint "Month and day. Every member sees these."), Birth year (Optional) and Home address (Optional) join the Contact section, after Email. A form section "Chapter details" after Contact holds the chapter's own fields. A field the member can't edit shows as a disabled field with the hint "Only officers can change this." Officers editing someone else's profile use the same form, titled "Edit Jordan Lee's profile". The Email field is read only on both, because it's also the sign-in email (see Change sign-in email).
+
+**Don't**
+- Don't remove, delete or reset from a bulk action. Each person gets their own "what changes" step.
+- Don't offer Undo after removing a member; restoring doesn't bring back positions or sign-ups.
+- Don't use a red label for an expired invitation or a member without an email. Only a bouncing email is danger.
+- Don't put the Graduate action on the roster. It lives on Members and invitations, where the selection is.
+- Don't show notes or private fields to anyone outside the rule, not even as a blurred or locked row.
+- Don't offer "Delete note" on someone else's note, not even to admins.
+- Don't switch a member's sign-in email, or disconnect their Google sign-in, before they open the link at the new address.
+
 ## Elevation & Depth
 
 Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows, the app bar and the tab bar have no shadow. Only things that float above the page get one:
@@ -2538,13 +2714,13 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 | Variant | Words |
 |---|---|
-| success | On pace, Approved, Paid, Connected, On, Within budget, Checked in, On (two-step sign-in), Ready, Within limit |
+| success | On pace, Approved, Paid, Accepted, Connected, On, Within budget, Checked in, On (two-step sign-in), Ready, Within limit |
 | danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Urgent |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Near the limit, Not paid, To review, Clash, Missing fields |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Expired, Near the limit, Not paid, To review, Clash, Missing fields |
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You, Current |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
-| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, This event, Not yet due, Hand entry off, Not connected, Off, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, Officers only, No email, Couldn't read |
+| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Waiting, Removed, Account deleted, Private, Required, No change, This event, Not yet due, Hand entry off, Not connected, Off, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, No email, Couldn't read |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 - **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
@@ -2813,6 +2989,7 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **Items:** 32px tall (40px on phones), 8px padding, 6px radius, `control-hover` on hover. Optional 16px icon in `fg-muted`.
 - **Dividers:** 1px `border-muted` with 8px around them.
 - **Destructive items:** `danger-fg`.
+- **Disabled items** (Members and access): the icon and text at 50% opacity, no hover, and a small `fg-muted` line under the text at full strength saying why ("Signs in with Google only"), so the reason stays readable.
 - **Phone:** menus with more than 6 items open as a sheet instead.
 
 ### Filter panel, filter chips and saved filters
