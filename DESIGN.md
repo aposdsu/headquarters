@@ -448,7 +448,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 | Money | `banknote` | Each chapter link | `external-link` |
 | Reports | `chart-column` | Help | `circle-question-mark` |
 | Report a bug | `bug` | Sign out | `log-out` |
-| System (PR #159) | `gauge` | Approvals (PR #168) | `clipboard-check` |
+| System (PR #159) | `gauge` | | |
 
   Elsewhere: "Add a note" and "Edit note" use `sticky-note`, the Carpools fact `car`, a phone number `phone`, an image placeholder `image`, a "…" icon button `ellipsis`, a select's arrow `chevron-down`, the account menu's Your profile `user`, the offline page `wifi-off`, and the button spinner `loader-circle`. A page added later gets its icon here before it's built.
 
