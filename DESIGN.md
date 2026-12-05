@@ -781,6 +781,33 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Errors:** a danger flash above the panel: "Incorrect email or password." The fields keep what was typed except the password.
 - **Two-step step:** the same layout with heading "Two-step sign-in", the text "Enter the 6-digit code from your authenticator app.", one code field (mono, 16px, `inputmode="numeric"`, `autocomplete="one-time-code"`), a green "Verify" button, and links "Use a backup code" and "Email me a code" (only if that kind is allowed).
 
+**Forgot password, setting a new one, and emailed codes (#42, #46, #47, #51)**
+
+All in the sign-in page's layout: the 340px centred column, the 48px logo mark, a 24/32 heading and the `canvas-subtle` panel. Addresses are shown masked ("j•••••@example.edu"). These pages never say whether an account exists.
+
+- **Forgot password** (`/forgot-password`, from "Forgot password?" on the sign-in page and in Settings › Password):
+  - Heading "Reset your password". Under it: "Enter the email you sign in with. HQ emails you a link to set a new password."
+  - The panel: "Email" (filled in when it came from Settings), then a full-width green "Email me a link" ("Sending…"). Under the panel: "Back to sign in" as a link.
+  - **Sent:** heading "Check your email". Under it: "If j•••••@example.edu has an APO HQ account, a link to set a new password is on its way. It works for 1 hour." Then "Send it again", a link, which waits 60 seconds first (until then, in small `fg-muted`: "You can send it again in 45s"). Then "Back to sign in".
+  - **Errors:** a wrong address gets "Enter an email address, like name@example.com." under the field. After 5 tries in 15 minutes, a danger flash above the panel: "Too many tries. Wait 15 minutes and try again."
+- **Set a new password** (the link in the email):
+  - Heading "Set a new password". The panel: "New password" (hint "At least 8 characters."), "Confirm new password", and a green "Set password" ("Saving…").
+  - Field errors: "Use at least 8 characters." and "The two passwords don't match."
+  - **Done:** every other device is signed out, and the sign-in page opens with a success flash: "Your password is set. Sign in with it now."
+  - **Expired or used link:** heading "This link has expired". Under it: "Links to set a new password work for 1 hour, and only once." Then a full-width green "Email me a new link", which opens Forgot password.
+  - **After an officer's reset** (#51), the same page, with the line "An officer reset your password, so set a new one to sign in." under the heading. That link works for 24 hours.
+- **A code by email** (two-step sign-in, when the system admin allows "A code sent by email"):
+  - "Email me a code" on the two-step step sends it. The step then reads "We emailed a 6-digit code to j•••••@example.edu. It works for 10 minutes.", with the same code field, the green "Verify", and links "Send another code" (after 60 seconds) and "Use a backup code".
+  - Errors under the field: "That code isn't right. Check the email and try again." and "That code has expired. Send another code."
+- **The emails:** from "APO HQ" <notifications@hq.aposdsu.org>, following the group email's HTML rules, with the footer "This email is about your APO HQ account, so it always comes." There's no unsubscribe link.
+
+| Email | Subject | Body |
+|---|---|---|
+| Reset link (asked for) | Set a new password for APO HQ | "Hi Jordan,", "Someone asked to reset the password you use for APO HQ. Set a new one here:", the link "Set a new password", then "It works for 1 hour. If you didn't ask, ignore this email: your password stays the same." |
+| Reset link (an officer reset it) | Your APO HQ password was reset | "Hi Jordan,", "Alex Kim reset your APO HQ password, so your old one no longer works. Set a new one here:", the link "Set a new password", then "It works for 24 hours." |
+| Sign-in code | Your APO HQ sign-in code | "Your code is" and the code on its own line (mono, 24px, letter-spaced), then "It works for 10 minutes. If you didn't try to sign in, change your password: someone else knows it." |
+| Password changed | Your APO HQ password was changed | "Hi Jordan,", "Your password was changed on Thu, Mar 18 at 4:12 PM. If that wasn't you, reset it now:", the link "Reset your password". Sent after every change: in Settings, from a reset link, or by an officer's reset. |
+
 **Reading pages (`/about`, `/privacy`, the help page)**
 - **No app shell.** A 56px header: the logo mark and app name linking to `/`, and a "Sign in" link on the right (the member's avatar instead when signed in).
 - **Content:** max 720px, centred. Padding 16px on phones, 24px on tablets and 32px on desktop, matching the app's page padding.
@@ -959,11 +986,11 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 
 | Step | While not done | Once done (example) | Button on the next step | Opens |
 |---|---|---|---|---|
-| Chapter settings | Your chapter's name, timezone, words, color and logo. | Alpha Phi Omega, San Diego State · Pacific time | Open chapter settings | Chapter settings |
+| Chapter settings | Your chapter's name, timezone, color and logo. | Alpha Phi Omega, San Diego State · Pacific time | Open chapter settings | Chapter settings |
 | Terms | Add the current term with its start and end dates. | Spring 2027 · current | Add a term | Terms |
 | Account types | The kinds of member you have, such as Pledge, Active and Alumni. | Pledge, Active, Alumni | Add account types | Account types |
 | Groups and positions | Your executive board, committees and the positions in each. | 6 groups · 24 positions | Add groups | Groups and positions |
-| Executive board and Treasurer | Choose which group is your executive board, and which position is the Treasurer. | Executive board · Treasurer | Choose them | A form page with two selects: "Executive board" (groups, hint "Members holding a position in this group are officers.") and "Treasurer" (positions, hint "This position can waive dues.") |
+| Executive board and Treasurer | Choose which group is your executive board, and which position is the Treasurer. | Executive board · Treasurer | Choose them | A form page with two selects: "Executive board" (groups, hint "Members holding a position in this group are officers.") and "Treasurer" (positions, hint "This position manages dues and fees.") |
 | Roles (Optional) | Look over the starting roles, such as Event organiser, and add your own. | 3 roles | Review roles | Permissions, on its Roles tab |
 | Invite members (Optional) | Invite people one at a time, or import a spreadsheet. | 68 invited | Invite members | Members and invitations |
 
@@ -978,7 +1005,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
   - A box with one row per grant: the name in item title type, its kind after it in small `fg-muted`, and what it can do on the line under it:
     - "**Executive board** Group": "Delete an account, set requirements, create tasks, create events, manage shared files, download member details".
     - "**Event organiser** Starting role": "Create events".
-    - "**Treasurer** Position": "Waive dues".
+    - "**Treasurer** Position": "Manage dues and fees (setting dues and fees, recording payments, changing one member's dues)".
     - "**Admins** Everyone with the admin role": "Feature switches, share calendars, add menu links".
   - The group and position names are the ones chosen in step 5.
   - Buttons: green "Finish setup" and default "Cancel". On phones they're stacked full width with the green one on top. On desktop they're right-aligned, Cancel then Finish setup.
@@ -2199,7 +2226,7 @@ The progress row (Components) already holds every state. For a percentage target
 - **Title,** then its status label, then a small `fg-muted` line: "Due Fri, Mar 19 · From Priya Raman, VP Membership".
 - **Instructions:** body text, max 720px, links underlined. No instructions: nothing shows.
 - **Ticked off by the member:** the primary action is green "Mark as done" (sticky bar on phones and tablets, right column on desktop). Done: a done "Done" label, "You marked it done on Wed, Mar 10." in small `fg-muted`, and a default "Mark as not done" in place of the green button.
-- **Done automatically:** no button. An info flash: "This ticks itself off when the Treasurer records your dues in full or waives them." with a "What I owe" link.
+- **Done automatically:** no button. An info flash: "This ticks itself off when the Treasurer records your dues in full or changes them to $0.00." with a "What I owe" link.
 - **Closed:** a done "Closed" label and "This task closed on Fri, May 14, so it can't be changed." No buttons.
 - **Officers** who manage it also see, in the right column on desktop (under the title on phones), "Who's done" (default button, `users` icon) and "Edit task" (default, `pencil`).
 
@@ -2213,7 +2240,7 @@ The form page pattern, max 640px. Title "New task" or "Edit Pay spring dues".
 6. **How it's done:** a radio group:
    - "They tick it off", hint "Each member marks it done." (chosen to start);
    - "A form", hint "Members fill in a form you build next, and someone approves it." (while the form builder is on);
-   - "When their dues are paid", hint "Ticks itself off when the Treasurer records their dues in full or waives them." (while dues are on).
+   - "When their dues are paid", hint "Ticks itself off when the Treasurer records their dues in full or changes them to $0.00." (while dues are on).
 7. **Who approves** (only for "A form"): the picker, choosing one, starting on the person making the task. Hint "They're notified of each submission."
 8. **Saving:** green "Create task", or "Next: build the form" for "A form" (it opens PR #167's form editor), then invisible "Cancel". Edit: "Save changes".
 9. **Changing who it's for** on a saved task opens the confirmation pattern with a green button: "Save who it's for?", "12 members get this task and 3 lose it.", the affected box listing them, "Save changes" and "Cancel".
@@ -2718,7 +2745,7 @@ Designed 2026-12-04 (#142, ADR 0007). An officer with "email members" writes one
 - **HTML part:** no images, no logo, no colors behind the text, so mail apps' own light and dark modes work. The system font stack, 16px on 24px, `#1F2328` text, at most 600px wide. Paragraphs from the blank lines, 16px apart. Links in `#0969DA`, underlined.
 - **Footer:** 32px under the message, after a 1px `#D1D9E0` line, in 13px `#59636E`: "Priya Raman sent this to Actives, Pledges and Behind on Service through APO HQ. Reply to reach Priya." A saved filter is named by its name.
 - **Plain text part:** the same words, with the footer after a line of two dashes.
-- **No unsubscribe link:** group emails aren't a notification kind, so members can't turn them off (see Still to decide in the PR).
+- **No unsubscribe link:** group emails aren't a notification kind, so members can't turn them off (decided 2026-12-04).
 
 **Don't**
 - Don't let the picker add single members, or a pasted list of addresses. Audiences come from the chapter's own groupings.
@@ -2966,7 +2993,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Waiting, Removed, Account deleted, Private, Required, No change, This event, Not yet due, Hand entry off, Not connected, Off, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, No email, Couldn't read |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
-- **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
+- **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
 
 - **Icon:** when a label has one (Met's check), it's 12px, in the label's color, 4px before the word.
 - **A label line** (several labels together, under a row's title or a page title): labels 8px apart, wrapping to a new line 8px below. 8px above the line under a row's title; on a detail page, 12px below the lines under the title (see Detail page).
@@ -3256,6 +3283,51 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
   - unread rows marked with an 8px `accent-emphasis` dot on the left, 8px from the row's edge and centred on the first line. Every row (read or not) has 24px left padding, so the icons line up whether or not the dot shows.
 - **The menu's footer:** "Mark all as read" (link) and "See all notifications" (link).
 - **The notifications page:** the list page pattern, one box, with "Unread" and "All" underline tabs. Its page header opens notification settings: on desktop a default "Notification settings" button with the `settings` icon, right of the title; on phones and tablets a `settings` icon button (`aria-label` "Notification settings") in the header's top right.
+
+### Notification wording (#133, #134, #135, #146)
+
+What each notification says, wherever it arrives. Every kind is in the table under Member settings › Notifications. The subject of each line (the event, task or person) is 600 in HQ. Names, events, dates and amounts here are placeholders.
+
+- **In HQ:** a row in the bell's menu and on the notifications page (Bell and notifications), with the icon and text below. A row opens what the "Opens" column says.
+- **Push** (installed phones, #146): the title is the app's name ("APO HQ"), and the body is the In HQ text without bold. Tapping it opens the same place. An urgent announcement always comes as push, whatever the member chose.
+- **Email:** from "APO HQ" <notifications@hq.aposdsu.org>, with the subject below. The body follows the group email's HTML rules (Group email › The email itself): the In HQ text as one paragraph, an "Open in APO HQ" link under it, and a footer in 13px `#59636E`: "You get these emails for "{kind}". Change that in Notification settings." The last two words link to Settings › Notifications. There's a plain text part too.
+- **Time:** dates and times follow DESIGN.md's formats ("Thu, Mar 18", "9:00 AM"), in the chapter's timezone.
+
+| Kind | What happened | Icon | In HQ | Email subject | Opens |
+|---|---|---|---|---|---|
+| Event moved or changed | The time changed | `calendar-clock` | **Beach cleanup at Mission Bay** moved to Sat, Mar 20, 9:00 AM–12:00 PM. | Beach cleanup at Mission Bay moved to Sat, Mar 20 | The event page |
+| Event moved or changed | The place changed | `map-pin` | **Beach cleanup at Mission Bay** is now at De Anza Cove. | Beach cleanup at Mission Bay has a new place | The event page |
+| Event cancelled | | `calendar-x` | **Beach cleanup at Mission Bay** on Thu, Mar 18 is cancelled. | Cancelled: Beach cleanup at Mission Bay, Thu, Mar 18 | The event page, showing "Cancelled" |
+| Event deleted | | `trash-2` | As The event page for organisers › Delete says. | Deleted: Beach cleanup at Mission Bay, Thu, Mar 18 | Nothing: the row isn't a link |
+| Sign-up confirmed | Signed up from the waiting list, or by an organiser | `circle-check` | You're signed up for **Trivia night** on Fri, Mar 19. | You're signed up for Trivia night, Fri, Mar 19 | The event page |
+| A spot opens | A spot is held for the member | `clock` | A spot opened for you at **Trivia night**. Accept it by 10:00 AM Thu, Mar 18. | A spot opened for you at Trivia night | The event page, with the held-spot flash |
+| Attendance or credit changes | Attendance approved | `circle-check` | Your attendance at **Beach cleanup at Mission Bay** was approved: Service 3h. | Attendance approved: Beach cleanup at Mission Bay | The event page |
+| Attendance or credit changes | Attendance rejected | `circle-alert` | Your attendance at **Beach cleanup at Mission Bay** wasn't approved. | Attendance not approved: Beach cleanup at Mission Bay | The event page |
+| Attendance or credit changes | Excused | `circle-check` | You were excused from **Chapter meeting** on Sun, Mar 14. | Excused: Chapter meeting, Sun, Mar 14 | The event page |
+| Attendance or credit changes | Credit added or removed by hand | `circle-check` | **Priya Raman** added **Service 2h**: Book drive. (Or "removed".) | Credit added: Service 2h | My progress, at that requirement |
+| Falling behind | A requirement turns Behind | `circle-alert` | You're behind on **Service**: 6h of the 10h 56m needed by now. | You're behind on Service | My progress, at that requirement |
+| Task added | | `list-checks` | New task: **Pay spring dues**, due Fri, Mar 19. | New task: Pay spring dues | The task |
+| Task coming due | 3 days before it's due | `clock` | **Pay spring dues** is due in 3 days (Fri, Mar 19). | Pay spring dues is due Fri, Mar 19 | The task |
+| Task overdue | The day after it was due | `circle-alert` | **Fill out the pledge mentor form** was due Fri, Mar 12. | Overdue: Fill out the pledge mentor form | The task |
+| Form approved or sent back | Approved | `circle-check` | Your **Risk waiver** was approved. | Risk waiver approved | The task |
+| Form approved or sent back | Sent back | `circle-alert` | **Diego Flores** sent back your **Risk waiver**: "Sign page 2 too." | Risk waiver sent back | The task, to send it again |
+| Dues or late fee | Dues coming due, 7 days before | `wallet` | **Spring 2027 dues** of $85.00 are due Fri, Mar 19. | Spring 2027 dues are due Fri, Mar 19 | What I owe |
+| Dues or late fee | A late fee is added | `wallet` | A **$10.00 late fee** was added to Spring 2027 dues. | A late fee was added | What I owe |
+| Store order paid | | `shopping-bag` | Your order of **Chapter hoodie** ($35.00) is marked paid. | Your store order is paid | The order |
+| Announcement | Posted | `megaphone` | **Diego Flores** posted an announcement. An urgent one reads "**Diego Flores** posted an urgent announcement: {its first line}". | New announcement from Diego Flores. An urgent one: "Urgent: {its first line}" | Announcements, at that one |
+| Meeting minutes, shared files | | | As Shared files and Meeting minutes say. | | |
+| Event to close (officers) | The day after the event, then again on day 5 if still open | `inbox` | **Beach cleanup at Mission Bay** is waiting for you to close it. | Close Beach cleanup at Mission Bay | The closing list |
+| Form to approve (officers) | | `clipboard-list` | **Jordan Lee** sent **Risk waiver** for your approval. | Risk waiver from Jordan Lee is waiting for you | The submission |
+
+**When reminders go (#135):**
+- **Falling behind:** once when a requirement turns Behind, then at most once every 7 days while it stays Behind, and never in the first 3 weeks of a term. A requirement that can't be met this term gets one more with "You can't meet **Service** this term: you need 9 more and only 8 are left." and no repeats.
+- **Tasks:** 3 days before the due date and the day after it. A done task gets nothing.
+- **Dues:** 7 days before the due date.
+- **Several at once:** the email holds one notification each. Within one sweep, a member gets at most one email of each kind, and a second one in the same sweep is folded into the first as "and 2 more", linking to the notifications page.
+
+**Don't**
+- Don't add to push text what the table doesn't show. A phone's lock screen shows it, so notes, reasons and other members' amounts stay in HQ.
+- Don't use exclamation marks or "Reminder:" prefixes. The sentence says what's due.
 
 ### Avatar
 - **Shape:** a circle with a 1px inner outline (`rgba(31,35,40,0.15)`, dark `rgba(255,255,255,0.15)`).

@@ -1,0 +1,188 @@
+/* The free-time heat map (#114, #118), the setup checklist (#81) and the app icon (#52), as designed in PR #161
+   (DESIGN.md › Layout › Free time, Setup checklist; Components › Heat map, Checklist row, Logo mark and app icon).
+   Every name, count, date and logo is placeholder data. */
+(function () {
+  var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
+  var isD = function (ctx) { return ctx.size === 'desktop'; };
+
+  /* ================= Heat map ================= */
+  var CONNECTED = 34;
+  function freeCount(d, s) { // d: 0 Sun .. 6 Sat; s: half hours from 7:00 AM. Shaped like a student week (placeholder).
+    var h = 7 + s / 2, p;
+    if (d >= 1 && d <= 5) {
+      p = h < 8 ? 0.06 : h < 9 ? 0.2 : h < 12 ? 0.12 : h < 13 ? 0.3 : h < 15 ? 0.14 : h < 17 ? 0.36 : h < 18.5 ? 0.55 : h < 21.5 ? 0.8 : 0.58;
+      if (d === 5 && h >= 18) p -= 0.32;
+      if ((d === 2 || d === 4) && h >= 9 && h < 12) p += 0.08;
+    } else if (d === 6) p = h < 8 ? 0.18 : h < 9 ? 0.45 : h < 13 ? 0.82 : h < 17 ? 0.62 : h < 19 ? 0.5 : 0.28;
+    else p = h < 9 ? 0.12 : h < 11 ? 0.36 : h < 17 ? 0.66 : h < 20 ? 0.84 : h < 22 ? 0.7 : 0.44;
+    var noise = (((d * 31 + s * 17) % 7) - 3) * 0.022;
+    return Math.max(0, Math.min(CONNECTED, Math.round((p + noise) * CONNECTED)));
+  }
+  // DESIGN.md › Heat map › Steps: nobody, under 25%, 25–49%, 50–74%, 75% or more of those connected.
+  var step = function (c) { return c === 0 ? 0 : c / CONNECTED < 0.25 ? 1 : c / CONNECTED < 0.5 ? 2 : c / CONNECTED < 0.75 ? 3 : 4; };
+  var DAYS = [['Sun', 'Sunday', 21], ['Mon', 'Monday', 22], ['Tue', 'Tuesday', 23], ['Wed', 'Wednesday', 24], ['Thu', 'Thursday', 25], ['Fri', 'Friday', 26], ['Sat', 'Saturday', 27]];
+  var timeOf = function (s) { var h = 7 + Math.floor(s / 2), m = s % 2 ? '30' : '00'; return (h > 12 ? h - 12 : h) + ':' + m + ' ' + (h >= 12 ? 'PM' : 'AM'); };
+  var hourLabel = function (s) { if (s % 2) return ''; var h = 7 + s / 2; return (h > 12 ? h - 12 : h) + ' ' + (h >= 12 ? 'PM' : 'AM'); };
+  function weekRow(o) {
+    o = o || {};
+    return '<div class="hm-wk' + (o.canvas ? ' on-canvas' : '') + '">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous week', size: 'md', disabled: o.thisWeek }) +
+      '<span class="hm-wk-t">' + esc(o.title || 'Mar 21 – 27') + '</span>' + U.btn('This week', { size: 'sm', disabled: o.thisWeek }) +
+      U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next week', size: 'md', disabled: o.lastWeek }) + '</div>';
+  }
+  function dayHeads(shift) {
+    return '<div></div>' + DAYS.map(function (d) { return '<div class="hm-day" role="columnheader"><span>' + d[0] + '</span><b>' + (d[2] - (shift || 0)) + '</b></div>'; }).join('');
+  }
+  function grid(from, to, sel) {
+    var out = '<div class="hm-grid" role="table" aria-label="People free each half hour, Mar 21 to 27">' + dayHeads();
+    for (var s = from; s <= to; s++) {
+      out += '<div class="hm-t" role="rowheader">' + hourLabel(s) + '</div>';
+      for (var d = 0; d < 7; d++) {
+        var c = freeCount(d, s);
+        out += '<div class="hm-c l' + step(c) + '" role="cell" aria-label="' + DAYS[d][1] + ', March ' + DAYS[d][2] + ', ' + timeOf(s) + ': ' + c + ' of ' + CONNECTED + ' free">' + c + '</div>';
+      }
+    }
+    if (sel) out += '<span class="hm-sel" aria-hidden="true" style="grid-column:' + (sel[0] + 2) + ' / ' + (sel[0] + 3) + ';grid-row:' + (sel[1] - from + 2) + ' / ' + (sel[2] - from + 3) + '"></span>';
+    return out + '</div>';
+  }
+  function legend() {
+    return '<div class="hm-legend">Fewer free' + [0, 1, 2, 3, 4].map(function (i) { return '<i class="l' + i + '"></i>'; }).join('') + 'More free<span style="flex:1"></span>Pacific time</div>';
+  }
+  function mapBox(o) {
+    o = o || {};
+    return '<section class="box">' + (o.head || '') + weekRow({ canvas: !!o.head }) + '<div class="hm">' + grid(o.from || 0, o.to == null ? 31 : o.to, o.sel) + '</div>' + legend() + '</section>';
+  }
+  var AUD = [['Actives', 'Account type · 52 members'], ['Pledges', 'Account type · 18 members']];
+  function chosenList(list) { return '<div class="box" style="margin-top:8px">' + list.map(function (a) { return U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: a[0], meta: a[1] }); }).join('') + '</div>'; }
+  var whoField = function (label) { return U.field({ label: label || 'Who', inp: { icon: 'search', ph: 'Search account types, groups and positions' } }); };
+  var coverage = function () { return '<p class="hm-cover">' + I('info', 16) + '<span><b>34 of 70</b> have connected Google Calendar. You see how many are free, never who.</span></p>'; };
+  var lead = '<p class="t-small muted hm-lead">How many people are free at each time, from those who connected Google Calendar.</p>';
+
+  // The Free time page (#114). st.state: map | nobody | nocal | loading | error
+  S.freeTime = function (ctx, st) {
+    st = st || {};
+    var s = st.state || 'map', d = isD(ctx);
+    var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Free time</h1></div></div>' + lead;
+    var aud = s === 'nobody' ? '' : chosenList(s === 'map' ? AUD : [['Service committee', 'Group · 18 members']]);
+    var who = whoField() + aud;
+    var box;
+    if (s === 'nobody') box = '<section class="box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.emptyRow('Choose who to see when they’re free.') + '</section>';
+    else if (s === 'nocal') box = '<section class="box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these 18 members have connected Google Calendar. The map shows as soon as one does.' }) + '</section>';
+    else if (s === 'loading') box = '<section class="box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + '<div class="hm"><div class="hm-grid">' + dayHeads(7) + [0, 1, 2, 3, 4, 5].map(function () { return '<div></div>' + '<span class="skel hm-sk"></span>'.repeat(7); }).join('') + '</div></div></section>';
+    else if (s === 'error') box = U.flash('danger', 'Couldn’t load free time.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' });
+    else box = mapBox();
+    var cov = s === 'map' ? coverage() : s === 'loading' ? '<p class="hm-cover"><span class="skel" style="width:240px;display:inline-block"></span></p>' : '';
+    var note = s === 'map' ? '<p class="t-small muted" style="margin-top:8px">Shows 7:00 AM to 11:00 PM. HQ looks 8 weeks ahead.</p>' : '';
+    if (!d) return { nav: 'freetime', body: head + who + cov + '<div style="margin-top:16px">' + box + '</div>' + note };
+    var side = U.box({ title: 'About these counts', body: U.fact('users', '<b>34 of 70</b> have connected Google Calendar', 'Counts come only from them.') + U.fact('lock', 'How many are free, never who', 'Names and event details never show here.') + U.fact('calendar', 'Busy times only', 'From the calendars each member chose to show, for the next 8 weeks.') });
+    return { nav: 'freetime', body: head + '<div class="detail"><div><div style="max-width:480px">' + who + '</div><div style="margin-top:16px">' + box + '</div>' + note + '</div><div>' + (s === 'map' ? side : '') + '</div></div>' };
+  };
+
+  // The create-event form's "Who can sign up" section with the map (#118). The event is Thu, Mar 25, 7:00–9:00 PM.
+  S.eventHeat = function (ctx) {
+    var d = isD(ctx), sel = [4, 24, 27];
+    var head = '<div class="box-h"><h3 class="t-section">When they’re free</h3><div class="aside">34 of 70 connected' + (d ? ' · counts only' : '') + '</div></div>';
+    var body = '<h1 class="t-page" style="margin-bottom:8px">New event</h1>' + U.field({ label: 'Name', inp: { value: 'Food bank shift' } }) +
+      '<h2 class="t-section" style="margin-top:32px">Who can sign up</h2>' + whoField('Members') + chosenList(AUD) + '<p class="t-small muted" style="margin-top:8px">Covers 70 members</p>' +
+      '<div style="margin-top:16px">' + mapBox({ head: head, from: d ? 0 : 20, to: 31, sel: sel }) + '</div><p class="t-small muted" style="margin-top:8px">The outlined cells are the date and time below.</p>' +
+      '<h2 class="t-section" style="margin-top:32px">Date and time</h2><div class="hm-dt">' + U.field({ label: 'Date', inp: { value: 'Thu, Mar 25' } }) + U.field({ label: 'Starts', inp: { value: '7:00 PM' } }) + U.field({ label: 'Ends', inp: { value: '9:00 PM' } }) + '</div>';
+    return { nav: 'events', back: d ? null : 'Events', width: 'form', body: body + (d ? '<div class="btn-row" style="margin-top:24px">' + U.btn('Create event', { v: 'primary' }) + U.btn('Cancel', { v: 'invisible' }) + '</div>' : ''),
+      actionBar: d ? null : U.btn('Create event', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Cancel', { v: 'invisible', size: 'bar' }) };
+  };
+
+  /* ================= Setup checklist ================= */
+  var STEPS = [
+    ['Chapter settings', 'Your chapter’s name, timezone, color and logo.', 'Alpha Phi Omega, San Diego State · Pacific time', 'Open chapter settings'],
+    ['Terms', 'Add the current term with its start and end dates.', 'Spring 2027 · current', 'Add a term'],
+    ['Account types', 'The kinds of member you have, such as Pledge, Active and Alumni.', 'Pledge, Active, Alumni', 'Add account types'],
+    ['Groups and positions', 'Your executive board, committees and the positions in each.', '6 groups · 24 positions', 'Add groups'],
+    ['Executive board and Treasurer', 'Choose which group is your executive board, and which position is the Treasurer.', 'Executive board · Treasurer', 'Choose them', 3],
+    ['Roles', 'Look over the starting roles, such as Event organiser, and add your own.', '3 roles', 'Review roles', null, true],
+    ['Invite members', 'Invite people one at a time, or import a spreadsheet.', '68 invited', 'Invite members', null, true]
+  ];
+  function steps(ctx, done) {
+    var next = -1;
+    STEPS.forEach(function (s, i) { if (next < 0 && !s[5] && done.indexOf(i) < 0) next = i; });
+    var all = done.length === STEPS.length;
+    return U.box({ title: 'Steps', aside: all ? 'All done' : '', body: STEPS.map(function (s, i) {
+      var isDone = done.indexOf(i) >= 0, waiting = !isDone && s[4] != null && done.indexOf(s[4]) < 0, isNext = i === next && !waiting;
+      var inner = I(isDone ? 'circle-check' : 'circle', 20, isDone ? 'su-done' : 'su-todo') + '<div class="row-main"><div class="row-title su-t">' + esc(s[0]) + (s[5] ? U.lbl('', 'Optional') : '') + '</div><div class="row-meta">' + esc(isDone ? s[2] : s[1]) + '</div>' +
+        (waiting ? '<div class="row-meta su-wait">' + I('lock', 16) + 'Add groups and positions first.</div>' : '') + (isNext ? '<div style="margin-top:12px">' + U.btn(s[3], { v: 'primary', size: isD(ctx) ? 'md' : 'lg' }) + '</div>' : '') + '</div>';
+      return (isNext || waiting) ? '<div class="row su-row">' + inner + '</div>' : '<a class="row row-link su-row" href="#">' + inner + I('chevron-right', 16, 'chev') + '</a>';
+    }).join('') });
+  }
+  var GRANTS = [['Executive board', 'Group', 'Delete an account, set requirements, create tasks, create events, manage shared files, download member details'], ['Event organiser', 'Starting role', 'Create events'], ['Treasurer', 'Position', 'Manage dues and fees (setting dues and fees, recording payments, changing one member’s dues)'], ['Admins', 'Everyone with the admin role', 'Feature switches, share calendars, add menu links']];
+  var grantRows = function () { return GRANTS.map(function (g) { return '<div class="row"><div class="row-main"><div class="row-title">' + esc(g[0]) + ' <span class="t-small muted" style="font-weight:400">' + esc(g[1]) + '</span></div><div class="row-meta">' + esc(g[2]) + '</div></div></div>'; }).join(''); };
+  function progress(n) { return '<p class="t-small muted su-prog"><b>' + n + ' of 5</b> required steps done</p><div class="pbar meter" role="progressbar" aria-label="' + n + ' of 5 required steps done"><i style="width:' + n * 20 + '%"></i></div>'; }
+
+  // st.state: progress | ready | done | loading. st.overlay: confirm
+  S.setup = function (ctx, st) {
+    st = st || {};
+    var s = st.state || 'progress', d = isD(ctx);
+    var done = s === 'progress' ? [0, 1, 2] : s === 'ready' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6], n = s === 'progress' ? 3 : 5;
+    var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Set up APO HQ</h1></div></div>';
+    if (s === 'loading') return { nav: 'setup', body: head + '<span class="skel" style="width:60%;margin-bottom:24px"></span>' + U.box({ title: 'Steps', body: U.skelRows(7) }) };
+    var leadP = '<p class="t-small muted" style="margin:-8px 0 16px">Get APO HQ ready before you invite members. You can come back to any step.</p>';
+    var finishBtn = U.btn('Finish setup', { v: s === 'ready' ? 'primary' : 'default', size: d ? 'md' : 'lg', full: true, disabled: s === 'progress', act: s === 'ready' ? 'rs:setup:overlay:confirm' : null });
+    var finishLine = s === 'progress' ? 'Finish the 2 required steps left first.' : '';
+    var main, side = '';
+    if (s === 'done') {
+      main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.') + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
+        '<p class="t-small muted" style="margin-top:8px">Changing a step later doesn’t change anyone’s permissions. Change those in <a href="#" style="text-decoration:underline">Permissions</a>.</p>';
+    } else {
+      main = leadP + progress(n) + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>';
+      if (d) side = U.box({ title: 'Finishing gives', body: grantRows() }) + '<div style="margin-top:16px">' + finishBtn + '</div>' + (finishLine ? '<p class="t-small muted" style="margin-top:8px">' + finishLine + ' You can change these permissions later in Permissions.</p>' : '');
+      else main += '<h2 class="t-section" style="margin-top:24px">Finish setup</h2><p class="t-small muted" style="margin:4px 0 8px">Finishing gives your executive board, Treasurer and admins their starting permissions.' + (s === 'ready' ? ' Roles and invitations can wait until after.' : '') + '</p>' + finishBtn + (finishLine ? '<p class="t-small muted" style="margin-top:8px">' + finishLine + '</p>' : '');
+    }
+    var overlay = st.overlay === 'confirm' ? SCR.modal(ctx, { title: 'Finish setup?', stack: !d, body: '<p>HQ gives these starting permissions. You can change any of them later in Permissions.</p><div class="box" style="margin-top:12px">' + grantRows() + '</div>',
+      foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Finish setup', { v: 'primary', act: 'toast:Setup finished.' }) : U.btn('Finish setup', { v: 'primary', size: 'lg', act: 'toast:Setup finished.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
+    return { nav: 'setup', body: head + (d && side ? '<div class="detail"><div>' + main + '</div><div>' + side + '</div></div>' : main), overlay: overlay, toast: st.toast };
+  };
+
+  // An admin's home page until setup is finished: the setup box comes first.
+  S.setupHome = function (ctx) {
+    var box = U.box({ title: 'Set up APO HQ', aside: '3 of 5 done', body: '<div class="row" style="display:block"><div class="pbar meter" style="margin:4px 0 0"><i style="width:60%"></i></div></div>' +
+      U.fact('circle', '<span class="row-title">Next: Groups and positions</span>', 'Your executive board, committees and the positions in each.', { link: true }) + '<a class="row row-link" href="#" style="color:var(--link)">See all steps</a>' });
+    var rest = U.box({ title: 'My tasks', counter: 0, body: U.emptyRow('No tasks right now.') }) + U.box({ title: 'Announcements', body: U.emptyRow('No announcements.') });
+    var term = '<p class="t-small muted" style="margin-bottom:12px"><b style="color:var(--fg-default)">Spring 2027</b> · Starts Thu, Jan 21</p>';
+    return { nav: 'home', body: term + '<div class="stack16">' + box + rest + '</div>' };
+  };
+
+  /* ================= App icon ================= */
+  var MONO = '<path d="M127 196H151V245H199V196H223V316H199V267H151V316H127Z"/><path fill-rule="evenodd" d="M249 256a63.5 63.5 0 1 0 127 0a63.5 63.5 0 1 0-127 0ZM274 256a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0-77 0Z"/><path d="M334.8 271.2L382.8 319.2L365.2 336.8L317.2 288.8Z"/>';
+  var FAV16 = '<path d="M2 4H4V7H6V4H8V12H6V9H4V12H2Z"/><path fill-rule="evenodd" d="M10 4H14V5H15V11H14V12H10V11H9V5H10ZM11 6V10H13V6Z"/><path d="M12 12H15V13H12Z"/>';
+  function icon(size, o) {
+    o = o || {};
+    var k = o.k || 1, bg = o.bg === undefined ? '#003087' : o.bg;
+    return '<svg viewBox="0 0 512 512" width="' + size + '" height="' + size + '" aria-hidden="true">' + (bg ? '<rect width="512" height="512" rx="' + (o.r || 0) * 512 + '" fill="' + bg + '"/>' : '') +
+      '<g fill="#FFFFFF" transform="translate(256 256) scale(' + k + ') translate(-256 -256)">' + MONO + '</g></svg>';
+  }
+  var fav = function (size) { return '<svg viewBox="0 0 16 16" width="' + size + '" height="' + size + '" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#003087" shape-rendering="geometricPrecision"/><g fill="#FFFFFF">' + FAV16 + '</g></svg>'; };
+  function logo(size, o) { // placeholder uploaded logo: a ring and a building, not any chapter's real logo
+    o = o || {};
+    var c = o.color || '#003087', k = o.k || 0.7;
+    return '<svg viewBox="0 0 512 512" width="' + size + '" height="' + size + '" aria-hidden="true">' + (o.bg === null ? '' : '<rect width="512" height="512" rx="' + (o.r || 0) * 512 + '" fill="#FFFFFF"/>') +
+      '<g transform="translate(256 256) scale(' + k + ') translate(-256 -256)" fill="none" stroke="' + c + '"><circle cx="256" cy="256" r="232" stroke-width="28"/><circle cx="256" cy="256" r="196" stroke-width="6"/>' +
+      '<g transform="translate(136 128) scale(10)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/></g></g></svg>';
+  }
+  var cell = function (art, label) { return '<figure class="ai-cell">' + art + '<figcaption class="t-small muted">' + label + '</figcaption></figure>'; };
+  function iconsDoc() {
+    var k = 1.36, mk = function (s) { return icon(s, { k: k, r: 6 / 28 }); };
+    return '<div class="doc"><h1 class="doc-h1">App icon (#52)</h1><p class="doc-lead">The installed app’s icons, favicon and opening screen, made from chapter settings (DESIGN.md › Components › Logo mark and app icon). The HQ monogram is a drawing, not typed letters. APO blue <code>#003087</code>, the app name and the ring-and-building logo are placeholders.</p>' +
+      '<h2 class="doc-h2">The default: HQ monogram on the chapter color</h2><div class="ai-row">' +
+      cell('<span class="ai-safe">' + icon(192) + '</span>', 'Maskable 512 (shown at 192). The dashed circle is the safe zone.') + cell('<span class="ai-check">' + icon(192, { r: 0.2 }) + '</span>', '“Any” 512: corners 20%, transparent outside') +
+      cell('<span class="ai-mono">' + icon(192, { bg: null }) + '</span>', 'Monochrome: white on transparent') + '</div>' +
+      '<h2 class="doc-h2">Every size, at its real size</h2><div class="ai-row ai-sizes">' + cell(icon(180), '180 Apple touch') + cell(mk(48), '48 sign-in') + cell(mk(32), '32 sidebar, favicon') + cell(mk(28), '28 app bar') + cell(fav(16), '16 favicon (pixel drawing)') + '</div>' +
+      '<h2 class="doc-h2">On a home screen and a browser tab</h2><div class="ai-row">' +
+      '<div class="ai-home l">' + [0, 1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '<span>' + icon(56) + '<b>APO HQ</b></span>' + [0, 1].map(function () { return '<i></i>'; }).join('') + '</div>' +
+      '<div class="ai-home d">' + [0, 1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '<span>' + icon(56) + '<b>APO HQ</b></span>' + [0, 1].map(function () { return '<i></i>'; }).join('') + '</div>' +
+      '<div class="ai-tabs"><div class="ai-tab l">' + fav(16) + 'Family tree · APO HQ</div><div class="ai-tab d">' + fav(16) + 'Family tree · APO HQ</div></div>' +
+      '<div class="ai-splash">' + icon(96, { r: 0.2 }) + '<b>APO HQ</b><small>Opening screen (Android)</small></div></div>' +
+      '<h2 class="doc-h2">With an uploaded logo (placeholder logo)</h2><p class="doc-p">The logo sits on white, never stretched or recolored: 70% of the square for “any” and Apple, 56% for maskable, 86% at 48px and under. The monochrome icon is the logo’s shape in white; a logo with no transparent background falls back to the monogram.</p><div class="ai-row">' +
+      cell('<span class="ai-safe dk">' + logo(192, { k: 0.56 }) + '</span>', 'Maskable') + cell('<span class="ai-check">' + logo(192, { r: 0.2 }) + '</span>', '“Any”') + cell('<span class="ai-mono">' + logo(192, { bg: null, k: 0.56, color: '#FFFFFF' }) + '</span>', 'Monochrome') +
+      cell(logo(48, { k: 0.86, r: 6 / 28 }), '48') + cell(logo(28, { k: 0.86, r: 6 / 28 }), '28') + '</div></div>';
+  }
+  window.M1 = { iconsDoc: iconsDoc, monogram: function (px) { return icon(px, { k: 1.36, bg: null }); } };
+
+  var NAMES = { 'free-time': 'freeTime', 'event-heat': 'eventHeat', setup: 'setup', 'setup-home': 'setupHome' };
+  for (var n in NAMES) S[n] = S[NAMES[n]];
+})();

@@ -55,14 +55,14 @@
     ['Events', ['Create events', 'Close events', 'Share calendars']],
     ['Requirements and credit', ['Set requirements', 'Add credit by hand']],
     ['Tasks', ['Create tasks', 'Approve form answers']],
-    ['Money', ['Manage dues and fees', 'Waive dues', 'Manage the ledger']],
+    ['Money', ['Manage dues and fees', 'Manage the ledger']],
     ['Telling people things', ['Send announcements', 'Email a group', 'Manage shared files']],
     ['Chapter', ['Manage groups and positions', 'Change permissions', 'Manage feature switches', 'See the audit log', 'Change chapter settings', 'Add menu links']]
   ];
   var ROLES = [
     { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download member details', 'Send announcements', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Force a password reset'] },
     { id: 'organiser', name: 'Event organiser', n: 2, grants: 3, perms: ['Create events', 'Close events'] },
-    { id: 'money', name: 'Treasurer money', n: 4, grants: 1, perms: ['Manage dues and fees', 'Waive dues', 'Manage the ledger'] },
+    { id: 'money', name: 'Treasurer money', n: 3, grants: 1, perms: ['Manage dues and fees', 'Manage the ledger'] },
     { id: 'members', name: 'Members', n: 1, grants: 2, perms: ['Send announcements'] }
   ];
   // [role, kind, to, term, (unused), lead]

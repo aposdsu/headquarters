@@ -5,8 +5,8 @@ window.SCR = (function () {
   var VH = { phone: 844, tablet: 1024, desktop: 800 };
 
   var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'map-pin'], ['calendar', 'Calendar', 'calendar-days'], ['tasks', 'Tasks', 'list-checks'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['roster', 'Roster', 'users'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['owe', 'What I owe', 'wallet'], ['store', 'Store', 'shopping-bag']];
-  var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column']];
-  var ADMIN_NAV = [['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network'], ['permissions', 'Permissions', 'key-round'], ['switches', 'Feature switches', 'toggle-right'], ['audit', 'Audit log', 'scroll-text'], ['chapter', 'Chapter settings', 'settings'], ['system', 'System', 'gauge']];
+  var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['freetime', 'Free time', 'calendar-clock'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column']];
+  var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network'], ['permissions', 'Permissions', 'key-round'], ['switches', 'Feature switches', 'toggle-right'], ['audit', 'Audit log', 'scroll-text'], ['chapter', 'Chapter settings', 'settings'], ['system', 'System', 'gauge']];
   var TABS = [['home', 'Home', 'house'], ['events', 'Events', 'map-pin'], ['calendar', 'Calendar', 'calendar-days'], ['roster', 'Roster', 'users'], ['more', 'More', 'menu']];
   var SYS_NAV = [['system', 'System', 'gauge'], ['admins', 'Admins', 'shield'], ['sysset', 'Settings', 'settings']];
   var ME = function () { return D.member(D.me); };
