@@ -29,11 +29,12 @@ window.DEMO = (function () {
     ['Events (PR Design: events)', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Check-in, forms, store, reports (PR #167)', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
+    ['Groups, positions, permissions (PR #168)', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Approvals', 'approvals'], ['A proposal', 'proposal'], ['Send for approval', 'proposal-form'], ['Hand-over task', 'handover']]],
     ['System admin login', [['System page', 'sys:system']]]
   ];
   var PLACEHOLDER = {
-    owe: ['What I owe', 'wallet'], requirements: ['Requirements', 'clipboard-list'], money: ['Money', 'banknote'], groups: ['Groups and positions', 'network'],
-    permissions: ['Permissions', 'key-round'], switches: ['Feature switches', 'toggle-right'], audit: ['Audit log', 'scroll-text'], help: ['Help', 'circle-help'], bug: ['Report a bug', 'bug'],
+    owe: ['What I owe', 'wallet'], requirements: ['Requirements', 'clipboard-list'], money: ['Money', 'banknote'],
+    switches: ['Feature switches', 'toggle-right'], audit: ['Audit log', 'scroll-text'], help: ['Help', 'circle-help'], bug: ['Report a bug', 'bug'],
     members: ['Members and invitations', 'user-plus'], admins: ['Admins', 'shield'], sysset: ['Settings', 'settings'], link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
   };
 
@@ -171,8 +172,9 @@ window.DEMO = (function () {
       case 'more': S.overlay = 'more'; break;
       case 'bell': S.overlay = S.overlay === 'bell' ? null : 'bell'; break;
       case 'account': S.overlay = S.overlay === 'account' ? null : 'account'; break;
-      case 'close-overlay': if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
-      case 'toast': toast(v); break;
+      case 'close-overlay': if (S.rs[S.route]) S.rs[S.route].overlay = null; // rs: screens keep their overlay in S.rs
+        if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
+      case 'toast': toast(v); if (S.rs[S.route]) S.rs[S.route].overlay = null; break;
       case 'addcal': S.overlay = S.overlay === 'addcal' ? null : 'addcal'; break;
       case 'calcolor': S.cal.colorCal = v; S.overlay = 'color'; break;
       case 'calsetcolor': var cc = v.split(':'); window.DATA.calColors[cc[0]] = cc[1]; S.overlay = 'cals'; toast('Saved.'); break;

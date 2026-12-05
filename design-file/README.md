@@ -19,6 +19,7 @@ Open `index.html` in a browser. Nothing needs installing or serving.
 | Shell and navigation | App bar and tab bar, tablet rail, desktop sidebar and top bar, More sheet, bell and account menus, the system admin's navigation |
 | Home and events, Roster and more, Officer screens, Forms and settings, Sign-in, Reading pages | Every designed screen and its states, full length, at the three widths |
 | Settings | The member's own Settings, proposed in PR #166: the account menu and More doors, Account (email, password, Google sign-in, two-step sign-in), Notifications, Google Calendar, Privacy and the unsubscribe page, with their states |
+| Groups, positions, permissions | Proposed in PR #168: groups and positions, a position's page (holders this term and next, the hand-over, the position account, roles and overrides), Permissions (roles, grants, admins), a role, granting a role, where someone's permissions come from, Approvals, a proposal, sending for approval and the hand-over task, with their states (`js/permissions.js`) |
 | Page patterns | One example of each of the eight patterns |
 | Not designed yet | Empty, labelled frames for the screens `DESIGN.md` hasn't designed |
 | Gaps | What `DESIGN.md` doesn't say yet, and the smallest choice the mock made in each case |
