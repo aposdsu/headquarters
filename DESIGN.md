@@ -781,6 +781,33 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Errors:** a danger flash above the panel: "Incorrect email or password." The fields keep what was typed except the password.
 - **Two-step step:** the same layout with heading "Two-step sign-in", the text "Enter the 6-digit code from your authenticator app.", one code field (mono, 16px, `inputmode="numeric"`, `autocomplete="one-time-code"`), a green "Verify" button, and links "Use a backup code" and "Email me a code" (only if that kind is allowed).
 
+**Forgot password, setting a new one, and emailed codes (#42, #46, #47, #51)**
+
+All in the sign-in page's layout: the 340px centred column, the 48px logo mark, a 24/32 heading and the `canvas-subtle` panel. Addresses are shown masked ("j•••••@example.edu"). These pages never say whether an account exists.
+
+- **Forgot password** (`/forgot-password`, from "Forgot password?" on the sign-in page and in Settings › Password):
+  - Heading "Reset your password". Under it: "Enter the email you sign in with. HQ emails you a link to set a new password."
+  - The panel: "Email" (filled in when it came from Settings), then a full-width green "Email me a link" ("Sending…"). Under the panel: "Back to sign in" as a link.
+  - **Sent:** heading "Check your email". Under it: "If j•••••@example.edu has an APO HQ account, a link to set a new password is on its way. It works for 1 hour." Then "Send it again", a link, which waits 60 seconds first (until then, in small `fg-muted`: "You can send it again in 45s"). Then "Back to sign in".
+  - **Errors:** a wrong address gets "Enter an email address, like name@example.com." under the field. After 5 tries in 15 minutes, a danger flash above the panel: "Too many tries. Wait 15 minutes and try again."
+- **Set a new password** (the link in the email):
+  - Heading "Set a new password". The panel: "New password" (hint "At least 8 characters."), "Confirm new password", and a green "Set password" ("Saving…").
+  - Field errors: "Use at least 8 characters." and "The two passwords don't match."
+  - **Done:** every other device is signed out, and the sign-in page opens with a success flash: "Your password is set. Sign in with it now."
+  - **Expired or used link:** heading "This link has expired". Under it: "Links to set a new password work for 1 hour, and only once." Then a full-width green "Email me a new link", which opens Forgot password.
+  - **After an officer's reset** (#51), the same page, with the line "An officer reset your password, so set a new one to sign in." under the heading. That link works for 24 hours.
+- **A code by email** (two-step sign-in, when the system admin allows "A code sent by email"):
+  - "Email me a code" on the two-step step sends it. The step then reads "We emailed a 6-digit code to j•••••@example.edu. It works for 10 minutes.", with the same code field, the green "Verify", and links "Send another code" (after 60 seconds) and "Use a backup code".
+  - Errors under the field: "That code isn't right. Check the email and try again." and "That code has expired. Send another code."
+- **The emails:** from "APO HQ" <notifications@hq.aposdsu.org>, following the group email's HTML rules, with the footer "This email is about your APO HQ account, so it always comes." There's no unsubscribe link.
+
+| Email | Subject | Body |
+|---|---|---|
+| Reset link (asked for) | Set a new password for APO HQ | "Hi Jordan,", "Someone asked to reset the password you use for APO HQ. Set a new one here:", the link "Set a new password", then "It works for 1 hour. If you didn't ask, ignore this email: your password stays the same." |
+| Reset link (an officer reset it) | Your APO HQ password was reset | "Hi Jordan,", "Alex Kim reset your APO HQ password, so your old one no longer works. Set a new one here:", the link "Set a new password", then "It works for 24 hours." |
+| Sign-in code | Your APO HQ sign-in code | "Your code is" and the code on its own line (mono, 24px, letter-spaced), then "It works for 10 minutes. If you didn't try to sign in, change your password: someone else knows it." |
+| Password changed | Your APO HQ password was changed | "Hi Jordan,", "Your password was changed on Thu, Mar 18 at 4:12 PM. If that wasn't you, reset it now:", the link "Reset your password". Sent after every change: in Settings, from a reset link, or by an officer's reset. |
+
 **Reading pages (`/about`, `/privacy`, the help page)**
 - **No app shell.** A 56px header: the logo mark and app name linking to `/`, and a "Sign in" link on the right (the member's avatar instead when signed in).
 - **Content:** max 720px, centred. Padding 16px on phones, 24px on tablets and 32px on desktop, matching the app's page padding.
