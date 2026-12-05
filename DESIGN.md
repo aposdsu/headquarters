@@ -802,7 +802,9 @@ Designed 2026-12-04 (#145, ADR 0009). The minutes of a meeting are a Google Doc 
 
 **Before minutes are linked**
 - Members see nothing about minutes.
-- People who can link them get a secondary action, "Link minutes" (`file-text` icon): on phones and tablets a default button after "Share" in the row under the title (the row wraps, 8px apart); on desktop an invisible button after "Share" in the right column.
+- People who can link them get a secondary action, "Link minutes" (`file-text` icon):
+  - **Someone who manages shared files but doesn't run the event:** on phones and tablets a default button after "Share" in the row under the title (the row wraps, 8px apart); on desktop an invisible button after "Share" in the right column.
+  - **The organiser and chairs,** whose page has the organiser's actions (Edit, Share, More actions; the events design, PR "Design: events"): on phones and tablets "Link minutes" is the first item of the More actions menu, above "Add guests"; on desktop it's an invisible button after "Share" in the right column. Once minutes are linked, the item goes and the Minutes box's "…" takes over.
 
 **Linked** (everyone who can see the event)
 - **Where:** a box titled "Minutes", 16px under the facts box on phones and tablets. On desktop, at the top of the main column's content: after the title, labels and any flash, before About.
