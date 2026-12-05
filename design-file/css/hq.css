@@ -1269,3 +1269,9 @@
 .hq .ad-tipwrap { height: var(--lh-body); }
 .hq .ad-tipwrap .btn.icon.ad-info { margin: -2px 0; }
 .hq.sz-tablet .ad-gunder .btn { width: auto; }
+/* Finish review fixes: field pairs line up; the words table keeps its columns when an error shows */
+.hq .ad-dlgform .ad-dates .field + .field { margin-top: 0; }
+.hq.sz-tablet .ad-levels, .hq.sz-desktop .ad-levels { grid-template-columns: max-content max-content; gap: 16px; }
+.hq .ad-words { table-layout: fixed; width: 100%; }
+.hq .ad-words th:nth-child(1) { width: 40%; } .hq .ad-words th:nth-child(2), .hq .ad-words th:nth-child(3) { width: 30%; }
+.hq .ad-words .f-err { white-space: normal; }

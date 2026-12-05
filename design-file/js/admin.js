@@ -73,7 +73,7 @@
   }
 
   /* ================= Chapter settings (#66, #48, #49) ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', words: 'Line, Big, Little, Pledge class', links: '3 links', terms: 'Spring 2027 is current', types: 'Pledge, Active, Alum', fields: '4 fields', checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
+  var CH_SUM = { general: 'APO HQ · Pacific time', words: 'Line, Big, Little, Pledge class', links: '3 links', terms: 'Spring 2027 is current', types: 'Pledge, Active, Alumni', fields: '4 fields', checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
   S.settings = function (ctx, st) {
     st = st || {};
     if (isD(ctx)) return S.chGeneral(ctx, st);
@@ -196,7 +196,7 @@
   };
 
   // Account types. st.empty
-  var TYPES = [['Pledge', '18 members this term'], ['Active', 'Builds on Pledge · 52 members this term'], ['Alum', '531 members this term']];
+  var TYPES = [['Pledge', '18 members this term'], ['Active', 'Builds on Pledge · 52 members this term'], ['Alumni', '531 members this term']];
   S.chTypes = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
@@ -221,6 +221,7 @@
     var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:refuse' }) + '</div>';
     var overlay = '';
     if (st.overlay === 'refuse') overlay = refuse(ctx, 'Active can’t be deleted', '<p>52 members have it this term. Give them another account type first.</p><p style="margin-top:12px"><a href="#" data-go="roster">See them on the roster</a></p>');
+    if (st.overlay === 'builds') overlay = refuse(ctx, 'Pledge can’t be deleted', '<p>Active builds on Pledge. Change Active first.</p>');
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Associate?', text: 'Members who had it in past terms keep it in those terms’ records.', go: 'Delete account type', act: 'toast:Deleted.' });
     return frame(ctx, CH, 'types', isNew ? 'New account type' : e === 'loop' ? 'Pledge' : 'Active', '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
   };
@@ -354,7 +355,7 @@
     if (st.overlay === 'filter' && !d) {
       var inner = U.field({ label: 'Person', input: '<div class="inp"><span class="v" style="gap:8px">' + U.av(who('pr'), 24) + '<span>Priya Raman</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear person', size: 'md' }) + '</div>' }) +
         U.field({ label: 'Kind of change', inp: { value: 'All changes', select: true } }) + U.field({ label: 'Dates', inp: { value: 'Last 7 days', select: true } });
-      overlay = SCR.sheet(ctx, { title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: U.btn('Clear all', { v: 'invisible', size: 'lg' }) + U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: 'grow', act: 'rs:audit:filtered:true', attrs: { style: 'flex:1' } })});
+      overlay = SCR.sheet(ctx, { title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: U.btn('Clear all', { v: 'invisible', size: 'lg' }) + U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: isP(ctx) ? 'grow' : '', act: 'rs:audit:filtered:true', attrs: isP(ctx) ? { style: 'flex:1' } : null })});
     }
     if (st.overlay === 'dates') {
       var dates = '<div class="ad-dates">' + U.field({ label: 'From', inp: { value: 'Mar 1, 2027' } }) + U.field({ label: 'To', inp: { value: 'Mar 15, 2027' } }) + '</div>';
@@ -438,11 +439,11 @@
     var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About alert levels', size: 'sm', cls: 'ad-info' }) + (st.tip ? '<span class="tip ad-tip" role="tooltip">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : '') + '</span>';
     var form = '<div class="field" style="margin-top:0">' + U.check(!off, 'Send this alert', null, off ? 'rs:ss-alert-off:off:false' : null) + '</div>' +
       '<div class="ad-levels">' + U.field({ label: 'First alert at', right: tip, inp: { value: lv1, suffix: '%', state: e === 'level' ? 'error' : dis, cls: 'ad-num' } }) + U.field({ label: 'Second alert at', opt: true, inp: { value: lv2, suffix: '%', state: e === 'order' ? 'error' : dis, cls: 'ad-num' } }) + '</div>' +
-      '<div class="f-hint" style="margin-top:8px">Of the limit. HQ checks once a day.</div>' +
+      '<div class="f-hint" style="margin-top:8px">Of the limit.</div>' +
       (e === 'level' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter a level from 1 to 100.</span></div>' : e === 'order' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Make the second level higher than the first.</span></div>' : '') +
       (off ? '' : '<div class="field">' + U.check(true, 'Also when the month is on pace to run out') + '</div>') +
       '<div class="field' + (off ? ' ad-dis' : '') + '"><div class="f-label">Who gets it</div>' + U.check(!off && e !== 'nobody', 'Me (the system admin)', 'sysadmin@hq.aposdsu.org') + '<div style="margin-top:8px">' + U.input({ icon: 'search', ph: 'Add people', state: dis }) + '</div>' +
-      (off || e === 'nobody' ? '' : '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av({ first: 'Kingsley', last: 'Ramos' }, isD(ctx) ? 24 : 32), name: 'Kingsley Ramos', meta: 'Alum' }) + '</div>') +
+      (off || e === 'nobody' ? '' : '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av({ first: 'Kingsley', last: 'Ramos' }, isD(ctx) ? 24 : 32), name: 'Kingsley Ramos', meta: 'Alumni' }) + '</div>') +
       (e === 'nobody' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Choose at least one person.</span></div>' : '') + '</div>' +
       '<p class="t-small muted" style="margin-top:16px">Sent by email. In-app alerts come with notifications.</p>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'ss-alerts', off ? 'toast:Saved.' : 'rs:ss-alert:err:order');
@@ -468,7 +469,7 @@
     st = st || {};
     var ev = st.everyone === 'required', ad = ev || st.admins === 'required', off = !!st.switchOff;
     var radios = function (label, val, act, hint, dis) {
-      return '<div class="field' + (dis || off ? ' ad-dis' : '') + '"><div class="f-label">' + label + '</div>' + (hint ? '<div class="f-hint">' + hint + '</div>' : '') + '<div class="radios">' + U.radio(!val, 'Off', null, act ? act + ':off' : null) + U.radio(val, 'Required', label === 'For admins' ? 'Admins set it up the next time they sign in.' : 'Every member sets it up the next time they sign in.', act ? act + ':required' : null) + '</div></div>';
+      return '<div class="field' + (off ? ' ad-dis' : '') + '"><div class="f-label">' + label + '</div>' + (hint ? '<div class="f-hint">' + hint + '</div>' : '') + '<div class="radios' + (dis && !off ? ' ad-dis' : '') + '">' + U.radio(!val, 'Off', null, act ? act + ':off' : null) + U.radio(val, 'Required', label === 'For admins' ? 'Admins set it up the next time they sign in.' : 'Every member sets it up the next time they sign in.', act ? act + ':required' : null) + '</div></div>';
     };
     var form = radios('For admins', ad, ev ? null : 'rs:ss-twostep:admins', ev ? 'Included in Everyone.' : null, ev) + radios('For everyone', ev, 'rs:ss-twostep:everyone') +
       '<div class="field' + (off ? ' ad-dis' : '') + '"><div class="f-label">Kinds allowed</div>' + U.check(!st.noKind, 'An authenticator app (like Google Authenticator)') + U.check(false, 'A code sent by email', 'Less safe: anyone who can read the member’s email can sign in.') +
