@@ -592,7 +592,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - On a page reached from More (Tasks, Announcements, the Officer and Admin pages, Settings), More is the current tab. On that page's own detail pages too.
 - **More** opens a bottom sheet with every other destination as a list, in this order:
   1. Tasks, Leaderboards, What I owe, Store (while the store is switched on), Shared files, Announcements. Leaderboards uses the `list-ordered` icon and shows only while leaderboards are on.
-  2. **Officer:** Closing queue, Requirements, Money, Reports. Shown only with permission.
+  2. **Officer:** Closing queue, Requirements, Money, Reports, Group email. Shown only with permission.
   3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings, and System for anyone given "see the System page". Shown only with permission.
   4. **Links:** the chapter's own links from settings.
   5. Settings, Help, Report a bug, Sign out.
@@ -1027,7 +1027,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 - **Phone:**
   - **Header:** the 64px avatar, and beside it the name in page title type, the pronouns in small `fg-muted` under it, and the labels 8px below (account type, then positions).
   - **"Edit profile":** a default button with the pencil icon, 16px below, shown on the member's own profile and to officers with "manage the roster".
-  - **Contact box:** a facts list. Phone and email are links (to call and to write), each with a copy icon button on the right. The birthday shows as "March 18", with no year. "Full first name" shows only to officers with "manage the roster", with a default "Officers only" label. A fact with no value is left out.
+  - **Contact box:** a facts list. Phone and email are links (to call and to write), each with a copy icon button on the right. The birthday shows as "March 18", with no year. "Full first name" shows only to officers with "manage the roster", with a default "Private" label (see Members and access › Profile fields). A fact with no value is left out.
   - **Positions box:** one row per position: "VP Service", then "Executive board · Spring 2027".
   - **Progress box:** progress rows, shown to the member and to officers allowed to see progress.
   - **About box:** the chapter's own profile fields, as the labelled facts list.
@@ -2252,6 +2252,631 @@ The table page pattern.
 - Don't write "target", "override" or "pledge class" on screen.
 - Don't give tasks HQ adds a tick box: they tick themselves off.
 
+### The event form (#93, #94, #104, #105, #109)
+
+Designed 2026-12-04. "New event" (from the Events page header) and "Edit event" (from the event page) are the same form: the form page pattern, one column, max 640px. It uses parts from PR #159 (picker, chosen list, file upload field, segmented control) and PR #161 (the heat map on this form). Only people with "create events" see "New event"; the organiser, the event's chairs and admins see "Edit event".
+
+- **Title:** "New event" or "Edit event". Editing adds a small `fg-muted` line under it naming the event ("Beach cleanup at Mission Bay").
+- **Sections, in this order,** each under a section title with 32px above it:
+  1. **Details**
+     - "Title" (text field).
+     - "Description" (Optional, textarea), hint "What to bring, where to meet, who to ask."
+     - "Where", a radio group: "In person" (chosen to start) and "Online".
+       - In person: "Place" (Optional, "De Anza Cove, Mission Bay") and "Address" (Optional), hint "Members get a link to maps."
+       - Online: "Call link" (Optional), hint "Members who can see the event see this link." Check-in at an online event uses the typed code (PR #167).
+  2. **Who can see and sign up** (#94)
+     - "Who can see it", a radio group: "Everyone in the chapter" (chosen to start) and "Only some people".
+     - "Only some people" shows a picker choosing several account types, groups and positions (no single members, no saved filters), placeholder "Search account types, groups and positions", its chosen list, and "Covers 46 members" 8px under the list.
+     - "Who can sign up", the same radio group with "Everyone who can see it" (chosen to start) and "Only some people", hint "Others can see the event but can't sign up." Its picker offers only what "Who can see it" covers. Choosing someone outside it is a form error: the picker gets the error border, and the chosen row gets a `danger-muted` square holding a `danger-fg` circle-alert icon, with "Pledges can't see this event. Add them to who can see it first." under its name in small `danger-fg` (the several-addresses error, applied to the chosen list).
+     - The "When they're free" heat map box from PR #161 follows, while calendar reading is on.
+  3. **Date and time** (#105)
+     - "Date", then "Starts" and "Ends" side by side (two equal columns, 12px apart, on every size). "Times are Pacific" under the date when the device's zone differs.
+     - "Repeat", a select with Google Calendar's own list, its labels built from the date: "Doesn't repeat" (to start), "Daily", "Weekly on Thursday", "Monthly on the third Thursday", "Every weekday (Monday to Friday)", "Custom…".
+     - Choosing any repeat shows **"Ends"** under it, because every series ends: a radio group "On" with a date field (starting on the last day of the term, "Sun, May 9") and "After" with a 72px number field and "events". There's no "Never".
+     - Under "Ends", in small `fg-muted`, the series in words: "Every Thursday, 8 events, until Thu, May 6."
+     - **Custom…** opens a sheet (phone) or 480px dialog, "Custom repeat":
+       - "Repeat every": a 72px number field and a select (day, week, month), side by side;
+       - for weeks, "On": the day buttons (below), starting with the event's day;
+       - for months, a radio group "On day 18" and "On the third Thursday";
+       - "Ends", as on the form;
+       - a green "Done" and a default "Cancel". The select then shows the rule in words ("Every 2 weeks on Tuesday and Thursday").
+     - **Day buttons:** seven full-radius toggle buttons in a row, 40px on phones and 32px on desktop, 8px apart, each a day's first letter ("S", "M", "T" …) with the full name as its `aria-label` and `aria-pressed`. Off: the default button. On: `accent-emphasis` fill, white 600 text and no border (5.19 / 4.63, measured as the bell badge). At least one stays on.
+     - Errors: "Enter an end time after the start time." under Ends (the time); "Choose an end date after the event's date." or "A series needs at least 2 events." under the "Ends" row it belongs to, indented to line up with the field, in place of the series line.
+  4. **Credit** (#93)
+     - "Main requirement": a select of the chapter's requirements, placeholder "Choose a requirement", hint "The event shows on its calendar." Then "Credit" for it, a number field with the requirement's unit as its suffix ("hours" or "events"). **Number fields:** 72px for a bare number (the series count, seats, a linked part's share with its "%"), 136px with a unit word as the suffix, both with 8px side padding.
+     - "Other requirements" (Optional): a box with one row per requirement, the requirement label (filled in its color), a 136px number field with its unit, and an x icon button (`aria-label` "Remove Fellowship"). Under the box, "Add a requirement" (a default button with the plus icon) opens a menu of the requirements not used yet. Hint: "Credit can be 0, to count the event without giving credit."
+     - Errors: "Choose a main requirement.", "Enter the credit, or 0."
+  5. **People**
+     - "Organiser": a picker choosing one member, starting on the person creating the event.
+     - "Event chairs" (Optional): a picker choosing several members, with its chosen list. Hint: "Chairs can edit the event, run check-in, add guests and close it."
+  6. **Sign-ups** (#104)
+     - "Attendance limit" (Optional): a 136px number field with "people", hint "Guests count toward it. Leave it empty for no limit." When full, members join the waiting list.
+     - "Sign-ups open" (Optional): date and time fields side by side, hint "Leave it empty to open them as soon as you save."
+     - "Sign-ups lock": date and time, starting on the day before the event at 5:00 PM, hint "After this, members can't sign up or cancel. You can still change the list."
+  7. **Check-in** (#106, #107; the check-in screens are PR #167's)
+     - "Check-in opens", a select: "30 minutes before the start (1:30 PM)" (to start) and "At the start (2:00 PM)".
+     - "Check-in closes", a select. To start: "Halfway through (3:30 PM)", so a 2-hour event closes an hour before its end and a 30-minute one 15 minutes before. The other choices, in time order with halfway among them: "At the start", "10 minutes after the start", "20 minutes after the start", "30 minutes after the start", "1 hour after the start", "1 hour before the end", "30 minutes before the end", "10 minutes before the end", "At the end". Each option ends with its clock time in brackets, as above.
+     - **Only choices inside the event, and at least 30 minutes open:** the list leaves out any choice outside the event's times, any that would close check-in less than 30 minutes after it opens, and any that lands on the same time as one before it. Opening "At the start" of a 3-hour event leaves "30 minutes after the start (2:30 PM)" as the first choice. When the event is under 30 minutes, "At the start" isn't offered for opening. When halfway is too soon, the starting choice is the first one that keeps check-in open 30 minutes.
+     - Under the two selects, in small `fg-muted`: "Members can check in from 1:30 PM to 3:30 PM. You can check people in by hand at any time, even after it closes."
+     - Error: when a later change (the times, or opening "At the start") leaves the chosen close outside the list, the select keeps it and gets the error border, with "Check-in has to be open for at least 30 minutes. Choose a later time." under it, or "Choose a time during the event." when it now falls outside the event. It never changes on its own.
+  8. **Linked events** (#111): as drawn in PR #159.
+  9. **Files** (#109)
+     - "Flyers and documents" (Optional): the file upload field, choosing several, hint "Images (PNG or JPG) or PDFs up to 10 MB. Members who can see the event can open them."
+     - "Photos from the event" (Optional): the same field for images only, hint "PNG or JPG. Often added after the event."
+     - Images are made small in the browser before they upload (flyers as graphics, photos at the event photo size), so the row's size is the small one.
+- **Buttons:** the form pattern's. The green button is "Create event" ("Creating…") on a new event and "Save changes" ("Saving…") when editing, with an invisible "Cancel". While a file uploads it reads "Uploading…" and is disabled.
+- **Saved:** a new event opens its event page with the toast "Event created." An edited one goes back to its page with "Saved." When the date, time or place changed and people are signed up: "Saved. Everyone signed up was told."
+- **Leaving with changes:** the confirmation from Roster check: "Leave without saving?", "Your changes will be lost.", a danger "Leave" and a default "Stay".
+- **Editing one event of a series:** "Save changes" first opens a sheet (phone) or 480px dialog, "Change repeating event", with Google Calendar's radio group: "This event" (chosen to start), "This and following events", "All events". Then a green "Save changes" and a default "Cancel".
+- **Changing who can sign up when people already have** (#94): "Save changes" opens the confirmation pattern: "Save these changes?", "3 people on the list aren't in the new audience. They keep their spot unless you take them off the list.", the box listing them (avatar, name, account type), a green "Save changes" and a default "Cancel".
+- **Loading (editing):** the title, then skeleton fields: a 12px label bar over a 40px (desktop 32px) `canvas-subtle` block, for the first two sections.
+- **Couldn't save:** the error toast "Couldn't save the event. Try again." Everything typed stays. A server refusal names the field like any form error.
+- **Phone:** sections stack at full width; pickers open their sheet; the sticky save bar holds "Create event" and "Cancel".
+- **Tablet:** the phone layout in the 720px column (the form stops at 640px), with the sticky bar at the bottom of the column.
+- **Desktop:** the 640px column; the buttons sit 32px under the Files section.
+
+### The event page for organisers (#93, #108, #109, #121, and where Close event sits)
+
+The organiser, the event's chairs and admins see the member's event page (Layout › Event page) plus these. A member sees none of them.
+
+- **Actions, phone and tablet:** the default buttons under the title become "Edit" (`pencil`), "Share" (`share`) and a "More actions" icon button (`ellipsis`). More actions opens a menu: "Add guests" (`user-plus`, while the `guests` switch is on), a divider, then "Cancel event…" (`calendar-x`) and "Delete event…" (`trash-2`), both `danger-fg`. A cancelled event's menu has only "Delete event…".
+- **Actions, desktop:** the right column's invisible buttons are "Edit event", "Share", "Add guests", then "More actions" (`ellipsis`) with the two danger items. The member's own "Add a note" stays above them while the organiser can still sign up.
+- **The primary action** (sticky bar on phone and tablet, the right column's full-width button on desktop), in this order:
+  - before the event: the organiser's own sign-up, as any member's ("Sign up", "Signed up" and so on);
+  - from when check-in opens until the event ends: "Open check-in" (PR #167). After check-in closes, that page still lets organisers check someone in by hand;
+  - **once the event has ended and until it's closed: a green "Close event"**, opening the Close event page. This settles where Close event sits. It shows only to people who can close the event, never before the event ends;
+  - after closing: the done "Closed" label under the title and a danger outline "Reopen event…", as in PR #159.
+- **Facts box additions:**
+  - **Repeating:** a row with the `repeat` icon, "Repeats every Thursday", with "Until Thu, May 6 · 8 events" under it. Members see it too.
+  - **Online:** the place row becomes the `video` icon, "Online", with the call link under it as a link. Members see the link only once they can see the event.
+  - **Guests:** the spots row gets a third line when guests are on the list: "Includes 2 guests". Members see it too.
+- **Files box** (#109), under About, 24px above the sign-up list:
+  - **"Files"** with a counter. One row per flyer or PDF, as the file upload field's saved rows: the 40px preview, the name as a link and "PDF · 1.2 MB". The link opens the file in a new tab through a link that lasts an hour, so a reload always gets a fresh one. Organisers also get the trash icon button, which confirms ("Remove Flyer.png?", "It's deleted for everyone.", danger "Remove file").
+  - **"Photos"** with a counter: the large-icon view's tile grid (2 columns on phones, 3 on tablets, 4 on desktop), with no name line. A tile opens the photo full size, as announcement images do. Organisers get a "…" on each tile with "Remove photo…".
+  - Organisers add more with "Add files" (default, upload icon): the last row of the Files box on phones and tablets (full width), a small button in its header on desktop. It opens the device's file chooser and the rows upload in place.
+  - Members see a box only when it has something. Organisers with nothing yet see the Files box with "No files yet." and "Add files".
+- **Guests on the sign-up list** (#121):
+  - The list box's header aside: "14 members · 2 guests". The counter counts everyone who takes a spot.
+  - A guest's row: a `mail` square (an email guest) or initials (a guest added by name), the name, a default "Guest" label on the right, and a small muted line with their answer: "Going", "Maybe", "Hasn't answered", or "Not going · doesn't take a spot". Organisers also see the email address before the answer ("sam.rivera@gmail.com · Going"). Members see "Guest" in place of a name when Google gives only an email.
+  - Organisers get a "…" icon button on each guest row: radio items "Going", "Maybe", "Not going" under a heading "Answer", a divider, then "Remove guest…" in `danger-fg`. Changing the answer saves at once with the toast "Saved. Google Calendar was updated." Removing confirms: "Remove Sam Rivera?", "Google tells them they're no longer invited.", a danger "Remove guest" and a default "Cancel".
+- **Add guests** (#121): a sheet (phone) or 480px dialog, "Add guests".
+  - A segmented control, "By email" and "By name only".
+  - By email: the several email addresses field (PR #159), hint "Google emails each one an invitation from the Service calendar. They answer in Google."
+  - By name only: a "Name" field with a default "Add" beside it (the several-addresses layout), for someone without an email. Hint: "They're on the list, but nobody contacts them."
+  - Everyone added waits in one chosen list (both kinds together) until the green "Add 2 guests" (the count; "Adding…" while it saves) and a default "Cancel". Toast: "Added 2 guests."
+  - **Spots:** when the limit is set, a small `fg-muted` line under the chosen list: "6 spots left." Adding more than are left replaces that line with the form error "Only 1 spot is left. Remove a guest or raise the attendance limit."
+  - **Full:** an attention flash at the top, "The event is full. Raise the attendance limit to add guests.", with an "Edit event" link, and the fields disabled.
+- **Cancel event…** (#108): the confirmation pattern with danger wording.
+  - Title "Cancel this event?" and "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up gets an email."
+  - "Message" (Optional, textarea), hint "Added to the email."
+  - The affected box: "16 people are told", rows for members (avatar, name) and guests (with "Google sends their update."), with "Show 12 more" after 4.
+  - One event of a series adds Google's radio group above the buttons: "This event", "This and following events", "All events".
+  - The buttons: a danger "Cancel event" and a default "Keep event" (never "Cancel", next to "Cancel event"). While saving: "Cancelling…".
+  - Afterwards the toast "Cancelled. Emails are on their way."
+- **A cancelled event:**
+  - A danger "Cancelled" label under the title, where "Closed" goes.
+  - An info flash above the facts: "**Priya Raman** cancelled this event on Mon, Mar 15.", with the message as its second line in quotes when there is one.
+  - No sign-up, check-in or note buttons, and no sticky bar. The facts box stays.
+  - In lists it keeps its row, with the danger "Cancelled" label first in its label line and the spots left out of its metadata. In the calendar it's struck through (PR #163).
+- **Delete event…** (#108): the confirmation pattern (Layout › Page patterns 7), drawn in the design file.
+  - Title "Delete this event?" and "This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification."
+  - The affected box lists what changes, one facts row each, leaving out any that don't apply:
+    - `users`: "14 members and 2 guests lose their spot";
+    - `bell`: "14 members get a notification in HQ", with "And by email or push, if they turned it on." under it. Nobody else is told;
+    - `award`: "18 members lose the credit closing gave" (a closed event only), with "Service 3h, Fellowship 1" under it;
+    - `calendar-x`: "It comes off the Service calendar in Google", with "Guests get Google's cancellation." under it;
+    - `paperclip`: "3 files are deleted".
+  - Under the box, in small `fg-muted`: "To keep it in HQ and email everyone signed up, cancel it instead." with "Cancel it instead" as a link that swaps to the cancel dialog.
+  - One event of a series adds the same radio group.
+  - A danger "Delete event" ("Deleting…") and a default "Cancel". Afterwards the Events page and the toast "Deleted. Everyone signed up was notified." (just "Deleted." when nobody was).
+  - **The notification** (Layout › Bell and notifications): `trash-2` icon, "**Beach cleanup at Mission Bay** on Thu, Mar 18 was deleted. You're no longer signed up.", with no link, since the event is gone. It always shows in HQ. Email and push follow the member's choice for a new kind in the Events group of Settings › Notifications (PR #166), "An event you signed up for is deleted", which starts with push and email on, as the cancelled kind does. Guests and members who weren't signed up get nothing from HQ; Google sends guests its own cancellation.
+- **Who sees what:** a member who isn't the organiser, a chair or an admin never sees these controls, and the server refuses them anyway (the error toast "You can't change this event.").
+
+### Notes, attendance and the closing queue (#96, #101, #97)
+
+- **Add a note and Edit note** (the event page's buttons):
+  - A sheet (phone) or 480px dialog. "Add a note" before signing up is titled "Sign up with a note"; "Edit note" is titled "Edit note".
+  - "Note", a textarea, placeholder "For example, I'll be 15 minutes late." Under it on the right, "0 of 200" in small `fg-muted`, tabular. Over 200: the counter turns `danger-fg` 600 ("214 of 200"), the field gets the error border, and "Keep the note to 200 characters." sits under it.
+  - "Who sees it", a radio group, 16px under the note: "Only the organisers" (chosen to start; second line "The organiser and the event's chairs.") and "Everyone on the list" (second line "Everyone signed up, and the organisers."). The writer picks it for each note; "Edit note" opens on the note's current choice.
+  - Buttons: green "Sign up" (signing up with the note, toast "Signed up.") or "Save note" (toast "Saved."), and a default "Cancel". Emptying the field and saving removes the note ("Note removed.").
+  - **Where notes show,** on the sign-up list, the note in quotes as a second muted line, cut short after 2 lines:
+    - the writer always sees their own;
+    - the organiser and chairs see every note;
+    - members signed up also see the notes marked "Everyone on the list". Members who aren't signed up see no notes.
+- **Submitting attendance** (#96):
+  - **When:** from the moment the event ends until it's closed, for members on the list who didn't check in. The primary action is a green "Submit attendance" (sticky bar, or the right column's full-width button).
+  - **The sheet** (phone) or 480px dialog, "Submit attendance":
+    - "The closer approves it when they close the event. It doesn't give credit by itself." in small `fg-muted`.
+    - A segmented control, "Summary" and "Times".
+    - Summary: "What you did", a textarea, placeholder "For example, came at 10 and sorted cans until noon."
+    - Times: "Arrived" and "Left" time fields side by side, starting on the event's start and end. "Enter a time you left after the time you arrived."
+    - A green "Submit attendance" ("Sending…") and a default "Cancel". Toast: "Attendance sent."
+  - **Sent:** the bar shows the attention "Waiting for approval" label and a default "Edit attendance", which opens the same sheet filled in, its button "Save changes". On desktop, the label sits above a full-width default "Edit attendance".
+  - **Checked in:** no Submit attendance; the success "Checked in" label stays (PR #167).
+  - **Closed:** the bar shows the done "Closed" label. Sending after the event closed: a danger flash in the sheet, "This event was closed, so attendance can't be sent. Ask the organiser.", and the button disabled.
+  - **On the Close event page:** "Sent attendance: "Came at 10"" or "Sent attendance: 10:00 AM–12:15 PM", always the latest version.
+- **The Close event page names the event** (settles a Gaps item): on desktop, where there's no back link, the small line under "Close event" starts with the event's name as a link: "**Blood drive volunteers** · Sat, Mar 13 · Credit: Service 3h, Fellowship 1". Phones and tablets keep the name in the back link.
+- **Sheet and button names** (settles a Gaps item):
+  - The linked events sheet is titled "Linked events". It holds "Credit comes after you attend all 3." in small `fg-muted`, then a box with one row per part: its title as a link to that event, its date, a default "This event" label on the one open, and a done "Attended" label once attended. No buttons: the x closes it.
+  - The credit sheet on the Close event page is titled "Change credit", with "For Marcus Brown at Blood drive volunteers." in small `fg-muted`, one number field per requirement with its unit as the suffix, the hint "The event gives Service 3h." under a changed one, a green "Save credit" and a default "Cancel". Toast: "Credit changed."
+- **The closing queue** (#101):
+  - **Where:** "Closing queue" (`inbox`) in the Officer group. Shown to anyone who can close at least one event: the organiser and chairs see their own events, people with permission to close any see all of them.
+  - **Underline tabs**, only for people who can close any event: "Mine" (events they organise or chair) and "All", each with a counter. Others see their own list with no tabs.
+  - **Oldest first**, always: the event that ended longest ago is at the top.
+  - **Phone and tablet:** one box, "Waiting to be closed" with a counter. Each row is a link to the Close event page: the title, then "Ended Sat, Mar 13 · waiting 2 days · 8 on the list", then the label line: a danger "Overdue" first once it has waited more than 7 days (the chapter's goal is a week), then the credit labels.
+  - **Desktop:** a table in the box: Event (title, a link), Ended ("Sat, Mar 13"), Waiting (right-aligned, "2 days"; more than 7 is `danger-fg` 600 with the "Overdue" label before it), On the list (right-aligned), Sent attendance (right-aligned), Credit (the labels). Rows are 44px; the whole row opens the Close event page.
+  - **States:** loading is the header plus 3 skeleton rows (a table: its header plus 5); empty is the box's row "No events waiting to be closed." (Empty state); failed is the one-box flash "Couldn't load the closing queue." with "Try again". A closed event leaves the list the next time it loads.
+
+### Carpools (#112)
+
+Behind the `carpools` switch. With it off, the event page has no Carpools row.
+
+- **The event page's row:** "Carpools", with a second line saying where the member stands: "3 cars · 4 seats left", "No one's driving yet", "You're riding with Jordan Lee" or "You're driving · 1 seat left". It's a link row to the Carpools page.
+- **The Carpools page:** the list page pattern at `/events/<id>/carpools`. The back link (phone and tablet) is the event's name.
+  - Title "Carpools", with a small `fg-muted` line: the event's name (a link on desktop), date and time.
+  - The primary action "Offer to drive": a green button at the right of the page header on desktop, a full-width default button under the title on phones and tablets (the list page rule). Shown only to members signed up who aren't driving or riding.
+  - **One box per car,** the member's own car first, then by seats left. Header: the driver's 24px avatar and "Jordan Lee's car", then the aside "1 of 3 seats left" (or the default "Full" label). Rows: "Leaving from Aztec Student Union lot at 1:30 PM" in small `fg-muted` when given, then one row per rider (avatar, name, accent "You" on the member's own).
+  - **Taking a seat:** a default "Take a seat" when there's a seat and the member is signed up and in no car: a small button at the right of the box header on tablet and desktop, and a full-width button as the box's last row on phones, so the driver's name keeps its line. Toast: "You're riding with Jordan Lee." Riding, that box holds "Leave car" in the same place instead, and the other boxes hold nothing.
+  - **Driving:** the driver's own box has a "…" icon button: "Change seats…" and "Stop driving…" (`danger-fg`).
+- **Offer to drive:** a sheet (phone) or 480px dialog, "Offer to drive": "Seats for riders" (a 72px number field, starting on 3), "Leaving from" (Optional), "Leaving at" (Optional, time), a green "Offer to drive" and a default "Cancel". Toast: "You're driving. 3 seats are open." "Change seats…" is the same sheet with "Save changes"; fewer seats than riders is an error: "You have 2 riders, so you need at least 2 seats."
+- **Stop driving:** the confirmation pattern: "Stop driving?", "Your 2 riders are told and lose their seat.", a danger "Stop driving" and a default "Keep driving". Cancelling the sign-up while driving adds the same sentence to its confirmation.
+- **A rider whose driver stopped:** an attention flash at the top of the Carpools page, "Jordan Lee stopped driving, so you don't have a seat. Take another one below.", and the event page's row reads "You don't have a seat".
+- **Not signed up:** the page shows the cars with an info flash, "Sign up for the event to drive or take a seat.", and no buttons. The server refuses anyway.
+- **States:** no cars is the whole-page empty state with the `car` icon, "No one's driving yet", "Offer to drive and others can take a seat.", and "Offer to drive" (signed-up members only). Loading is 2 box skeletons. The last seat taken a moment earlier: the error toast "That seat was just taken." and the box shows "Full".
+
+### Sharing calendars and events (#120)
+
+Behind the `calendar-sharing` switch. With the same steps and wording as Google Calendar's share screens.
+
+- **Sharing an event:** the event page's "Share" opens a sheet (phone) or 480px dialog, "Share event":
+  - **"Link for members"**: the HQ link as a code to copy (PR #159), hint "Opens the event in HQ, for members who can see it."
+  - **"Public link"** (organiser and chairs only): the event's Google Calendar link as a code to copy, hint "Anyone with this link can see the title, time, place and description, and save it to their own calendar."
+  - On phones that can share, a full-width default "Share with another app" (`share`) under them, opening the phone's own share sheet with the HQ link.
+  - Copying shows the "Copied." toast. No footer: the x closes it.
+- **Sharing a calendar:**
+  - **Where:** in the Calendars sheet or popover (PR #163), each chapter calendar's row gets a 32px invisible `share` icon button (`aria-label` "Share Service calendar") before its color button. Everyone sees it; what opens depends on permission.
+  - **The screen:** a sheet (phone, 90% tall) or a 640px dialog, "Share Service calendar", in two sections under section titles:
+    1. **"Share with specific people"** (people with "share calendars" only):
+       - the several email addresses field, hint "They can see all event details. Google emails them a link.";
+       - a box "Shared with" with a counter, one row per person (the `mail` square, the address, "Can see all event details"), and an x icon button (`aria-label` "Stop sharing with sam@example.com") that removes them at once with the toast "Stopped sharing with sam@example.com.";
+       - empty: no box.
+    2. **"Subscribe"** (everyone):
+       - when the member adds events they sign up for to Google Calendar: an attention flash first, "You already add events you sign up for to Google Calendar. Subscribing as well shows them twice.", with a small default "Turn off adding" (toast "Saved. HQ no longer adds the events you sign up for.");
+       - "Public URL to this calendar" and "Public address in iCal format", each a code to copy;
+       - "In Google Calendar, choose Other calendars, then From URL, and paste the iCal address. In Apple Calendar, choose File, then New Calendar Subscription." in small `fg-muted`;
+       - on phones, two default buttons sharing the width: "Add to Google Calendar" and "Add to Apple Calendar", which open each app's own subscribe step.
+  - **Buttons:** people who can share get a footer with a default "Close" and a green "Share with 2 people" (the count of addresses typed; disabled with none; "Sharing…" while it saves; toast "Shared with 2 people."). Everyone else gets no footer.
+  - **Errors:** a wrong address stays in the list (PR #159). Google failing: a danger flash at the top of the sheet's body, above both sections, "Google didn't share the calendar. Try again.", and the addresses stay.
+- **No permission:** the server refuses "share calendars" actions with the error toast "You can't share this calendar."
+
+**Don't (events):**
+- Don't put Close event anywhere before the event has ended, or show it to people who can't close the event.
+- Don't call a dialog's way out "Cancel" when its action is "Cancel event". It's "Keep event".
+- Don't show a guest's email to members, or a note to anyone its writer didn't choose ("Only the organisers" is the default).
+- Don't offer "Never" for a repeating event. Every series ends.
+- Don't make organiser controls look like member controls: the organiser's management sits in Edit, Share and More actions, and the primary action stays the one the event's state calls for.
+- Don't let a cancelled event offer sign-up, check-in or a note.
+- Don't offer a check-in close time outside the event, or one that leaves check-in open less than 30 minutes.
+
+### Members and access (#68, #69, #72, #73, #76, #79, #80, #51, #67)
+
+Designed 2026-12-04. The admin's page for the people in the chapter, built the way GitHub builds an organisation's People page: one page with Members, Invitations and Removed tabs, where inviting, importing, checking the roster, graduating and removing all start. It uses parts from PR #159 (Picker, Table with selected rows and editable cells, Filter panel, Steps, Import a spreadsheet, Roster check, Member profile). Every name and date in the examples is placeholder.
+
+**Who sees it.** "Members and invitations" (`user-plus`) in the Admin group (More on phones and tablets, the sidebar on desktop), for anyone with "invite members", "manage the roster", "remove members" or "delete an account". Each tab, button and menu item shows only with its permission and while its feature switch is on:
+
+| Part | Permission | Switch |
+|---|---|---|
+| Members tab | any of the four | `roster` |
+| Invitations tab, Invite someone, Cancel invitation, Import | invite members | `invitations` |
+| Roster check | manage the roster | `roster` |
+| Graduate (bulk action), the Stage fact, Membership stages | manage the roster (stages: admins) | `membership-stages` |
+| Timeline box, Add note, Delete note | everyone who can open the profile (notes: manage the roster; Delete note: only the officer who wrote it) | `member-timeline` |
+| Remove from chapter, Restore, Removed tab | remove members | `remove-members` |
+| Delete account | delete an account (the executive board by default) | `remove-members` |
+| Force password reset, Change sign-in email | force a password reset | `force-password-reset` |
+
+**Addresses:** `/members` (the Members tab), `/members/invitations`, `/members/removed`, `/members/import` (PR #159's steps), `/members/check` (Roster check), `/settings/profile-fields` and `/settings/profile-fields/{id}`. The back button on Import and Roster check reads "Members and invitations".
+
+**The page** (list page pattern)
+- **Page header:** the title "Members and invitations".
+  - **Desktop:** on the right, 8px apart, all 40px: default "Roster check" (`list-checks`), default "Import" (`upload`) and green "Invite someone".
+  - **Phone and tablet:** an icon button (`user-plus`, `aria-label` "Invite someone") in the header's top right. Under the title, a row of two default buttons sharing the width, 8px apart: "Import" (`upload`) and "Roster check" (`list-checks`), then 16px to the tabs. With only one of them allowed, it keeps its natural width.
+- **Underline tabs:** "Members" with the count of member records that aren't removed ("Members 601"), "Invitations" with the count not yet accepted ("Invitations 25"), and "Removed" ("Removed 4").
+- **Loading, failed, no permission:** the standard states (see Loading and Error states). A tab that loads keeps the header and tabs and shows the table's skeleton.
+
+**Members tab** (table page pattern, inside the list page)
+- **Search row:** "Search members" and "Filter" (PR #159's filter panel: "Account type" select, checkboxes "Never signed in" and "Two-step sign-in off"). Desktop shows "Account type" as an inline select, "All account types" to start, between the search and Filter.
+- **The table,** in a box whose header reads "601 members":
+  - **Columns:** the checkbox; Name (24px avatar, the name in 600, pronouns in small `fg-muted`; links to the profile); Account type for this term ("Active"); Position (default labels, or `fg-muted` "—"); Last signed in ("Mar 14"; "Never" in `fg-muted`; "Not joined yet" for an invitation not accepted; "No email" for a record without one); and a "…" icon button.
+  - **Sorting:** Name to start. Account type sorts by stage order (see Membership stages).
+  - **Phone and tablet:** it scrolls sideways. The sticky Name cell, 240px wide, holds the checkbox (12px before the avatar, with a 44px tap area around it), the avatar and name (no pronouns at these widths; a name longer than the cell is cut short with an ellipsis, and the profile shows it whole), and the row's "…" icon button at its right end, so the checkbox and the actions never scroll out of view. There's no actions column at these widths.
+  - **Desktop:** pagination, 50 a page.
+- **"…" menu** on each row (and on the profile, see below), with permission: "View profile" (`user`), a divider, "Force password reset…" (`key-round`) and "Change sign-in email…" (`mail`), a divider, "Remove from chapter…" (`user-minus`, `danger-fg`) and "Delete account…" (`trash-2`, `danger-fg`). With 5 items it's a menu on phones too. A member's own row has only "View profile".
+- **Selected rows:** the bulk bar replaces the box header (see Table): "3 selected", then a small default "Graduate…" (`graduation-cap`). There's no bulk remove or delete: each needs its own "what changes" step.
+- **Empty search:** "No members match "{search}"." with "Clear search".
+
+**Invite someone** (#68)
+- "Invite someone" opens a dialog (a sheet on phones), titled "Invite someone":
+  - "First name" and "Last name", side by side on tablet and desktop (8px apart), stacked on phones;
+  - "Email" (`type="email"`);
+  - "Account type", a select of the account types in stage order, starting on the first stage ("Pledge"), with the hint "For Spring 2027." (the current term).
+  - A green "Send invitation" ("Sending…") and a default "Cancel".
+- **Errors,** under their fields: "Enter a first name.", "Enter a last name.", "Enter an email address, like name@example.com.". An email that already belongs to a member: "This email belongs to Jordan Lee." followed by a "View profile" link. One that already has an invitation waiting: "This email already has an invitation. Resend it from the invitation list.", the last three words a link to that row.
+- **Sent:** the dialog closes, the toast says "Invitation sent to Liam Patel.", and the Invitations tab opens on "Not accepted" with Liam's new row listed first. It stays first until the page is reloaded, then takes its place in the usual order.
+- **The email** (sent from HQ's sending account through the outbox): subject "Join APO HQ" (the app name). Body: "Priya Raman invited you to APO HQ, Alpha Phi Omega's app for events, credit and dues." (the inviter, the app name, and the chapter's name from settings), a green "Accept invitation" button, then "This link works until Fri, Mar 19. If you weren't expecting this email, you can ignore it." in small `fg-muted`. The link opens PR #159's invitation page.
+- **How long a link lasts:** 7 days (proposed; a chapter setting later if wanted). Resending sends a new link and the old one stops working.
+
+**Invitations tab** (#68, #69)
+- **The box header:** "Invitations", then on the right "Show" with a select, as on the store's orders tab: "Not accepted (25)" to start, "Email bounces (1)", "Expired (3)", "No email (9)", "Waiting (12)", "Accepted (180)", "All (205)".
+- **Order:** email bounces first, then expired, no email, waiting, and accepted, each newest first.
+- **Phone and tablet rows:** the name in item title type; the email in small `fg-muted` (or "No email"); a third small `fg-muted` line saying when ("Sent Mar 12 · expires Mar 19", "Expired Mar 11", "Accepted Mar 9", "Imported Mar 8"). The status label sits on the right of the first line. A row's action sits 8px under its text, a small default button:
+  - **Email bounces** (danger "Email bounces"): the third line reads "Bounced Mar 13" in small `danger-fg`, and the button is "Fix email".
+  - **Expired** (attention "Expired"): "Resend".
+  - **No email** (default "No email"): "Add email".
+  - **Waiting** (default "Waiting"): no button. A "…" icon button on the right of the first line opens "Resend invitation", "Change email", a divider, and "Cancel invitation…" (`trash-2`, in `danger-fg`).
+  - **Accepted** (success "Accepted"): no button. The row links to the profile, with its chevron.
+- **Desktop:** a table in the box: Name, Email (with "Bounced Mar 13" under a bouncing address, in small `danger-fg`), Status, Sent ("Mar 12", or "Imported Mar 8" for a record without an email), Expires (or "Accepted Mar 9", "Expired Mar 11", "—"), and the action as a small default button or the "…" icon button, right-aligned.
+- **Fix email, Change email, Add email:** one dialog (a sheet on phones). Titles: "Fix the email for Grace Liu", "Change the email for Grace Liu", "Add an email for Ben Carter". One "Email" field, filled with the current address and focused (empty for Add), with the hint "HQ sends a new invitation to this address." A green "Send invitation" ("Sending…") and a default "Cancel". The same errors as Invite someone. Then the toast "Invitation sent to grace.liu@example.edu." Changing an email in Roster check sends the invitation the same way, with the same toast.
+- **Resend:** no confirmation. The toast "Sent a new invitation. The old link no longer works."
+- **Cancel invitation?** For an invitation sent by mistake. The confirmation pattern: "Cancel Liam Patel's invitation?", "Their link stops working, and HQ deletes the member record made for them. You can invite them again later.", a danger "Cancel invitation" ("Cancelling…") and a default "Keep invitation" (a plain "Cancel" would read as the same action). Then the row leaves the list, the tab count drops by one ("Invitations 24"), and the toast "Invitation cancelled." The audit log records who cancelled it. Only a waiting invitation offers it: someone who accepted is a member, so they're removed from the chapter instead.
+- **Empty:** a tab with none at all is the page empty state: `mail`, "No invitations yet", "Invite people one at a time, or import a spreadsheet.", and a default "Invite someone". A "Show" choice with none is one muted row: "No invitations are bouncing.", "No invitations have expired.", "Everyone has an email.", "No invitations are waiting.", "No one has accepted yet."
+
+**Removed tab** (#79, #80)
+- One box, "4 removed". Phone and tablet rows: the 40px avatar, the name, and "Removed Mar 15 by Diego Flores" in small `fg-muted`, with a small default "Restore…" (`undo-2`) 8px under the text. A deleted account: initials only, its name, "Account deleted Mar 2 by Diego Flores", a default "Account deleted" label on the right, and no button. Desktop: a table: Name, Removed (date), By, and the button.
+- **Restore?** The confirmation pattern without the danger: "Restore Ben Carter?", "They can sign in again. Their old positions, sign-ups and tasks don't come back.", a green "Restore" ("Restoring…") and a default "Cancel". Then the toast "Restored. Ben Carter can sign in again."
+- **Empty:** one muted row, "No one has been removed."
+
+**On a member's profile** (adds to PR #159's Member profile)
+- **The "…" button:** for an officer with any of the actions above, viewing someone else's profile, a square default button holding the `ellipsis` icon (40px on phones and tablets, 32px on desktop, `aria-label` "More for Jordan Lee") sits 8px right of "Edit profile", which fills the rest of the row. It opens the row menu above, without "View profile".
+- **Stage** (while stages are set): the first labelled fact in the About box: "Stage", then the account type ("Active"), with "Pledge, then **Active**, then Alumni" under it in small `fg-muted`, the member's stage in 600.
+- **Required fields missing** (own profile only): an attention flash above the boxes: "Add your major. Your chapter asks every member for it." and an "Edit profile" link. Two or more: "Add 2 details your chapter asks for: major and hometown."
+- **A removed member** (seen by officers who manage the roster or remove members): a default "Removed" label first in the label line, and an info flash under the header: "Removed from the chapter Mar 15 by Diego Flores.", with a small default "Restore…" (with permission). "Edit profile" and the "…" button are hidden until they're restored. Other members can't open the profile; their links to it are plain text.
+- **A deleted account:** the initials avatar, the name, a default "Account deleted" label, and one muted line: "This account was deleted Mar 2. Its name stays on past events and credit." Nothing else. Past sign-up lists, credit and payments still show the name, as plain text.
+
+**Remove from chapter** (#79). The confirmation pattern:
+- "Remove Jordan Lee from the chapter?", "They're signed out and can't sign in. Their history stays for reports, and you can restore them later."
+- **The box,** headed "What changes", one facts row each:
+  - `briefcase`: "Leaves 1 position", with "Historian, Spring 2027" under it;
+  - `map-pin`: "Comes off 3 upcoming sign-ups", with "Beach cleanup at Mission Bay, Sat, Mar 20, and 2 more" under it. A full event's spot goes to its waiting list;
+  - `list-checks`: "2 open tasks no longer apply", with "Pay spring dues, Spring transcript" under it.
+  - With none of these: one muted row, "No positions, upcoming sign-ups or open tasks."
+- A danger "Remove from chapter" ("Removing…") and a default "Cancel".
+- **Done:** the toast "Removed. Jordan Lee can't sign in." The member moves to the Removed tab. There's no Undo, because restoring doesn't bring back positions or sign-ups.
+
+**The last admin.** Removing or deleting the chapter's only admin isn't offered as a choice that fails later. The menu item opens a dialog (a sheet on phones) instead of the confirmation: "Jordan Lee can't be removed" ("…can't be deleted"), "They're the chapter's only admin, and someone has to be able to change permissions. Make another member an admin in Permissions first.", "Permissions" a link, and one default "Close".
+
+**Delete account** (#80). The confirmation pattern, with one more guard because it can't be undone:
+- "Delete Jordan Lee's account?", "This can't be undone. HQ deletes their personal details and keeps their name in the chapter's history."
+- **The box,** "What changes":
+  - `user-minus`: "Removed from the chapter", with the remove step's summary under it ("Leaves 1 position, comes off 3 sign-ups"). Left out for someone already removed;
+  - `trash-2`: "Personal details deleted", with "Contact details, address, birthday, photo, profile fields and Google connection" under it;
+  - `archive`: "Name kept", with "On past events, credit and payments" under it.
+- 16px under the box, a field labelled "Type **Jordan Lee** to confirm" (the name as shown). The danger "Delete account" ("Deleting…") stays disabled until it matches, ignoring case and extra spaces. A default "Cancel".
+- **Done:** the Removed tab opens, with the toast "Account deleted." The audit log records who deleted whom, without the deleted details.
+
+**Force password reset** (#51). The confirmation pattern:
+- "Reset Jordan Lee's password?", "They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working."
+- No box. When their email bounces, an attention flash 16px under the sentence: "Emails to jordan.lee@example.edu bounce, so the link may not arrive. Fix their email first." with a "Fix email" link.
+- A danger "Reset password" ("Resetting…") and a default "Cancel".
+- **Done:** the toast "Password reset. Jordan Lee was emailed a link."
+- **A member who signs in only with Google** has no password: the menu item shows disabled, with "Signs in with Google only" under it in small `fg-muted`.
+- **The member's side:** signing in with the old password opens a page in the sign-in layout: the heading "Set a new password", then "An officer reset your password. We emailed a link to j•••••@example.edu to set a new one." in `fg-muted`, centred. A full-width default "Send the link again", which waits 60 seconds between sends ("Send it again in 0:45"), and a "Back to sign in" link. Sending again shows the toast "Link sent." The link opens the forgot-password page's "Set a new password" step (#42).
+
+**Change sign-in email.** A member's sign-in email is also their contact email, and a connected Google account must use it (members change their own in Settings › Account, PR #166). An officer changes it for them here, for example when a school address stops working:
+- **Where:** "Change sign-in email…" in the "…" menu on the member's row and profile, with "force a password reset" (it decides how someone signs in, so it goes with the reset). On "Edit Jordan Lee's profile", the Email field is read only, with the hint "Jordan also signs in with this." and a "Change sign-in email" link that opens the same dialog (without the permission, the hint ends after "this."). On your own Edit profile it's read only with PR #166's hint, "Change it in Settings, under Account."
+- **The dialog** (a sheet on phones): "Change Jordan Lee's sign-in email", "Jordan signs in with this address, and members see it as Jordan's contact email. It changes once Jordan opens the link we send to the new address." Then a "New email" field (`type="email"`, focused), with the hint "Now jordan.lee@example.edu." A green "Send link" ("Sending…") and a default "Cancel".
+- **Errors,** under the field: "Enter an email address, like name@example.com.", "That's already their email.", "Another HQ account uses that address."
+- **Sent:** the toast "Link sent to jordan.lee@gmail.com." On the profile, officers see the contact email's second line, "Changing to jordan.lee@gmail.com, waiting for Jordan to confirm", in small `fg-muted`. Opening the dialog again shows an info flash above the field: "Waiting for Jordan to confirm jordan.lee@gmail.com.", second line "We sent the link Mar 15.", then 8px below "Send it again" and "Cancel the change" links, 16px apart (as in PR #166). The field starts empty with the hint "To use a different address, enter it here. The first link stops working.", and "Send link" stays disabled until something is typed. "Cancel the change" shows the toast "Change cancelled."
+- **Google sign-in connected:** the menu item works the same; the dialog adds an attention flash above the field: "Jordan signs in with Google. When Jordan opens the link, HQ disconnects Google sign-in first, because a connected Google account must use the HQ email.", second line "Jordan can connect a Google account with the new address afterwards." Nothing is disconnected until then, so Jordan can still sign in while the link waits.
+- **The emails** (through the outbox, from APO HQ):
+  - **To the new address:** subject "Confirm your new email for APO HQ". "Hi Jordan,", "Alex Kim changed the email you sign in to APO HQ with to this address. Confirm it to start using it." (the officer's name). With Google connected, also: "Confirming disconnects Google sign-in, because a connected Google account must use your HQ email. You can connect a Google account that uses this address afterwards." A green "Confirm email" button, then in small `fg-muted`: "This link works until Mon, Mar 22. Until you open it, you sign in with jordan.lee@example.edu. If you weren't expecting this email, you can ignore it." Links last 7 days, like invitations.
+  - **To the old address, at once:** subject "Your APO HQ sign-in email is changing". "Hi Jordan,", "Alex Kim asked to change the email you sign in to APO HQ with to jo•••••••@gmail.com.", "Until the new address is confirmed, you still sign in with this one. If you didn't expect this, talk to an officer." No button. In small `fg-muted`: "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed." The new address is masked, as on the reset page.
+- **The link** opens a page in the sign-in layout:
+  - "Email changed", "You sign in with jordan.lee@gmail.com now." and a full-width green "Continue to HQ". With Google disconnected, the line goes on: ", and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Settings, under Account."
+  - A member who only signed in with Google has no password, so the link opens "Set a password" instead: "You sign in with jordan.lee@gmail.com now. Google sign-in was disconnected, so set a password to sign in with.", "New password" (hint "At least 8 characters.") and "Confirm new password", the errors of PR #166's Change password, and a full-width green "Set password" ("Setting…"), which signs them in.
+  - An expired or used link: "This link has expired", "You still sign in with jordan.lee@example.edu. To try again, ask an officer to send a new link." and a "Back to sign in" link.
+- The audit log records who asked for the change and when it was confirmed.
+
+**Membership stages** (#73). In Chapter settings, at the bottom of the Account types group, a form section "Membership stages" (32px above it, as form sections have; the rest of the group comes with #49):
+- The hint: "Members move through these in order. Profiles and Roster check show each member's stage."
+- **A box,** "Stage order" with a counter, and one row per stage: "1." in `fg-muted` tabular, the account type in item title type, then on the right a "Move up" and a "Move down" icon button (`arrow-up`, `arrow-down`, `aria-label` "Move Active up") and an x icon button ("Remove Active from the stages"). The first row's up and the last row's down are disabled.
+- Under the box, 8px: "Add a stage" (a default button with the plus icon), which opens a menu of the account types not in the order. With none left, it's hidden.
+- **"Graduating makes members"**, a select of the account types, with the hint "The account type members get when you graduate them. Usually the last stage." It starts on the last stage.
+- Saved with the group's green "Save changes", like any field. Types not in the order still exist; they just have no stage.
+- **Roster check** (#72) shows the stage through its Account type column: the select lists account types in stage order, and the column sorts by stage.
+
+**Graduate members** (#73)
+- From the Members tab's bulk bar, "Graduate…" opens a dialog (a sheet on phones, 90% tall). Its title counts everyone selected ("Graduate 4 members"):
+  - "Term", a select of the current and later terms, the current one to start, with the hint "Their account type for this term becomes Alumni. Earlier terms don't change." (naming the "Graduating makes members" type);
+  - 16px below, a box "Who changes" with a counter: one row each, the 32px avatar, the name, and "Active, then Alumni" in small `fg-muted`. A member already of that type is listed after the others with "Already Alumni" as the second line and a default "No change" label, and isn't counted;
+  - a green "Graduate 3 members" ("Graduating…") and a default "Cancel". The button counts only the members who change.
+- **Done:** the toast "Graduated 3 members." The selection clears, and the Account type column shows the new type.
+- **Nobody would change:** the box's rows all read "No change", and the green button is disabled with "Graduate 0 members".
+
+**Member timeline** (#76). A box on the profile, "Timeline": the last box on every size, after About (on desktop, in the main column). It runs long, so the details members look up stay near the top.
+- **Term headings:** a heading row per term, newest first, in the picker's heading style (`canvas-subtle`, small 600 `fg-muted`, 6px 16px padding): "Spring 2027".
+- **Entries,** under their term, each a facts row (16px `fg-muted` icon, the text, a small `fg-muted` second line):
+  - account type: `users`, "Active", with "From Jan 20, 2027" (the term's start, or the date it changed mid-term);
+  - position: `briefcase`, "Historian", with "Executive board";
+  - joining: `user-plus`, "Joined the chapter", with "Sep 14, 2024 · Fall 2024 pledge class". Always the last entry;
+  - note: `sticky-note`, the note in body type (it wraps, up to 12 lines, then "Show all"), with "Mar 3 · Priya Raman" under it and a default "Private" label on the right. Shown only to people who manage the roster. On a note you wrote, a small invisible icon button (`trash-2`, "Delete note") follows the label; other officers' notes have none.
+  Within a term, entries are newest first by date. On the same date, notes come first, then positions, then the account type. Dates are in the chapter's time zone.
+- **Add note:** with "manage the roster", the box header's aside is a small default "Add note" (`plus`). It opens a dialog (a sheet on phones), "Add a note to Jordan's timeline": "Date" (today to start) and "Note" (textarea), with the hint "Only officers who manage the roster see notes." A green "Add note" ("Adding…") and a default "Cancel". Then the toast "Note added."
+- **Delete note?** Only the officer who wrote a note can delete it. The confirmation pattern: "Delete this note?", "It comes off Jordan's timeline for everyone. The audit log keeps a record that you deleted it.", a danger "Delete note" ("Deleting…") and a default "Cancel". Then the toast "Note deleted." Notes can't be edited: to correct one, delete it and add a new note.
+- **Long timelines:** after 12 entries, a link row "Show earlier entries".
+- **Loading:** the header and 3 skeleton rows.
+
+**Profile fields** (#67). The "Profile fields" group in Chapter settings (settings pattern).
+- **Above the list,** in small `fg-muted`: "Profiles show these in this order. The first seven are built into HQ."
+- **The list:** a box "Profile fields" with a counter, and a small default "Add field" (`plus`) in the header (on phones, a full-width default "Add field" under the box). One row per field, in the order profiles show them:
+  - the name in item title type, then a small `fg-muted` line: the kind, who sees it and who edits it ("Short text · Every member sees it · The member and officers edit it");
+  - a default "Required" label on the right when onboarding asks for it;
+  - the built-in fields come first, in this order, and can't be moved or deleted: Name, Pronouns, Contact phone, Contact email, Birthday (month and day), Birth year, Home address. Their rows open the same form with the name and kind read only;
+  - the chapter's own fields follow, each with a "…" icon button on the right: "Move up", "Move down", and "Delete field…" in `danger-fg`. The row itself opens the form.
+- **The form** (form page pattern, "New field" or the field's name as the title):
+  - "Name" ("Major"). Left empty: "Give the field a name." On a built-in field it's read only, with the hint "Built into HQ, so it can't be renamed or deleted.";
+  - "Kind", a select: Short text, Paragraph, Date, Choice from a list. A choice field gets an "Options" list under it, one text field per option with an x icon button, then an "Add option" link;
+  - "Who can see it", a radio group: "Every member" and "Private", with "Only the member and officers who manage the roster." under Private;
+  - "Who can edit it", a radio group: "The member and officers" and "Only officers", with "Officers who manage the roster." under the second;
+  - a checkbox "Ask for it during onboarding", with "New members fill it in before they reach HQ. Members already here see it as missing on Roster check." under it. Built-in Name, Contact phone and Contact email are always asked for and show this checkbox locked on, with "HQ always asks for this." under it;
+  - a green "Save field" (or "Add field") and an invisible "Cancel". A chapter field has a danger outline "Delete field…" at the bottom.
+  - **Starting values** for the built-ins: Name, Pronouns, Contact phone, Contact email and Birthday: every member sees them. Birth year and Home address: private. All: the member and officers edit them.
+- **Delete field?** The confirmation pattern: "Delete the Major field?", "It comes off every profile, and the answers 48 members gave are deleted.", a danger "Delete field" ("Deleting…") and a default "Cancel". Then the toast "Field deleted."
+- **On profiles:** the chapter's fields show in the About box in this order. A private field shows only to the member and officers who manage the roster (it's never sent to anyone else's browser), with a default "Private" label on its right. A field with no value is left out, except on the member's own profile, where a required one shows "Not filled in" in `fg-muted`. The Full first name fact in PR #159 follows the same rule, so it takes the "Private" label too.
+- **On Edit profile:** the built-in Birthday ("Birthday", a date field with the hint "Month and day. Every member sees these."), Birth year (Optional) and Home address (Optional) join the Contact section, after Email. A form section "Chapter details" after Contact holds the chapter's own fields. A field the member can't edit shows as a disabled field with the hint "Only officers can change this." Officers editing someone else's profile use the same form, titled "Edit Jordan Lee's profile". The Email field is read only on both, because it's also the sign-in email (see Change sign-in email).
+
+**Don't**
+- Don't remove, delete or reset from a bulk action. Each person gets their own "what changes" step.
+- Don't offer Undo after removing a member; restoring doesn't bring back positions or sign-ups.
+- Don't use a red label for an expired invitation or a member without an email. Only a bouncing email is danger.
+- Don't put the Graduate action on the roster. It lives on Members and invitations, where the selection is.
+- Don't show notes or private fields to anyone outside the rule, not even as a blurred or locked row.
+- Don't offer "Delete note" on someone else's note, not even to admins.
+- Don't switch a member's sign-in email, or disconnect their Google sign-in, before they open the link at the new address.
+
+### Group email
+
+Designed 2026-12-04 (#142, ADR 0007). An officer with "email members" writes one email to a chosen audience. HQ sends each member their own copy from the app's sending account, with their preferred first name filled in and replies going to the officer. It uses the picker, the chosen list and saved filters from Components (PR #159).
+
+**Where it lives**
+- "Group email" (`mail` icon) is the last item of the Officer group, in More on phones and tablets and in the desktop sidebar. It shows only with "email members" and while the `group-email` switch is on.
+- Opening it without the permission (a typed address) shows the No permission state. With the switch off, the page is Not found.
+
+**The Group email page** (list page pattern)
+- **Page header:** "Group email", and the primary action "New email": a green large button on desktop, a `plus` icon button (`aria-label` "New email") on phones and tablets.
+- **One box, "Sent"**, with a counter, newest first. Everyone with "email members" sees every group email the chapter has sent, so two officers don't send the same news twice.
+  - **Phone and tablet rows:** the subject in item title type (two lines at most, then an ellipsis), then a small `fg-muted` line, "To Actives, Pledges, Behind on Service · Priya Raman · Mon, Mar 15", then a second, "68 sent · 2 skipped", with "2 skipped" in `danger-fg`. While it's sending, an attention "Sending" label sits on the right of the subject. The row opens the email's page.
+  - **Desktop:** a table in the box. Columns: Subject (a link), To, Sent by (24px avatar and name), Sent (date and time, never wrapping) and Delivered ("68 of 70", tabular, right-aligned). The Subject cell holds the "Sending" label after the text while it sends.
+  - **Long lists:** "Show more" on phones and tablets; pagination on desktop.
+- **Empty:** the empty state, `mail` icon, "No group emails yet", "Emails you send to members show up here.", and a default "New email" button.
+- **Loading:** 3 skeleton rows (desktop: the header row and 5). **Failed:** the page failed flash.
+
+**New email** (form page pattern, 640px)
+- **Title:** "New email". Phone and tablet: back to "Group email" in the app bar.
+- **To:** the picker, choosing several, placeholder "Search saved filters, account types, groups and positions" (cut short with an ellipsis where it doesn't fit). On tablets its sheet is a dialog titled "Choose who gets this email", with "3 chosen" on the left of its footer and the green "Done" on the right. Its groups, in order: "Your saved filters", Account types, Groups, Positions. Single members aren't offered: to write to one person, use their email.
+  - The hint under the label: "Saved filters are counted again when you send."
+  - Its chosen list follows, each row's line saying its kind and size: "Saved filter · 14 members now", "Account type · 52 members", "Group · 6 members".
+  - The audience count, 8px under the list, in small `fg-muted`: "Covers 70 members". When some of them have an email marked bouncing, a second sentence follows in the same line: "2 will be skipped because their email bounces."
+- **Subject:** a text field.
+- **Message:** a textarea, 240px tall at the start (200px on phones), growing with the text up to 480px, then scrolling inside.
+  - It starts with "Hi {first name}," and an empty line, the cursor after them.
+  - On the label's line, right-aligned: "Insert first name", a link-style button that puts `{first name}` where the cursor is.
+  - The hint under the label: "Plain text. A blank line starts a new paragraph, and links work. {first name} becomes each member's preferred first name."
+  - No formatting toolbar, no attachments and no images. The email is plain text plus the simple HTML HQ builds from it (see The email itself).
+- **From and replies:** a box 16px under the message, with two fact rows:
+  - `mail`: "From APO HQ" (the app's name from settings), with "notifications@hq.aposdsu.org" under it;
+  - `reply`: "Replies go to you", with "priya.raman@gmail.com" (the officer's contact email) under it, and a "Change it in your profile" link after the address.
+- **Buttons:**
+  - **Desktop:** a green "Send" and a default "Preview" (`eye` icon) at the bottom of the form, left-aligned, then "Cancel" as an invisible button.
+  - **Phone and tablet:** the sticky action bar holds the green "Send" and a default "Preview" (on phones Send fills the remaining width; on tablets both keep their natural width, as the sticky action bar does). There's no Cancel in the bar; the app bar's back button leaves.
+- **Errors** (the form rules in Components; checked when Send is pressed):
+  - "Choose who gets this email." (under To);
+  - "Add a subject.";
+  - "Write a message.";
+  - "HQ only fills in {first name}. Change or remove {name}." for any other word in braces;
+  - two or more: the "Fix 2 problems before sending." flash at the top.
+- **Leaving with something typed:** nothing is lost. What's typed is kept on this device until it's sent or discarded. Opening New email again shows an info flash at the top, "Picking up where you left off.", with a "Discard" link that empties the form (no confirmation; it's only a draft on this device).
+- **Loading:** the form shows at once. The picker loads its results when opened (its own loading rows).
+
+**Preview** (a 640px dialog on desktop and tablet, a sheet on phones, titled "Preview")
+- First line, small `fg-muted`: "As Jordan Lee will get it." with a "Show another member" link that moves to the next member in the audience.
+- Then a box drawn like an email:
+  - a labelled facts list (the 120px label column on desktop; label over value on phones): From "APO HQ <notifications@hq.aposdsu.org>", Reply to "Priya Raman <priya.raman@gmail.com>", To "Jordan Lee <jordan.lee@example.edu>", Subject;
+  - a 1px `border-muted` line;
+  - the message with the name filled in, 16px padding, paragraphs 16px apart, links underlined;
+  - the footer as the email shows it (below).
+- **Footer:** a default "Close". The preview sends nothing.
+- With nobody chosen yet, the first line reads "Nobody is chosen yet, so this shows your own name.", the message uses the officer's own name, and "To" shows "(nobody chosen yet)" in `fg-muted` (an empty subject shows "(no subject yet)").
+
+**Sending** (confirmation pattern; nothing is deleted, so the button is green, the screen's one primary action)
+- **Title:** "Send this email to 70 members?"
+- **Text:** "Each member gets their own copy with their first name filled in. Replies go to priya.raman@gmail.com."
+- **Box:** one row per chosen audience with its count ("Actives · 52 members"), then, when anyone overlaps, a small `fg-muted` line under the box, "Members in more than one are emailed once."
+- **Skipped**, only when some emails bounce: a second box under the first, whose one row has a `danger-muted` square with a `danger-fg` `circle-alert` icon, "2 skipped", and under it, small `fg-muted`, "Their email bounces: Grace Liu, Noah Williams." (up to 5 names, then "and 3 more").
+- **Buttons:** green "Send email" and default "Cancel". While it queues: "Sending…", Cancel is disabled, the x is hidden and the backdrop doesn't close it.
+- **Sent:** the email's page opens, with the toast "Sending to 70 members." The draft on this device is cleared.
+- **Failed to queue:** the error toast "Couldn't send. Try again.", the dialog stays open, and the form keeps everything.
+
+**The email's page** (detail page pattern)
+- **Title:** the subject. Under it, small `fg-muted`: "Sent by **Priya Raman** · Mon, Mar 15 at 4:12 PM" (the name in `fg-default` 600).
+- **Label:** attention "Sending" while copies are going out, then success "Sent".
+- **Facts box:**
+  - `users`: "To Actives, Pledges, Behind on Service", with "70 members" under it;
+  - `send`: "68 sent", with "2 skipped" under it in `danger-fg` when there are any;
+  - `reply`: "Replies go to priya.raman@gmail.com".
+- **While sending:** the `send` fact reads "40 of 68 sent", with a 4px bar under it (`progress-track` filled with `accent-emphasis`, as uploads do) and "You can leave this page. Sending carries on." in small `fg-muted`. The page refreshes the figure every few seconds.
+- **Gmail's daily limit reached:** an attention flash under the title: "Gmail's daily limit was reached.", second line "HQ sends the other 28 tomorrow from 8:00 AM. Nobody gets a second copy." The label stays "Sending".
+- **Google can't send at all** (the connection is broken): an attention flash: "HQ can't reach Gmail right now.", second line "It keeps trying and sends the rest once the Google connection works again. Admins see this on the System page."
+- **Message:** a section title, then a box holding the message as written, `{first name}` and all, keeping its line breaks.
+- **Skipped** (only when some were skipped): a box titled "Skipped" with a counter. Its first row is small `fg-muted` text: "Their email bounces, so HQ didn't send to them. Once their address is corrected, email them yourself." Then a row per member: the avatar, the name, and their address in small `fg-muted` with a danger "Email bounces" label on the right. For people who can manage the roster, the box ends with a link row: "Correct them on the roster check", opening its Email bounces tab.
+- **Later bounces:** under the facts box, small `fg-muted`: "Addresses that bounce after sending are marked on the roster check within the hour."
+- **Phone and tablet:** title, label, flash, facts box, Message, Skipped. No sticky action bar: the page has no action.
+- **Desktop:** the main column holds the title, label, flash, Message and Skipped. The right column holds only the facts box.
+
+**The email itself** (what members receive)
+- **Sender:** "APO HQ" <notifications@hq.aposdsu.org>. **Reply-To:** the officer's name and contact email. **To:** the member alone. **Subject:** as written.
+- **HTML part:** no images, no logo, no colors behind the text, so mail apps' own light and dark modes work. The system font stack, 16px on 24px, `#1F2328` text, at most 600px wide. Paragraphs from the blank lines, 16px apart. Links in `#0969DA`, underlined.
+- **Footer:** 32px under the message, after a 1px `#D1D9E0` line, in 13px `#59636E`: "Priya Raman sent this to Actives, Pledges and Behind on Service through APO HQ. Reply to reach Priya." A saved filter is named by its name.
+- **Plain text part:** the same words, with the footer after a line of two dashes.
+- **No unsubscribe link:** group emails aren't a notification kind, so members can't turn them off (see Still to decide in the PR).
+
+**Don't**
+- Don't let the picker add single members, or a pasted list of addresses. Audiences come from the chapter's own groupings.
+- Don't add a rich-text editor, attachments or images.
+- Don't show other members' addresses to the officer anywhere on these pages, except the skipped list.
+- Don't send from the officer's own Gmail. Every copy comes from the app's sending account.
+
+### Shared files
+
+Designed 2026-12-04 (#138, #139, #144, ADR 0009). One list of files from the chapter's own Google Drive that every member can open. People with "manage shared files" who hold a position with its own chapter Google account add files with Google's own file picker; HQ checks each file once and keeps only its details. The list uses the list page pattern, plus the filter panel, the large-icon view and the segmented control from Components (PR #159).
+
+**Kinds of file and their icons** (16px in rows, 32px in tiles, in `fg-muted`)
+
+| Kind | Word in the metadata line | Icon |
+|---|---|---|
+| Google Doc | Google Doc | `file-text` |
+| Google Sheet | Google Sheet | `file-spreadsheet` |
+| Google Slides | Google Slides | `presentation` |
+| PDF | PDF | `file` |
+| Image | Image | `image` |
+| Anything else | File | `file` |
+
+HQ uses lucide icons for these, never Google's product icons.
+
+**The page** (list page pattern)
+- **Page header:** "Shared files".
+  - **"Add from Google Drive"** (`plus` icon), for members who can add files: a green large button on the right on desktop; a full-width default button under the title on phones and tablets.
+  - **Someone with "manage shared files" but no position account:** no button. Under the title, small `fg-muted`: "To add files, you need to hold a position with its own chapter Google account."
+  - **Holding two or more position accounts:** the button opens a menu (a sheet on phones, titled "Add from Google Drive") with one item per position: the position's name, and its account in small `fg-muted` under it ("VP Service", "service@aposdsu.org"). On tablet and desktop it's a 264px menu under the button (right-aligned to it on desktop). The phone sheet starts with a small `fg-muted` line, "Sign in to Google as the position's account." Choosing one opens Google with that account suggested.
+- **Search and filter row:** "Search files", then a "Sort" default button (`arrow-up-down`; on phones and tablets a 40px icon button, `aria-label` "Sort"), then filters:
+  - **Phone and tablet:** a "Filter" button opening the filter panel (a sheet titled "Filter files", no saved filters) with three fields: "Kind" (a select: Any kind, Google Docs, Google Sheets, Google Slides, PDFs, Images, Other files), "Added by" (a select of the people who added files) and a checkbox, "Only files that no longer open". Its footer: "Clear all" and a green "Show 12 files".
+  - **Desktop:** the three as inline dropdown buttons after the search field: "Kind", "Added by" and "Status" (Any, Opens, No longer available), each a default button with `chevron-down`, then Sort.
+  - Filters that are on show as filter chips under the row.
+- **Sort:** the menu from the large-icon view: "Name", "Date added" and "Last updated" as radio items. It starts on Date added, newest first, so new files are on top. On desktop, the table's sortable headers set the same sort, and pressing the sorted header again reverses it.
+- **The box:** "Files" with a counter. On the right of its header: the current sort in small `fg-muted` ("Date added"), then the view switch (List, Large icons). The view starts as List, and each member's choice is kept.
+
+**List view**
+- **Phone and tablet rows** (one box of rows): a 40px preview square (6px radius, `canvas-subtle`, 1px inner `border-muted` outline, as in the file upload field) holding the kind's icon; the name in item title type (two lines at most, then an ellipsis); a small `fg-muted` line, "Google Doc · Updated Mar 10"; and a second, "Added by Priya Raman, Mar 2". The row ends with a 16px `external-link` icon in `fg-muted` where other rows have a chevron.
+- **Desktop:** a table in the box. Columns: Name (the kind's icon, then the name as a link), Kind, Added by (24px avatar and name), Added, Last updated, and, for people who manage shared files, a 44px column of "…" buttons. Name, Added and Last updated are sortable. Dates never wrap.
+- **Opening a file:** the row, or the name on desktop, opens the file in Google in a new tab. Its accessible name says so: "Rush week schedule, Google Doc, opens in Google Drive".
+- **"…" (with "manage shared files"):** a 32px icon button (40px on phones), `aria-label` "More for Rush week schedule", opening a menu: "Rename…", then a divider and "Remove…" in `danger-fg`. On phones the button sits after the `external-link` icon, inside the row.
+
+**Menus:** on tablet and desktop every menu here ("…", Sort, the position accounts) opens under its own button, 4px below it, right-aligned to buttons on the right; on phones they're sheets.
+
+**Large-icon view:** as Components › Large-icon view, with the kinds' icons above. The tile's "…" holds the same menu.
+
+**A file that no longer opens** (marked by the daily check, #144)
+- **Row:** the preview square turns `danger-muted` with a `danger-fg` `circle-alert` icon. The name is plain text, not a link, and the row has no `external-link` icon. The first metadata line becomes a danger "No longer available" label followed by "Added by Priya Raman, Mar 2" in small `fg-muted`.
+- **For the person who added it and for people who manage shared files**, a second line in small `fg-muted`: "Google can't open it anymore. Fix its sharing in Drive, or remove it." Their "…" menu starts with "Open in Google Drive", for an owner who can still reach it.
+- **Desktop table:** the same label in the Last updated cell.
+- **Tile:** the preview area shows the `circle-alert` icon in `danger-fg` on `danger-muted`, and the label replaces "Updated Mar 2".
+- **When it opens again,** the next check removes the mark.
+
+**States**
+- **Empty, for someone who can add files:** the empty state: `folder` icon, "No shared files yet", "Files the chapter needs, like schedules and handbooks, live here.", and a default "Add from Google Drive" button.
+- **Empty, for everyone else:** the same, with "Files your officers share show up here." and no button.
+- **Search with no results:** "No files match "{search}"." and "Clear search". **Filters with no results:** "Nothing matches these filters." and "Clear filters".
+- **Loading:** list view, 3 skeleton rows (desktop: the header row and 5); large icons, 4 skeleton tiles (a `canvas-subtle` preview block and two text bars).
+- **Failed:** the page failed flash.
+
+**Adding a file**
+1. **The button:** "Add from Google Drive" shows "Opening Google Drive…" with the spinner while Google's script loads (usually under a second).
+2. **Google's sign-in,** in Google's own window, only when Google doesn't remember the account. HQ suggests the position's account.
+3. **Google's file picker,** Google's own screen over HQ. HQ asks it to show My Drive and the chapter's shared drives, one file at a time, titled "Choose a file to share with the chapter". HQ draws nothing of its own while it's open.
+4. **HQ checks the file** in a dialog titled "Add to shared files" (480px on desktop and tablet, a sheet on phones):
+   - at the top, the file as a row: its preview square, its name, and its kind;
+   - under it, the checks, one row each, 8px apart: a 16px icon and the text, with a second line in small `fg-muted` when there's something to say;
+   - while checking (usually under 2 seconds), the check rows are skeleton bars and the buttons are disabled.
+5. **Every check passed:**
+   - the checks, each with a `success-fg` `check` icon:
+     - "From leadership@aposdsu.org, a position account you hold";
+     - "Owned by aposdsu.org", or "In the Exec board shared drive";
+     - "Anyone with the link can open it";
+   - then the field "Name in HQ", filled with the name from Drive, with the hint "Only changes the name in HQ. The file in Drive keeps its name.";
+   - then, in small `fg-muted`: "Every member gets a notification.";
+   - buttons: green "Add file" and default "Cancel". While it saves: "Adding…".
+   - **Added:** the dialog closes, the toast says "Added Rush week schedule. Members were notified.", and the file is in the list.
+6. **A check failed:** HQ stops at the first failure. The checks that passed keep their `check` icons; the failed one has a `danger-fg` `circle-alert` icon and says what to change. There's no name field, and no green button: default "Pick another file" and "Cancel".
+
+   | Failed check | First line | Second line |
+   |---|---|---|
+   | The account | Picked as treasurer@aposdsu.org | That isn't the account of a position you hold. Pick again, signed in to Google as leadership@aposdsu.org. |
+   | The owner | Owned by marcus.brown@gmail.com, outside aposdsu.org | Shared files must live in the chapter's Drive. Move it to a chapter shared drive, or make a copy in leadership@aposdsu.org's Drive, then pick that. |
+   | Link sharing | Only people given access can open it | In Google Drive, choose Share and set General access to "Anyone with the link", then pick it again. **Open in Google Drive** |
+   | Sharing can't be read | You can't see who this file is shared with | Ask its owner, Marcus Brown, to set General access to "Anyone with the link". |
+   | In the trash | This file is in the trash | Restore it in Google Drive, then pick it again. |
+
+   "Open in Google Drive" is a link that opens the file in a new tab. When the member holds several position accounts, the account row names them all: "…signed in as leadership@aposdsu.org or service@aposdsu.org."
+7. **Already in the list:** in place of the checks, an info flash: "Rush week schedule is already in shared files.", second line "Added by Priya Raman on Mar 12." and a "Show it" link that closes the dialog and scrolls the list to the file. Buttons: "Pick another file" and "Cancel".
+8. **Google didn't answer:** a danger flash in the dialog, "Google didn't answer. Try again in a minute.", with default "Try again" and "Cancel".
+9. **The member can't add files anymore** (their position or permission changed since the page loaded): a danger flash, "You can't add files right now.", second line "Ask an admin if you think you should." and a "Close" button.
+10. **The browser blocked Google's window:** no dialog; the error toast "Your browser blocked Google's sign-in window. Allow pop-ups for this site, then try again."
+11. **Closing Google's picker without choosing:** nothing happens.
+
+**Renaming** (#139): "Rename…" opens a dialog (a sheet on phones) titled "Rename file": the field "Name in HQ", focused with its text selected, and under it, small `fg-muted`, "Name in Drive: Rush_schedule_FINAL_v3". Green "Save" and default "Cancel". Empty: "Give the file a name." Saved: the toast "Renamed."
+
+**Removing** (#139): the confirmation pattern, without the affected box. "Remove Rush week schedule?", "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified.", red "Remove file". Done: the toast "Removed from the list."
+
+**On the home page:** the "Recently shared files" block (side column on desktop) is a box with that title, the 3 newest files as rows (the 32px preview square, the name, and "Added Mar 2 by Priya Raman" in small `fg-muted`), each opening the file in Google, and on the right of the box header an "All files" link to the page. With no files: one muted row, "No shared files yet."
+
+**Notifications** (the bell, the notifications page, and the email's subject)
+
+| What happened | Icon | In HQ | Email subject | Opens |
+|---|---|---|---|---|
+| A file was added | `folder` | **Priya Raman** added **Rush week schedule** to shared files. | Rush week schedule was added to shared files | The file, in Google |
+| A file stopped opening | `circle-alert` | **Rush week schedule** stopped opening. Fix its sharing in Drive, or remove it. | Rush week schedule stopped opening | Shared files, filtered to files that no longer open |
+| Minutes were linked | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 are posted. | Minutes are posted: Chapter meeting, Sun, Mar 14 | The event page |
+| Minutes changed in Drive | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 were updated. | Minutes were updated: Chapter meeting, Sun, Mar 14 | The event page |
+
+**Don't**
+- Don't offer a field for pasting a link. Files come only through Google's picker.
+- Don't draw Google's picker or sign-in, or copy Google's product icons or the Drive logo into HQ.
+- Don't show the position account's address to members who can't add files.
+- Don't add folders.
+
+### Meeting minutes
+
+Designed 2026-12-04 (#145, ADR 0009). The minutes of a meeting are a Google Doc from the chapter's Drive, linked on the event's page. They're picked with the same Google picker and checked by the same rules as shared files. There's no "meeting" kind of event: any event can have minutes.
+
+**Who can link them:** the event's organiser, its chairs, and anyone with "manage shared files", while the `minutes` switch is on.
+
+**Before minutes are linked**
+- Members see nothing about minutes.
+- People who can link them get a secondary action, "Link minutes" (`file-text` icon):
+  - **Someone who manages shared files but doesn't run the event:** on phones and tablets a default button after "Share" in the row under the title (the row wraps, 8px apart); on desktop an invisible button after "Share" in the right column.
+  - **The organiser and chairs,** whose page has the organiser's actions (Edit, Share, More actions; the events design, PR "Design: events"): on phones and tablets "Link minutes" is the first item of the More actions menu, above "Add guests"; on desktop it's an invisible button after "Share" in the right column. Once minutes are linked, the item goes and the Minutes box's "…" takes over.
+
+**Linked** (everyone who can see the event)
+- **Where:** a box titled "Minutes", 16px under the facts box on phones and tablets. On desktop, at the top of the main column's content: after the title, labels and any flash, before About.
+- **The row:** the 40px preview square with `file-text` (32px on desktop), the Doc's name in item title type, then two small `fg-muted` lines: "Google Doc · Updated Mon, Mar 15 at 9:40 AM" and "Linked by Jordan Lee". It ends with the 16px `external-link` icon and opens the Doc in Google in a new tab.
+- **"…" for people who can link minutes:** "Change minutes…", then a divider and "Unlink…" in `danger-fg`.
+- **No longer opens:** the row is drawn as a shared file that no longer opens: the danger square, the name as plain text, and a danger "No longer available" label. People who can link minutes also see "Google can't open it anymore. Fix its sharing in Drive, or change the minutes."
+
+**Linking** (the same steps as adding a shared file)
+- Google's picker shows only Google Docs, titled "Choose the minutes".
+- The dialog is titled "Link minutes". Its checks:
+  - "A Google Doc" (failed: "Minutes have to be a Google Doc." / "Pick a Doc, or make one from this file in Google Drive.");
+  - "Owned by aposdsu.org", or "In the Exec board shared drive" (failed: as for shared files);
+  - "Anyone with the link can open it" (failed: as for shared files).
+- No name field: HQ shows the Doc's own name.
+- Under the checks, in small `fg-muted`: "52 members who can see this event get a notification."
+- Buttons: green "Link minutes" and default "Cancel". While it saves: "Linking…".
+- **Linked:** the toast "Minutes linked. 52 members were notified.", and the Minutes box appears.
+- Failed checks, Google not answering and a blocked window: as for shared files.
+
+**Changing:** "Change minutes…" opens Google's picker again. The dialog is titled "Change minutes", its button "Link these minutes", and its line "52 members who can see this event get a notification." Done: the toast "Minutes changed. 52 members were notified."
+
+**Unlinking:** the confirmation pattern, without the affected box: "Unlink the minutes?", "They leave this event's page. The Doc stays in Google Drive, and nobody is notified.", red "Unlink". Done: the toast "Minutes unlinked."
+
+**Updated in Drive:** the daily check reads the Doc's last change. When it's newer, the "Updated" line changes and the people who can see the event are notified (see Shared files › Notifications).
+
+**Loading and errors:** the Minutes box loads with the event page (one skeleton row). If only the minutes fail to load, the box shows "Couldn't load the minutes." and "Try again", and the rest of the page works.
+
+**Don't**
+- Don't write or show the minutes' text inside HQ. HQ links the Doc; Google shows it.
+- Don't show the Minutes box, or an empty one, to members before minutes are linked.
+- Don't add minutes to the shared file list. They live on their event.
+
 ## Elevation & Depth
 
 Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows, the app bar and the tab bar have no shadow. Only things that float above the page get one:
@@ -2332,13 +2957,13 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 | Variant | Words |
 |---|---|
-| success | On pace, Approved, Paid, Connected, On, Within budget, Checked in, On (two-step sign-in), Ready, Within limit |
+| success | On pace, Approved, Paid, Sent, Accepted, Connected, On, Within budget, Checked in, On (two-step sign-in), Ready, Within limit |
 | danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Urgent |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Near the limit, Not paid, To review, Clash, Missing fields |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending, Expired, Near the limit, Not paid, To review, Clash, Missing fields |
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You, Current |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
-| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Not yet due, Hand entry off, Not connected, Off, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, Officers only, No email, Couldn't read |
+| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Waiting, Removed, Account deleted, Private, Required, No change, This event, Not yet due, Hand entry off, Not connected, Off, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, No email, Couldn't read |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 - **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
@@ -2607,6 +3232,7 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **Items:** 32px tall (40px on phones), 8px padding, 6px radius, `control-hover` on hover. Optional 16px icon in `fg-muted`.
 - **Dividers:** 1px `border-muted` with 8px around them.
 - **Destructive items:** `danger-fg`.
+- **Disabled items** (Members and access): the icon and text at 50% opacity, no hover, and a small `fg-muted` line under the text at full strength saying why ("Signs in with Google only"), so the reason stays readable.
 - **Phone:** menus with more than 6 items open as a sheet instead.
 
 ### Filter panel, filter chips and saved filters
@@ -2684,11 +3310,14 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 | Roster search | No members match "{search}". | Clear search |
 | Filters with no results | Nothing matches these filters. | Clear filters |
 | Notifications | No notifications. | none |
-| Shared files | No shared files yet. | Add from Google Drive (with permission) |
+| Shared files | No shared files yet. | Add from Google Drive (with permission; see Shared files) |
+| Shared files search | No files match "{search}". | Clear search |
+| Group email | No group emails yet. | New email |
 | Closing queue | No events waiting to be closed. | none |
 | Audit log | Nothing has been recorded yet. | none |
 | Announcements | No announcements. | New announcement (with permission) |
 | What I owe | You don't owe anything. | none |
+| Carpools | No one's driving yet. | Offer to drive (signed-up members) |
 | Calendar list | Nothing coming up. | Show all calendars (when some are hidden) |
 | Calendar, calendars hidden | No events in the calendars you're showing. | Show all calendars |
 | Calendar month, week or day | No events in March. (this week, on Thu, Mar 18) | none |
