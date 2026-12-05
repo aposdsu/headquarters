@@ -594,6 +594,303 @@ These need a design before they're built. Their tickets stay blocked until `DESI
 
 Every other screen is built from the patterns and components here.
 
+### Chapter settings (#66, #48, #49)
+
+Designed 2026-12-04: the admins' settings for the chapter, with its real groups. It uses the same layout as the member's own Settings (PR #166) and parts from PR #159 (Logo and color fields, File upload field, Picker). The Check-in and Money groups are PR #167's, unchanged.
+
+**Getting there:** "Chapter settings" (`settings` icon) in the Admin group: in More on phones and tablets, in the sidebar on desktop. It shows to anyone who can open at least one group below.
+
+**Addresses:** `/chapter` (the list of groups on phones and tablets; on desktop it opens the first group the person can open), then one address per group (in the table), plus `/chapter/terms/new`, `/chapter/terms/{id}`, `/chapter/account-types/new` and `/chapter/account-types/{id}`. Each has its own address, so the back button works.
+
+**Groups,** in this order. A group shows only to people with its permission and while its feature switch is on.
+
+| Group | Icon | Address | Summary line (phone and tablet list) | Permission (default holders) | Ticket |
+|---|---|---|---|---|---|
+| General | `settings` | `/chapter/general` | "APO HQ · Pacific time" | Change chapter settings (admins) | #66 |
+| Words | `type` | `/chapter/words` | "Line, Big, Little, Pledge class" (the chapter's words) | Change chapter settings (admins) | #66 |
+| Menu links | `external-link` | `/chapter/links` | "3 links" or "No links" | Add navigation links (admins) | #66 |
+| Terms | `calendar-range` | `/chapter/terms` | "Spring 2027 is current" or "No current term" | Change chapter settings; "Change term dates" for the dates (admins) | #48 |
+| Account types | `users` | `/chapter/account-types` | "Pledge, Active, Alumni" | Change chapter settings (admins) | #49 |
+| Profile fields | `id-card` | `/chapter/profile-fields` | "4 fields" | Designed with the member pages (#67) | #67 |
+| Check-in | `qr-code` | `/chapter/check-in` | "QR code, photo, typed code" | PR #167 | #106 |
+| Money | `banknote` | `/chapter/money` | "Venmo @apo-sdsu" or "No Venmo account" | PR #167 | #131 |
+| Google connection | `link-2` | `/chapter/google` | "Both accounts connected", or "Sending account disconnected" in `danger-fg` | Manage HQ's Google connection (admins) | #40 |
+
+A group added later goes before Google connection.
+
+**Layout:** the Member settings layout (PR #166), word for word, with "Chapter settings" in place of "Settings":
+- **Phone and tablet, `/chapter`:** the page title "Chapter settings", then one box with a link row per group: its 16px icon in `fg-muted`, its name in item title type, the summary line under it in small `fg-muted`, and the chevron. Tablets use the phone layout in a 640px column.
+- **A group's page (phone and tablet):** the back button "Chapter settings", the group's name as the page title, then its boxes or form. A form page opened from a group (a term) has the group's name as its back button ("Terms").
+- **Desktop:** the page title "Chapter settings", then the 220px sub-navigation and the group (max 640px), 24px apart. The group's name is an `h2` with the 1px `border-muted` line under it. A form page opened from a group keeps that group current in the sub-navigation and uses its own name as the `h2` ("Spring 2027").
+- **Saving:** groups with fields save with a green "Save changes" (the sticky action bar on phones and tablets; under the form on desktop, with "Cancel"), then the toast "Saved." Groups that are lists (Menu links, Terms, Account types) have no save button; each change saves on its own.
+
+**General** (#66). A form:
+- **"Name"**, a text field ("APO"). Hint, which updates as it's typed: "HQ calls itself "APO HQ" in the app bar, on the sign-in page and in emails. Keep it short so it fits the app bar." Empty: "Enter the chapter's name." More than 24 characters: "Keep the name to 24 characters or fewer."
+- **"Time zone"**, a select: the US zones first ("Pacific time (Los Angeles)", "Mountain time (Denver)", "Mountain time, no daylight saving (Phoenix)", "Central time (Chicago)", "Eastern time (New York)", "Alaska time", "Hawaii time"), a divider, then every other zone by its city. Hint: "Event times, due dates and the audit log use it."
+- **"Logo"** and **"Chapter color"**: PR #159's Logo and color fields. The upload uses the File upload field's states (uploading, "Upload failed." with "Try again"), with these messages:
+  - not a PNG: "Choose a PNG file. PNGs keep the logo's transparent background.";
+  - too small: "This logo is 300 × 300 pixels. Choose one at least 512 × 512.";
+  - not square: HQ fits it inside the square on a transparent background and says so in small `fg-muted` under the preview: "Your logo isn't square, so HQ fits it inside the square."
+  - Saved logos are kept as a 512-pixel PNG (ADR 0002). "Remove logo" confirms ("Remove the logo?", "HQ shows the placeholder mark until you upload another.", danger "Remove logo").
+- **Saving** a new name or logo changes the app bar at once, behind the toast.
+
+**Words** (#66). The chapter's own words for what HQ names on screen.
+- One box, "Words". Each row: HQ's word in item title type ("Family"), where it shows in small `fg-muted` ("The family tree and profiles"), then two fields side by side, "One" and "More than one", each half the width, 8px apart. A field left empty uses HQ's word, which shows as its placeholder.
+- **Desktop:** the same box as a table: "HQ's word" (with the where-it-shows line under it), "One", "More than one". Fields 28px, as editable cells.
+- **The words** (proposed, for the tech lead to confirm against the screens that use them): Family (Line, Lines), Big (Big, Bigs), Little (Little, Littles), Pledge class (Pledge class, Pledge classes).
+- Over 24 characters: "Keep it to 24 characters or fewer."
+
+**Menu links** (#66). Links the chapter adds to everyone's menu, under Links.
+- **The box:** "Links" with a counter. Each row: a square avatar with the `external-link` icon, the link's name in item title type, its address in small `fg-muted` (cut short with an ellipsis), and a "…" icon button (`aria-label` "More for Discord") opening a menu: "Edit", "Move up", "Move down", a divider, "Remove…" (`danger-fg`). The first row has no "Move up" and the last no "Move down".
+- **Adding:** desktop, a small default "Add link" button (`plus` icon) on the right of the box header. Phones and tablets, a full-width large default button under the box.
+- **The link form:** a sheet on phones, a 480px dialog on tablet and desktop, titled "Add a link" or "Edit link":
+  - "Name", hint "As it shows in the menu, like Discord.", at most 30 characters ("Keep the name to 30 characters or fewer.");
+  - "Address", placeholder "https://", `type="url"`. Not http or https: "Enter an address that starts with https:// or http://.";
+  - a green "Add link" or "Save link" ("Adding…", "Saving…") and "Cancel". The toast: "Link added. Members see it in their menu." or "Saved."
+- **Removing:** the confirmation pattern: "Remove Discord from the menu?", "Members stop seeing it in their menu.", danger "Remove link".
+- **Moving:** saves at once, keyboard focus stays on the "…" button, the toast says "Moved."
+- **Empty:** one muted row, "No links yet. Links show in every member's menu, under Links." The menu has no Links group while there are none.
+- **In the menu:** each link opens in a new tab and has the `external-link` icon (see The shell).
+
+**Terms** (#48)
+- **The box:** "Terms" with a counter, newest first. Each row is a link to the term: the name in item title type, the dates in small `fg-muted` ("Jan 20 – May 15, 2027"), and an accent "Current" label on the current term.
+- **Adding:** a "New term" default button (`plus` icon) placed as Menu links' "Add link". It opens the term form.
+- **No current term:** an attention flash above the box: "No term is current. Open the term you're in and make it current, so home pages and requirements know which term it is."
+- **Empty:** the page empty state in the box: `calendar-range` icon, "No terms yet", "Add the term you're in now, then make it current.", and a default "New term" button.
+- **The term form** (form page): the page title "New term" or the term's name.
+  - "Name", placeholder "Spring 2027". Taken: "There's already a term called Spring 2027."
+  - "First day" and "Last day", date fields side by side on tablet and desktop (each 200px), stacked on phones. The Last day hint: "Position permissions end on this day, unless a transition ends them sooner." Last before first: "Enter a last day after the first day." Overlapping another term: "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it." (on both date fields, the message under Last day).
+  - A checkbox, "This is the current term", hint "Only one term is current. Home pages, requirements and the roster use it."
+  - Someone with "Change term dates" but not "Change chapter settings" sees the name and checkbox disabled, and the line "You can change this term's dates." in small `fg-muted` under the title.
+  - Buttons: green "Create term" or "Save changes" ("Creating…", "Saving…") and "Cancel".
+- **Confirming a change that reaches everyone:** both use the confirmation pattern, with a green button because nothing is lost:
+  - making a term current when another is: "Make Spring 2027 the current term?", "Fall 2026 stops being current. Home pages, requirements and the roster switch to Spring 2027.", green "Make current";
+  - changing the current term's last day: "Change Spring 2027's last day to May 8?", "Officers whose position has no transition lose its permissions at the end of May 8, not May 15.", green "Change last day".
+- **Deleting:** a danger outline "Delete term…" at the bottom of the form, under the buttons, 32px above.
+  - Nothing uses it: "Delete Summer 2027?", "It has no records yet.", danger "Delete term".
+  - Records use it: a dialog that refuses instead, titled "Spring 2027 can't be deleted", with "These records belong to it:" and a box of rows with counts ("52 members' account types", "14 positions held", "38 events"), and one default "Close" button.
+  - The current term has no "Delete term…". A small `fg-muted` line in its place: "The current term can't be deleted."
+
+**Account types** (#49)
+- **The box:** "Account types" with a counter, in the order the roster's tabs use. Each row is a link to the type: a square avatar with the `users` icon, the name in item title type, and a small `fg-muted` line: "Builds on Pledge · 52 members this term" (or "18 members this term"). A "…" icon button opens "Move up", "Move down", a divider and "Delete…". The order sets the roster's tabs.
+- **Adding:** "New account type", placed as Menu links' "Add link".
+- **Empty:** `users` icon, "No account types yet", "Add the kinds of member your chapter has, like Pledge, Active and Alumni.", and a default "New account type" button.
+- **The form** (form page):
+  - "Name" ("Active") and "Name for more than one" ("Actives", hint "For the roster's tabs."). Taken: "There's already an account type called Active."
+  - "Builds on", a select: "Nothing" (to start), then the other types. Hint: "Members of this type also get every role given to the type it builds on." When it's set, a small `fg-muted` line under the field lists the whole chain: "Also gets roles given to Pledge and Associate."
+  - A loop: "Pledge builds on Active already, so Active can't build on Pledge. Choose another type."
+  - Buttons: green "Create account type" or "Save changes", and "Cancel".
+- **Deleting:** a danger outline "Delete account type…" at the bottom, as on a term.
+  - Members have it this term: a refusing dialog, "Active can't be deleted", "52 members have it this term. Give them another account type first.", with a "See them on the roster" link and a default "Close".
+  - Nobody has it this term: "Delete Associate?", "Members who had it in past terms keep it in those terms' records.", danger "Delete account type".
+  - Another type builds on it: refused, "Active builds on Pledge. Change Active first."
+
+**Google connection** (#40): see its own section below.
+
+**States on every group's page:** as Member settings (PR #166): skeleton rows while loading, the page failed flash with "Try again", the offline flash with every saving control disabled, and "Saved." toasts. A group the person can't open, reached by its address: the no-permission empty state.
+
+**Don't**
+- Don't put feature switches, the audit log or the System page in Chapter settings. They're their own pages in the Admin group.
+- Don't save a list group's rows with a Save button. Each add, edit, move or remove saves on its own.
+- Don't show a group to someone who can't change anything in it.
+
+### Feature switches and the Testers group (#44)
+
+Designed 2026-12-04, following ADR 0013. "Feature switches" (`toggle-right`) in the Admin group, for people with "Manage feature switches" (admins). Address `/admin/switches`, with `?tab=testers`.
+
+- **Header:** the page title "Feature switches", then a small `fg-muted` line: "Changes reach everyone within a minute."
+- **Underline tabs:** "Switches" and "Testers", each with a counter (14, 6).
+
+**Switches tab**
+- **Desktop:** a table in a box, one row per switch, in the code's order:
+  - **Feature:** the name in 600 ("Chapter setup") and what it covers in small `fg-muted` under it ("Chapter settings, terms and account types");
+  - **State:** a segmented control, 32px, 264px wide: "Off", "Testers", "Everyone", neutral selected style;
+  - **Last changed:** small `fg-muted`, "Mar 12 by Priya Raman", or "Never changed". Not sortable.
+- **Phones and tablets:** one box of rows: the name (item title type) and what it covers, then 8px below the segmented control at full width (40px), then 8px below "Changed Mar 12 by Priya Raman" in small `fg-muted`.
+- **Changing a state** saves at once, like a switch:
+  - Off to Testers, or Everyone to Testers: the toast "Chapter setup is on for testers." with Undo.
+  - To Everyone: the confirmation pattern first, "Turn on Chapter setup for everyone?", "Every member sees it within a minute.", green "Turn on for everyone".
+  - To Off from Testers or Everyone: "Turn off Chapter setup?", "Members stop seeing its pages within a minute. Nothing in it is deleted.", danger "Turn off".
+  - Failed: the control changes back and the error toast says "Couldn't change Chapter setup. Try again."
+  - Every change goes in the audit log, and the row's last-changed line updates.
+- **Loading:** the header row and 5 skeleton rows (phones: 3 skeleton rows).
+
+**Testers tab**
+- A line in small `fg-muted`: "Testers see features that are on for testers, before everyone else. Choose officers who'll try them and report bugs."
+- The picker (members only, choosing several), placeholder "Add testers". Choosing saves at once: "Added 2 testers."
+- The chosen list under it: avatar, name, a small muted line with the position ("VP Service") or the account type, and the x button (`aria-label` "Remove Jordan Lee from testers"). Removing saves at once, with "Removed Jordan Lee from testers." and Undo.
+- **Empty:** no box, and under the picker a small `fg-muted` line: "No testers yet."
+
+**What testers see:** a page whose feature is on for testers only has a default "Testers" label after its page title, so testers know it isn't out for everyone yet. Nav items get no label.
+
+**Don't**
+- Don't use a switch (two states) for a feature switch. It has three.
+- Don't hide which state a feature is in behind a menu. All three choices are shown.
+
+### Audit log (#43)
+
+Designed 2026-12-04: the list page pattern, with a table on desktop. "Audit log" (`scroll-text`) in the Admin group, for people with "Read the audit log" (admins). Address `/admin/audit`, with the filters in the query string so a filtered view can be shared.
+
+- **Header:** the page title "Audit log", then a small `fg-muted` line: "Every change in HQ, newest first. Times are Pacific time." (the chapter's time zone).
+- **Filters:** three: **Person** (the picker, choosing one member, with "System admin" and "HQ" as choices too), **Kind of change** (a select: All changes, Sign-ups and attendance, Credit, Events, Members and profiles, Permissions and positions, Money, Settings and switches, Sign-in and security), and **Dates** (a select: Any time, Today, Last 7 days, Last 30 days, This term, "Choose dates…" which opens a dialog with "From" and "To" date fields and a green "Show changes").
+  - **Desktop:** the three inline in one row, 32px: Person 240px, Kind 200px, Dates 160px, 8px apart. A "Clear filters" link follows them while any is set.
+  - **Phones and tablets:** a "Filter" button (with its counter) opening the filter panel as a sheet, titled "Filter the audit log", footer "Clear all" and a green "Show 38 changes". Filter chips under it: "Person **Priya Raman**", "Kind **Credit**", "Dates **Last 7 days**".
+- **Desktop table** in a box: **When** ("Mar 15, 9:41 AM", tabular, never wraps), **Who** (24px avatar and name), **What** (a sentence, wrapping), **Record** (the record's name as a link, and its kind under it in small `fg-muted`: "Spring 2027" / "Term").
+- **Phone and tablet rows:** a 32px avatar, then the sentence with the person's name in 600 ("**Priya Raman** changed Spring 2027's last day from May 15 to May 8."), the record as a link inside it, and a small `fg-muted` line: "Mar 15, 9:41 AM · Term".
+- **The sentences** name the change and, for settings and dates, the old and new values: "approved Jordan Lee's attendance at Beach cleanup", "turned on Chapter setup for testers", "gave Hana Park the admin role". They never show passwords, codes, or the values of private profile fields: "changed Jordan Lee's home address".
+- **Who isn't a member:** the system admin shows as "System admin" with the `shield` square, and changes HQ made itself (late fees, sweeps, closing a transition) as "HQ" with the `cog` square.
+- **A deleted record:** its name without a link, and "Deleted" in small `fg-muted` under it.
+- **More entries:** desktop, pagination under the box ("1–50 of 2,184"). Phones and tablets, "Show more" under the box, loading 50 more.
+- **States:** loading, the header row and 5 skeleton rows (phones, 3 skeleton rows); nothing yet, "Nothing has been recorded yet."; filters with no results, "Nothing matches these filters." with "Clear filters"; failed, the page failed flash.
+
+**Don't**
+- Don't let a row open an edit form. The log only reads; the record link opens the record.
+- Don't show times in the device's zone. The log is the chapter's record.
+
+### Google connection (#40)
+
+Designed 2026-12-04, following ADR 0006. A group in Chapter settings, for people with "Manage HQ's Google connection" (admins).
+
+- **A line** in small `fg-muted` at the top: "HQ sends email and keeps calendars as two of the chapter's Google accounts. Connect each one by signing in as it on Google's screen."
+- **The box** "HQ's Google accounts", two rows:
+  1. `mail` icon; "Sending account" in item title type; "notifications@hq.aposdsu.org" in small `fg-muted`; and "Sends HQ's emails and reads bounces." in small `fg-muted`.
+  2. `calendar` icon; "Calendar account"; "calendar@hq.aposdsu.org"; "Keeps the chapter's calendars and shares them."
+- **Each row's state,** shown on its right (desktop) or under its text, 8px below (phones):
+
+| State | Label | Under the text | Button |
+|---|---|---|---|
+| Never connected | default "Not connected" | | default "Continue with Google" (Google's G) |
+| Connecting (back from Google) | | | the button disabled, "Connecting…" |
+| Connected | success "Connected" | "Connected Mar 2 by Priya Raman" | none |
+| Broken | danger "Disconnected" | "Google ended HQ's access on Mar 14 at 9:20 AM." then, in `danger-fg` 600, "37 emails are waiting to go out." (or "5 calendar changes are waiting.") | default "Reconnect" (Google's G) |
+
+- **Flashes** above the box (16px), from Google's return:
+  - the wrong account: danger, "You signed in as priya.raman@aposdsu.org. Sign in as notifications@hq.aposdsu.org to connect the sending account.", with a "Try again" button;
+  - cancelled: attention, "Google wasn't connected. Connect it when you're ready.";
+  - connected again with changes waiting: the toast "Reconnected. 37 waiting emails are going out now."
+- **No green button.** Connecting is a default button with Google's G, as Google's branding asks.
+
+**The admins' warning** (Flash › Admin-wide warnings): an attention flash, full width under the app bar or top bar, on every page, for everyone with "Manage HQ's Google connection", until it's reconnected. Not dismissible, and not shown on the Google connection page itself.
+- Sending account: "**HQ can't send email.** Google ended its access to the sending account. 37 emails are waiting." and a "Reconnect" link to the Google connection page.
+- Calendar account: "**HQ can't update calendars.** Google ended its access to the calendar account. 5 changes are waiting." and "Reconnect".
+- Both: "**HQ lost its Google connection.** Email and calendar changes are waiting until it's reconnected." and "Reconnect".
+
+**Don't**
+- Don't send the admins' warning by email. Email may be what's broken.
+- Don't show the warning to members who can't reconnect.
+
+### System page: email, jobs, storage and Google (#41)
+
+Designed 2026-12-04: the boxes the System page (PR #159) gains as the services are built, using the Meter. In this order:
+1. **Database** (#39, PR #159).
+2. **Email**, aside "Gmail, through the sending account": the meter "Emails sent today", "120 of 2,000", note "Counted since midnight". HQ stops sending at the limit and queues the rest, so on pace to pass it the label is danger "Runs out early" with "Runs out around 8 PM at this pace".
+3. **Background jobs**, aside "Upstash QStash free plan": "Jobs run today", "40 of 1,000", note "Resets at 4:00 PM" (QStash's day ends at midnight UTC, shown in the chapter's time zone).
+4. **File storage**, aside "Cloudflare R2 free plan": "Files stored", "1.4 of 10 GB", note "No monthly reset". It doesn't run out by date, so from 80% it gets a new status, attention "Near the limit", with the note in `attention-fg` 600 ("8.6 of 10 GB used") and a small muted line under the row: "Past 10 GB, R2 charges about $0.015 per GB a month." The bar stays `accent-emphasis`.
+5. **Google connection:** the two accounts as rows, as on the Google connection page, read only: the account's name and address, and its label. A broken one adds "Google ended HQ's access on Mar 14 at 9:20 AM." Then a last row, `inbox` icon, "Waiting to go out", with "37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM", or "Nothing waiting" in `fg-muted`. Admins who can manage it get a "Google connection" link in the box header's aside. The system admin, who isn't a member, gets a small muted line under the rows instead: "An admin reconnects it in Chapter settings."
+6. **Backups** (PR #159).
+7. **Usage elsewhere:** link rows that open in a new tab, each with the `external-link` icon on the right in place of the chevron: "PostHog" ("Errors and recordings") and "Vercel" ("Hosting").
+
+- Each meter reads when the page opens and on its own (Meter › Loading). One that can't be read shows "Couldn't read" with the service named ("Gmail didn't answer."), and the rest still show.
+- A meter appears only once its service is built (brief), so the page grows box by box.
+
+**Don't**
+- Don't read these counts in the background or on a timer. The page reads them when it opens and on "Read again".
+- Don't color a meter green because it's low. Using something isn't good or bad.
+
+### System admin: Admins and Settings (#45, #47)
+
+Designed 2026-12-04: the system admin login's other two pages (The shell › The system admin login). Both are in the app shell with the system admin's three items; the account menu holds only "Sign out".
+
+**Admins** (`/system/admins`)
+- **Header:** the page title "Admins", then a small `fg-muted` line: "Admins can change every permission in HQ. They don't need a position, and their role has no term." The primary action "Add admin" (desktop: green, in the header; phones and tablets: the `plus` icon button).
+- **The box** "Admins" with a counter. Rows: avatar, name, a small `fg-muted` line "Admin since Jan 12 · Added by System admin", and a "…" icon button opening "Remove admin role…" (`danger-fg`).
+- **Adding:** a sheet on phones, a 480px dialog on tablet and desktop, "Add an admin": the picker (choosing one; anyone with an HQ account, alumni too), then a small `fg-muted` line: "They can change every permission until an admin or you remove it." Green "Add admin" ("Adding…"), and "Cancel". The toast: "Jordan Lee is an admin."
+- **Removing:** "Remove Priya Raman's admin role?", "Priya Raman can no longer change permissions. Roles that come from positions stay.", danger "Remove admin role".
+- **The last admin:** the menu item opens a refusing dialog: "Priya Raman is the only admin", "HQ needs someone who can change permissions. Add another admin first.", a default "Close".
+- **"Who can see the System page"**, a second box, 24px below: "These admins find System in their Admin menu. They see the numbers but can't change these settings." Then a picker limited to admins ("Add an admin"), and the chosen list. Adding and removing save at once ("Saved."). Empty: a muted row, "Only you can see the System page."
+- **No admins yet** (a new copy of HQ): the empty state in the box, `shield` icon, "No admins yet", "Add the first admin. They set up the chapter from there."
+
+**Settings** (`/system/settings`): the settings pattern, laid out as Member settings (PR #166) with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`). Summary lines: "Database hours on; 3 off", "Photos 80, graphics 92", "Off for admins and members" (or "Required for admins").
+
+**Alerts** (#45)
+- One box, "Alerts", with a link row per meter: its name in item title type ("Database hours"), a summary in small `fg-muted` ("At 50% and 80% · System admin, Kingsley Ramos", or "Off"), an "On" success or "Off" default label on the right, and the chevron. Rows: Database hours (on), Emails sent today, Jobs run today, Files stored (off). A meter built later adds a row, off.
+- **An alert's page** (form page, back "Alerts"):
+  - a checkbox, "Send this alert";
+  - "First alert at" and "Second alert at" (Optional), 96px number fields with a "%" suffix, side by side. Hint: "Of the limit. HQ checks once a day." Errors: "Enter a level from 1 to 100." and "Make the second level higher than the first.";
+  - Database hours only: a checkbox, "Also when the month is on pace to run out", on to start;
+  - "Who gets it": a checkbox "Me (the system admin)" with the address in small `fg-muted` under it, then the picker (several; admins and members), placeholder "Add people", and the chosen list. With the alert on and nobody chosen: "Choose at least one person.";
+  - a small `fg-muted` line: "Sent by email. In-app alerts come with notifications."
+  - The fields are disabled while "Send this alert" is off. Green "Save changes" and "Cancel".
+
+**Uploads** (#45). A form, following ADR 0002:
+- A section "Photos": "Quality" (96px number field, hint "From 50 to 100. 80 to start: lower is smaller and softer.") and "Longest side" (120px, "px" suffix, hint "1,600 to start. Check-in photos stay at 1,280 and profile photos at 512.").
+- A section "Graphics" (flyers and screenshots): "Quality" (92 to start) and "Longest side" (2,048 to start).
+- A section "Size caps": "Images" (96px, "MB" suffix, hint "2 MB to start, at most 5.") and "Documents" ("10 MB to start.").
+- Errors: "Enter a quality from 50 to 100.", "Enter a cap of 5 MB or less. Bigger images fail on phones.", "Enter a longest side from 640 to 4,096 pixels."
+- Under the sections, a small `fg-muted` line: "Changes apply to new uploads. Files already stored don't change." and a "Put back the defaults" link, which fills in the starting values (still saved with the button).
+
+**Two-step sign-in** (#47). A form:
+- **"For admins"**, a radio group: "Off", "Required" (hint "Admins set it up the next time they sign in.").
+- **"For everyone"**, the same radio group. Required here includes admins, so "For admins" shows Required and is disabled, with the hint "Included in Everyone."
+- **"Kinds allowed"**, checkboxes: "An authenticator app (like Google Authenticator)" and "A code sent by email" (hint "Less safe: anyone who can read the member's email can sign in."). Neither: "Choose at least one kind." Under them: "Backup codes always come with it."
+- **Saving Required** confirms first: "Require two-step sign-in for everyone?" (or "for admins?"), "71 members haven't set it up. They'll set it up the next time they sign in.", green "Require it".
+- Members' setup and sign-in screens: Two-step sign-in setup and Backup codes (PR #159), and Member settings › Account (PR #166).
+- **While the `two-step-sign-in` switch is off:** an info flash above the form, "Two-step sign-in for members waits for its feature switch. An admin turns it on in Feature switches.", and the fields disabled. The system admin's own two-step sign-in is always on.
+
+**Don't**
+- Don't give the system admin chapter pages. Its login has only System, Admins and Settings.
+- Don't save alert levels or upload values as they're typed. They save with the button, because a half-typed value would break uploads.
+
+### Help page and tooltips (#55)
+
+Designed 2026-12-04.
+
+**The help page** (`/help`): a reading page (Layout › Reading pages), static, with no feature switch. "Help" (`circle-help`) at the bottom of the sidebar, in More's last group, and in the system admin's sidebar.
+- **Header:** the reading pages' 56px header, with the avatar on the right when signed in. The logo links home.
+- **Content:** the h1 "Help", one paragraph ("How to do the main things in HQ. If something's missing or broken, report a bug from the menu."), then "On this page": a list of links to the sections below.
+- **Sections,** each an h2 with its own anchor (`/help#tasks`), in this order: Signing in (#signing-in), Adding HQ to your home screen (#home-screen), Checking your progress (#progress), Signing up for events (#signing-up), Checking in (#checking-in), Sending attendance (#attendance), Tasks (#tasks), Dues and what you owe (#dues), Notifications (#notifications), Reporting a bug (#report-a-bug). Each is a few short paragraphs or a numbered list, with the button names in bold as they appear on screen.
+- **The text:** `content/help-page.md`, a draft for Kingsley to approve in the PR that builds it (#55). It names the chapter's words and buttons as DESIGN.md gives them, so a renamed button means an edit there too.
+- **Other pages link to sections:** PR #166's iPhone push flash links to `/help#home-screen`.
+
+**Tooltips:** the Tooltip component. Two kinds:
+1. **Icon-only buttons** get a tooltip with their `aria-label` on hover and keyboard focus (desktop and tablet). Phones show none; the label is for screen readers.
+2. **A term that needs explaining** gets an info button after it: a 16px `info` icon in `fg-muted`, in a 24px invisible button (44px tap area on phones), `aria-label` "About {term}". Hover or focus shows the tooltip; a tap or Enter opens the same text in a popover (max 280px, 12px padding, small type), closed by Escape or a tap outside. Where they go, and their text:
+
+| Where | Term | Text |
+|---|---|---|
+| Progress rows, the "needed by now" figure | needed by now | Where you'd be if you spread the target evenly over the term. |
+| Event page, "Excused" | Excused | Excused events don't count for or against you. |
+| Status label "Waiting for approval" in the events list | Waiting for approval | The organiser hasn't closed this event yet, so its credit isn't counted. |
+| Account type form, "Builds on" | Builds on | Members of this type also get every role given to the type it builds on. |
+| Term form, "Last day" | Last day | Position permissions end at the end of this day, unless a transition ends them sooner. |
+| Feature switches, the "Testers" segment | Testers | Only people in the Testers group see the feature. |
+| System page, "Runs out early" | Runs out early | At this month's pace, the free limit runs out before it resets. |
+| Alerts, "First alert at" | Alert levels | HQ checks once a day and emails the people chosen when a meter passes a level. |
+| Closing an event, "Excused" segment | Excused | No credit, and it doesn't count against them. |
+
+A tooltip never holds the only copy of something a member needs to finish a task.
+
+### Report a bug (#53)
+
+Designed 2026-12-04, following ADR 0012 and ADR 0015. "Report a bug" (`bug`) is at the bottom of the desktop sidebar and in More's last group on phones and tablets, on every signed-in page, while `bug-reports` is on.
+
+- **It opens** a sheet on phones and a 480px dialog on tablet and desktop, over the page the member was on. Title "Report a bug".
+- **Inside, in order:**
+  - an attention flash: "**Reports are public.** Anyone can read them on GitHub. Leave out names, phone numbers and anything private.";
+  - "What went wrong?", a textarea (5 lines to start), hint "What you did, what you expected, and what happened instead.";
+  - a small `fg-muted` line: "HQ adds this page's address, your device (iPhone, Safari) and a link to a recording of this visit. It doesn't add your name or email." With recording off for this member, or outside the live site: "HQ adds this page's address and your device (iPhone, Safari). It doesn't add your name or email."
+  - Green "Send report" ("Sending…") and "Cancel".
+- **Empty on send:** "Describe what went wrong before sending."
+- **Long:** from 1,800 characters, "1,850 of 2,000" in small `fg-muted` under the field, right-aligned, tabular; past 2,000, it turns `danger-fg` and sending says "Shorten it to 2,000 characters."
+- **Sent:** the dialog closes and the toast says "Report sent. Thanks." with "View it" (opens the GitHub issue in a new tab).
+- **Didn't go through:** the dialog stays, with a danger flash above the field, "Your report didn't go through. Your text is still here. Try again in a few minutes.", and the button back to "Send report".
+- **Five today already:** opening it shows, in place of the form, "You've sent 5 reports today. You can send more tomorrow." and a default "Close".
+- **Offline:** the offline flash's rule: "Send report" is disabled, with "You're offline." in small `fg-muted` beside it.
+
+**Don't**
+- Don't fill in the member's name, email or HQ id anywhere in the report.
+- Don't let the warning be skipped or hidden behind a link. It's the first thing in the dialog.
+
 ## Elevation & Depth
 
 Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows, the app bar and the tab bar have no shadow. Only things that float above the page get one:
@@ -657,12 +954,12 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 | Variant | Words |
 |---|---|
-| success | On pace, Approved, Paid |
-| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed |
+| success | On pace, Approved, Paid, Connected, On |
+| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Near the limit |
 | done | Met, Done, Closed |
-| accent | Signed up, You |
-| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers |
+| accent | Signed up, You, Current |
+| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Not connected, Off |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 
@@ -749,7 +1046,7 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 | success | `#4AC26B66` | `#2EA04366` | check | Rare. Prefer a toast |
 
 - **A flash that can be dismissed** has an x icon button on the right.
-- **Admin-wide warnings** (Google disconnected) sit full width under the app bar or top bar, on every page, until fixed.
+- **Admin-wide warnings** (Google disconnected) sit full width under the app bar or top bar, on every page, until fixed. Their copy is in Layout › Google connection.
 
 ### Dialog and sheet (shadcn `Dialog`, `Sheet`, `Drawer`)
 - **Desktop dialog:** centred, 480px wide (640px for forms), 12px radius, overlay shadow.
@@ -803,7 +1100,7 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 
 ### Tooltip (shadcn `Tooltip`)
 - **Shape:** `fg-default` background with `canvas` text (inverted), small type, 6px radius, 4px 8px padding, max 250px wide, 400ms delay.
-- **Use:** only to name icon-only buttons and explain a term. Never the only way to find something, since phones have no hover. Wherever a tooltip explains a term, a small info icon button opens the same text on tap.
+- **Use:** only to name icon-only buttons and explain a term. Never the only way to find something, since phones have no hover. Wherever a tooltip explains a term, a small info icon button opens the same text on tap. Which terms get one, and their text: Layout › Help page and tooltips.
 
 ### Empty state
 - Inside a box: one muted row. On a whole page with nothing yet: centred in the box, 32px padding, then:
