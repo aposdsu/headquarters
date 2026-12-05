@@ -1318,3 +1318,7 @@
 .hq .cm-to .ph-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hq .cm-pick { top: calc(100% + 4px); left: 0; width: 100%; padding: 0; max-height: 360px; overflow-y: auto; }
 .hq .ta.cm-ta.error { border-color: var(--danger-fg); }
+/* The Adjusted marker's info button and its tip (Requirements, credit and tasks › Adjusting one member). */
+.hq .rq-adj { position: relative; display: inline-flex; vertical-align: middle; margin: -6px 0 -6px 2px; }
+.hq .rq-adj .btn.icon .i { color: var(--fg-muted); }
+.hq .rq-tip { position: absolute; z-index: 5; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); width: max-content; }

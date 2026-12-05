@@ -52,7 +52,7 @@ window.DATA = (function () {
     progressOther: [
       { name: 'Service', status: 'met', pct: 100, done: '25h of 25h', need: 'Done for this term', aria: '100%, met' },
       { name: 'Fellowship', status: 'cant', pct: 20, done: '1 of 6 events', need: 'Needs 9, only 8 left', aria: '20%, can’t meet this term' },
-      { name: 'Chapter meetings', status: 'pace', pct: 86, done: '6 of 7 · target 75%', need: '5 needed by now', excused: '1 excused', aria: '86%, on pace' },
+      { name: 'Chapter meetings', status: 'pace', pct: 67, done: '6 of 11 attended', need: 'Needs 3 of the 7 left', excused: '1 excused', aria: '67%, on pace, needs 3 of the 7 left' },
       { name: 'Interviews', status: 'count', done: '4 this term' }
     ],
 
