@@ -527,7 +527,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Fields** save with the form's button.
 
 **7. Confirmation ("what changes")**, used before deleting, removing a member, or saving a setting that changes what many people owe.
-- Phone: a bottom sheet. Desktop: a centred dialog 480px wide.
+- Phone: a bottom sheet. Tablet and desktop: a centred dialog 480px wide.
 - Inside:
   - the title as a question ("Delete this event?");
   - a sentence on what happens;
@@ -693,7 +693,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
   - **First row:** a full-width default button with a check icon, "Approve everyone who checked in". On desktop it's a small button in the box header.
   - **One row per person (phone):** the avatar (32px), the name, and a small muted line saying what happened ("Checked in 9:02 AM", "Signed up, didn't check in", "Sent attendance: "Came at 10""). 8px below, the decision as a full-width segmented control: Approved, Rejected, Excused. A "…" icon button on the right opens "Change credit…" (a sheet with a number field per requirement) and "View profile". A changed amount adds a small line in `attention-fg`: "Credit changed: Service 2h".
   - **Desktop:** a table: Member, What happened, Credit, Decision (a 32px segmented control, 300px wide), and "…".
-- **Closing:** a green "Close event" in the sticky bar (phone) or the right column (desktop). It opens the confirmation pattern with the counts, "18 approved, 2 rejected, 1 excused", and how many have no decision yet.
+- **Closing:** a green "Close event" in the sticky bar (phone and tablet) or, on desktop, at the right of the page header, with "3 people have no decision yet." in small `fg-muted` under it. The table takes the page's full width, because the 300px decision control doesn't fit beside a right column. It opens the confirmation pattern with the counts, "18 approved, 2 rejected, 1 excused", and how many have no decision yet.
 - **A closed event:** a done "Closed" label under its title, and a danger outline "Reopen event…" whose confirmation says "This removes the credit closing gave to 18 members. Credit added by hand stays."
 
 **Events list (phone)**
@@ -998,7 +998,7 @@ Used for the decision on each person when closing an event, and for the list or 
 
 ### Dialog and sheet (shadcn `Dialog` and `Sheet`)
 - **Phone sheets** are shadcn `Sheet` opening from the bottom. shadcn's `Drawer` needs the `vaul` package, which isn't approved.
-- **Desktop dialog:** centred, 480px wide (640px for forms), 12px radius, overlay shadow.
+- **Tablet and desktop dialog:** centred, 480px wide (640px for forms), 12px radius, overlay shadow. Tablets get the dialog, not a sheet, so nothing stretches across the rail. Buttons are right-aligned, Cancel before the primary or destructive one, and 40px tall on tablet.
   - Header: 16px padding, section title, an x close button.
   - Body: 16px padding.
   - Footer: 16px padding, top border, buttons right-aligned.
@@ -1053,9 +1053,10 @@ Used for the decision on each person when closing an event, and for the list or 
 - **Links:** a value that opens something is a link row with a chevron.
 - **Desktop forms and admin pages:** the labelled version: a 120px muted label column, then the value.
 
-### Sticky action bar (phone only)
-- **Position:** fixed above the tab bar, `canvas`, 1px top border, 12px 16px padding.
-- **Buttons:** the primary button fills the remaining width, and secondary buttons sit at their natural width, 8px apart. All 44px tall.
+### Sticky action bar (phone and tablet)
+- **Position:** fixed above the tab bar, `canvas`, 1px top border, 12px 16px padding. On tablet it sits at the bottom of the content column, right of the rail, with 24px side padding so its buttons line up with the page.
+- **Buttons:** on phones the primary button fills the remaining width; on tablets every button keeps its natural width. Secondary buttons sit at their natural width, 8px apart. All 44px tall.
+- **Height:** 69px even when it holds only a label ("Sign-ups locked"), so the page doesn't jump between states.
 - **Scrolling:** the page gets bottom padding equal to the bar's height, so nothing hides behind it.
 
 ### Toast (`sonner`, already approved)
