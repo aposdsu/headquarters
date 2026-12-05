@@ -37,10 +37,10 @@ It's working when:
 
 ## Positioning
 
-- **Shaped to how the chapter actually runs.** Requirements, account types, groups, positions, roles and the chapter's own words all come from settings, so the app matches the chapter instead of the chapter matching the app. APOonline can't be shaped this way.
+- **Shaped to how the chapter actually runs.** Requirements, account types, groups, positions and roles all come from settings, so the app matches the chapter instead of the chapter matching the app. APOonline can't be shaped this way.
 - **A layer on top of the chapter's Google Workspace.** Calendars are real Google calendars, shared files stay in the chapter's Drive, and email comes from the chapter's own domain. HQ keeps the records and the rules, and Google does what it already does well.
 - **Credit you can trust.** Credit comes only from a closed event or an officer with permission. Progress is added up from credits every time a page loads, and every change records who made it.
-- **One copy per chapter, open source.** Nothing specific to this chapter is written into the code, so any chapter can run its own copy with its own name, words, color and logo.
+- **One copy per chapter, open source.** Nothing specific to this chapter is written into the code, so any chapter can run its own copy with its own name, color and logo.
 
 ## Operating Context
 
@@ -63,14 +63,14 @@ It's working when:
 - Requirements, credit, progress, "behind", leaderboards, tasks.
 - Events, sign-ups, waiting lists, check-in, attendance, closing, carpools.
 - The calendar, Google calendars and sharing, reading a member's own Google Calendar.
-- Dues, fees, the ledger, budgets, waivers, the store.
+- Dues, fees (including changing one member's dues), the ledger, budgets, the store.
 - The home page of blocks, announcements, notifications, group email, the shared file list, meeting minutes, the form builder.
 - Reports, ready-made first, then a report builder with charts.
 
 **Constraints the design must respect:**
 
 - Built with Next.js 16, shadcn/ui components and Tailwind 4, in "our own plain styling in the spirit of GitHub".
-- Names, words, color and logo come from chapter settings. The design must work with any chapter's accent color and with words of any length, such as "line" in place of "family".
+- The chapter's name, color and logo come from chapter settings. HQ uses APO SDSU's own words (family, line, big, little, pledge class), which aren't renamed in settings (decided 2026-12-04). The design must work with any chapter's color and with names of any length.
 - HQ is called "[chapter name] HQ", set in settings. The chapter's own name for HQ isn't decided yet.
 - English only.
 - $0 a month to run. Fonts count as dependencies, so they need approval like any package, and they're self-hosted.
@@ -102,7 +102,7 @@ It's working when:
 1. **Answer "am I behind?" without asking anyone.** A member can see what they owe, what they've done and what to do next within seconds of opening HQ, on a phone.
 2. **Every thing has one obvious place.** Each kind of data lives on one screen that's easy to find, and screens look different when they do different jobs. This is the opposite of APOonline, where every screen looks the same.
 3. **Show the rule before it bites.** A change that affects many people shows who it affects before it saves. Deleting says what else will change. Credit shows where it came from. Money and credit are never ambiguous.
-4. **The chapter's HQ, not ours.** The chapter's words, structure, color and logo come from settings. The design leaves room for them and never depends on one chapter's choices.
+4. **The chapter's HQ, not ours.** The chapter's structure, color and logo come from settings. The design leaves room for them and never depends on one chapter's choices.
 5. **Same product on a phone and a laptop.** Member tasks are fast with one hand on a phone. Officer tables are dense on a laptop and still usable on a phone at the door of an event.
 
 ## Accessibility & Inclusion

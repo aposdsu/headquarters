@@ -105,25 +105,18 @@ window.CATALOG = (function () {
   /* ---------- Start, gaps, not designed ---------- */
   function startDoc() {
     return '<div class="doc"><h1 class="doc-h1">HQ design file</h1><p class="doc-lead">Everything in DESIGN.md, drawn: the tokens, every component with its states, and every designed screen at phone (390), tablet (768) and desktop (1280) widths, in light and dark. Use the switch at the top for light, dark or both side by side.</p>' +
-      '<div class="box"><div class="fact-l"><span class="k">Built from</span><span><code>DESIGN.md</code> and <code>PRODUCT.md</code> on main (22744a0), plus PR #159’s branch <code>design/missing-components</code> (20eb255), which isn’t merged yet.</span></div>' +
+      '<div class="box"><div class="fact-l"><span class="k">Built from</span><span><code>DESIGN.md</code> and <code>PRODUCT.md</code> on main. Every design pull request has merged.</span></div>' +
       '<div class="fact-l"><span class="k">Placeholder data</span><span>Every name, number, date, place, price and image is a placeholder. There’s no real member data, logo file or photography yet. Frames carry a “Placeholder data” tag. QR codes are drawn, not scannable; the real ones come from the approved qrcode package.</span></div>' +
       '<div class="fact-l"><span class="k">Nothing invented</span><span>Colors, sizes and spacing come only from DESIGN.md. Where DESIGN.md doesn’t say, the mock makes the smallest choice it can and lists it on the Gaps page.</span></div>' +
-      '<div class="fact-l"><span class="k">Not designed yet</span><span>Screens DESIGN.md lists as not designed appear as empty, labelled frames.</span></div>' +
+      '<div class="fact-l"><span class="k">Coverage</span><span>Every screen in the brief is designed and drawn here.</span></div>' +
       '<div class="fact-l"><span class="k">Moving around</span><span>Drag to pan. Scroll to pan, Ctrl or ⌘ + scroll (or pinch) to zoom. Keys: + and − zoom, 0 is 100%, 1 fits the page. Click a frame to open it larger.</span></div>' +
       '<div class="fact-l"><span class="k">Clickable demo</span><span>“Open demo” at the top runs HQ with placeholder data: Home, Events, an event page (sign up, waiting list, held spot), Calendar, Roster, a profile, Tasks, the More sheet and the officer screens.</span></div></div></div>';
   }
-  var GAPS = [
-    ['Settled in open pull requests', 'Tablet layout: PR #159 (the sticky action bar at the bottom of the content column, centred dialogs instead of bottom sheets). Until #159 merges, DESIGN.md on main still says the bar is phone only.'],
-    ['Settled in open pull requests', 'The invitation page’s password rules hint: PR #166 (“At least 8 characters.”).'],
-    ['Settled in open pull requests', 'Chart colors (--chart-1 to --chart-5): PR #167.'],
-    ['Settled in open pull requests', 'The component and measurement gaps (More sheet, nav icons, button padding, spacings, sheet and button names, and the rest): PR #172.']
-  ];
+  var GAPS = [];
   function gapsDoc() {
-    var groups = {}; GAPS.forEach(function (g) { (groups[g[0]] = groups[g[0]] || []).push(g[1]); });
-    return '<div class="doc"><h1 class="doc-h1">Gaps</h1><p class="doc-lead">What DESIGN.md doesn’t say yet. Every gap is settled in a pull request that hasn’t merged yet. Each one leaves this page when its pull request merges.</p>' +
-      Object.keys(groups).map(function (k) { return '<h2 class="doc-h2">' + k + '</h2><div class="box">' + groups[k].map(function (t, i) { return '<div class="row"><span class="counter" style="flex:none">' + (i + 1) + '</span><div class="row-main">' + esc(t) + '</div></div>'; }).join('') + '</div>'; }).join('') + '</div>';
+    return '<div class="doc"><h1 class="doc-h1">Gaps</h1><p class="doc-lead">None open. Every question this file once had to answer for itself is now settled in DESIGN.md on main, and every screen in the brief is designed.</p></div>';
   }
-  var NOT_DESIGNED = [['Free-time heat map', '#114, #118 (designed in PR #161)'], ['Setup checklist', '#81 (designed in PR #161)'], ['App icon artwork beyond the placeholder', '#52 (designed in PR #161)']];
+  var NOT_DESIGNED = [];
 
   /* ---------- Frame helpers ---------- */
   function hqRoot(theme, size, inner, pad) { return '<div class="hq t-' + theme + ' sz-' + size + ' spec-root" style="padding:' + (pad == null ? 24 : pad) + 'px">' + inner + '</div>'; }
@@ -298,6 +291,12 @@ window.CATALOG = (function () {
       g('Family tree: editing', 'Proposed in #161: Layout › Family tree › Edit big, Manage families', [sr('Edit big', 'family-tree', { overlay: 'edit' }, { viewport: true }), sr('A loop is refused', 'family-tree', { overlay: 'loop' }, { viewport: true }), sr('Edit big and family, for a line’s first member', 'family-tree', { view: 'start', overlay: 'edit-start' }, { viewport: true }), sr('Manage families', 'families', {}), sr('A family', 'family-form', {}), sr('Delete a family', 'family-form', { overlay: 'delete' }, { viewport: true })]),
       g('Family tree: states', 'Proposed in #161: Layout › Family tree › States', [sr('Loading', 'family-tree', { loading: true }), sr('Nothing recorded yet (officer)', 'family-tree', { empty: true }), sr('Nothing recorded yet (member)', 'family-tree', { empty: true, member: true }), sr('Couldn’t load', 'family-tree', { error: true })])
     ] },
+    { id: 'm1', title: 'Free time, setup, app icon (PR #161)', icon: 'calendar-clock', groups: [
+      g('Free time (#114)', 'Layout › Free time (#114) and the create-event form (#118); Components › Heat map', [sr('The heat map', 'free-time', {}), sr('Nobody chosen yet (this week: back and This week off)', 'free-time', { state: 'nobody' }), sr('Nobody in the audience has connected', 'free-time', { state: 'nocal' }), sr('Loading', 'free-time', { state: 'loading' }), sr('Couldn’t load', 'free-time', { state: 'error' })]),
+      g('On the create-event form (#118)', 'Layout › Free time › On the create-event form: the event’s time outlined', [sr('Who can sign up, then when they’re free', 'event-heat', {})]),
+      g('Setup checklist (#81)', 'Layout › Setup checklist; Components › Checklist row', [sr('In progress: the next required step has the green button', 'setup', {}), sr('Required steps done: the green moves to Finish setup', 'setup', { state: 'ready' }), sr('Finish setup? What it gives, before it saves', 'setup', { state: 'ready', overlay: 'confirm' }, { viewport: true }), sr('Finished', 'setup', { state: 'done' }), sr('Loading', 'setup', { state: 'loading' }), sr('An admin’s home page until setup is finished', 'setup-home', {})]),
+      g('App icon (#52)', 'Components › Logo mark and app icon', [r('Icons, favicon, opening screen, uploaded logo', [docFrame('App icon', function () { return window.M1.iconsDoc(); })])])
+    ] },
     { id: 'events', title: 'Events (PR #173)', icon: 'map-pin', groups: [
       g('The event form', 'Proposed: The event form (#93, #94, #104, #105, #109)', [sr('New event, every field', 'event-form', {}), sr('Only some people can see and sign up', 'event-form', { see: 'some', signup: 'some' }), sr('Online, repeating weekly', 'event-form', { where: 'online', repeat: 'weekly' }), sr('Custom repeat', 'event-form', { repeat: 'custom', overlay: 'custom' }, { viewport: true }),
         sr('Two problems', 'event-form', { errors: true }), sr('A series that ends too soon, and no credit', 'event-form', { repeat: 'weekly', seriesErr: true }), sr('Check-in closes: the choices', 'event-form', { overlay: 'closes' }), sr('Check-in open less than 30 minutes', 'event-form', { checkErr: true }), sr('Someone outside who can see it', 'event-form', { see: 'some', signup: 'some', audErr: true }), sr('A file uploading', 'event-form', { uploading: true }), sr('Edit event: loading', 'event-form', { mode: 'edit', loading: true }), sr('Editing one event of a series', 'event-form', { mode: 'edit', repeat: 'weekly', overlay: 'series' }, { viewport: true }),
@@ -411,7 +410,6 @@ window.CATALOG = (function () {
       g('6. Settings', 'Page patterns › Settings', [sr('Chapter settings', 'chapter', {}), sr('The member’s own Settings (PR #166)', 'set-account', { google: 'connected' })]),
       g('7. Confirmation', 'Page patterns › Confirmation', [sr('Delete this event?', 'confirm', {}, { viewport: true })]),
       g('8. Steps', 'Page patterns › Steps (PR #159)', [sr('Import, step 2', 'import', { step: 2 })])] },
-    { id: 'not-designed', title: 'Not designed yet', icon: 'frame', groups: NOT_DESIGNED.map(function (n) { return g(n[0], 'Layout › Not designed yet', [r('Empty until designed', ndFrames(n[0], n[1]))]); }) },
     { id: 'gaps', title: 'Gaps', icon: 'circle-alert', groups: [g('Gaps', 'What DESIGN.md doesn’t say yet', [r('List', [docFrame('Gaps', gapsDoc, 960)])])] }
   ];
   return { PAGES: PAGES, WIDTHS: WIDTHS, GAPS: GAPS, NOT_DESIGNED: NOT_DESIGNED };
