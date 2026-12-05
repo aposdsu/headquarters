@@ -1321,3 +1321,40 @@
 .hq .mn-vis > .t-small { margin: 4px 0 4px; }
 .hq .mn-checks { display: flex; flex-direction: column; }
 .hq .mn-dlg p.t-small + .field { margin-top: 16px; }
+
+/* ---------- Family tree (#74), proposed in PR #161: DESIGN.md › Layout › Family tree, Components › Breadcrumb path, Picker button, Family tree rows ---------- */
+.hq .ft-tool { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.hq .ft-tool .inp { flex: 1; min-width: 0; }
+.hq .ft-pick { flex: none; gap: 6px; max-width: 200px; }
+.sz-desktop .ft-pick { max-width: 280px; }
+.hq .ft-pick .k { color: var(--fg-muted); font-weight: 400; }
+.hq .ft-pick .v { font-weight: 600; color: var(--fg-default); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.hq .ft-pick .i { color: var(--fg-muted); }
+.hq .ft-menu { width: 296px; }
+.hq .ft-ck { flex: none; display: inline-flex; width: 16px; color: var(--fg-default); }
+.hq .ft-sheet-list .menu-item { height: 40px; }
+.hq .ft-path { display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; margin: 12px 0; font-size: var(--fs-body); line-height: 22px; }
+.sz-desktop .ft-path { margin: 16px 0 12px; line-height: 20px; }
+.hq .ft-path a { color: var(--link); text-decoration: none; }
+.hq .ft-path a:hover { text-decoration: underline; }
+.hq .ft-path .cur { font-weight: 600; color: var(--fg-default); }
+.hq .ft-sep { padding: 0 6px; color: var(--fg-muted); }
+.hq .ft-more { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 22px; padding: 0 6px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--button-default); color: var(--fg-muted); cursor: pointer; }
+.hq .ft-more .i { width: 14px; height: 14px; }
+.hq .ft-row { position: relative; align-items: center; min-height: 60px; padding-top: 10px; padding-bottom: 10px; padding-right: 12px; }
+.sz-desktop .ft-row { min-height: 52px; padding-top: 8px; padding-bottom: 8px; }
+.hq .ft-row.cur { background: var(--control-hover); }
+.hq .ft-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.hq .ft-pron { margin-left: 4px; font-size: var(--fs-small); font-weight: 400; color: var(--fg-muted); }
+.hq .ft-rel { font-weight: 500; }
+.hq .ft-g { position: absolute; top: -1px; bottom: 0; width: 12px; pointer-events: none; }
+.hq .ft-g.pipe::before, .hq .ft-g.tee::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--border-default); }
+.hq .ft-g.elbow::before { content: ""; position: absolute; left: 0; top: 0; height: calc(50% + 1px); border-left: 1px solid var(--border-default); }
+.hq .ft-g.tee::after, .hq .ft-g.elbow::after { content: ""; position: absolute; left: 0; top: calc(50% + 1px); width: 10px; border-top: 1px solid var(--border-default); }
+.hq .ft-g.kids { top: calc(50% + 17px); }
+.hq .ft-g.kids::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--border-default); }
+.hq .ft-btns { display: flex; gap: 8px; margin-top: 12px; }
+.hq .ft-btns .btn { flex: 1; }
+.hq .ft-side-btns { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 12px; }
+.hq .ft-ro { min-height: var(--ctl-h); display: flex; align-items: center; color: var(--fg-default); }
+.hq .skel-av { background: var(--skeleton); box-shadow: none; }

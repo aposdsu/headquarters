@@ -311,7 +311,7 @@ window.SCR = (function () {
     if (q) people = people.filter(function (x) { return (U.name(x) + ' ' + x.pos + ' ' + x.cls).toLowerCase().indexOf(q.toLowerCase()) >= 0; });
     if (st.filtered) people = people.slice(0, 5);
     var nFilters = st.filtered ? 2 : 0;
-    var head = pageHead(ctx, 'Roster') + '<div class="bleed">' + U.tabs([{ t: 'Actives', n: D.counts.Active, cur: tab === 'Active', act: 'rtab:Active' }, { t: 'Pledges', n: D.counts.Pledge, cur: tab === 'Pledge', act: 'rtab:Pledge' }, { t: 'Alumni', n: D.counts.Alum, cur: tab === 'Alum', act: 'rtab:Alum' }]) + '</div>' +
+    var head = pageHead(ctx, 'Roster').replace(/<\/div><\/div>$/, '</div>' + U.btn('Family tree', { icon: 'network', size: isD(ctx) ? 'md' : 'lg', go: 'family-tree' }) + '</div>') + '<div class="bleed">' + U.tabs([{ t: 'Actives', n: D.counts.Active, cur: tab === 'Active', act: 'rtab:Active' }, { t: 'Pledges', n: D.counts.Pledge, cur: tab === 'Pledge', act: 'rtab:Pledge' }, { t: 'Alumni', n: D.counts.Alum, cur: tab === 'Alum', act: 'rtab:Alum' }]) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search name, position or class', value: q, clear: !!q, live: !!ctx.demo, id: 'roster-q', aria: 'Search the roster', state: st.focus ? 'focus' : '' }) +
       '<button type="button" class="btn" data-act="filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (nFilters ? U.counter(nFilters) : '') + '</button></div>' +
       (st.filtered ? '<div class="chips">' + '<button type="button" class="chip" aria-label="Remove filter: Behind on Service" data-act="unfilter">Behind on <b>Service</b>' + I('x', 16) + '</button>' + '<button type="button" class="chip" aria-label="Remove filter: Pledge class Fall 2025" data-act="unfilter">Pledge class <b>Fall 2025</b>' + I('x', 16) + '</button><a href="#" data-act="unfilter">Clear filters</a></div>' : '');
@@ -352,7 +352,7 @@ window.SCR = (function () {
     var edit = own ? U.btn('Edit profile', { icon: 'pencil', go: 'profile-edit', full: isD(ctx), size: isD(ctx) ? 'md' : 'lg' }) : '';
     var contact = U.fact('phone', '<a href="#">' + esc(mm.phone) + '</a>', null, { tail: U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy phone number', act: 'toast:Copied.', size: isD(ctx) ? 'md' : 'lg' }) }) +
       U.fact('mail', '<a href="#">' + esc(mm.email) + '</a>', null, { tail: U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy email', act: 'toast:Copied.', size: isD(ctx) ? 'md' : 'lg' }) }) +
-      U.fact('calendar', esc(mm.birthday || 'June 4'), 'Birthday') +
+      U.fact('calendar', esc(mm.birthday || 'June 4'), 'Birthday') + (window.FAMTREE ? window.FAMTREE.profileFact(ctx, mm) : '') +
       (own ? U.fact('user', esc(mm.fullFirst || mm.first), 'Full first name', { tail: U.lbl('', 'Officers only') }) : '');
     var positions = U.box({ title: 'Positions', body: mm.pos ? U.row({ title: esc(mm.pos), meta: 'Executive board · Spring 2027' }) : U.emptyRow('No positions this term.') });
     var prog = U.box({ title: 'Progress', body: (own ? D.progress : D.progressOther).map(U.progRow).join('') });
