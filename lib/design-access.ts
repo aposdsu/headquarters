@@ -8,7 +8,7 @@
 //
 // No Next.js imports here, so tests can run this file directly with Node.
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 
 export const NOINDEX = { "X-Robots-Tag": "noindex, nofollow" } as const;
 
@@ -48,10 +48,20 @@ function passwordMatches(authorization: string | null, password: string): boolea
   const decoded = Buffer.from(match[1], "base64").toString("utf8");
   const colon = decoded.indexOf(":");
   if (colon === -1) return false;
-  // Compare fixed-length digests so the time taken says nothing about the password.
-  const given = createHash("sha256").update(decoded.slice(colon + 1)).digest();
-  const wanted = createHash("sha256").update(password).digest();
-  return timingSafeEqual(given, wanted);
+  return constantTimeEqual(decoded.slice(colon + 1), password);
+}
+
+// Compares in time that doesn't depend on where the strings differ. Both are
+// padded to the same length first, because timingSafeEqual needs that.
+function constantTimeEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a, "utf8");
+  const bb = Buffer.from(b, "utf8");
+  const length = Math.max(ab.length, bb.length, 1);
+  const pa = Buffer.alloc(length);
+  const pb = Buffer.alloc(length);
+  ab.copy(pa);
+  bb.copy(pb);
+  return timingSafeEqual(pa, pb) && ab.length === bb.length;
 }
 
 /**
