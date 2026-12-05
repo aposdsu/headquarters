@@ -205,7 +205,7 @@
     if (mine) people = [D.member(D.me)].concat(people.slice(0, people.length - 1));
     // Who sees a note is the writer's choice: 'org' (the organiser and chairs, the default) or 'all' (everyone signed up).
     var notes = { jl: ['I’ll bring extra gloves and the grabbers.', 'org'] };
-    if (people[2]) notes[people[2].id] = ['I can drive two people from campus.', 'all'];
+    var pub = people.filter(function (x) { return x.id !== 'jl' && x.id !== D.me; })[1]; if (pub) notes[pub.id] = ['I can drive two people from campus.', 'all'];
     if (st.note) notes[D.me] = [st.note, st.noteWho || 'org'];
     var listRows = people.map(function (x) {
       var nt = notes[x.id], n = nt && (org || x.id === D.me || (nt[1] === 'all' && mine)) ? '<div class="row-meta ev-notel">“' + esc(nt[0]) + '”</div>' : '';
