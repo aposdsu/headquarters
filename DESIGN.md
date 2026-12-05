@@ -419,7 +419,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
   - Five equal tabs, each an icon (24px) over a label (label type): Home (`house`), Events (`map-pin`), Calendar (`calendar-days`), Roster (`users`), More (`menu`). The desktop sidebar and tablet rail use the same icons.
   - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
 - **More** opens a bottom sheet with every other destination as a list, in this order:
-  1. Tasks, What I owe, Approvals, Shared files, Announcements. Approvals (lucide `clipboard-check`; when the shell gets its table of destination icons, it goes there too) shows only to someone who approves proposals or whose grant needs approval, with a counter of proposals waiting for them (see Groups, positions and permissions).
+  1. Tasks, What I owe, Shared files, Announcements.
   2. **Officer:** Closing queue, Requirements, Money, Reports. Shown only with permission.
   3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings. Shown only with permission.
   4. **Links:** the chapter's own links from settings.
@@ -435,7 +435,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
 - **Sidebar:** 248px, full height, `canvas`, right border, scrolls on its own.
   - Top: the logo mark (32px) and the app name.
   - Then nav items 32px tall: a 16px icon and body text, 8px between them, 6px radius.
-  - Groups in this order: the member's own pages (Home, Events, Calendar, Tasks, Roster, Shared files, Announcements, What I owe, and Approvals with its counter, only for people it applies to); **Officer** and **Admin** (each only with permission); **Links** (the chapter's own links).
+  - Groups in this order: the member's own pages (Home, Events, Calendar, Tasks, Roster, Shared files, Announcements, What I owe); **Officer** and **Admin** (each only with permission); **Links** (the chapter's own links).
   - Group headings are small type, 600, `fg-muted`, 16px above the group.
   - Help and Report a bug sit at the bottom.
   - The current item gets a `control-hover` background and 600 weight. No stripe down its side.
@@ -594,9 +594,11 @@ These need a design before they're built. Their tickets stay blocked until `DESI
 
 Every other screen is built from the patterns and components here.
 
-### Groups, positions and permissions (#75, #77, #78, #83, #84, #85, #86, #92)
+### Groups, positions and permissions (#75, #77, #78, #83, #84, #86, #92)
 
-Designed 2026-12-04. Who can do what is set on two admin pages, **Groups and positions** and **Permissions**, both already in the Admin nav group. Approvers and proposers get **Approvals**. Pickers and chosen lists are the ones in PR #159 (Picker, Chosen list); confirmations follow Page patterns › Confirmation. Each page sits behind its ticket's feature switch: with the switch off, its nav item, links and buttons don't exist.
+Designed 2026-12-04. Who can do what is set on two admin pages, **Groups and positions** and **Permissions**, both already in the Admin nav group. Pickers and chosen lists are the ones in PR #159 (Picker, Chosen list); confirmations follow Page patterns › Confirmation. Each page sits behind its ticket's feature switch: with the switch off, its nav item, links and buttons don't exist.
+
+**No requests or approvals inside HQ** (Kingsley, 2026-12-04). Someone who needs a permission asks the President outside HQ, and whoever can change permissions grants it. Grants are always direct: there's no "with approval" grant, no proposals and no Approvals page. Proposals (#85) move to a later backlog. Form answers are still approved by the responsible exec member (Forms for tasks), which is separate.
 
 **The words on screen.** A permission is always written as the action, in sentence case: "Create events", "Change permissions". Where a permission comes from is always written the same way, so the pages agree:
 
@@ -608,7 +610,6 @@ Designed 2026-12-04. Who can do what is set on two admin pages, **Groups and pos
 | A grant to one member | "Event organiser · Given to Alex Kim · Spring 2027" |
 | An override on a position | "Override on Secretary · added by Diego Flores, Mar 2" |
 | The admin role | "Admin role · no term" |
-| A grant that needs approval | the source line, then " · needs approval from Diego Flores" |
 
 **HQ's list of permissions.** Role forms, overrides and the "where it comes from" page show the same list, grouped under these headings in this order. The real list comes from the permission check (#26); the names here are the brief's, and engineers keep the headings and the action wording.
 
@@ -618,7 +619,7 @@ Designed 2026-12-04. Who can do what is set on two admin pages, **Groups and pos
 | Events | Create events, Close events, Share calendars |
 | Requirements and credit | Set requirements, Add credit by hand |
 | Tasks | Create tasks, Approve form answers |
-| Money | Manage dues and fees (setting dues and fees, recording payments), Waive dues, Manage the ledger (and budgets) |
+| Money | Manage dues and fees (setting dues and fees, recording payments, changing one member's dues), Manage the ledger (and budgets) |
 | Telling people things | Send announcements, Email a group, Manage shared files |
 | Chapter | Manage groups and positions, Change permissions, Manage feature switches, See the audit log, Change chapter settings, Add menu links |
 
@@ -691,8 +692,8 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - **Tabs:** "Roles 4", "Grants 12", "Admins 3".
 - **Roles tab:** one box. The admin role first: title "Admin", a default "Built in" label, meta "Every permission · given by name, no term". Then each role: title, meta "5 permissions · granted 3 times". The starter "Event organiser" is a role like any other. Rows open the role page.
 - **Grants tab:** a term select first ("Spring 2027", "Fall 2027", past terms; current term selected), 40px on phones, 32px on desktop.
-  - **Desktop:** a table in the box: Role | Given to (24px avatar or square, the name, then its kind in small `fg-muted`) | Term | Approval ("Needs approval" label and "Diego Flores" under it, or nothing) | an x icon button.
-  - **Phone:** rows. Title the role; meta "Group: Executive Board · Spring 2027"; a "Needs approval" label under the meta when it does (not on the right, so the title and meta keep the full width); tapping opens the grant's sheet (who it covers, its approver, and a red "Remove grant").
+  - **Desktop:** a table in the box: Role | Given to (24px avatar or square, the name, then its kind in small `fg-muted`) | Term | an x icon button.
+  - **Phone:** rows. Title the role; meta "Group: Executive Board · Spring 2027"; tapping opens the grant's sheet (who it covers, its term, and a red "Remove grant").
   - **Empty:** "No grants in Fall 2027." as a muted row.
 - **Admins tab** (#78): a box, header "Admins" with a counter, and under it, small `fg-muted`: "Admins can change everyone's permissions. The role has no term, and hand-overs never change it."
   - Rows: avatar 32, name, meta "Admin since Dec 10, 2026 · added by the system admin" (or "· added by Diego Flores"); right, a default small "Remove" button.
@@ -713,9 +714,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - "Role": a select.
 - "Give it to": a picker (choose one) of groups, positions, account types and members, placeholder "Search people, groups and positions"; the choice shows in the field. Under it, the audience line (as in Chosen list): "Covers 9 members", counting each person once.
 - "Term": a select, current term chosen. Hint: "The grant ends with the term."
-- "Needs approval": a checkbox, hint "Their actions under this role wait for an approver."
-  - When ticked, "Approver" appears under it: a picker (choose one) of positions and members, hint "Choosing a position means whoever holds it that term."
-- Green "Grant role", Cancel. Errors: "Choose a role.", "Choose who gets it.", "Choose an approver.", and "Event organiser is already granted to Executive Board for Spring 2027."
+- Green "Grant role", Cancel. Errors: "Choose a role.", "Choose who gets it.", and "Event organiser is already granted to Executive Board for Spring 2027."
 - **Saved:** back to the Grants tab with a toast "Granted Event organiser to Executive Board for Spring 2027."
 - **Removing a grant** (confirmation): "Remove this grant?", "The 9 people it covers lose its permissions on their next action, unless another grant gives them the same ones.", red "Remove grant".
 
@@ -727,33 +726,11 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - **One box per heading** that has something in it (HQ's headings, in order). Each permission is a row:
   - title: the permission;
   - under it, one small `fg-muted` line per source, in the source wording above, each with a 16px icon: `users` group, `briefcase` position, `id-card` account type, `user` given to the member, `sliders-horizontal` override, `shield` admin role. Two sources show two lines.
-  - a default "Needs approval" label on the right when every source needs approval.
 - **Taken away:** when an override takes away something a role would give, a last box "Taken away", rows with the permission and the line "Override on Secretary · set by Diego Flores, Mar 2".
 - **Only what holds today:** a grant from a past term, or a position whose hand-over has finished, isn't listed. Next term's holders don't see next term's permissions until they start.
 - **Empty:** an empty state with the `key-round` icon, "Nothing beyond every member", "Liam has no permissions beyond what every member can do." ("You have…" on your own), and no button.
 - **No match in search:** "No permissions match "{search}"." with Clear search.
 - **Desktop:** the same boxes, max 720px, no right column. Phone and tablet: the same, full width.
-
-**Approvals** (`/approvals`, list page, #85)
-- **Header:** "Approvals". **Tabs:** "Waiting for you 3", "Your proposals 2". A person who only proposes sees only the second tab's content, with no tabs.
-- **Waiting for you:** one box, oldest first. Row: title the action in plain words ("Create event: Beach cleanup at Mission Bay", "Waive dues: Liam Patel, $40.00"); meta "Alex Kim · waited 3 days" ("waited 5 hours", "waited 2 weeks"), in tabular figures; a chevron. Empty: `inbox` icon, "Nothing waiting for you", "Proposals you approve show here, oldest first."
-- **Your proposals:** the same rows, with a label (on the right on tablet and desktop, under the meta on phones): attention "Waiting for approval", success "Approved" or danger "Rejected"; meta "To Diego Flores · 2 days ago". Empty: "You haven't proposed anything."
-
-**A proposal's page** (`/approvals/{id}`, detail page)
-- **Title:** the action ("Create event: Beach cleanup at Mission Bay"). **Labels:** "Waiting for approval", "Approved" or "Rejected".
-- **Facts box:** "Proposed by **Alex Kim**, Mar 12 at 4:10 PM"; "Waited 3 days" (while waiting); "Approver **Diego Flores**" (or "Approver: whoever holds President"); "Because of Event organiser · Given to Alex Kim · Spring 2027 · needs approval".
-- **What changes** (main column): a box. A new record lists its fields as a facts list (label in `fg-muted`, value in `fg-default`). A change is a table with three columns, Field | Now | Proposed, only the fields that change; on phones each field is a row with "Now" and "Proposed" as two lines.
-- **Approving:** phone, a sticky action bar with green "Approve" and default "Reject"; desktop, green "Approve" full width in the right column, then a default "Reject" full width under it.
-  - **Approve** runs straight away (it's the approver's own decision, and the audit log names both people): the button reads "Approving…", then the label turns "Approved", the line under it reads "Approved by you, just now", the buttons go (no sticky bar once it's decided), and a toast "Approved. The event was created." links to the record.
-  - **Reject** opens a dialog (sheet on phones), "Reject this proposal?", a "Note for Alex" textarea (optional, hint "Say what to change, if they should try again."), red "Reject".
-  - **The record is gone:** after Approve, a danger flash under the labels: "This can't be approved. The event it changes was deleted on Mar 14." with the second line "Reject it to clear it from your list." Approve is then disabled.
-- **Someone else's view:** the proposer sees no buttons, and a small `fg-muted` line in the bar (desktop: under the facts box): "Waiting for Diego Flores." A proposer who is also an approver sees the same, plus an info flash: "You proposed this, so someone else approves it."
-- **Approved:** "Approved by Diego Flores, Mar 15 at 2:10 PM" under the labels, and a link to the record.
-- **Rejected:** "Rejected by Diego Flores, Mar 15", then the note in a box headed "Note from Diego Flores" (no box without a note).
-
-**Taking an action that needs approval**
-- Wherever someone's grant for an action needs approval, the form or confirmation says so before they act: an info flash above the buttons, "This needs approval from Diego Flores before it happens.", and the submit button names it: "Send for approval" (not "Create event").
-- **After sending:** the form closes as it would after saving, with a toast "Sent to Diego Flores for approval." and a link "View" to the proposal. The list it came from doesn't show anything new until it's approved.
 
 **The hand-over task** (`/tasks/{id}`, detail page, #92)
 - It's a task on both terms' holders' task lists, titled "Hand over Treasurer", due on the term's last day. Its page follows the Task detail page, with this body.
@@ -764,7 +741,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
   - "Change the backup email" · "Use your own email, not the outgoing holder's.";
   - "Turn on two-step verification on your phone" · "Remove the outgoing holders' phones.";
   - "Change the password" · "Then the outgoing holders can't sign in.".
-  - Done rows read "Done by Grace Liu, Mar 20" in place of the description. Outgoing holders see the list read only.
+  - Done rows read "Done by Grace Liu, Mar 20" in place of the description. Any one incoming holder can tick a step. Everyone else in the hand-over (the other incoming holders and the outgoing holders) sees the same list read only, with who did each step.
   - An info flash above the rows, for incoming holders: "Do these signed in to treasurer@aposdsu.org."
 - **2. Tick it off.** A box, header "Hand it over", two rows: "Outgoing holders" and "Incoming holders", each with "Waiting for Maya Chen" or, once ticked, a `circle-check` in `done-fg` and "Ticked off by Maya Chen, Mar 21".
 - **The action** (sticky action bar on phones, right column on desktop): green "Tick off my part". For incoming holders it's disabled until the account steps are done, with the line "Finish the account steps first." in small `fg-muted` beside it (under it on desktop). After ticking: the bar shows "You ticked it off. Waiting for Grace Liu."
@@ -774,15 +751,14 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 
 **Phones, tablets and desktop.** Every page above follows its pattern's rules (list, detail, form, confirmation) with nothing extra. Two notes:
 - **Position page on desktop:** main column with the five boxes, the right column with the facts box and secondary actions only.
-- **Tables:** the Grants table is the only one; on tablets it stays as phone rows (fewer than 4 columns fit poorly at 720px with the approval column).
+- **Tables:** the Grants table is the only one; on tablets it stays as phone rows (the same rows as on phones, so the two narrow widths agree).
 
 **Don't**
 - Don't decide anything from a position's or group's name: no "Exec" badges from titles, only the Executive board label from the group setting.
 - Don't offer a field that puts a group inside another group.
 - Don't show a permission without its source, or a source in any wording other than the table above.
 - Don't list ended grants or next term's permissions as current.
-- Don't let an approver approve their own proposal by hiding the button only: the server refuses it too.
-- Don't grey out an action someone's grant needs approval for; it's allowed, it just becomes a proposal ("Send for approval").
+- Don't add a way to ask for a permission, propose a change or wait for an approver inside HQ.
 - Don't show the admin role as a grant with a term, and don't let a hand-over touch it.
 - Don't use red for "Taken away" or green for "Added": overrides aren't good or bad, so their labels are default with an icon.
 
@@ -850,17 +826,17 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | Variant | Words |
 |---|---|
 | success | On pace, Approved, Paid |
-| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Rejected |
+| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available |
 | attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed |
 | done | Met, Done, Closed |
 | accent | Signed up, You |
-| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Executive board, Built in, Needs approval, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress |
+| default | requirement names ("Service 3h"), positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 
 ### Counter
 - **Shape:** 20px tall, at least 22px wide, 7px side padding, full radius, `counter-bg`, `fg-default`, label type, tabular figures.
-- **Where:** in box headers and underline tabs, beside the title, 8px away. One nav item has one too: Approvals, right-aligned in its sidebar item and its More list row. Tab bar and rail icons never get counters. With nothing waiting, no counter.
+- **Where:** in box headers and underline tabs, beside the title, 8px away.
 
 ### Underline tabs (shadcn `Tabs`, restyled)
 - **Height:** 48px.
