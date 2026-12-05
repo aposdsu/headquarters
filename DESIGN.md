@@ -440,7 +440,7 @@ Engineers set these CSS variables in `app/globals.css`: light under `:root`, dar
 | `--sidebar-accent` (selected item) | `#EFF2F5` | `#262C36` |
 | `--sidebar-border` | `#D1D9E0` | `#3D444D` |
 
-Every other token in the frontmatter (`link`, `success-fg`, `attention-fg`, `danger-fg`, `done-fg`, the `-muted` backgrounds, `border-muted`, `counter-bg`, `avatar-bg`, the progress colors, `tab-indicator`, `chapter`, the `heat-` steps) becomes its own CSS variable under the same name. Chart colors (`--chart-1` to `--chart-5`) aren't set yet. They come with the chart package (see the gaps at the end of Layout).
+Every other token in the frontmatter (`link`, `success-fg`, `attention-fg`, `danger-fg`, `done-fg`, the `-muted` backgrounds, `border-muted`, `counter-bg`, `avatar-bg`, the progress colors, `tab-indicator`, `chapter`, the `heat-` steps) becomes its own CSS variable under the same name. `--chart-1` is `accent-emphasis` (see Reports). `--chart-2` to `--chart-5` aren't set yet: no chart has more than one series.
 
 ### Measured contrast
 
@@ -583,7 +583,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
   - The Calendar tab shows only while the calendar is switched on (see Calendar). Without it the bar has four equal tabs.
   - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
 - **More** opens a bottom sheet with every other destination as a list, in this order:
-  1. Tasks, What I owe, Shared files, Announcements.
+  1. Tasks, What I owe, Store (while the store is switched on), Shared files, Announcements.
   2. **Officer:** Closing queue, Requirements, Money, Reports. Shown only with permission.
   3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings, and System for anyone given "see the System page". Shown only with permission.
   4. **Links:** the chapter's own links from settings.
@@ -599,7 +599,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
 - **Sidebar:** 248px, full height, `canvas`, right border, scrolls on its own.
   - Top: the logo mark (32px) and the app name.
   - Then nav items 32px tall: a 16px icon and body text, 8px between them, 6px radius.
-  - Groups in this order: the member's own pages (Home, Events, Calendar, Tasks, Roster, Shared files, Announcements, What I owe); **Officer** and **Admin** (each only with permission); **Links** (the chapter's own links).
+  - Groups in this order: the member's own pages (Home, Events, Calendar, Tasks, Roster, Shared files, Announcements, What I owe, and Store while it's switched on); **Officer** and **Admin** (each only with permission); **Links** (the chapter's own links).
   - Group headings are small type, 600, `fg-muted`, 16px above the group.
   - Help and Report a bug sit at the bottom.
   - The current item gets a `control-hover` background and 600 weight. No stripe down its side.
@@ -1043,11 +1043,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 
 ### Not designed yet
 
-These need a design before they're built. Their tickets stay blocked until `DESIGN.md` covers them:
-- the QR check-in screens for organisers and members (#106, #107);
-- the report builder and charts (#154, #155), which wait on the chart package;
-- the form builder, including its file upload questions (#147, #148, #150);
-- the chapter store (#131).
+Every screen in the brief has a design now. A screen that needs its own design later is listed here, and its ticket stays blocked until `DESIGN.md` covers it.
 
 Every other screen is built from the patterns and components here.
 
@@ -1202,6 +1198,161 @@ Designed 2026-12-04: one Settings page for a member's own account, notifications
 - Don't add a Save button to Notifications or Privacy. They save as they change.
 - Don't put a green button on Account. Nothing there is the page's one main action. Green appears on the form pages and dialogs it opens.
 
+### Check-in (#106, #107)
+
+Designed 2026-12-04. Members check in by scanning a QR code on the organiser's phone with their own camera app. The code holds an HQ link, so no scanner is built into HQ and no scanning package is needed. If the scan fails, members send a photo. At online events, they type the code instead.
+
+**The organiser's side**
+- **When:** the organiser sets when check-in opens and closes, on the event form (Events, PR #173). Each is a select that shows the clock time in brackets, "Halfway through (6:00 PM)":
+  - **Opens:** "30 minutes before the start" (to start) or "At the start".
+  - **Closes:** "At the start"; "10 minutes after the start", "20 minutes after", "30 minutes after", "1 hour after"; "Halfway through" (to start: a 2-hour event closes 1 hour before its end, a 30-minute event 15 minutes before); "1 hour before the end", "30 minutes before the end", "10 minutes before the end"; "At the end". Only choices inside the event show, and "before the end" choices show only when they're later than halfway.
+  - **At least 30 minutes:** check-in is always open for 30 minutes or more. A close choice that would make it shorter doesn't show. If changing the event's times makes the chosen one too short, the field shows the error "Check-in has to stay open for at least 30 minutes."
+  - In that window, the event page's primary action for the organiser, the event's chairs and anyone who can close it is a green "Open check-in" (`qr-code` icon). It's in the sticky action bar on phones and tablets, and in the right column on desktop. Members see their own action (below) instead.
+- **The check-in screen** (`/events/{id}/check-in`): a page in the app shell. On phones and tablets the back button reads "Event". On desktop, a "Back to the event" link ends the small line under the title.
+  - **Header:** the event's title in page title type, then a small `fg-muted` line: "Check-in closes at 5:00 PM".
+  - **The code box:** a box, centred contents, 24px padding (32px on desktop).
+    - The QR code: white with a 16px quiet zone, 1px `border-default`, 6px radius. It stays dark on white in dark mode. 288px on phones, 320px on tablets and desktop. Made with the approved `qrcode` package.
+    - Under it, 12px below, a 4px bar as wide as the code, full radius: an `accent-emphasis` fill on `progress-track` that shrinks as the code's 20 seconds run out, then "New code in 12s" in small `fg-muted` tabular figures. With "reduce motion" on, the bar steps once a second instead of sliding. The code changes every 20 seconds. A scan of the code before stays valid for 10 more seconds, so a member mid-scan isn't refused.
+    - **At an online event,** under the bar, the same code as 6 characters to type: mono 32/40, 600, with letter spacing 0.1em, then "Share this screen in the call, or read the code out. Members type it at hq.aposdsu.org/check-in." in small `fg-muted`.
+  - **A default "Full screen" button** (`maximize`) under the box, which fills the screen with the code box alone on `canvas`, for a projector or a phone held up. Escape or a "Close" button leaves it.
+  - **A default "Check someone in" button** (`user-plus`) beside it, for someone whose phone won't scan. It opens a sheet (a dialog on tablets and desktop) titled "Check someone in": a "Find a member" search field, then "Signed up, not checked in (6)" and a checkbox row for each of them. With "Let people check in without signing up" on, a search also finds members who didn't sign up, with "Not signed up" under their name. The green button names the count, "Check in 2", and the toast says "Checked in 2 people." Their rows in the checked-in box say "By hand". It works whether check-in is open or closed.
+  - **The checked-in box:** header "Checked in" with a counter and the aside "14 of 20 signed up". Rows, newest first: the avatar (32px), the name, and "9:02 AM" on the right in small `fg-muted` tabular figures. A photo check-in's row says "Sent a photo" in its place, with an attention "To review" label. It updates every 5 seconds while the screen is open.
+  - **The screen stays on** while it's open (the browser's wake lock, where the browser has it). Where it doesn't, a small `fg-muted` line under the buttons says "Keep this screen on while people check in."
+  - **Check-in closed:** the code box becomes an empty state: `qr-code` icon, "Check-in has closed", "It closed at 5:00 PM. You can still check people in by hand.", and the "Check someone in" button. Closing the event (Closing an event, PR #159) works as before.
+
+**The member's side**
+- **On the event page,** while check-in is open, a signed-up member's sticky bar (or desktop right column) has a green "Check in" (`qr-code`). It opens a sheet (a dialog on tablets and desktop) titled "Check in":
+  - "Scan the code on the organiser's phone with your camera.", then a 64px `qr-code` icon in `fg-muted`, centred.
+  - At an online event: "Type the code from the organiser's screen." and the code field (below), with a green "Check in".
+  - At an in-person event, under a divider: "Can't scan it?" and a default "Send a photo instead" (only when photo check-in is allowed). Online events have no photo option: the typed code needs no location.
+  - After checking in, the bar shows a success "Checked in" label and "9:02 AM" in small `fg-muted`.
+- **The check-in page** (the link in the code, `/check-in/{code}`) uses the sign-in page's layout: no app shell, a 340px centred column, the 48px logo mark, and a 24/32 heading. A member who isn't signed in signs in first, then lands back here.
+  1. **Before asking for location:** heading "Check in to Beach cleanup at Mission Bay", the text "HQ checks that you're at the event. It uses your location once and doesn't keep it.", and a full-width green "Share my location". The browser's own permission prompt follows.
+  2. **Checking:** the button reads "Checking…".
+  3. **The result** replaces the column's content with an icon (48px), a heading and a line:
+
+  | Result | Icon | Heading | Line | Action |
+  |---|---|---|---|---|
+  | Checked in | `circle-check`, `success-fg` | You're checked in | Beach cleanup at Mission Bay, 9:02 AM | default "Back to the event" |
+  | Already checked in | `circle-check`, `success-fg` | You're already checked in | You checked in at 9:02 AM. | default "Back to the event" |
+  | Added and checked in (walk-ins allowed) | `circle-check`, `success-fg` | You're checked in | You weren't signed up, so HQ added you to the list. | default "Back to the event" |
+  | Too far away | `map-pin`, `attention-fg` | You seem to be too far away | HQ placed you 2.4 km from De Anza Cove. If you're there, send a photo instead. | green "Send a photo instead" (or "Ask the organiser to check you in." when photos aren't allowed) |
+  | No location | `map-pin`, `attention-fg` | HQ couldn't get your location | Allow location for this site in your browser's settings and scan again, or send a photo instead. | green "Send a photo instead" |
+  | Old code | `clock`, `attention-fg` | This code has expired | Scan the code on the organiser's phone again. It changes every 20 seconds. | none |
+  | Not signed up (walk-ins off) | `circle-alert`, `danger-fg` | You're not signed up for this event | Ask the organiser to add you to the list. | default "Back to the event" |
+  | Check-in closed | `clock`, `fg-muted` | Check-in has closed | It closed at 5:00 PM. Ask the organiser to check you in. | default "Back to the event" |
+
+- **Typing the code (online events):** a "Code" field, mono, 6 characters, `autocapitalize="characters"`, and a green "Check in". Wrong or old: under the field, "That code has expired. Type the one on the organiser's screen now."
+- **Sending a photo** (`/check-in/{event}/photo`), the same layout:
+  - heading "Check in with a photo", the text "Take a photo that shows you're there, like the place or the group. The organiser reviews it, and it's deleted when the event closes.";
+  - a full-width default "Take a photo" (`camera` icon), a file input that opens the camera on phones (`accept="image/*" capture="environment"`). On desktop it reads "Choose a photo";
+  - the photo shows as a 1-file upload row (see File upload field, PR #159), made small on the phone first; then a full-width green "Send photo" ("Sending…");
+  - sent: the `circle-check` result, "Photo sent", "The organiser reviews it when they close the event."
+- **When closing the event** (Closing an event, PR #159), a photo check-in's row says "Sent a photo" with a 40px thumbnail button that opens the photo full size (as images in announcements). The closer approves or rejects it like any other row.
+
+**Settings:** a "Check-in" group in chapter settings, for admins:
+- "Ways to check in", checkboxes: "Scan a QR code (checks location)", "Send a photo", "Type the code at online events". All on to start.
+- "How near counts", a select: 100 m, 250 m (to start), 500 m. The hint: "Phones indoors can be a few hundred meters off."
+- A switch row, "Let people check in without signing up", off to start.
+- With no way left on, the event page doesn't offer check-in, and organisers check people in when they close the event.
+
+### Forms for tasks (#147, #148, #150)
+
+Designed 2026-12-04. Built on the task form (#145): "How it's done" gains "A form", which opens the form editor. Members fill it in from the task. The exec member responsible approves it or sends it back.
+
+**The form editor** (`/tasks/{id}/form`): the form page pattern, max 640px.
+- **Header:** the page title "Form for Spring transcript", then a small `fg-muted` line, "Members fill this in from the task." and a "Preview" link (and, on desktop, "Back to the task") (it opens the member's view in a sheet on phones and a 640px dialog on desktop).
+- **Questions are boxes,** 16px apart. One question is open at a time, and the others are closed, so a long form stays short on a phone.
+  - **A closed question:** one link row, its number and title in item title type ("3. Transcript"), the type in small `fg-muted` ("File upload"), a default "Required" label when it's required, and the chevron. Tapping opens it.
+  - **An open question:** the box header holds "Question 3" (section title type) and, on the right, three icon buttons: "Move up" (`arrow-up`), "Move down" (`arrow-down`) and "More" (`ellipsis`: Duplicate, Delete). Then, inside, 16px padding:
+    - "Question" (a text field) and "Help text" (Optional, a text field);
+    - "Type", a select: Short answer, Paragraph, Multiple choice, Checkboxes, Dropdown, Date, File upload;
+    - for Multiple choice, Checkboxes and Dropdown, "Options": one row per option, a 16px radio or checkbox drawn in `border-field` (not a control), a text field, and an x icon button (`aria-label` "Remove option Spring 2027"). An "Add option" link under them. 
+    - for File upload, a small `fg-muted` line: "Members can upload one image or PDF up to 10 MB. Only they and the people who approve this task can see it.";
+    - at the bottom, a divider, then a switch row "Required" and, for Multiple choice and Dropdown in a form with sections, a switch row "Go to a section based on the answer" (#148). With it on, each option row gets a select after its field: "Next section", "Section 2: Tax forms", …, "Submit form".
+  - **Moving:** the arrow buttons move a question up or down, also across a section's heading. Keyboard focus stays on the button.
+- **Sections** (#148): a section is its own box between questions: header "Section 2 of 3" with a "More" button (Delete section, which keeps its questions in the section before); inside, "Section title" and "Description" (Optional) fields, and at its foot, a select "After this section": "Go to the next section" (to start), "Go to section 3: …", "Submit form". Section 1 is the form's start: once a second section exists, its box appears above question 1, so its title (which members see as the page title) can be set.
+- **Adding:** under the last box, two default buttons, "Add question" (`plus`) and "Add section" (`plus`). A new question opens straight away as a Short answer.
+- **When files are deleted** (#150), a form section at the end of the form editor, shown whenever the form has a File upload question: "When uploaded files are deleted", a radio group, "After they're approved" (to start; hint "The record of who sent what, and when, stays.") and "When the task closes". Changing it says, under the group, "Files already deleted don't come back."
+- **Saving:** a green "Save form" ("Saving…") in the sticky action bar (phones, tablets) or under the last box (desktop), with an invisible "Cancel". Errors use the forms rules: "Give question 3 a title.", "Add at least one option to question 4.", and for a loop, a danger flash at the top: "Section 3 can't go back to section 1. Choose a later section or Submit form." The open question with the error opens, and focus moves to it.
+- **Members have already answered:** an attention flash at the top: "12 members have sent answers. Changing a question changes it for them too, and removing one removes their answers to it."
+
+**Filling it in (the member):** the task page (#145) shows the task's instructions and a green "Fill in the form", which opens the form at `/tasks/{id}/answer`, a form page:
+- **With sections,** the step indicator (PR #159) above the title, worded "Section 1 of 3" in place of "Step 1 of 3", and the section's title as the page title. The green button names the next step ("Next: Tax forms") and "Back" goes to the section before, as the steps pattern does. A branch that skips a section skips it in the count too.
+- **Questions** are fields with the question as the label and the help text as the hint. Optional questions say "Optional"; required ones aren't marked (Fields). Short answer is a text field, Paragraph a textarea, Multiple choice radios, Checkboxes checkboxes, Dropdown a select, Date the date field, and File upload a 1-file upload field.
+- **Submitting:** the last section's green button is "Send answers" ("Sending…"). A required question left empty: "Answer this question." under it, and with two or more, the flash "Answer 2 questions before sending." (Forms). Questions in a section the member's answers skipped are never required.
+- **What's saved:** answers are saved as the member moves between sections, so leaving and coming back keeps them.
+- **After sending**, on the task page:
+
+  | State | Label under the title | What else shows |
+  |---|---|---|
+  | Sent | attention "Waiting for approval" | A "Your answers" box, and a default "Edit answers" |
+  | Sent back | danger "Sent back" | A danger flash: "**Sent back by Priya Raman:** The transcript is from last term." and a green "Edit answers" |
+  | Approved | success "Approved" | Their answers, read only. A file deleted after approval shows its name in `fg-muted` with "Deleted Mar 18, after approval" |
+  | Task closed | done "Closed" | Their answers, read only, and a small `fg-muted` line: "This task closed on Fri, May 14, so the answers can't change." |
+
+  Sending again updates the one submission; it never adds a second.
+- **Answers are shown** as box rows, one per question: the question in small `fg-muted`, then the answer under it in body type ("No answer" in `fg-muted` for a skipped optional question). Not the 120px labelled facts list: questions are too long for its label column.
+
+**Approving (the exec member responsible):** from the task's progress table, a submission page (the detail page pattern):
+- Main column: the member's name as the title, "Spring transcript · Sent Thu, Mar 18, 9:14 PM" in small `fg-muted` (the task's name a link back to it), then the answers box (rows as above). A file answer shows the file's icon square, its name as a link that opens it, and "PDF · 412 KB".
+- Primary action: green "Approve" ("Approving…"), with a default "Send back…" beside it (phone sticky bar) or under it (desktop right column). Send back opens a sheet or dialog: "Send back to Jordan Lee?", a "What needs to change?" textarea (required), a default "Cancel" and a green "Send back". The member is notified with the note.
+- Approved, with deletion after approval: the toast "Approved. Jordan Lee's files were deleted." Otherwise "Approved."
+
+### The chapter store (#131)
+
+Designed 2026-12-04. Members order merchandise and pay by Venmo outside HQ. The Treasurer marks orders paid and picked up. Pickup only.
+
+- **Where:** "Store" (`shopping-bag`) in the member's own pages: in More on phones and tablets (after What I owe), and in the desktop sidebar after What I owe. Only while the `store` switch is on.
+- **The store page** (`/store`), the list page pattern:
+  - **Your orders** box, first, only once the member has ordered: one row per order, "Hoodie, M", then "Order 1042 · $35.00" in small `fg-muted`, and a label on the right: attention "Not paid", success "Paid" or done "Picked up". A not-paid row is a link to its order page. Picked-up orders older than 30 days drop off.
+  - **The items:** the large-icon view's grid (PR #159), 2 columns on phones, 3 on tablets, 4 on desktop. Each tile: the photo filling a 1:1 preview (or a 32px `shopping-bag` icon in `fg-muted` on `canvas-subtle` with no photo), then the name in small 600 and the price in small `fg-muted` ("$35.00", or "$35.00 – $40.00" when sizes differ). The whole tile opens the item.
+  - **Treasurer:** the page header has "New item" (the list page's primary action) and underline tabs "Items" and "Orders", with counters. Hidden items show in their tile with a default "Hidden" label.
+  - **Empty:** "Nothing in the store yet." (with "New item" for the Treasurer).
+- **An item** (`/store/{id}`), the detail page pattern:
+  - The photo: a square, full width on phones and 296px in the desktop right column, 6px radius, 1px inner `border-muted` outline.
+  - The name as the title, the price under it in body type, tabular, and the description in running text.
+  - "Size", 16px under the description: a segmented control (PR #159) for 2 to 4 sizes ("S", "M", "L", "XL"), at most 320px wide on desktop, or a select for 5 or more. With prices that differ, the price under the title follows the size chosen. Nothing chosen yet: the segments are all unselected, and ordering without one says "Choose a size." under them.
+  - "Quantity": a 72px number field, 1 to start.
+  - Primary action: green "Order" ("Ordering…"), in the sticky bar or the right column, naming the total once it's more than one ("Order 2 for $70.00").
+- **The order page** (`/store/orders/{id}`), straight after ordering:
+  - The heading "Order 1042 placed" and "Pay for it on Venmo. The Treasurer marks it paid, and you'll get a notification."
+  - A box with three labelled facts: "Pay" ("$35.00", tabular), "To" (the chapter's Venmo account as a code to copy, see Codes, "@apo-sdsu") and "Note" ("Order 1042", a code to copy, with the hint "So the Treasurer can match your payment.").
+  - A default "Open Venmo" (`external-link`) that opens the chapter's Venmo profile in a new tab, and a "Back to the store" link.
+  - Paid: the heading becomes "Order 1042 is paid", with a success "Paid" label, and the Venmo box goes. "Pick it up from the Treasurer." Picked up: a done "Picked up" label.
+- **The orders tab (Treasurer):** a table page. The box header holds "Orders" and, on the right, "Show" with a select: "Not paid (4)" to start, "Paid (1)", "Picked up (1)", "All (6)". (A select, not a second row of underline tabs under Items and Orders.) Columns: the checkbox, Member (sticky on phones), Order (tabular), Item and size, Total (right-aligned, tabular), Ordered (date), Status (label), and a small default button: "Mark paid" on a not-paid row, "Mark picked up" on a paid one. Selected rows get the bulk bar (Table): "3 selected", "Mark paid", "Mark picked up".
+  - Marking paid: the toast "Marked paid. Jordan Lee was notified.", with Undo. The member gets the "store order is marked paid" notification.
+  - Empty tabs: "No orders waiting to be paid." and so on, as one muted row.
+- **The item form (Treasurer),** the form page pattern: "Name"; "Photo" (Optional, a 1-file upload field, square-cropped like the profile photo); "Description" (Optional, textarea); "Sizes and prices": a box with one row per size, a "Size" text field (120px) and a "Price" field with a "$" before the number, and an x button, then an "Add size" link. A checkbox under the box, "One size only", swaps the box for a single "Price" field. Then a switch row "Show in the store" (on). A danger outline "Delete item…" at the bottom of an item with no orders. An item with orders has no Delete; a small `fg-muted` line says "This item has orders, so it can be hidden but not deleted."
+- **Venmo account:** a field in the chapter settings "Money" group, "Venmo account", with the hint "Members pay store orders here. Start with @." Without one, ordering still works, and the order page says "Pay the Treasurer the way the chapter asks." in place of the Venmo box.
+
+### Reports (#154, #155)
+
+Designed 2026-12-04. A report is a table of one kind of thing (members, credit, events, attendance or money), with columns and filters the officer picks, that can be saved, downloaded as a CSV and shown as a bar or line chart.
+
+- **The reports page** (`/reports`, Officer › Reports), the list page pattern, with "New report" as its primary action:
+  - **Ready-made** box: "Attendance across events", "Progress on each requirement", "Who owes what" and "Member details", as link rows with a one-line description in small `fg-muted`. They open in the report view and can be saved as a copy.
+  - **Saved reports** box: one row per report, its name, then "Members · Saved by Priya Raman, Mar 12" in small `fg-muted`. A "…" icon button for Rename and Delete (the saver and admins).
+  - **Empty:** the Saved reports box's one muted row: "No saved reports yet."
+- **The report view** (`/reports/new`, `/reports/{id}`):
+  - **Header:** the report's name as the page title ("New report" until saved), then, on desktop, on the right: a default "Download CSV" (`download`) and the green "Save" (or "Save changes"). On phones, "Save" is in the sticky bar with "Download CSV" beside it.
+  - **Settings row:** "Report on", a select (Members, Credit, Events, Attendance, Money), and "Term", a select (this term to start, earlier terms, "All terms"). Changing "Report on" resets the columns, after a confirmation when the report was changed: "Start over with Events?", "Your columns and filters are cleared.", a default "Cancel" and a danger "Start over".
+  - **Columns and filters:** a default "Columns" button with a counter ("Columns 5") and the "Filter" button from the filter panel (PR #159), side by side under the settings row. "Columns" opens a sheet on phones and a 360px popover on desktop: every column the officer may see, as checkbox rows in the order they'll show, each with "Move up" and "Move down" icon buttons. Its hint: "Only columns you're allowed to see are listed." Filters use the filter panel and filter chips exactly as on member lists.
+  - **View:** a segmented control with icons and words, "Table" (`table`), "Bar" (`chart-bar`), "Line" (`chart-line`), right-aligned on the same row as the buttons on desktop and on its own row on phones.
+  - **The table:** the table page pattern, sorting by any column, with the totals row for number columns. 50 rows, then pagination on desktop and "Show more" on phones. The box header says how many: "214 rows".
+  - **States:** loading, the table's header and 5 skeleton rows; nothing matches, an empty state in the box, "Nothing matches these filters.", with "Clear filters"; failed, the page failed flash in the box.
+  - **Saving:** a dialog (sheet on phones), "Save report", a "Name" field (to start: the kind and date, "Members, Mar 15"), a default "Cancel" and a green "Save report". Then the toast "Saved." Saved reports open with current data, never a snapshot.
+  - **Download CSV:** downloads every row (not just the page shown) as `members-2027-03-15.csv`, with the columns and filters applied, and the toast "Downloaded members-2027-03-15.csv."
+- **Charts (#155)**, one series each. The chart replaces the table inside the same box, and its data stays one tap away in the Table view. Under the box header, a row of two selects, each with its label above: "Bars show" (or "The line shows"), the number columns ("Hours", "Events attended", "Amount"), and "For each" (Bar: a text column, "Member", "Event"; Line: a date column, by week or month).
+  - **No number column:** Bar and Line are disabled, and a small `fg-muted` line under the control says "Add a number column, like Hours, to see a chart."
+  - **Color:** one series, so one color: `accent-emphasis` (the token `--chart-1`), as meters use it, because a count isn't good or bad. It passes the chart palette checks against `canvas` in both modes (5.19:1 light, 4.08:1 dark). Text never takes the series color. No legend: the selects say what's plotted. `--chart-2` to `--chart-5` stay unset until a chart needs more than one series.
+  - **Bar chart:** horizontal bars as HTML rows, one per row of the report, sorted largest first. Each row: the label (small, `fg-default`, cut short with an ellipsis, 160px on desktop, 112px on phones), the bar (16px tall, `accent-emphasis`, square at the left, a 4px radius at its end, on no track), and the value just past the bar's end (small, tabular, `fg-default`). Rows 28px tall, 4px apart. The longest bar takes the space left after the label and 64px for its value. More than 20 rows: the first 20 and a muted "Showing the 20 largest of 214. The table has them all." line.
+  - **Line chart:** an SVG, 240px tall on phones and 320px on desktop, inside 16px padding. A 2px `accent-emphasis` line with round joins, an 8px dot (with a 2px `canvas` ring) on the last point only, and its value as the one label (small, tabular). 1px solid `border-muted` gridlines at 4 to 5 clean values, and the axis labels in label type `fg-muted`: values on the left, right-aligned, and dates under the line ("Jan", "Feb", or "Mar 1", "Mar 8"), thinned so they never touch. The value axis starts at 0.
+  - **Hover and tap:** a 1px `border-field` vertical line follows the pointer and snaps to the nearest point, with a tooltip (Tooltip's inverted style) 8px above the point: the value in 600, then the date. Near the chart's top, the tooltip goes under the point instead, so it never covers the selects. On bars, each bar (and its row) is the target, with the same tooltip. Keyboard: the chart takes focus, and the arrow keys step through the points or bars. Tooltips only repeat what the table has.
+  - **For screen readers:** the chart has `role="img"` and an accessible name that says what it shows ("Hours by member, 214 members, highest Jordan Lee, 41 hours"), and a visually hidden table of the same data follows it.
+  - **Dark mode:** the same marks on `canvas-dark`, with `accent-emphasis-dark` and `border-muted-dark`, checked against the dark canvas.
+  - **Built with Recharts** (approved on 2026-12-04), through shadcn's chart component. It's styled to the specs above, not Recharts' defaults: colors come only from the tokens, text uses HQ's type, the tooltip is Tooltip's inverted style, there's no legend, and the entry animation is off. The bar chart may stay plain HTML rows, as long as it looks as above.
+
 ## Elevation & Depth
 
 Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows, the app bar and the tab bar have no shadow. Only things that float above the page get one:
@@ -1281,13 +1432,13 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 | Variant | Words |
 |---|---|
-| success | On pace, Approved, Paid, On (two-step sign-in), Ready, Within limit |
+| success | On pace, Approved, Paid, Checked in, On (two-step sign-in), Ready, Within limit |
 | danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Urgent |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Clash, Missing fields |
-| done | Met, Done, Closed, Attended |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Not paid, To review, Clash, Missing fields |
+| done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
-| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Off (two-step sign-in), In Google Calendar, Officers only, No email, Couldn't read |
+| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Hidden, Off (two-step sign-in), In Google Calendar, Officers only, No email, Couldn't read |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
 - **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
