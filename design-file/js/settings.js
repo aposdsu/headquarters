@@ -179,7 +179,7 @@
   /* ---------- Notifications ---------- */
   // [group, [[kind, second line, [push, email]]]] : 1 on, 0 off. Every kind always shows in HQ, so there's no In app column.
   var KINDS = [
-    ['Events', [['An event you signed up for is moved or changed', '', [1, 1]], ['An event you signed up for is cancelled', '', [1, 1]], ['An event you signed up for is deleted', '', [0, 0]], ['Your sign-up is confirmed, or a spot opens for you', '', [1, 0]]]],
+    ['Events', [['An event you signed up for is moved or changed', '', [1, 1]], ['An event you signed up for is cancelled', '', [1, 1]], ['An event you signed up for is deleted', '', [1, 1]], ['Your sign-up is confirmed, or a spot opens for you', '', [1, 0]]]],
     ['Progress', [['Attendance or credit changes', 'Approved, rejected, added or removed', [0, 0]], ['You’re falling behind on a requirement', '', [1, 1]]]],
     ['Tasks and forms', [['A task is added for you', '', [1, 0]], ['A task is coming due or is overdue', '', [1, 1]], ['A form you sent is approved or sent back', '', [1, 0]]]],
     ['Money', [['Dues are coming due, or a late fee is added', '', [1, 1]], ['A store order is marked paid', '', [0, 1]]]],
