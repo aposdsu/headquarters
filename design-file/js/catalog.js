@@ -115,11 +115,12 @@ window.CATALOG = (function () {
   var GAPS = [
     ['Settled in open pull requests', 'Tablet layout: PR #159 (the sticky action bar at the bottom of the content column, centred dialogs instead of bottom sheets). Until #159 merges, DESIGN.md on main still says the bar is phone only.'],
     ['Settled in open pull requests', 'The invitation page’s password rules hint: PR #166 (“At least 8 characters.”).'],
-    ['Settled in open pull requests', 'Chart colors (--chart-1 to --chart-5): PR #167.']
+    ['Settled in open pull requests', 'Chart colors (--chart-1 to --chart-5): PR #167.'],
+    ['Settled in open pull requests', 'The component and measurement gaps (More sheet, nav icons, button padding, spacings, sheet and button names, and the rest): PR #172.']
   ];
   function gapsDoc() {
     var groups = {}; GAPS.forEach(function (g) { (groups[g[0]] = groups[g[0]] || []).push(g[1]); });
-    return '<div class="doc"><h1 class="doc-h1">Gaps</h1><p class="doc-lead">What DESIGN.md doesn’t say yet. Every component and measurement gap was settled in “Design: settle the open gaps”; what’s left are screens being designed now, and items settled in a pull request that hasn’t merged.</p>' +
+    return '<div class="doc"><h1 class="doc-h1">Gaps</h1><p class="doc-lead">What DESIGN.md doesn’t say yet. Every gap is settled in a pull request that hasn’t merged yet. Each one leaves this page when its pull request merges.</p>' +
       Object.keys(groups).map(function (k) { return '<h2 class="doc-h2">' + k + '</h2><div class="box">' + groups[k].map(function (t, i) { return '<div class="row"><span class="counter" style="flex:none">' + (i + 1) + '</span><div class="row-main">' + esc(t) + '</div></div>'; }).join('') + '</div>'; }).join('') + '</div>';
   }
   var NOT_DESIGNED = [['Free-time heat map', '#114, #118 (designed in PR #161)'], ['Family tree', '#74 (designed in PR #161)'], ['Setup checklist', '#81 (designed in PR #161)'], ['App icon artwork beyond the placeholder', '#52 (designed in PR #161)']];
