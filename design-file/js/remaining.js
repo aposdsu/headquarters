@@ -32,7 +32,7 @@
     }).join('');
     var byHand = U.btn('Check someone in', { icon: 'user-plus', size: bsz(ctx), act: 'rs:checkin-screen:overlay:manual' });
     var codeBox = mode === 'closed' ? U.box({ body: U.empty({ icon: 'qr-code', title: 'Check-in has closed', text: 'It closed at 5:00 PM. You can still check people in by hand.', btn: '<div style="margin-top:16px">' + byHand + '</div>' }) }) : code;
-    var body = head(ctx, online ? ONLINE : EVENT, 'Check-in closes at 5:00 PM' + (isD(ctx) ? ' · <a href="#" data-go="event:e1">Back to the event</a>' : '')) + codeBox +
+    var body = head(ctx, online ? ONLINE : EVENT, (mode === 'closed' ? 'Check-in closed at 5:00 PM' : 'Check-in closes at 5:00 PM') + (isD(ctx) ? ' · <a href="#" data-go="event:e1">Back to the event</a>' : '')) + codeBox +
       (mode === 'closed' ? '' : '<div class="btn-row" style="margin-top:12px">' + U.btn('Full screen', { icon: 'maximize', size: bsz(ctx), act: 'rs:checkin-screen:mode:full' }) + byHand + '</div>') +
       '<div style="margin-top:24px">' + U.box({ title: 'Checked in', counter: 6, aside: '14 of 20 signed up', body: rows }) + '</div>';
     var overlay = '';

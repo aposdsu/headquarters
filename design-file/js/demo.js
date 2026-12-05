@@ -68,6 +68,7 @@ window.DEMO = (function () {
       case 'set-account': st = { google: S.set.google, tf: S.set.tf, flash: S.set.flash, overlay: ['gdisc', 'tfchange', 'tfcodes', 'tfoff'].indexOf(ov) >= 0 ? ov : null }; break;
       case 'set-password': st = { mode: p.id === 'set' ? 'set' : 'change' }; break;
       case 'set-codes': st = { ticked: S.set.ticked }; break;
+      case 'set-tfsetup': st = { fresh: p.id === 'new' }; break;
       case 'set-notifications': st = { push: S.set.push, over: S.set.over }; break;
       case 'set-privacy': st = { rec: S.set.rec }; break;
       case 'unsubscribe': st = { state: S.set.unsub }; break;

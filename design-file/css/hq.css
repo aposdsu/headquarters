@@ -883,8 +883,6 @@
 .hq .ntbl td.kind { padding: 12px 8px 12px 16px; }
 .hq .ntbl tr.grp td { padding: 6px 16px; background: var(--canvas-subtle); color: var(--fg-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
 .hq .ntbl .ncb { display: flex; align-items: center; justify-content: center; min-height: 44px; cursor: pointer; }
-.hq .cb.locked { background: var(--fg-muted); border-color: var(--fg-muted); color: var(--canvas); }
-.hq .ntbl .ncb:has(.locked) { cursor: not-allowed; }
 .hq .skel.sk16 { width: 16px; height: 16px; border-radius: 3px; display: inline-block; vertical-align: middle; }
 .hq .ntbl.off .ncb { opacity: 0.5; cursor: not-allowed; } /* offline: nothing that saves can be used */
 .hq .row-meta .nw { white-space: nowrap; } /* a summary phrase that shouldn't break, such as "Two-step sign-in on" */

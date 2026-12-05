@@ -56,8 +56,8 @@
   };
 
   /* ---------- Account ---------- */
-  // st.google: none | connected | nopass | connecting ; st.tf: required | optional | low | off ; st.emailCodes ; st.bounce ; st.noTicket
-  // st.flash: cancelled | taken | failed | pending | expired ; st.overlay: gdisc | tfchange | tfcodes | tfoff ; st.pw: wrong | many | typed
+  // st.google: none | connected | nopass | connecting ; st.tf: required | optional | low | off (Optional, not set up) | sysoff (the system admin's setting is Off) ; st.emailCodes ; st.bounce
+  // st.flash: cancelled | taken | mismatch | failed | pending | expired ; st.overlay: gdisc | tfchange | tfcodes | tfoff ; st.pw: wrong | many | typed
   S.setAccount = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), me = ME(), bsz = d ? 'md' : 'lg';
@@ -67,7 +67,8 @@
       taken: U.flash('danger', 'That Google account is connected to another HQ account. Choose a different one.'),
       failed: U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz, act: 'set-gconnect' }) + '</div>' }),
       pending: U.flash('info', 'Confirm your new email address.', 'We sent a link to ' + NEW_EMAIL + '. Until you open it, you sign in with ' + esc(me.email) + '.', { extra: '<div class="set-links t-small"><a href="#" data-act="toast:Link sent.">Send it again</a><a href="#" data-act="set-cancelemail">Cancel the change</a></div>' }),
-      expired: U.flash('danger', 'That link has expired. Change your email again to get a new one.')
+      expired: U.flash('danger', 'That link has expired. Change your email again to get a new one.'),
+      mismatch: U.flash('danger', 'That Google account uses sam.kim@gmail.com.', 'Choose the Google account for ' + esc(me.email) + ', or change your email to sam.kim@gmail.com first.')
     };
     if (st.loading) {
       var sk = function (t, n) { return U.box({ title: t, body: U.skelRows(n) }); };
@@ -76,8 +77,9 @@
     if (st.failed) return frame(ctx, 'account', 'Account', U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz }) + '</div>' }));
 
     // 1. Email and password
-    var emailRow = st.noTicket
-      ? '<div class="row">' + ic('mail') + '<div class="row-main"><div class="row-title">Email</div><div class="row-meta">' + esc(me.email) + '</div><div class="row-meta">Ask an officer to change it.</div></div></div>'
+    // With Google sign-in connected, the email can't change (the Google account has to match it), so the row isn't a link.
+    var emailRow = g === 'connected' || g === 'nopass'
+      ? '<div class="row">' + ic('mail') + '<div class="row-main"><div class="row-title">Email</div><div class="row-meta">' + esc(me.email) + '</div><div class="row-meta">To change it, disconnect Google sign-in first.</div></div>' + (st.bounce ? '<div style="flex:none;align-self:center">' + U.lbl('danger', 'Email bounces') + '</div>' : '') + '</div>'
       : U.row({ lead: ic('mail'), title: 'Email', meta: st.flash === 'pending' ? 'Changing to ' + NEW_EMAIL + ', waiting for you to confirm' : esc(me.email), link: true, go: 'set-email', right: st.bounce ? U.lbl('danger', 'Email bounces') : '' });
     var pwRow = U.row({ lead: ic('rectangle-ellipsis'), title: 'Password', meta: 'Changed Feb 3', link: true, go: 'set-password' });
     var box1 = U.box({ title: 'Email and password', body: emailRow + pwRow });
@@ -95,14 +97,14 @@
     var box2 = st.noGoogle ? '' : U.box({ title: 'Sign in with Google', body: gRow });
 
     // 3. Two-step sign-in
-    var on = tf !== 'off';
+    var on = tf !== 'off' && tf !== 'sysoff';
     var rows = on
       ? U.row({ lead: ic('smartphone'), title: 'Authenticator app', meta: 'Set up Mar 2', right: U.btn('Change', { size: bsz, act: 'set-tfchange' }) }) +
         (st.emailCodes ? U.row({ lead: ic('mail'), title: 'Codes by email', meta: 'Sent to a•••••••@example.edu when you ask for one at sign-in' }) : '') +
         U.row({ lead: ic('key-round'), title: 'Backup codes', meta: tf === 'low' ? '<span class="set-low">2 of 10 left</span>' : '8 of 10 left', right: U.btn('Make new codes…', { size: bsz, act: 'set-tfcodes' }) })
-      : U.emptyRow('Your chapter doesn’t ask for two-step sign-in for your account.');
-    var box3 = U.box({ head: '<h2 class="t-section">Two-step sign-in</h2>', aside: on ? U.lbl('success', 'On') : U.lbl('', 'Off'), body: rows });
-    var after3 = tf === 'required' || tf === 'low' ? '<p class="set-note">Your chapter requires two-step sign-in for admins, so it can’t be turned off.</p>'
+      : '<div class="row"><div class="row-main"><div class="row-meta">Add a second step when you sign in, so a stolen password isn’t enough.</div><div style="margin-top:8px">' + U.btn('Set up two-step sign-in', { size: bsz, go: 'set-tfsetup:new' }) + '</div></div></div>';
+    var box3 = tf === 'sysoff' ? '' : U.box({ head: '<h2 class="t-section">Two-step sign-in</h2>', aside: on ? U.lbl('success', 'On') : U.lbl('', 'Off'), body: rows });
+    var after3 = tf === 'required' || tf === 'low' ? '<p class="set-note">Your chapter requires two-step sign-in, so it can’t be turned off.</p>'
       : tf === 'optional' ? '<div style="margin-top:16px">' + U.btn('Turn off two-step sign-in…', { v: 'danger-outline', size: bsz, act: 'set-tfoff' }) + '</div>' : '';
 
     var overlay = '';
@@ -111,7 +113,7 @@
     if (st.overlay === 'tfoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in?', text: 'You’ll sign in with only your password or Google. Your authenticator app and backup codes stop working.', pw: st.pw || 'empty', danger: 'Turn off', act: 'set-tfdooff', loading: st.busy, loadingText: 'Turning off…' });
     if (st.overlay === 'tfchange') overlay = confirmIt(ctx, { title: 'Change authenticator app', text: 'Your current app keeps working until you’ve set up the new one.', pw: st.pw || 'empty', danger: 'Continue', primary: true, act: 'set-tfdochange', loading: st.busy, loadingText: 'Checking…' });
 
-    var body = '<div class="stack">' + box1 + box2 + '<div>' + box3 + after3 + '</div></div>';
+    var body = '<div class="stack">' + box1 + box2 + (box3 ? '<div>' + box3 + after3 + '</div>' : '') + '</div>';
     return frame(ctx, 'account', 'Account', body, { flash: flashes[st.flash], overlay: overlay, toast: st.toast });
   };
 
@@ -160,7 +162,7 @@
       U.field({ label: 'Code', inp: { value: st.wrong ? '482 913' : '', mono: true, state: st.wrong ? 'error' : '' }, err: st.wrong ? 'That code didn’t work. Try the newest code in the app.' : null });
     var green = function (size, cls) { return U.btn('Verify', { v: 'primary', size: size, cls: cls, act: 'set-tfverify' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'set-account' }); };
-    return frame(ctx, 'account', 'Change authenticator app', U.box({ cls: 'set-pad', body: inner }), { back: 'Account', bar: green('bar', 'grow') + cancel('bar'), deskFoot: '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' });
+    return frame(ctx, 'account', st.fresh ? 'Set up two-step sign-in' : 'Change authenticator app', U.box({ cls: 'set-pad', body: inner }), { back: 'Account', bar: green('bar', 'grow') + cancel('bar'), deskFoot: '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' });
   };
 
   /* ---------- New backup codes ---------- */
@@ -175,21 +177,19 @@
   };
 
   /* ---------- Notifications ---------- */
-  // [group, [[kind, second line, [inApp, push, email]]]] : 1 on, 0 off, 'L' locked on (can't be turned off)
-  var LOCKED = 'Always on in the app and by email.';
+  // [group, [[kind, second line, [push, email]]]] : 1 on, 0 off. Every kind always shows in HQ, so there's no In app column.
   var KINDS = [
-    ['Events', [['An event you signed up for is moved or changed', '', [1, 1, 1]], ['An event you signed up for is cancelled', LOCKED, ['L', 1, 'L']], ['Your sign-up is confirmed, or a spot opens for you', '', [1, 1, 0]]]],
-    ['Progress', [['Attendance or credit changes', 'Approved, rejected, added or removed', [1, 0, 0]], ['You’re falling behind on a requirement', '', [1, 1, 1]]]],
-    ['Tasks and forms', [['A task is added for you', '', [1, 1, 0]], ['A task is coming due or is overdue', '', [1, 1, 1]], ['A form you sent is approved or sent back', '', [1, 1, 0]]]],
-    ['Money', [['Dues are coming due, or a late fee is added', LOCKED, ['L', 1, 'L']], ['A store order is marked paid', LOCKED, ['L', 0, 'L']]]],
-    ['Chapter news', [['An announcement is posted', 'Urgent ones always come as push.', [1, 0, 0]], ['Meeting minutes are posted or updated', '', [1, 0, 0]], ['A file is added to shared files', '', [1, 0, 0]], ['A file you shared stopped opening', '', [1, 1, 1]]]],
-    ['For officers', [['A proposal is waiting for your approval', '', [1, 1, 1]], ['Your proposal is approved or rejected', '', [1, 1, 0]], ['An event is waiting for you to close it', '', [1, 1, 0]], ['A form is waiting for your approval', '', [1, 1, 0]]]]
+    ['Events', [['An event you signed up for is moved or changed', '', [1, 1]], ['An event you signed up for is cancelled', '', [1, 1]], ['An event you signed up for is deleted', '', [0, 0]], ['Your sign-up is confirmed, or a spot opens for you', '', [1, 0]]]],
+    ['Progress', [['Attendance or credit changes', 'Approved, rejected, added or removed', [0, 0]], ['You’re falling behind on a requirement', '', [1, 1]]]],
+    ['Tasks and forms', [['A task is added for you', '', [1, 0]], ['A task is coming due or is overdue', '', [1, 1]], ['A form you sent is approved or sent back', '', [1, 0]]]],
+    ['Money', [['Dues are coming due, or a late fee is added', '', [1, 1]], ['A store order is marked paid', '', [0, 1]]]],
+    ['Chapter news', [['An announcement is posted', 'Urgent ones always come as push.', [0, 0]], ['Meeting minutes are posted or updated', '', [0, 0]], ['A file is added to shared files', '', [0, 0]], ['A file you shared stopped opening', '', [1, 1]]]],
+    ['For officers', [['An event is waiting for you to close it', '', [1, 0]], ['A form is waiting for your approval', '', [1, 0]]]]
   ];
-  var CH = ['In app', 'Push', 'Email'];
+  var CH = ['Push', 'Email'];
   window.SETTINGS_KINDS = KINDS;
   function cbCell(kind, v, ci, key, over) {
     var val = over && over[key] != null ? over[key] : v;
-    if (val === 'L') return '<td class="c"><span class="ncb"><span class="cb on locked" role="checkbox" aria-checked="true" aria-disabled="true" aria-label="' + esc(CH[ci] + ': ' + kind + ', always on') + '">' + I('check', 16) + '</span></span></td>';
     return '<td class="c"><label class="ncb" data-act="set-ntoggle:' + key + '"><span class="cb' + (val ? ' on' : '') + '" role="checkbox" aria-checked="' + (val ? 'true' : 'false') + '" aria-label="' + esc(CH[ci] + ': ' + kind) + '">' + (val ? I('check', 16) : '') + '</span></label></td>';
   }
   // st.push: off | blocked | ios | on ; st.loading ; st.failed ; st.member (no officer kinds) ; st.over (changed values, from the demo)
@@ -202,17 +202,17 @@
     var head = '<thead><tr><th><span class="sr-only">Notification</span></th>' + CH.map(function (c) { return '<th class="c">' + c + '</th>'; }).join('') + '</tr></thead>';
     var rows;
     if (st.loading) {
-      rows = ''; for (var i = 0; i < 5; i++) rows += '<tr><td><span class="skel" style="width:' + [70, 55, 80, 60, 50][i] + '%"></span></td><td class="c"><span class="skel blk sk16"></span></td><td class="c"><span class="skel blk sk16"></span></td><td class="c"><span class="skel blk sk16"></span></td></tr>';
+      rows = ''; for (var i = 0; i < 5; i++) rows += '<tr><td><span class="skel" style="width:' + [70, 55, 80, 60, 50][i] + '%"></span></td><td class="c"><span class="skel blk sk16"></span></td><td class="c"><span class="skel blk sk16"></span></td></tr>';
     } else {
       rows = KINDS.filter(function (g) { return !(st.member && g[0] === 'For officers'); }).map(function (g) {
         var gi = KINDS.indexOf(g);
-        return '<tr class="grp"><td colspan="4">' + g[0] + '</td></tr>' + g[1].map(function (k, ki) {
+        return '<tr class="grp"><td colspan="3">' + g[0] + '</td></tr>' + g[1].map(function (k, ki) {
           return '<tr><td class="kind"><div>' + esc(k[0]) + '</div>' + (k[1] ? '<div class="row-meta">' + esc(k[1]) + '</div>' : '') + '</td>' + k[2].map(function (v, ci) { return cbCell(k[0], v, ci, gi + '.' + ki + '.' + ci, st.over); }).join('') + '</tr>';
         }).join('');
       }).join('');
     }
     var table = st.failed ? U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg' }) + '</div>' })
-      : '<div class="box"><div class="tbl-wrap"><table class="tbl ntbl' + (st.offline ? ' off' : '') + '">' + head + '<tbody>' + rows + '</tbody></table></div></div>' +
+      : '<p class="set-note" style="margin:0 0 8px">Everything shows in HQ. Choose where else it reaches you.</p><div class="box"><div class="tbl-wrap"><table class="tbl ntbl' + (st.offline ? ' off' : '') + '">' + head + '<tbody>' + rows + '</tbody></table></div></div>' +
         (push === 'on' && !st.loading ? '<p class="set-note">Push is on for this device. <a href="#" data-act="set-pushoff">Turn it off</a></p>' : '');
     var r = frame(ctx, 'notifications', 'Notifications', table, { flash: st.failed || st.loading ? '' : fl, toast: st.toast });
     if (st.offline) r.gflash = U.flash('attention', 'You’re offline. Changes won’t save until you reconnect.', null, { cls: 'global-flash' });
