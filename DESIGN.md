@@ -3257,6 +3257,51 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **The menu's footer:** "Mark all as read" (link) and "See all notifications" (link).
 - **The notifications page:** the list page pattern, one box, with "Unread" and "All" underline tabs. Its page header opens notification settings: on desktop a default "Notification settings" button with the `settings` icon, right of the title; on phones and tablets a `settings` icon button (`aria-label` "Notification settings") in the header's top right.
 
+### Notification wording (#133, #134, #135, #146)
+
+What each notification says, wherever it arrives. Every kind is in the table under Member settings › Notifications. The subject of each line (the event, task or person) is 600 in HQ. Names, events, dates and amounts here are placeholders.
+
+- **In HQ:** a row in the bell's menu and on the notifications page (Bell and notifications), with the icon and text below. A row opens what the "Opens" column says.
+- **Push** (installed phones, #146): the title is the app's name ("APO HQ"), and the body is the In HQ text without bold. Tapping it opens the same place. An urgent announcement always comes as push, whatever the member chose.
+- **Email:** from "APO HQ" <notifications@hq.aposdsu.org>, with the subject below. The body follows the group email's HTML rules (Group email › The email itself): the In HQ text as one paragraph, an "Open in APO HQ" link under it, and a footer in 13px `#59636E`: "You get these emails for "{kind}". Change that in Notification settings." The last two words link to Settings › Notifications. There's a plain text part too.
+- **Time:** dates and times follow DESIGN.md's formats ("Thu, Mar 18", "9:00 AM"), in the chapter's timezone.
+
+| Kind | What happened | Icon | In HQ | Email subject | Opens |
+|---|---|---|---|---|---|
+| Event moved or changed | The time changed | `calendar-clock` | **Beach cleanup at Mission Bay** moved to Sat, Mar 20, 9:00 AM–12:00 PM. | Beach cleanup at Mission Bay moved to Sat, Mar 20 | The event page |
+| Event moved or changed | The place changed | `map-pin` | **Beach cleanup at Mission Bay** is now at De Anza Cove. | Beach cleanup at Mission Bay has a new place | The event page |
+| Event cancelled | | `calendar-x` | **Beach cleanup at Mission Bay** on Thu, Mar 18 is cancelled. | Cancelled: Beach cleanup at Mission Bay, Thu, Mar 18 | The event page, showing "Cancelled" |
+| Event deleted | | `trash-2` | As The event page for organisers › Delete says. | Deleted: Beach cleanup at Mission Bay, Thu, Mar 18 | Nothing: the row isn't a link |
+| Sign-up confirmed | Signed up from the waiting list, or by an organiser | `circle-check` | You're signed up for **Trivia night** on Fri, Mar 19. | You're signed up for Trivia night, Fri, Mar 19 | The event page |
+| A spot opens | A spot is held for the member | `clock` | A spot opened for you at **Trivia night**. Accept it by 10:00 AM Thu, Mar 18. | A spot opened for you at Trivia night | The event page, with the held-spot flash |
+| Attendance or credit changes | Attendance approved | `circle-check` | Your attendance at **Beach cleanup at Mission Bay** was approved: Service 3h. | Attendance approved: Beach cleanup at Mission Bay | The event page |
+| Attendance or credit changes | Attendance rejected | `circle-alert` | Your attendance at **Beach cleanup at Mission Bay** wasn't approved. | Attendance not approved: Beach cleanup at Mission Bay | The event page |
+| Attendance or credit changes | Excused | `circle-check` | You were excused from **Chapter meeting** on Sun, Mar 14. | Excused: Chapter meeting, Sun, Mar 14 | The event page |
+| Attendance or credit changes | Credit added or removed by hand | `circle-check` | **Priya Raman** added **Service 2h**: Book drive. (Or "removed".) | Credit added: Service 2h | My progress, at that requirement |
+| Falling behind | A requirement turns Behind | `circle-alert` | You're behind on **Service**: 6h of the 10h 56m needed by now. | You're behind on Service | My progress, at that requirement |
+| Task added | | `list-checks` | New task: **Pay spring dues**, due Fri, Mar 19. | New task: Pay spring dues | The task |
+| Task coming due | 3 days before it's due | `clock` | **Pay spring dues** is due in 3 days (Fri, Mar 19). | Pay spring dues is due Fri, Mar 19 | The task |
+| Task overdue | The day after it was due | `circle-alert` | **Fill out the pledge mentor form** was due Fri, Mar 12. | Overdue: Fill out the pledge mentor form | The task |
+| Form approved or sent back | Approved | `circle-check` | Your **Risk waiver** was approved. | Risk waiver approved | The task |
+| Form approved or sent back | Sent back | `circle-alert` | **Diego Flores** sent back your **Risk waiver**: "Sign page 2 too." | Risk waiver sent back | The task, to send it again |
+| Dues or late fee | Dues coming due, 7 days before | `wallet` | **Spring 2027 dues** of $85.00 are due Fri, Mar 19. | Spring 2027 dues are due Fri, Mar 19 | What I owe |
+| Dues or late fee | A late fee is added | `wallet` | A **$10.00 late fee** was added to Spring 2027 dues. | A late fee was added | What I owe |
+| Store order paid | | `shopping-bag` | Your order of **Chapter hoodie** ($35.00) is marked paid. | Your store order is paid | The order |
+| Announcement | Posted | `megaphone` | **Diego Flores** posted an announcement. An urgent one reads "**Diego Flores** posted an urgent announcement: {its first line}". | New announcement from Diego Flores. An urgent one: "Urgent: {its first line}" | Announcements, at that one |
+| Meeting minutes, shared files | | | As Shared files and Meeting minutes say. | | |
+| Event to close (officers) | The day after the event, then again on day 5 if still open | `inbox` | **Beach cleanup at Mission Bay** is waiting for you to close it. | Close Beach cleanup at Mission Bay | The closing list |
+| Form to approve (officers) | | `clipboard-list` | **Jordan Lee** sent **Risk waiver** for your approval. | Risk waiver from Jordan Lee is waiting for you | The submission |
+
+**When reminders go (#135):**
+- **Falling behind:** once when a requirement turns Behind, then at most once every 7 days while it stays Behind, and never in the first 3 weeks of a term. A requirement that can't be met this term gets one more with "You can't meet **Service** this term: you need 9 more and only 8 are left." and no repeats.
+- **Tasks:** 3 days before the due date and the day after it. A done task gets nothing.
+- **Dues:** 7 days before the due date.
+- **Several at once:** the email holds one notification each. Within one sweep, a member gets at most one email of each kind, and a second one in the same sweep is folded into the first as "and 2 more", linking to the notifications page.
+
+**Don't**
+- Don't add to push text what the table doesn't show. A phone's lock screen shows it, so notes, reasons and other members' amounts stay in HQ.
+- Don't use exclamation marks or "Reminder:" prefixes. The sentence says what's due.
+
 ### Avatar
 - **Shape:** a circle with a 1px inner outline (`rgba(31,35,40,0.15)`, dark `rgba(255,255,255,0.15)`).
 - **Initials size**, at every width: 12px in a 24px avatar, 13px in 32px, 14px in 40px, 20px in 64px and 32px in 96px.
