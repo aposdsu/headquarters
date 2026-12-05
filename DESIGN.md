@@ -609,7 +609,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
   | Ledger | Manage the ledger | `ledger` | Add entry |
   | Budgets | Manage the ledger | `ledger` | New budget |
 
-  With one tab, the tab row isn't shown. With no tabs, there's no Money item.
+  **Who owes what** carries a counter of the members who owe. The primary action is the page header's text button on tablets and desktop, and an icon button (`plus`) on phones. With one tab, the tab row isn't shown. With no tabs, there's no Money item.
 - **Money officers** means anyone with Manage dues and fees, Waive dues or Manage the ledger. Only they, and a waiver's approver, ever receive a waiver's reason. The server leaves it out of everything it sends anyone else, the member included.
 - Someone without the permission who opens a money page gets the no-permission state (Error states). An action they call is refused with the error toast "You don't have permission to do that."
 
@@ -634,9 +634,9 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
   - **Total row:** last, `canvas-subtle`, 600: "Total" and the sum. Only with two rows or more.
 - **How to pay:** a small `fg-muted` line 8px under the box: "Pay dues and fees to the Treasurer, **Maya Chen**. Payments show here once they're recorded." (the Treasurer position's holder, name in `fg-default` 600; "Pay dues and fees to the Treasurer." when nobody holds it). Not shown when only store orders are owed.
 - **History box**, 24px under (16px on phones): header "History". Dues, fees, payments and waivers, newest first, this term and last. Store orders aren't here; the store keeps them.
-  - A charge: "Spring 2027 dues", meta "Mon, Jan 25", amount "$85.00".
+  - A charge: "Spring 2027 dues", meta "Mon, Jan 25 · Actives" (dues name the account type they were set for), amount "$85.00". A fee's meta is its date only.
   - A payment: "Payment", meta "Tue, Mar 2 · Recorded by Maya Chen · Venmo" (the note last, when there is one), amount "−$45.00".
-  - A waiver, as the member sees it: "Waived", meta "Wed, Mar 10 · Part of your Spring 2027 dues", amount "−$40.00". No reason, ever.
+  - A waiver, as the member sees it: "Waived", meta "Wed, Mar 10 · Part of your Spring 2027 dues" ("All of your Spring 2027 dues" for a full waiver), amount "−$40.00". No reason, ever.
   - Older entries: a last link row, "Show earlier".
 - **States:**
   - **Nothing owed:** the To pay box holds the empty state, not a muted row, because it's the page's point: `wallet` icon, "You don't owe anything", "Dues, fees and store orders show here when there's something to pay." History still shows under it.
@@ -647,7 +647,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 
 **What I owe on the home page (#140)**
 - **Where:** the side column on desktop (Page patterns › Home). On phones and tablets, after the main column's blocks, before Announcements, unless the chapter orders it otherwise. It shows on every size (the phone home in Screens designed so far gains it).
-- **The box:** header "What I owe", aside a "See all" link to `/owe`. Up to 3 rows in the To pay box's order and style, each a link to `/owe` (store orders to their order page). The due label sits on the meta line in the narrow column: "**Overdue** · Fri, Mar 19" with the label, or "Due Fri, Mar 19". More than 3: a fourth link row, "2 more" in `fg-muted`. Two or more things: the Total row.
+- **The box:** header "What I owe", aside a "See all" link to `/owe`. Up to 3 rows in the To pay box's order and style, each a link to `/owe` (store orders to their order page). At every size the due label moves to the meta line, so long titles keep their room: the label, then the date 8px after it ("Fri, Mar 19"). Without a label the meta reads "Due Fri, Mar 19". More than 3: a fourth link row, "2 more" in `fg-muted`. Two or more things: the Total row.
 - **States:** nothing owed, the one muted row "You don't owe anything."; in credit, a muted row "You have $15.00 in credit."; loading, 2 skeleton rows; failed, "Couldn't load what you owe." with "Try again" (Error states › One box failed).
 
 **Who owes what (Treasurer, #124)**, the Money page's first tab. The table page pattern; desktop uses the 1280px table width.
@@ -661,12 +661,12 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 **A member's account (Treasurer, `/money/members/{id}`)**, the detail page pattern.
 - **Title:** the member's name. Under it, labels: the account type (default), then danger "Overdue" when anything is. On phones the back button reads "Money".
 - **Main column:** the To pay box and the History box, as the member sees them, plus:
-  - store order rows link to the store's Orders tab, filtered to that order;
+  - store order rows read "Store order 1041 · Not paid" and link to the store's Orders tab, filtered to that order;
   - a "…" icon button on each payment ("Edit payment", "Remove payment…") and each fee ("Edit fee", "Remove fee…"). Dues have none: they change on the Dues and fees tab;
-  - **waivers show their reason:** under the meta, a third line in small `fg-default` after a 14px `lock` icon in `fg-muted`: "Family emergency this term." The icon's accessible text is "Reason, seen only by money officers". Waivers have a "…" too: "Undo waiver…".
+  - **waivers show who and their reason:** the meta reads "Mon, Mar 15 · By Maya Chen · Spring 2027 dues", and under it, a third line in small `fg-default` after a 14px `lock` icon in `fg-muted`: "Family emergency this term." The icon's accessible text is "Reason, seen only by money officers". Waivers have a "…" too: "Undo waiver…".
   - **a waiver waiting for approval:** a History row "Waiver" with an attention "Waiting for approval" label, meta "Sent to Diego Flores, Sun, Mar 14", the reason line, the amount in `fg-muted`, and "…" › "Withdraw". It doesn't change what's owed until approved. Rejected: danger "Rejected", the amount struck through in `fg-muted`, and the approver's note as the reason line's second line ("Note from Diego Flores: …").
-- **Desktop right column:** the green "Record payment" (full width); a facts box (labelled): "Owes" "$95.00" (600), "Account type" "Active", "Email" as a link; then invisible buttons "Add fee" (`plus`) and "Waive dues…" (`hand-coins`), and a "View profile" link.
-- **Phone and tablet:** "Add fee" and "Waive dues…" as default buttons in a row under the labels; "Record payment" in the sticky action bar.
+- **Desktop right column:** the green "Record payment" (full width); a facts box (labelled): "Owes" "$123.00" (600, everything in To pay, store orders included) with "$95.00 in dues and fees" under it in small `fg-muted` (what Record payment can pay), "Account type" "Active", "Email" as a link on one line, cut short with an ellipsis when it doesn't fit, the whole address in its `title`; then invisible buttons "Add fee" (`plus`) and "Waive dues…" (`hand-coins`), and a "View profile" link.
+- **Phone and tablet:** "Add fee" and "Waive dues…" as default buttons in a row under the labels; "Record payment" in the sticky action bar (on tablets, the bar from PR #159: at the bottom of the content column, buttons at their natural width).
 - **Who sees which button:** Record payment and Add fee need Manage dues and fees; Waive dues… needs Waive dues and shows only while dues are owed. Someone with only Waive dues sees the page with that one button, as the green one.
 
 **Record payment** (a 640px dialog on desktop, a sheet on phones; from the page header or a member's account)
@@ -693,7 +693,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 - **"Reason":** a textarea, required. Hint, with a 14px `lock` icon before it: "Only officers who handle money see this. Jordan doesn't." Error: "Give a reason for the waiver."
 - **Buttons:** "Cancel" and green "Waive $85.00" (the amount follows the choice; "Waive dues" until there is one). Toast: "Waived $85.00 of Jordan Lee's dues."
 - **With approval** (the chapter gave Waive dues "with approval"; see Groups, positions and permissions): an info flash above the buttons, "This needs approval from Diego Flores before it happens.", and the green button reads "Send for approval". Toast: "Sent to Diego Flores for approval." with "View". Until it's approved, nothing changes for the member.
-- **The approver's view** is a proposal (Approvals, #85). Its title: "Waive dues: Jordan Lee, $85.00". Its "What changes" facts: "Member" Jordan Lee; "Dues" Spring 2027 dues; "Owes now" $95.00; "Waive" $85.00, all of these dues; "Reason" with the lock icon. Approving waives it, and the toast says "Approved. Jordan Lee's dues were waived."
+- **The approver's view** is a proposal (Approvals, #85). Its title: "Waive dues: Jordan Lee, $85.00". Its "What changes" facts: "Member" Jordan Lee; "Dues" Spring 2027 dues; "Owes now" "$95.00 in dues and fees"; "Waive" $85.00, all of these dues; "Reason" with the lock icon. Approving waives it, and the toast says "Approved. Jordan Lee's dues were waived."
 - **Undo waiver…** confirms: "Undo this waiver?", "Jordan Lee will owe $85.00 more for Spring 2027 dues.", red "Undo waiver".
 
 **Dues and fees (Treasurer, #124)**, the second tab. One column, max 720px on desktop.
@@ -771,7 +771,8 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 **Phones, tablets and desktop, for every money page**
 - The Money page's tabs follow Underline tabs: they scroll sideways on phones when they don't fit.
 - Tables follow the table page pattern: sideways scroll with the first column sticky and the edge fade on phones and tablets (Ledger and Who owes what have more than 4 columns).
-- Dialogs are sheets on phones and dialogs on tablets and desktop (Dialog and sheet).
+- Dialogs are sheets on phones and dialogs on tablets and desktop (Dialog and sheet). Every money dialog with fields is the 640px form dialog.
+- Form pages (Setting dues, Late fees) and detail pages (a member's account, a budget) put their primary action in the sticky action bar on phones and tablets, as PR #159 extends that bar to tablets.
 - Offline: every button that saves is disabled under the offline flash.
 
 **Don't**
