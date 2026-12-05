@@ -86,7 +86,8 @@
     var gRow, gIc = '<span class="set-ic set-g">' + window.GOOGLE_G + '</span>';
     if (g === 'none' || g === 'connecting') {
       var gBtn = '<button type="button" class="btn ' + (d ? 'md' : 'lg full') + '" data-act="set-gconnect"' + (g === 'connecting' ? ' disabled aria-busy="true"' : '') + '>' + (g === 'connecting' ? I('loader-circle', 16, 'spin') : window.GOOGLE_G) + '<span class="lt">' + (g === 'connecting' ? 'Connecting…' : 'Continue with Google') + '</span></button>';
-      gRow = '<div class="row">' + gIc + '<div class="row-main"><div class="row-title">Not connected</div><div class="row-meta">Connect your Google account to sign in with it instead of your password.</div><div style="margin-top:8px">' + gBtn + '</div></div></div>';
+      // Not connected: the button carries Google's G, so the row keeps the icon's space empty (no second G) and its text lines up with the other rows.
+      gRow = '<div class="row"><span class="set-ic set-ic-blank" aria-hidden="true"></span><div class="row-main"><div class="row-title">Not connected</div><div class="row-meta">Connect your Google account to sign in with it instead of your password.</div><div style="margin-top:8px">' + gBtn + '</div></div></div>';
     } else {
       gRow = '<div class="row">' + gIc + '<div class="row-main"><div class="row-title">' + GOOGLE + '</div><div class="row-meta">Connected Mon, Mar 15' + (g === 'nopass' ? '. Set a password before you disconnect it, so you can still sign in. <a href="#" data-go="set-password:set">Set a password</a>' : '') + '</div></div>' +
         (g === 'nopass' ? '' : '<div style="flex:none;align-self:center">' + U.btn('Disconnect…', { v: 'danger-outline', size: bsz, act: 'set-gdisc' }) + '</div>') + '</div>';

@@ -894,3 +894,4 @@
 .hq .ntbl.off .ncb { opacity: 0.5; cursor: not-allowed; } /* offline: nothing that saves can be used */
 .hq .row-meta .nw { white-space: nowrap; } /* a summary phrase that shouldn't break, such as "Two-step sign-in on" */
 .hq .set-g svg { width: 16px; height: 16px; } /* Google's G as a row icon, at the row icons' 16px */
+.hq .set-ic-blank { width: 16px; } /* an empty icon column, so a row without its icon still lines up */
