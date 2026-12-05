@@ -1,14 +1,14 @@
 # Google calendars: HQ keeps the master copy and reads Google's answers when needed
 
 - **Status:** Proposed
-- **Decided by:** tech lead, in the plan review, updated with the client's answers to questions 18 and 19 on 2026-12-03, and with the client's calendar decisions (questions 26 to 30) on 2026-12-04
+- **Decided by:** tech lead, in the plan review, updated with the client's answers to questions 18 and 19 on 2026-12-03, and with the client's calendar decisions (questions 26 to 30, 32 and 33) on 2026-12-04
 - **Date:** 2026-12-02, updated 2026-12-03 and 2026-12-04
 
 ## In plain English
 
-Each requirement's calendar, and any other calendar the chapter makes (a meetings calendar, say), is a real, public Google calendar that HQ keeps up to date. HQ holds the master record of every event and sends changes to Google on its own. When a member who has connected their Google Calendar signs up, HQ adds a copy of the event to the calendar they chose and keeps that copy in step. Whether members who haven't connected still get an emailed invitation is question 32.
+Each requirement's calendar, and any other calendar the chapter makes (a meetings calendar, say), is a real, public Google calendar that HQ keeps up to date. HQ holds the master record of every event and sends changes to Google on its own. When a member who has connected their Google Calendar signs up, HQ adds a copy of the event to the calendar they chose and keeps that copy in step. Members who haven't connected get no invitation: after signing up, they can add the event to their own calendar themselves. HQ never shows the same event twice: when an event is also in a member's Google Calendar, HQ shows its own entry, marked as being there.
 
-For members, HQ is the source of truth: signing up or cancelling in HQ is their answer, and answering "No" in Google changes nothing. Guests never use HQ. Organisers add them in HQ, by email (Google sends the invitation) or by name only, and guests answer or cancel in Google. HQ reads guests' answers when someone opens the event, before sign-ups lock, and every morning, so the database isn't woken at all hours.
+For members, HQ is the source of truth: signing up or cancelling in HQ is their answer, and nothing they do in Google changes it. Guests never use HQ. Organisers add them in HQ, by email (Google sends the invitation) or by name only, and guests answer or cancel in Google. HQ reads guests' answers when someone opens the event, before sign-ups lock, and every morning, so the database isn't woken at all hours.
 
 Each signed-up event reaches a member's own calendar one way only, so it shows once. Showing or hiding a calendar in HQ changes only HQ's own views. The private calendar feed is parked.
 
@@ -38,8 +38,12 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 - Connecting, or turning the setting back on, offers to add the member's signed-up events for this term in one go.
 - If the member's access ends (revoked, expired, or the calendar deleted), HQ stops updating their copies and their Google Calendar settings say so. Disconnecting leaves the copies HQ already added.
 - The permission this needs is in "How HQ signs in to Google" (`calendar.events.owned`), and when Google reviews it is question 31.
-- **Members who haven't connected** (question 32, open): the recommendation is to keep the 2026-12-03 route for them. Signing up adds them as a guest on the Google event, Google emails the invitation (which works in Google, Apple and Outlook calendars), cancelling removes them, and a "Send me Google Calendar invitations" setting, on by default, turns it off. Invitations stop once a member connects and adds events, so nothing shows twice.
-- HQ is the source of truth for members. HQ doesn't read members' answers from Google, and nothing done in Google (deleting a copy, or a "No" on an invitation) changes a sign-up.
+- **Members who haven't connected** (client decision, 2026-12-04, question 32): HQ sends them no Google Calendar invitation and adds nothing on its own. After signing up, the event page offers "Add to calendar", which they choose themselves:
+  - "Google Calendar" opens Google's own new-event page with the event filled in (a `calendar.google.com/calendar/render?action=TEMPLATE` link), so HQ needs no permission for it.
+  - "Apple, Outlook or another app" downloads a one-event `.ics` file with the same iCalendar UID as the chapter's Google event.
+  - Both carry HQ's event link in the description, saying to cancel in HQ. The copy is the member's own: HQ can't change or remove it, so a moved or cancelled event reaches them through HQ's notifications, which already go to everyone signed up.
+- HQ is the source of truth for members. HQ sends members no invitations, so there are no answers to read, and nothing done in Google, such as deleting a copy, changes a sign-up.
+- **One entry per event in HQ's views** (client decision, 2026-12-04): when a member's own Google events include a copy of a chapter event, HQ leaves the copy out and shows the chapter event, marked as in their Google Calendar, and as signed up if they are. A copy is one HQ added (found by its stored Google event id), one saved from the public calendar, a subscribed calendar or the `.ics` file (found by the chapter event's iCalendar UID), or one added through the Google link (found by HQ's event link in its description). A copy never counts as a clash with its own event, and its time still counts as busy for the heat map.
 
 ### Public calendars
 
@@ -68,7 +72,7 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 
 ### One route per member into their own calendar
 
-- Signed-up events reach a member's calendar as a copy HQ adds (connected members) or, if question 32 keeps it, an invitation (everyone else), never both, or not at all if they turn it off.
+- Signed-up events reach a member's own calendar only as a copy HQ adds, for members who connect and leave adding on, or as a copy they add themselves with "Add to calendar". HQ never sends a member an invitation (client decision, 2026-12-04, question 32).
 - Nobody follows or unfollows a calendar in HQ (client decision, 2026-12-04). Members show or hide calendars, which changes only HQ's own views and adds nothing to Google.
 - HQ's share screen says that subscribing to a whole calendar in Google shows every event in it, including ones HQ already adds for the member, and offers to turn adding off.
 - The private calendar feed is parked (question 18). If it's ever built, each member gets either the feed or the copies, never both, and it's served from R2 without the database.
@@ -83,7 +87,7 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 ### Limits
 
 - Calendar changes go out in batches with retries and backoff.
-- Sending invitations (for guests, and for members if question 32 keeps them) is tested in milestone 1, because the Nonprofits limits are unpublished.
+- Sending invitations to guests is tested in milestone 1, because the Nonprofits limits are unpublished.
 
 ## Consequences
 
@@ -92,7 +96,9 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 - No public guest pages in HQ, so nothing public in HQ wakes the database.
 - The brief's capabilities table changes: no Google change notifications and no feed files.
 - Changing an event means one Google call per connected member signed up for it, sent in batches. A copy can lag behind for a member whose access has ended, which their settings page shows.
-- Members who connect get no invitation emails and no Yes or No buttons that look like they matter.
+- Members get no invitation emails and no Yes or No buttons that look like they matter.
+- A member who hasn't connected has only the copy they added themselves, which doesn't follow changes. HQ's notifications tell them when an event moves or is cancelled.
+- Showing a member's own events means checking each against HQ's events first, so nothing shows twice.
 
 ## Alternatives considered
 
@@ -101,6 +107,7 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 - **A public "join this event" page in HQ for guests.** Lets guests add themselves, but the client wants guests never to use HQ.
 - **Google's "Invite via link".** Doesn't work with a Workspace account's secondary calendars.
 - **Invitations for every member (the 2026-12-03 decision).** Google keeps them up to date by itself, but they always land in the member's main calendar, so members can't choose, and they carry Yes or No buttons that never change a sign-up. Replaced for connected members by the client, 2026-12-04.
+- **Emailed invitations for members who don't connect** (recommended in question 32). Every member's calendar would stay up to date without connecting anything, but the client wants no Google invitation sent to a member who hasn't connected. Declined by the client, 2026-12-04.
 
 ## Sources
 
