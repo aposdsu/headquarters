@@ -84,6 +84,8 @@ window.SCR = (function () {
 
   /* Overlays */
   function sheet(ctx, o) {
+    // Tablets get the desktop dialog: a 768px-wide bottom sheet over the rail reads as a stretched phone (pixel review, 2026-12-04).
+    if (ctx.size === 'tablet' && !o.keepSheet) { var d = {}; for (var k in o) d[k] = o[k]; d.title = o.title || ''; d.cls = (o.cls ? o.cls + ' ' : '') + 'from-sheet'; return dialog(ctx, d); }
     return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet open-in' + (o.cls ? ' ' + o.cls : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(o.title || 'Sheet') + '"><div class="grab" aria-hidden="true"></div>' +
       (o.title ? '<div class="dlg-h"><h2 class="t-section">' + esc(o.title) + '</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'close-overlay' }) + '</div>' : '') +
       '<div class="dlg-b">' + o.body + '</div>' + (o.foot ? '<div class="dlg-f' + (o.stack ? ' stack-btns' : '') + '">' + o.foot + '</div>' : '') + '</div>';
@@ -93,10 +95,11 @@ window.SCR = (function () {
       '<div class="dlg-b">' + o.body + '</div>' + (o.foot ? '<div class="dlg-f">' + o.foot + '</div>' : '') + '</div>';
   }
   // Sheet on phones and tablets, dialog on desktop
+  // Phone: a sheet. Tablet: a dialog with the sheet's buttons reordered (from-sheet). Desktop: a dialog.
   function modal(ctx, o) { return isD(ctx) ? dialog(ctx, o) : sheet(ctx, o); }
   function confirmBox(ctx, o) {
     var body = '<p>' + o.text + '</p>' + (o.affected ? '<div style="margin-top:16px">' + o.affected + '</div>' : '');
-    if (isD(ctx)) return dialog(ctx, { title: o.title, body: body, foot: U.btn(o.cancel || 'Cancel', { act: 'close-overlay', attrs: { 'data-autofocus': '' } }) + o.danger });
+    if (ctx.size !== 'phone') return dialog(ctx, { title: o.title, body: body, foot: U.btn(o.cancel || 'Cancel', { act: 'close-overlay', attrs: { 'data-autofocus': '' } }) + o.danger });
     return sheet(ctx, { title: o.title, body: body, foot: o.danger + U.btn(o.cancel || 'Cancel', { act: 'close-overlay', size: 'lg' }), stack: true });
   }
 
@@ -108,7 +111,7 @@ window.SCR = (function () {
       if (isD(ctx)) act = U.btn(o.action.text, { v: 'primary', size: 'lg', go: o.action.go, act: o.action.act });
       else if (o.action.icon) act = U.btn('', { v: 'icon', icon: o.action.icon, aria: o.action.text, go: o.action.go, act: o.action.act, size: 'lg' });
     }
-    return '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">' + esc(title) + '</h1>' + (o.sub ? '<div class="ph-sub">' + o.sub + '</div>' : '') + '</div>' + act + '</div>' +
+    return '<div class="ph' + (o.sub ? '' : ' c') + '"><div style="flex:1;min-width:0"><h1 class="t-page">' + esc(title) + '</h1>' + (o.sub ? '<div class="ph-sub">' + o.sub + '</div>' : '') + '</div>' + act + '</div>' +
       (o.action && !isD(ctx) && !o.action.icon ? U.btn(o.action.text, { full: true, go: o.action.go, act: o.action.act, cls: '', attrs: { style: 'margin:-4px 0 16px' } }) : '');
   }
   function spots(e) { return e.signed + ' of ' + e.cap + ' spots' + (e.waiting ? ' · ' + e.waiting + ' waiting' : ''); }
@@ -233,7 +236,7 @@ window.SCR = (function () {
     var people = D.members.filter(function (x) { return x.type === 'Active' && x.id !== D.me; }).slice(0, 6);
     if (my === 'signed') people = [ME()].concat(people.slice(0, 5));
     var list = U.box({ title: 'Sign-up list', counter: my === 'signed' && e.my === 'none' ? e.signed + 1 : e.signed, body: people.map(function (x) {
-      return U.row({ lead: U.av(x, 32), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', meta: esc(x.cls), right: x.id === D.me ? U.lbl('accent', 'You') : '' });
+      return U.row({ lead: U.av(x, isD(ctx) ? 32 : 40), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', meta: esc(x.cls), right: x.id === D.me ? U.lbl('accent', 'You') : '' });
     }).join('') });
     var more = '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: isD(ctx) ? 'md' : 'lg' }) + '</div>';
     var listBlock = '<div style="margin-top:24px">' + list + more + '</div>';
@@ -328,7 +331,7 @@ window.SCR = (function () {
       '<div style="margin-top:8px">' + U.check(false, 'Missing required fields') + U.check(false, 'Email bounces') + '</div>' +
       '<a href="#" style="display:inline-flex;align-items:center;gap:8px;margin-top:8px" data-act="note:Save this filter">' + I('bookmark', 16) + 'Save this filter</a>';
     if (isD(ctx)) {
-      return '<div class="popover menu open-in" style="top:' + 228 + 'px;right:32px;width:360px;padding:16px" role="dialog" aria-label="Filter actives">' + inner + '<div style="margin-top:16px"><a href="#" data-act="unfilter">Clear all</a></div></div>';
+      return '<div class="popover menu open-in" style="top:236px;right:42px;width:360px;padding:16px" role="dialog" aria-label="Filter actives">' + inner + '<div style="margin-top:16px"><a href="#" data-act="unfilter">Clear all</a></div></div>';
     }
     return sheet(ctx, { title: 'Filter actives', body: inner, foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'unfilter' }) + U.btn('Show 14 members', { v: 'primary', size: 'lg', cls: 'grow', act: 'apply-filter', attrs: { style: 'flex:1' } }), cls: 'tall' });
   }
@@ -348,7 +351,7 @@ window.SCR = (function () {
     var body;
     if (isD(ctx)) {
       body = '<div class="detail left"><div>' + U.av(mm, 96) + '<h1 style="font-size:24px;line-height:32px;font-weight:600;margin-top:16px">' + esc(U.name(mm)) + '</h1><div class="t-small muted">' + esc(mm.pronouns) + '</div>' + labels +
-        '<div style="margin-top:16px">' + edit + '</div><div style="margin:16px -16px 0">' + contact + '</div></div><div class="stack">' + prog + positions + about + '</div></div>';
+        '<div style="margin-top:16px">' + edit + '</div><div class="contact-l" style="margin-top:16px">' + contact + '</div></div><div class="stack">' + prog + positions + about + '</div></div>';
     } else {
       body = '<div style="display:flex;gap:16px;align-items:flex-start">' + U.av(mm, 64) + '<div style="min-width:0"><h1 class="t-page">' + esc(U.name(mm)) + '</h1><div class="t-small muted">' + esc(mm.pronouns) + '</div>' + labels + '</div></div>' +
         (edit ? '<div style="margin-top:16px">' + edit + '</div>' : '') + '<div class="stack" style="margin-top:16px">' + U.box({ title: 'Contact', body: contact }) + positions + prog + about + '</div>';
@@ -358,7 +361,7 @@ window.SCR = (function () {
   };
   function accountMenu(ctx) {
     var items = '<a href="#" class="menu-item" data-go="profile:' + D.me + '">' + I('user', 16) + 'Your profile</a><div class="menu-div"></div><a href="#" class="menu-item" data-go="signin">' + I('log-out', 16) + 'Sign out</a>';
-    return '<div class="popover menu open-in" style="top:52px;right:' + (isD(ctx) ? 32 : 12) + 'px" role="menu">' + items + '</div>';
+    return '<div class="popover menu open-in" style="top:60px;right:' + (isD(ctx) ? 32 : 12) + 'px" role="menu">' + items + '</div>';
   }
 
   S.profileEdit = function (ctx, st) {
@@ -419,10 +422,11 @@ window.SCR = (function () {
   function notifRow(n) { return '<div class="notif-row' + (n.unread ? ' unread' : '') + '">' + I(n.icon, 16) + '<div class="row-main"><div>' + n.html + '</div><div class="row-meta">' + esc(n.when) + '</div></div></div>'; }
   function bellMenu(ctx) {
     var inner = D.notifications.map(notifRow).join('') + '<div class="notif-foot"><a href="#" data-act="mark-read">Mark all as read</a><a href="#" data-go="notifications">See all notifications</a></div>';
-    if (isD(ctx)) return '<div class="popover menu open-in" style="top:52px;right:72px;width:360px;padding:0;overflow:hidden" role="dialog" aria-label="Notifications">' + inner + '</div>';
+    if (isD(ctx)) return '<div class="popover menu open-in" style="top:60px;right:72px;width:360px;padding:0;overflow:hidden" role="dialog" aria-label="Notifications">' + inner + '</div>';
     return sheet(ctx, { title: 'Notifications', body: '<div style="margin:0 -16px -16px">' + inner + '</div>' });
   }
   function moreSheet(ctx) {
+    if (isD(ctx)) return ''; // desktop shows everything in the sidebar
     var it = function (t) { return '<a href="#" class="menu-item" data-go="' + t[0] + '">' + I(t[2], 16) + '<span>' + t[1] + '</span></a>'; };
     var list = '<div class="more-list">' + [MEMBER_NAV[3], MEMBER_NAV[7], MEMBER_NAV[5], MEMBER_NAV[6]].map(it).join('') +
       (ctx.role !== 'member' ? '<div class="gh">Officer</div>' + OFFICER_NAV.map(it).join('') + '<div class="gh">Admin</div>' + ADMIN_NAV.map(it).join('') : '') +
@@ -442,7 +446,7 @@ window.SCR = (function () {
   S.files = function (ctx, st) {
     st = st || {};
     var grid = st.view !== 'list';
-    var sw = U.segs([['List', 'list'], ['Large icons', 'layout-grid']], grid ? 1 : 0, { icons: true, aria: 'View', act: 'fview', style: 'height:32px' });
+    var sw = U.segs([['List', 'list'], ['Large icons', 'layout-grid']], grid ? 1 : 0, { icons: true, aria: 'View', act: 'fview' });
     var tiles = '<div class="grid-tiles">' + D.files.map(function (f) {
       return '<div class="tile" tabindex="0"><div class="tile-prev">' + I(f.kind, 32) + '</div><div class="tile-foot"><div style="flex:1;min-width:0"><div class="nm">' + esc(f.name) + '</div><div class="t-small muted">' + esc(f.updated) + '</div></div>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: 'md' }) + '</div></div>';
     }).join('') + '</div>';
@@ -492,9 +496,11 @@ window.SCR = (function () {
       overlay = modal(ctx, { title: 'Change credit', body: '<p class="t-small muted" style="margin-bottom:16px">For Marcus Brown at ' + esc(e.title) + '.</p>' + U.field({ label: 'Service', inp: { value: '2', suffix: 'hours' } }) + U.field({ label: 'Fellowship', inp: { value: '1', suffix: 'events' } }),
         foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save credit', { v: 'primary', act: 'close-overlay' }) : U.btn('Save credit', { v: 'primary', size: 'lg', act: 'close-overlay' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
     } else if (st.overlay === 'menu') {
-      overlay = '<div class="popover menu open-in" style="top:' + (isD(ctx) ? 330 : 380) + 'px;right:' + (isD(ctx) ? 72 : 16) + 'px" role="menu"><a href="#" class="menu-item" data-act="credit">' + I('pencil', 16) + 'Change credit…</a><a href="#" class="menu-item" data-go="profile:mb">' + I('user', 16) + 'View profile</a></div>';
+      overlay = '<div class="popover menu open-in" style="top:' + ({ desktop: 344, tablet: 433, phone: 425 })[ctx.size] + 'px;right:' + ({ desktop: 49, tablet: 41, phone: 33 })[ctx.size] + 'px" role="menu"><a href="#" class="menu-item" data-act="credit">' + I('pencil', 16) + 'Change credit…</a><a href="#" class="menu-item" data-go="profile:mb">' + I('user', 16) + 'View profile</a></div>';
     }
-    var body = isD(ctx) ? '<div class="detail"><div>' + head + box + '</div><div class="side" style="padding-top:4px">' + U.btn('Close event', { v: 'primary', size: 'lg', full: true, act: 'confirm-close' }) + '<p class="t-small muted">' + undecided + ' people have no decision yet.</p></div></div>' : head + box;
+    // Desktop: the table takes the page's width (its 300px decision control doesn't fit beside a right column); Close event sits right of the title.
+    var headD = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1><div class="ph-sub">' + esc(e.date) + ' · Credit: ' + esc(e.credit.join(', ')) + '</div></div><div class="ph-act">' + U.btn('Close event', { v: 'primary', size: 'lg', act: 'confirm-close' }) + '<span class="t-small muted">' + undecided + ' people have no decision yet.</span></div></div>';
+    var body = isD(ctx) ? headD + box : head + box;
     return { nav: 'closing', back: isD(ctx) ? null : e.title, body: body, actionBar: U.btn('Close event', { v: 'primary', size: 'bar', cls: 'grow', act: 'confirm-close' }), overlay: overlay, toast: st.toast };
   };
 
@@ -516,7 +522,7 @@ window.SCR = (function () {
       var mm = D.member(r.id);
       return '<tr><td class="sticky-col" style="min-width:' + (isD(ctx) ? 200 : 150) + 'px"><a href="#" class="strong" data-go="profile:' + r.id + '">' + esc(U.name(mm)) + '</a>' + (r.flag ? '<div style="margin-top:4px">' + U.lbl(r.flag[0], r.flag[1]) + '</div>' : '') + '</td>' +
         cell(r.email, 'email', r) + cell(r.phone, 'phone', r) + cell(r.type, 'type', r) + cell(r.birthday, 'birthday', r) + cell(r.major, 'major', r) + '</tr>';
-    }).join('') + '</tbody></table>' + (isD(ctx) ? '' : '<span class="fade-edge"></span>') + '</div>'
+    }).join('') + '</tbody></table>' + '<span class="fade-edge"></span>' + '</div>'
       : U.empty({ icon: 'check', title: tab === 'bounce' ? 'No emails are bouncing.' : 'No one is missing required fields.' });
     var head = unsaved && isD(ctx) ? '<h2 class="t-section">2 unsaved changes</h2>' : '<h2 class="t-section">' + rows.length + ' members</h2>';
     var aside = unsaved && isD(ctx) ? U.btn('Discard', { size: 'md', act: 'discard' }) + U.btn('Save changes', { v: 'primary', size: 'md', act: 'save-check' }) : '';
@@ -587,7 +593,7 @@ window.SCR = (function () {
   function eventPicker(ctx) {
     var evs = [['Canyon cleanup', 'Sat, Apr 3 · Service 3h'], ['Trail restoration, part 2', 'Sat, Apr 10 · Service 4h'], ['Trail restoration, part 3', 'Sat, Apr 24 · Service 4h'], ['Beach cleanup at Mission Bay', 'Thu, Mar 18 · Service 3h']];
     var rows = evs.map(function (x) { return '<div class="pick-row" role="option">' + U.av(null, isD(ctx) ? 24 : 32, { icon: 'calendar' }) + '<div style="min-width:0">' + (isD(ctx) ? '<span class="nm">' + esc(x[0]) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span>' : '<div class="nm">' + esc(x[0]) + '</div><div class="t-small muted">' + esc(x[1]) + '</div>') + '</div></div>'; }).join('');
-    if (isD(ctx)) return '<div class="popover menu open-in" style="top:560px;left:' + (248 + 32 + 186) + 'px;width:360px;padding:0;overflow:hidden;max-height:360px" role="listbox">' + '<div class="pick-h">Events</div>' + rows + '</div>';
+    if (isD(ctx)) return '<div class="popover menu open-in pick-pop" style="top:341px;left:280px;width:360px;padding:0;overflow:hidden;max-height:360px" role="listbox"><div style="padding:8px">' + U.input({ icon: 'search', ph: 'Search events', state: 'focus' }) + '</div><div class="pick-h">Events</div>' + rows + '</div>';
     return sheet(ctx, { body: U.input({ icon: 'search', ph: 'Search events', state: 'focus' }) + '<div style="margin:12px -16px 0"><div class="pick-h">Events</div>' + rows + '</div>', cls: 'tall' });
   }
 
@@ -668,7 +674,7 @@ window.SCR = (function () {
   S.invite = function (ctx, st) {
     st = st || {};
     if (st.expired || st.used) {
-      return auth(ctx, U.mark(48) + '<h1>' + (st.used ? 'This invitation was already used' : 'This invitation has expired') + '</h1><div class="sub" style="margin-top:8px">Ask an officer to send you a new one.</div>' + (st.used ? '<div class="auth-foot"><a href="#" data-go="signin">Sign in</a></div>' : ''));
+      return auth(ctx, U.mark(48) + '<h1>' + (st.used ? 'This invitation was already used' : 'This invitation has expired') + '</h1><div class="sub" style="margin-top:4px">Ask an officer to send you a new one.</div>' + (st.used ? '<div class="auth-foot"><a href="#" data-go="signin">Sign in</a></div>' : ''));
     }
     return auth(ctx, U.mark(48) + '<h1>Join ' + esc(D.chapter.app) + '</h1><div class="sub">liam.patel@example.edu</div><div class="panel">' +
       U.field({ label: 'Password', hint: 'Placeholder for the password rules, which DESIGN.md doesn’t list.', inp: {} }) + U.btn('Create account', { v: 'primary', full: true, size: 'lg', go: 'onboarding' }) + '</div>');
@@ -683,19 +689,23 @@ window.SCR = (function () {
     var body;
     if (step === 1) {
       body = U.field({ label: 'First name', inp: { value: 'Liam' } }) + U.field({ label: 'Middle name', opt: true, inp: {} }) + U.field({ label: 'Last name', inp: { value: 'Patel' } }) + U.field({ label: 'Preferred first name', opt: true, inp: {} }) +
-        '<div class="field"><div class="f-label">Pronouns<span class="opt">Optional</span></div><div class="radios">' + U.radio(false, 'He/him') + U.radio(false, 'She/her') + U.radio(false, 'They/them') + U.radio(!!st.other, 'Something else') + '</div>' + (st.other ? '<div style="margin-top:8px">' + U.input({ ph: 'Your pronouns', state: 'focus' }) + '</div>' : '') + '</div>';
+        // Pronouns: a select (He/him, She/her, They/them, Something else); "Something else" shows a text field under it.
+        U.field({ label: 'Pronouns', opt: true, inp: st.other ? { select: true, value: 'Something else' } : { select: true, ph: 'Choose your pronouns' } }) +
+        (st.other ? U.field({ label: 'Your pronouns', inp: { ph: 'For example, ze/zir', state: 'focus' } }) : '');
     } else if (step === 2) {
       body = U.field({ label: 'Phone', inp: { value: '(619) 555-0119' } }) + U.field({ label: 'Email', inp: { value: 'liam.patel@example.edu' } });
     } else {
       body = U.field({ label: 'Birthday', hint: 'Month and day. Members see it; the year stays private.', inp: { ph: 'Month and day' } }) + U.field({ label: 'Major', inp: {} });
     }
     var nextLabel = { 1: 'Add contact details', 2: 'Add chapter details', 3: 'Go to HQ' }[step];
-    var next = U.btn(nextLabel, { v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', act: 'onb-next' });
-    var back = step > 1 ? U.btn('Back', { size: isD(ctx) ? 'md' : 'bar', act: 'onb-back' }) : '';
-    var inner = readHeader(ctx, false, '<a href="#" data-go="signin">Sign out</a>') + '<div style="max-width:640px;margin:0 auto;padding:' + (isD(ctx) ? '32px' : '16px') + '">' + U.steps(step, 3) + '<h1 class="t-page" style="margin-bottom:16px">' + titles[step] + '</h1>' + body +
-      (isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + next + back + '</div>' : '') + '</div>';
-    if (!isD(ctx)) {
-      return { bare: true, body: '<div style="display:flex;flex-direction:column;min-height:100%">' + inner + '<div style="flex:1"></div><div class="actionbar" style="position:sticky;bottom:0">' + next + back + '</div></div>' };
+    // The sticky action bar on phones and tablets (on tablet it lines up with the form); desktop puts the buttons under the form.
+    var phone = ctx.size !== 'desktop';
+    var next = U.btn(nextLabel, { v: 'primary', size: phone ? 'bar' : 'md', cls: phone ? 'grow' : '', act: 'onb-next' });
+    var back = step > 1 ? U.btn('Back', { size: phone ? 'bar' : 'md', act: 'onb-back' }) : '';
+    var inner = readHeader(ctx, false, '<a href="#" data-go="signin">Sign out</a>') + '<div style="width:100%;max-width:640px;margin:0 auto;padding:' + (phone ? '16px' : '32px') + '">' + U.steps(step, 3) + '<h1 class="t-page" style="margin-bottom:16px">' + titles[step] + '</h1>' + body +
+      (phone ? '' : '<div class="btn-row" style="margin-top:24px">' + next + back + '</div>') + '</div>';
+    if (phone) {
+      return { bare: true, body: '<div style="display:flex;flex-direction:column;min-height:100%">' + inner + '<div style="flex:1"></div><div class="actionbar" style="position:sticky;bottom:0"><div class="bar-in">' + next + back + '</div></div></div>' };
     }
     return { bare: true, body: inner };
   };

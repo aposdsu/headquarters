@@ -63,8 +63,9 @@ window.CATALOG = (function () {
     var sw = function (h) { return '<span class="swatch-lg" style="background:' + h + '"></span><code>' + h + '</code>'; };
     var rows = COLORS.map(function (c) { return '<tr><td><code class="strong">' + c[0] + '</code><div class="t-small muted">' + esc(c[3]) + '</div></td><td>' + sw(c[1]) + '</td><td>' + (c[2] === '(attention-fg)' ? '<span class="muted">uses attention-fg in dark</span>' : sw(c[2])) + '</td></tr>'; }).join('');
     var alpha = [['Overlay shadow', '0 8px 24px rgba(140,149,159,0.2)', '0 8px 24px rgba(1,4,9,0.6)'], ['Backdrop', 'rgba(31,35,40,0.5)', 'rgba(1,4,9,0.8)'], ['Logo and avatar inner outline', 'rgba(31,35,40,0.15)', 'rgba(255,255,255,0.15)'], ['Primary button border', 'rgba(31,35,40,0.15)', 'rgba(240,246,252,0.1)'], ['Scrolling table fade', 'rgba(31,35,40,0.08)', 'rgba(1,4,9,0.5)'], ['Info flash border', '#54AEFF66', '#388BFD66'], ['Attention flash border', '#D4A72C66', '#BB800966'], ['Danger flash border', '#FF818266', '#F8514966'], ['Success flash border', '#4AC26B66', '#2EA04366'], ['Crop dim (both modes)', 'rgba(1,4,9,0.6)', 'rgba(1,4,9,0.6)'], ['Crop circle (both modes)', 'rgba(255,255,255,0.6)', 'rgba(255,255,255,0.6)'], ['Slider knob shadow', '0 1px 3px rgba(31,35,40,0.2)', 'same'], ['QR code (both modes)', '#1F2328 on #FFFFFF', 'same'], ['Crop stage (both modes)', 'canvas-dark #0D1117', 'same']];
-    return '<div class="doc"><h1 class="doc-h1">Colors</h1><p class="doc-lead">Every colour token in DESIGN.md’s frontmatter, light and dark. Nothing here is added.</p>' +
+    return '<div class="doc"><h1 class="doc-h1">Colors</h1><p class="doc-lead">Every color token in DESIGN.md’s frontmatter, light and dark. Nothing here is added.</p>' +
       '<div class="box"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Token and role</th><th>Light</th><th>Dark</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+      '<h2 class="doc-h2">Requirement and calendar colors (PR #163)</h2><p class="doc-lead">Eight colors, each with a strong value (dots, borders, swatches), a muted value (fills) and a text value (a filled requirement label’s words).</p><div class="box"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Color</th><th>Strong</th><th>Muted</th><th>Text</th></tr></thead><tbody>' + window.DATA.colorOrder.map(function (k) { var s = getComputedStyle(document.documentElement); var v = function (n) { var el = document.createElement('div'); el.className = 'hq t-' + theme; el.style.display = 'none'; document.body.appendChild(el); var x = getComputedStyle(el).getPropertyValue('--cal-' + k + n).trim(); el.remove(); return x; }; return '<tr><td><span class="lbl req c-' + k + '"><span class="lt">' + k[0].toUpperCase() + k.slice(1) + '</span></span></td><td>' + sw(v('')) + '</td><td>' + sw(v('-muted')) + '</td><td>' + sw(v('-text')) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
       '<h2 class="doc-h2">Other values named in DESIGN.md</h2><div class="box"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Use</th><th>Light</th><th>Dark</th></tr></thead><tbody>' + alpha.map(function (a) { return '<tr><td>' + a[0] + '</td><td><code>' + a[1] + '</code></td><td><code>' + a[2] + '</code></td></tr>'; }).join('') + '</tbody></table></div></div>' +
       '<h2 class="doc-h2">Contrast</h2><p class="doc-lead">DESIGN.md’s measured values beside the same WCAG formula run here, live, on the token values. Body text needs 4.5:1; large text and UI parts 3:1. Box and row borders are below 3:1 on purpose (DESIGN.md explains why).</p>' + contrastTable() + '</div>';
   }
@@ -106,13 +107,13 @@ window.CATALOG = (function () {
     return '<div class="doc"><h1 class="doc-h1">HQ design file</h1><p class="doc-lead">Everything in DESIGN.md, drawn: the tokens, every component with its states, and every designed screen at phone (390), tablet (768) and desktop (1280) widths, in light and dark. Use the switch at the top for light, dark or both side by side.</p>' +
       '<div class="box"><div class="fact-l"><span class="k">Built from</span><span><code>DESIGN.md</code> and <code>PRODUCT.md</code> on main (22744a0), plus PR #159’s branch <code>design/missing-components</code> (20eb255), which isn’t merged yet.</span></div>' +
       '<div class="fact-l"><span class="k">Placeholder data</span><span>Every name, number, date, place, price and image is a placeholder. There’s no real member data, logo file or photography yet. Frames carry a “Placeholder data” tag.</span></div>' +
-      '<div class="fact-l"><span class="k">Nothing invented</span><span>Colours, sizes and spacing come only from DESIGN.md. Where DESIGN.md doesn’t say, the mock makes the smallest choice it can and lists it on the Gaps page.</span></div>' +
+      '<div class="fact-l"><span class="k">Nothing invented</span><span>Colors, sizes and spacing come only from DESIGN.md. Where DESIGN.md doesn’t say, the mock makes the smallest choice it can and lists it on the Gaps page.</span></div>' +
       '<div class="fact-l"><span class="k">Not designed yet</span><span>Screens DESIGN.md lists as not designed appear as empty, labelled frames.</span></div>' +
       '<div class="fact-l"><span class="k">Moving around</span><span>Drag to pan. Scroll to pan, Ctrl or ⌘ + scroll (or pinch) to zoom. Keys: + and − zoom, 0 is 100%, 1 fits the page. Click a frame to open it larger.</span></div>' +
       '<div class="fact-l"><span class="k">Clickable demo</span><span>“Open demo” at the top runs HQ with placeholder data: Home, Events, an event page (sign up, waiting list, held spot), Calendar, Roster, a profile, Tasks, the More sheet and the officer screens.</span></div></div></div>';
   }
   var GAPS = [
-    ['Layout', 'Tablet: where a detail page’s primary action and a form’s buttons go. The sticky action bar is “phone only” and the tablet has no tab bar. The mock puts the bar at the bottom of the content column.'],
+    ['Layout', 'Tablet: settled in PR #159. The sticky action bar sits at the bottom of the content column with natural-width buttons, and overlays are centred dialogs, not bottom sheets. (Until #159 merges, DESIGN.md on main still says the bar is phone only.)'],
     ['Layout', 'Tablet: the width of the More sheet that opens from the left. The mock uses 320px.'],
     ['Layout', 'Which bottom tab is current on pages reached from More (Tasks, Announcements, officer pages). The mock marks More.'],
     ['Layout', 'The Members and invitations page, and where Roster check and Import start from (DESIGN.md says only that Import starts from the Invitations page). The demo links to them from a note.'],
@@ -130,19 +131,19 @@ window.CATALOG = (function () {
     ['Screens', 'The invitation page’s password rules hint.'],
     ['Screens', 'Step 1 of a steps flow has no “Back”. The mock offers an invisible “Cancel”.'],
     ['Screens', 'System admin: the Admins and Settings pages.'],
-    ['Components', 'A confirmation that isn’t destructive (closing an event): its button colour. The mock uses green.'],
+    ['Components', 'A confirmation that isn’t destructive (closing an event): its button color. The mock uses green.'],
     ['Components', 'Icons for every nav item except the five main ones (Tasks, Shared files, Announcements, What I owe, the Officer and Admin items, Links, Help, Report a bug, Sign out), and for Add a note, Carpools, phone and the photo placeholder. The Icons page lists the ones the mock chose.'],
     ['Components', 'Sheet header: DESIGN.md specifies the dialog’s header, not the sheet’s. The mock reuses the dialog’s (16px padding, section title, an x).'],
     ['Components', 'Group headings in the More sheet. The mock reuses the sidebar’s (small, 600, muted).'],
     ['Components', 'Default button side padding: the frontmatter’s button-default says 12px at 40px tall; the Buttons table says Large is 16px. The mock follows the table.'],
-    ['Components', 'The danger button has no hover colour. The mock keeps it unchanged.'],
+    ['Components', 'The danger button has no hover color. The mock keeps it unchanged.'],
     ['Components', 'Info flash icon: “the variant’s -fg”, but there’s no info or accent foreground token. The mock uses link.'],
     ['Measurements', 'Not given, so the mock uses a value from the 4px scale: icon-to-label gap in buttons (8px), space between labels in a label line (8px) and above it (8px), the check icon in a label (12px), avatar initials sizes, checkbox check (12px), radio dot, switch knob (16px with a field-border edge), bell spacing with a badge, sidebar padding (16px) and top height (56px), rail inset (4px), tab hover height (32px), logo-to-name gap (8px), sheet handle position (8px from the top), facts icon gap (12px), hint and error spacing, sign-in panel border, textarea padding (8px), picker row spacing, tile footer padding, the desktop right column’s spacing (16px), and the spinner speed.'],
     ['Measurements', 'Spacing DESIGN.md doesn’t give, where the mock uses the 4px scale: the unread notification row’s 24px inset for its dot; the pager’s 16px; the back link’s 4px icon gap; the page header (16px below it, 4px above its sub line, 16px under the term line, 16px around the search row); 8px between an empty state’s parts; the sign-in page’s 4px under the heading and 16px around the panel and the or divider; 32px reading-page padding on tablets (only phone 16px and desktop 32px are given); 4px between an icon and its text in labels, segments and chips;  the filter chips’ margins (4px tighter above, 16px below); and the event page’s vertical rhythm (4px under the title, 12px above the credit row, 16px between blocks, 24px above the sign-up list and 16px above Show more).'],
     ['Motion', 'Skeleton pulse “1.5s; still under reduce motion” can mean it keeps pulsing or that it holds still. The mock keeps it pulsing.'],
     ['Measurements', 'Toast position on tablets (no tab bar). The mock puts it 8px above the bottom or the action bar.'],
     ['Content', 'The QR code is a drawn, non-scannable pattern. The real one comes from the approved qrcode package.'],
-    ['Content', 'Chart colours (--chart-1 to --chart-5) aren’t set yet; they come with the chart package.']
+    ['Content', 'Chart colors (--chart-1 to --chart-5) aren’t set yet; they come with the chart package.']
   ];
   function gapsDoc() {
     var groups = {}; GAPS.forEach(function (g) { (groups[g[0]] = groups[g[0]] || []).push(g[1]); });
@@ -164,7 +165,7 @@ window.CATALOG = (function () {
     return WIDTHS.map(function (w) { return { name: w[2], size: w[0], w: w[1], placeholder: true, render: function (theme) { return hqRoot(theme, w[0], SPEC.C[key]({ size: w[0], theme: theme }), w[0] === 'phone' ? 16 : 24); } }; });
   }
   function ndFrames(title, tickets) {
-    return WIDTHS.map(function (w) { return { name: w[2], size: w[0], w: w[1], h: { phone: 844, tablet: 1024, desktop: 800 }[w[0]], nd: true, render: function (theme) { return '<div class="nd-frame hq t-' + theme + '"><div><div class="nd-t">' + esc(title) + '</div><div class="nd-s"><span class="lbl">Not designed yet</span><span>' + esc(tickets) + ' · ' + w[2] + '</span></div></div></div>'; } }; });
+    return WIDTHS.map(function (w) { return { name: w[2], size: w[0], w: w[1], h: { phone: 844, tablet: 1024, desktop: 800 }[w[0]], nd: true, render: function (theme) { return '<div class="nd-frame hq t-' + theme + '"><div><div class="nd-t">' + esc(title) + '</div><div class="nd-s"><span class="lbl"><span class="lt">Not designed yet</span></span><span>' + esc(tickets) + ' · ' + w[2] + '</span></div></div></div>'; } }; });
   }
   // A group is one component or screen: rows of states, each a set of frames.
   function g(title, ref, rows, note) { return { title: title, ref: ref, note: note, rows: rows }; }
@@ -174,7 +175,7 @@ window.CATALOG = (function () {
 
   var PAGES = [
     { id: 'start', title: 'Start here', icon: 'info', groups: [g('Read me', 'Sources and how to use this file', [r('Start here', [docFrame('Start here', startDoc, 960)])])] },
-    { id: 'colors', title: 'Colors', icon: 'frame', groups: [g('Colors', 'DESIGN.md › Colors', [r('All colour tokens and contrast', [docFrame('Colors', colorsDoc)])])] },
+    { id: 'colors', title: 'Colors', icon: 'frame', groups: [g('Colors', 'DESIGN.md › Colors', [r('All color tokens and contrast', [docFrame('Colors', colorsDoc)])])] },
     { id: 'type', title: 'Typography', icon: 'frame', groups: [g('Typography', 'DESIGN.md › Typography', [r('Type scale', [docFrame('Typography', typeDoc)])])] },
     { id: 'space', title: 'Spacing, shape, depth', icon: 'frame', groups: [g('Spacing, shape and depth', 'DESIGN.md › Layout, Shapes, Elevation & Depth, Components (motion)', [r('Scale', [docFrame('Spacing, shape and depth', spaceDoc)])])] },
     { id: 'icons', title: 'Icons', icon: 'frame', groups: [g('Icons', 'DESIGN.md › Components (lucide)', [r('Icon set', [docFrame('Icons', iconsDoc)])])] },
@@ -202,7 +203,7 @@ window.CATALOG = (function () {
       g('Forms', 'Components › Forms', [cr('Errors and saving', 'forms')]),
       g('Picker', 'Components › Picker (PR #159)', [cr('States', 'picker')]),
       g('File upload field', 'Components › File upload field (PR #159)', [cr('States', 'upload')]),
-      g('Profile photo, logo and colour', 'Components › Profile photo, Logo and color fields (PR #159)', [cr('States', 'photo')]),
+      g('Profile photo, logo and color', 'Components › Profile photo, Logo and color fields (PR #159)', [cr('States', 'photo')]),
       g('Step indicator', 'Components › Step indicator (PR #159)', [cr('States', 'steps')]),
       g('Codes', 'Components › Codes (PR #159)', [cr('Kinds', 'codes')]),
       g('Filter panel, chips, saved filters', 'Components › Filter panel (PR #159)', [cr('Parts', 'filters')])] },
@@ -261,7 +262,7 @@ window.CATALOG = (function () {
     { id: 'calendar', title: 'Calendar (PR #163)', icon: 'calendar-days', groups: [
       g('Month', 'Proposed in #163: Calendar, Calendar month grid, Calendar entry (#119)', [sr('March: signed-up events (also in your Google Calendar), a clash, a cancelled event, Google events, and a Google copy shown once as the chapter event (Mar 17). Phone: Mar 18 selected', 'calendar', { view: 'month', sel: 18 }), sr('Event popover (phones open the event page instead)', 'calendar', { view: 'month', pop: '18:BeachcleanupatMissionBay' }, { viewport: true }), sr('Day popover from “1 more”', 'calendar', { view: 'month', dayPop: 18 }, { viewport: true }), sr('Calendars: show or hide', 'calendar', { view: 'month', overlay: 'cals', hidden: ['Socials'] }, { viewport: true }), sr('Two calendars hidden', 'calendar', { view: 'month', hidden: ['Socials', 'Holidays in United States'] }), sr('Loading', 'calendar', { view: 'month', loading: true }), sr('No events in March', 'calendar', { view: 'month', emptyPeriod: true }), sr('Google Calendar failed', 'calendar', { view: 'month', gfail: true }), sr('Google access ended', 'calendar', { view: 'month', gend: true }), sr('Calendar failed to load', 'calendar', { view: 'month', failed: true })]),
       g('Week', 'Proposed in #163: Calendar time grid', [sr('Mar 14 – 20, opened at 7 AM, with the now line', 'calendar', { view: 'week' }), sr('Event popover', 'calendar', { view: 'week', pop: '18:BeachcleanupatMissionBay' }, { viewport: true })]),
-      g('Day', 'Proposed in #163: Calendar time grid', [sr('Thu, Mar 18: a clash side by side with the Google event', 'calendar', { view: 'day' })]),
+      g('Day', 'Proposed in #163: Calendar time grid', [sr('Thu, Mar 18: CS 210 lab steps in over the beach cleanup it clashes with', 'calendar', { view: 'day' })]),
       g('List', 'Proposed in #163: Calendar list', [sr('Upcoming', 'calendar', { view: 'list' }), sr('Nothing in the calendars shown', 'calendar', { view: 'list', hidden: ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Pledge program', 'Personal', 'CS classes', 'Holidays in United States'] }), sr('Loading', 'calendar', { view: 'list', loading: true })]),
       g('Milestone 1: your Google events only (#113)', 'Proposed in #163: Calendar › Before the month calendar is built', [sr('Not connected', 'calendar-m1', { gc: false }), sr('Connected', 'calendar-m1', {}), sr('Calendars: Google only', 'calendar-m1', { overlay: 'cals' }, { viewport: true })]),
       g('Google Calendar settings (#113)', 'Proposed in #163: Google Calendar settings', [sr('Not connected', 'gcal', { state: 'none' }), sr('Connected, with the catch-up offer', 'gcal', { state: 'catchup' }), sr('Adding the events', 'gcal', { state: 'adding' }), sr('Adding switched off', 'gcal', { state: 'connected', auto: false }), sr('Disconnect?', 'gcal', { state: 'connected', overlay: 'disconnect' }, { viewport: true }), sr('Cancelled on Google’s screen', 'gcal', { state: 'cancelled' }), sr('Google refused', 'gcal', { state: 'failed' })]),

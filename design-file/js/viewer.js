@@ -40,7 +40,7 @@
     var h = '';
     page.groups.forEach(function (g, gi) {
       var ph = g.rows.some(function (r) { return r.frames.some(function (f) { return f.placeholder; }); });
-      h += '<section class="vw-group" data-g="' + gi + '"><div class="vw-gh"><div><div class="t">' + esc(g.title) + (ph ? '<span class="lbl">Placeholder data</span>' : '') + '</div><div class="s">' + esc(g.ref) + '</div></div></div>';
+      h += '<section class="vw-group" data-g="' + gi + '"><div class="vw-gh"><div><div class="t">' + esc(g.title) + (ph ? '<span class="lbl"><span class="lt">Placeholder data</span></span>' : '') + '</div><div class="s">' + esc(g.ref) + '</div></div></div>';
       g.rows.forEach(function (r) {
         h += '<div class="vw-row"><div class="vw-frames">';
         r.frames.forEach(function (f) {
@@ -49,7 +49,7 @@
             var idx = V.items.length;
             V.items.push({ f: f, theme: t, row: r.name, group: g.title, ref: g.ref, g: gi });
             var tLabel = t === 'dark' ? 'Dark' : 'Light';
-            h += '<div class="vw-frame" data-i="' + idx + '" style="--fw:' + f.w + 'px"><div class="vw-flabel"><b>' + esc(r.name) + '</b><span>' + esc(f.name) + ' · ' + tLabel + '</span>' + (f.placeholder ? '<span class="lbl">Placeholder data</span>' : '') + (f.viewport ? '<span class="lbl">Viewport height</span>' : '') + '</div>' +
+            h += '<div class="vw-frame" data-i="' + idx + '" style="--fw:' + f.w + 'px"><div class="vw-flabel"><b>' + esc(r.name) + '</b><span>' + esc(f.name) + ' · ' + tLabel + '</span>' + (f.placeholder ? '<span class="lbl"><span class="lt">Placeholder data</span></span>' : '') + (f.viewport ? '<span class="lbl"><span class="lt">Viewport height</span></span>' : '') + '</div>' +
               '<div class="vw-fbody" style="width:' + f.w + 'px' + (f.h ? ';height:' + f.h + 'px' : '') + '" inert>' + f.render(t) + '</div></div>';
           });
         });

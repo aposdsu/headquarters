@@ -187,6 +187,8 @@
   border: 1px solid var(--border-default); border-radius: 9999px; background: transparent;
   color: var(--fg-muted); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 500; white-space: nowrap;
 }
+/* Text centred on its capital height, so it looks centred in every font (DESIGN.md › Status label) */
+.lbl .lt, .counter .lt, .av .lt, .mark .lt, .badge .lt, .btn .lt, .tab-in .lt, .seg .lt { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
 .hq .lbl .i { width: 12px; height: 12px; } /* gap: icon size inside a label (Met's check) */
 .hq .lbl.accent { color: var(--link); border-color: var(--link); }
 .hq .lbl.success { color: var(--success-fg); border-color: var(--success-fg); }
@@ -303,7 +305,7 @@
   font-size: var(--fs-input); line-height: var(--lh-input);
 }
 .hq .inp > input, .hq .inp > span.v { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; padding: 0; font-size: inherit; line-height: inherit; color: inherit; height: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; }
-.hq .inp .ph, .hq .inp input::placeholder { color: var(--fg-muted); }
+.hq .inp .ph-text, .hq .inp input::placeholder { color: var(--fg-muted); } /* not .ph: that's the page header */
 .hq .inp > .i { color: var(--fg-muted); }
 .hq .inp.focus, .hq .inp:focus-within { border-color: var(--focus-ring); outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .hq .inp.error { border-color: var(--danger-fg); }
@@ -677,13 +679,13 @@
 .hq .cal-blk.cc.s, .hq .cal-blk.cc.s:hover { background: var(--cm); border-color: var(--cc); }
 .hq .cal-blk.s .i.ok { color: var(--fg-default); }
 .hq .check-row .cal-pal { margin-left: auto; }
-.hq .swatches { display: grid; grid-template-columns: repeat(4, 24px); gap: 8px; }
-.hq .swatches.row8 { grid-template-columns: repeat(8, 24px); }
-.hq.sz-phone .swatches { grid-template-columns: repeat(4, 32px); gap: 12px; }
-.hq .swatch { width: 24px; height: 24px; border-radius: 9999px; border: 0; padding: 0; background: var(--cc); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.hq.sz-phone .swatch { width: 32px; height: 32px; }
-.hq .swatch.on { box-shadow: 0 0 0 2px var(--popover, var(--canvas)), 0 0 0 4px var(--fg-default); }
-.hq .swatch .i { width: 12px; height: 12px; }
+.hq .csws { display: grid; grid-template-columns: repeat(4, 24px); gap: 8px; }
+.hq .csws.row8 { grid-template-columns: repeat(8, 24px); }
+.hq.sz-phone .csws { grid-template-columns: repeat(4, 32px); gap: 12px; }
+.hq .csw { width: 24px; height: 24px; border-radius: 9999px; border: 0; padding: 0; background: var(--cc); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.hq.sz-phone .csw { width: 32px; height: 32px; }
+.hq .csw.on { box-shadow: 0 0 0 2px var(--popover, var(--canvas)), 0 0 0 4px var(--fg-default); }
+.hq .csw .i { width: 12px; height: 12px; }
 .hq .menu-anchor { position: relative; display: inline-flex; }
 .hq .menu-anchor > .popover { top: calc(100% + 4px); left: 0; }
 .hq .cal-line.s .nm { font-weight: 600; }
@@ -733,6 +735,15 @@
 .hq.sz-phone .cal-tg.week .cal-blk { padding: 2px 3px; font-size: var(--fs-label); line-height: 16px; }
 .hq.sz-phone .cal-tg.week .cal-blk .tm, .hq.sz-phone .cal-tg.week .cal-blk .nm .i { display: none; }
 .hq.sz-phone .cal-tg.week .cal-blk .nm { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Staggered overlaps and text that fits (DESIGN.md › Calendar time grid) */
+.hq .cal-blk.over { box-shadow: 0 0 0 1px var(--canvas); }
+.hq .cal-blk .tt { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; overflow-wrap: normal; word-break: normal; }
+.hq .cal-blk .t1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hq .cal-blk .tm-in { font-weight: 400; color: var(--fg-muted); }
+.hq .cal-blk .tm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hq.sz-phone .cal-tg.week .cal-blk .tm-in { display: none; }
+.hq.sz-phone .cal-tg.week .cal-blk .nm { display: flex; }
+.hq.sz-phone .cal-tg.week .cal-blk .tt, .hq.sz-phone .cal-tg.week .cal-blk .t1 { -webkit-line-clamp: 2 !important; display: -webkit-box; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
 .hq .cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent-emphasis); z-index: 2; pointer-events: none; }
 .hq .cal-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 9999px; background: var(--accent-emphasis); }
 /* list */
@@ -747,3 +758,103 @@
 .hq .cal-grp { margin: 0 -16px; }
 .hq .cal-grp .pick-h { padding: 6px 16px; }
 .hq .cal-grp .check-row { padding-left: 16px; padding-right: 16px; }
+
+/* ---------- Pixel review fixes (2026-12-04) ---------- */
+/* Buttons follow the screen size: medium is desktop only; phones and tablets use 40px (DESIGN.md › Buttons). Icon buttons inside fields stay 32px. */
+.hq.sz-phone .btn.md, .hq.sz-tablet .btn.md { height: 40px; padding: 0 16px; }
+.hq.sz-phone .btn.icon.md, .hq.sz-tablet .btn.icon.md { width: 40px; padding: 0; }
+.hq .inp .btn.icon { width: 32px; height: 32px; padding: 0; }
+/* The tablet calendar header is the desktop one: 32px controls (DESIGN.md › Calendar) */
+.hq.sz-tablet .cal-head .btn.md { height: 32px; padding: 0 12px; }
+.hq.sz-tablet .cal-head .btn.icon.md { width: 32px; padding: 0; }
+.hq.sz-tablet .cal-head .segs { --seg-h: 32px; height: 32px; }
+/* Box headers stay 48px whatever sits in them */
+.hq .box-h .btn { margin-block: calc((24px - var(--ctl-h)) / 2); }
+.hq .box-h .btn.sm { margin-block: -2px; }
+.hq.sz-desktop .box-h .btn.md { margin-block: -4px; }
+.hq .box-h .btn.lg, .hq.sz-phone .box-h .btn.md, .hq.sz-tablet .box-h .btn.md { margin-block: -8px; }
+.hq .box-h .segs { margin-block: calc((24px - var(--seg-h)) / 2); }
+/* Focus rings that a box or the scrolling tab row would clip: rows draw theirs inset, tabs around their 32px pill */
+.hq .box .row.is-focus, .hq .box .row-link:focus-visible, .hq .box .fact.is-focus { outline-offset: -2px; }
+.hq .tabs .tab.is-focus, .hq .tabs .tab:focus-visible { outline: none; }
+.hq .tabs .tab.is-focus .tab-in, .hq .tabs .tab:focus-visible .tab-in { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+/* A search field shares its row and can shrink */
+.hq .searchrow .inp { min-width: 0; }
+/* Image placeholder: icon and caption together, centred */
+.hq .ann-img { align-content: center; gap: 4px; }
+/* An icon-only segmented control is only as wide as its segments */
+.hq .segs.icons { display: inline-flex; width: max-content; }
+/* Tables: names stay on one line; editable rows line up on the field; checkboxes sit in the cell's own padding */
+.hq .tbl .who { white-space: nowrap; }
+.hq .tbl td.edit { vertical-align: top; }
+.hq .tbl tr:has(td.edit) td:not(.edit) { vertical-align: top; padding-top: calc(6px + (var(--cell-field-h) - var(--lh-body)) / 2); }
+.hq .tbl .check-row { min-height: 0; padding: 0; }
+/* No doubled lines under headers */
+.hq .box-h + .fact, .hq .box-h + .fact-l, .hq .tbl + .skel-row, .hq .tbl-wrap + .skel-row { border-top: 0; }
+/* Toast and flash dismiss buttons: at the right edge, centred on the first line, without growing the box */
+.hq .toast > .btn.icon:last-child { margin: -6px -8px -6px auto; }
+.hq .toast .act ~ .btn.icon:last-child { margin-left: 0; }
+.hq .flash .btn.icon { margin: calc((var(--lh-body) - var(--ctl-h)) / 2) -12px calc((var(--lh-body) - var(--ctl-h)) / 2) 0; }
+/* Large-icon tiles: the footer fills the tile, so its hover fill does too */
+.hq .tile { display: flex; flex-direction: column; }
+.hq .tile-foot { flex: 1; }
+/* Field error icon follows the small line height; textareas fit three full lines */
+.hq .f-err .i { margin-top: calc((var(--lh-small) - 16px) / 2); }
+.hq textarea.ta, .hq .ta { min-height: calc(var(--lh-input) * 3 + 18px); }
+/* No lone last words */
+.hq .row-meta, .hq .f-hint, .hq .flash .f-2nd, .hq .ph-sub, .hq p { text-wrap: pretty; }
+/* Values end with an ellipsis */
+.hq .inp > span.v > .vt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Facts with a trailing button: the text and the button share the first line */
+.hq .fact .tail { align-self: flex-start; margin-block: calc((var(--lh-body) - var(--ctl-h)) / 2); }
+.hq .contact-l .fact { padding-left: 0; padding-right: 0; }
+/* One-line rows with an avatar centre on it; a page header without a second line centres its action on the title */
+.hq .row:has(> .av) { align-items: center; }
+.hq .ph.c { align-items: center; }
+/* The sticky action bar keeps its height with only a label; on tablet it lines up with the page's 24px edge and buttons keep their own width */
+.hq .actionbar { min-height: 69px; }
+.hq.sz-tablet .actionbar { padding: 12px 24px; }
+.hq.sz-tablet .actionbar .btn.grow { flex: none; }
+.hq .actionbar .bar-in { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 640px; margin: 0 auto; }
+.hq.sz-phone .actionbar .bar-in { max-width: none; }
+/* Form pages sit at the page's left edge, like every other page */
+.hq.sz-desktop .content.form-w, .hq.sz-tablet .content.form-w { margin-left: 0; margin-right: 0; }
+/* Sign-in column: full width minus 32px on phones (DESIGN.md › Sign-in) */
+.hq.sz-phone .auth { width: calc(100% - 32px); }
+/* Code box: its copy button fits inside the border */
+.hq .codebox .btn.icon { width: 32px; height: 32px; margin-right: 3px; }
+/* Crop: the square and circle show on a light photo; the stage edge shows in dark */
+.hq .stage { box-shadow: inset 0 0 0 1px var(--border-default); }
+.hq .stage .dim { box-shadow: 0 0 0 9999px rgba(1,4,9,0.6), inset 0 0 0 1px rgba(1,4,9,0.35); }
+.hq .stage .circ { box-shadow: 0 0 0 1px rgba(1,4,9,0.25); }
+.hq .dialog .stage, .hq .sheet .stage { max-width: 448px; margin-left: auto; margin-right: auto; }
+/* Dark: a requirement label's muted fill is close to the page, so its border takes the strong color (DESIGN.md › Status label) */
+.t-dark .lbl.req, .hq.t-dark .lbl.req { border-color: var(--cc); }
+/* Calendar list rows: 8px from the dot to the title; chevron muted and centred */
+.hq .cal-lrow { gap: 8px; }
+.hq .cal-lrow > .when { margin-right: 4px; }
+.hq .cal-lrow > .cdot { margin-left: 0; }
+.hq .cal-lrow .chev { color: var(--fg-muted); align-self: center; flex: none; }
+/* Week header: today's circle doesn't push its weekday down; a 24px circle on phones */
+.hq:not(.sz-phone) .cal-tg-head > div { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.hq.sz-phone .cal-tg-head b.today { width: 24px; height: 24px; }
+/* Month day numbers start 8px in on tablet and desktop */
+.hq:not(.sz-phone) .cal-day .cal-num:not(.today) { min-width: 0; padding: 0; justify-content: start; place-items: center start; margin-left: 4px; }
+/* Phone calendar header: Previous, period, Next together; Today on the right */
+.hq.sz-phone .cal-head h1 { flex: none; }
+.hq.sz-phone .cal-head > .btn:last-child { margin-left: auto; }
+/* Calendars sheet rows: the palette button doesn't make rows taller or sit low */
+.hq .check-row .cal-pal { margin-block: calc((var(--lh-body) - var(--ctl-h)) / 2); align-self: flex-start; }
+.hq.sz-tablet .cal-pop .check-row .cal-pal, .hq:not(.sz-phone) .popover .check-row .cal-pal { margin-block: calc((var(--lh-body) - 32px) / 2); }
+/* Sheets shown as dialogs on tablet keep the dialog's button order: right-aligned, primary last */
+.hq .dialog.from-sheet .dlg-f { flex-direction: row-reverse; justify-content: flex-start; }
+.hq .dialog.from-sheet .dlg-f .btn { width: auto; }
+/* A page header's action with a line under it (Close event) */
+.hq .ph-act { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+/* Tablet popovers are desktop-sized: 32px icon buttons */
+.hq.sz-tablet .popover .cal-pal { width: 32px; height: 32px; }
+/* Event picker rows: one line on desktop, cut with an ellipsis */
+.hq .pick-pop .pick-row > div { display: flex; gap: 4px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.hq .pick-pop .pick-row .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hq .pick-pop .pick-row .t-small { flex: none; }
+.hq .bulk-bar b { white-space: nowrap; }

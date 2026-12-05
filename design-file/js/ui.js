@@ -11,7 +11,7 @@ window.U = (function () {
     size = size || 40;
     if (opt.icon) return '<span class="av sq s' + size + '" aria-hidden="true">' + I(opt.icon, 16) + '</span>';
     var mm = typeof x === 'string' ? D.member(x) : x;
-    return '<span class="av s' + size + '" role="img" aria-label="' + esc(name(mm)) + '">' + initials(mm) + '</span>';
+    return '<span class="av s' + size + '" role="img" aria-label="' + esc(name(mm)) + '"><span class="lt">' + initials(mm) + '</span></span>';
   }
   // The color of a requirement or calendar, found from a name that starts with it ("Service 3h", "Service calendar").
   function colorOf(name) {
@@ -19,18 +19,18 @@ window.U = (function () {
     Object.keys(D.calColors || {}).forEach(function (k) { if (name.indexOf(k) === 0 && (!m || k.length > m.length)) m = k; });
     return m ? D.calColors[m] : null;
   }
-  function reqLbl(text) { var c = colorOf(text); return c ? '<span class="lbl req c-' + c + '">' + esc(text) + '</span>' : lbl('', text); }
+  function reqLbl(text) { var c = colorOf(text); return c ? '<span class="lbl req c-' + c + '"><span class="lt">' + esc(text) + '</span></span>' : lbl('', text); }
   function calDot(name, big) { var c = colorOf(name); return c ? '<i class="cdot c-' + c + (big ? ' d10' : '') + '" aria-hidden="true"></i>' : ''; }
   function swatches(name, o) {
     o = o || {}; var cur = colorOf(name);
-    return '<div class="swatches' + (o.row8 ? ' row8' : '') + '" role="radiogroup" aria-label="Color for ' + esc(name) + '">' + window.DATA.colorOrder.map(function (k) {
+    return '<div class="csws' + (o.row8 ? ' row8' : '') + '" role="radiogroup" aria-label="Color for ' + esc(name) + '">' + window.DATA.colorOrder.map(function (k) {
       var on = k === cur;
-      return '<button type="button" role="radio" aria-checked="' + on + '" aria-label="' + k[0].toUpperCase() + k.slice(1) + '" class="swatch c-' + k + (on ? ' on' : '') + '"' + (o.act ? ' data-act="' + o.act + ':' + k + '"' : '') + '>' + (on ? I('check', 16) : '') + '</button>';
+      return '<button type="button" role="radio" aria-checked="' + on + '" aria-label="' + k[0].toUpperCase() + k.slice(1) + '" class="csw c-' + k + (on ? ' on' : '') + '"' + (o.act ? ' data-act="' + o.act + ':' + k + '"' : '') + '>' + (on ? I('check', 16) : '') + '</button>';
     }).join('') + '</div>';
   }
-  function lbl(v, text, icon) { return '<span class="lbl' + (v ? ' ' + v : '') + '">' + (icon ? I(icon, 16) : '') + esc(text) + '</span>'; }
-  function counter(n) { return '<span class="counter">' + esc(n) + '</span>'; }
-  function mark(size) { return '<span class="mark' + (size && size !== 28 ? ' s' + size : '') + '" aria-hidden="true">HQ</span>'; }
+  function lbl(v, text, icon) { return '<span class="lbl' + (v ? ' ' + v : '') + '">' + (icon ? I(icon, 16) : '') + '<span class="lt">' + esc(text) + '</span></span>'; }
+  function counter(n) { return '<span class="counter"><span class="lt">' + esc(n) + '</span></span>'; }
+  function mark(size) { return '<span class="mark' + (size && size !== 28 ? ' s' + size : '') + '" aria-hidden="true"><span class="lt">HQ</span></span>'; }
 
   // btn('Sign up', {v:'primary', size:'bar', icon:'calendar', act:'signup'})
   function btn(text, o) {
@@ -46,7 +46,7 @@ window.U = (function () {
     var a = { 'class': cls, type: 'button', 'data-act': o.act, 'data-go': o.go, 'aria-label': o.aria, disabled: o.disabled || o.loading, 'aria-busy': o.loading ? 'true' : null };
     for (var k in o.attrs || {}) a[k] = o.attrs[k];
     if (o.v === 'icon') return '<button' + attrs(a) + '>' + icon + '</button>';
-    return '<button' + attrs(a) + '>' + (o.iconRight ? '' : icon) + (label ? '<span>' + esc(label) + '</span>' : '') + (o.iconRight ? I(o.iconRight, 16) : '') + '</button>';
+    return '<button' + attrs(a) + '>' + (o.iconRight ? '' : icon) + (label ? '<span class="lt">' + esc(label) + '</span>' : '') + (o.iconRight ? I(o.iconRight, 16) : '') + '</button>';
   }
 
   function box(o) {
@@ -92,7 +92,7 @@ window.U = (function () {
 
   function tabs(items, cls) {
     return '<nav class="tabs' + (cls ? ' ' + cls : '') + '" role="tablist">' + items.map(function (t) {
-      return '<button type="button" role="tab" aria-selected="' + (t.cur ? 'true' : 'false') + '" class="tab' + (t.cur ? ' cur' : '') + (t.state ? ' is-' + t.state : '') + '"' + (t.act ? ' data-act="' + t.act + '"' : '') + '><span class="tab-in">' + esc(t.t) + (t.n != null ? counter(t.n) : '') + '</span></button>';
+      return '<button type="button" role="tab" aria-selected="' + (t.cur ? 'true' : 'false') + '" class="tab' + (t.cur ? ' cur' : '') + (t.state ? ' is-' + t.state : '') + '"' + (t.act ? ' data-act="' + t.act + '"' : '') + '><span class="tab-in"><span class="lt">' + esc(t.t) + '</span>' + (t.n != null ? counter(t.n) : '') + '</span></button>';
     }).join('') + '</nav>';
   }
 
@@ -104,11 +104,11 @@ window.U = (function () {
     if (o.live) {
       inner = '<input type="' + (o.type || 'text') + '" value="' + esc(o.value || '') + '" placeholder="' + esc(o.ph || '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + (o.inputmode ? ' inputmode="' + o.inputmode + '"' : '') + (o.autocomplete ? ' autocomplete="' + o.autocomplete + '"' : '') + (o.state === 'disabled' ? ' disabled' : '') + '>';
     } else {
-      inner = '<span class="v">' + (o.value ? esc(o.value) : '<span class="ph">' + esc(o.ph || '') + '</span>') + '</span>';
+      inner = '<span class="v">' + (o.value ? '<span class="vt">' + esc(o.value) + '</span>' : '<span class="ph-text">' + esc(o.ph || '') + '</span>') + '</span>';
     }
     return '<div class="' + cls + '"' + (o.style ? ' style="' + o.style + '"' : '') + '>' + (o.icon ? I(o.icon, 16) : '') + inner +
       (o.suffix ? '<span class="suffix">' + esc(o.suffix) + '</span>' : '') +
-      (o.clear ? btn('', { v: 'icon', icon: 'x', aria: 'Clear search', act: o.clearAct || 'clear-search', size: 'md' }) : '') +
+      (o.clear ? btn('', { v: 'icon', icon: 'x', aria: 'Clear search', act: o.clearAct || 'clear-search', size: 'md', cls: 'clear' }) : '') +
       (o.select ? I('chevron-down', 16) : '') + '</div>';
   }
   function field(o) {
@@ -154,7 +154,7 @@ window.U = (function () {
     o = o || {};
     return '<div class="segs' + (o.icons ? ' icons' : '') + '" role="radiogroup"' + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + (o.style ? ' style="' + o.style + '"' : '') + '>' + opts.map(function (op, i) {
       var on = i === sel;
-      return '<button type="button" role="radio" aria-checked="' + on + '" class="seg' + (on ? ' sel' + (op[2] ? ' ' + op[2] : '') : '') + '"' + (o.act ? ' data-act="' + o.act + ':' + i + '"' : '') + (o.icons ? ' aria-label="' + esc(op[0]) + '"' : '') + '>' + (op[1] && (on || o.icons || o.alwaysIcon) ? I(op[1], 16) : '') + (o.icons ? '' : esc(op[0])) + '</button>';
+      return '<button type="button" role="radio" aria-checked="' + on + '" class="seg' + (on ? ' sel' + (op[2] ? ' ' + op[2] : '') : '') + '"' + (o.act ? ' data-act="' + o.act + ':' + i + '"' : '') + (o.icons ? ' aria-label="' + esc(op[0]) + '"' : '') + '>' + (op[1] && (on || o.icons || o.alwaysIcon) ? I(op[1], 16) : '') + (o.icons ? '' : '<span class="lt">' + esc(op[0]) + '</span>') + '</button>';
     }).join('') + '</div>';
   }
   function steps(cur, total) {
@@ -162,7 +162,7 @@ window.U = (function () {
     return '<div class="steps-ind"><div class="t-small muted">Step ' + cur + ' of ' + total + '</div><div class="segs-line" aria-hidden="true">' + segsH + '</div></div>';
   }
   function bell(n) {
-    return '<button type="button" class="bell' + (n ? '' : ' none') + '" aria-label="Notifications' + (n ? ', ' + n + ' unread' : '') + '" data-act="bell">' + I('bell', 16) + (n ? '<span class="badge">' + (n > 99 ? '99+' : n) + '</span>' : '') + '</button>';
+    return '<button type="button" class="bell' + (n ? '' : ' none') + '" aria-label="Notifications' + (n ? ', ' + n + ' unread' : '') + '" data-act="bell">' + I('bell', 16) + (n ? '<span class="badge"><span class="lt">' + (n > 99 ? '99+' : n) + '</span></span>' : '') + '</button>';
   }
   function chosen(o) {
     return '<div class="chosen">' + o.lead + '<div class="row-main"><div class="row-title">' + esc(o.name) + '</div><div class="row-meta">' + esc(o.meta) + '</div>' + (o.err ? '<div class="f-err" style="margin-top:0">' + esc(o.err) + '</div>' : '') + '</div>' + btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + o.name }) + '</div>';

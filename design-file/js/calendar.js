@@ -31,9 +31,11 @@
     return (e.cancelled ? 'Cancelled: ' : '') + (e.k === 's' ? 'Signed up: ' : '') + (e.clash ? 'Clashes with your calendar: ' : '') + (e._inG ? 'In your Google Calendar: ' : '');
   }
   function marks(e) { return (e.clash ? I('calendar-x', 16, 'clash') : '') + (e.k === 's' ? I('check', 16, 'ok') : '') + (e._inG ? I('calendar-check', 16, 'ing') : ''); }
+  // Month lines and Week blocks carry at most one icon: the clash icon, else the check (DESIGN.md › Calendar entry).
+  function oneMark(e) { return e.clash ? I('calendar-x', 16, 'clash') : e.k === 's' ? I('check', 16, 'ok') : ''; }
   function line(e, o) {
     o = o || {};
-    var icon = marks(e);
+    var icon = oneMark(e);
     var cls = 'cal-line' + (e.k === 's' ? ' s' : '') + (e.k === 'g' ? ' g' : '') + (e.cancelled ? ' x' : '') + (o.hover ? ' is-hover' : '');
     var tm = e.allDay ? '' : '<span class="tm">' + fmt(e.s) + '</span>';
     var a = e.k === 'g' ? '' : ' href="#" data-act="calpop:' + e.d + ':' + e.t.replace(/[^a-z]/gi, '') + '" role="button"';
@@ -55,7 +57,7 @@
     var hiddenN = (st.hidden || []).length;
     var note = hiddenN ? '<p class="cal-note">Showing ' + (D.calendars.length + D.googleCals.length - hiddenN) + ' of ' + (D.calendars.length + D.googleCals.length) + ' calendars. <a href="#" data-act="calshowall">Show all</a></p>' : '';
     if (big(ctx)) {
-      return '<div class="cal-head"><h1 class="t-page">' + esc(title) + '</h1>' + nav + nav2 + today + '<div class="push">' + seg + U.btn('Calendars', { icon: 'sliders-horizontal', act: 'calcals' }) + '</div></div>' + note;
+      return '<div class="cal-head"><h1 class="t-page">' + esc(title) + '</h1>' + nav + nav2 + today + '<div class="push">' + seg + U.btn('Calendars', { icon: 'sliders-horizontal', act: 'calcals', size: 'md' }) + '</div></div>' + note;
     }
     return '<div class="cal-head">' + nav + '<h1 class="t-page">' + esc(title) + '</h1>' + nav2 + today + '</div><div class="cal-head2">' + seg + U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' }) + '</div>' + note;
   }
@@ -87,22 +89,35 @@
   }
 
   /* ---------- Week and day (time grid) ---------- */
+  // Overlaps, as Google Calendar does them (DESIGN.md › Calendar time grid): an event starting 45 minutes or more after one it
+  // overlaps is indented one step and drawn on top, reaching the right edge; events starting within 45 minutes share the width.
   function lanes(es) {
-    var timed = es.filter(function (e) { return !e.allDay; }), ends = [];
+    var timed = es.filter(function (e) { return !e.allDay; }).sort(function (a, b) { return a.s - b.s || (b.e - b.s) - (a.e - a.s); }), placed = [];
     timed.forEach(function (e) {
-      var lane = 0; while (ends[lane] > e.s) lane++; ends[lane] = e.e; e._lane = lane;
+      var over = placed.filter(function (o) { return o.s < e.e && o.e > e.s; });
+      var near = over.filter(function (o) { return e.s - o.s < 0.75 && o._grp.length < 3; });
+      if (near.length) { e._grp = near[0]._grp; e._grp.push(e); e._indent = near[0]._indent; }
+      else { e._grp = [e]; e._indent = over.length ? 1 + over.reduce(function (m, o) { return Math.max(m, o._indent); }, 0) : 0; }
+      placed.push(e);
     });
-    timed.forEach(function (e) { e._n = 1 + timed.filter(function (o) { return o !== e && o.s < e.e && o.e > e.s; }).reduce(function (m, o) { return Math.max(m, o._lane); }, e._lane) - 0; e._n = Math.max(e._n, e._lane + 1); });
+    timed.forEach(function (e) {
+      e._slot = e._grp.indexOf(e); e._n = e._grp.length;
+      // Where a later, indented event starts covering this one: its text has to fit above that.
+      var cov = timed.filter(function (o) { return o._indent > e._indent && o.s > e.s && o.s < e.e; }).reduce(function (m, o) { return Math.min(m, o.s); }, e.e);
+      e._room = (cov - e.s) * 48;
+    });
     return timed;
   }
-  function block(e, dayView) {
+  function block(e, dayView, step) {
     var hr = 48, top = e.s * hr, ht = Math.max(20, (e.e - e.s) * hr - 2);
-    var w = 100 / e._n, left = e._lane * w;
-    var icon = marks(e);
+    var ind = e._indent * step, icon = dayView ? marks(e) : oneMark(e);
+    var pos = 'left:calc(' + ind + 'px + (100% - ' + ind + 'px) * ' + e._slot + ' / ' + e._n + ' + 2px);right:auto;width:calc((100% - ' + ind + 'px) / ' + e._n + ' - 4px);z-index:' + (1 + e._indent);
+    var room = Math.min(ht, e._room || ht), short = room < 40, lines = Math.max(1, Math.floor((room - 8) / 16));
     var cls = 'cal-blk' + (e.k === 's' ? ' s' : '') + (e.k === 'g' ? ' g' : ' cc c-' + U.colorOf(e.cal)) + (e.cancelled ? ' x' : '');
     var a = e.k === 'g' ? '' : ' data-act="calpop:' + e.d + ':' + e.t.replace(/[^a-z]/gi, '') + '" role="button" tabindex="0"';
-    return '<div class="' + cls + '"' + a + ' style="top:' + top + 'px;height:' + ht + 'px;left:calc(' + left + '% + 2px);right:auto;width:calc(' + w + '% - 4px)" aria-label="' + esc(kindLabel(e) + e.t + ', ' + range(e)) + '">' +
-      '<span class="nm">' + icon + '<span>' + esc(e.t) + '</span></span>' + (ht >= 40 ? '<span class="tm">' + (dayView ? range(e) + (e.place ? ' · ' + esc(e.place) : '') : (e.allDay ? '' : fmt(e.s))) + '</span>' : '') + '</div>';
+    var title = short ? '<span class="t1">' + esc(e.t) + '<span class="tm-in">, ' + fmt(e.s) + '</span></span>' : '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, lines - 1) + '">' + esc(e.t) + '</span>';
+    return '<div class="' + cls + (e._indent ? ' over' : '') + '"' + a + ' style="top:' + top + 'px;height:' + ht + 'px;' + pos + '" aria-label="' + esc(kindLabel(e) + e.t + ', ' + range(e)) + '">' +
+      '<span class="nm">' + icon + title + '</span>' + (short ? '' : '<span class="tm">' + (dayView ? range(e) + (e.place ? ' · ' + esc(e.place) : '') : fmt(e.s)) + '</span>') + '</div>';
   }
   function timegrid(ctx, st, days) {
     var dayView = days.length === 1;
@@ -115,7 +130,7 @@
     var gut = '<div class="cal-gut">' + Array.from({ length: 23 }, function (_, i) { return '<span style="top:' + ((i + 1) * 48) + 'px">' + fmt(i + 1) + '</span>'; }).join('') + '</div>';
     var cols = days.map(function (d) {
       var es = st.loading || st.emptyPeriod ? [] : lanes(entries(d, st));
-      return '<div class="cal-col">' + es.map(function (e) { return block(e, dayView); }).join('') + (d === TODAY ? '<div class="cal-now" style="top:' + (NOW * 48) + 'px" aria-hidden="true"></div>' : '') + '</div>';
+      return '<div class="cal-col">' + es.map(function (e) { return block(e, dayView, ctx.size === 'phone' && !dayView ? 12 : 24); }).join('') + (d === TODAY ? '<div class="cal-now" style="top:' + (NOW * 48) + 'px" aria-hidden="true"></div>' : '') + '</div>';
     }).join('');
     return '<div class="box cal-tg' + (dayView ? ' day' : ' week') + '" style="--n:' + days.length + '">' + head + allRow + '<div class="cal-scroll" data-scroll7>' + '<div class="cal-tg-body">' + gut + cols + '</div></div></div>';
   }
@@ -131,8 +146,8 @@
   function dayBox(d, st, o) {
     o = o || {};
     var es = entries(d, st);
-    var head = '<h2 class="t-section">' + (d === TODAY ? 'Today · ' : '') + dayName(d) + '</h2>' + U.counter(es.length);
-    return U.box({ head: head, body: st.loading ? U.skelRows(2) : es.length ? es.map(lrow).join('') : U.emptyRow(o.emptyText || 'Nothing on this day.') });
+    var head = '<h2 class="t-section">' + (d === TODAY ? 'Today · ' : '') + dayName(d) + '</h2>' + (st.loading ? '' : U.counter(es.length));
+    return U.box({ head: head, body: st.loading ? U.skelRows(3) : es.length ? es.map(lrow).join('') : U.emptyRow(o.emptyText || 'Nothing on this day.') });
   }
   function list(ctx, st) {
     if (st.loading) return dayBox(16, st) + '<div style="height:16px"></div>' + dayBox(17, st);
@@ -163,12 +178,12 @@
   }
   function dayPopover(ctx, st) {
     var d = +st.dayPop, es = entries(d, st);
-    return '<div class="popover menu cal-pop open-in" style="top:300px;left:' + (ctx.size === 'desktop' ? 700 : 400) + 'px" role="dialog" aria-label="' + esc(dayName(d)) + '"><h2 class="t-section" style="margin-bottom:8px">' + dayName(d) + '</h2>' + es.map(function (e) { return line(e); }).join('') + '</div>';
+    return '<div class="popover menu cal-pop open-in" style="top:536px;left:' + (ctx.size === 'desktop' ? 834 : 467) + 'px" role="dialog" aria-label="' + esc(dayName(d)) + '"><h2 class="t-section" style="margin-bottom:8px">' + dayName(d) + '</h2>' + es.map(function (e) { return line(e); }).join('') + '</div>';
   }
   // The Calendar color menu: a popover beside the Calendars popover on tablet and desktop, a sheet on phones.
   function colorMenu(ctx, st) {
     var c = st.colorCal || 'Socials';
-    if (big(ctx)) return calendarsOverlay(ctx, st) + '<div class="popover menu open-in" style="top:' + (ctx.size === 'desktop' ? 200 : 258) + 'px;right:' + (ctx.size === 'desktop' ? 400 : 392) + 'px;min-width:0;padding:12px" role="dialog" aria-label="Color for ' + esc(c) + '"><div class="t-label" style="font-weight:600;margin-bottom:8px">' + esc(c) + '</div>' + U.swatches(c, { act: 'calsetcolor:' + c }) + '</div>';
+    if (big(ctx)) return calendarsOverlay(ctx, st) + '<div class="popover menu open-in" style="top:' + (ctx.size === 'desktop' ? 367 : 405) + 'px;right:' + (ctx.size === 'desktop' ? 49 : 56) + 'px;min-width:0;padding:12px" role="dialog" aria-label="Color for ' + esc(c) + '"><div class="t-label" style="font-weight:600;margin-bottom:8px">' + esc(c) + '</div>' + U.swatches(c, { act: 'calsetcolor:' + c }) + '</div>';
     return SCR.sheet(ctx, { title: 'Color for ' + c, body: '<div style="display:flex;justify-content:center;padding:8px 0 16px">' + U.swatches(c, { act: 'calsetcolor:' + c }) + '</div>' });
   }
   // The requirement form's Color field (DESIGN.md: Requirement and calendar colors). The rest of the form isn't drawn in DESIGN.md.
@@ -189,7 +204,7 @@
     return chap + goog;
   }
   function calendarsOverlay(ctx, st) {
-    if (big(ctx)) return '<div class="popover menu open-in" style="top:' + (ctx.size === 'desktop' ? 128 : 186) + 'px;right:' + (ctx.size === 'desktop' ? 32 : 24) + 'px;width:360px;padding:8px 16px 16px;max-height:560px;overflow:auto" role="dialog" aria-label="Calendars">' + calendarsList(ctx, st) + '</div>';
+    if (big(ctx)) return '<div class="popover menu open-in" style="top:128px;right:' + (ctx.size === 'desktop' ? 32 : 24) + 'px;width:360px;padding:8px 16px 16px;max-height:560px;overflow:auto" role="dialog" aria-label="Calendars">' + calendarsList(ctx, st) + '</div>';
     return SCR.sheet(ctx, { title: 'Calendars', body: calendarsList(ctx, st), foot: U.btn('Show all', { v: 'invisible', size: 'lg', act: 'calshowall' }) + U.btn('Done', { v: 'primary', size: 'lg', act: 'close-overlay', attrs: { style: 'flex:1' } }), cls: 'tall' });
   }
 
@@ -220,7 +235,7 @@
     if (st.gc === false) {
       body = '<h1 class="t-page" style="margin-bottom:16px">Calendar</h1>' + U.box({ body: U.empty({ icon: 'calendar', title: 'Google Calendar isn’t connected', text: 'Connect it to see your own events in HQ.', btn: U.btn('Connect Google Calendar', { v: 'primary', size: big(ctx) ? 'md' : 'lg', act: 'calconnect' }) }) });
     } else {
-      body = '<div class="cal-head"><h1 class="t-page">Calendar</h1><div class="push">' + (big(ctx) ? U.btn('Calendars', { icon: 'sliders-horizontal', act: 'calcals' }) : U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' })) + '</div></div>' +
+      body = '<div class="cal-head"><h1 class="t-page">Calendar</h1><div class="push">' + (big(ctx) ? U.btn('Calendars', { icon: 'sliders-horizontal', act: 'calcals', size: 'md' }) : U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' })) + '</div></div>' +
         '<div class="cal-view">' + list(ctx, s2) + '</div>';
     }
     return { nav: 'calendar', body: body, overlay: st.overlay === 'cals' ? calendarsOverlay(ctx, s2) : '' };
@@ -256,5 +271,5 @@
   };
 
   // Scroll every time grid to 7:00 AM (the frames and the demo call this after drawing).
-  window.CAL = { scroll7: function (root) { (root || document).querySelectorAll('[data-scroll7]').forEach(function (s) { s.scrollTop = 7 * 48; }); }, entries: entries, findEntry: findEntry, TODAY: TODAY };
+  window.CAL = { scroll7: function (root) { (root || document).querySelectorAll('[data-scroll7]').forEach(function (s) { s.scrollTop = 7 * 48 - 12; }); }, entries: entries, findEntry: findEntry, TODAY: TODAY };
 })();
