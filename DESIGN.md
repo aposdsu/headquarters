@@ -1150,7 +1150,7 @@ Designed 2026-12-04: one Settings page for a member's own account, notifications
   |---|---|---|---|---|
   | Events | An event you signed up for is moved or changed | | On | On |
   | Events | An event you signed up for is cancelled | | On | On |
-  | Events | An event you signed up for is deleted | | Off | Off |
+  | Events | An event you signed up for is deleted | | On | On |
   | Events | Your sign-up is confirmed, or a spot opens for you | | On | Off |
   | Progress | Attendance or credit changes | Approved, rejected, added or removed | Off | Off |
   | Progress | You're falling behind on a requirement | | On | On |
