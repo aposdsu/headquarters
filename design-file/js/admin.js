@@ -355,7 +355,9 @@
     if (st.overlay === 'filter' && !d) {
       var inner = U.field({ label: 'Person', input: '<div class="inp"><span class="v" style="gap:8px">' + U.av(who('pr'), 24) + '<span>Priya Raman</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear person', size: 'md' }) + '</div>' }) +
         U.field({ label: 'Kind of change', inp: { value: 'All changes', select: true } }) + U.field({ label: 'Dates', inp: { value: 'Last 7 days', select: true } });
-      overlay = SCR.sheet(ctx, { title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: U.btn('Clear all', { v: 'invisible', size: 'lg' }) + U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: isP(ctx) ? 'grow' : '', act: 'rs:audit:filtered:true', attrs: isP(ctx) ? { style: 'flex:1' } : null })});
+      var showB = U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: isP(ctx) ? 'grow' : '', act: 'rs:audit:filtered:true', attrs: isP(ctx) ? { style: 'flex:1' } : null }), clearB = U.btn('Clear all', { v: 'invisible', size: 'lg' });
+      // Tablet shows the sheet as a dialog whose footer runs right to left (from-sheet), so the green button goes first there to land on the right.
+      overlay = SCR.sheet(ctx, { title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: isP(ctx) ? clearB + showB : showB + clearB });
     }
     if (st.overlay === 'dates') {
       var dates = '<div class="ad-dates">' + U.field({ label: 'From', inp: { value: 'Mar 1, 2027' } }) + U.field({ label: 'To', inp: { value: 'Mar 15, 2027' } }) + '</div>';
