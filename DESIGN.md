@@ -413,7 +413,7 @@ Tailwind 4's defaults, no custom ones:
 
 ### Spacing
 
-A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page padding is 16px on phones, 24px on tablets and 32px on desktop. Boxes stack 16px apart on phones and 24px on desktop. Rows inside a box have 12px vertical and 16px horizontal padding. There's always more space above a heading than below it: 24px above a section title, 8px below.
+A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three optical exceptions sit off it on purpose: 7px side padding in counters and the bell, and a filter chip's 10px on the side of its x. Page padding is 16px on phones, 24px on tablets and 32px on desktop. Boxes stack 16px apart on phones and 24px on desktop. Rows inside a box have 12px vertical and 16px horizontal padding. There's always more space above a heading than below it: 24px above a section title, 8px below.
 
 ### The shell
 
@@ -434,7 +434,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
 - **Sticky action bar:** a detail page's primary action sits in a bar fixed above the tab bar (see Components).
 - **Page content:** scrolls between the app bar and the tab bar, with 16px side padding.
 - **The More list:** items are menu items (see Menu and popover), 40px tall, with a 16px `fg-muted` icon 8px from the name.
-  - Group headings ("Officer", "Admin", "Links"), here and in the desktop sidebar: small type, 600, `fg-muted`, 16px above and 4px below, inset 8px to line up with the item text. The first group has no heading. A 1px `border-muted` divider (8px around it) comes before group 5.
+  - Group headings ("Officer", "Admin", "Links"), here and in the desktop sidebar: small type, 600, `fg-muted`, 16px above and 4px below, inset 8px so they line up with the items' icons. The first group has no heading. A 1px `border-muted` divider (8px around it) comes before group 5.
 - **Icons for every destination** (lucide names, used in the More list, the sidebar and the rail):
 
 | Destination | Icon | Destination | Icon |
@@ -448,6 +448,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
 | Money | `banknote` | Each chapter link | `external-link` |
 | Reports | `chart-column` | Help | `circle-question-mark` |
 | Report a bug | `bug` | Sign out | `log-out` |
+| System (PR #159) | `gauge` | | |
 
   Elsewhere: "Add a note" and "Edit note" use `sticky-note`, the Carpools fact `car`, a phone number `phone`, an image placeholder `image`, a "…" icon button `ellipsis`, a select's arrow `chevron-down`, the account menu's Your profile `user`, the offline page `wifi-off`, and the button spinner `loader-circle`. A page added later gets its icon here before it's built.
 
@@ -485,7 +486,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Search and filter row:** a search field filling the row and a "Filter" default button with the sliders icon. Phone: both 40px tall and 8px apart. Desktop: 32px tall, with filter dropdowns inline when there are 3 or fewer. 16px above and below the row.
 - **The list:** one box of rows. On desktop, a list whose rows have 3 or more attributes becomes a table inside the box (Roster, Audit log). On phone the same rows stay rows, with attributes in the metadata line.
 - **Long lists:** a "Show more" default button centred 16px under the box, loading 50 more. Tables on desktop use pagination instead (see Components), 16px under the box, with 16px between its buttons and the count.
-- **Lists that stay rows on desktop:** Events and Notifications keep their rows at every width, inside the 1012px content column, because their rows read as sentences rather than columns. Desktop Events has the phone page's tabs and boxes (Fits your free time, then by week) with "New event" (green, plus icon) in the header for anyone who may create events. Desktop Notifications has "Notification settings" (a default button with the settings icon) in the header; on phones it's a settings icon button.
+- **Lists that stay rows on desktop:** Events and Notifications keep their rows at every width, inside the 1012px content column, because their rows read as sentences rather than columns. Desktop Events has the phone page's tabs and boxes (Fits your free time, then by week) with "New event" (green) in the header for anyone who may create events. Desktop Notifications has "Notification settings" (a default button with the settings icon) in the header; on phones it's a settings icon button.
 
 **3. Detail page** (Event, Member profile, Proposal, Task).
 - **Phone:** one column. Title, then labels, then any warning flash, then a box of facts, then sections (About, lists). The primary action goes in the sticky action bar. Secondary actions are default buttons in a row under the title.
@@ -695,7 +696,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 - **A label is never the only thing a member can tap.** It isn't a button.
 
 - **Icon:** when a label has one (Met's check), it's 12px, in the label's color, 4px before the word.
-- **A label line** (several labels together, under a row's title or a page title): labels 8px apart, wrapping to a new line 8px below, with 8px above the line.
+- **A label line** (several labels together, under a row's title or a page title): labels 8px apart, wrapping to a new line 8px below. 8px above the line under a row's title; on a detail page, 12px below the lines under the title (see Detail page).
 
 ### Counter
 - **Shape:** 20px tall, at least 22px wide, 7px side padding, full radius, `counter-bg`, `fg-default`, label type, tabular figures.
