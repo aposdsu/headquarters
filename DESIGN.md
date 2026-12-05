@@ -596,7 +596,7 @@ Every other screen is built from the patterns and components here.
 
 ### Money (#124, #125, #127, #128, #129, #140)
 
-Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ, by cash, Venmo or check. HQ never takes a payment. The Treasurer sets dues, records payments and fees, waives dues, keeps the ledger and gives budgets. Every figure is US dollars in whole cents.
+Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ, by cash, Venmo or check. HQ never takes a payment. The Treasurer sets dues, records payments and fees, changes one member's dues when the chapter agrees to, keeps the ledger and gives budgets. Requests to lower someone's dues happen outside HQ (a form), and HQ has no approval step for them (decided 2026-12-04). Every figure is US dollars in whole cents.
 
 **Who sees what**
 - **What I owe** (`/owe`, `wallet` icon): every member, in More on phones and tablets and in the desktop sidebar, where the shell already lists it. It shows while the `dues` switch or the `store` switch is on. With `dues` off it lists only store orders. With both off, the page, its nav item and its home block don't exist.
@@ -604,19 +604,20 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 
   | Tab | Permission | Switch | Page header's primary action |
   |---|---|---|---|
-  | Who owes what | Manage dues and fees, or Waive dues | `dues` | Record payment (Manage dues and fees only) |
+  | Who owes what | Manage dues and fees | `dues` | Record payment |
   | Dues and fees | Manage dues and fees | `dues` | Add fee |
   | Ledger | Manage the ledger | `ledger` | Add entry |
-  | Budgets | Manage the ledger | `ledger` | New budget |
+  | Budgets | Manage the ledger, or being allowed to see at least one budget | `ledger` | New budget (Manage the ledger only) |
 
   **Who owes what** carries a counter of the members who owe. The primary action is the page header's text button on tablets and desktop, and an icon button (`plus`) on phones. With one tab, the tab row isn't shown. With no tabs, there's no Money item.
-- **Money officers** means anyone with Manage dues and fees, Waive dues or Manage the ledger. Only they, and a waiver's approver, ever receive a waiver's reason. The server leaves it out of everything it sends anyone else, the member included.
+- **Money officers** means anyone with Manage dues and fees or Manage the ledger. Only they ever receive the note left when a member's dues are changed. The server leaves it out of everything it sends anyone else, the member included.
+- **Someone allowed to see a budget** but without Manage the ledger (a committee chair, say) gets the Money item with only the Budgets tab, listing only the budgets they may see, read only: no New budget, Record spending, Edit or Delete, and spending rows that don't open.
 - Someone without the permission who opens a money page gets the no-permission state (Error states). An action they call is refused with the error toast "You don't have permission to do that."
 
 **Writing money**
 - "$85.00": a dollar sign, two decimals, commas from $1,000.00. Tabular figures everywhere (The Tabular Numbers Rule).
-- Money going to the member (payments, waivers) and money out of the ledger shown in one column is written with a true minus: "−$40.00" (U+2212), never in red. Amounts are never colored; a label or a word carries the status.
-- A balance below zero is credit: "$15.00 in credit", never "−$15.00 owed".
+- Money going to the member (payments, lowered dues) and money out of the ledger shown in one column is written with a true minus: "−$40.00" (U+2212), never in red. Amounts are never colored; a label or a word carries the status.
+- **Never more than owed.** HQ never records a member as having paid more than they owe, so there's no credit. Anything that would leave a member paid past what they owe is refused: a payment over what's owed, lowering dues below what's already paid, and lowering or removing a fee that's been paid toward. The message names the fix, for example "Jordan Lee has paid $30.00 toward these. Remove a payment first."
 
 **The money field** (every amount typed in HQ, the store's prices included)
 - A text field with "$" inside on the left in `fg-muted`, 8px before the number. `inputmode="decimal"`, tabular figures. On blur it shows two decimals ("85" becomes "85.00").
@@ -627,20 +628,19 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 **What I owe (member, #124)**, at `/owe`. One column on every size: max 720px on desktop, with no right column.
 - **Header:** the page title "What I owe". No primary action: paying online isn't part of HQ.
 - **To pay box:** header "To pay" with a counter. One row per thing still owed, oldest due first:
-  - **Dues:** item title "Spring 2027 dues", then, on the same line, the due label when there is one: attention "Due soon" (7 days or fewer) or danger "Overdue". Meta: "Due Fri, Mar 19". Part paid or part waived: "$85.00 · $45.00 paid · Due Fri, Mar 19". The amount still owed on the right, in body type, tabular.
+  - **Dues:** item title "Spring 2027 dues", then, on the same line, the due label when there is one: attention "Due soon" (7 days or fewer) or danger "Overdue". Meta: "Due Fri, Mar 19". Part paid: "$85.00 · $45.00 paid · Due Fri, Mar 19". A member whose dues were changed sees their own amount as the dues ("$45.00"), with no mention of the usual amount. The amount still owed on the right, in body type, tabular.
   - **A one-off fee:** its name ("Spring formal ticket"), the same label and meta rules; a fee with no due date says "Added Mon, Mar 8".
   - **A late fee:** "Late fee", meta "Spring 2027 dues not paid by Fri, Mar 26".
   - **A store order not paid:** "Chapter hoodie, M", meta "Store order 1042 · Pay on Venmo" (or "Pay the Treasurer" without a Venmo account). The row is a link to the order page, with a chevron; the others aren't links.
   - **Total row:** last, `canvas-subtle`, 600: "Total" and the sum. Only with two rows or more.
 - **How to pay:** a small `fg-muted` line 8px under the box: "Pay dues and fees to the Treasurer, **Maya Chen**. Payments show here once they're recorded." (the Treasurer position's holder, name in `fg-default` 600; "Pay dues and fees to the Treasurer." when nobody holds it). Not shown when only store orders are owed.
-- **History box**, 24px under (16px on phones): header "History". Dues, fees, payments and waivers, newest first, this term and last. Store orders aren't here; the store keeps them.
+- **History box**, 24px under (16px on phones): header "History". Dues, fees, payments and changes to their dues, newest first, this term and last. Store orders aren't here; the store keeps them.
   - A charge: "Spring 2027 dues", meta "Mon, Jan 25 · Actives" (dues name the account type they were set for), amount "$85.00". A fee's meta is its date only.
   - A payment: "Payment", meta "Tue, Mar 2 · Recorded by Maya Chen · Venmo" (the note last, when there is one), amount "−$45.00".
-  - A waiver, as the member sees it: "Waived", meta "Wed, Mar 10 · Part of your Spring 2027 dues" ("All of your Spring 2027 dues" for a full waiver), amount "−$40.00". No reason, ever.
+  - Dues changed, as the member sees it: "Spring 2027 dues changed", meta "Wed, Mar 10 · $85.00 to $45.00", amount "−$40.00". Never the note.
   - Older entries: a last link row, "Show earlier".
 - **States:**
   - **Nothing owed:** the To pay box holds the empty state, not a muted row, because it's the page's point: `wallet` icon, "You don't owe anything", "Dues, fees and store orders show here when there's something to pay." History still shows under it.
-  - **In credit:** an info flash above the To pay box: "You have $15.00 in credit. It goes toward what you owe next." The To pay box then shows what's owed before credit, and its Total row reads "Total after credit".
   - **Loading:** the header, then each box's header and 3 skeleton rows.
   - **Failed:** the page failed flash (Error states).
   - **Only store orders** (`dues` switched off): the To pay box lists the orders, and there's no How to pay line and no History.
@@ -648,11 +648,11 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 **What I owe on the home page (#140)**
 - **Where:** the side column on desktop (Page patterns › Home). On phones and tablets, after the main column's blocks, before Announcements, unless the chapter orders it otherwise. It shows on every size (the phone home in Screens designed so far gains it).
 - **The box:** header "What I owe", aside a "See all" link to `/owe`. Up to 3 rows in the To pay box's order and style, each a link to `/owe` (store orders to their order page). At every size the due label moves to the meta line, so long titles keep their room: the label, then the date 8px after it ("Fri, Mar 19"). Without a label the meta reads "Due Fri, Mar 19". More than 3: a fourth link row, "2 more" in `fg-muted`. Two or more things: the Total row.
-- **States:** nothing owed, the one muted row "You don't owe anything."; in credit, a muted row "You have $15.00 in credit."; loading, 2 skeleton rows; failed, "Couldn't load what you owe." with "Try again" (Error states › One box failed).
+- **States:** nothing owed, the one muted row "You don't owe anything."; loading, 2 skeleton rows; failed, "Couldn't load what you owe." with "Try again" (Error states › One box failed).
 
 **Who owes what (Treasurer, #124)**, the Money page's first tab. The table page pattern; desktop uses the 1280px table width.
 - **Search and filter row:** "Search members" and "Filter". The filter panel (PR #159) has "Account type" (select) and "Overdue only" (checkbox). Filter chips as on member lists.
-- **The box:** header "21 members owe $1,605.00" (the count and total of what the table shows). Aside: "Show" and a select, "Owe (21)" to start, "In credit (1)", "Paid up (48)", "Everyone (70)". On desktop a small default "Copy emails" sits before "Show" (Filter panel › Copying contacts); on phones it's the box's first row.
+- **The box:** header "21 members owe $1,605.00" (the count and total of what the table shows). Aside: "Show" and a select, "Owe (21)" to start, "Paid up (49)", "Everyone (70)". On desktop a small default "Copy emails" sits before "Show" (Filter panel › Copying contacts); on phones it's the box's first row.
 - **Columns:** Member (24px avatar and name, sticky on phones), Account type, Dues, Fees (one-off and late fees), Store (orders not paid), Owes (600), Next due (the earliest unpaid due date, with a danger "Overdue" or attention "Due soon" label after it). Money columns are right-aligned. A zero shows as "–" in `fg-muted`. Sorted by Owes, largest first; every header sorts.
 - **Total row:** "Total" and each money column's sum.
 - **Rows** open the member's account. 50 rows, then pagination on desktop and "Show more" on phones.
@@ -663,16 +663,15 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 - **Main column:** the To pay box and the History box, as the member sees them, plus:
   - store order rows read "Store order 1041 · Not paid" and link to the store's Orders tab, filtered to that order;
   - a "…" icon button on each payment ("Edit payment", "Remove payment…") and each fee ("Edit fee", "Remove fee…"). Dues have none: they change on the Dues and fees tab;
-  - **waivers show who and their reason:** the meta reads "Mon, Mar 15 · By Maya Chen · Spring 2027 dues", and under it, a third line in small `fg-default` after a 14px `lock` icon in `fg-muted`: "Family emergency this term." The icon's accessible text is "Reason, seen only by money officers". Waivers have a "…" too: "Undo waiver…".
-  - **a waiver waiting for approval:** a History row "Waiver" with an attention "Waiting for approval" label, meta "Sent to Diego Flores, Sun, Mar 14", the reason line, the amount in `fg-muted`, and "…" › "Withdraw". It doesn't change what's owed until approved. Rejected: danger "Rejected", the amount struck through in `fg-muted`, and the approver's note as the reason line's second line ("Note from Diego Flores: …").
-- **Desktop right column:** the green "Record payment" (full width); a facts box (labelled): "Owes" "$123.00" (600, everything in To pay, store orders included) with "$95.00 in dues and fees" under it in small `fg-muted` (what Record payment can pay), "Account type" "Active", "Email" as a link on one line, cut short with an ellipsis when it doesn't fit, the whole address in its `title`; then invisible buttons "Add fee" (`plus`) and "Waive dues…" (`hand-coins`), and a "View profile" link.
-- **Phone and tablet:** "Add fee" and "Waive dues…" as default buttons in a row under the labels; "Record payment" in the sticky action bar (on tablets, the bar from PR #159: at the bottom of the content column, buttons at their natural width).
-- **Who sees which button:** Record payment and Add fee need Manage dues and fees; Waive dues… needs Waive dues and shows only while dues are owed. Someone with only Waive dues sees the page with that one button, as the green one.
+  - **changed dues show who and the note:** a History row "Spring 2027 dues changed", meta "Mon, Mar 15 · By Maya Chen · $85.00 to $45.00", and under it a third line in small `fg-default` after a 14px `lock` icon in `fg-muted`: "Hardship request form, Mar 12." The icon's accessible text is "Note, seen only by money officers". Its "…" holds "Change dues again…" and "Put back to $85.00…".
+- **Desktop right column:** the green "Record payment" (full width); a facts box (labelled): "Owes" "$123.00" (600, everything in To pay, store orders included) with "$95.00 in dues and fees" under it in small `fg-muted` (what Record payment can pay), "Account type" "Active", "Email" as a link on one line, cut short with an ellipsis when it doesn't fit, the whole address in its `title`; then invisible buttons "Add fee" (`plus`) and "Change dues…" (`pencil`), and a "View profile" link.
+- **Phone and tablet:** "Add fee" and "Change dues…" as default buttons in a row under the labels; "Record payment" in the sticky action bar (on tablets, the bar from PR #159: at the bottom of the content column, buttons at their natural width).
+- **Who sees which button:** all three need Manage dues and fees. "Change dues…" shows only while the member has dues for a term that isn't paid in full.
 
 **Record payment** (a 640px dialog on desktop, a sheet on phones; from the page header or a member's account)
 - "Member": the picker, choosing one (PR #159). From a member's account it's filled in and shown as a chosen row without an x.
 - "Amount": the money field, with "Use $95.00" on the right of the label and the hint "Jordan owes $95.00 in dues and fees. Store orders are marked paid in the store."
-  - More than owed: a small line under the field in `attention-fg` with the `circle-alert` icon (not an error, it saves): "That's $15.00 more than Jordan owes. The extra stays as credit."
+  - More than owed is refused, under the field: "Jordan owes $95.00. Enter $95.00 or less."
 - "Date paid": a date field, today to start. It can't be in the future: "Enter today or an earlier date."
 - "Note" (Optional): placeholder "Venmo, cash or a check number", hint "Jordan sees this too."
 - Buttons: "Cancel" and green "Record payment" ("Recording…").
@@ -684,21 +683,20 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 - "Amount": the money field. "Due date" (Optional): a date field, hint "Without one, it's due now."
 - "Members": the picker choosing several, with the chosen list and its count ("Covers 23 members"). From a member's account, that member is already chosen.
 - Green "Add fee", naming the count once it's more than one: "Add fee for 23 members". Toast: "Added Spring formal ticket for 23 members."
-- **Edit fee** changes it for that member; on the Dues and fees tab it changes it for everyone who has it, after a confirmation when the amount changes: "Change Spring formal ticket to $45.00?", "23 members will owe $5.00 more.", green "Change fee". **Remove fee…** confirms: "Remove Spring formal ticket?", "23 members won't owe it. Anyone who already paid keeps it as credit.", red "Remove fee".
+- **Edit fee** changes it for that member; on the Dues and fees tab it changes it for everyone who has it, after a confirmation when the amount changes: "Change Spring formal ticket to $45.00?", "23 members will owe $5.00 more.", green "Change fee". **Remove fee…** confirms: "Remove Spring formal ticket?", "23 members won't owe it.", red "Remove fee". A fee someone has paid toward can't be lowered below that or removed (see Never more than owed).
 
-**Waive dues (#125)** (the same dialog shape), from "Waive dues…" on a member's account
-- **Title:** "Waive dues for Jordan Lee".
-- **Which dues:** a "Dues" select when more than one dues is owed; otherwise a line: "Spring 2027 dues · $85.00 owed".
-- **How much:** a radio group. "All of it", hint "$85.00. This also ticks off Jordan's dues task." "Part of it", which shows "Amount to waive" (the money field) under it. Error: "Enter up to $85.00, what Jordan owes for these dues."
-- **"Reason":** a textarea, required. Hint, with a 14px `lock` icon before it: "Only officers who handle money see this. Jordan doesn't." Error: "Give a reason for the waiver."
-- **Buttons:** "Cancel" and green "Waive $85.00" (the amount follows the choice; "Waive dues" until there is one). Toast: "Waived $85.00 of Jordan Lee's dues."
-- **With approval** (the chapter gave Waive dues "with approval"; see Groups, positions and permissions): an info flash above the buttons, "This needs approval from Diego Flores before it happens.", and the green button reads "Send for approval". Toast: "Sent to Diego Flores for approval." with "View". Until it's approved, nothing changes for the member.
-- **The approver's view** is a proposal (Approvals, #85). Its title: "Waive dues: Jordan Lee, $85.00". Its "What changes" facts: "Member" Jordan Lee; "Dues" Spring 2027 dues; "Owes now" "$95.00 in dues and fees"; "Waive" $85.00, all of these dues; "Reason" with the lock icon. Approving waives it, and the toast says "Approved. Jordan Lee's dues were waived."
-- **Undo waiver…** confirms: "Undo this waiver?", "Jordan Lee will owe $85.00 more for Spring 2027 dues.", red "Undo waiver".
+**Change dues (#125)** (the same dialog shape), from "Change dues…" on a member's account. It replaces dues waivers: the member asks outside HQ, and the Treasurer lowers their dues here. No approval step, nothing pending.
+- **Title:** "Change Jordan Lee's dues".
+- **Which dues:** a "Dues" select when the member has unpaid dues for more than one term; otherwise a line: "Spring 2027 dues · Actives pay $85.00".
+- **"New amount":** the money field, the account type's amount to start. Hint: "What Jordan owes for these dues from now on. Enter 0.00 for none." Errors: above the usual amount, "Enter up to $85.00, what Actives pay."; below what's paid, "Jordan has paid $30.00 toward these dues. Enter $30.00 or more."
+  - When the new amount is what's already paid (0.00 with nothing paid), a small `fg-muted` line under the field: "This also ticks off Jordan's dues task."
+- **"Note":** a textarea, required, placeholder "Why, such as the request form it came from". Hint, with a 14px `lock` icon before it: "Only officers who handle money see this. Jordan doesn't." Error: "Add a note saying why."
+- **Buttons:** "Cancel" and green "Change dues". Toast: "Changed Jordan Lee's Spring 2027 dues to $45.00."
+- **Put back to $85.00…** confirms: "Put Jordan Lee's dues back to $85.00?", "Jordan Lee will owe $40.00 more for Spring 2027 dues.", red "Put back".
 
 **Dues and fees (Treasurer, #124)**, the second tab. One column, max 720px on desktop.
 - **"Term"** select at the top (this term to start), 240px on desktop, full width on phones.
-- **Dues box:** header "Spring 2027 dues", aside "Due Fri, Mar 19" and a small default "Edit" button. One row per account type: the type in item title type, meta "52 members · 38 paid in full", amount on the right. A type without dues: "No dues" in `fg-muted` on the right.
+- **Dues box:** header "Spring 2027 dues", aside "Due Fri, Mar 19" and a small default "Edit" button. One row per account type: the type in item title type, meta "52 members · 38 paid in full · 2 with changed dues" (the last part only when there are some), amount on the right. A type without dues: "No dues" in `fg-muted` on the right.
   - **No dues set:** the box holds the empty state: `banknote`, "No dues for Spring 2027 yet", "Set what each account type owes and when it's due.", a default "Set dues".
 - **Late fees box:** one link row. Title "Late fees", meta "Off" or "$10.00, added 7 days after dues are due", chevron. It opens the late fees page.
 - **One-off fees box:** header "One-off fees" with a counter. Rows: the fee's name, meta "$40.00 each · 23 members · Due Fri, Mar 26", a "…" icon button (Edit fee, Remove fee…). Empty: the muted row "No one-off fees this term."
@@ -710,7 +708,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 - **Buttons:** green "Save dues" and Cancel.
 - **Saving confirms** (Page patterns › Confirmation, with a green button, as Close event does), because it changes what many people owe:
   - new: "Set Spring 2027 dues?", "Members owe these from today, due Fri, Mar 19.", a box listing "52 actives owe $85.00" and "18 pledges owe $120.00", green "Set dues";
-  - changed: "Change Spring 2027 dues?", "Payments already recorded stay.", the box lists only what changes ("52 actives owe $90.00, not $85.00"), green "Change dues".
+  - changed: "Change Spring 2027 dues?", "Payments already recorded stay. Members whose dues were changed keep their own amount.", the box lists only what changes ("52 actives owe $90.00, not $85.00"), green "Change dues".
 - **Errors:** "Enter a due date." and the money field's.
 
 **Late fees (#127)** (`/money/late-fees`), the form page pattern, reached from the Late fees row
@@ -753,18 +751,23 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
   - the 8px bar: `accent-emphasis` for what's spent, because spending isn't good or bad by itself; full and `progress-fill-danger` when over;
   - bottom line: "$240.00 of $500.00 spent" on the left; on the right "$260.00 left" in `fg-muted`, or "Over by $35.00" in `danger-fg` 600.
   - Its accessible name says it: "Service Committee, $240.00 of $500.00 spent, within budget".
-- **Empty:** the box's empty state: `wallet`, "No budgets for Spring 2027", "Give a group or a position money to spend this term." (the page header has "New budget").
+- **Empty:** the box's empty state: `wallet`, "No budgets for Spring 2027", "Give a group or a position money to spend this term." (the page header has "New budget"). Someone who only sees some budgets gets the muted row "No budgets you can see for Spring 2027."
 
 **A budget** (`/money/budgets/{id}`), the detail page pattern
 - **Title:** "Service Committee". Sub line: "Group · Spring 2027 budget". Label: "Within budget" or "Over budget".
 - **Main column:** a box with no header holding the meter's bar and bottom line only (the title and label above already say the name and status); then a "Spending" box with a counter: a table of the ledger entries against it, Date (sticky on phones), What, Category, Amount (right-aligned), with a Total row. On phones it scrolls sideways like any table of 4 columns. Rows open the entry dialog. Empty: the muted row "Nothing spent yet."
-- **Desktop right column:** green "Record spending" (the entry dialog with Money out and this budget already chosen); a facts box: "Budget" $500.00, "Spent" $240.00, "Left" $260.00 (or "Over by" $35.00 in `danger-fg` 600), "For" the group or position as a link; invisible "Edit budget" (`pencil`); a danger outline "Delete budget…".
+- **Desktop right column:** green "Record spending" (the entry dialog with Money out and this budget already chosen); a facts box: "Budget" $500.00, "Spent" $240.00, "Left" $260.00 (or "Over by" $35.00 in `danger-fg` 600), "For" the group or position as a link, "Who can see this" ("Chair, executive board and 2 more", with a "Change" link for whoever may change it); invisible "Edit budget" (`pencil`); a danger outline "Delete budget…". Someone who may only see it gets the facts box alone.
 - **Phone and tablet:** "Record spending" in the sticky action bar; "Edit budget" a default button under the title; "Delete budget…" at the bottom of the page.
 - **Delete budget…** confirms: "Delete Service Committee's budget?", "Its 4 entries stay in the ledger, without a budget.", red "Delete budget".
 
 **New budget** (a dialog, a sheet on phones; "Edit budget" for an existing one)
 - "For": the picker choosing one, from groups and positions only ("Search groups and positions"). Choosing one replaces the other, so a budget can never have both. Error: "Choose a group or a position."
 - "Term" (this term to start) and "Amount" (the money field).
+- **"Who can see this":** a section under the fields. Hint: "The Treasurer and the President always see every budget." Then:
+  - a checkbox "The committee's chair" for a group's budget ("Whoever holds VP Leadership" for a position's), ticked to start;
+  - a checkbox "The executive board", unticked to start;
+  - "People and groups" (Optional): the picker choosing several (members and groups), with its chosen list.
+  It can change any time: from "Change" on the budget page, which opens this dialog with the section only, titled "Who can see this budget". Only people with Manage the ledger and the President can change it.
 - Green "Create budget" ("Save budget" when editing).
 - **Already has one:** under "For": "Service Committee already has a Spring 2027 budget." with an "Open it" link.
 
@@ -776,10 +779,11 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 - Offline: every button that saves is disabled under the offline flash.
 
 **Don't**
-- Don't show a waiver's reason anywhere a non-money officer or the member could see it, including emails, notifications, CSVs and reports. The server leaves it out; hiding it on the screen isn't enough.
+- Don't show the note on changed dues anywhere a non-money officer or the member could see it, including emails, notifications, CSVs and reports. The server leaves it out; hiding it on the screen isn't enough.
 - Don't color amounts red or green. A label or a word says what an amount means.
 - Don't show money as tiles of big numbers. Totals go in a Total row or a box header's aside.
 - Don't add late fees retroactively, and never more than one per member per term's dues.
+- Don't record more than a member owes, and don't show credit.
 - Don't mix store orders into recorded payments. A store order is paid in the store (Mark paid); a recorded payment goes to dues and fees.
 - Don't put a "Pay" button on What I owe. HQ doesn't take payments.
 
@@ -847,7 +851,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 | Variant | Words |
 |---|---|
 | success | On pace, Approved, Paid, Within budget |
-| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Rejected, Over budget |
+| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Over budget |
 | attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed |
 | done | Met, Done, Closed |
 | accent | Signed up, You |
