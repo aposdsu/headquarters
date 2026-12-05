@@ -628,44 +628,54 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 
 **Family tree (#74)**
 
-The tree is browsed the way GitHub browses a repository's folders: a picker for the line (like GitHub's branch picker), a path of who's above, and a box showing one family at a time. Moving up or down the tree means tapping a person. It works one-handed at any depth, and it needs no diagram package.
+How the chapter is organised (decided 2026-12-04): a **family** holds several **lines**, and a **line** is a big, their littles, those littles' littles, and so on. A line starts with a member who has no big on record, and it's named after them ("Ben Carter's line"). Each line is in one family, or in "No family" until an officer puts it in one, and a member's family is the family of their line. Big and Little keep those names. HQ uses APO SDSU's own words for all of this, so nothing here is renamed in settings.
 
-- **Where it lives:** a default button "Family tree" with the `network` icon, right-aligned in the Roster page header, on phone and desktop. On a member's profile, a facts row with the `network` icon reads "Phoenix line" (the line name and the chapter's word for line) with "Big: Ben Ortiz" under it, and opens the tree on that member. A member with no line and no big shows "No line" and "No big on record". With the `family-tree` switch off, the button, the profile row and the page don't exist.
-- **It opens on:** the member who opened it (or the member whose profile it came from), with the line picker set to their line.
+The tree is browsed the way GitHub browses a repository's folders: a family picker (like GitHub's branch picker), a path of who's above, and a box showing one member's big and littles at a time. Moving up or down the tree means tapping a person. It works one-handed at any depth, and it needs no diagram package.
+
+- **Where it lives:** a default button "Family tree" with the `network` icon, right-aligned in the Roster page header, on phone and desktop. On a member's profile, a link facts row with the `network` icon reads "Phoenix family · Ben Carter's line", with "Big: Maya Chen" under it, and opens the tree on that member. A line's first member shows "No big on record" on the second line, and a line that isn't in a family shows "No family · Chloe Wright's line". With the `family-tree` switch off, the button, the profile row and the page don't exist.
+- **It opens on:** the member who opened it (or the member whose profile it came from), with the family picker set to their family.
 - **Phone:**
-  - App bar with "Roster" as the back button. Page title "Family tree". With "manage the roster", a 40px `cog` icon button "Manage lines" sits at the title row's right end.
-  - A toolbar row, 12px under the title: the line picker (see Picker button) and, filling the rest of the row 8px away, a search field "Find a member".
-  - The path (see Breadcrumb path), 12px below.
-  - The tree box "Big and littles" (see Family tree rows): the big, then every one of the big's littles with the member among them, and the member's own littles nested under the member.
-  - Under the box, 12px away: "View profile" (`user` icon) as a full-width default button. With "manage the roster", "Edit big and line" (`pencil` icon) joins it and the two share the width.
-  - The line box, 16px below: header "Phoenix line" (the line's name, then the chapter's word for line). A facts list:
-    - `users` icon: "38 members", with "29 alumni, 7 actives, 2 pledges" under it;
-    - `sprout` icon: "Starts with Rosa Delgado", with "Fall 2019 · 8 generations" under it;
-    - a link row "Everyone in the Phoenix line", which opens a list page of the line's members grouped by pledge class, newest first.
+  - App bar with "Roster" as the back button. Page title "Family tree". With "manage the roster", a 40px `settings` icon button "Manage families" sits at the title row's right end.
+  - A toolbar row, 12px under the title: the family picker (see Picker button) and, filling the rest of the row 8px away, a search field "Find a member".
+  - The path (see Breadcrumb path), 12px below. It starts with the family's name, then the line's first member, then everyone down to the member.
+  - The tree box "Big and littles" (see Family tree rows), with the line's name as its aside ("Ben Carter's line"): the big, then every one of the big's littles with the member among them, and the member's own littles nested under the member.
+  - Under the box, 12px away: "View profile" (`user` icon) as a full-width default button. With "manage the roster", "Edit big" (`pencil` icon) joins it and the two share the width. On a line's first member the button reads "Edit big and family".
+  - The family box, 16px below: header "Phoenix family". A facts list:
+    - `network` icon: "Ben Carter's line", with "14 members · started Fall 2019 · 8 generations" under it;
+    - `users` icon: "3 lines · 38 members", with "29 alumni, 7 actives, 2 pledges";
+    - a link row "All lines in the Phoenix family", which shows the family's lines (below);
+    - a link row "Everyone in the Phoenix family", which opens a list page of the family's members grouped by line, then by pledge class, newest first.
+  - For a line in No family, the box is headed "No family" and its last row says, in `fg-muted`, "Put this line in a family with Edit big and family, or in Manage families."
 - **Desktop:** the detail page layout.
-  - Page header: title "Family tree", and on the right a default "Manage lines" button (`cog` icon, only with "manage the roster").
-  - Main column: the toolbar row (the line picker, then a 320px search field), the path (never shortened, wrapping if it must), and the tree box, which adds one more generation (the littles of the member's littles).
-  - Right column: a box with the member in its header row (32px avatar, name, pronouns, "Active · Fall 2025" in small `fg-muted`) and facts rows "Big" (`user` icon, the name under it) and "2 littles" (`users` icon, their names under it). Then "View profile" and (with "manage the roster") "Edit big and line" as invisible buttons with icons, then the line box 24px below.
-- **The line picker's menu,** like GitHub's branch picker: a popover 296px wide on desktop and a sheet titled "Choose a line" on phones.
-  - A search field "Find a line" at the top, once there are more than 6 lines.
-  - Rows, 40px on phones and 32px on desktop: "All lines" first, then each line by name, then "No line". Each has its member count as a counter on the right, and the chosen one has a 16px check on the left (the others keep that space empty).
-  - With "manage the roster", a footer row under a top border: "Manage lines" as a link with the `cog` icon.
-  - Choosing a line with one start opens the tree on that member.
-  - Choosing a line with more than one start, or "All lines", shows the box "Where each line starts" (with a counter): one row per member with no big on record in that line, each with its line as a default label on the right. Under the box in small `fg-muted`: "A line starts with each member who has no big on record."
-- **Search** looks in the chosen line (all members on "All lines"). Results open under the field as a menu (a sheet on phones): a 24px avatar, the name, and "Fall 2025 · Phoenix" in small `fg-muted`. Choosing one opens the tree on them. No match: "No members match "{search}"."
-- **Edit big and line** (with "manage the roster"): a sheet on phones and a 480px dialog on desktop, titled "Maya Chen's big and line".
+  - Page header: title "Family tree", and on the right a default "Manage families" button (`settings` icon, only with "manage the roster").
+  - Main column: the toolbar row (the family picker, then a 320px search field), the path (never shortened, wrapping if it must), and the tree box, which adds one more generation (the littles of the member's littles).
+  - Right column: a box with the member in its header row (32px avatar, name, pronouns, "Active · Fall 2025" in small `fg-muted`) and facts rows "Big" (`user` icon, the name under it) and "2 littles" (`users` icon, their names under it). Then "View profile" and (with "manage the roster") "Edit big" as invisible buttons with icons, then the family box 24px below.
+- **The family picker's menu,** like GitHub's branch picker: a popover 296px wide on desktop and a sheet titled "Choose a family" on phones.
+  - A search field "Find a family" at the top, once there are more than 6 families.
+  - Rows, 40px on phones and 32px on desktop: "All families" first, then each family by name, then "No family". Each has its member count as a counter on the right, and the chosen one has a 16px check on the left (the others keep that space empty).
+  - With "manage the roster", a footer row under a divider: "Manage families" with the `settings` icon.
+- **A family's lines** (choosing a family, or "All lines in the Phoenix family"): the path is just the family's name, then a box "Lines in the Phoenix family" with a counter. One row per line: the first member's 40px avatar, "Ben Carter's line", and "Starts with Ben Carter, Fall 2019 · 14 members" in small `fg-muted`. A row opens the tree on that first member. Under the box in small `fg-muted`: "A line is a big, their littles, those littles' littles, and so on."
+- **All families:** the path is "All families", then a box "Families" with a counter. One row per family: a 40px square with the `network` icon, "Phoenix family", and "3 lines · 38 members". "No family" is the last row. A row shows that family's lines.
+- **Search** looks in the chosen family (everyone on "All families"). Results open under the field as a menu (a sheet on phones): a 24px avatar, the name, and "Fall 2025 · Ben Carter's line" in small `fg-muted`. Choosing one opens the tree on them. No match: "No members match "{search}"."
+- **Edit big** (with "manage the roster"): a sheet on phones and a 480px dialog on desktop, titled "Alex Kim's big".
   - "Big": a picker that chooses one member (see Picker in Components; until that's on `main`, a select of members works the same way), with an x to clear it.
-  - "Line": a select of the lines plus "No line", with the hint "Lines are added in Manage lines."
+  - "Family", read only: "Phoenix family, with Ben Carter's line", with the hint "A member's family comes from their line. Clear the big to start a new line."
+  - When the big is cleared, the member starts their own line, and a "Family" select appears in place of the read-only text, with the hint "Alex and everyone below him move into the new line."
   - Buttons: green "Save" and invisible "Cancel", as on a phone form.
-  - Errors under the Big field: "Leo Park can't be Maya's big, because Leo is already below Maya in the tree." and "A member can't be their own big." Saved: the toast "Saved." and the tree redraws around the same member.
-- **Manage lines** (with "manage the roster"): the list page pattern. Title "Lines", primary "New line". One box of rows: the line's name, and "38 members · starts with Rosa Delgado" in small `fg-muted`. A row opens the line's form: "Name", and "Members" as a picker choosing several, with its chosen list. "Delete line…" is a danger outline button that confirms: "Delete the Phoenix line?", "38 members lose their line. Their bigs and littles don't change.", red "Delete line".
+  - Errors under the Big field: "Liam Patel can't be Alex's big, because Liam is already below Alex in the tree." and "A member can't be their own big." Saved: the toast "Saved." and the tree redraws around the same member.
+- **Edit big and family,** for a line's first member: titled "Chloe Wright's big and family". "Big" is empty (placeholder "Search members"), with the hint "Chloe has no big on record, so her line starts with her." "Family" is a select of the families plus "No family", with the hint "Chloe and everyone below her move with the line." Choosing a big joins her line to the big's line, and the Family field goes back to read only.
+- **Manage families** (with "manage the roster"): the list page pattern.
+  - Title "Families", primary "New family".
+  - One box of rows: the family's name, and "3 lines · 38 members" in small `fg-muted`. A last row "No family" says "2 lines · 6 members. Lines go here until they're put in a family."
+  - A row opens the family's form: "Name", then "Lines": a picker choosing several, placeholder "Search members who start a line", hint "Search for the member each line starts with. A line moved here leaves its old family." Its chosen list rows read "Ben Carter's line" with "14 members · starts Fall 2019". Under the list in small `fg-muted`: "38 members in 3 lines".
+  - "Delete family…" is a danger outline button that confirms: "Delete the Phoenix family?", "Its 3 lines move to No family. Nobody's big or littles change.", red "Delete family".
 - **States:**
-  - Loading: the title, line picker and search show at once. The path is one skeleton bar, and the tree box shows its header with 3 skeleton rows (a 32px `canvas-subtle` circle and two text bars each).
-  - A member with no big: the box's first row is "No big on record." in `fg-muted`, and the member's row has no guide line. With no littles, a row "No littles yet." in `fg-muted`, indented to the littles' level, follows the member.
+  - Loading: the title, family picker and search show at once. The path is one skeleton bar, and the tree box shows its header with 3 skeleton rows (a 32px skeleton circle and two text bars each).
+  - A line's first member: the box's first row is "No big on record." in `fg-muted`, and the member's row has no guide line. With no littles, a row "No littles yet." in `fg-muted`, indented to the littles' level, follows the member.
   - Nobody has a big recorded yet: the title, picker and search, then an empty state in a box: the `network` icon, "No family tree yet", and for officers "Find a member above, then add their big. Bigs can also be added from a member's profile." Members see "Officers haven't added any bigs yet." There's no button, because the search field above is the way in.
-  - A line with nobody in it: one muted row "No one is in the Phoenix line yet."
+  - A family with no lines: one muted row "No lines in the Phoenix family yet."
   - Failed to load: the box error flash "Couldn't load the family tree." with "Try again".
-- **Words:** the chapter's word for "line" comes from settings everywhere it shows: the picker ("Line: Phoenix"), the line box ("Phoenix line"), "Manage lines", "Everyone in the Phoenix line" and the profile row.
+- **Words:** family, line, big, little and pledge class (the same thing as new member class), as APO SDSU says them. They aren't renamed in settings.
 
 **Free time (#114) and the create-event form (#118)**
 
@@ -1019,10 +1029,10 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Phone, more than 2 items above the current one:** the first item, then a "…" button, then the last 2. The button is 22px tall and at least 28px wide, in the default button style with a 14px `ellipsis` icon and the `aria-label` "Show 3 more". It opens a menu (a sheet on phones) listing the hidden items in order.
 - **Desktop:** never shortened.
 
-### Picker button (choosing a line)
-- **Shape:** a default button, 40px on phones and 32px on desktop, 12px side padding, 6px gaps. It holds the label ("Line:") in `fg-muted`, the chosen value in 600 `fg-default`, and a 16px `chevron-down` in `fg-muted`.
+### Picker button (choosing a family)
+- **Shape:** a default button, 40px on phones and 32px on desktop, 12px side padding, 6px gaps. It holds the label ("Family:") in `fg-muted`, the chosen value in 600 `fg-default`, and a 16px `chevron-down` in `fg-muted`.
 - **Long values:** the value is cut short with an ellipsis, so the button is at most 200px wide on phones and 280px on desktop.
-- **What it opens:** a menu, as described for the family tree's line picker. Its `aria-label` says the whole choice: "Line: Phoenix".
+- **What it opens:** a menu, as described for the family tree's family picker. Its `aria-label` says the whole choice: "Family: Phoenix".
 
 ### Family tree rows
 - **Row:** at least 60px tall on phones and 52px on desktop. Padding 10px 12px 10px, with the left padding 16px + 28px × the row's level.
