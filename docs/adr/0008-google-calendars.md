@@ -1,7 +1,7 @@
 # Google calendars: HQ keeps the master copy and reads Google's answers when needed
 
 - **Status:** Proposed
-- **Decided by:** tech lead, in the plan review, updated with the client's answers to questions 18 and 19 on 2026-12-03, and with the client's calendar decisions (questions 26 to 30 and 32 to 34) on 2026-12-04
+- **Decided by:** tech lead, in the plan review, updated with the client's answers to questions 18 and 19 on 2026-12-03, and with the client's calendar decisions (questions 26 to 34) on 2026-12-04
 - **Date:** 2026-12-02, updated 2026-12-03 and 2026-12-04
 
 ## In plain English
@@ -38,7 +38,7 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 - HQ keeps one record per copy (event, member, Google calendar, Google event id). Changing the event updates every copy, and cancelling the sign-up or the event deletes the copy, in batches through the outbox.
 - Connecting, or turning the setting back on, offers to add the member's signed-up events for this term in one go.
 - If the member's access ends (revoked, expired, or the calendar deleted), HQ stops updating their copies and their Google Calendar settings say so. Disconnecting leaves the copies HQ already added.
-- The permission this needs is in "How HQ signs in to Google" (`calendar.events.owned`), and when Google reviews it is question 31.
+- The permission this needs is in "How HQ signs in to Google" (`calendar.events.owned`). Google reviews it in a second review, after calendar reading's (client decision, 2026-12-04, question 31). Adding has its own feature switch, `calendar-adding`, switched on once Google approves. Until then every signed-up member gets "Add to calendar", whether or not they've connected.
 - **Members who haven't connected** (client decision, 2026-12-04, question 32): HQ sends them no Google Calendar invitation and adds nothing on its own. After signing up, the event page offers "Add to calendar", which they choose themselves:
   - "Google Calendar" opens Google's own new-event page with the event filled in (a `calendar.google.com/calendar/render?action=TEMPLATE` link), so HQ needs no permission for it.
   - "Apple, Outlook or another app" downloads a one-event `.ics` file with the same iCalendar UID as the chapter's Google event.

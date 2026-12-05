@@ -1,7 +1,7 @@
 # How HQ signs in to Google: two Google Cloud projects, no domain-wide delegation
 
 - **Status:** Proposed
-- **Decided by:** tech lead, in the plan review; updated for adding members' events (the client's calendar decisions, 2026-12-04)
+- **Decided by:** tech lead, in the plan review; updated for adding members' events (the client's calendar decisions, 2026-12-04, including question 31: a second review)
 - **Date:** 2026-12-02, updated 2026-12-04
 
 ## In plain English
@@ -43,7 +43,7 @@ Checked on Google's own pages, 2026-12-02:
 
 - Sign in with Google: name, email and profile only.
 - Members' own calendars, behind the feature switch: the list of their calendars (`calendar.calendarlist.readonly`) and their events (`calendar.events.readonly`). HQ works out busy times from the events, so it doesn't ask for a separate free/busy permission.
-- Adding the events a member signs up for to a calendar they own (`calendar.events.owned`, the client's decision of 2026-12-04). HQ asks for it with incremental authorization, only once adding events is switched on, so its review can come after reading's (question 31). The "Add them to" choice lists only calendars the member owns. If a member unticks it on Google's screen, adding stays off and their Google Calendar settings say so.
+- Adding the events a member signs up for to a calendar they own (`calendar.events.owned`, the client's decision of 2026-12-04). HQ asks for it with incremental authorization, only once adding events is switched on, and Google reviews it in a second review, after reading's (the client's answer to question 31, 2026-12-04). That review is sent once adding works in milestone 2, and not while the first review is still open if adding a permission would restart it. Until Google approves, adding stays switched off and members use "Add to calendar". The "Add them to" choice lists only calendars the member owns. If a member unticks it on Google's screen, adding stays off and their Google Calendar settings say so.
 - This is the project that goes through Google's branding check and permission review, with the About page (`hq.aposdsu.org/about`) as its home page and the privacy notice on `hq.aposdsu.org`.
 
 ### Tokens
