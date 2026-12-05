@@ -28,6 +28,7 @@ window.DEMO = (function () {
     ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['Chapter settings', 'chapter']]],
     ['Events (PR Design: events)', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
+    ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Meeting minutes on an event', 'meeting']]],
     ['Check-in, forms, store, reports (PR #167)', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
     ['Groups, positions, permissions (PR #168)', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Approvals', 'approvals'], ['A proposal', 'proposal'], ['Send for approval', 'proposal-form'], ['Hand-over task', 'handover']]],
     ['Money (PR Design: money)', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget'], ['A waiver to approve', 'money-proposal']]],
@@ -74,7 +75,7 @@ window.DEMO = (function () {
       case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
       case 'profile-edit': st = { overlay: ov === 'crop' ? 'crop' : null }; break;
       case 'notifications': st = { tab: S.ntab }; break;
-      case 'files': st = { view: S.fview ? 'grid' : 'list' }; break;
+      case 'files': st = S.rs.files || {}; break; // comms.js draws it (PR: group email, minutes and shared files)
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
       case 'roster-check': st = { mode: S.check.mode, tab: S.check.tab, overlay: ov === 'leave' ? 'leave' : null, emptyTab: S.check.tab === 'bounce' && S.check.saves > 1 }; break;
@@ -286,6 +287,8 @@ window.DEMO = (function () {
         S.rs[tr] = S.rs[tr] || {}; var tks = tk.split(','), tvs = tv.split(','); tks.forEach(function (kk, ii) { var vv = tvs[ii]; S.rs[tr][kk] = vv === 'true' ? true : vv === 'false' ? false : vv === '' || vv == null ? null : vv; }); // keys and values may be comma lists S.rs[tr].overlay = null; S.overlay = null;
         if (tt) toast(tt);
         if (S.route !== tr) { go(tr); return; } break; }
+      // rsm:<route>:k=v|k=v sets several keys at once; toast=<text> shows a toast; leaving a route closes its overlay.
+      case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { if (S.rs[S.route]) S.rs[S.route].overlay = ''; go(mr); return; } break; }
       case 'ci-sheet': S.overlay = 'ci-sheet'; break;
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
