@@ -539,6 +539,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - A form page with the step indicator above the title (see Components).
 - Each step has its own address, so the browser's back button works, and what's entered is saved at each step. Leaving midway and coming back returns to the step the member reached.
 - The green button names the next step ("Preview import"), and "Back" goes to the previous one. On the last step it names the outcome ("Import 197 people", "Go to HQ").
+- Step 1 has no "Back". Its second button is an invisible "Cancel" that returns to where the flow started (the Invitations page, for an import). Onboarding's step 1 has no second button, because the header's "Sign out" is the way out.
 
 ### Screens designed so far
 
@@ -654,7 +655,7 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
   1. **About you:** first, middle and last name; preferred first name (Optional); pronouns (Optional) as a select, starting on the placeholder "Choose your pronouns", with He/him, She/her, They/them and "Something else"; "Something else" shows a "Your pronouns" text field under it, with the placeholder "For example, ze/zir".
   2. **Contact:** phone and email.
   3. **Chapter details:** the fields the chapter marks required. Skipped, and not counted in the steps, when there are none.
-  The last step's green button is "Go to HQ".
+  The green button names the next step: "Add contact details" on step 1, "Add chapter details" on step 2 (or "Go to HQ" when there's no step 3), and "Go to HQ" on the last step.
 
 **System page (#39)**
 - **Shell:** the system admin login's (see The shell).
@@ -881,6 +882,7 @@ Used wherever a form picks people or events: position holders, grants, admins, e
 - **Results:** grouped, with a heading row for each kind the field allows (`canvas-subtle`, small 600 `fg-muted`, 6px 16px padding), in this order: Saved filters (audience pickers only), Account types, Groups, Positions, Members.
   - **Phone rows:** 56px. The avatar (32px, a square for anything that isn't a person; see Avatar), the name in item title type (a member's pronouns after it in small `fg-muted`), and a second line in small `fg-muted`: "18 members", "Executive board · 1 holder", "Pledge · Spring 2027", "Alum".
   - **Desktop rows:** 40px, with a 24px avatar and the second line inline after the name.
+  - **Row spacing:** 16px side padding. The avatar sits 12px from the text on phones and 8px on desktop, and a checkbox sits the same distance before the avatar.
   - **Events:** the title, then "Sat, Apr 3 · Service 3h", newest first.
   - **Keyboard:** arrow keys move, Enter chooses, Escape closes.
 - **Choosing several:** each row has a checkbox on the left. On phones the sheet's footer shows "3 chosen" in `fg-muted` and a green "Done". On desktop the popover stays open until Escape or a click outside.
@@ -937,12 +939,12 @@ Used wherever a form picks people or events: position holders, grants, admins, e
 - **Shape:** "Step 2 of 4" in small `fg-muted`. 8px below it, one segment per step: equal widths, 4px tall, 4px apart, full radius. Steps done and the current step are `accent-emphasis`, the rest `progress-track`. 12px below, the page title is the step's name ("Match columns").
 - **Phone and desktop:** the same, inside the form column (max 640px on desktop).
 - **Accessible:** the segments are hidden from screen readers. "Step 2 of 4" and the title say it.
-- **Buttons:** the green button names the next step ("Preview import"), with a default "Back". On phones they're in the sticky bar. On desktop they're at the bottom of the form.
+- **Buttons:** the green button names the next step ("Preview import"), with a default "Back" (on step 1, an invisible "Cancel" instead; see Steps). On phones they're in the sticky bar. On desktop they're at the bottom of the form.
 
 ### Segmented control (one choice from 2 to 4, all shown at once)
 Used for the decision on each person when closing an event, and for the list or large-icon view switch.
 - **Built from:** shadcn `ToggleGroup` with one choice, or `RadioGroup` restyled. Either way it's announced as a radio group.
-- **Shape:** a `control-hover` track, 6px radius, no border. Segments share the width equally: 40px tall on phones and 32px on desktop, body text in `fg-default`, icons in `fg-muted`.
+- **Shape:** a `control-hover` track, 6px radius, no border. Segments share the width equally: 40px tall on phones and 32px on desktop, body text in `fg-default`, icons in `fg-muted`, 4px before the word. 8px side padding inside each segment.
 - **Selected:** a 1px border, the segment's own background, and 600 weight.
   - **Neutral:** `canvas` background, with a `border-field` border in light and `fg-muted` in dark (the field border measures only 2.65:1 on the dark track).
   - **Approved:** `success-muted` background, with a `success-fg` border, text and check icon.
@@ -978,7 +980,7 @@ Used for the decision on each person when closing an event, and for the list or 
 - **The grid:** inside the box, 12px padding and 12px gaps. 2 columns on phones, 3 on tablets, 4 on desktop.
 - **A tile:** 1px `border-muted`, 6px radius, no shadow. The whole tile opens the file, and hover gives its lower part `control-hover`.
   - **Preview:** a 4:3 area, `canvas-subtle`, with a 1px `border-muted` line under it. Drive's thumbnail when Drive has one (cropped to fill), otherwise a 32px file-type icon in `fg-muted`, centred.
-  - **Under it:** the name in small type, 600, at most 2 lines, then "Updated Mar 2" in small `fg-muted`, with a 32px "…" icon button on the right for Rename and Remove (with permission).
+  - **Under it:** the name in small type, 600, at most 2 lines, then "Updated Mar 2" in small `fg-muted`, with a 32px "…" icon button on the right for Rename and Remove (with permission). This part has 8px padding (4px on the right, beside the button) and 4px between the text and the button.
 - **Sorting:** a "Sort" default button (arrow-up-down icon) beside the search opens a menu with Name, Date added and Last updated as radio items. The box header shows the current sort in small `fg-muted`.
 
 ### Flash (shadcn `Alert`)
@@ -1019,7 +1021,7 @@ Used for the decision on each person when closing an event, and for the list or 
   - Then one field per filter, each with its label above: selects for choices ("Progress", "Pledge class", "Position") and checkboxes for yes-or-no filters ("Missing required fields", "Email bounces"). Only fields the viewer may see are offered.
   - "Save this filter" (a link with the bookmark icon) opens a dialog with a Name field and a green "Save filter".
   - **Phone footer:** an invisible "Clear all" button and a green "Show 14 members" with the live count. On desktop the filters apply as they change, and "Clear all" is a link at the bottom of the popover.
-- **Filter chips:** under the search row, one for each filter that's on. 32px tall, full radius, `button-default` background, 1px `border-default`, small type: the filter in `fg-muted` and its value in `fg-default` 600 ("Behind on **Service**"), then an x icon. The whole chip is a button that removes the filter (`aria-label` "Remove filter: Behind on Service"). Chips wrap 8px apart across and 12px between lines, so each keeps a 44px tap area. A "Clear filters" link follows the last chip.
+- **Filter chips:** under the search row, one for each filter that's on. 32px tall, full radius, `button-default` background, 1px `border-default`, small type: the filter in `fg-muted` and its value in `fg-default` 600 ("Behind on **Service**"), then an x icon. The whole chip is a button that removes the filter (`aria-label` "Remove filter: Behind on Service"). Chips wrap 8px apart across and 12px between lines, so each keeps a 44px tap area. Inside a chip, the x sits 4px after the words, with 12px padding on the left and 10px on the right. The chip rows start 12px under the search row and leave 16px before the list. A "Clear filters" link follows the last chip.
 - **Copying contacts:** in a filtered member list, the box's first row holds two default buttons sharing the width, "Copy emails" and "Copy phones". On desktop they're small buttons on the right of the box header. The toast says how many: "Copied 14 emails." A field the viewer may not see gets no button.
 - **Saved filters elsewhere:** audience pickers offer them as their first group, so a saved filter can be a group email's audience.
 
