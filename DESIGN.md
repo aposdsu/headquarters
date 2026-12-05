@@ -114,6 +114,17 @@ colors:
   cal-purple-text: "#783AE4"
   cal-purple-text-dark: "#B687F7"
   cal-purple-muted-dark: "#211047"
+
+  heat-0: "#EFF2F5"
+  heat-0-dark: "#151B23"
+  heat-1: "#ACEEBB"
+  heat-1-dark: "#033A16"
+  heat-2: "#4AC26B"
+  heat-2-dark: "#196C2E"
+  heat-3: "#2DA44E"
+  heat-3-dark: "#2EA043"
+  heat-4: "#116329"
+  heat-4-dark: "#56D364"
 typography:
   page-title:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif"
@@ -282,6 +293,48 @@ components:
     textColor: "{colors.on-chapter}"
     rounded: "{rounded.md}"
     size: "28px"
+  app-icon:
+    backgroundColor: "{colors.chapter}"
+    textColor: "{colors.on-chapter}"
+    size: "512px"
+  heat-cell:
+    backgroundColor: "{colors.heat-0}"
+    textColor: "{colors.fg-muted}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    height: "22px"
+  tree-row-current:
+    backgroundColor: "{colors.control-hover}"
+    textColor: "{colors.fg-default}"
+    padding: "10px 12px 10px 16px"
+
+  chosen-row:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.fg-default}"
+    padding: "8px 4px 8px 16px"
+    height: "56px"
+  file-drop:
+    backgroundColor: "{colors.canvas-subtle}"
+    textColor: "{colors.fg-muted}"
+    rounded: "{rounded.md}"
+    padding: "24px"
+  segmented-control:
+    backgroundColor: "{colors.control-hover}"
+    textColor: "{colors.fg-default}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "40px"
+  segmented-selected:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.fg-default}"
+    rounded: "{rounded.md}"
+  filter-chip:
+    backgroundColor: "{colors.button-default}"
+    textColor: "{colors.fg-muted}"
+    typography: "{typography.small}"
+    rounded: "{rounded.full}"
+    padding: "0 10px 0 12px"
+    height: "32px"
 ---
 
 # Design System: HQ
@@ -301,7 +354,7 @@ The chapter's identity lives only in its logo mark and app icon. HQ is neutral b
 - System fonts, flat surfaces, 6px corners, 1px borders.
 - Light and dark mode follow the device, each a full palette.
 
-**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page, the event page with sign-up, the roster and the calendar, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). Seven page patterns (list, detail, form, table, settings, confirmation, home) and the components inside them, with their states and copy. Every other screen is built from those patterns. Screens that need their own design before they're built are listed at the end of Layout.
+**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page, the event page with sign-up, the roster and the calendar, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). The family tree, the free-time heat map (on its own page and on the create-event form), the setup checklist, and the installed app's icon. Eight page patterns (home, list, detail, form, table, settings, confirmation, steps) and the components inside them, with their states and copy, including the parts many screens share: pickers, file uploads, the step indicator, meters and filters. The screens built on those parts are designed too: two-step sign-in setup, onboarding, the System page, the member profile, importing a spreadsheet, the roster check, closing an event, the waiting list, linked events and announcements. Every other screen is built from the patterns. Screens that need their own design before they're built are listed at the end of Layout.
 
 ## Colors
 
@@ -309,7 +362,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 
 ### Primary
 - **Primer Green** (`button-primary`, `progress-fill`): the one primary button on a screen (Sign up, Save, Sign in, Close event) and the fill of a progress bar that's on pace.
-- **Primer Blue** (`link`, `accent-emphasis`, `focus-ring`): links, the unread badge on the bell, the "Signed up" label, selected checkboxes and switches, and the focus ring. Never a primary button.
+- **Primer Blue** (`link`, `accent-emphasis`, `focus-ring`): links, the unread badge on the bell, the "Signed up" label, selected checkboxes and switches, and the focus ring. Also anything that fills or selects without being good or bad: meters, upload progress, the step indicator, the zoom slider, the setup checklist's progress bar and the outline of an event's time on the heat map. Never a primary button.
 
 ### Secondary (status)
 - **Success Green** (`success-fg`, `success-muted`): "On pace", saved and approved.
@@ -342,6 +395,9 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 - The color only says which requirement or calendar. The name is always beside it. Text on a muted fill is `fg-default` or `fg-muted`, except a requirement label's own words, which use the color's text value.
 - The member's own Google events never take a calendar color. They stay muted with a dashed border, whatever color Google shows them in.
 
+### Heat map
+- **Heat map greens** (`heat-0` to `heat-4`): the five steps of the free-time heat map, from "nobody free" to "most people free". They're GitHub's own contribution-graph greens, so the map reads like the grid on a GitHub profile. They're used nowhere else. Each step has its own text color for the count printed on it (see Heat map in Components).
+
 ### Neutral
 - **Canvas** (`canvas`): the page and the inside of boxes.
 - **Subtle Canvas** (`canvas-subtle`): box header rows, the app bar, default buttons, table headers and the sign-in panel.
@@ -360,6 +416,8 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 **The Requirement Color Rule.** Requirement and calendar colors appear only on calendar entries, requirement labels, the Calendars sheet, the color menu and field, and the dot beside a calendar's name. Never on buttons, links, status labels or body text.
 
 **The Chapter Color Stays in the Logo Rule.** The chapter's color never tints buttons, links, headers or text. That keeps every chapter's HQ readable, whatever color they pick.
+
+**The Counts Are Printed Rule.** Every heat map cell shows its number. The green only ranks the cells, so the map still works for someone who can't tell the greens apart, and nothing depends on hovering.
 
 ### Tokens for shadcn/ui
 
@@ -382,7 +440,7 @@ Engineers set these CSS variables in `app/globals.css`: light under `:root`, dar
 | `--sidebar-accent` (selected item) | `#EFF2F5` | `#262C36` |
 | `--sidebar-border` | `#D1D9E0` | `#3D444D` |
 
-Every other token in the frontmatter (`link`, `success-fg`, `attention-fg`, `danger-fg`, `done-fg`, the `-muted` backgrounds, `border-muted`, `counter-bg`, `avatar-bg`, the progress colors, `tab-indicator`, `chapter`) becomes its own CSS variable under the same name. Chart colors (`--chart-1` to `--chart-5`) aren't set yet. They come with the chart package (see the gaps at the end of Layout).
+Every other token in the frontmatter (`link`, `success-fg`, `attention-fg`, `danger-fg`, `done-fg`, the `-muted` backgrounds, `border-muted`, `counter-bg`, `avatar-bg`, the progress colors, `tab-indicator`, `chapter`, the `heat-` steps) becomes its own CSS variable under the same name. Chart colors (`--chart-1` to `--chart-5`) aren't set yet. They come with the chart package (see the gaps at the end of Layout).
 
 ### Measured contrast
 
@@ -435,15 +493,38 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Muted text, lowest of the eight | Calendar muted fills | 5.01 | 5.70 |
 | White `check` on the chosen swatch (UI), lowest of the eight | Calendar color, strong | 4.86 | 4.06 |
 | Requirement label text (`cal-*-text`), lowest of the eight | Its own muted fill | 4.94 | 6.19 |
+| Meter, upload and step fill (`accent-emphasis`, UI) | Progress track | 4.10 | 3.03 |
+| Selected segment border (UI): `border-field` light, `fg-muted` dark | Control hover | 3.07 | 4.82 |
+| Approved segment border (`success-fg`, UI) | Control hover | 4.52 | 5.53 |
+| Rejected segment border (`danger-fg`, UI) | Control hover | 4.67 | 4.19 |
+| QR code (`#1F2328` on white in both modes) | White | 15.80 | 15.80 |
 
 Two exceptions are on purpose:
 - **Box and row borders** (`border-default` 1.43 / 1.92, `border-muted`) are below 3:1. Content is readable without them, as on GitHub. Anything the user has to find, such as a field's edge, uses `border-field`.
 - **The chapter-color logo square** measures 1.46:1 on the dark app bar. Logos are exempt from contrast rules, but the mark still gets a 1px inner outline (`rgba(255,255,255,.15)` in dark, `rgba(31,35,40,.15)` in light) so its edge shows.
 
+**Heat map, family tree and setup checklist** (added with those screens, same formula, light / dark):
+
+| Text or part | On | Light | Dark |
+|---|---|---|---|
+| Count: muted text | `heat-0` | 5.44 | 5.94 |
+| Count: default text | `heat-1` | 11.81 | 11.90 |
+| Count: default text | `heat-2` | 6.94 | 5.98 |
+| Count: default text (light), `canvas-dark` `#0D1117` (dark) | `heat-3` | 4.91 | 5.61 |
+| Count: white (light), `canvas-dark` `#0D1117` (dark) | `heat-4` | 7.39 | 9.82 |
+| Link ("You" label on the current tree row) | Control hover | 4.62 | 4.53 |
+| Done purple (setup step check, UI) | Canvas | 5.05 | 6.33 |
+| Accent fill (setup progress bar, UI) | Progress track | 4.10 | 3.03 |
+| `on-chapter` white (app icon monogram) | Chapter color `#003087` | 11.85 | 11.85 |
+
+- White on `heat-3` measures only 3.22 (light) and 3.10 (dark), which is why that step's count is dark in both modes.
+- The heat cells themselves are 1.12:1 (`heat-0` on canvas) to the page. That's allowed because the printed count carries the meaning and the color only ranks (The Counts Are Printed Rule).
+- The family tree's guide lines use `border-default` and fall under the box-border exception above: every relationship is also written in words ("Big", "Little").
+
 ## Typography
 
 **Body Font:** the device's system font (`-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif`), as GitHub uses it.
-**Mono Font:** `ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace`, only for codes members type or compare (check-in codes, backup codes).
+**Mono Font:** `ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace`, only for codes members type or compare (check-in codes, backup codes, the authenticator key, public calendar addresses).
 
 **Character:** The device's own font. San Francisco on iPhones and Macs, Segoe UI on Windows and Roboto on Android read as native. HQ downloads no font files at all, which keeps every page inside ADR 0002's 500 KB budget.
 
@@ -503,7 +584,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
 - **More** opens a bottom sheet with every other destination as a list, in this order:
   1. Tasks, What I owe, Shared files, Announcements.
   2. **Officer:** Closing queue, Requirements, Money, Reports. Shown only with permission.
-  3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings. Shown only with permission.
+  3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, Chapter settings, and System for anyone given "see the System page". Shown only with permission.
   4. **Links:** the chapter's own links from settings.
   5. Help, Report a bug, Sign out.
 - **Sticky action bar:** a detail page's primary action sits in a bar fixed above the tab bar (see Components).
@@ -524,6 +605,12 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Page paddi
 - **Top bar:** 56px over the content area, `canvas` with a bottom border. Right side: the bell and the avatar. No page title here; the page's own `h1` sits in the content.
 - **Content:** max 1012px wide, plus the sidebar. Tables may use up to 1280px. Forms and reading text stop at 640px and 720px. Page padding 32px.
 - No bottom bar and no sticky action bar. Primary actions sit in the page header or the detail page's right column.
+
+**The system admin login**
+- The system admin isn't a chapter member, so its login has its own short navigation: System (`gauge`), Admins (`shield`) and Settings (`settings`).
+- Phone: a three-tab bottom bar. Tablet: the same three in the rail. Desktop: the same three in the sidebar, with Help and Sign out at the bottom.
+- The app bar is unchanged. There are no member pages, no More list and no chapter links.
+- An admin given "see the System page" finds "System" in the Admin group (More on phones, the sidebar on desktop).
 
 ### Page patterns
 
@@ -571,13 +658,19 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Fields** save with the form's button.
 
 **7. Confirmation ("what changes")**, used before deleting, removing a member, or saving a setting that changes what many people owe.
-- Phone: a bottom sheet. Desktop: a centred dialog 480px wide.
+- Phone: a bottom sheet. Tablet and desktop: a centred dialog 480px wide.
 - Inside:
   - the title as a question ("Delete this event?");
   - a sentence on what happens;
   - a box listing who or what is affected, with a count ("14 members lose their sign-up");
   - then the buttons: the destructive one names the action ("Delete event") and is red (`button-danger`), and "Cancel" is a default button.
 - Phone: the buttons stack full width, destructive on top. Desktop: right-aligned, Cancel then the destructive button.
+
+**8. Steps** (importing a spreadsheet, onboarding).
+- A form page with the step indicator above the title (see Components).
+- Each step has its own address, so the browser's back button works, and what's entered is saved at each step. Leaving midway and coming back returns to the step the member reached.
+- The green button names the next step ("Preview import"), and "Back" goes to the previous one. On the last step it names the outcome ("Import 197 people", "Go to HQ").
+- Step 1 has no "Back". Its second button is an invisible "Cancel" that returns to where the flow started (the Invitations page, for an import). Onboarding's step 1 has no second button, because the header's "Sign out" is the way out.
 
 ### Screens designed so far
 
@@ -610,6 +703,13 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
 - **Already signed up:** the bar shows a "Signed up" accent label, then default "Edit note" and default "Cancel sign-up".
 - **Full:** the bar shows "Join waiting list" (default) and the spots fact reads "20 of 20 signed up · 3 waiting".
 - **After sign-ups lock:** the bar shows a default label "Sign-ups locked" and no buttons.
+- **Joining the waiting list:** "Join waiting list" opens a sheet: "You'd be 4th in line.", then a "When a spot opens" radio group:
+  - "Move me in automatically" (chosen to start), with "You'll get a notification." under it;
+  - "Ask me first", with "HQ holds the spot for 3 hours, counting only 8 AM to 10 PM." under it (the hours come from app settings).
+  Then a green "Join waiting list" and a default "Cancel".
+- **On the waiting list:** the bar shows an attention "Waiting list" label, "4th in line" in small `fg-muted`, and a default "Leave waiting list".
+- **A spot held for the member:** an attention flash with a clock icon at the top: "**A spot opened for you.**", and on its second line "Accept it by 10:00 AM Thu, Mar 18, or it goes to the next person on the waiting list." The spots fact gets a second line, "Held for you until 10:00 AM Thu, Mar 18". The bar shows a green "Accept spot" and a default "Decline".
+- **A linked event:** a facts row with the `link-2` icon: "Part 1 of 3 linked events", with "Credit comes after you attend all 3" under it. It opens a sheet listing the parts with their dates, each with a done "Attended" label once the member has attended it.
 
 **Event page (desktop)**
 - Main column: title, labels, flash, About, sign-up list.
@@ -720,17 +820,232 @@ Every screen is one of these. Each pattern's phone and desktop rules are fixed, 
   HQ can't tell whether they saved it, so the button stays while they're signed up. Cancelling the sign-up removes it.
 - **Not signed up and not connected:** nothing about Google Calendar shows on the event page.
 
+**Family tree (#74)**
+
+How the chapter is organised (decided 2026-12-04): a **family** holds several **lines**, and a **line** is a big, their littles, those littles' littles, and so on. A line starts with a member who has no big on record, and it's named after them ("Ben Carter's line"). Each line is in one family, or in "No family" until an officer puts it in one, and a member's family is the family of their line. Big and Little keep those names. HQ uses APO SDSU's own words for all of this, so nothing here is renamed in settings.
+
+The tree is browsed the way GitHub browses a repository's folders: a family picker (like GitHub's branch picker), a path of who's above, and a box showing one member's big and littles at a time. Moving up or down the tree means tapping a person. It works one-handed at any depth, and it needs no diagram package.
+
+- **Where it lives:** a default button "Family tree" with the `network` icon, right-aligned in the Roster page header, on phone and desktop. On a member's profile, a link facts row with the `network` icon reads "Phoenix family · Ben Carter's line", with "Big: Priya Raman" under it, and opens the tree on that member. A line's first member shows "No big on record" on the second line, and a line that isn't in a family shows "No family · Chloe Wright's line". With the `family-tree` switch off, the button, the profile row and the page don't exist.
+- **It opens on:** the member who opened it (or the member whose profile it came from), with the family picker set to their family.
+- **Phone:**
+  - App bar with "Roster" as the back button. Page title "Family tree". With "manage the roster", a 40px `settings` icon button "Manage families" sits at the title row's right end.
+  - A toolbar row, 12px under the title: the family picker (see Picker button) and, filling the rest of the row 8px away, a search field "Find a member".
+  - The path (see Breadcrumb path), 12px below. It starts with the family's name, then the line's first member, then everyone down to the member.
+  - The tree box "Big and littles" (see Family tree rows), with the line's name as its aside ("Ben Carter's line"): the big, then every one of the big's littles with the member among them, and the member's own littles nested under the member.
+  - Under the box, 12px away: "View profile" (`user` icon) as a full-width default button. With "manage the roster", "Edit big" (`pencil` icon) joins it and the two share the width. On a line's first member the button reads "Edit big and family".
+  - The family box, 16px below: header "Phoenix family". A facts list:
+    - `network` icon: "Ben Carter's line", with "14 members · started Fall 2019 · 8 generations" under it;
+    - `users` icon: "3 lines · 38 members", with "29 alumni, 7 actives, 2 pledges";
+    - a link row "All lines in the Phoenix family", which shows the family's lines (below);
+    - a link row "Everyone in the Phoenix family", which opens a list page of the family's members grouped by line, then by pledge class, newest first.
+  - For a line in No family, the box is headed "No family" and its last row says, in `fg-muted`, "Put this line in a family with Edit big and family, or in Manage families."
+- **Desktop:** the detail page layout.
+  - Page header: title "Family tree", and on the right a default "Manage families" button (`settings` icon, only with "manage the roster").
+  - Main column: the toolbar row (the family picker, then a 320px search field), the path (never shortened, wrapping if it must), and the tree box, which adds one more generation (the littles of the member's littles).
+  - Right column: a box with the member in its header row (32px avatar, name, pronouns, "Active · Fall 2025" in small `fg-muted`) and facts rows "Big" (`user` icon, the name under it) and "2 littles" (`users` icon, their names under it). Then "View profile" and (with "manage the roster") "Edit big" as invisible buttons with icons, then the family box 24px below.
+- **The family picker's menu,** like GitHub's branch picker: a popover 296px wide on desktop and a sheet titled "Choose a family" on phones.
+  - A search field "Find a family" at the top, once there are more than 6 families.
+  - Rows, 40px on phones and 32px on desktop: "All families" first, then each family by name, then "No family". Each has its member count as a counter on the right, and the chosen one has a 16px check on the left (the others keep that space empty).
+  - With "manage the roster", a footer row under a divider: "Manage families" with the `settings` icon.
+- **A family's lines** (choosing a family, or "All lines in the Phoenix family"): the path is just the family's name, then a box "Lines in the Phoenix family" with a counter. One row per line: the first member's 40px avatar, "Ben Carter's line", and "Starts with Ben Carter, Fall 2019 · 14 members" in small `fg-muted`. A row opens the tree on that first member. Under the box in small `fg-muted`: "A line is a big, their littles, those littles' littles, and so on."
+- **All families:** the path is "All families", then a box "Families" with a counter. One row per family: a 40px square with the `network` icon, "Phoenix family", and "3 lines · 38 members". "No family" is the last row. A row shows that family's lines.
+- **Search** looks in the chosen family (everyone on "All families"). Results open under the field as a menu (a sheet on phones): a 24px avatar, the name, and "Fall 2025 · Ben Carter's line" in small `fg-muted`. Choosing one opens the tree on them. No match: "No members match "{search}"."
+- **Edit big** (with "manage the roster"): a sheet on phones and a 480px dialog on desktop, titled "Alex Kim's big".
+  - "Big": a picker that chooses one member (see Picker in Components; until that's on `main`, a select of members works the same way), with an x to clear it.
+  - "Family", read only: "Phoenix family, with Ben Carter's line", with the hint "A member's family comes from their line. Clear the big to start a new line."
+  - When the big is cleared, the member starts their own line, and a "Family" select appears in place of the read-only text, with the hint "Alex and everyone below him move into the new line."
+  - Buttons: green "Save" and invisible "Cancel", as on a phone form.
+  - Errors under the Big field: "Liam Patel can't be Alex's big, because Liam is already below Alex in the tree." and "A member can't be their own big." Saved: the toast "Saved." and the tree redraws around the same member.
+- **Edit big and family,** for a line's first member: titled "Chloe Wright's big and family". "Big" is empty (placeholder "Search members"), with the hint "Chloe has no big on record, so her line starts with her." "Family" is a select of the families plus "No family", with the hint "Chloe and everyone below her move with the line." Choosing a big joins her line to the big's line, and the Family field goes back to read only.
+- **Manage families** (with "manage the roster"): the list page pattern.
+  - Title "Families", primary "New family".
+  - One box of rows: the family's name, and "3 lines · 38 members" in small `fg-muted`. A last row "No family" says "2 lines · 6 members. Lines go here until they're put in a family."
+  - A row opens the family's form: "Name", then "Lines": a picker choosing several, placeholder "Search members who start a line", hint "Search for the member each line starts with. A line moved here leaves its old family." Its chosen list rows read "Ben Carter's line" with "14 members · starts Fall 2019". Under the list in small `fg-muted`: "38 members in 3 lines".
+  - "Delete family…" is a danger outline button that confirms: "Delete the Phoenix family?", "Its 3 lines move to No family. Nobody's big or littles change.", red "Delete family".
+- **States:**
+  - Loading: the title, family picker and search show at once. The path is one skeleton bar, and the tree box shows its header with 3 skeleton rows (a 32px skeleton circle and two text bars each).
+  - A line's first member: the box's first row is "No big on record." in `fg-muted`, and the member's row has no guide line. With no littles, a row "No littles yet." in `fg-muted`, indented to the littles' level, follows the member.
+  - Nobody has a big recorded yet: the title, picker and search, then an empty state in a box: the `network` icon, "No family tree yet", and for officers "Find a member above, then add their big. Bigs can also be added from a member's profile." Members see "Officers haven't added any bigs yet." There's no button, because the search field above is the way in.
+  - A family with no lines: one muted row "No lines in the Phoenix family yet."
+  - Failed to load: the box error flash "Couldn't load the family tree." with "Try again".
+- **Words:** family, line, big, little and pledge class (the same thing as new member class), as APO SDSU says them. They aren't renamed in settings.
+
+**Free time (#114) and the create-event form (#118)**
+
+An officer picks who they're planning for and sees, for every half hour of a week, how many of those people are free. Counts only, never names or event details.
+
+- **Where it lives (#114):** "Free time" with the `calendar-clock` icon, in the Officer group of the desktop sidebar and the More sheet, right after "Closing queue". Shown only to people who can create events, while the `calendar-reading` switch is on. The page is opened from More, so the phone app bar shows the logo and app name, and More is the current tab.
+- **Phone:**
+  - Page title "Free time", then one line in body `fg-muted`: "How many people are free at each time, from those who connected Google Calendar."
+  - "Who": a picker choosing several account types, groups and positions (not single members), placeholder "Search account types, groups and positions", with its chosen list.
+  - The coverage line, 12px below, in small `fg-muted` with the `info` icon: "**34 of 70** have connected Google Calendar. You see how many are free, never who." The figures are `fg-default` 600.
+  - The heat map box, 16px below (see Heat map in Components).
+  - Under the box, in small `fg-muted`: "Shows 7:00 AM to 11:00 PM. HQ looks 8 weeks ahead."
+- **Desktop:** two columns, as on a detail page.
+  - Main column: title, the one-line explanation, "Who" with its chosen list (480px wide), the heat map box 16px below, and the line under it.
+  - Right column: a facts box "About these counts":
+    - `users` icon: "**34 of 70** have connected Google Calendar", with "Counts come only from them." under it;
+    - `lock` icon: "How many are free, never who", with "Names and event details never show here.";
+    - `calendar` icon: "Busy times only", with "From the calendars each member chose to show, for the next 8 weeks."
+- **On the create-event form (#118):** the form page pattern. In the "Who can sign up" section, under the audience picker, its chosen list and "Covers 70 members", a box 16px below:
+  - The header row "When they're free", with the aside "34 of 70 connected" (desktop adds " · counts only").
+  - Then the heat map's week row on `canvas` (not `canvas-subtle`, since it sits under a header), the grid and the legend.
+  - The map opens on the week of the event's date once the date field has one, otherwise this week. Changing the date moves the map to that week.
+  - Once the date, start and end are filled in, the event's time is outlined on the map: a 2px `accent-emphasis` border with a 5px radius drawn 3px outside the cells it covers (one per day it touches). Under the box, in small `fg-muted`: "The outlined cells are the date and time below."
+  - The cells aren't buttons: tapping one doesn't fill in the date or time. Officers read the map, then type the time.
+  - Changing the audience refreshes the map in place. The old counts stay at 50% opacity with `aria-busy="true"` until the new ones arrive, with no spinner.
+  - The "Date and time" section follows the box. On phones the sticky save bar ("Create event", "Cancel") stays.
+  - With calendar reading switched off, the box isn't there and nothing else on the form changes.
+- **States** (the same on the page and the form):
+  - Nobody chosen yet: the box shows its week row and one muted row: "Choose who to see when they're free." On the form: "Choose who can sign up to see when they're free."
+  - Nobody in the audience has connected: the box's empty state with the `calendar-x` icon, "No calendars connected", and "None of these 18 members have connected Google Calendar. The map shows as soon as one does." The coverage line doesn't show.
+  - Loading: the coverage line is a skeleton bar; the box shows the week row and day headers, then skeleton cells (`canvas-subtle`, dark `control-hover`, 3px radius) in the grid's shape.
+  - Failed to load: the danger flash "Couldn't load free time." with a small "Try again" button, in the box's place.
+  - Without "create events", the page shows the no-permission state.
+
+**Setup checklist (#81)**
+
+The checklist walks a new chapter's admins through setup. Each step links to the screen that does it, and ticks itself once HQ sees it done. Finishing gives the starting permissions, once.
+
+- **Where it lives:** "Setup checklist" with the `list-checks` icon, first in the Admin group of the desktop sidebar and the More sheet. After setup is finished, it moves to the end of the Admin group. The page is opened from More, so the phone app bar shows the logo and app name.
+- **On an admin's home page,** until setup is finished: the first box of the main column, above My progress.
+  - Header "Set up APO HQ" (the app name from settings), with the aside "3 of 5 done".
+  - A row holding the progress bar.
+  - A link row with the `circle` icon: "Next: Groups and positions" in item title type, with the step's description under it in small `fg-muted`.
+  - A last link row: "See all steps".
+  - Other members never see this box.
+- **The page, phone:**
+  - Page title "Set up APO HQ". Under it, in body `fg-muted`: "Get APO HQ ready before you invite members. You can come back to any step."
+  - The progress, 16px below: "**3 of 5** required steps done" in small `fg-muted` (the figures `fg-default` 600), then an 8px bar (`progress-track` filled with `accent-emphasis`, full radius), with 16px under it. The fill is blue, not green, because finishing setup isn't "on pace" or "behind": blue is for things that fill without being good or bad.
+  - The steps box: header "Steps" (aside "All done" once finished), one row per step (see Checklist row in Components).
+  - The "Finish setup" section under the box: section title "Finish setup", hint "Finishing gives your executive board, Treasurer and admins their starting permissions.", then a full-width "Finish setup" button. Until the required steps are done it's a disabled default button, with "Finish the 2 required steps left first." in small `fg-muted` under it. Once they're done it's the green button.
+- **The page, desktop:** the detail page layout.
+  - Main column: the title, explanation, progress and the steps box.
+  - Right column: a box "Finishing gives" listing the permissions (see the confirmation below), then the "Finish setup" button full width, then "Finish the 2 required steps left first. You can change these permissions later in Permissions." in small `fg-muted`.
+- **The steps,** in this order:
+
+| Step | While not done | Once done (example) | Button on the next step | Opens |
+|---|---|---|---|---|
+| Chapter settings | Your chapter's name, timezone, words, color and logo. | Alpha Phi Omega, San Diego State · Pacific time | Open chapter settings | Chapter settings |
+| Terms | Add the current term with its start and end dates. | Spring 2027 · current | Add a term | Terms |
+| Account types | The kinds of member you have, such as Pledge, Active and Alumni. | Pledge, Active, Alumni | Add account types | Account types |
+| Groups and positions | Your executive board, committees and the positions in each. | 6 groups · 24 positions | Add groups | Groups and positions |
+| Executive board and Treasurer | Choose which group is your executive board, and which position is the Treasurer. | Executive board · Treasurer | Choose them | A form page with two selects: "Executive board" (groups, hint "Members holding a position in this group are officers.") and "Treasurer" (positions, hint "This position can waive dues.") |
+| Roles (Optional) | Look over the starting roles, such as Event organiser, and add your own. | 3 roles | Review roles | Permissions, on its Roles tab |
+| Invite members (Optional) | Invite people one at a time, or import a spreadsheet. | 68 invited | Invite members | Members and invitations |
+
+  The first five are required. "Finish setup" waits only for them, because the starting permissions need the executive board and the Treasurer. Roles and invitations can carry on after setup is finished.
+- **A step that needs another first:** "Executive board and Treasurer" can't be done until there's at least one group with a position. Until then its row isn't a link and has no chevron, and a third line in small `fg-muted` with a 14px `lock` icon says "Add groups and positions first."
+- **Where the green button goes:**
+  - While a required step is left, the first one not done gets it, inside its row.
+  - Once all five required steps are done, it moves to "Finish setup", and the hint gains "Roles and invitations can wait until after." Optional steps still open show as normal rows with chevrons, never with a button.
+  - There's never more than one green button, as everywhere.
+- **Finish setup, confirmed first:** the confirmation pattern, but nothing is destroyed, so its button is green.
+  - Title "Finish setup?", then "HQ gives these starting permissions. You can change any of them later in Permissions."
+  - A box with one row per grant: the name in item title type, its kind after it in small `fg-muted`, and what it can do on the line under it:
+    - "**Executive board** Group": "Delete an account, set requirements, create tasks, create events, manage shared files, download member details".
+    - "**Event organiser** Starting role": "Create events".
+    - "**Treasurer** Position": "Waive dues".
+    - "**Admins** Everyone with the admin role": "Feature switches, share calendars, add menu links".
+  - The group and position names are the ones chosen in step 5.
+  - Buttons: green "Finish setup" and default "Cancel". On phones they're stacked full width with the green one on top. On desktop they're right-aligned, Cancel then Finish setup.
+  - While saving: "Finishing…". Failed: the error toast "Couldn't finish setup. Nothing was changed. Try again." Done: the toast "Setup finished."
+- **Finished:**
+  - A success flash at the top of the page: "**Setup is finished.**", and on its second line "Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then."
+  - Every step shows its check and summary, and still opens its page.
+  - The Finish section is replaced by one line in small `fg-muted`: "Changing a step later doesn't change anyone's permissions. Change those in Permissions." (the last word a link).
+  - The home page box is gone.
+- **Loading:** the progress line and bar as skeletons, and the steps box with 7 skeleton rows. **Failed to load:** the page error flash.
+
+**Two-step sign-in setup (#38, #47)**
+- **Layout:** the sign-in page's: a 340px centred column, the 48px logo mark and a 24/32 heading.
+- **Heading:** "Set up two-step sign-in", with "Your account needs it before you continue." under it in small `fg-muted`, centred.
+- **Panel** (`canvas-subtle`, as on sign-in):
+  - "**1.** Scan this code with an authenticator app, such as Google Authenticator.";
+  - the QR code: 160px, white with an 8px quiet zone, 1px `border-default`, 6px radius, centred. It stays dark on white in dark mode so phones can read it. It's made with the approved `qrcode` package;
+  - "Can't scan it? Enter this key in the app:" in small `fg-muted`, then the key as a code to copy (see Codes);
+  - a divider (1px `border-default`, 16px above and below);
+  - "**2.** Enter the 6-digit code the app shows.", the "Code" field from the two-step step, and a full-width green "Verify".
+- **Wrong code:** under the field: "That code didn't work. Try the newest code in the app."
+- **Footer:** a "Sign out" link, centred, 16px under the panel.
+- **Email codes:** when only email codes are allowed there's nothing to scan, so the page is the two-step step with "Enter the 6-digit code we emailed to p•••••@example.edu." and a "Send a new code" link, which waits 60 seconds between sends ("Send a new code in 0:45").
+
+**Backup codes (#38, #47)**
+- Straight after setup, before anything else. The same layout, with the heading "Save your backup codes".
+- **Panel:** "If you lose your phone, each code signs you in once. Keep them somewhere safe, like a password manager.", the backup codes with Copy and Download (see Codes), a checkbox "I've saved my backup codes", and a full-width green "Continue", disabled until the box is ticked.
+- **Signing in with one:** the two-step step's "Use a backup code" link swaps the code field for a "Backup code" field in mono. A used code gets "That code has already been used."
+
+**Invitation and onboarding (#71)**
+- **The invitation link:** the sign-in layout, with the heading "Join APO HQ", the member's email in small `fg-muted`, a "Password" field with its rules as a hint, and a green "Create account".
+- **Expired or used link:** the same layout, with the heading "This invitation has expired" (or "This invitation was already used") and "Ask an officer to send you a new one." A used link also gets a "Sign in" link.
+- **Onboarding:** the steps pattern, without the app shell: a 56px header with the logo mark and app name, and "Sign out" on the right, as on the reading pages.
+  1. **About you:** first, middle and last name; preferred first name (Optional); pronouns (Optional) as a select, starting on the placeholder "Choose your pronouns", with He/him, She/her, They/them and "Something else"; "Something else" shows a "Your pronouns" text field under it, with the placeholder "For example, ze/zir".
+  2. **Contact:** phone and email.
+  3. **Chapter details:** the fields the chapter marks required. Skipped, and not counted in the steps, when there are none.
+  The green button names the next step: "Add contact details" on step 1, "Add chapter details" on step 2 (or "Go to HQ" when there's no step 3), and "Go to HQ" on the last step.
+
+**System page (#39)**
+- **Shell:** the system admin login's (see The shell).
+- **Header:** the page title "System", then a small muted line: "Read when you opened this page, 9:41 AM." and a "Read again" link.
+- **One box per service:** Database first, then the others as they're built, each holding its meters (see Meter). The box header's aside names the plan ("Neon free plan").
+- **Backups box:** one facts row with the `archive` icon: "Last backup Thu, Mar 18, 3:12 AM", with "30 hours ago" under it. After 48 hours without a backup, a danger "Overdue" label sits on the right, and the second line turns `danger-fg` 600: "52 hours ago".
+
+**Member profile (#50, #63)**
+- **Phone:**
+  - **Header:** the 64px avatar, and beside it the name in page title type, the pronouns in small `fg-muted` under it, and the labels 8px below (account type, then positions).
+  - **"Edit profile":** a default button with the pencil icon, 16px below, shown on the member's own profile and to officers with "manage the roster".
+  - **Contact box:** a facts list. Phone and email are links (to call and to write), each with a copy icon button on the right. The birthday shows as "March 18", with no year. "Full first name" shows only to officers with "manage the roster", with a default "Officers only" label. A fact with no value is left out.
+  - **Positions box:** one row per position: "VP Service", then "Executive board · Spring 2027".
+  - **Progress box:** progress rows, shown to the member and to officers allowed to see progress.
+  - **About box:** the chapter's own profile fields, as the labelled facts list.
+- **Desktop:** laid out the way GitHub lays out a profile, with a 296px column on the left and the main column (max 720px) on the right, 24px apart. This is the one detail page whose side column is on the left.
+  - **Left column:** the 96px avatar, the name (24/32, 600), pronouns, labels, a full-width "Edit profile", then the contact facts without a box.
+  - **Main column:** the Progress, Positions and About boxes.
+- **Editing:** the form pattern, with the profile photo field at the top, then the names, the pronouns (as in onboarding) and the contact fields.
+
+**Import a spreadsheet (#69, #70)**
+- The steps pattern, started from the Invitations page:
+  1. **Choose a file:** a one-file upload field for a CSV. Hint: "A CSV file with a column of names and, if you have them, a column of emails."
+  2. **Match columns:** a box headed "Columns" with a counter, and one row per column in the file: the column's name in item title type, a few of its values in small `fg-muted`, then a select of HQ's fields, with "Don't import" as a choice. A required field left unmatched is a form error: "Match a column to Name."
+  3. **Check the preview:** "Nothing is saved until you import, and HQ doesn't keep the file." Then a summary line, "**197** ready · 3 won't import" (the second part in `danger-fg` 600), underline tabs "All", "Ready" and "Won't import" with counters, and a table: Name (sticky), Result, then the other matched columns. The Result labels: success "Ready"; danger "Bad email", "Missing name" or "Duplicate"; default "No email" (imported, but nobody contacts them). The green button counts them: "Import 197 people".
+  4. **Done:** an empty-state box: "197 people imported", "Invitations go out over the next few minutes.", and a "See invitations" button.
+
+**Roster check (#72)**
+- A table page: the title "Roster check", then underline tabs "All", "Missing fields" and "Email bounces", with counters.
+- The table: Name (sticky, with an attention "Missing fields" or danger "Email bounces" label under the name when it applies), Email, Phone, Account type for this term, then the chapter's required fields. Every cell except Name is editable (see Table, Editable cells).
+
+**Closing an event (#97)**
+- Reached from the event page's "Close event", by the organiser, the event's chairs, and anyone with permission to close it.
+- **Header:** the title "Close event", then a small muted line with the date and the credit: "Sat, Mar 20 · Credit: Service 3h, Fellowship 1".
+- **The Attendance box:** the header "Attendance" with a counter, and "3 to decide" as its aside.
+  - **First row:** a full-width default button with a check icon, "Approve everyone who checked in". On desktop it's a small button in the box header.
+  - **One row per person (phone):** the avatar (32px), the name, and a small muted line saying what happened ("Checked in 9:02 AM", "Signed up, didn't check in", "Sent attendance: "Came at 10""). 8px below, the decision as a full-width segmented control: Approved, Rejected, Excused. A "…" icon button on the right opens "Change credit…" (a sheet with a number field per requirement) and "View profile". A changed amount adds a small line in `attention-fg`: "Credit changed: Service 2h".
+  - **Desktop:** a table: Member, What happened, Credit, Decision (a 32px segmented control, 300px wide), and "…".
+- **Closing:** a green "Close event" in the sticky bar (phone and tablet) or, on desktop, at the right of the page header, with "3 people have no decision yet." in small `fg-muted` under it. The table takes the page's full width, because the 300px decision control doesn't fit beside a right column. It opens the confirmation pattern with the counts, "18 approved, 2 rejected, 1 excused", and how many have no decision yet.
+- **A closed event:** a done "Closed" label under its title, and a danger outline "Reopen event…" whose confirmation says "This removes the credit closing gave to 18 members. Credit added by hand stays."
+
+**Events list (phone)**
+- The title "Events", then underline tabs "Upcoming", "Signed up" and "Past" with counters.
+- **Fits your free time box:** for members who've connected Google Calendar, while calendar reading is on. A first row in small `fg-muted` says why the order ("You're behind on Service, so Service events come first."), then event rows. A member who hasn't connected sees the box's empty state instead (see Empty state).
+- **The rest:** event rows in boxes by week ("This week", "Next week", then by month). Each row shows the title, then "Thu, Mar 18 · 7:00–8:30 PM · 6 of 12 spots", then its labels: Clash first, then Signed up, then the credit.
+
+**Linked events on the event form (#111)**
+- A form section, "Linked events", with the hint "A member gets the credit only after attending every part. Each part gives its share."
+- A box with one row per part: the title and date (this event's date line ends "· This event", and it can't be removed), a 72px share field with a "%" suffix, and an x icon button. A last row, `canvas-subtle` and 600: "Total" and "100%". When the shares don't add up to 100, a small `danger-fg` line under the box: "Shares add up to 90%. Make them add up to 100%."
+- "Add an event" (a default button with the plus icon) opens the event picker, choosing one.
+
+**Announcements (#136)**
+- The list page pattern. Each row: the poster's avatar (32px), name and a small muted line with when and who it's for ("2h ago · Actives, Pledges"), an "Urgent" label when marked, the text, then the image (see Images in announcements).
+- **The form:** the text, the image as a one-file upload field, its description, the audience as a picker, and an "Urgent" checkbox with the hint "Pushed to phones once push notifications are on."
+
 ### Not designed yet
 
 These need a design before they're built. Their tickets stay blocked until `DESIGN.md` covers them:
-- the free-time heat map (#114, #118);
 - the QR check-in screens for organisers and members (#106, #107);
-- the family tree (#74);
 - the report builder and charts (#154, #155), which wait on the chart package;
-- the form builder (#147, #148);
-- the chapter store (#131);
-- the setup checklist (#81);
-- the app icon artwork beyond the placeholder (#52).
+- the form builder, including its file upload questions (#147, #148, #150);
+- the chapter store (#131).
 
 Every other screen is built from the patterns and components here.
 
@@ -787,6 +1102,20 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 - **"The so far view"** (a chapter setting) changes only the left figure: "3 of 4 so far (75%)".
 
+### Meter (usage against a limit, on the System page)
+- **Layout:** the progress row's. The meter's name (item title type) and its status label on the top line, an 8px bar, then a small-type line with the figures on the left ("71.3 of 100 hours", tabular) and a note on the right.
+- **Fill:** `accent-emphasis`, because using something isn't good or bad by itself. A meter that runs out early fills with `progress-fill-danger`.
+- **Statuses:**
+
+| Status | Label | Bar | Right-hand note |
+|---|---|---|---|
+| Within limit | success "Within limit" | blue | muted: when it resets ("Resets Apr 1"), or "No monthly reset" |
+| Runs out early (on pace to pass the limit before it resets) | danger "Runs out early" | red | danger 600: "Runs out Mar 24 at this pace". Under the row, a small muted line with the cost: "The paid plan would cost about $6.40 for the rest of March." |
+| Couldn't read | default "Couldn't read" | none | No figures. A small muted line, "{Service} didn't answer. The rest of this page still works.", and a small default "Try again" button |
+
+- **Accessible name:** `role="meter"`, with the words in `aria-valuetext`: "Compute hours, 71.3 of 100 used, runs out early".
+- **Loading:** each meter reads on its own. While it reads, its row is a skeleton (the name line and the bar), so a slow service never holds up the rest of the page.
+
 ### Status label (shadcn `Badge`, outline)
 - **Shape:** 22px tall, 8px side padding, full radius, 1px border, transparent background, label type, never wraps.
 - **Text centring:** the words are centred on their capital height, not their line box, so they look centred in every font: the text sits in its own block with `line-height: 1` and `text-box: trim-both cap alphabetic`. Counters do the same. Browsers without `text-box` show it centred on the line box, which is close.
@@ -799,15 +1128,16 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
 
 | Variant | Words |
 |---|---|
-| success | On pace, Approved, Paid |
-| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed |
-| done | Met, Done, Closed |
+| success | On pace, Approved, Paid, Ready, Within limit |
+| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Urgent |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Clash, Missing fields |
+| done | Met, Done, Closed, Attended |
 | accent | Signed up, You |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
-| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, In Google Calendar |
+| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, In Google Calendar, Officers only, No email, Couldn't read |
 
 - **A label is never the only thing a member can tap.** It isn't a button.
+- **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, once it's designed, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.
 
 ### Counter
 - **Shape:** 20px tall, at least 22px wide, 7px side padding, full radius, `counter-bg`, `fg-default`, label type, tabular figures.
@@ -869,6 +1199,90 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - Error messages name the problem and the fix: "Enter an end time after the start time.", "Enter an email address, like name@example.com."
 - **Saved:** a toast ("Saved."), and the page stays where it is.
 
+### Picker (choosing members, groups, positions, account types or events)
+Used wherever a form picks people or events: position holders, grants, admins, event chairs, task and announcement audiences, credit added by hand, overrides, and linked events.
+- **Built from:** shadcn `Popover` (desktop) and `Sheet` (phone), with a listbox written to the WAI-ARIA combobox pattern. Not shadcn's `Command`: it needs the `cmdk` package, which isn't approved.
+- **The field:** looks like a search field. The search icon, then a placeholder naming what it finds: "Search people, groups and positions", "Search members", "Search events".
+  - **Desktop:** typing opens a popover under the field, as wide as the field (at least 320px) and up to 360px tall, scrolling inside.
+  - **Phone:** tapping opens a sheet at 90% of the screen, with the search field at the top, already focused.
+- **Results:** grouped, with a heading row for each kind the field allows (`canvas-subtle`, small 600 `fg-muted`, 6px 16px padding), in this order: Saved filters (audience pickers only), Account types, Groups, Positions, Members.
+  - **Phone rows:** 56px. The avatar (32px, a square for anything that isn't a person; see Avatar), the name in item title type (a member's pronouns after it in small `fg-muted`), and a second line in small `fg-muted`: "18 members", "Executive board · 1 holder", "Pledge · Spring 2027", "Alum".
+  - **Desktop rows:** 40px, with a 24px avatar and the second line inline after the name.
+  - **Row spacing:** 16px side padding. The avatar sits 12px from the text on phones and 8px on desktop, and a checkbox sits the same distance before the avatar.
+  - **Events:** the title, then "Sat, Apr 3 · Service 3h", newest first.
+  - **Keyboard:** arrow keys move, Enter chooses, Escape closes.
+- **Choosing several:** each row has a checkbox on the left. On phones the sheet's footer shows "3 chosen" in `fg-muted` and a green "Done". On desktop the popover stays open until Escape or a click outside.
+- **Choosing one:** no checkboxes. Choosing closes the picker, and the field shows the choice (a 24px avatar and the name) with an x to clear it.
+- **Search:** matches as the member types, from the first letter. With more than 50 matches it shows the first 50, then a muted row: "Keep typing to narrow it down."
+- **States:** loading shows 3 skeleton rows. No matches: "No one matches "{search}"." (for events, "No events match "{search}".").
+
+### Chosen list (what a picker has picked)
+- **Where:** a box 8px under a picker that chooses several.
+- **Rows:** 56px on phones, 44px on desktop. The avatar or square, the name, a small muted line with its kind and size ("Account type · 18 members", "Group · 6 members", "Member"), and an x icon button on the right, `aria-label` "Remove Pledges".
+- **Audience count:** when the list is an audience (tasks, announcements, grants), a small `fg-muted` line 8px under the box: "Covers 23 members", counting each person once.
+- **Empty:** no box, only the field.
+- **Long lists:** after 10 rows, the box ends with a link row: "Show 4 more".
+
+### Several email addresses (sharing a calendar)
+- **The field:** a text field with a default "Add" button beside it, the same height and 8px away. Enter, a comma or the button adds what's typed. Pasting a list adds every address in it, split on commas, semicolons, spaces and new lines. An address already in the list isn't added twice.
+- **The list:** a chosen list, each address a row with a `mail` square.
+- **A wrong address:** stays in the list, with a `danger-muted` square holding a `danger-fg` circle-alert icon, and "Not an email address." under it in small `danger-fg`. The form won't send until it's fixed or removed (see Forms).
+
+### File upload field
+- **Phone:** under the label and hint, a full-width default button with the upload icon: "Choose file" or "Choose files". The hint says what's allowed: "Flyers and photos (PNG or JPG), or PDFs up to 10 MB."
+- **Desktop:** a drop area instead. 1px dashed `border-field`, 6px radius, `canvas-subtle` background and 24px padding, with, centred: a 24px upload icon in `fg-muted`, "Drag files here or **choose files**" (the last two words a link), and the hint under it in small `fg-muted`. While a file is dragged over it: `accent-muted` background, a solid 1px `accent-emphasis` border, and the text "Drop to upload".
+- **Files:** listed in a box under the field, one row each:
+  - a 40px preview square (6px radius, `canvas-subtle`, 1px inner `border-muted` outline): the image's own thumbnail, or a 16px file-type icon in `fg-muted` (`file-text` for PDFs, `file-spreadsheet` for CSVs);
+  - the file name in item title type, cut short with an ellipsis, and a link once uploaded;
+  - a small muted line: "PNG · 820 KB";
+  - on the right, a trash icon button, `aria-label` "Remove Flyer.png". Removing a file that's already saved uses the confirmation pattern ("Remove Flyer.png?"), because it's deleted.
+- **Uploading:** starts as soon as a file is chosen. The row shows "1.2 of 3.4 MB" and a 4px bar (`progress-track` filled with `accent-emphasis`), and an x icon button cancels. While anything uploads, the form's submit button is disabled and reads "Uploading…".
+- **Errors:** the row stays, with a `danger-muted` square holding a circle-alert icon, and the message in small `danger-fg`:
+  - wrong kind: "HQ can't use this kind of file. Choose a PNG, JPG or PDF.";
+  - too big: "This file is over 10 MB. Choose a smaller one.";
+  - failed: "Upload failed." then a "Try again" link.
+  An x icon button dismisses the row.
+- **One file only** (the chapter logo, an announcement's image, an import's CSV): the same field. The file shows as a single row, with a small default "Replace" button beside the trash button.
+
+### Profile photo (choosing and cropping)
+- **On the edit profile form:** the 96px avatar, and beside it, stacked 8px apart, "Change photo" (default button) and "Remove photo" (danger outline button). Removing confirms first ("Remove your photo?"), then the initials show.
+- **Cropping:** choosing a photo opens a sheet on phones and a 480px dialog on desktop, titled "Crop your photo".
+  - **The stage:** a square as wide as the content (448px in the dialog), 6px radius, `canvas-dark` behind the photo in both modes. The photo fills it.
+  - **The crop square:** inset 24px, with a 1px white border. Outside it the photo is dimmed by `rgba(1,4,9,0.6)`. A 1px dashed circle (`rgba(255,255,255,0.6)`) inside the square shows what round avatars will show.
+  - **Moving and zooming:** drag the photo (arrow keys move it 8px when the stage has focus), pinch, or use the zoom slider under the stage. The slider is shadcn `Slider`: a 4px `progress-track` track filled with `accent-emphasis`, a 20px white knob with a `border-field` border and a `0 1px 3px rgba(31,35,40,0.2)` shadow, and zoom-out and zoom-in icon buttons at its ends.
+  - **Hint:** "Drag to move the photo. The corners don't show where HQ shows it as a circle."
+  - **Buttons:** green "Save photo" ("Saving…" while it saves) and default "Cancel".
+  - **No crop package:** none is approved. The crop uses pointer events, and the browser's canvas makes the 512px and 128px copies. A package for this needs approval first.
+
+### Logo and color fields (chapter settings)
+- **Logo:** a 72px square preview (6px radius, `canvas-subtle`, 1px `border-default`) showing the current mark at 48px. Beside it, "Upload logo" (a default button with the upload icon), and under that, in small `fg-muted`, "Using the placeholder mark" or the file's name. An uploaded logo adds a small danger outline "Remove logo" button. The hint: "A PNG with a transparent background, at least 512 × 512 pixels."
+- **Color:** a 40px square swatch button (6px radius, 1px `border-field`) filled with the color, which opens the device's own color picker (`input type="color"`), and 8px to its right a 136px text field holding the hex value ("#003087"). Typing a valid value updates the swatch. A wrong one shows "Enter a color like #003087."
+  - The hint: "Used only for the logo mark, the app icon and the installed app's opening screen."
+  - **Preview:** under the field, a 56px strip drawn like the app bar (`canvas-subtle`, 1px border, 6px radius): the mark in the color, the app name, and "Preview" in small `fg-muted` on the right. Under it, a hint: "HQ puts white or dark letters on the color, whichever is easier to read."
+
+### Step indicator (a task done in steps: importing, onboarding)
+- **Where:** above the page title.
+- **Shape:** "Step 2 of 4" in small `fg-muted`. 8px below it, one segment per step: equal widths, 4px tall, 4px apart, full radius. Steps done and the current step are `accent-emphasis`, the rest `progress-track`. 12px below, the page title is the step's name ("Match columns").
+- **Phone and desktop:** the same, inside the form column (max 640px on desktop).
+- **Accessible:** the segments are hidden from screen readers. "Step 2 of 4" and the title say it.
+- **Buttons:** the green button names the next step ("Preview import"), with a default "Back" (on step 1, an invisible "Cancel" instead; see Steps). On phones they're in the sticky bar. On desktop they're at the bottom of the form.
+
+### Segmented control (one choice from 2 to 4, all shown at once)
+Used for the decision on each person when closing an event, and for the list or large-icon view switch.
+- **Built from:** shadcn `ToggleGroup` with one choice, or `RadioGroup` restyled. Either way it's announced as a radio group.
+- **Shape:** a `control-hover` track, 6px radius, no border. Segments share the width equally: 40px tall on phones and 32px on desktop, body text in `fg-default`, icons in `fg-muted`, 4px before the word. 8px side padding inside each segment.
+- **Selected:** a 1px border, the segment's own background, and 600 weight.
+  - **Neutral:** `canvas` background, with a `border-field` border in light and `fg-muted` in dark (the field border measures only 2.65:1 on the dark track).
+  - **Approved:** `success-muted` background, with a `success-fg` border, text and check icon.
+  - **Rejected:** `danger-muted` background, with a `danger-fg` border, text and x icon.
+- **Nothing chosen yet:** every segment unselected.
+- **Icon only** (the view switch): 36px-wide segments with `aria-label`s: "List", "Large icons".
+
+### Codes (the authenticator key, backup codes)
+- **Type:** mono, 13/20, tabular.
+- **A code to copy** (the authenticator key, a public calendar address): a 40px row with a 1px `border-default` border, 6px radius, `canvas` background and 12px left padding. The code (cut short with an ellipsis if it doesn't fit), and a copy icon button on the right. Copying shows the "Copied." toast.
+- **Backup codes:** a box (12px 16px padding, `canvas`) with the 10 codes in two columns, 4px apart down and 16px across. Under it, two default buttons sharing the width: "Copy" (copy icon) and "Download" (download icon), which saves `apo-hq-backup-codes.txt`.
+
 ### Table (shadcn `Table`)
 - **Placement:** inside a box, so the header row is `canvas-subtle`.
 - **Header cells:** label type, 600, `fg-muted`, 36px tall, sticky on scroll.
@@ -878,6 +1292,22 @@ Every button has at least a 44×44px tap area on phones, even when it looks smal
 - **Selected rows** (bulk actions): a checkbox column on the left. While anything is selected, a bar replaces the box header: "3 selected", then the actions.
 - **Phone:** see the table page pattern. Sideways scroll, sticky first column.
 - **Pagination (desktop):** under the box, "Previous" and "Next" default buttons and "1–50 of 212" in small `fg-muted` between them.
+- **Editable cells** (the roster check):
+  - Each editable cell holds a field: 40px on phones, 28px on desktop, with 6px 8px cell padding. Choices are selects. The name column isn't editable: it links to the profile.
+  - **Changed and not saved:** the field's background is `attention-muted`.
+  - **Wrong:** the field gets a `danger-fg` border, and the message sits under it inside the cell, in small `danger-fg` with a circle-alert icon. The row grows to fit.
+  - **Saving:** on phones the sticky bar holds a green "Save 2 changes" and a default "Discard". On desktop, while there are changes, the box header shows "2 unsaved changes" with "Discard" and a green "Save changes" on the right.
+  - **When some rows fail:** the rest save, and the failed rows keep the officer's edits. A danger flash above the table says "1 row wasn't saved. Your other changes are still here.", with one line per row ("Jordan Lee: enter an email address, like name@example.com.") linking to its cell.
+  - **Leaving with unsaved changes:** the confirmation pattern: "Leave without saving?", "2 changes will be lost.", a danger "Leave" and a default "Stay".
+  - **Keyboard (desktop):** Tab moves along the row, Enter moves down a row, and Escape puts the cell back as it was.
+
+### Large-icon view (shared files)
+- **The switch:** an icon segmented control (`list`, `layout-grid`) on the right of the box header. The choice is kept for each member.
+- **The grid:** inside the box, 12px padding and 12px gaps. 2 columns on phones, 3 on tablets, 4 on desktop.
+- **A tile:** 1px `border-muted`, 6px radius, no shadow. The whole tile opens the file, and hover gives its lower part `control-hover`.
+  - **Preview:** a 4:3 area, `canvas-subtle`, with a 1px `border-muted` line under it. Drive's thumbnail when Drive has one (cropped to fill), otherwise a 32px file-type icon in `fg-muted`, centred.
+  - **Under it:** the name in small type, 600, at most 2 lines, then "Updated Mar 2" in small `fg-muted`, with a 32px "…" icon button on the right for Rename and Remove (with permission). This part has 8px padding (4px on the right, beside the button) and 4px between the text and the button.
+- **Sorting:** a "Sort" default button (arrow-up-down icon) beside the search opens a menu with Name, Date added and Last updated as radio items. The box header shows the current sort in small `fg-muted`.
 
 ### Calendar entry (an event on the calendar)
 Three kinds, told apart by fill, border, weight and a word, never by color alone. Every chapter entry also carries its calendar's color (see Requirement and calendar colors):
@@ -952,8 +1382,9 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **A flash that can be dismissed** has an x icon button on the right.
 - **Admin-wide warnings** (Google disconnected) sit full width under the app bar or top bar, on every page, until fixed.
 
-### Dialog and sheet (shadcn `Dialog`, `Sheet`, `Drawer`)
-- **Desktop dialog:** centred, 480px wide (640px for forms), 12px radius, overlay shadow.
+### Dialog and sheet (shadcn `Dialog` and `Sheet`)
+- **Phone sheets** are shadcn `Sheet` opening from the bottom. shadcn's `Drawer` needs the `vaul` package, which isn't approved.
+- **Tablet and desktop dialog:** centred, 480px wide (640px for forms), 12px radius, overlay shadow. Tablets get the dialog, not a sheet, so nothing stretches across the rail. Buttons are right-aligned, Cancel before the primary or destructive one, and 40px tall on tablet.
   - Header: 16px padding, section title, an x close button.
   - Body: 16px padding.
   - Footer: 16px padding, top border, buttons right-aligned.
@@ -966,6 +1397,17 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **Dividers:** 1px `border-muted` with 8px around them.
 - **Destructive items:** `danger-fg`.
 - **Phone:** menus with more than 6 items open as a sheet instead.
+
+### Filter panel, filter chips and saved filters
+- **The Filter button:** in the list page's search row, with a counter for the filters that are on ("Filter 2").
+- **The panel:** a sheet on phones, titled after the tab ("Filter actives"), and a 360px popover under the button on desktop.
+  - At the top, a "Saved filters" select, shown only when there are any. Choosing one sets the filters below it.
+  - Then one field per filter, each with its label above: selects for choices ("Progress", "Pledge class", "Position") and checkboxes for yes-or-no filters ("Missing required fields", "Email bounces"). Only fields the viewer may see are offered.
+  - "Save this filter" (a link with the bookmark icon) opens a dialog with a Name field and a green "Save filter".
+  - **Phone footer:** an invisible "Clear all" button and a green "Show 14 members" with the live count. On desktop the filters apply as they change, and "Clear all" is a link at the bottom of the popover.
+- **Filter chips:** under the search row, one for each filter that's on. 32px tall, full radius, `button-default` background, 1px `border-default`, small type: the filter in `fg-muted` and its value in `fg-default` 600 ("Behind on **Service**"), then an x icon. The whole chip is a button that removes the filter (`aria-label` "Remove filter: Behind on Service"). Chips wrap 8px apart across and 12px between lines, so each keeps a 44px tap area. Inside a chip, the x sits 4px after the words, with 12px padding on the left and 10px on the right. The chip rows start 12px under the search row and leave 16px before the list. A "Clear filters" link follows the last chip.
+- **Copying contacts:** in a filtered member list, the box's first row holds two default buttons sharing the width, "Copy emails" and "Copy phones". On desktop they're small buttons on the right of the box header. The toast says how many: "Copied 14 emails." A field the viewer may not see gets no button.
+- **Saved filters elsewhere:** audience pickers offer them as their first group, so a saved filter can be a group email's audience.
 
 ### Bell and notifications
 - **The bell:** a default-style bordered button, 32px tall with a 44px tap area, holding a 16px bell icon in `fg-muted`. Its `aria-label` says the count ("Notifications, 3 unread").
@@ -982,17 +1424,25 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **Shape:** a circle with a 1px inner outline (`rgba(31,35,40,0.15)`, dark `rgba(255,255,255,0.15)`).
 - **Photo:** the member's photo, cropped square.
 - **No photo:** their initials (first letters of the preferred first name and last name) in `fg-muted` 600 on `avatar-bg`.
-- **Sizes:** 24px (tables), 32px (app bar, lists on desktop), 40px (lists on phones), 96px (profile).
+- **Sizes:** 24px (tables, desktop pickers), 32px (app bar, lists on desktop, phone pickers), 40px (lists on phones), 64px (the profile on phones), 96px (the profile on desktop, and editing a profile).
 - **Loading:** shows the initials until the photo loads; a failed photo stays as initials.
+- **Not a person:** account types, groups and positions get a square with a 6px radius instead of a circle, as GitHub draws teams: `avatar-bg` with the same inner outline and a 16px `fg-muted` icon. `users` for account types and groups, `briefcase` for positions, `mail` for an email address.
+
+### Images in announcements
+- **In the row:** 12px under the text, the full width of the row's content, at the image's own shape, up to 320px tall. A taller image is fitted inside a `canvas-subtle` area of that height. 6px radius and a 1px inner `border-muted` outline.
+- **Opening:** tapping opens it full size: a full-screen sheet on phones, a dialog up to 960px wide on desktop, with an x.
+- **Description:** whenever there's an image, the announcement form asks for an "Image description" (hint: "For members who use a screen reader."), which becomes its alt text.
+- **Urgent:** an urgent announcement has a danger "Urgent" label on the right of its first line.
 
 ### Facts list (inside a box)
 - **Rows:** a 16px `fg-muted` icon, then the value in body type, with an optional second line in small `fg-muted`.
 - **Links:** a value that opens something is a link row with a chevron.
 - **Desktop forms and admin pages:** the labelled version: a 120px muted label column, then the value.
 
-### Sticky action bar (phone only)
-- **Position:** fixed above the tab bar, `canvas`, 1px top border, 12px 16px padding.
-- **Buttons:** the primary button fills the remaining width, and secondary buttons sit at their natural width, 8px apart. All 44px tall.
+### Sticky action bar (phone and tablet)
+- **Position:** fixed above the tab bar, `canvas`, 1px top border, 12px 16px padding. On tablet it sits at the bottom of the content column, right of the rail, with 24px side padding so its buttons line up with the page.
+- **Buttons:** on phones the primary button fills the remaining width; on tablets every button keeps its natural width. Secondary buttons sit at their natural width, 8px apart. All 44px tall.
+- **Height:** 69px even when it holds only a label ("Sign-ups locked"), so the page doesn't jump between states.
 - **Scrolling:** the page gets bottom padding equal to the bar's height, so nothing hides behind it.
 
 ### Toast (`sonner`, already approved)
@@ -1032,6 +1482,13 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 | Calendar month, week or day | No events in March. (this week, on Thu, Mar 18) | none |
 | Calendar day box (phone) | Nothing on this day. | none |
 | Google Calendar settings | Google Calendar isn't connected | Connect Google Calendar |
+| Picker search | No one matches "{search}". | none |
+| Fits your free time, not connected | Connect Google Calendar to see events that fit your free time. | Connect Google Calendar |
+| Fits your free time, nothing fits | No open events fit your free time right now. | none |
+| Event files | No files yet. | none (the upload field is right there) |
+| Closing list | Nobody signed up or checked in. | none |
+| Roster check, Missing fields tab | No one is missing required fields. | none |
+| Roster check, Email bounces tab | No emails are bouncing. | none |
 
 ### Loading
 - **Pages and boxes:** skeleton bars in the shape of what's coming. Text lines are 12px tall with full radius, `canvas-subtle` (dark `control-hover`), and a slow pulse (1.5s; still under reduce motion). Never a full-page spinner.
@@ -1048,13 +1505,124 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **Offline:** an attention flash under the app bar: "You're offline. Changes won't save until you reconnect." The offline page (installed app, ticket #52) is a whole-page empty state: "You're offline", "HQ needs a connection to load this page.", "Try again".
 - **An action failed:** an error toast: "Couldn't sign you up. Try again." The button returns to its normal state, and what was typed stays.
 
-### Logo mark
-- **Placeholder** (until the chapter's file arrives through chapter settings):
-  - a square in the `chapter` color, 6px radius, with "HQ" centred in `on-chapter`, 600 weight, at 43% of the square's size (12px in the 28px mark);
-  - a 1px inner outline (see Colors);
-  - sizes 28px (app bar), 32px (desktop sidebar), 48px (sign-in page).
-- **App icon** (installed app): the same mark filling a 512px and a 192px square on the chapter color, with the letters at 40% inside the maskable safe zone.
-- **The chapter's real logo:** an upload in chapter settings. It replaces the placeholder everywhere, in the same square sizes, on its own background. HQ never has a logo in its code.
+### Breadcrumb path (the family tree)
+- **Shape:** a `nav` with an `aria-label` ("Where you are in the tree"). Items in body type, 22px line height (20px on desktop), wrapping onto more lines with a 2px gap.
+- **Items:** links in `link` color, separated by "/" in `fg-muted` with 6px on each side. The last item is `fg-default` 600, isn't a link, and has `aria-current="page"`. On phones each link gets a 44px tall tap area without changing the line height.
+- **Phone, more than 2 items above the current one:** the first item, then a "…" button, then the last 2. The button is 22px tall and at least 28px wide, in the default button style with a 14px `ellipsis` icon and the `aria-label` "Show 3 more". It opens a menu (a sheet on phones) listing the hidden items in order.
+- **Desktop:** never shortened.
+
+### Picker button (choosing a family)
+- **Shape:** a default button, 40px on phones and 32px on desktop, 12px side padding, 6px gaps. It holds the label ("Family:") in `fg-muted`, the chosen value in 600 `fg-default`, and a 16px `chevron-down` in `fg-muted`.
+- **Long values:** the value is cut short with an ellipsis, so the button is at most 200px wide on phones and 280px on desktop.
+- **What it opens:** a menu, as described for the family tree's family picker. Its `aria-label` says the whole choice: "Family: Phoenix".
+
+### Family tree rows
+- **Row:** at least 60px tall on phones and 52px on desktop. Padding 10px 12px 10px, with the left padding 16px + 28px × the row's level.
+  - A 32px avatar, then the name in item title type with the pronouns 4px after it in small `fg-muted`.
+  - Under it, in small `fg-muted`: the relation in label weight ("Big", "Little", "Same big"), then " · " and the pledge class, then " · 2 littles" when they have any.
+  - A `chevron-right` in `fg-muted` on the right.
+- **Levels:** the big is level 0. The big's littles, the member among them, are level 1. The member's littles are level 2, and on desktop their littles are level 3. Within a level, the oldest pledge class comes first, then by preferred first name. The littles of the member's "same big" siblings aren't drawn; their count is in the row.
+- **The current member's row:** `control-hover` background, `aria-current="true"`, no chevron, and an accent "You" label on the right when it's the person looking.
+- **Guide lines:** 1px `border-default`, the way GitHub's file tree draws them.
+  - A row at level n has a line on its parent's avatar centre (32px + 28px × (n − 1) from the box's left edge). It runs from the row's top to its middle, then turns right in a 10px arm towards the avatar.
+  - If another row at the same level under the same parent follows, the line carries on to the row's bottom.
+  - Lines of higher levels that carry on further down pass through as plain vertical lines.
+  - A row whose littles are drawn below it gets a short line from the bottom of its avatar (its centre + 16px) to the row's bottom.
+- **Tapping a row** moves the tree to that member on the same page: the box, the path and the right column redraw. The address gets `?member=` so the browser's Back goes back up. Nothing slides; the change is instant.
+- **Keyboard:** each row is a link. The focus ring sits inside the row (offset −2px) so the box doesn't clip it.
+
+### Heat map (free time)
+- **The week row:** at the top of the box, 6px 8px 6px 4px padding, `canvas-subtle` (or `canvas` under a box header), with a bottom border. In order:
+  - a "Previous week" icon button (`chevron-left`);
+  - the week, "Mar 21 – 27", in section title type, centred on phones and left-aligned on desktop;
+  - a small default button "This week";
+  - a "Next week" icon button (`chevron-right`).
+  - On this week, "Previous week" and "This week" are disabled. On the eighth week ahead, "Next week" is disabled: HQ only reads 8 weeks ahead.
+- **The grid:** a real table (day columns and time rows as headers), 8px 8px 4px padding, 2px gaps. Columns: the times (44px on phones, 52px on desktop), then 7 equal day columns, Sunday to Saturday.
+  - **Day headers,** 6px above the cells. Phone: "Sun" in label type `fg-muted` over "21" in 15/20 600 `fg-default`. Desktop: "Sun 21" on one line in label type, the number 600 `fg-default`.
+  - **Rows:** 32 half hours, 7:00 AM to 10:30 PM, so the last ends at 11:00 PM. Hours outside that aren't shown.
+  - **Time labels** only on the hour ("7 AM", "12 PM", "10 PM"), label type, `fg-muted`, right-aligned 4px from the cells (8px on desktop), never wrapping.
+  - **Cells:** 22px tall on phones and 18px on desktop, 3px radius, with a 1px inner outline (`rgba(31,35,40,0.06)`, dark `rgba(240,246,252,0.06)`). The count sits centred in label type, 500, tabular figures.
+  - **Past half hours** (earlier this week) are empty: `canvas`, no outline, no count.
+- **Steps:** a cell's step comes from the share of connected people who are free then.
+
+| Share free | Step | Count color, light | Count color, dark |
+|---|---|---|---|
+| Nobody | `heat-0` | `fg-muted` | `fg-muted` |
+| Under 25% | `heat-1` | `fg-default` | `fg-default` |
+| 25% to under 50% | `heat-2` | `fg-default` | `fg-default` |
+| 50% to under 75% | `heat-3` | `fg-default` | `#0D1117` |
+| 75% or more | `heat-4` | white | `#0D1117` |
+
+- **Legend row:** under the grid, with a `border-muted` top border, 8px 16px 10px padding, small `fg-muted`. "Fewer free", the five steps as 12px squares (3px radius, with the inner outline), "More free", and at the right end the chapter's timezone ("Pacific time").
+- **Accessible text** for each cell: "Thursday, March 25, 7:00 PM: 28 of 34 free".
+- **The cells aren't interactive:** no hover, no tooltip, nothing to tap. Everything the map says is printed.
+- **Phone, scrolled:** the week row and day headers stick under the app bar on `canvas`, with a bottom border.
+- **Changing week** swaps the grid at once, with no slide.
+
+### Checklist row (the setup checklist)
+- **Row:** 12px 12px 12px 16px padding.
+  - A 20px icon: `circle` in `fg-muted` while not done, `circle-check` in `done-fg` once done.
+  - 12px to its right, the step's title in item title type, followed 8px later by a default "Optional" label on optional steps.
+  - Under it, in small `fg-muted`: the description while not done, or what was set up once done.
+  - A `chevron-right` on the right. The row is a link to the step's page.
+- **The next step:** its green button sits 12px under the description (large on phones, medium on desktop), and the row has no chevron. The button opens the step's page.
+- **A step that's waiting on another:** no chevron, not a link, and a third line with a 14px `lock` icon saying what's needed first.
+
+### Logo mark and app icon (#52)
+- **The HQ monogram:** the placeholder mark is a drawing, not typed letters, so it looks the same on every device and in icons made on the server. On a 512 × 512 grid, the default app icon is:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#003087"/>
+  <g fill="#FFFFFF">
+    <path d="M127 196H151V245H199V196H223V316H199V267H151V316H127Z"/>
+    <path fill-rule="evenodd" d="M249 256a63.5 63.5 0 1 0 127 0a63.5 63.5 0 1 0-127 0ZM274 256a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0-77 0Z"/>
+    <path d="M334.8 271.2L382.8 319.2L365.2 336.8L317.2 288.8Z"/>
+  </g>
+</svg>
+```
+
+  - `#003087` is the chapter color and `#FFFFFF` is `on-chapter`, both from settings. HQ picks white or `#1F2328` for the monogram, whichever measures higher on the chapter's color.
+  - In the app icons the monogram is 50% of the square's width, as drawn.
+  - At 48px and under it's 68% of the width: wrap the paths in `<g transform="translate(256 256) scale(1.36) translate(-256 -256)">`. That keeps its strokes at least 1.5px at 32px.
+- **16px favicon:** the vector blurs at 16px, so the 16px favicon is its own drawing on the pixel grid, with `shape-rendering="crispEdges"`:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <rect width="16" height="16" rx="3" fill="#003087" shape-rendering="geometricPrecision"/>
+  <g fill="#FFFFFF">
+    <path d="M2 4H4V7H6V4H8V12H6V9H4V12H2Z"/>
+    <path fill-rule="evenodd" d="M10 4H14V5H15V11H14V12H10V11H9V5H10ZM11 6V10H13V6Z"/>
+    <path d="M12 12H15V13H12Z"/>
+  </g>
+</svg>
+```
+
+- **The placeholder mark in the app** (until the chapter uploads a logo): a square in the `chapter` color with a 6px radius, the monogram at 68%, and the 1px inner outline (see Colors). Sizes: 28px (app bar), 32px (desktop sidebar), 48px (sign-in page). It replaces the typed "HQ" letters used before.
+- **The icon files,** made from chapter settings (file names are the engineer's choice):
+
+| What | Size | Background | Art | Corners |
+|---|---|---|---|---|
+| Manifest icon, purpose `any` | 512, 192 | Chapter color | Monogram 50%, or the logo fitted in 70% | 20% of the size, transparent outside |
+| Manifest icon, purpose `maskable` | 512, 192 | Chapter color, full bleed | Monogram 50%, or the logo fitted in 56%, inside the middle 80% circle | None |
+| Manifest icon, purpose `monochrome` | 512 | Transparent | The monogram or the logo's shape, in white, 50% or 56% | None |
+| Apple touch icon | 180 | Chapter color, no transparency | Monogram 50%, or the logo fitted in 70% | None (iOS rounds it) |
+| Favicon | 32 | Chapter color | Monogram 68%, or the logo fitted in 86% | 6/28 of the size |
+| Favicon | 16 | Chapter color | The 16px drawing, or the logo fitted in 86% | 3px |
+
+- **With the chapter's uploaded logo:** it replaces the monogram everywhere, the in-app mark included. HQ never has a chapter's logo in its code.
+  - The background becomes white `#FFFFFF` in every icon and in the in-app mark, because chapter logos are made to sit on white and often contain the chapter color themselves.
+  - The logo keeps its proportions, centred in the square sizes in the table. It's never stretched or recolored.
+  - The monochrome icon is the logo's shape (its transparent background cut away), in white. A logo with no transparent background can't be cut out, so the monochrome icon falls back to the monogram.
+  - A detailed logo blurs at 16px to 32px. HQ uses the chapter's file as it is; a simpler logo reads better small.
+- **The manifest** (built from chapter settings):
+  - `name`: the app name ("APO HQ"); `short_name` is the same when it's 12 characters or fewer, otherwise "HQ";
+  - `display`: `standalone`, and `start_url`: `/`;
+  - `background_color`: the chapter color, or `#FFFFFF` when there's an uploaded logo, so the opening screen matches the icon;
+  - `theme_color`: as the browser theme color below.
+- **Opening screen:** Android draws it from `background_color`, the icon and the name. iOS gets no start-up images (it needs one per device size), so it shows a plain screen for a moment.
+- **When the logo or color changes,** the icons are made again under new file names, so phones and browsers fetch them instead of keeping the old ones.
 - **Browser theme color:** `canvas-subtle` (light) and `canvas-subtle-dark` (dark), so the browser bar matches the app bar.
 
 ## Do's and Don'ts
@@ -1082,3 +1650,5 @@ Three kinds, told apart by fill, border, weight and a word, never by color alone
 - **Don't** use a full-page spinner or a modal where a toast or an inline message will do.
 - **Don't** hide anything behind hover only. Phones can't hover.
 - **Don't** copy GitHub's logo, Octicons or any GitHub branding. HQ follows GitHub's conventions with its own name, mark and the `lucide-react` icons.
+- **Don't** use the heat map greens for anything but the heat map, and never put a name, an event title or a hover detail on it. It shows counts.
+- **Don't** type the HQ monogram in a font. Use the drawing in Logo mark and app icon.
