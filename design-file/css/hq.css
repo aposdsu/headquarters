@@ -1005,6 +1005,10 @@
 .hq .inp.ev-num { padding: 0 8px; gap: 4px; } /* short number fields: 8px side padding so "100 %" fits in 72px */
 .hq.sz-phone .menu-anchor.ev-ma > .popover { left: -48px; } /* keeps a menu from a button mid-row inside a 390px screen */
 .hq .box.ev-ovf { overflow: visible; } /* a row's menu can reach past the box while it's open */
+.hq .menu-anchor.up > .popover { top: auto; bottom: calc(100% + 4px); } /* a row near the end of the page opens its menu upward */
+.hq .av.ev-bad { background: var(--danger-muted); color: var(--danger-fg); }
+.hq .ev-enderr { margin: 4px 0 0 84px; } /* lines up with the date field after the radio and "On" */
+.hq .ev-cbad { color: var(--danger-fg); font-weight: 600; }
 /* ===== Groups, positions and permissions (PR #168; DESIGN.md › Layout › Groups, positions and permissions) ===== */
 .hq .nav-item .counter, .hq .menu-item .counter { margin-left: auto; }
 .hq .pm-term { margin: -8px 0 16px; }
