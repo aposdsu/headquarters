@@ -32,11 +32,12 @@ window.DEMO = (function () {
     ['Groups, positions, permissions (PR #168)', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Approvals', 'approvals'], ['A proposal', 'proposal'], ['Send for approval', 'proposal-form'], ['Hand-over task', 'handover']]],
     ['Money (PR Design: money)', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget'], ['A waiver to approve', 'money-proposal']]],
     ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
+    ['Members and access (PR: members and access)', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Membership stages', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page']]],
     ['System admin login', [['System page', 'sys:system']]]
   ];
   var PLACEHOLDER = {
     switches: ['Feature switches', 'toggle-right'], audit: ['Audit log', 'scroll-text'], help: ['Help', 'circle-help'], bug: ['Report a bug', 'bug'],
-    members: ['Members and invitations', 'user-plus'], admins: ['Admins', 'shield'], sysset: ['Settings', 'settings'], link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
+    admins: ['Admins', 'shield'], sysset: ['Settings', 'settings'], link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
   };
 
   function eventMy(id) {
@@ -70,7 +71,7 @@ window.DEMO = (function () {
       case 'set-privacy': st = { rec: S.set.rec }; break;
       case 'unsubscribe': st = { state: S.set.unsub }; break;
       case 'roster': st = { tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }; break;
-      case 'profile': st = { id: p.id || D.me }; break;
+      case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
       case 'profile-edit': st = { overlay: ov === 'crop' ? 'crop' : null }; break;
       case 'notifications': st = { tab: S.ntab }; break;
       case 'files': st = { view: S.fview ? 'grid' : 'list' }; break;
@@ -87,7 +88,7 @@ window.DEMO = (function () {
       case 'onboarding': st = { step: S.onb }; break;
       default:
         if (!PLACEHOLDER[r]) st = evMerge({}, S.rs[r], true); // screens from settings.js, remaining.js and events.js keep their state in S.rs
-        if (PLACEHOLDER[r]) { id = 'placeholder'; st = { title: PLACEHOLDER[r][0], nav: r, sys: S.role === 'sysadmin', text: r === 'members' ? 'DESIGN.md doesn’t draw this page yet. Roster check and Import a spreadsheet start here; use the links in the note below.' : null }; }
+        if (PLACEHOLDER[r]) { id = 'placeholder'; st = { title: PLACEHOLDER[r][0], nav: r, sys: S.role === 'sysadmin', text: null }; }
     }
     if (ov && ov.indexOf('ev-') === 0 && r !== 'event') st.overlay = ov.slice(3); // events.js overlays
     var fn = SCR.S[{ 'ev-org': 'evOrg', 'ev-member': 'evMember', 'cal-share': 'calShare', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'settings' }[id] || id] || SCR.S.placeholder;
@@ -149,8 +150,7 @@ window.DEMO = (function () {
     if (r === 'import' && !opt.keep) S.imp = { step: 1, file: 'none', tab: 'all' };
     if (r === 'onboarding' && !opt.keep) S.onb = 1;
     S.overlay = null; S.note = null;
-    if (r === 'members') S.note = { html: 'Members and invitations isn’t drawn in DESIGN.md yet. <a href="#" data-act="jump:roster-check">Open Roster check</a> or <a href="#" data-act="jump:import">Import a spreadsheet</a>.' };
-    else if (PLACEHOLDER[r] && r !== 'members') S.note = { html: esc(PLACEHOLDER[r][0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
+    if (PLACEHOLDER[r]) S.note = { html: esc(PLACEHOLDER[r][0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
     render(false);
   }
   function back() {
@@ -277,6 +277,12 @@ window.DEMO = (function () {
       case 'rs': { var rp = v.split(':'), rr = rp[0], rk = rp[1], rv = rp.slice(2).join(':'); S.rs[rr] = S.rs[rr] || {}; S.rs[rr][rk] = rv === 'true' ? true : rv === 'false' ? false : rv; if (rk === 'overlay') S.overlay = null; if (S.route !== rr) { go(rr); return; } break; }
       case 'rst': { var rq = v.split('|'), rr2 = rq[0].split(':'); S.rs[rr2[0]] = S.rs[rr2[0]] || {}; S.rs[rr2[0]][rr2[1]] = rr2.slice(2).join(':'); S.overlay = null; if (rq[1]) toast(rq[1]); if (S.route !== rr2[0]) { go(rr2[0]); return; } break; }
       case 'tick': { S.rs.tasks = S.rs.tasks || {}; var tk = S.rs.tasks.ticked = S.rs.tasks.ticked || {}; tk[v] = !tk[v]; window.REQ_TICKED = tk; if (tk[v]) toast('Marked done.', 'ok', { type: 'tick', id: v }); else toast('Marked not done.'); break; }
+      case 'rsx': { // members.js: rs with comma lists, then close the screen's overlay and show a toast: rsx:<route>:<keys>:<values>:<toast>
+        var tp = v.split(':'), tr = tp[0], tk = tp[1], tv = tp[2], tt = tp.slice(3).join(':');
+        if (S.rs[S.route]) S.rs[S.route].overlay = null;
+        S.rs[tr] = S.rs[tr] || {}; var tks = tk.split(','), tvs = tv.split(','); tks.forEach(function (kk, ii) { var vv = tvs[ii]; S.rs[tr][kk] = vv === 'true' ? true : vv === 'false' ? false : vv === '' || vv == null ? null : vv; }); // keys and values may be comma lists S.rs[tr].overlay = null; S.overlay = null;
+        if (tt) toast(tt);
+        if (S.route !== tr) { go(tr); return; } break; }
       case 'ci-sheet': S.overlay = 'ci-sheet'; break;
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
