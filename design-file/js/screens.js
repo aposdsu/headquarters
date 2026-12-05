@@ -121,7 +121,7 @@ window.SCR = (function () {
     o = o || {};
     var labels = (e.clash && o.clash !== false ? U.lbl('attention', 'Clash') : '') + myLabel(e) +
       (e.locked && e.my !== 'signed' ? U.lbl('', 'Sign-ups locked') : '') + (e.signed >= e.cap && e.my === 'none' ? U.lbl('', 'Full') : '') +
-      (o.credit === false ? '' : e.credit.map(function (c) { return U.lbl('', c); }).join(''));
+      (o.credit === false ? '' : e.credit.map(function (c) { return U.reqLbl(c); }).join(''));
     var meta = o.meta || (e.date + ' · ' + e.time + ' · ' + spots(e));
     return U.row({ title: esc(e.title), meta: meta, link: true, go: 'event:' + e.id, extra: labels ? '<div class="labels row-labels">' + labels + '</div>' : '' });
   }
@@ -185,7 +185,7 @@ window.SCR = (function () {
     var body;
     if (tab === 'past') {
       body = U.box({ title: 'March', body: D.past.map(function (e) {
-        return U.row({ title: esc(e.title), meta: e.date + ' · ' + e.time, link: true, go: 'event:' + e.id, extra: '<div class="labels row-labels">' + (e.state === 'closed' ? U.lbl('done', 'Closed') : U.lbl('attention', 'Waiting for approval')) + e.credit.map(function (c) { return U.lbl('', c); }).join('') + '</div>' });
+        return U.row({ title: esc(e.title), meta: e.date + ' · ' + e.time, link: true, go: 'event:' + e.id, extra: '<div class="labels row-labels">' + (e.state === 'closed' ? U.lbl('done', 'Closed') : U.lbl('attention', 'Waiting for approval')) + e.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>' });
       }).join('') });
     } else if (tab === 'signed') {
       body = U.box({ title: 'Signed up', body: D.events.filter(function (e) { return e.my === 'signed' || e.my === 'waiting'; }).map(function (e) { return eventRow(e); }).join('') });
@@ -212,14 +212,14 @@ window.SCR = (function () {
     var clash = e.clash && st.clash !== false && !(my === 'closed' || my === 'to-close') ? U.flash('attention', 'Clashes with ' + e.clash, 'From your Google Calendar') : '';
     var who = '<div class="t-small muted" style="margin-top:4px">Organiser <b style="color:var(--fg-default)">' + esc(U.name(org)) + '</b>, ' + esc(org.pos) + '</div><div class="t-small muted">Event chair <b style="color:var(--fg-default)">' + esc(U.name(chair)) + '</b></div>';
     var statusLbl = my === 'closed' ? '<div class="labels" style="margin-top:8px">' + U.lbl('done', 'Closed') + '</div>' : '';
-    var credit = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px"><span class="muted">Credit</span>' + e.credit.map(function (c) { return U.lbl('', c); }).join('') + '</div>';
+    var credit = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px"><span class="muted">Credit</span>' + e.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>';
     var facts = U.box({ body:
       U.fact('calendar', e.date + ', ' + e.time) +
       (e.place ? U.fact('map-pin', esc(e.place), '<a href="#" class="ul">' + esc(e.address) + '</a>') : '') +
       U.fact('users', '<span class="num">' + spotsV + '</span>', spots2) +
       (e.linked ? U.fact('link-2', 'Part ' + e.linked.part + ' of ' + e.linked.of + ' linked events', 'Credit comes after you attend all ' + e.linked.of, { link: true, act: 'linked' }) : '') +
       (e.carpools ? U.fact('car', 'Carpools', e.carpools, { link: true, act: 'note:Carpools' }) : '') +
-      (e.cal ? U.fact('calendar-days', esc(e.cal), st.calPR && ((my === 'signed' && st.gcal === 'auto') || st.gAdded) ? 'In your Google Calendar (Personal)' : null) : '') });
+      (e.cal ? U.fact('calendar-days', U.calDot(e.cal) + ' ' + esc(e.cal), st.calPR && ((my === 'signed' && st.gcal === 'auto') || st.gAdded) ? 'In your Google Calendar (Personal)' : null) : '') });
     // Connected with adding off: "Add to Google Calendar". Not connected: "Add to calendar", a menu the member uses themselves.
     var addG = st.calPR && my === 'signed' && st.gcal === 'manual' && !st.gAdded;
     var addCal = st.calPR && my === 'signed' && st.gcal === 'none';
@@ -455,7 +455,7 @@ window.SCR = (function () {
   S.closingQueue = function (ctx, st) {
     st = st || {};
     var rows = D.past.filter(function (e) { return e.state === 'to-close'; }).map(function (e) {
-      return U.row({ title: esc(e.title), meta: e.date + ' · ' + e.signed + ' signed up', link: true, go: 'close:' + e.id, extra: '<div class="labels row-labels">' + e.credit.map(function (c) { return U.lbl('', c); }).join('') + '</div>' });
+      return U.row({ title: esc(e.title), meta: e.date + ' · ' + e.signed + ' signed up', link: true, go: 'close:' + e.id, extra: '<div class="labels row-labels">' + e.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>' });
     }).join('');
     return { nav: 'closing', body: pageHead(ctx, 'Closing queue') + U.box({ title: 'Waiting to be closed', counter: st.empty ? 0 : 1, body: st.empty ? U.emptyRow('No events waiting to be closed.') : rows }) };
   };

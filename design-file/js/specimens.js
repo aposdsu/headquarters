@@ -30,9 +30,9 @@ window.SPEC = (function () {
   };
 
   C.labels = function (ctx) {
-    var words = [['success', ['On pace', 'Approved', 'Paid', 'Ready', 'Within limit']], ['danger', ['Behind', 'Can’t meet', 'Overdue', 'Sent back', 'Cancelled', 'No longer available', 'Runs out early', 'Bad email', 'Missing name', 'Duplicate', 'Email bounces', 'Urgent']], ['attention', ['Waiting for approval', 'Due soon', 'Waiting list', 'Proposed', 'Clash', 'Missing fields']], ['done', ['Met', 'Done', 'Closed', 'Attended']], ['accent', ['Signed up', 'You']], ['', ['Service 3h', 'Treasurer', 'Guest', 'Excused', 'Full', 'Sign-ups locked', 'Testers', 'Officers only', 'No email', 'Couldn’t read']]];
+    var words = [['success', ['On pace', 'Approved', 'Paid', 'Ready', 'Within limit']], ['danger', ['Behind', 'Can’t meet', 'Overdue', 'Sent back', 'Cancelled', 'No longer available', 'Runs out early', 'Bad email', 'Missing name', 'Duplicate', 'Email bounces', 'Urgent']], ['attention', ['Waiting for approval', 'Due soon', 'Waiting list', 'Proposed', 'Clash', 'Missing fields']], ['done', ['Met', 'Done', 'Closed', 'Attended']], ['accent', ['Signed up', 'You']], ['requirement', ['Service 3h', 'Fellowship 1', 'Leadership 1', 'Chapter meetings 1']], ['', ['Treasurer', 'Guest', 'Excused', 'Full', 'Sign-ups locked', 'Testers', 'Officers only', 'No email', 'Couldn’t read']]];
     return sub('Status label variants and their words') + words.map(function (w) {
-      return '<div class="spec-row"><div class="spec-k">' + (w[0] || 'default') + '</div><div class="spec-v labels">' + w[1].map(function (t) { return U.lbl(w[0], t, t === 'Met' ? 'check' : null); }).join('') + '</div></div>';
+      return '<div class="spec-row"><div class="spec-k">' + (w[0] || 'default') + '</div><div class="spec-v labels">' + w[1].map(function (t) { return w[0] === 'requirement' ? U.reqLbl(t) : U.lbl(w[0], t, t === 'Met' ? 'check' : null); }).join('') + '</div></div>';
     }).join('') + sub('Counter') + grid([cell('In a box header', U.box({ title: 'My tasks', counter: 3, body: U.emptyRow('…') }), 300), cell('Values', '<div class="labels">' + U.counter(0) + U.counter(3) + U.counter(52) + U.counter(531) + '</div>', 240)]);
   };
 

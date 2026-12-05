@@ -15,6 +15,15 @@
   --progress-fill: #1F883D; --progress-fill-danger: #D1242F; --tab-indicator: #E16F24;
   --accent-muted: #DDF4FF; --success-muted: #DAFBE1; --attention-muted: #FFF8C5;
   --attention-subtle-fg: #7D4E00; --danger-muted: #FFEBE9; --focus-ring: #0969DA;
+  /* Requirement and calendar colors (DESIGN.md, decided 2026-12-04): strong, muted, text */
+  --cal-gray: #647182; --cal-gray-muted: #E8ECF2; --cal-gray-text: #5C6570;
+  --cal-blue: #006EDB; --cal-blue-muted: #D1F0FF; --cal-blue-text: #005FCC;
+  --cal-green: #2C8141; --cal-green-muted: #CAF7CA; --cal-green-text: #2B6E3F;
+  --cal-yellow: #946A00; --cal-yellow-muted: #FFEC9E; --cal-yellow-text: #805900;
+  --cal-orange: #B8500F; --cal-orange-muted: #FFE7D1; --cal-orange-text: #A24610;
+  --cal-red: #DF0C24; --cal-red-muted: #FFE2E0; --cal-red-text: #C50D28;
+  --cal-pink: #CE2C85; --cal-pink-muted: #FFE5F1; --cal-pink-text: #B12F79;
+  --cal-purple: #894CEB; --cal-purple-muted: #F1E5FF; --cal-purple-text: #783AE4;
   --chapter: #003087; --on-chapter: #FFFFFF;
   /* roles that differ by mode */
   --popover: #FFFFFF;                     /* menus, toasts: canvas (dark: canvas-subtle) */
@@ -42,6 +51,14 @@
   --progress-fill: #2EA043; --progress-fill-danger: #F85149; --tab-indicator: #F78166;
   --accent-muted: #121D2F; --success-muted: #12261E; --attention-muted: #272115;
   --attention-subtle-fg: #D29922; --danger-muted: #25171C; --focus-ring: #1F6FEB;
+  --cal-gray: #6E7F96; --cal-gray-muted: #1C1C1C; --cal-gray-text: #92A1B5;
+  --cal-blue: #0576FF; --cal-blue-muted: #001A47; --cal-blue-text: #4DA0FF;
+  --cal-green: #388F3F; --cal-green-muted: #122117; --cal-green-text: #41B445;
+  --cal-yellow: #AA7109; --cal-yellow-muted: #2E1A00; --cal-yellow-text: #D3910D;
+  --cal-orange: #C46212; --cal-orange-muted: #311708; --cal-orange-text: #ED8326;
+  --cal-red: #EB3342; --cal-red-muted: #3C0614; --cal-red-text: #F27D83;
+  --cal-pink: #D34591; --cal-pink-muted: #2D1524; --cal-pink-text: #E57BB2;
+  --cal-purple: #975BF1; --cal-purple-muted: #211047; --cal-purple-text: #B687F7;
   --chapter: #003087; --on-chapter: #FFFFFF;
   --popover: #151B23;
   --skeleton: #262C36;
@@ -641,6 +658,32 @@
 .hq .cal-line .i.ok, .hq .cal-blk .i.ok { color: var(--link); }
 .hq .cal-line .i.clash, .hq .cal-blk .i.clash { color: var(--attention-fg); }
 .hq .cal-line .i.ing, .hq .cal-blk .i.ing { color: var(--fg-muted); }
+.hq .c-gray { --cc: var(--cal-gray); --cm: var(--cal-gray-muted); --ct: var(--cal-gray-text); }
+.hq .c-blue { --cc: var(--cal-blue); --cm: var(--cal-blue-muted); --ct: var(--cal-blue-text); }
+.hq .c-green { --cc: var(--cal-green); --cm: var(--cal-green-muted); --ct: var(--cal-green-text); }
+.hq .c-yellow { --cc: var(--cal-yellow); --cm: var(--cal-yellow-muted); --ct: var(--cal-yellow-text); }
+.hq .c-orange { --cc: var(--cal-orange); --cm: var(--cal-orange-muted); --ct: var(--cal-orange-text); }
+.hq .c-red { --cc: var(--cal-red); --cm: var(--cal-red-muted); --ct: var(--cal-red-text); }
+.hq .c-pink { --cc: var(--cal-pink); --cm: var(--cal-pink-muted); --ct: var(--cal-pink-text); }
+.hq .c-purple { --cc: var(--cal-purple); --cm: var(--cal-purple-muted); --ct: var(--cal-purple-text); }
+.hq .cdot { display: inline-block; width: 8px; height: 8px; border-radius: 9999px; background: var(--cc); flex: none; vertical-align: middle; }
+.hq .cdot.d10 { width: 10px; height: 10px; }
+.hq .cdot.ring { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-muted); }
+.hq .cal-line .cdot { margin-right: 2px; }
+.hq .cal-lrow > .cdot { margin-top: calc((var(--lh-item) - 8px) / 2); margin-left: -4px; }
+.hq .lbl.req { background: var(--cm); border-color: var(--cm); color: var(--ct); }
+.hq .cal-blk.cc { background: var(--canvas); border-color: var(--cc); }
+.hq .cal-blk.cc:hover { background: var(--control-hover); }
+.hq .cal-blk.cc.s, .hq .cal-blk.cc.s:hover { background: var(--cm); border-color: var(--cc); }
+.hq .cal-blk.s .i.ok { color: var(--fg-default); }
+.hq .check-row .cal-pal { margin-left: auto; }
+.hq .swatches { display: grid; grid-template-columns: repeat(4, 24px); gap: 8px; }
+.hq .swatches.row8 { grid-template-columns: repeat(8, 24px); }
+.hq.sz-phone .swatches { grid-template-columns: repeat(4, 32px); gap: 12px; }
+.hq .swatch { width: 24px; height: 24px; border-radius: 9999px; border: 0; padding: 0; background: var(--cc); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.hq.sz-phone .swatch { width: 32px; height: 32px; }
+.hq .swatch.on { box-shadow: 0 0 0 2px var(--popover, var(--canvas)), 0 0 0 4px var(--fg-default); }
+.hq .swatch .i { width: 12px; height: 12px; }
 .hq .menu-anchor { position: relative; display: inline-flex; }
 .hq .menu-anchor > .popover { top: calc(100% + 4px); left: 0; }
 .hq .cal-line.s .nm { font-weight: 600; }
@@ -657,6 +700,7 @@
 .hq .cal-dots i { width: 4px; height: 4px; border-radius: 9999px; background: var(--fg-muted); }
 .hq .cal-dots i.s { background: var(--accent-emphasis); }
 .hq .cal-dots i.g { background: transparent; box-shadow: inset 0 0 0 1px var(--fg-muted); }
+.hq .cal-dots i.cc { background: var(--cc); }
 /* time grid (week and day) */
 .hq .cal-tg { --gut: 52px; --hr: 48px; }
 .hq.sz-phone .cal-tg { --gut: 44px; }

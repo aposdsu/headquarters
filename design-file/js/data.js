@@ -158,6 +158,9 @@ window.DATA = (function () {
     // k: 'c' chapter, 's' signed up (or held), 'g' the member's own Google event. s/e: start and end in hours.
     calendars: ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Pledge program'],
     googleCals: ['Personal', 'CS classes', 'Holidays in United States'],
+    // Requirement and calendar colors (DESIGN.md): requirements first (Service, Fellowship, Leadership, Chapter meetings), then other calendars.
+    calColors: { 'Service': 'blue', 'Fellowship': 'green', 'Leadership': 'purple', 'Chapter meetings': 'orange', 'Socials': 'pink', 'Pledge program': 'yellow' },
+    colorOrder: ['gray', 'blue', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'],
     calEvents: [
       { d: 6, s: 9, e: 12, k: 's', t: 'Park cleanup at Balboa', id: 'p3', cal: 'Service', place: 'Balboa Park' },
       { d: 7, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },

@@ -37,7 +37,7 @@
     var cls = 'cal-line' + (e.k === 's' ? ' s' : '') + (e.k === 'g' ? ' g' : '') + (e.cancelled ? ' x' : '') + (o.hover ? ' is-hover' : '');
     var tm = e.allDay ? '' : '<span class="tm">' + fmt(e.s) + '</span>';
     var a = e.k === 'g' ? '' : ' href="#" data-act="calpop:' + e.d + ':' + e.t.replace(/[^a-z]/gi, '') + '" role="button"';
-    return '<a class="' + cls + '"' + a + ' aria-label="' + esc(kindLabel(e) + e.t + (e.allDay ? ', all day' : ', ' + fmt(e.s, true))) + '">' + icon + tm + '<span class="nm">' + esc(e.t) + '</span></a>';
+    return '<a class="' + cls + '"' + a + ' aria-label="' + esc(kindLabel(e) + e.t + (e.allDay ? ', all day' : ', ' + fmt(e.s, true))) + '">' + (e.k === 'g' ? '' : U.calDot(e.cal)) + icon + tm + '<span class="nm">' + esc(e.t) + '</span></a>';
   }
   function labelsFor(e) {
     if (e.k === 'g') return '';
@@ -75,7 +75,7 @@
           var more = shown.length > 3 ? '<a href="#" class="cal-more" data-act="calday:' + d + '">' + (shown.length - 3) + ' more</a>' : '';
           h += '<div class="cal-day' + (out ? ' out' : '') + '">' + (st.loading ? num + '<span class="skel" style="width:70%;margin:4px"></span>' : num + lines + more) + '</div>';
         } else {
-          var dots = st.loading ? '' : es.slice().sort(function (a, b) { var r = { s: 0, c: 1, g: 2 }; return r[a.k] - r[b.k]; }).slice(0, 3).map(function (e) { return '<i class="' + (e.k === 's' ? 's' : e.k === 'g' ? 'g' : '') + '"></i>'; }).join('');
+          var dots = st.loading ? '' : es.slice().sort(function (a, b) { var r = { s: 0, c: 1, g: 2 }; return r[a.k] - r[b.k]; }).slice(0, 3).map(function (e) { return '<i class="' + (e.k === 'g' ? 'g' : 'cc c-' + U.colorOf(e.cal)) + '"></i>'; }).join('');
           h += '<div class="cal-day' + (out ? ' out' : '') + '" role="button" tabindex="0" data-act="calsel:' + d + '" aria-label="' + esc(dayName(d) + ', ' + es.length + ' events') + '">' + num + '<span class="cal-dots" aria-hidden="true">' + dots + '</span></div>';
         }
       }
@@ -99,7 +99,7 @@
     var hr = 48, top = e.s * hr, ht = Math.max(20, (e.e - e.s) * hr - 2);
     var w = 100 / e._n, left = e._lane * w;
     var icon = marks(e);
-    var cls = 'cal-blk' + (e.k === 's' ? ' s' : '') + (e.k === 'g' ? ' g' : '') + (e.cancelled ? ' x' : '');
+    var cls = 'cal-blk' + (e.k === 's' ? ' s' : '') + (e.k === 'g' ? ' g' : ' cc c-' + U.colorOf(e.cal)) + (e.cancelled ? ' x' : '');
     var a = e.k === 'g' ? '' : ' data-act="calpop:' + e.d + ':' + e.t.replace(/[^a-z]/gi, '') + '" role="button" tabindex="0"';
     return '<div class="' + cls + '"' + a + ' style="top:' + top + 'px;height:' + ht + 'px;left:calc(' + left + '% + 2px);right:auto;width:calc(' + w + '% - 4px)" aria-label="' + esc(kindLabel(e) + e.t + ', ' + range(e)) + '">' +
       '<span class="nm">' + icon + '<span>' + esc(e.t) + '</span></span>' + (ht >= 40 ? '<span class="tm">' + (dayView ? range(e) + (e.place ? ' · ' + esc(e.place) : '') : (e.allDay ? '' : fmt(e.s))) + '</span>' : '') + '</div>';
@@ -124,7 +124,7 @@
   function lrow(e) {
     var meta = e.k === 'g' ? 'Your Google Calendar · ' + esc(e.cal) : esc(e.place || '') + ' · ' + esc(e.cal) + ' calendar';
     var labs = labelsFor(e);
-    var inner = '<span class="when">' + (e.allDay ? 'All day' : fmt(e.s, true)) + '</span><div class="row-main"><div class="row-title">' + esc(e.t) + '</div><div class="row-meta">' + meta + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div>';
+    var inner = '<span class="when">' + (e.allDay ? 'All day' : fmt(e.s, true)) + '</span>' + (e.k === 'g' ? '<i class="cdot ring" aria-hidden="true"></i>' : U.calDot(e.cal)) + '<div class="row-main"><div class="row-title">' + esc(e.t) + '</div><div class="row-meta">' + meta + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div>';
     if (e.k === 'g') return '<div class="cal-lrow g">' + inner + '</div>';
     return '<a class="cal-lrow" href="#" data-go="event:' + e.id + '">' + inner + I('chevron-right', 16, 'chev') + '</a>';
   }
@@ -154,9 +154,9 @@
       e.waiting ? '<div style="display:flex;gap:8px;align-items:center">' + U.lbl('attention', 'Waiting list') + '<span style="flex:1"></span>' + U.btn('Leave waiting list') + '</div>' :
       e.full ? U.btn('Join waiting list', { full: true }) : U.btn('Sign up', { v: 'primary', full: true, act: 'calsignup' });
     var spots = ev.cap ? '<div class="t-small tnum" style="margin-top:8px">' + (ev.signed || 0) + ' of ' + ev.cap + ' signed up</div>' : '';
-    var credit = (ev.credit || []).map(function (c) { return U.lbl('', c); }).join('');
+    var credit = (ev.credit || []).map(function (c) { return U.reqLbl(c); }).join('');
     var labs = labelsFor(e).replace(U.lbl('accent', 'Signed up'), '') + credit;
-    var body = '<h2 class="t-section"><a href="#" data-go="event:' + e.id + '">' + esc(e.t) + '</a></h2><div class="t-small muted" style="margin-top:4px">' + dayName(e.d) + ', ' + range(e) + '</div><div class="t-small muted">' + esc(e.place || '') + '</div>' + spots +
+    var body = '<h2 class="t-section" style="display:flex;align-items:center;gap:8px">' + U.calDot(e.cal, true) + '<a href="#" data-go="event:' + e.id + '">' + esc(e.t) + '</a></h2><div class="t-small muted" style="margin-top:4px">' + dayName(e.d) + ', ' + range(e) + '</div><div class="t-small muted">' + esc(e.place || '') + '</div><div class="t-small muted">' + esc(e.cal) + ' calendar</div>' + spots +
       (labs ? '<div class="labels" style="margin-top:8px">' + labs + '</div>' : '') + (act ? '<div style="margin-top:12px">' + act + '</div>' : '') + '<div style="text-align:center;margin-top:8px"><a href="#" data-go="event:' + e.id + '">Open event</a></div>';
     var dsk = ctx.size === 'desktop', pos = st.view === 'month' ? 'top:400px;left:' + (dsk ? 504 : 140) + 'px' : 'top:' + (dsk ? 500 : 520) + 'px;left:' + (dsk ? 528 : 160) + 'px';
     return '<div class="popover menu cal-pop open-in" style="' + pos + '" role="dialog" aria-label="' + esc(e.t) + '">' + body + '</div>';
@@ -165,9 +165,23 @@
     var d = +st.dayPop, es = entries(d, st);
     return '<div class="popover menu cal-pop open-in" style="top:300px;left:' + (ctx.size === 'desktop' ? 700 : 400) + 'px" role="dialog" aria-label="' + esc(dayName(d)) + '"><h2 class="t-section" style="margin-bottom:8px">' + dayName(d) + '</h2>' + es.map(function (e) { return line(e); }).join('') + '</div>';
   }
+  // The Calendar color menu: a popover beside the Calendars popover on tablet and desktop, a sheet on phones.
+  function colorMenu(ctx, st) {
+    var c = st.colorCal || 'Socials';
+    if (big(ctx)) return calendarsOverlay(ctx, st) + '<div class="popover menu open-in" style="top:' + (ctx.size === 'desktop' ? 200 : 258) + 'px;right:' + (ctx.size === 'desktop' ? 400 : 392) + 'px;min-width:0;padding:12px" role="dialog" aria-label="Color for ' + esc(c) + '"><div class="t-label" style="font-weight:600;margin-bottom:8px">' + esc(c) + '</div>' + U.swatches(c, { act: 'calsetcolor:' + c }) + '</div>';
+    return SCR.sheet(ctx, { title: 'Color for ' + c, body: '<div style="display:flex;justify-content:center;padding:8px 0 16px">' + U.swatches(c, { act: 'calsetcolor:' + c }) + '</div>' });
+  }
+  // The requirement form's Color field (DESIGN.md: Requirement and calendar colors). The rest of the form isn't drawn in DESIGN.md.
+  S.reqColor = function (ctx, st) {
+    var field = '<div class="f-label">Color</div>' + U.swatches('Service', { row8: big(ctx) }) + '<p class="t-small muted" style="margin-top:8px">Its calendar and credit labels use this color.</p>';
+    return { nav: 'requirements', back: big(ctx) ? null : 'Requirements', body: '<h1 class="t-page">Service</h1><p class="t-small muted" style="margin:4px 0 16px">Only the Color field is drawn here.</p>' + U.box({ body: '<div style="padding:16px">' + field + '</div>' }) };
+  };
   function calendarsList(ctx, st) {
     var hid = st.hidden || [];
-    var chap = st.m1 ? '' : '<div class="cal-grp"><div class="pick-h">Chapter calendars</div>' + D.calendars.map(function (c) { return U.check(hid.indexOf(c) < 0, c, null, 'caltoggle:' + c); }).join('') + '</div>';
+    var chap = st.m1 ? '' : '<div class="cal-grp"><div class="pick-h">Chapter calendars</div>' + D.calendars.map(function (c) {
+      var row = U.check(hid.indexOf(c) < 0, c, null, 'caltoggle:' + c).replace('<span><span>', '<span><span>' + U.calDot(c, true) + ' ');
+      return ctx.role === 'member' ? row : row.replace(/<\/label>$/, U.btn('', { v: 'icon', icon: 'palette', aria: 'Color for ' + c, act: 'calcolor:' + c, size: 'md', cls: 'cal-pal' }) + '</label>');
+    }).join('') + '</div>';
     var goog = st.gc === false
       ? '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">Your Google calendars</div><div style="padding:12px 16px"><p class="t-small muted" style="margin-bottom:8px">See your own events next to the chapter’s.</p>' + U.btn('Connect Google Calendar', { act: 'calconnect' }) + '</div></div>'
       : '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">Your Google calendars</div>' + D.googleCals.map(function (c) { return U.check(hid.indexOf(c) < 0, c, null, 'caltoggle:' + c); }).join('') +
@@ -194,7 +208,7 @@
     else if (st.view === 'day') view = timegrid(ctx, stF, [18]);
     else view = list(ctx, stF);
     var emptyNote = st.emptyPeriod && st.view !== 'list' ? '<p class="cal-note">' + { month: 'No events in March.', week: 'No events this week.', day: 'No events on Thu, Mar 18.' }[st.view] + '</p>' : '';
-    var overlay = st.overlay === 'cals' ? calendarsOverlay(ctx, st) : st.pop && big(ctx) ? popover(ctx, st) : st.dayPop && big(ctx) ? dayPopover(ctx, st) : '';
+    var overlay = st.overlay === 'color' ? colorMenu(ctx, st) : st.overlay === 'cals' ? calendarsOverlay(ctx, st) : st.pop && big(ctx) ? popover(ctx, st) : st.dayPop && big(ctx) ? dayPopover(ctx, st) : '';
     return { nav: 'calendar', width: big(ctx) ? 'wide' : '', body: header(ctx, st, title) + emptyNote + (gflash ? '<div style="margin-top:16px">' + gflash + '</div>' : '') + '<div class="cal-view">' + view + '</div>', overlay: overlay, toast: st.toast };
   };
 

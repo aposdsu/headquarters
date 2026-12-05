@@ -13,6 +13,21 @@ window.U = (function () {
     var mm = typeof x === 'string' ? D.member(x) : x;
     return '<span class="av s' + size + '" role="img" aria-label="' + esc(name(mm)) + '">' + initials(mm) + '</span>';
   }
+  // The color of a requirement or calendar, found from a name that starts with it ("Service 3h", "Service calendar").
+  function colorOf(name) {
+    var D = window.DATA, m = null; name = String(name || '');
+    Object.keys(D.calColors || {}).forEach(function (k) { if (name.indexOf(k) === 0 && (!m || k.length > m.length)) m = k; });
+    return m ? D.calColors[m] : null;
+  }
+  function reqLbl(text) { var c = colorOf(text); return c ? '<span class="lbl req c-' + c + '">' + esc(text) + '</span>' : lbl('', text); }
+  function calDot(name, big) { var c = colorOf(name); return c ? '<i class="cdot c-' + c + (big ? ' d10' : '') + '" aria-hidden="true"></i>' : ''; }
+  function swatches(name, o) {
+    o = o || {}; var cur = colorOf(name);
+    return '<div class="swatches' + (o.row8 ? ' row8' : '') + '" role="radiogroup" aria-label="Color for ' + esc(name) + '">' + window.DATA.colorOrder.map(function (k) {
+      var on = k === cur;
+      return '<button type="button" role="radio" aria-checked="' + on + '" aria-label="' + k[0].toUpperCase() + k.slice(1) + '" class="swatch c-' + k + (on ? ' on' : '') + '"' + (o.act ? ' data-act="' + o.act + ':' + k + '"' : '') + '>' + (on ? I('check', 16) : '') + '</button>';
+    }).join('') + '</div>';
+  }
   function lbl(v, text, icon) { return '<span class="lbl' + (v ? ' ' + v : '') + '">' + (icon ? I(icon, 16) : '') + esc(text) + '</span>'; }
   function counter(n) { return '<span class="counter">' + esc(n) + '</span>'; }
   function mark(size) { return '<span class="mark' + (size && size !== 28 ? ' s' + size : '') + '" aria-hidden="true">HQ</span>'; }
@@ -211,5 +226,5 @@ window.U = (function () {
 
   return { esc: esc, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
     progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, toast: toast,
-    fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md };
+    fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches };
 })();
