@@ -17,7 +17,7 @@
   function photo(label, cls) { return '<div class="rs-photo' + (cls ? ' ' + cls : '') + '" role="img" aria-label="' + esc(label) + ' (placeholder photo)">' + I('image', 24) + '<span class="t-small">Placeholder photo</span></div>'; }
 
   /* ================= Check-in (#106, #107) ================= */
-  // The organiser's screen. st.mode: live | online | closed | full
+  // The organiser's screen. st.mode: live | online | closed | full ; st.overlay: manual (check someone in by hand)
   S.checkinScreen = function (ctx, st) {
     st = st || {};
     var mode = st.mode || 'live', online = mode === 'online', qs = ctx.size === 'phone' ? 288 : 320;
@@ -27,13 +27,22 @@
     var times = ['9:14 AM', '9:11 AM', '9:08 AM', '9:06 AM', '9:03 AM', '9:02 AM'];
     var rows = people(6).map(function (m, i) {
       if (i === 1 && !online) return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'Sent a photo', right: U.lbl('attention', 'To review') });
+      if (i === 0 && mode === 'closed') return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'By hand', right: '<span class="t-small muted tnum">5:12 PM</span>' });
       return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), right: '<span class="t-small muted tnum">' + times[i] + '</span>' });
     }).join('');
-    var codeBox = mode === 'closed' ? U.box({ body: U.empty({ icon: 'qr-code', title: 'Check-in has closed', text: 'It closed at 5:00 PM. Check people in by hand when you close the event.' }) }) : code;
+    var byHand = U.btn('Check someone in', { icon: 'user-plus', size: bsz(ctx), act: 'rs:checkin-screen:overlay:manual' });
+    var codeBox = mode === 'closed' ? U.box({ body: U.empty({ icon: 'qr-code', title: 'Check-in has closed', text: 'It closed at 5:00 PM. You can still check people in by hand.', btn: '<div style="margin-top:16px">' + byHand + '</div>' }) }) : code;
     var body = head(ctx, online ? ONLINE : EVENT, 'Check-in closes at 5:00 PM' + (isD(ctx) ? ' · <a href="#" data-go="event:e1">Back to the event</a>' : '')) + codeBox +
-      (mode === 'closed' ? '' : '<div class="btn-row" style="margin-top:12px">' + U.btn('Full screen', { icon: 'maximize', size: bsz(ctx), act: 'rs:checkin-screen:mode:full' }) + '</div>') +
+      (mode === 'closed' ? '' : '<div class="btn-row" style="margin-top:12px">' + U.btn('Full screen', { icon: 'maximize', size: bsz(ctx), act: 'rs:checkin-screen:mode:full' }) + byHand + '</div>') +
       '<div style="margin-top:24px">' + U.box({ title: 'Checked in', counter: 6, aside: '14 of 20 signed up', body: rows }) + '</div>';
-    return { nav: 'events', back: isD(ctx) ? null : 'Event', width: 'form', body: body, toast: st.toast };
+    var overlay = '';
+    if (st.overlay === 'manual') {
+      var waiting = D.members.filter(function (x) { return x.type === 'Active'; }).slice(6, 11);
+      var list = '<div class="f-label" style="margin-top:16px">Signed up, not checked in (6)</div>' + waiting.map(function (m, i) { return U.check(i < 2, U.name(m)); }).join('') + U.check(false, 'Taylor Brooks', 'Not signed up');
+      var dlgBody = U.field({ label: 'Find a member', inp: { value: '', ph: 'Name', icon: 'search' } }) + list;
+      overlay = SCR.modal(ctx, { title: 'Check someone in', body: dlgBody, foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Check in 2', { v: 'primary', act: 'toast:Checked in 2 people.' }) : U.btn('Check in 2', { v: 'primary', size: 'lg', act: 'toast:Checked in 2 people.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
+    }
+    return { nav: 'events', back: isD(ctx) ? null : 'Event', width: 'form', body: body, overlay: overlay, toast: st.toast };
   };
 
   // The member's sheet from the event page's Check in. st.online
