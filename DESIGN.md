@@ -328,6 +328,7 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Link | Canvas | 5.19 | 6.11 |
 | Link | Subtle canvas | 4.88 | 5.59 |
 | Link | Accent muted | 4.56 | 5.45 |
+| Link (the admins' Google warning) | Attention muted | 4.82 | 5.15 |
 | Success text | Canvas | 5.08 | 7.45 |
 | Success text | Subtle canvas | 4.77 | 6.82 |
 | Success text | Success muted | 4.56 | 6.25 |
