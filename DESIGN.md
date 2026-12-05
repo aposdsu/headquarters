@@ -595,7 +595,11 @@ Every other screen is built from the patterns and components here.
 Designed 2026-12-04. Members check in by scanning a QR code on the organiser's phone with their own camera app. The code holds an HQ link, so no scanner is built into HQ and no scanning package is needed. If the scan fails, members send a photo. At online events, they type the code instead.
 
 **The organiser's side**
-- **When:** check-in opens 30 minutes before the event starts and closes when it ends. In that window, the event page's primary action for the organiser, the event's chairs and anyone who can close it is a green "Open check-in" (`qr-code` icon). It's in the sticky action bar on phones and tablets, and in the right column on desktop. Members see their own action (below) instead.
+- **When:** the organiser sets when check-in opens and closes, on the event form (Events, PR #173). Each is a select that shows the clock time in brackets, "Halfway through (6:00 PM)":
+  - **Opens:** "30 minutes before the start" (to start) or "At the start".
+  - **Closes:** "At the start"; "10 minutes after the start", "20 minutes after", "30 minutes after", "1 hour after"; "Halfway through" (to start: a 2-hour event closes 1 hour before its end, a 30-minute event 15 minutes before); "1 hour before the end", "30 minutes before the end", "10 minutes before the end"; "At the end". Only choices inside the event show, and "before the end" choices show only when they're later than halfway.
+  - **At least 30 minutes:** check-in is always open for 30 minutes or more. A close choice that would make it shorter doesn't show. If changing the event's times makes the chosen one too short, the field shows the error "Check-in has to stay open for at least 30 minutes."
+  - In that window, the event page's primary action for the organiser, the event's chairs and anyone who can close it is a green "Open check-in" (`qr-code` icon). It's in the sticky action bar on phones and tablets, and in the right column on desktop. Members see their own action (below) instead.
 - **The check-in screen** (`/events/{id}/check-in`): a page in the app shell. On phones and tablets the back button reads "Event". On desktop, a "Back to the event" link ends the small line under the title.
   - **Header:** the event's title in page title type, then a small `fg-muted` line: "Check-in closes at 5:00 PM".
   - **The code box:** a box, centred contents, 24px padding (32px on desktop).
@@ -603,9 +607,10 @@ Designed 2026-12-04. Members check in by scanning a QR code on the organiser's p
     - Under it, 12px below, a 4px bar as wide as the code, full radius: an `accent-emphasis` fill on `progress-track` that shrinks as the code's 20 seconds run out, then "New code in 12s" in small `fg-muted` tabular figures. With "reduce motion" on, the bar steps once a second instead of sliding. The code changes every 20 seconds. A scan of the code before stays valid for 10 more seconds, so a member mid-scan isn't refused.
     - **At an online event,** under the bar, the same code as 6 characters to type: mono 32/40, 600, with letter spacing 0.1em, then "Share this screen in the call, or read the code out. Members type it at hq.aposdsu.org/check-in." in small `fg-muted`.
   - **A default "Full screen" button** (`maximize`) under the box, which fills the screen with the code box alone on `canvas`, for a projector or a phone held up. Escape or a "Close" button leaves it.
+  - **A default "Check someone in" button** (`user-plus`) beside it, for someone whose phone won't scan. It opens a sheet (a dialog on tablets and desktop) titled "Check someone in": a "Find a member" search field, then "Signed up, not checked in (6)" and a checkbox row for each of them. With "Let people check in without signing up" on, a search also finds members who didn't sign up, with "Not signed up" under their name. The green button names the count, "Check in 2", and the toast says "Checked in 2 people." Their rows in the checked-in box say "By hand". It works whether check-in is open or closed.
   - **The checked-in box:** header "Checked in" with a counter and the aside "14 of 20 signed up". Rows, newest first: the avatar (32px), the name, and "9:02 AM" on the right in small `fg-muted` tabular figures. A photo check-in's row says "Sent a photo" in its place, with an attention "To review" label. It updates every 5 seconds while the screen is open.
   - **The screen stays on** while it's open (the browser's wake lock, where the browser has it). Where it doesn't, a small `fg-muted` line under the buttons says "Keep this screen on while people check in."
-  - **Check-in closed:** the code box becomes an empty state: `qr-code` icon, "Check-in has closed", "It closed at 5:00 PM. Check people in by hand when you close the event."
+  - **Check-in closed:** the code box becomes an empty state: `qr-code` icon, "Check-in has closed", "It closed at 5:00 PM. You can still check people in by hand.", and the "Check someone in" button. Closing the event (Closing an event, PR #159) works as before.
 
 **The member's side**
 - **On the event page,** while check-in is open, a signed-up member's sticky bar (or desktop right column) has a green "Check in" (`qr-code`). It opens a sheet (a dialog on tablets and desktop) titled "Check in":
@@ -639,7 +644,7 @@ Designed 2026-12-04. Members check in by scanning a QR code on the organiser's p
 
 **Settings:** a "Check-in" group in chapter settings, for admins:
 - "Ways to check in", checkboxes: "Scan a QR code (checks location)", "Send a photo", "Type the code at online events". All on to start.
-- "How near counts", a select: 100 m, 250 m (to start), 500 m, 1 km. The hint: "Phones indoors can be a few hundred meters off."
+- "How near counts", a select: 100 m, 250 m (to start), 500 m. The hint: "Phones indoors can be a few hundred meters off."
 - A switch row, "Let people check in without signing up", off to start.
 - With no way left on, the event page doesn't offer check-in, and organisers check people in when they close the event.
 
@@ -738,7 +743,7 @@ Designed 2026-12-04. A report is a table of one kind of thing (members, credit, 
   - **Hover and tap:** a 1px `border-field` vertical line follows the pointer and snaps to the nearest point, with a tooltip (Tooltip's inverted style) 8px above the point: the value in 600, then the date. Near the chart's top, the tooltip goes under the point instead, so it never covers the selects. On bars, each bar (and its row) is the target, with the same tooltip. Keyboard: the chart takes focus, and the arrow keys step through the points or bars. Tooltips only repeat what the table has.
   - **For screen readers:** the chart has `role="img"` and an accessible name that says what it shows ("Hours by member, 214 members, highest Jordan Lee, 41 hours"), and a visually hidden table of the same data follows it.
   - **Dark mode:** the same marks on `canvas-dark`, with `accent-emphasis-dark` and `border-muted-dark`, checked against the dark canvas.
-  - **The chart package:** the bar chart needs none. The line chart can be drawn as plain SVG in HQ's own code, or with a chart package (shadcn's chart, which uses Recharts). Either way it looks as above. Which one is the client's call (#155).
+  - **Built with Recharts** (approved on 2026-12-04), through shadcn's chart component. It's styled to the specs above, not Recharts' defaults: colors come only from the tokens, text uses HQ's type, the tooltip is Tooltip's inverted style, there's no legend, and the entry animation is off. The bar chart may stay plain HTML rows, as long as it looks as above.
 
 ## Elevation & Depth
 
