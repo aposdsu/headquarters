@@ -28,7 +28,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 | GitHub: public repo, Issues, a Projects board, Actions | Requirement | Already set up. Open source from day one, MIT license |
 | Playwright for end-to-end tests, Vitest for unit tests | Preference, confirmed | The standard pair for this stack |
 | Web app first, installable on phones (PWA). A React Native (Expo) app later | Requirement, adjusted in the tech lead's review | Every feature is built so a phone app can use it later: its logic lives in one server layer, and the phone app's API is added on top of that layer when the app is built. Better Auth supports phone apps. See `docs/adr/0011-ready-for-a-phone-app-without-building-its-api-now.md` |
-| Nothing specific to this chapter written into the code | Requirement | Other chapters should be able to run it. Names, words, colors and logo live in settings. Each chapter runs its own copy of HQ (`docs/adr/0003-one-copy-of-hq-per-chapter.md`) |
+| Nothing specific to this chapter written into the code | Requirement | Other chapters should be able to run it. Names, colors and logo live in settings. HQ's words are APO SDSU's own (family, line, big, little, pledge class) and aren't renamed in settings (client decision, 2026-12-04). Each chapter runs its own copy of HQ (`docs/adr/0003-one-copy-of-hq-per-chapter.md`) |
 | Running cost of $0 a month apart from the domain | Requirement | Any paid plan needs the client's approval first. One is approved in advance (question 20): if the database is on pace to run out of Neon's free hours, HQ emails the client, who moves it to Neon's paid plan for the rest of that month (it needs the account owner and a card), billed only for hours used after the switch (about $2 for the last 5 days of a month, at most about $10 to $13 for a whole one), and back to free at the start of the next month |
 
 ## Scale and resources
@@ -101,6 +101,18 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-04: Client decisions on the calendar, made while designing it: (1) the calendar has month, week, day and list views, switchable, like Google and Apple Calendar; (2) members see every calendar they can see and show or hide each one, nobody follows or unfollows a calendar, and a calendar doesn't have to belong to a requirement (a meetings calendar, for example); (3) signing up is the only way onto a member's calendar, with no separate "Add to my calendar"; (4) in place of automatic Google Calendar invitations, members who connect Google Calendar get "Add events I sign up for to Google Calendar", on by default once they connect, pick which of their calendars it adds to, and can add this term's signed-up events when they connect; (5) Google's review stays on time: milestone 1 builds only the bare connection (connect, see your own events, show or hide them, disconnect), and the calendar views, the free-time heat map, clash marks and suggestions are milestone 2. Tech lead's follow-up, the same day (decision records 0006 and 0008 in #164): adding events uses Google's `calendar.events.owned` permission, and other calendars are made by people with a new "Manage calendars" permission (admins by default). Questions 31 and 32 were answered the same day (next line).
 - 2026-12-04: Client decisions: (1) HQ sends no Google Calendar invitations to members. A member who hasn't connected Google Calendar gets an "Add to calendar" button after signing up, to add the event to their own calendar themselves (Google Calendar, or a file for Apple, Outlook or another app), and the "Send me Google Calendar invitations" switch is dropped (question 32). Guests that organisers add by email still get Google's invitation (question 19). (2) An event that's in both HQ and a member's own Google Calendar shows once in HQ, as the HQ event, marked as signed up and as already in their Google Calendar. (3) Google reviews putting events into members' Google Calendars in a second review, after calendar reading's, sent once adding works in milestone 2 (question 31). Until Google approves, adding stays switched off and every member uses "Add to calendar". Recorded in decision records 0006 and 0008 (#164). (4) Every requirement and calendar has one of eight colors, as in Google Calendar: a requirement's calendar and its credit labels share the requirement's color, and credit labels become filled pills in it. A requirement's color is set with the requirement; other calendars' colors, and making them, need "Manage calendars", which now goes to the exec board by default instead of admins.
 - 2026-12-04: Client decision: for launch, HQ's outside services are on Kingsley's own accounts and card, kept separate inside each service, and move to a chapter services account once the app's name and subdomain are final, which they aren't yet. This replaces signing everything up with `services@` from day one. The plan for moving, and for changing the name and address, is in `docs/accounts.md`.
+- 2026-12-04: Client decision: proposals, "with approval" grants and the Approvals page move to the Later list. Someone who needs a permission asks the President outside HQ, and whoever can change that position's permissions does it. Form submissions are still approved by the responsible exec member.
+- 2026-12-04: Client decision: no dues waivers in HQ. A member asks outside HQ (a form), and the Treasurer lowers that member's dues, with a note only money officers see. No approval step and nothing pending. Lowering the dues to what's already paid ticks off the dues task.
+- 2026-12-04: Client decision: chapters no longer rename HQ's words. HQ uses APO SDSU's own words everywhere (family, line, big, little, pledge class), so the "chapter's own words" setting is dropped.
+- 2026-12-04: Client approval: Recharts, the chart package shadcn/ui's charts use, for the report builder's charts, styled to match `DESIGN.md`.
+- 2026-12-04: Client decision: two-step sign-in for admins and for everyone is a system admin setting with three values: Off, Optional (each member can turn it on for themselves) or Required. Admins never get less than everyone. It's still always required for the system admin login.
+- 2026-12-04: Client decision: members can change their own sign-in email, after disconnecting Google sign-in if it's connected. The sign-in email is also the contact email, a connected Google account must use the same address, and an officer can change it for a member.
+- 2026-12-04: Client decision: the organiser sets when check-in opens (30 minutes before the start, the default, or at the start) and closes (halfway through the event by default, or a time from the start to the end). It's always open for at least 30 minutes. Organisers can check someone in by hand even when it's closed. "How near counts" is 100 m, 250 m (the default) or 500 m.
+- 2026-12-04: Client decision: leaderboards list everyone, members with no credit included.
+- 2026-12-04: Client decision: a new notification kind, "An event you signed up for is deleted", for members who were signed up. It always shows in HQ; email and push are the member's choice.
+- 2026-12-04: Client decision: every notification always shows in HQ, and members choose push and email for each kind. None is locked on.
+- 2026-12-04: Client decision: each budget has a "Who can see this" setting: the committee's chair, the executive board, named people, a group, or a mix. The Treasurer and the President always see every budget, and change it at any time.
+- 2026-12-04: Client correction: a family holds several lines. A line is a big, their littles, those littles' littles, and so on, named after its first member ("Ben Carter's line"). Pledge class and new member class are the same thing.
 
 ## Assumptions
 
@@ -144,7 +156,7 @@ Each of these is easy to get wrong in a rebuild:
 - **A setting that changes what many people owe shows who it affects before it saves.** Deleting something says what else will change first.
 - **The app refuses to remove, demote or lock out the last person who can change permissions.**
 - **Nothing is decided by reading words in a position's title.** Whether someone is an officer depends on which group their position sits in.
-- **The chapter's own words appear on screen,** for example "line" instead of "family". They come from settings.
+- **HQ uses APO SDSU's own words on screen:** family, line, big, little and pledge class. Chapters don't rename them.
 
 ## What's in it
 
@@ -154,9 +166,10 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Email and password sign-in, invitations, forgot and change password.
 - Sign in with Google, connected from the account page. It never creates an account on its own.
 - Officers can force a member's password reset, if they have that permission.
+- Members change their own sign-in email in Settings, confirmed by a link sent to the new address. If Google sign-in is connected, they disconnect it first, because a connected Google account must use the same address. The sign-in email is also the contact email other members see. An officer with permission can change it for them from their profile.
 - Two-step sign-in, built in (the client's rule, 2026-12-03):
   - Required for the system admin login.
-  - For admins and for every member, it's a setting only the system admin can change: off or required, separately for admins and for everyone, and which kinds are allowed (an authenticator app such as Google Authenticator, a code sent by email, or both). Both settings start off. Backup codes always come with it.
+  - For admins and for every member, it's a setting only the system admin can change, separately for admins and for everyone: Off, Optional (each member can turn it on for themselves in Settings) or Required. Admins never get less than everyone. The system admin also picks which kinds are allowed (an authenticator app such as Google Authenticator, a code sent by email, or both). Both settings start Off. Backup codes always come with it.
 - A separate system admin login, plus a recovery command for when nobody can get in.
 - System admin settings, which only the system admin can change: the two-step sign-in rules above, the System page's alerts, and how much uploads are compressed (quality and longest side for photos and for graphics, and the size caps), starting from the defaults in `docs/adr/0002-stack.md`. Changes apply to new uploads only.
 - Feature switches for every feature: off, on for testers, or on for everyone, changed by admins (`docs/adr/0013-feature-switches.md`).
@@ -175,7 +188,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 
 ### 2. Chapter setup and members
 - A setup checklist that walks a chapter through its first setup. This chapter goes through it too.
-- Chapter settings: name (shown as "[chapter] HQ"), timezone, the chapter's own words, color and logo.
+- Chapter settings: name (shown as "[chapter] HQ"), timezone, color and logo.
 - Navigation links in the menu, such as the chapter website or Discord. Adding them is a permission, given to admins by default.
 - Terms with names and dates, one marked current.
 - Account types the chapter defines, where one type can build on another.
@@ -193,7 +206,7 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Pronouns show next to the member's name on their profile and the roster. Members pick he/him, she/her or they/them, or type their own.
 - A page to check and correct the whole roster at once.
 - Membership stages and a "graduate members" action.
-- A family tree of bigs and littles, and named lines.
+- A family tree of bigs and littles. A family holds several lines. A line is a big, their littles, those littles' littles, and so on, and it's named after its first member ("Ben Carter's line"). Officers put each line in a family.
 - A dated timeline on each member's profile.
 - Removing a member from the chapter.
 - Deleting an account, a permission given to the exec board by default. It removes personal details and keeps the name in the chapter's history.
@@ -204,7 +217,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - The admin role is the exception: it's given to people by name, to anyone with an HQ account, and has no term. It lasts until an admin removes it, transitions never touch it, and HQ won't remove the last admin.
 - Overrides on a single position.
 - A screen showing where each of a person's permissions comes from.
-- Proposals: a role can be given "with approval", so a chair proposes something and the named approver approves it. A waiting item shows its age to approvers, and nobody approves their own proposal.
+- No permission requests inside HQ. Someone who needs a permission asks the President outside HQ, and whoever can change that position's permissions does it. Proposals and "with approval" grants are in the Later list.
 - Last-admin protection.
 - A position can have its own chapter Google account, such as `leadership@aposdsu.org`, set by an admin on the position's page. It's shared by everyone holding the position that term.
 - **Transitions** between terms (the client's design, 2026-12-03). Positions are held per term, a position can have more than one person in it, and next term's holders can be added early, such as the fall Leadership Chair in spring.
@@ -228,12 +241,12 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Officers add and delete credit by hand, and can block hand entry on a requirement.
 - A member's progress over this term, this year and all time, plus progress bars.
 - An officer's table of everyone's progress on one requirement.
-- Leaderboards per requirement and per pledge class.
+- Leaderboards per requirement and per pledge class (new member class). Everyone is listed, members with no credit too.
 - Tasks: the admin work members have to get done, such as paying dues, filling out a form or submitting a transcript. Requirements earn credit; a task is simply done or not done. Each member sees their task list next to their requirements and progress.
   - Officers create a task with a title, instructions and a due date, and choose who it's for the same way as a requirement: account types, groups, positions or single members, for a term. Creating tasks is a permission, given to the exec board by default.
   - Each task is completed one of three ways:
     - Ticked off by the member.
-    - Done automatically when HQ sees it happen: the Treasurer records the member's dues payment or waives the dues in full.
+    - Done automatically when HQ sees it happen: the Treasurer records the member's dues payment in full, or lowers their dues to what they've already paid.
     - A form the member fills in, from the form builder: a file upload such as a transcript, or answers to questions. The exec member responsible for the task approves the submission or sends it back with a note, and approving ticks the task off.
   - Officers see a table of who's done, who's waiting for approval and who's overdue, like the requirement progress table.
   - Uploaded files are private: only the member and people with permission to approve that task can see them.
@@ -243,7 +256,7 @@ Everything below is in the Launch release unless it's marked otherwise.
     - **When the task closes.**
     - A file that's sent back is deleted when the member uploads a replacement, or when the task closes. Changing the setting never brings back deleted files.
     - The record of who submitted, who approved and when, and the file's name, stays for reports without the file.
-  - HQ also adds a few tasks on its own for things it knows are waiting: submit attendance for an event you went to, approve a waiting proposal, close an event. They tick themselves off when done.
+  - HQ also adds a few tasks on its own for things it knows are waiting: submit attendance for an event you went to, close an event. They tick themselves off when done.
   - Reminders before a task is due and when it's overdue are notifications (section 8).
   - Built in milestone 3, alongside dues. Tasks completed by a form or upload come with the form builder in milestone 4.
 
@@ -261,6 +274,11 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Check-in, with the allowed methods set in app settings:
   - First, a QR scan that checks the phone is near the event. The QR code changes often, so a shared photo of it stops working.
   - If that fails, a photo the member uploads. Photos are deleted when the event closes.
+  - The organiser sets when check-in opens: 30 minutes before the start (the default) or at the start.
+  - The organiser sets when it closes: halfway through the event (the default), at the start, 10, 20 or 30 minutes or 1 hour after the start, 1 hour, 30 minutes or 10 minutes before the end, or at the end. Only times inside the event are offered.
+  - Check-in is always open for at least 30 minutes. Choices that would make it shorter aren't offered.
+  - Organisers can check someone in by hand at any time, even when check-in is closed.
+  - How near counts is a setting: 100 m, 250 m (the default) or 500 m.
   - Whether people can check in without signing up is a setting, off by default.
   - At online events, the same changing code is shown on the organiser's screen during the call, without the location check. Members scan it or type it (question 11).
 - Members can also submit attendance with a short summary or their start and end times.
@@ -272,7 +290,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Linked events, where credit counts only once a member has attended all of them. Each part can carry a fraction of the credit.
 - Carpools: who's driving and how many seats they have.
 - Files attached to events.
-- Cancelling an event keeps it and tells the people signed up. Deleting it says what will change first.
+- Cancelling an event keeps it and tells the people signed up. Deleting it says what will change first, and the members who were signed up get a notification.
 - Copying all attendees' emails or phone numbers with one click.
 
 ### 6. Calendar
@@ -307,7 +325,8 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Dues per account type, a due date, payments recorded by hand, one-off fees, and who owes what.
 - Automatic late fees, off by default.
 - A ledger of money in and out, with export, and budgets. Each budget belongs to one group (such as a committee) or one position, and the Treasurer records spending against it (question 13).
-- Dues waivers (question 14). Waiving all or part of a member's dues is a permission, given to the Treasurer by default, with a reason only money officers can see. A full waiver ticks off the dues task. A chapter that wants a second person to approve each waiver gives the permission "with approval".
+- Each budget has a "Who can see this" setting: the committee's chair (or the position's holders), the executive board, named people, a group, or a mix. The Treasurer and the President always see every budget and can change the setting at any time.
+- Changing one member's dues. There's no waiver request in HQ: a member asks outside HQ (a form), and the Treasurer lowers that member's dues, with a note only money officers can see. No approval step and nothing pending. It's part of the "Manage dues and fees" permission, given to the Treasurer by default. Lowering the dues to what's already paid ticks off the dues task.
 - The chapter store: items with sizes and prices. Members order and pay by Venmo outside the app, and the Treasurer marks the order paid. Pickup only.
 
 ### 8. Telling people things, and documents
@@ -321,14 +340,13 @@ Everything below is in the Launch release unless it's marked otherwise.
     | What happened | Who's notified |
     |---|---|
     | An event is moved, changed or cancelled | Everyone signed up. Guests hear through Google's own update |
+    | An event is deleted | The members who were signed up |
     | A sign-up is confirmed, or a waiting-list spot opens | That member |
     | Attendance is approved or rejected, or credit is added or removed | That member |
     | Meeting minutes are posted or updated | Everyone who can see them |
     | An announcement is posted | Its audience |
     | A file is added to the shared file list | Every member |
     | A shared file is no longer available | The person who added it |
-    | A proposal is waiting for approval | The approvers |
-    | A proposal is approved or rejected | The person who proposed it |
     | An event is waiting to be closed | Whoever can close it |
     | Dues are coming due, or a late fee is added | That member |
     | A store order is marked paid | That member |
@@ -338,7 +356,7 @@ Everything below is in the Launch release unless it's marked otherwise.
     | A form submission is approved or sent back | That member |
     | A form submission is waiting for your approval | The exec member responsible for that task |
 
-  - A notification settings page where each member turns each kind on or off, separately for in-app, push to their phone, and email. Sensible defaults start on. A few can't be turned off: event cancellations and anything about money.
+  - A notification settings page. Every notification always shows in HQ, and each member chooses push to their phone and email for each kind. Sensible defaults start on, and none is locked on.
   - A setting to turn off recordings of their own visits, on by default.
   - Push notifications go to phones that have the app installed. Urgent announcements always go to phones.
 - Email from the app, sent from HQ's address on `hq.aposdsu.org`:
@@ -369,7 +387,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 ### 9. Reports and records
 - A report builder with charts at launch (question 17): choose what to report on (members, credit, events, attendance or money), then the columns and filters, see it as a table or a chart, save it, and download it as a spreadsheet.
   - It ships with ready-made reports first: attendance across events, everyone's progress on each requirement, who owes what, and member details. Then the builder, then the charts, so officers have reports even if the builder or charts aren't ready by January 1.
-  - Charts need a chart package, which comes to the client for approval when the builder is planned.
+  - Charts are drawn with Recharts, the package shadcn/ui's charts use, approved by the client on 2026-12-04 and styled to match `DESIGN.md`.
 - Downloading member details is a permission, given to the exec board by default.
 
 ### Spring
@@ -386,6 +404,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Help in a side drawer on each page.
 - A private calendar feed per member (parked, question 18).
 - Forms for people outside HQ, and a general Google Forms replacement (question 16).
+- Proposals: a role given "with approval", so someone proposes an action and a named approver approves it, with an Approvals page (moved from Launch, 2026-12-04).
 
 ## Capabilities
 
@@ -408,7 +427,7 @@ Confirmed in the tech lead's review. Each row links the decision record that exp
 | Push notifications to phones | Notifications | Standard Web Push with `web-push`. No paid service | None needed |
 | Check a phone's location at check-in | QR check-in | The browser's location API | None needed |
 | Make QR codes that change | Check-in | `qrcode`, with the changing code computed in HQ | None needed |
-| Draw charts in reports | The report builder | A chart package, chosen and brought to the client for approval when the report builder is planned | None needed |
+| Draw charts in reports | The report builder | Recharts, through shadcn/ui's chart component, approved by the client on 2026-12-04 ([stack](adr/0002-stack.md)) | None needed |
 | Read uploaded spreadsheets | Imports | CSV, read with `papaparse`. The file is never kept | None needed |
 | File bug reports as GitHub issues | Report a bug | A GitHub App the `aposdsu` organization owns ([security](adr/0012-security-defaults-for-launch.md)) | None needed |
 | Track errors | Operations | PostHog, free plan ([Recording how members use HQ](adr/0015-recording-how-members-use-hq.md)) | None needed |

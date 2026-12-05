@@ -1,6 +1,6 @@
 # headquarters
 
-The app one chapter uses to run a semester: its members, what each member owes, what they've done, and who can do what. Each chapter can rename most of these words in settings; these are the words the code and docs use.
+The app one chapter uses to run a semester: its members, what each member owes, what they've done, and who can do what. HQ uses APO SDSU's own words, and chapters don't rename them in settings (decided 2026-12-04). These are the words the code and docs use.
 
 ## People and structure
 
@@ -39,13 +39,13 @@ A **Member** holding a **Position** in the group the chapter has named as its ex
 A named set of **Permissions** made by the chapter, such as "Event organiser".
 
 **Grant**:
-Giving a **Role** to a **Group**, **Position**, **Account type** or one **Member** for a **Term**, either directly or "with approval".
+Giving a **Role** to a **Group**, **Position**, **Account type** or one **Member** for a **Term**. Grants "with approval" are later, with **Proposals**.
 
 **Permission**:
 One action a person can take, such as "create an event".
 
-**Proposal**:
-An action taken by someone whose **Grant** needs approval, waiting until its approver approves or rejects it.
+**Proposal** (later, not at launch):
+An action taken by someone whose **Grant** needs approval, waiting until its approver approves or rejects it. Moved to the Later list on 2026-12-04, with "with approval" grants and the Approvals page. At launch, someone who needs a permission asks the President outside HQ.
 
 **Admin**:
 A person with an HQ account (any account type, including alumni) who holds the admin role, which includes the permission to change permissions. Given by name, not through a **Position**, and not tied to a **Term**.
@@ -53,8 +53,19 @@ A person with an HQ account (any account type, including alumni) who holds the a
 **System admin**:
 A separate login, outside the chapter's roles, used to set up the app and recover access.
 
+**Big** and **Little**:
+Each **Member** has at most one big, another member recorded by an officer. A member's littles are the members whose big they are. The words stay Big and Little.
+
 **Line**:
-This chapter's word for a named family group of bigs and littles.
+A big, their littles, those littles' littles, and so on. A line starts with a **Member** who has no big on record and is named after them ("Ben Carter's line"). Each line is in one **Family**, or in no family until an officer puts it in one.
+_Avoid_: Family (for a line), named line
+
+**Family**:
+A named group that holds several **Lines**, such as the Phoenix family. A member's family is the family of their line.
+_Avoid_: Line (for a family)
+
+**Pledge class**:
+The **Members** who joined the chapter in the same **Term**, such as the Spring 2027 pledge class. The same thing as a new member class.
 
 ## Time
 
@@ -67,10 +78,10 @@ A named period with a start and end date, such as Spring 2027. Exactly one is cu
 A rule a **Member** has to meet in a **Term**, such as 15 service hours. It may have named parts.
 
 **Target**:
-How much of a **Requirement** a member owes, set by their **Account type** or by an **Override**.
+How much of a **Requirement** a member owes, set by their **Account type** or by an **Override**. Screens call it the "required amount" or the "requirement for this term", never "target".
 
 **Override**:
-A **Target** set for one **Member** on one **Requirement**, recording who set it and why.
+A **Target** an officer lowers for one **Member** on one **Requirement** for a **Term**, recording who set it and why. Only officers see the reason. Screens call the member "adjusted", and other members see an "Adjusted" marker without the reason.
 
 **Credit**:
 Progress towards a **Requirement**, created when an **Event** closes or when an officer adds it by hand.
@@ -131,6 +142,13 @@ _Avoid_: Chat, thread, DM
 
 **Dues**:
 What each **Account type** owes the chapter for a **Term**.
+
+**Dues change**:
+The Treasurer lowering one **Member**'s **Dues** for a **Term**, with a note only money officers see. The member asks outside HQ first. There's no approval step. Replaced dues waivers on 2026-12-04.
+_Avoid_: Waiver
+
+**Budget**:
+An amount set aside for one **Group** or one **Position** for a **Term**, with spending recorded in the **Ledger**. Each budget has its own "Who can see this" setting; the Treasurer and the President always see every budget.
 
 **Ledger**:
 The chapter's record of money in and out.

@@ -27,11 +27,11 @@ A few rules in the brief were written as facts about who can do something, such 
   | Delete an account | The executive board group |
   | Set requirements (create, change and delete requirements and their targets) | The executive board group |
   | Create events | The executive board group, and the starter "Event organiser" role |
-  | Waive dues (all or part of a member's dues, with a reason only money officers see), added with the client's answer to question 14 on 2026-12-03 | The Treasurer position |
+  | Manage dues and fees, which includes lowering one member's dues with a note only money officers see. This replaced "Waive dues" (question 14, 2026-12-03) on 2026-12-04, when the client dropped dues waivers | The Treasurer position |
 
 - HQ creates these default grants when a chapter finishes the setup checklist, once it has said which group is its executive board.
-- Admins can change them on the permissions screens like any other grant, including giving them "with approval".
-- Every rule in the brief that names who can do something follows this pattern. Rules that protect the system stay fixed in code: last-admin protection, members never writing their own credit, and nobody approving their own proposal.
+- Admins can change them on the permissions screens like any other grant. Grants "with approval" and proposals moved to the brief's Later list on 2026-12-04.
+- Every rule in the brief that names who can do something follows this pattern. Rules that protect the system stay fixed in code: last-admin protection and members never writing their own credit.
 
 ## Consequences
 
