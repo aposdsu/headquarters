@@ -609,7 +609,7 @@ Designed 2026-12-04. "New event" (from the Events page header) and "Edit event" 
   2. **Who can see and sign up** (#94)
      - "Who can see it", a radio group: "Everyone in the chapter" (chosen to start) and "Only some people".
      - "Only some people" shows a picker choosing several account types, groups and positions (no single members, no saved filters), placeholder "Search account types, groups and positions", its chosen list, and "Covers 46 members" 8px under the list.
-     - "Who can sign up", the same radio group with "Everyone who can see it" (chosen to start) and "Only some people", hint "Others can see the event but can't sign up." Its picker offers only what "Who can see it" covers. Choosing someone outside it is a form error: "Pledges can't see this event. Add them to who can see it first."
+     - "Who can sign up", the same radio group with "Everyone who can see it" (chosen to start) and "Only some people", hint "Others can see the event but can't sign up." Its picker offers only what "Who can see it" covers. Choosing someone outside it is a form error: the picker gets the error border, and the chosen row gets a `danger-muted` square holding a `danger-fg` circle-alert icon, with "Pledges can't see this event. Add them to who can see it first." under its name in small `danger-fg` (the several-addresses error, applied to the chosen list).
      - The "When they're free" heat map box from PR #161 follows, while calendar reading is on.
   3. **Date and time** (#105)
      - "Date", then "Starts" and "Ends" side by side (two equal columns, 12px apart, on every size). "Times are Pacific" under the date when the device's zone differs.
@@ -623,16 +623,16 @@ Designed 2026-12-04. "New event" (from the Events page header) and "Edit event" 
        - "Ends", as on the form;
        - a green "Done" and a default "Cancel". The select then shows the rule in words ("Every 2 weeks on Tuesday and Thursday").
      - **Day buttons:** seven full-radius toggle buttons in a row, 40px on phones and 32px on desktop, 8px apart, each a day's first letter ("S", "M", "T" …) with the full name as its `aria-label` and `aria-pressed`. Off: the default button. On: `accent-emphasis` fill, white 600 text and no border (5.19 / 4.63, measured as the bell badge). At least one stays on.
-     - Errors: "Enter an end time after the start time.", "Choose an end date after the event's date.", "A series needs at least 2 events."
+     - Errors: "Enter an end time after the start time." under Ends (the time); "Choose an end date after the event's date." or "A series needs at least 2 events." under the "Ends" row it belongs to, indented to line up with the field, in place of the series line.
   4. **Credit** (#93)
-     - "Main requirement": a select of the chapter's requirements, placeholder "Choose a requirement", hint "The event shows on its calendar." Then "Credit" for it, a 96px number field with the requirement's unit as its suffix ("hours" or "events").
-     - "Other requirements" (Optional): a box with one row per requirement, the requirement label (filled in its color), a 96px number field with its unit, and an x icon button (`aria-label` "Remove Fellowship"). Under the box, "Add a requirement" (a default button with the plus icon) opens a menu of the requirements not used yet. Hint: "Credit can be 0, to count the event without giving credit."
+     - "Main requirement": a select of the chapter's requirements, placeholder "Choose a requirement", hint "The event shows on its calendar." Then "Credit" for it, a number field with the requirement's unit as its suffix ("hours" or "events"). **Number fields:** 72px for a bare number (the series count, seats, a linked part's share with its "%"), 136px with a unit word as the suffix, both with 8px side padding.
+     - "Other requirements" (Optional): a box with one row per requirement, the requirement label (filled in its color), a 136px number field with its unit, and an x icon button (`aria-label` "Remove Fellowship"). Under the box, "Add a requirement" (a default button with the plus icon) opens a menu of the requirements not used yet. Hint: "Credit can be 0, to count the event without giving credit."
      - Errors: "Choose a main requirement.", "Enter the credit, or 0."
   5. **People**
      - "Organiser": a picker choosing one member, starting on the person creating the event.
      - "Event chairs" (Optional): a picker choosing several members, with its chosen list. Hint: "Chairs can edit the event, run check-in, add guests and close it."
   6. **Sign-ups** (#104)
-     - "Attendance limit" (Optional): a 96px number field, hint "Guests count toward it. Leave it empty for no limit." When full, members join the waiting list.
+     - "Attendance limit" (Optional): a 136px number field with "people", hint "Guests count toward it. Leave it empty for no limit." When full, members join the waiting list.
      - "Sign-ups open" (Optional): date and time fields side by side, hint "Leave it empty to open them as soon as you save."
      - "Sign-ups lock": date and time, starting on the day before the event at 5:00 PM, hint "After this, members can't sign up or cancel. You can still change the list."
   7. **Linked events** (#111): as drawn in PR #159.
@@ -680,7 +680,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
   - By email: the several email addresses field (PR #159), hint "Google emails each one an invitation from the Service calendar. They answer in Google."
   - By name only: a "Name" field with a default "Add" beside it (the several-addresses layout), for someone without an email. Hint: "They're on the list, but nobody contacts them."
   - Everyone added waits in one chosen list (both kinds together) until the green "Add 2 guests" (the count; "Adding…" while it saves) and a default "Cancel". Toast: "Added 2 guests."
-  - **Spots:** when the limit is set, a small `fg-muted` line under the chosen list: "6 spots left." Adding more than are left is a form error: "Only 1 spot is left. Remove a guest or raise the attendance limit."
+  - **Spots:** when the limit is set, a small `fg-muted` line under the chosen list: "6 spots left." Adding more than are left replaces that line with the form error "Only 1 spot is left. Remove a guest or raise the attendance limit."
   - **Full:** an attention flash at the top, "The event is full. Raise the attendance limit to add guests.", with an "Edit event" link, and the fields disabled.
 - **Cancel event…** (#108): the confirmation pattern with danger wording.
   - Title "Cancel this event?" and "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up gets an email."
@@ -710,7 +710,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
 
 - **Add a note and Edit note** (the event page's buttons):
   - A sheet (phone) or 480px dialog. "Add a note" before signing up is titled "Sign up with a note"; "Edit note" is titled "Edit note".
-  - "Note", a textarea, hint "Only the organiser and the event's chairs see it, on the sign-up list.", placeholder "For example, I'll be 15 minutes late." Under it on the right, "0 of 200" in small `fg-muted`, tabular. Over 200: "Keep the note to 200 characters."
+  - "Note", a textarea, hint "Only the organiser and the event's chairs see it, on the sign-up list.", placeholder "For example, I'll be 15 minutes late." Under it on the right, "0 of 200" in small `fg-muted`, tabular. Over 200: the counter turns `danger-fg` 600 ("214 of 200"), the field gets the error border, and "Keep the note to 200 characters." sits under it.
   - Buttons: green "Sign up" (signing up with the note, toast "Signed up.") or "Save note" (toast "Saved."), and a default "Cancel". Emptying the field and saving removes the note ("Note removed.").
   - **Where notes show:** on the member's own row of the sign-up list, and on everyone's rows for the organiser and chairs: the note in quotes as a second muted line, cut short after 2 lines.
 - **Submitting attendance** (#96):
@@ -776,7 +776,7 @@ Behind the `calendar-sharing` switch. With the same steps and wording as Google 
        - "In Google Calendar, choose Other calendars, then From URL, and paste the iCal address. In Apple Calendar, choose File, then New Calendar Subscription." in small `fg-muted`;
        - on phones, two default buttons sharing the width: "Add to Google Calendar" and "Add to Apple Calendar", which open each app's own subscribe step.
   - **Buttons:** people who can share get a footer with a default "Close" and a green "Share with 2 people" (the count of addresses typed; disabled with none; "Sharing…" while it saves; toast "Shared with 2 people."). Everyone else gets no footer.
-  - **Errors:** a wrong address stays in the list (PR #159). Google failing: a danger flash at the top of the sheet, "Google didn't share the calendar. Try again.", and the addresses stay.
+  - **Errors:** a wrong address stays in the list (PR #159). Google failing: a danger flash at the top of the sheet's body, above both sections, "Google didn't share the calendar. Try again.", and the addresses stay.
 - **No permission:** the server refuses "share calendars" actions with the error toast "You can't share this calendar."
 
 **Don't (events):**
