@@ -794,7 +794,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. Icons come f
   - **default:** `fg-muted` text on a `border-default` border.
   - **accent:** `link` text and border.
   - **success, attention, danger, done:** their `-fg` color for both text and border.
-  - **requirement** (decided 2026-12-04): filled, not outlined. The requirement's muted color as the background, its text value for the words, and a 1px border in the muted color so the height stays 22px. Used for requirement names and credit ("Service 3h", "Fellowship 1").
+  - **requirement** (decided 2026-12-04): filled, not outlined. The requirement's muted color as the background, its text value for the words, and a 1px border in the muted color so the height stays 22px. Used for requirement names and credit ("Service 3h", "Fellowship 1"). In dark the border takes the color's strong value, because the muted fill is close to the page (Fellowship's measures about 1.07:1 on `canvas`).
 - **Words used, and their variants:**
 
 | Variant | Words |
