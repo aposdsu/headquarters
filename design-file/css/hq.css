@@ -895,3 +895,68 @@
 .hq .row-meta .nw { white-space: nowrap; } /* a summary phrase that shouldn't break, such as "Two-step sign-in on" */
 .hq .set-g svg { width: 16px; height: 16px; } /* Google's G as a row icon, at the row icons' 16px */
 .hq .set-ic-blank { width: 16px; } /* an empty icon column, so a row without its icon still lines up */
+
+/* ---------- Check-in, forms for tasks, the store and reports (DESIGN.md › Layout, proposed in PR #167) ---------- */
+.hq .ci-code { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px; text-align: center; }
+.hq.sz-desktop .ci-code { padding: 32px; }
+.hq .ci-qr { padding: 16px; margin: 0 0 4px; }
+.hq .ci-timer { height: 4px; border-radius: 9999px; background: var(--progress-track); overflow: hidden; }
+.hq .ci-timer i { display: block; height: 100%; background: var(--accent-emphasis); border-radius: 9999px; }
+.hq .ci-typed { font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: 0.1em; color: var(--fg-default); margin-top: 8px; }
+.hq .ci-help { max-width: 320px; }
+.hq .ci-full { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; position: relative; background: var(--canvas); }
+.hq .ci-full .ci-code { border: 0; }
+.hq .ci-close { position: absolute; top: 16px; right: 16px; }
+.hq .ci-scan { display: grid; place-items: center; padding: 16px 0 8px; color: var(--fg-muted); }
+.hq .ci-page .ci-line { margin-top: 8px; text-align: center; color: var(--fg-default); }
+.hq .ci-act { width: 100%; margin-top: 24px; }
+.hq .ci-act .field:first-child { margin-top: 0; }
+.hq .ci-res { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.hq .ci-ic { display: grid; place-items: center; }
+.hq .ci-ic.ok { color: var(--success-fg); } .hq .ci-ic.warn { color: var(--attention-fg); } .hq .ci-ic.bad { color: var(--danger-fg); } .hq .ci-ic.muted { color: var(--fg-muted); }
+.hq .rs-photo { aspect-ratio: 4 / 3; width: 100%; background: var(--canvas-subtle); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--fg-muted); }
+.hq .rs-photo.sq { aspect-ratio: 1 / 1; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--border-muted); }
+.hq .tile-prev.sq { aspect-ratio: 1 / 1; }
+.hq .tile-prev .rs-photo { height: 100%; aspect-ratio: auto; }
+.hq .rs-tile { display: block; color: inherit; text-decoration: none; }
+.hq .fe-stack > * + * { margin-top: 16px; }
+.hq .fe-opt { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.hq .fe-opt .inp.grow { flex: 1; min-width: 0; }
+.hq .fe-opt .fe-go { flex: none; width: 46%; }
+.hq.sz-phone .fe-opt { flex-wrap: wrap; } .hq.sz-phone .fe-opt .fe-go { order: 3; width: calc(100% - 24px); margin-left: 24px; }
+.hq .fe-glyph { flex: none; pointer-events: none; }
+.hq .fe-add { display: inline-block; margin-top: 8px; }
+.hq .rs-money .pre { color: var(--fg-muted); margin-right: 4px; }
+.hq .rp-sets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hq.sz-desktop .rp-sets { grid-template-columns: 240px 240px; }
+.hq .rp-sets .field { margin-top: 0; }
+.hq .rp-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
+.hq .rp-tools .grow { flex: 1; }
+.hq .rp-tools + .chips, .hq .rp-tools ~ .chips { margin-top: 12px; }
+.hq .rp-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px 16px 0; }
+.hq.sz-desktop .rp-pick { grid-template-columns: 240px 240px; }
+.hq .rp-pick .field { margin-top: 0; }
+.hq .rp-bars { padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+.hq .rp-bar { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: center; height: 28px; font-size: var(--fs-small); line-height: var(--lh-small); }
+.hq.sz-desktop .rp-bar { grid-template-columns: 160px minmax(0, 1fr); }
+.hq .rp-lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-default); }
+.hq .rp-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hq .rp-track i { display: block; height: 16px; background: var(--accent-emphasis); border-radius: 0 4px 4px 0; flex: none; }
+.hq .rp-track b { font-weight: 400; color: var(--fg-default); white-space: nowrap; }
+.hq .rp-chart { position: relative; padding: 16px; }
+.hq .rp-line { display: block; overflow: visible; }
+.hq .rp-grid { stroke: var(--border-muted); stroke-width: 1; }
+.hq .rp-ax { fill: var(--fg-muted); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.hq .rp-path { fill: none; stroke: var(--accent-emphasis); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hq .rp-dot { fill: var(--accent-emphasis); stroke: var(--canvas); stroke-width: 2; }
+.hq .rp-val { fill: var(--fg-default); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.hq .rp-cross { stroke: var(--border-field); stroke-width: 1; }
+.hq .rp-tip { position: absolute; white-space: nowrap; }
+.hq .rp-col { display: flex; align-items: center; gap: 4px; }
+.hq .rp-col .check-row { flex: 1; }
+.hq .tbl .cbcol { width: 40px; padding-right: 0; }
+.hq .tbl tr.tot td { background: var(--canvas-subtle); }
+.hq .fa-row { display: block; } .hq .fa-row .row-meta { margin-bottom: 2px; }
+.hq .fa-file { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
+.hq .rs-show { width: 168px; } .hq.sz-desktop .rs-show { width: 152px; } /* the orders box header's Show select */
+.hq .box-h .bulk-bar { flex: 1; border-bottom: 0; }

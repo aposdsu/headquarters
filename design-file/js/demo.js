@@ -14,6 +14,7 @@ window.DEMO = (function () {
       check: { mode: '', tab: 'all', saves: 0 }, imp: { step: 1, file: 'none', tab: 'all' },
       ticked: false, signinError: false, backup: false, onb: 1, unread: 3, ntab: 'unread', fview: 1, waitAsk: false, loading: null,
       cal: { view: null, hidden: [], sel: 15, pop: null, dayPop: null }, gc: 'connected', gcAuto: true, gcState: 'connected',
+      rs: {},
       set: { google: 'connected', tf: 'optional', rec: true, push: 'off', over: {}, flash: null, ticked: false, unsub: 'off' }
     };
   }
@@ -26,10 +27,11 @@ window.DEMO = (function () {
     ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Calendar: month', 'calview:month'], ['Calendar: week', 'calview:week'], ['Calendar: day', 'calview:day'], ['Calendar: list', 'calview:list'], ['Settings', 'settings'], ['Settings: Account', 'set-account'], ['Settings: Notifications', 'set-notifications'], ['Settings: Google Calendar', 'gcal'], ['Settings: Privacy', 'set-privacy'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Shared files', 'files']]],
     ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['New event (linked events)', 'event-form'], ['Chapter settings', 'chapter']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
+    ['Check-in, forms, store, reports (PR #167)', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
     ['System admin login', [['System page', 'sys:system']]]
   ];
   var PLACEHOLDER = {
-    owe: ['What I owe', 'wallet'], requirements: ['Requirements', 'clipboard-list'], money: ['Money', 'banknote'], reports: ['Reports', 'chart-column'], groups: ['Groups and positions', 'network'],
+    owe: ['What I owe', 'wallet'], requirements: ['Requirements', 'clipboard-list'], money: ['Money', 'banknote'], groups: ['Groups and positions', 'network'],
     permissions: ['Permissions', 'key-round'], switches: ['Feature switches', 'toggle-right'], audit: ['Audit log', 'scroll-text'], help: ['Help', 'circle-help'], bug: ['Report a bug', 'bug'],
     members: ['Members and invitations', 'user-plus'], admins: ['Admins', 'shield'], sysset: ['Settings', 'settings'], link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
   };
@@ -80,6 +82,7 @@ window.DEMO = (function () {
       case 'backup-codes': st = { ticked: S.ticked }; break;
       case 'onboarding': st = { step: S.onb }; break;
       default:
+        if (!PLACEHOLDER[r]) st = S.rs[r] || {}; // screens from settings.js and remaining.js keep their state in S.rs
         if (PLACEHOLDER[r]) { id = 'placeholder'; st = { title: PLACEHOLDER[r][0], nav: r, sys: S.role === 'sysadmin', text: r === 'members' ? 'DESIGN.md doesn’t draw this page yet. Roster check and Import a spreadsheet start here; use the links in the note below.' : null }; }
     }
     var fn = SCR.S[{ 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'settings' }[id] || id] || SCR.S.placeholder;
@@ -263,6 +266,8 @@ window.DEMO = (function () {
       case 'set-pushoff': S.set.push = 'off'; toast('Push is off for this device.'); break;
       case 'set-rec': S.set.rec = !S.set.rec; toast('Saved.'); break;
       case 'set-unsubundo': S.set.unsub = 'undone'; break;
+      case 'rs': { var rp = v.split(':'), rr = rp[0], rk = rp[1], rv = rp.slice(2).join(':'); S.rs[rr] = S.rs[rr] || {}; S.rs[rr][rk] = rv === 'true' ? true : rv === 'false' ? false : rv; if (rk === 'overlay') S.overlay = null; if (S.route !== rr) { go(rr); return; } break; }
+      case 'ci-sheet': S.overlay = 'ci-sheet'; break;
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
         if (/^decide\d+$/.test(k)) { var i = +k.slice(6), j = +v; S.decisions[i] = ['ok', 'no', 'ex'][j]; break; }

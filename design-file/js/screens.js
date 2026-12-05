@@ -4,7 +4,7 @@ window.SCR = (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc;
   var VH = { phone: 844, tablet: 1024, desktop: 800 };
 
-  var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'map-pin'], ['calendar', 'Calendar', 'calendar-days'], ['tasks', 'Tasks', 'list-checks'], ['roster', 'Roster', 'users'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['owe', 'What I owe', 'wallet']];
+  var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'map-pin'], ['calendar', 'Calendar', 'calendar-days'], ['tasks', 'Tasks', 'list-checks'], ['roster', 'Roster', 'users'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['owe', 'What I owe', 'wallet'], ['store', 'Store', 'shopping-bag']];
   var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column']];
   var ADMIN_NAV = [['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network'], ['permissions', 'Permissions', 'key-round'], ['switches', 'Feature switches', 'toggle-right'], ['audit', 'Audit log', 'scroll-text'], ['chapter', 'Chapter settings', 'settings'], ['system', 'System', 'gauge']];
   var TABS = [['home', 'Home', 'house'], ['events', 'Events', 'map-pin'], ['calendar', 'Calendar', 'calendar-days'], ['roster', 'Roster', 'users'], ['more', 'More', 'menu']];
@@ -252,6 +252,10 @@ window.SCR = (function () {
       case 'loading': bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', loading: true, loadingText: 'Signing up…' }) + U.btn('Add a note', { size: sz, disabled: true }); break;
       case 'to-close': bar = U.btn('Close event', { v: 'primary', size: sz, cls: 'grow', go: 'close:' + e.id }); break;
       case 'closed': bar = U.btn('Reopen event…', { v: 'danger-outline', size: sz, cls: 'grow', act: 'reopen' }); break;
+      // Check-in (PR #167): while it's open, a signed-up member's action is Check in; the organiser's is Open check-in.
+      case 'checkin': bar = U.lbl('accent', 'Signed up') + '<span class="grow"></span>' + U.btn('Check in', { v: 'primary', size: sz, icon: 'qr-code', act: 'ci-sheet' }); break;
+      case 'checkedin': bar = U.lbl('success', 'Checked in') + '<span class="note">9:02 AM</span>'; break;
+      case 'organiser-live': bar = U.btn('Open check-in', { v: 'primary', size: sz, cls: 'grow', icon: 'qr-code', go: 'checkin-screen' }); break;
       default: bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', act: 'signup' }) + U.btn('Add a note', { size: sz, act: 'note:Add a note' });
     }
     var overlay = '';
@@ -263,6 +267,8 @@ window.SCR = (function () {
       overlay = modal(ctx, { title: 'Linked events', body: '<p class="muted t-small" style="margin-bottom:8px">Credit comes after you attend all ' + e.linked.of + '.</p>' + U.box({ body: e.linked.parts.map(function (pp, i) {
         return U.row({ title: esc(pp[0]), meta: esc(pp[1]), right: i === 0 && st.attended ? U.lbl('done', 'Attended') : '' });
       }).join('') }) });
+    } else if (st.overlay === 'ci-sheet' && window.CHECKIN) {
+      overlay = window.CHECKIN.sheet(ctx, st);
     } else if (st.overlay === 'reopen') {
       overlay = confirmBox(ctx, { title: 'Reopen this event?', text: 'This removes the credit closing gave to 18 members. Credit added by hand stays.', danger: U.btn('Reopen event', { v: 'danger', size: isD(ctx) ? 'md' : 'lg', act: 'do-reopen' }) });
     }
@@ -280,7 +286,10 @@ window.SCR = (function () {
         waiting: '<div style="display:flex;gap:8px;align-items:center">' + U.lbl('attention', 'Waiting list') + '<span class="t-small muted">' + esc(e.line || '4th') + ' in line</span></div>' + U.btn('Leave waiting list', o2({ act: 'leave-wait' })),
         held: U.btn('Accept spot', o2({ v: 'primary', act: 'accept-spot' })) + U.btn('Decline', o2({ act: 'decline-spot' })),
         'to-close': U.btn('Close event', o2({ v: 'primary', go: 'close:' + e.id })),
-        closed: U.btn('Reopen event…', o2({ v: 'danger-outline', act: 'reopen' }))
+        closed: U.btn('Reopen event…', o2({ v: 'danger-outline', act: 'reopen' })),
+        checkin: '<div>' + U.lbl('accent', 'Signed up') + '</div>' + U.btn('Check in', o2({ v: 'primary', icon: 'qr-code', act: 'ci-sheet' })),
+        checkedin: '<div style="display:flex;gap:8px;align-items:center">' + U.lbl('success', 'Checked in') + '<span class="t-small muted">9:02 AM</span></div>',
+        'organiser-live': U.btn('Open check-in', o2({ v: 'primary', icon: 'qr-code', go: 'checkin-screen' }))
       }[my] || '';
       var noteBtn = officerOwned || my === 'locked' ? '' : U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'note:' + (my === 'signed' ? 'Edit note' : 'Add a note') });
       side = '<div class="side"><div style="display:flex;flex-direction:column;gap:8px">' + top + '</div>' + facts +
@@ -433,7 +442,7 @@ window.SCR = (function () {
   function moreSheet(ctx) {
     if (isD(ctx)) return ''; // desktop shows everything in the sidebar
     var it = function (t) { return '<a href="#" class="menu-item" data-go="' + t[0] + '">' + I(t[2], 16) + '<span>' + t[1] + '</span></a>'; };
-    var list = '<div class="more-list">' + [MEMBER_NAV[3], MEMBER_NAV[7], MEMBER_NAV[5], MEMBER_NAV[6]].map(it).join('') +
+    var list = '<div class="more-list">' + [MEMBER_NAV[3], MEMBER_NAV[7], MEMBER_NAV[8], MEMBER_NAV[5], MEMBER_NAV[6]].map(it).join('') +
       (ctx.role !== 'member' ? '<div class="gh">Officer</div>' + OFFICER_NAV.map(it).join('') + '<div class="gh">Admin</div>' + ADMIN_NAV.map(it).join('') : '') +
       '<div class="gh">Links</div>' + D.links.map(function (l, i) { return it(['link' + i, l, 'external-link']); }).join('') +
       '<div class="menu-div"></div>' + it(['settings', 'Settings', 'settings']) + it(['help', 'Help', 'circle-help']) + it(['bug', 'Report a bug', 'bug']) + it(['signin', 'Sign out', 'log-out']) + '</div>';
