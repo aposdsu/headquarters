@@ -1223,9 +1223,8 @@
 .hq .ad-bad { color: var(--danger-fg); font-weight: 600; }
 .hq .ad-warn { color: var(--attention-fg); font-weight: 600; }
 .hq .ad-logo { color: var(--fg-muted); }
-.hq .ad-pair, .hq .ad-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.hq .ad-pair .field, .hq .ad-levels .field, .hq .ad-dates .field { margin-top: 0; }
-.hq .row .ad-pair { margin-top: 8px; }
+.hq .ad-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hq .ad-levels .field, .hq .ad-dates .field { margin-top: 0; }
 .hq .ad-dates { display: grid; grid-template-columns: 1fr; gap: 16px; }
 .hq.sz-tablet .ad-dates, .hq.sz-desktop .ad-dates { grid-template-columns: 200px 200px; align-items: start; }
 .hq .ad-num { width: 96px; } .hq .ad-num.w { width: 120px; }
@@ -1256,8 +1255,6 @@
 .hq .ad-audit td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; height: auto; }
 .hq .ad-audit .who { white-space: nowrap; }
 .hq .ad-sw td { vertical-align: middle; height: auto; padding-top: 10px; padding-bottom: 10px; }
-.hq .ad-words td { vertical-align: top; height: auto; padding-top: 8px; padding-bottom: 8px; }
-.hq .ad-words .inp { height: 28px; }
 .hq .ad-more { display: flex; justify-content: center; margin-top: 16px; }
 .hq .ta.ad-ta { min-height: calc(var(--lh-input) * 5 + 16px); white-space: normal; }
 .hq .ta.error { border-color: var(--danger-fg); }
@@ -1269,12 +1266,9 @@
 .hq .ad-tipwrap { height: var(--lh-body); }
 .hq .ad-tipwrap .btn.icon.ad-info { margin: -2px 0; }
 .hq.sz-tablet .ad-gunder .btn { width: auto; }
-/* Finish review fixes: field pairs line up; the words table keeps its columns when an error shows */
+/* Finish review fixes: field pairs line up */
 .hq .ad-dlgform .ad-dates .field + .field { margin-top: 0; }
 .hq.sz-tablet .ad-levels, .hq.sz-desktop .ad-levels { grid-template-columns: max-content max-content; gap: 16px; }
-.hq .ad-words { table-layout: fixed; width: 100%; }
-.hq .ad-words th:nth-child(1) { width: 40%; } .hq .ad-words th:nth-child(2), .hq .ad-words th:nth-child(3) { width: 30%; }
-.hq .ad-words .f-err { white-space: normal; }
 
 /* ===== Group email, shared files and meeting minutes (PR "Design: group email, minutes and shared files"; js/comms.js) ===== */
 .hq .cm-2l { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
