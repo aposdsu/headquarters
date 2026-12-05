@@ -15,7 +15,7 @@ Constraints: shadcn/ui on Tailwind 4; plain styling in the spirit of GitHub; WCA
 
 Chosen direction: GitHub-style, the category standard played straight, chosen on 2026-12-03 over Standings, Degree Audit, Trolley Lines and Module Grid. The bar is GitHub's own web and mobile app.
 
-Unresolved: the chapter's real logo file; screens not yet designed (month calendar, free-time heat map, QR check-in, family tree, report builder and charts, form builder, store).
+Unresolved: the chapter's real logo file; screens not yet designed (month calendar, QR check-in, report builder and charts, form builder, store). The family tree, free-time heat map, setup checklist and app icon were designed on 2026-12-04 inside this direction; their rules are in DESIGN.md.
 
 ## Direction contract
 
