@@ -172,11 +172,11 @@ window.SCR = (function () {
     var term = '<p class="term-line"><b>' + esc(D.chapter.term) + '</b> · ' + esc(D.chapter.week) + '</p>';
     var body;
     if (isD(ctx)) {
-      var owe = U.box({ title: 'What I owe', body: st.empty ? U.emptyRow('You don’t owe anything.') : U.row({ title: 'Spring dues', meta: 'Due Fri, Mar 19', right: '<span class="num">$85.00</span>', link: true, go: 'owe' }) + U.row({ title: 'Spring formal ticket', meta: 'Due Fri, Mar 26', right: '<span class="num">$40.00</span>', link: true, go: 'owe' }) });
+      var owe = window.MONEY ? window.MONEY.homeBlock(ctx, st) : '';
       var files = U.box({ title: 'Recently shared files', body: D.files.slice(0, 3).map(function (f) { return U.row({ lead: '<span class="thumb" style="width:32px;height:32px">' + I(f.kind, 16) + '</span>', title: esc(f.name), meta: esc(f.updated), link: true, go: 'files' }); }).join('') });
       body = term + '<div class="two-col"><div class="stack">' + progress + tasks + upcoming + signup + '</div><div class="stack">' + owe + ann + files + '</div></div>';
     } else {
-      body = term + '<div class="stack">' + progress + tasks + upcoming + signup + ann + '</div>';
+      body = term + '<div class="stack">' + progress + tasks + upcoming + signup + (window.MONEY ? window.MONEY.homeBlock(ctx, st) : '') + ann + '</div>';
     }
     return { nav: 'home', body: body, toast: st.toast };
   };

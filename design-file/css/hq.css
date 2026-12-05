@@ -1059,3 +1059,58 @@
 .hq .pm-covers { margin-top: 8px; }
 .hq .pm-addr.t-mono { font-size: var(--fs-small); font-weight: 400; color: var(--fg-default); }
 .hq .pm-note + div[style] + .pm-step, .hq .pm-pad + .pm-step { border-top: 1px solid var(--border-muted); }
+/* ===== Money (PR "Design: money"; DESIGN.md › Layout › Money) ===== */
+.hq.sz-desktop .mn-col, .hq.sz-tablet .mn-col { max-width: 720px; }
+.hq .mn-gap { height: var(--box-gap); }
+.hq .mn-gap16 { height: 16px; }
+.hq .mn-tl { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; }
+.hq .mn-ml { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hq .mn-amt { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg-default); }
+.hq .mn-struck { text-decoration: line-through; color: var(--fg-muted); }
+.hq .mn-row .row-main { min-width: 0; }
+.hq .mn-end { display: flex; align-items: center; gap: 4px; flex: none; align-self: center; }
+.hq .mn-end .btn.icon { margin-right: -8px; }
+.hq .mn-total { background: var(--canvas-subtle); font-weight: 600; }
+.hq .mn-total .row-main { font-weight: 600; }
+.hq .mn-reason { display: flex; gap: 4px; align-items: flex-start; margin-top: 4px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-default); }
+.hq .mn-reason .i { color: var(--fg-muted); flex: none; margin-top: 3px; }
+.hq .f-hint .i { vertical-align: -2px; color: var(--fg-muted); }
+.hq .mn-warn { display: flex; gap: 4px; align-items: flex-start; margin-top: 4px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--attention-fg); }
+.hq .mn-warn .i { flex: none; margin-top: 2px; }
+.hq .mn-money { width: 160px; }
+.hq .mn-money.row-w { width: 120px; flex: none; }
+.hq .mn-money .pre { color: var(--fg-muted); margin-right: 8px; }
+.hq .mn-money .v { font-variant-numeric: tabular-nums; }
+.hq .mn-howto { margin-top: 8px; }
+.hq .mn-howto b { color: var(--fg-default); font-weight: 600; }
+.hq .mn-show { width: 152px; }
+.hq.sz-phone .mn-show { width: 136px; }
+.hq .mn-copy { display: block; }
+.hq .mn-due { display: inline-flex; align-items: center; gap: 8px; }
+.hq .mn-term { margin-bottom: 16px; }
+.hq .mn-term .field { margin-top: 0; }
+.hq.sz-desktop .mn-term .inp, .hq.sz-tablet .mn-term .inp { width: 240px; }
+.hq .mn-ltools { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 16px; }
+.hq .mn-ltools .field { margin-top: 0; width: 160px; }
+.hq .mn-ltools .field:nth-child(3) { width: 200px; }
+.hq .mn-ltools .grow { flex: 1; }
+.hq .mn-ptools { display: flex; gap: 8px; margin-bottom: 16px; }
+.hq .mn-ptools .btn { flex: 1; }
+.hq .mn-ptools + .chips { margin-top: -4px; }
+.hq .tbl td.mn-what { min-width: 180px; }
+.hq .mn-kind { font-weight: 400; margin-left: 4px; }
+.hq .mn-budget { align-items: center; }
+.hq .mn-budget .pbar { margin: 10px 0 8px; }
+.hq .mn-labels { margin: 8px 0 16px; }
+.hq .mn-btns { margin: -4px 0 16px; }
+.hq .mn-indent { margin: 8px 0 0 24px; }
+.hq .mn-days { display: flex; align-items: center; gap: 8px; }
+.hq .mn-pick { gap: 8px; }
+.hq .mn-amtrow { align-items: center; gap: 12px; }
+.hq .mn-chosen { margin-top: 8px; }
+.hq .ta.error { border-color: var(--danger-fg); }
+.hq .tbl tr.link td { cursor: pointer; }
+.hq .mn-wrap { overflow-wrap: anywhere; min-width: 0; }
+.hq .mn-lead + .field { margin-top: 16px; }
+.hq .mn-wrap { overflow-wrap: normal; overflow: hidden; }
+.hq .mn-wrap a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

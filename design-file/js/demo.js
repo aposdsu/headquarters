@@ -30,10 +30,11 @@ window.DEMO = (function () {
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Check-in, forms, store, reports (PR #167)', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
     ['Groups, positions, permissions (PR #168)', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Approvals', 'approvals'], ['A proposal', 'proposal'], ['Send for approval', 'proposal-form'], ['Hand-over task', 'handover']]],
+    ['Money (PR Design: money)', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget'], ['A waiver to approve', 'money-proposal']]],
     ['System admin login', [['System page', 'sys:system']]]
   ];
   var PLACEHOLDER = {
-    owe: ['What I owe', 'wallet'], requirements: ['Requirements', 'clipboard-list'], money: ['Money', 'banknote'],
+    requirements: ['Requirements', 'clipboard-list'],
     switches: ['Feature switches', 'toggle-right'], audit: ['Audit log', 'scroll-text'], help: ['Help', 'circle-help'], bug: ['Report a bug', 'bug'],
     members: ['Members and invitations', 'user-plus'], admins: ['Admins', 'shield'], sysset: ['Settings', 'settings'], link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
   };
