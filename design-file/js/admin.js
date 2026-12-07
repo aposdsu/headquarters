@@ -20,7 +20,8 @@
   var SEND = 'notifications@hq.aposdsu.org', CALA = 'calendar@hq.aposdsu.org';
   function failFlash(ctx) { return U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }); }
   function addBtnHead(text, act) { return U.btn(text, { size: 'sm', icon: 'plus', act: act }); }
-  function addBtnBelow(ctx, text, act) { return isD(ctx) ? '' : '<div style="margin-top:12px">' + U.btn(text, { size: 'lg', icon: 'plus', full: true, act: act }) + '</div>'; }
+  // Tablet and desktop: the small default button in the box header (Layout › Tablets); phones: full width under the box.
+  function addBtnBelow(ctx, text, act) { return !isP(ctx) ? '' : '<div style="margin-top:12px">' + U.btn(text, { size: 'lg', icon: 'plus', full: true, act: act }) + '</div>'; }
 
   /* ---------- One settings frame for Chapter settings and the system admin's Settings (the Member settings layout) ---------- */
   var CH = { title: 'Chapter settings', nav: 'chapter', home: 'chapter', groups: [
@@ -36,11 +37,11 @@
     o = o || {};
     var fl = o.flash ? o.flash + '<div class="set-gap"></div>' : '';
     var lead = o.lead ? '<p class="set-lead ad-lead">' + o.lead + '</p>' : '';
-    if (isD(ctx)) {
+    if (!isP(ctx)) {
       var sub = '<nav class="set-sub" aria-label="' + esc(cfg.title) + '">' + visible(cfg, o.only).map(function (g) {
         return '<a href="#" class="nav-item' + (g[0] === key ? ' cur' : '') + '" data-go="' + g[3] + '"' + (g[0] === key ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + g[1] + '</span></a>';
       }).join('') + '</nav>';
-      return { sys: !!cfg.sys, nav: cfg.nav, body: '<h1 class="t-page set-h1">' + esc(cfg.title) + '</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + lead + fl + body + (o.deskFoot || '') + '</div></div>', overlay: o.overlay, toast: o.toast };
+      return { sys: !!cfg.sys, nav: cfg.nav, body: '<h1 class="t-page set-h1">' + esc(cfg.title) + '</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + lead + fl + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
     return { sys: !!cfg.sys, nav: cfg.nav, back: o.back || cfg.title, width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + lead + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
@@ -79,7 +80,7 @@
   var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
   S.chapterSettings = function (ctx, st) {
     st = st || {};
-    if (isD(ctx)) return S.chGeneral(ctx, st);
+    if (!isP(ctx)) return S.chGeneral(ctx, st);
     var sums = {}; for (var k in CH_SUM) sums[k] = esc(CH_SUM[k]);
     if (st.gbroken) sums.google = '<span class="ad-bad">Sending account disconnected</span>';
     return home(ctx, CH, sums, st);
@@ -163,7 +164,7 @@
       var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: lopen ? 'rs:ch-menu:overlay:' : l[0] === 'Discord' ? 'rs:ch-menu:overlay:menu' : null });
       return '<div class="row ad-row">' + U.av(null, 32, { icon: 'external-link' }) + '<div class="row-main"><div class="row-title">' + esc(l[0]) + '</div><div class="row-meta ad-ell">' + esc(l[1]) + '</div></div>' + anchoredMenu(more, 'More for ' + l[0], items, lopen) + '</div>';
     }).join('');
-    var linksBox = U.box({ head: '<h2 class="t-section">Links</h2>' + (st.empty ? '' : U.counter(LINKS.length)), aside: d ? addBtnHead('Add link', 'rs:ch-menu:overlay:add') : '', body: linkRows, cls: 'ad-relbox' + (st.overlay === 'menu' ? ' ad-open' : '') });
+    var linksBox = U.box({ head: '<h2 class="t-section">Links</h2>' + (st.empty ? '' : U.counter(LINKS.length)), aside: !isP(ctx) ? addBtnHead('Add link', 'rs:ch-menu:overlay:add') : '', body: linkRows, cls: 'ad-relbox' + (st.overlay === 'menu' ? ' ad-open' : '') });
     var overlay = '';
     if (st.overlay === 'add' || st.overlay === 'edit') {
       var e = st.err;
@@ -224,7 +225,7 @@
     }
     var list = st.empty
       ? U.box({ body: U.empty({ icon: 'users', title: 'No account types yet', text: 'Add the kinds of member your chapter has, like Potential New Member, Active and Alumni.', btn: U.btn('New account type', { size: bsz(ctx), icon: 'plus', act: add }) }) })
-      : U.box({ head: '<h2 class="t-section">Account types</h2>' + U.counter(all.length), aside: d ? addBtnHead('New account type', add) : '', body: listBody, cls: st.menu ? 'ad-open' : '' }) + addBtnBelow(ctx, 'New account type', add);
+      : U.box({ head: '<h2 class="t-section">Account types</h2>' + U.counter(all.length), aside: !isP(ctx) ? addBtnHead('New account type', add) : '', body: listBody, cls: st.menu ? 'ad-open' : '' }) + addBtnBelow(ctx, 'New account type', add);
     var stages = window.MB && !st.empty ? window.MB.stagesSection(ctx, st) : '';
     var sb = window.MB ? window.MB.saveBar(ctx, 'Save changes', 'toast:Saved.', 'chapter') : {};
     var overlay = st.overlay === 'delete' ? typeDelete(ctx, st.del) : '';
@@ -260,7 +261,7 @@
     var d = isD(ctx), TERMS = st.noSummer ? TERMS0.slice(1) : TERMS0;
     var body = st.empty
       ? U.box({ body: U.empty({ icon: 'calendar-range', title: 'No terms yet', text: 'Add the term you’re in now, then make it current.', btn: U.btn('New term', { size: bsz(ctx), icon: 'plus', act: 'rs:ch-term:mode:new' }) }) })
-      : U.box({ head: '<h2 class="t-section">Terms</h2>' + U.counter(TERMS.length), aside: d ? addBtnHead('New term', 'rs:ch-term:mode:new') : '', body: TERMS.map(function (t) {
+      : U.box({ head: '<h2 class="t-section">Terms</h2>' + U.counter(TERMS.length), aside: !isP(ctx) ? addBtnHead('New term', 'rs:ch-term:mode:new') : '', body: TERMS.map(function (t) {
         return U.row({ title: esc(t[0]), meta: esc(t[1]), right: t[2] && !st.nocurrent ? U.lbl('accent', 'Current') : '', link: true, act: t[2] ? 'rs:ch-term:mode:current' : 'rs:ch-term:mode:edit' });
       }).join('') }) + addBtnBelow(ctx, 'New term', 'rs:ch-term:mode:new');
     var flash = st.nocurrent ? U.flash('attention', 'No term is current. Open the term you’re in and make it current, so home pages and requirements know which term it is.') : null;
@@ -299,7 +300,7 @@
     var g = st.group === 'Money' ? 'Money' : 'Check-in', form;
     if (g === 'Money') form = U.field({ label: 'Venmo account', hint: 'Members pay store orders here. Start with @.', inp: { value: '@apo-sdsu' } });
     else form = '<div class="field"><div class="f-label">Ways to check in</div>' + U.check(true, 'Scan a QR code (checks location)') + U.check(true, 'Send a photo') + U.check(true, 'Type the code at online events') + '</div>' +
-      U.field({ label: 'How near counts', hint: 'Phones indoors can be a few hundred meters off.', inp: { value: '250 m', select: true } }) + '<div style="margin-top:16px">' + U.switchRow('Let people check in without signing up', false) + '</div>';
+      U.field({ label: 'How near counts', hint: 'Phones indoors can be a few hundred meters off.', inp: { value: '250 m', select: true } }) + '<div class="field">' + U.check(false, 'Let people check in without signing up', 'They’re added to the list when they check in.') + '</div>'; // a checkbox: it saves with the form
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'chapter');
     return frame(ctx, CH, g === 'Money' ? 'money' : 'checkin', g, '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };
@@ -318,7 +319,8 @@
     var btn = ro ? '' : state === 'none' ? gbtn('Continue with Google') : state === 'connecting' ? gbtn('Connecting…', true) : state === 'broken' ? gbtn('Reconnect') : '';
     var meta = '<div class="row-meta">' + addr + '</div>' + (ro ? '' : '<div class="row-meta">' + what + '</div>') + (line ? '<div class="row-meta">' + line + '</div>' : '') + waiting;
     if (d) return '<div class="row">' + ic(send ? 'mail' : 'calendar') + '<div class="row-main"><div class="row-title">' + title + '</div>' + meta + '</div><div class="ad-gright">' + label + btn + '</div></div>';
-    return '<div class="row">' + ic(send ? 'mail' : 'calendar') + '<div class="row-main"><div class="row-title">' + title + '</div>' + meta + ((label || btn) ? '<div class="ad-gunder">' + label + btn + '</div>' : '') + '</div></div>';
+    // Phones and tablets: the state label on the first line, beside the account's name; the button under the text.
+    return '<div class="row">' + ic(send ? 'mail' : 'calendar') + '<div class="row-main"><div class="row-title ad-gtop"><span>' + title + '</span>' + label + '</div>' + meta + (btn ? '<div class="ad-gunder">' + btn + '</div>' : '') + '</div></div>';
   }
   S.chGoogle = function (ctx, st) {
     st = st || {};
@@ -356,7 +358,7 @@
     var body;
     if (st.tab === 'testers') {
       var list = st.emptyTesters ? '<p class="t-small muted" style="margin-top:8px">No testers yet.</p>' : '<div class="box" style="margin-top:8px">' + TESTERS.map(function (id) { var m = who(id); return U.chosen({ lead: U.av(m, isD(ctx) ? 24 : 32), name: U.name(m), meta: m.pos || m.type }); }).join('') + '</div>';
-      body = '<p class="t-small muted ad-p">Testers see features that are on for testers, before everyone else. Choose officers who’ll try them and report bugs.</p>' + U.input({ icon: 'search', ph: 'Add testers' }) + list;
+      body = '<p class="t-small muted ad-p">Testers see features that are on for testers, before everyone else. Choose officers who’ll try them and report bugs.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add testers' }) + list + '</div>';
     } else if (st.loading) {
       body = U.box({ body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Feature</th><th>State</th><th>Last changed</th></tr></thead><tbody>' + [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:' + [60, 45, 70, 50, 65][i - 1] + '%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:50%"></span></td></tr>'; }).join('') + '</tbody></table></div>' : U.skelRows(3) });
     } else if (d) {
@@ -364,6 +366,12 @@
         var v = over[i] != null ? +over[i] : s[2];
         return '<tr><td><div class="strong">' + esc(s[0]) + '</div><div class="t-small muted">' + esc(s[1]) + '</div></td><td>' + U.segs(opts, v, { act: 'rs:switches:overlay:row' + i, aria: 'State of ' + s[0], style: 'width:264px' }) + '</td><td class="t-small muted nw">' + esc(over[i] != null ? 'Mar 15 by Alex Kim' : s[3]) + '</td></tr>';
       }).join('') + '</tbody></table></div>' });
+    } else if (ctx.size === 'tablet') {
+      // Tablets: name, what it covers and the last change on the left; the 264px control on the right, 40px tall.
+      body = U.box({ body: SW.map(function (s, i) {
+        var v = over[i] != null ? +over[i] : s[2];
+        return '<div class="row ad-swrow"><div class="row-main"><div class="row-title">' + esc(s[0]) + '</div><div class="row-meta">' + esc(s[1]) + '</div><div class="row-meta">' + (s[3] === 'Never changed' ? 'Never changed' : 'Changed ' + esc(over[i] != null ? 'Mar 15 by Alex Kim' : s[3])) + '</div></div>' + U.segs(opts, v, { act: 'rs:switches:overlay:row' + i, aria: 'State of ' + s[0], style: 'width:264px;flex:none' }) + '</div>';
+      }).join('') });
     } else {
       body = U.box({ body: SW.map(function (s, i) {
         var v = over[i] != null ? +over[i] : s[2];
@@ -422,8 +430,9 @@
         (st.loading ? '' : U.pager({ total: st.filtered ? 38 : 2184 }));
     } else {
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
-        var w = auditWho(a[0], 32);
-        return '<div class="row">' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b> ' + esc(a[1]).replace('{r}', a[6] ? esc(a[2]) : '<a href="#">' + esc(a[2]) + '</a>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div></div>';
+        // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
+        var w = auditWho(a[0], 32), tag = a[6] ? 'div' : 'a';
+        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b> ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
       }).join('') }) + (st.loading ? '' : '<div class="ad-more">' + U.btn('Show more', { size: 'lg' }) + '</div>');
     }
     var overlay = '';
@@ -453,7 +462,9 @@
     st = st || {};
     var sysadmin = !st.member;
     var db = D.meters[0];
-    var boxes = [U.box({ title: db.box, aside: esc(db.plan), body: db.items.map(function (mt) { return U.meterRow(mt, st.loading); }).join('') })];
+    // st.ok: every meter within its limit (the database's compute hours too).
+    var dbItems = st.ok ? db.items.map(function (mt) { return mt.state === 'out' ? { name: mt.name, state: 'ok', pct: 38, fig: '38 of 100 hours', note: 'Resets Apr 1', aria: mt.name + ', 38 of 100 used, within limit' } : mt; }) : db.items;
+    var boxes = [U.box({ title: db.box, aside: esc(db.plan), body: dbItems.map(function (mt) { return U.meterRow(mt, st.loading); }).join('') })];
     var email = st.fail ? { name: 'Emails sent today', state: 'fail', service: 'Gmail' } : st.emailOut ? { name: 'Emails sent today', state: 'out', pct: 82, fig: '1,640 of 2,000', note: 'Runs out around 8 PM at this pace', aria: 'Emails sent today, 1,640 of 2,000, runs out early' } : { name: 'Emails sent today', state: 'ok', pct: 6, fig: '120 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 120 of 2,000, within limit' };
     boxes.push(U.box({ title: 'Email', aside: 'Gmail, through the sending account', body: U.meterRow(email, st.loading) }));
     boxes.push(U.box({ title: 'Background jobs', aside: 'Upstash QStash free plan', body: U.meterRow({ name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 4:00 PM', aria: 'Jobs run today, 40 of 1,000, within limit' }, st.loading) }));
@@ -466,7 +477,18 @@
     boxes.push(U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Tue, Mar 16, 3:12 AM' : 'Thu, Mar 18, 3:12 AM'), st.overdue ? '52 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) }));
     var ext = function (t, s) { return '<a href="#" class="row row-link">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
     boxes.push(U.box({ title: 'Usage elsewhere', body: ext('PostHog', 'Errors and recordings') + ext('Vercel', 'Hosting') }));
-    return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p><div class="stack">' + boxes.join('') + '</div>', gflash: !sysadmin && gb ? gWarn('send') : '', toast: st.toast };
+    // What needs a look, at the top (DESIGN.md › System page: email, jobs, storage and Google): each problem a link to its row.
+    var look = [], danger = false;
+    if (!st.ok && dbItems.some(function (mt) { return mt.state === 'out'; })) { look.push('Compute hours run out Mar 24'); danger = true; }
+    if (st.emailOut) { look.push('Emails run out around 8 PM'); danger = true; }
+    if (st.fail) look.push('Emails sent today couldn’t be read');
+    if (st.near) look.push('File storage is 86% used');
+    if (gb) { look.push('Sending account disconnected'); danger = true; }
+    if (st.overdue) { look.push('Backup overdue'); danger = true; }
+    var summary = st.loading ? '' : look.length ? U.flash(danger ? 'danger' : 'attention', look.length === 1 ? '1 thing needs a look' : look.length + ' things need a look', null, { extra: '<ul class="ad-look">' + look.map(function (t) { return '<li><a href="#">' + esc(t) + '</a></li>'; }).join('') + '</ul>' }) : '<p class="t-small muted">Everything is within its limit.</p>';
+    // Desktop: the service boxes in two alternating columns, as Home's blocks; Usage elsewhere full width under both.
+    var grid = isD(ctx) ? '<div class="ad-syscols"><div class="stack">' + [boxes[0], boxes[2], boxes[4]].join('') + '</div><div class="stack">' + [boxes[1], boxes[3], boxes[5]].join('') + '</div></div>' + boxes[6] : '<div class="stack">' + boxes.join('') + '</div>';
+    return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + grid, gflash: !sysadmin && gb ? gWarn('send') : '', toast: st.toast };
   };
 
   /* ================= System admin: Admins ================= */
@@ -476,13 +498,13 @@
   S.admins = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), list = st.one ? ADMINS.slice(0, 1) : ADMINS;
-    var act = d ? U.btn('Add admin', { v: 'primary', size: 'lg', act: 'rs:admins:overlay:add' }) : U.btn('', { v: 'icon', icon: 'plus', aria: 'Add admin', size: 'lg', act: 'rs:admins:overlay:add' });
+    var act = !isP(ctx) ? U.btn('Add an admin', { v: 'primary', size: 'lg', act: 'rs:admins:overlay:add' }) : U.btn('', { v: 'icon', icon: 'plus', aria: 'Add an admin', size: 'lg', act: 'rs:admins:overlay:add' });
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Admins</h1><div class="ph-sub">Admins can change every permission in HQ. They don’t need a position, and their role has no term.</div></div>' + act + '</div>';
     var box1 = st.empty ? U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'Add the first admin. They set up the chapter from there.' }) })
       : U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox', body: list.map(function (a, i) {
         return '<div class="row ad-row">' + U.av(who(a[0]), d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(nm(a[0])) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(a[0]), size: d ? 'md' : 'lg', act: i === 0 ? 'rs:admins:overlay:menu' : null }) + '</div>';
       }).join('') });
-    var box2 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can see the System page', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find System in their Admin menu. They see the numbers but can’t change these settings.</p>' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div>' +
+    var box2 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can see the System page', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find System in their Admin menu. They see the numbers but can’t change these settings.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div></div>' +
       (st.one ? U.emptyRow('Only you can see the System page.') : U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' })) }) + '</div>';
     var overlay = '';
     if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>' + rowMenu('More for Priya Raman', [['Remove admin role…', st.one ? 'rs:admins:overlay:last' : 'rs:admins:overlay:remove', true]], d ? 'top:194px;right:52px' : isP(ctx) ? 'top:276px;right:32px' : 'top:272px;right:48px');
@@ -499,7 +521,7 @@
   /* ================= System admin: Settings ================= */
   S.sysset = function (ctx, st) {
     st = st || {};
-    if (isD(ctx)) return S.ssAlerts(ctx, st);
+    if (!isP(ctx)) return S.ssAlerts(ctx, st);
     return home(ctx, SYS, { alerts: 'Database hours on; 3 off', uploads: 'Photos 80, graphics 92', twostep: 'Off for admins and members' }, st);
   };
   var ALERTS = [['Database hours', 'At 50% and 80% · System admin, Kingsley Ramos', true], ['Emails sent today', 'Off'], ['Jobs run today', 'Off'], ['Files stored', 'Off']];
@@ -514,7 +536,7 @@
     var off = !!st.off, e = st.err, dis = off ? 'disabled' : '';
     var name = off ? 'Jobs run today' : 'Database hours';
     var lv1 = e === 'level' ? '120' : off ? '80' : '50', lv2 = e === 'order' ? '40' : off ? '' : '80';
-    var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About alert levels', size: 'sm', cls: 'ad-info' }) + (st.tip ? '<span class="tip ad-tip" role="tooltip">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : '') + '</span>';
+    var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About alert levels', size: 'sm', cls: 'ad-info' }) + (st.tip === 'pop' ? '<span class="menu open-in ad-pop ad-popu" role="dialog" aria-label="About alert levels">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : st.tip ? '<span class="tip ad-tip" role="tooltip">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : '') + '</span>';
     var form = '<div class="field" style="margin-top:0">' + U.check(!off, 'Send this alert', null, off ? 'rs:ss-alert-off:off:false' : null) + '</div>' +
       '<div class="ad-levels">' + U.field({ label: 'First alert at', right: tip, inp: { value: lv1, suffix: '%', state: e === 'level' ? 'error' : dis, cls: 'ad-num' } }) + U.field({ label: 'Second alert at', opt: true, inp: { value: lv2, suffix: '%', state: e === 'order' ? 'error' : dis, cls: 'ad-num' } }) + '</div>' +
       '<div class="f-hint" style="margin-top:8px">Of the limit.</div>' +
@@ -556,8 +578,9 @@
       return '<div class="field' + (off ? ' ad-dis' : '') + '"><div class="f-label">' + label + '</div>' + (hint ? '<div class="f-hint">' + hint + '</div>' : '') + '<div class="radios">' +
         opt('off', 'Off', null) + opt('optional', 'Optional', hints[0]) + opt('required', 'Required', hints[1]) + '</div></div>';
     };
-    var form = radios('For admins', ad, 'rs:ss-twostep:admins', ['Each admin can turn it on in their own Settings.', 'Admins set it up the next time they sign in.'], RANK[ev], ev === 'required' ? 'Included in Everyone.' : ev === 'optional' ? 'Can’t be lower than Everyone’s setting.' : null) +
-      radios('For everyone', ev, 'rs:ss-twostep:everyone', ['Each member can turn it on in their own Settings.', 'Every member sets it up the next time they sign in.'], 0) +
+    // For everyone first: it limits For admins, so a change shows its effect below it.
+    var form = radios('For everyone', ev, 'rs:ss-twostep:everyone', ['Each member can turn it on in their own Settings.', 'Every member sets it up the next time they sign in.'], 0) +
+      radios('For admins', ad, 'rs:ss-twostep:admins', ['Each admin can turn it on in their own Settings.', 'Admins set it up the next time they sign in.'], RANK[ev], ev === 'required' ? 'Included in Everyone.' : ev === 'optional' ? 'Can’t be lower than Everyone’s setting.' : null) +
       '<div class="field' + (off ? ' ad-dis' : '') + '"><div class="f-label">Kinds allowed</div>' + U.check(!st.noKind, 'An authenticator app (like Google Authenticator)') + U.check(false, 'A code sent by email', 'Less safe: anyone who can read the member’s email can sign in.') +
       (st.noKind ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Choose at least one kind.</span></div>' : '') + '<p class="t-small muted" style="margin-top:8px">Backup codes always come with it.</p></div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', !st.overlay && (ad === 'required' || ev === 'required') ? 'rs:ss-twostep:overlay:require' : 'toast:Saved.');
@@ -572,14 +595,23 @@
   S.help = function (ctx, st) {
     st = st || {};
     var md = String(window.HELP_MD || '');
-    var head = '<header class="read-h"><a href="#" class="home" data-go="home" style="display:flex;align-items:center;gap:8px;color:var(--fg-default)">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a><div class="end">' + U.av(D.member(D.me), 32) + '</div></header>';
+    // Signed in (st.out not set): inside the app shell, the text in the 720px reading column. Phones: "On this page" as a box of 44px link rows.
+    if (!st.out) {
+      var html = U.md(md);
+      if (isP(ctx)) html = html.replace(/<ul>([\s\S]*?)<\/ul>/, function (m, inner) {
+        var rows = inner.replace(/<li>\s*<a href="([^"]*)">([\s\S]*?)<\/a>\s*<\/li>/g, function (x, href, t) { return '<a class="row row-link ad-toc" href="' + href + '"><div class="row-main"><div class="row-title">' + t + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>'; });
+        return '<section class="box ad-tocbox">' + rows + '</section>';
+      });
+      return { nav: 'help', body: '<article class="reading ad-help">' + html + '</article>' };
+    }
+    var head = '<header class="read-h"><a href="#" class="home" data-go="home" style="display:flex;align-items:center;gap:8px;color:var(--fg-default)">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a><div class="end"><a href="#" data-go="signin">Sign in</a></div></header>';
     return { bare: true, body: head + '<article class="reading">' + U.md(md) + '<footer class="read-foot muted-links"><a href="#" data-go="about">About</a> · <a href="#" data-go="privacy">Privacy notice</a></footer></article>' };
   };
 
   /* ================= Tooltips: the info button, shown on a form ================= */
   S.tooltips = function (ctx, st) {
     st = st || {};
-    var r = S.ssAlert(ctx, { tip: !isP(ctx) });
+    var r = S.ssAlert(ctx, { tip: isD(ctx) ? true : ctx.size === 'tablet' ? 'pop' : false }); // tablets are touch: a tap opens the popover under the button
     if (isP(ctx)) r.overlay = '<div class="backdrop clear" data-act="close-overlay"></div><div class="menu open-in ad-pop" role="dialog" aria-label="About alert levels" style="top:250px;left:16px">HQ checks once a day and emails the people chosen when a meter passes a level.</div>';
     return r;
   };
@@ -601,7 +633,8 @@
     var send = U.btn('Send report', { v: 'primary', size: big ? 'lg' : 'md', act: s === 'empty' || s === 'err' ? 'rs:bug:state:err' : 'bugsent', loading: s === 'sending', loadingText: 'Sending…', disabled: s === 'offline' });
     var cancel = U.btn('Cancel', { act: 'close-overlay', size: big ? 'lg' : 'md' });
     var off = s === 'offline' ? '<span class="t-small muted ad-offline">You’re offline.</span>' : '';
-    return isP(ctx) ? SCR.sheet(ctx, { title: 'Report a bug', body: body, foot: send + cancel + off, stack: true }) : SCR.dialog(ctx, { title: 'Report a bug', body: body, foot: off + cancel + send });
+    // Phones: the reason sits centred directly above the stacked buttons, next to the disabled one.
+    return isP(ctx) ? SCR.sheet(ctx, { title: 'Report a bug', body: body, foot: off + send + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Report a bug', body: body, foot: off + cancel + send });
   }
   window.ADMIN = { bugDialog: bugDialog, gWarn: gWarn };
   S.bug = function (ctx, st) {

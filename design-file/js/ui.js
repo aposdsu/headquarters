@@ -135,7 +135,7 @@ window.U = (function () {
       (o.dismiss ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'md', act: o.dismissAct }) : '') + '</div>';
   }
   function toast(text, kind, action) {
-    return '<div class="toast" role="status">' + (kind === 'error' ? I('circle-alert', 16, 'bad') : I('check', 16, 'ok')) + '<span>' + esc(text) + '</span>' + (action ? '<a class="act" href="#" data-act="undo">' + esc(action) + '</a>' : '') + (kind === 'error' ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'sm', act: 'dismiss-toast' }) : '') + '</div>';
+    return '<div class="toast" role="status">' + (kind === 'error' ? I('circle-alert', 16, 'bad') : I('check', 16, 'ok')) + '<span>' + esc(text) + '</span>' + (action ? btn(action, { v: 'invisible', size: 'sm', act: 'undo', cls: 'act' }) : '') + (kind === 'error' ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'sm', act: 'dismiss-toast' }) : '') + '</div>';
   }
   function fact(icon, value, second, o) {
     o = o || {};

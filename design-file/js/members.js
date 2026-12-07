@@ -70,16 +70,20 @@
   S.members = function (ctx, st) {
     st = st || {};
     var tab = st.tab || (st.sent ? 'invitations' : 'members'), d = isD(ctx);
-    var action = d ? '<div class="btn-row">' + U.btn('Roster check', { icon: 'list-checks', size: 'lg', go: 'roster-check' }) + U.btn('Import', { icon: 'upload', size: 'lg', go: 'import' }) + U.btn('Invite someone', { v: 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
-      : U.btn('', { v: 'icon', icon: 'user-plus', aria: 'Invite someone', size: 'lg', act: 'rs:members:overlay:invite' });
-    var under = d ? '' : '<div class="mb-two">' + U.btn('Import', { icon: 'upload', size: 'lg', go: 'import' }) + U.btn('Roster check', { icon: 'list-checks', size: 'lg', go: 'roster-check' }) + '</div>';
+    // Tablet and desktop: Roster check, Import and the green Invite someone on the title line (they fit 648px).
+    // Phone: a "…" menu holding Roster check and Import, then the Invite someone icon button; no row of buttons under the title.
+    var hmenu = st.overlay === 'hmenu' ? menuPop(ctx, [{ t: 'Roster check', icon: 'list-checks', go: 'roster-check' }, { t: 'Import', icon: 'upload', go: 'import' }], 'right:0;top:calc(100% + 4px)') : '';
+    var action = !isP(ctx) ? '<div class="btn-row">' + U.btn('Roster check', { icon: 'list-checks', size: 'lg', go: 'roster-check' }) + U.btn('Import', { icon: 'upload', size: 'lg', go: 'import' }) + U.btn('Invite someone', { v: 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
+      : '<div class="btn-row" style="gap:4px"><span class="sel-anchor mb-anchor">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for members', size: 'lg', act: 'rs:members:overlay:' + (st.overlay === 'hmenu' ? '' : 'hmenu') }) + hmenu + '</span>' +
+        U.btn('', { v: 'icon', icon: 'user-plus', aria: 'Invite someone', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>';
+    var under = '';
     var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: 601, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : st.canceled ? 24 : st.sent && st.newPerson ? 26 : 25, cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: st.empty && tab === 'removed' ? 0 : st.deleted ? 5 : 4, cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
     var body = tab === 'invitations' ? invitations(ctx, st) : tab === 'removed' ? removed(ctx, st) : membersTab(ctx, st);
     return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Members and invitations', action) + under + tabs + body, overlay: overlays(ctx, st), toast: st.toast ? U.toast(st.toast) : null };
   };
 
   function membersTab(ctx, st) {
-    var d = isD(ctx), sel = !!st.sel;
+    var d = isD(ctx), sel = !!st.sel, w = !isP(ctx); // w: the desktop's columns (tablet and desktop)
     var search = '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members', aria: 'Search members' }) + (d ? U.input({ value: 'All account types', select: true, cls: 'mb-type', aria: 'Account type' }) : '') +
       '<button type="button" class="btn" data-act="note:Filter members">' + I('sliders-horizontal', 16) + '<span>Filter</span></button></div>';
     if (st.loading) return search + U.box({ head: '<h2 class="t-section">Members</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="cbcol"></th><th>Name</th><th>Account type</th><th>Position</th><th>Last signed in</th><th></th></tr></thead></table></div>' + U.skelRows(5) });
@@ -89,11 +93,11 @@
       var r = st.graduated && ['df', 'jl', 'mc'].indexOf(r0[0]) >= 0 ? [r0[0], 'Alumni', r0[2], r0[3]] : r0;
       var m = M(r[0]), on = sel && picked.indexOf(r[0]) >= 0, me = r[0] === D.me;
       var last = /^(Never|Not joined yet|No email)$/.test(r[3]) ? '<span class="muted">' + r[3] + '</span>' : r[3];
-      var nameCell = '<span class="who">' + (d ? '' : cbx(on, 'Select ' + U.name(m), 'rs:members:sel:' + !sel)) + U.av(m, 24) + '<span class="mb-nm"><a href="#" class="strong mb-name" data-go="profile:' + r[0] + '">' + esc(U.name(m)) + '</a>' + (d ? ' <span class="muted t-small">' + esc(m.pronouns) + '</span>' : '') + '</span>' + (d ? '' : more(ctx, U.name(m), 'rs:members:overlay:rowmenu')) + '</span>';
-      return '<tr' + (on ? ' class="mb-on"' : '') + '>' + (d ? '<td class="cbcol">' + cbx(on, 'Select ' + U.name(m), 'rs:members:sel:' + !sel) + '</td>' : '') + '<td class="sticky-col">' + nameCell + '</td><td class="nw">' + r[1] + '</td><td>' + (r[2] ? U.lbl('', r[2]) : '<span class="muted">—</span>') + '</td><td class="nw">' + last + '</td>' + (d ? '<td class="r">' + more(ctx, U.name(m), 'rs:members:overlay:rowmenu') + '</td>' : '') + '</tr>';
+      var nameCell = '<span class="who">' + (w ? '' : cbx(on, 'Select ' + U.name(m), 'rs:members:sel:' + !sel)) + U.av(m, 24) + '<span class="mb-nm"><a href="#" class="strong mb-name" data-go="profile:' + r[0] + '">' + esc(U.name(m)) + '</a>' + (d ? ' <span class="muted t-small">' + esc(m.pronouns) + '</span>' : '') + '</span>' + (w ? '' : more(ctx, U.name(m), 'rs:members:overlay:rowmenu')) + '</span>';
+      return '<tr' + (on ? ' class="mb-on"' : '') + '>' + (w ? '<td class="cbcol">' + cbx(on, 'Select ' + U.name(m), 'rs:members:sel:' + !sel) + '</td>' : '') + '<td class="sticky-col">' + nameCell + '</td><td class="nw">' + r[1] + '</td><td>' + (r[2] ? U.lbl('', r[2]) : '<span class="muted">—</span>') + '</td><td class="nw">' + last + '</td>' + (w ? '<td class="r">' + more(ctx, U.name(m), 'rs:members:overlay:rowmenu') + '</td>' : '') + '</tr>';
     }).join('');
-    var th = '<thead><tr>' + (d ? '<th class="cbcol">' + cbx(false, 'Select all') + '</th>' : '') + '<th class="sticky-col">' + (d ? '' : '<span class="who">' + cbx(false, 'Select all') + '<span>') + '<button class="sort on" type="button">Name ' + I('arrow-up', 16) + '</button>' + (d ? '' : '</span></span>') + '</th><th><button class="sort" type="button">Account type ' + I('arrow-up-down', 16) + '</button></th><th>Position</th><th>Last signed in</th>' + (d ? '<th><span class="sr-only">Actions</span></th>' : '') + '</tr></thead>';
-    var table = '<div class="tbl-wrap" style="position:relative"><table class="tbl mb-tbl">' + th + '<tbody>' + rows + '</tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>';
+    var th = '<thead><tr>' + (w ? '<th class="cbcol">' + cbx(false, 'Select all') + '</th>' : '') + '<th class="sticky-col">' + (w ? '' : '<span class="who">' + cbx(false, 'Select all') + '<span>') + '<button class="sort on" type="button">Name ' + I('arrow-up', 16) + '</button>' + (w ? '' : '</span></span>') + '</th><th><button class="sort" type="button">Account type ' + I('arrow-up-down', 16) + '</button></th><th>Position</th><th>Last signed in</th>' + (w ? '<th><span class="sr-only">Actions</span></th>' : '') + '</tr></thead>';
+    var table = '<div class="tbl-wrap" style="position:relative"><table class="tbl mb-tbl' + (w && !d ? ' mb-tab' : '') + '">' + th + '<tbody>' + rows + '</tbody></table>' + (w ? '' : '<span class="fade-edge"></span>') + '</div>';
     var box = sel ? '<section class="box"><div class="box-h" style="padding:0"><div class="bulk-bar"><b>' + picked.length + ' selected</b>' + U.btn('Graduate…', { icon: 'graduation-cap', size: 'sm', act: 'rs:members:overlay:graduate' }) + '</div></div>' + table + '</section>'
       : U.box({ head: '<h2 class="t-section">601 members</h2>', body: table });
     var pager = d ? U.pager({ total: 601 }) : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>';
@@ -206,7 +210,7 @@
   function menuPos(ctx, kind, show) {
     var w = show === 'waiting'; // with Show: Waiting, Liam's row is first; otherwise it's near the bottom and the menu opens upward
     if (isD(ctx)) return kind === 'wait' ? (w ? 'top:281px;right:49px' : 'top:471px;right:49px') : 'top:366px;right:48px'; // no top bar on desktop (2026-12-06)
-    if (ctx.size === 'tablet') return kind === 'wait' ? (w ? 'top:364px;right:33px' : 'top:710px;right:33px') : 'top:483px;right:435px';
+    if (ctx.size === 'tablet') return kind === 'wait' ? (w ? 'top:364px;right:33px' : 'top:710px;right:33px') : 'top:428px;right:41px'; // tablet: the desktop's columns, the … at the row's right end
     return kind === 'wait' ? (w ? 'top:356px;right:25px' : 'top:702px;right:25px') : 'top:475px;right:137px';
   }
   function rowMenu(ctx, id, withProfile, o) {
@@ -264,7 +268,10 @@
     o = o || {};
     var rows = (TIMELINES[o.id] || TIMELINES[o.type] || TIMELINE).map(function (t) {
       return '<div class="pick-h mb-term">' + t[0] + '</div>' + t[1].filter(function (e) { return (o.officer || !e[3]) && !(e[4] && o.noteGone); }).map(function (e) {
-        return U.fact(e[0], e[3] ? '<span class="mb-note">' + esc(e[1]) + '</span>' : esc(e[1]), e[2], { tail: e[3] ? U.lbl('', 'Private') + (e[4] ? U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Delete note', size: 'sm', act: 'rs:profile:overlay:delnote' }) : '') : '' });
+        var priv = e[3] ? U.lbl('', 'Private') + (e[4] ? U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Delete note', size: 'sm', act: 'rs:profile:overlay:delnote' }) : '') : '';
+        // Phones: "Private" and the delete button move onto the note's second line, so the note gets the row's full width.
+        if (e[3] && isP(ctx)) return U.fact(e[0], '<span class="mb-note">' + esc(e[1]) + '</span>', '<span class="mb-noteline"><span>' + esc(e[2]) + '</span>' + priv + '</span>');
+        return U.fact(e[0], e[3] ? '<span class="mb-note">' + esc(e[1]) + '</span>' : esc(e[1]), e[2], { tail: priv });
       }).join('');
     }).join('');
     if (o.loading) rows = U.skelRows(3);
@@ -352,13 +359,13 @@
       : st.missing ? U.flash('attention', 'Add your major. Your chapter asks every member for it. <a href="#" data-go="profile-edit">Edit profile</a>') : '';
     var header = '<div class="mb-phead">' + U.av(mm, d ? 128 : 96) + '<h1 class="t-page mb-pname">' + esc(U.name(mm)) + '</h1>' + (mm.pronouns ? '<div class="t-small muted">' + esc(mm.pronouns) + '</div>' : '') + labels + '</div>';
     var body;
-    if (d) {
+    if (!isP(ctx)) {
       body = '<div class="detail left mb-detail"><div class="mb-side">' + header + (edit ? '<div class="mb-editwrap">' + edit + '</div>' : '') + '<div class="contact-l mb-contact">' + contact + '</div></div>' +
         '<div class="stack">' + flash + about + positions + prog + tl + '</div></div>';
     } else {
       body = header + (edit ? '<div class="mb-editwrap">' + edit + '</div>' : '') + '<div class="stack" style="margin-top:16px">' + flash + about + U.box({ title: 'Contact', body: contact }) + positions + prog + tl + '</div>';
     }
-    return { nav: own ? 'home' : officer ? 'members' : 'roster', back: d ? null : own ? null : officer ? 'Members and invitations' : 'Roster', body: body, overlay: profileOverlay(ctx, st, mm), toast: st.toast ? U.toast(st.toast) : null };
+    return { nav: own ? 'none' : officer ? 'members' : 'roster', back: own ? null : officer ? 'Members and invitations' : 'Roster', body: body, overlay: profileOverlay(ctx, st, mm), toast: st.toast ? U.toast(st.toast) : null };
   };
   // Your own profile and anyone's from the roster draw the same page (screens.js's first version is replaced here).
   S.profile = function (ctx, st) {
@@ -374,7 +381,7 @@
     var id = st.id || 'do', src = M(id) || M('do'), m = { first: src.first, last: src.last, id: src.id }, when = id === 'do' ? 'Mar 2' : 'Mar 15';
     var inner = '<div class="mb-deleted">' + U.av(m, isD(ctx) ? 96 : 64) + '<div style="min-width:0"><h1 class="' + (isD(ctx) ? 'mb-pname' : 't-page') + '" style="margin-top:0">' + esc(U.name(m)) + '</h1><div class="labels" style="margin-top:8px">' + U.lbl('', 'Account deleted') + '</div>' +
       '<p class="muted" style="margin-top:12px">This account was deleted ' + when + '. Its name stays on past events and credit.</p></div></div>';
-    return { nav: 'members', back: isD(ctx) ? null : 'Members and invitations', width: 'form', body: inner };
+    return { nav: 'members', back: 'Members and invitations', width: 'form', body: inner };
   }
 
   function whatChanges(rows) { return U.box({ title: 'What changes', body: rows }); }
@@ -433,10 +440,11 @@
     var under = function (key) {
       var f = F[key];
       if (f.who === 'chapter') return '<div class="mb-chap">' + I('eye', 12) + '<span>Every member sees this. Set by the chapter.</span></div>';
-      var picked = st['see-' + key], cur = picked != null && picked !== '' ? EYE[+String(picked).replace(':', '')] : EYE_KEY[seeOf(key, mm.id)] || 'Every member';
+      var words = own ? EYE : ['Every member', 'Officers', 'Only ' + mm.first], wkey = { every: words[0], officers: words[1], 'private': words[2] };
+      var picked = st['see-' + key], cur = picked != null && picked !== '' ? words[+String(picked).replace(':', '')] : wkey[seeOf(key, mm.id)] || 'Every member';
       var open = st.eye === key, label = (own ? 'Who can see your ' : 'Who can see ' + mm.first + '’s ') + f.name.replace(/ \(.*\)$/, '').toLowerCase();
       var b = '<button type="button" class="btn md mb-eye" aria-label="' + esc(label) + '" aria-haspopup="menu" aria-expanded="' + open + '" data-act="rs:' + route + ':eye:' + (open ? '' : key) + '">' + I('eye', 16) + '<span class="lt">' + esc(cur) + '</span>' + I('chevron-down', 16) + '</button>';
-      var menu = open ? '<div class="popover menu open-in sel-menu mb-eyemenu" role="menu" aria-label="' + esc(label) + '">' + U.selectItems({ options: EYE, cur: cur, pick: 'rsm:' + route + ':eye=|see-' + key + '=', note: 'Officers who manage the roster always see it.' }) + '</div>' : '';
+      var menu = open ? '<div class="popover menu open-in sel-menu mb-eyemenu" role="menu" aria-label="' + esc(label) + '">' + U.selectItems({ options: words, cur: cur, pick: 'rsm:' + route + ':eye=|see-' + key + '=', note: 'Officers who manage the roster always see it.' }) + '</div>' : '';
       return '<div class="mb-eyerow"><span class="sel-anchor">' + b + menu + '</span></div>';
     };
     var withUnder = function (fieldHtml, key) { return fieldHtml.slice(0, -6) + under(key) + '</div>'; }; // inside the field, 8px under it
@@ -457,7 +465,7 @@
         withUnder(U.field({ label: 'Hometown', opt: true, inp: { value: valueOf('hometown', mm) } }), 'hometown') + '</div>';
     var sb = saveBar(ctx, 'Save changes', 'toast:Saved.', own ? 'profile:' + D.me : 'profile:jl');
     var title = own ? 'Edit profile' : 'Edit ' + U.name(mm) + '’s profile';
-    return { nav: own ? 'home' : 'members', back: d ? null : 'Profile', width: 'form', body: head(ctx, title) + '<div class="form">' + form + '</div>' + sb.deskFoot, actionBar: sb.bar, overlay: st.overlayHtml || '', toast: st.toast ? U.toast(st.toast) : null };
+    return { nav: own ? 'none' : 'members', back: 'Profile', width: 'form', body: (st.eye ? '<div data-pagescroll="' + { phone: 640, tablet: 470, desktop: 540 }[ctx.size] + '"></div>' : '') + head(ctx, title) + '<div class="form">' + form + '</div>' + sb.deskFoot, actionBar: sb.bar, overlay: st.overlayHtml || '', toast: st.toast ? U.toast(st.toast) : null };
   };
   // The member's own Edit profile is the same form (screens.js's first version is replaced here); its photo crop stays.
   var cropFrom = S.profileEdit;
@@ -473,9 +481,9 @@
   var OWN_GO = { 'Profile fields': 'profile-fields' };
   function chapterFrame(ctx, group, title, inner, o) {
     o = o || {};
-    if (isD(ctx)) {
+    if (!isP(ctx)) {
       var sub = '<nav class="set-sub" aria-label="Chapter settings">' + (window.CH_GROUPS || []).map(function (g) { var cur = g[1] === group; return '<a href="#" class="nav-item' + (cur ? ' cur' : '') + '" data-go="' + (OWN_GO[g[1]] || g[3]) + '"' + (cur ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + esc(g[1]) + '</span></a>'; }).join('') + '</nav>';
-      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Chapter settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + inner + (o.deskFoot || '') + '</div></div>', overlay: o.overlay, toast: o.toast };
+      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Chapter settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + inner + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
     return { nav: 'chapter', back: o.back || 'Chapter settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + inner, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }

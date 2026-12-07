@@ -10,7 +10,8 @@
     send: '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" /><path d="M20.7 3.3 9.34 14.66" />',
     reply: '<path d="M20 18v-2a4 4 0 0 0-4-4H4" /><path d="m9 17-5-5 5-5" />',
     file: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" />',
-    presentation: '<path d="M2 3h20" /><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" /><path d="m7 21 5-5 5 5" />'
+    presentation: '<path d="M2 3h20" /><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" /><path d="m7 21 5-5 5 5" />',
+    braces: '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1" /><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1" />'
   };
   for (var ic in ADD) if (!window.ICONS[ic]) window.ICONS[ic] = ADD[ic];
 
@@ -31,7 +32,7 @@
   function anchor(trigger, popHtml, o) { o = o || {}; return '<span class="menu-anchor' + (o.block ? ' cm-block-a' : '') + '">' + trigger + popHtml + '</span>'; }
   function noClose(html) { return html.replace(/<button[^>]*aria-label="Close"[^>]*>[\s\S]*?<\/button>/, '').replace('class="backdrop" data-act="close-overlay"', 'class="backdrop"'); }
   function confirm(ctx, o) {
-    var body = '<p>' + o.text + '</p>' + (o.affected ? '<div style="margin-top:16px">' + o.affected + '</div>' : '');
+    var body = (o.flash ? '<div style="margin-bottom:16px">' + o.flash + '</div>' : '') + '<p>' + o.text + '</p>' + (o.affected ? '<div style="margin-top:16px">' + o.affected + '</div>' : '');
     var cancel = fbtn(ctx, 'Cancel', { act: o.cancelAct || 'close-overlay', disabled: o.busy, attrs: { 'data-autofocus': '' } });
     var h = ctx.size !== 'phone' ? SCR.dialog(ctx, { title: o.title, body: body, foot: cancel + o.btn }) : SCR.sheet(ctx, { title: o.title, body: body, foot: o.btn + cancel, stack: true });
     return o.busy ? noClose(h) : h;
@@ -55,26 +56,38 @@
   S.groupEmail = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
-    var action = d ? U.btn('New email', { v: 'primary', size: 'lg', go: 'email-new' }) : U.btn('', { v: 'icon', icon: 'plus', aria: 'New email', size: 'lg', go: 'email-new' });
+    // List page pattern: tablet and desktop, the green text action on the title line. Phones: the page exists to write an email,
+    // so "New email" fills the sticky action bar instead of a header icon. Both stay in every state.
+    var phone = ctx.size === 'phone';
+    var action = phone ? '' : U.btn('New email', { v: 'primary', size: 'lg', go: 'email-new' });
+    var bar = phone ? U.btn('New email', { v: 'primary', size: 'bar', cls: 'grow', icon: 'plus', go: 'email-new' }) : null;
+    var COLS = '<colgroup><col><col class="cm-c-to"><col><col><col></colgroup>', TH = '<thead><tr><th>Subject</th><th>To</th><th>Sent by</th><th>Sent</th><th class="r">Delivered</th></tr></thead>';
     var list = EMAILS.map(function (e, i) { var o = {}; for (var k in e) o[k] = e[k]; if (i === 0 && st.sending) { o.sending = true; o.sent = 40; } return o; });
     var body;
     if (st.failed) body = U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' });
-    else if (st.empty) body = U.box({ body: U.empty({ icon: 'mail', title: 'No group emails yet', text: 'Emails you send to members show up here.', btn: U.btn('New email', { size: bsz(ctx), go: 'email-new' }) }) });
-    else if (st.loading) body = U.box({ head: '<h2 class="t-section">Sent</h2>', body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Subject</th><th>To</th><th>Sent by</th><th>Sent</th><th class="r">Delivered</th></tr></thead></table></div>' + U.skelRows(5) : U.skelRows(3) });
+    else if (st.empty) body = U.box({ body: U.empty({ icon: 'mail', title: 'No group emails yet', text: 'Emails you send to members show up here.' }) });
+    else if (st.loading) {
+      // The loaded table's columns, one bar per cell, so nothing jumps when it loads (Components › Loading).
+      var sk = function (w) { return '<span class="skel" style="display:block;width:' + w + '"></span>'; };
+      var skr = ''; for (var si = 0; si < 5; si++) skr += '<tr><td>' + sk(['70%', '55%', '80%', '60%', '50%'][si]) + '</td><td>' + sk(['80%', '50%', '40%', '90%', '60%'][si]) + '</td><td class="nw">' + sk('128px') + '</td><td class="nw">' + sk('128px') + '</td><td class="r">' + sk('56px') + '</td></tr>';
+      body = U.box({ head: '<h2 class="t-section">Sent</h2>', body: d ? '<div class="tbl-wrap"><table class="tbl cm-etbl">' + COLS + TH + '<tbody>' + skr + '</tbody></table></div>' : U.skelRows(3) });
+    }
     else if (d) {
       var tr = list.map(function (e) {
-        return '<tr class="link" data-go="email-sent"><td><a href="#" class="strong" data-go="email-sent">' + esc(e.s) + '</a>' + (e.sending ? ' ' + U.lbl('attention', 'Sending') : '') + '</td><td>' + esc(e.to) + '</td><td class="nw"><span class="who">' + U.av(D.member(e.by), 24) + who(e.by) + '</span></td><td class="nw tnum">' + esc(e.when) + ', ' + esc(e.time) + '</td><td class="r">' + e.sent + ' of ' + e.of + '</td></tr>';
+        return '<tr class="link" data-go="email-sent"><td><a href="#" class="strong" data-go="email-sent">' + (e.sending ? esc(e.s.replace(/ \S+$/, '')) + ' <span class="nw">' + esc(e.s.match(/\S+$/)[0]) + ' ' + U.lbl('attention', 'Sending') + '</span>' : esc(e.s)) + '</a>' + '</td><td>' + esc(e.to) + '</td><td class="nw"><span class="who">' + U.av(D.member(e.by), 24) + who(e.by) + '</span></td><td class="nw tnum">' + esc(e.when) + ', ' + esc(e.time) + '</td><td class="r">' + e.sent + ' of ' + e.of + '</td></tr>';
       }).join('');
-      body = U.box({ title: 'Sent', counter: list.length, body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Subject</th><th>To</th><th>Sent by</th><th>Sent</th><th class="r">Delivered</th></tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
+      body = U.box({ title: 'Sent', counter: list.length, body: '<div class="tbl-wrap"><table class="tbl cm-etbl">' + COLS + TH + '<tbody>' + tr + '</tbody></table></div>' }) +
         U.pager({ total: 5 });
     } else {
       var rows = list.map(function (e) {
-        return '<a class="row row-link" href="#" data-go="email-sent"><div class="row-main"><div class="row-title cm-2l">' + esc(e.s) + '</div><div class="row-meta">To ' + esc(e.to) + ' · ' + who(e.by) + ' · ' + esc(e.when) + '</div><div class="row-meta">' + (e.sending ? e.sent + ' of ' + (e.of - (e.skipped || 0)) + ' sent' : e.sent + ' sent') + (e.skipped ? ' · <span class="cm-bad">' + e.skipped + ' skipped</span>' : '') + '</div></div>' +
-          (e.sending ? '<div style="flex:none;align-self:flex-start">' + U.lbl('attention', 'Sending') + '</div>' : '') + I('chevron-right', 16, 'chev') + '</a>';
+        // The Sending label sits beside the subject's first line only; who, when and the figures come first, the audience last on one line.
+        return '<a class="row row-link" href="#" data-go="email-sent"><div class="row-main"><div class="cm-etitle"><div class="row-title cm-2l">' + esc(e.s) + '</div>' + (e.sending ? U.lbl('attention', 'Sending') : '') + '</div>' +
+          '<div class="row-meta">' + who(e.by) + ' · ' + esc(e.when) + ' · ' + (e.sending ? e.sent + ' of ' + (e.of - (e.skipped || 0)) + ' sent' : e.sent + ' sent') + (e.skipped ? ' · <span class="cm-bad">' + e.skipped + ' skipped</span>' : '') + '</div><div class="row-meta cm-1l">To ' + esc(e.to) + '</div></div>' +
+          I('chevron-right', 16, 'chev') + '</a>';
       }).join('');
       body = U.box({ title: 'Sent', counter: list.length, body: rows });
     }
-    return { nav: 'group-email', width: d ? 'wide' : '', body: head(ctx, 'Group email', null, st.empty || st.failed ? (d ? action : '') : action) + body, toast: st.toast };
+    return { nav: 'group-email', width: d ? 'wide' : '', body: head(ctx, 'Group email', null, action) + body, actionBar: bar, toast: st.toast };
   };
 
   var AUD = [
@@ -92,7 +105,7 @@
       ['Groups', [['Executive board', '9 members', 'users', 0], ['Service committee', '6 members', 'users', 0]]],
       ['Positions', [['VP Service', '1 holder', 'briefcase', 0], ['Potential New Member educator', '2 holders', 'briefcase', 0]]]
     ];
-    var d = isD(ctx), sz = d ? 24 : 32;
+    var d = isD(ctx), sz = d ? 24 : 32, phone = ctx.size === 'phone';
     var rows = groups.map(function (g) {
       return '<div class="pick-h">' + esc(g[0]) + '</div>' + g[1].map(function (x) {
         var cb = '<span class="cb' + (x[3] ? ' on' : '') + '" role="checkbox" aria-checked="' + (x[3] ? 'true' : 'false') + '">' + (x[3] ? I('check', 16) : '') + '</span>';
@@ -100,53 +113,60 @@
       }).join('');
     }).join('');
     var ph = 'Search saved filters, account types, groups and positions';
-    if (d) return '<div class="popover menu open-in pick-pop cm-pick" role="listbox" aria-multiselectable="true">' + rows + '</div>';
+    // Tablet and desktop (Dialog and sheet › Which overlay a tablet uses): a popover under the field, tablets with the phone's 56px rows.
+    // It covers the chosen list it changes, so its pinned last line says how the audience adds up.
+    if (!phone) return '<div class="popover menu open-in cm-pick' + (d ? ' pick-pop' : '') + '" role="listbox" aria-multiselectable="true"><div class="cm-pick-l">' + rows + '</div><div class="cm-pick-f" aria-live="polite">3 chosen · Covers 70 members</div></div>';
     var chosenN = '<span class="muted" style="align-self:center">3 chosen</span>', sp = '<span class="grow" style="flex:1"></span>', done = U.btn('Done', { v: 'primary', size: 'lg', act: 'rs:email-new:overlay:' });
-    // Tablets get the dialog, whose footer runs right to left, so its parts go in reverse.
-    return SCR.sheet(ctx, { title: ctx.size === 'tablet' ? 'Choose who gets this email' : null, body: U.input({ icon: 'search', ph: ph, state: 'focus' }) + '<div style="margin:12px -16px 0">' + rows + '</div>', cls: 'tall', foot: ctx.size === 'tablet' ? done + sp + chosenN : chosenN + sp + done });
+    return SCR.sheet(ctx, { title: null, body: U.input({ icon: 'search', ph: ph, state: 'focus' }) + '<div style="margin:12px -16px 0">' + rows + '</div>', cls: 'tall', foot: chosenN + sp + done });
   }
   function emailPreview(ctx, st) {
-    var d = isD(ctx), none = !!st.blank, name = none ? 'Alex' : 'Jordan';
+    var d = ctx.size !== 'phone', none = !!st.blank, name = none ? 'Alex' : 'Jordan';
     var kv = function (k, v) { return d ? '<div class="fact-l"><div class="k">' + k + '</div><div>' + v + '</div></div>' : '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
     var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@hq.aposdsu.org&gt;') + kv('Reply to', esc(SENDER.name) + ' &lt;' + esc(SENDER.email) + '&gt;') + kv('To', none ? '<span class="muted">(nobody chosen yet)</span>' : 'Jordan Lee &lt;jordan.lee@example.edu&gt;') + kv('Subject', none ? '<span class="muted">(no subject yet)</span>' : esc(EMAILS[0].s)) +
-      '<div class="cm-mail-b">' + msgHtml(none ? 'Hi {first name},' : MESSAGE, name) + '<div class="cm-mail-f">' + esc(SENDER.name) + ' sent this to Actives, PNMs and Behind on Service through APO HQ. Reply to reach Alex.</div></div></section>';
+      '<div class="cm-mail-b">' + msgHtml(none ? 'Hi {first name},' : MESSAGE, name) + '<div class="cm-mail-f">' + esc(SENDER.name) + (none ? ' sent this through APO HQ.' : ' sent this to Actives, PNMs and Behind on Service through APO HQ.') + ' Reply to reach Alex.</div></div></section>';
     var body = '<p class="t-small muted" style="margin-bottom:12px">' + (none ? 'Nobody is chosen yet, so this shows your own name.' : 'As Jordan Lee will get it. <a href="#" class="ul">Show another member</a>') + '</p>' + mail;
-    return SCR.modal(ctx, { title: 'Preview', body: body, cls: ctx.size === 'phone' ? 'tall' : 'wide', foot: fbtn(ctx, 'Close', { act: 'rs:email-new:overlay:' }) });
+    // Phones: as tall as its content (up to 90%), Close full width as every sheet footer.
+    return SCR.modal(ctx, { title: 'Preview', body: body, cls: ctx.size === 'phone' ? (none ? '' : 'tall') : 'wide', foot: fbtn(ctx, 'Close', { act: 'rs:email-new:overlay:' }), stack: true });
   }
   function sendConfirm(ctx, st) {
     var rows = [['Actives', '52 members'], ['PNMs', '18 members'], ['Behind on Service', 'Saved filter · 14 members']];
     var aud = U.box({ body: rows.map(function (r) { return U.row({ title: esc(r[0]), meta: esc(r[1]) }); }).join('') }) + '<p class="t-small muted" style="margin-top:8px">Members in more than one are emailed once.</p>';
     var skipped = '<div style="margin-top:12px">' + U.box({ body: '<div class="row"><span class="thumb bad">' + I('circle-alert', 16) + '</span><div class="row-main"><div class="row-title">2 skipped</div><div class="row-meta">Their email bounces: Grace Liu, Noah Williams.</div></div></div>' }) + '</div>';
     var sending = st.overlay === 'sending';
-    return confirm(ctx, { title: 'Send this email to 70 members?', text: 'Each member gets their own copy with their first name filled in. Replies go to ' + esc(SENDER.email) + '.', affected: aud + skipped,
+    return confirm(ctx, { title: 'Send this email to 70 members?', flash: st.sendErr ? U.flash('danger', 'Couldn’t send. Try again.') : null, text: 'Each member gets their own copy with their first name filled in. Replies go to ' + esc(SENDER.email) + '.', affected: aud + skipped,
       btn: fbtn(ctx, 'Send email', { v: 'primary', act: 'rsm:email-sent:state=sending|toast=Sending to 70 members.', loading: sending, loadingText: 'Sending…' }), cancelAct: 'rs:email-new:overlay:', busy: sending });
   }
-  // st.blank, st.errors, st.draft, st.overlay: picker | preview | confirm | sending
+  // st.blank, st.errors, st.draft, st.discarded (just after Discard draft, with Undo), st.sendErr, st.overlay: picker | preview | confirm | sending
   S.emailNew = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx), blank = !!st.blank || !!st.errors;
+    var d = isD(ctx), blank = !!st.blank || !!st.errors || !!st.discarded;
     var sendAct = blank ? 'rs:email-new:errors:true' : 'rs:email-new:overlay:confirm';
     var errs = st.errors ? ['Choose who gets this email.', 'Add a subject.'] : [];
-    var flashes = (st.draft ? U.flash('info', 'Picking up where you left off. <a href="#" class="ul" data-act="rsm:email-new:blank=true|draft=">Discard</a>') + '<div style="height:16px"></div>' : '') +
+    // The draft flash: a small default "Discard draft" on its right. It empties the form at once; the toast offers Undo.
+    var discard = U.btn('Discard draft', { size: 'sm', cls: 'cm-fbtn', act: 'rsm:email-new:discarded=true|draft=' });
+    var flashes = (st.draft ? '<div class="flash info cm-draft" role="status">' + I('info', 16) + '<div class="f-main"><div>Picking up where you left off.</div></div>' + discard + '</div><div style="height:16px"></div>' : '') +
       (errs.length > 1 ? U.flash('danger', 'Fix ' + errs.length + ' problems before sending.', '<a href="#" class="ul">Choose who gets this email.</a><br><a href="#" class="ul">Add a subject.</a>') + '<div style="height:16px"></div>' : '');
     var to = '<div class="field"><div class="f-label"><span>To</span></div><div class="f-hint">Saved filters are counted again when you send.</div><div class="cm-to" data-act="rs:email-new:overlay:' + (st.overlay === 'picker' ? '' : 'picker') + '">' +
-      U.input({ icon: 'search', ph: 'Search saved filters, account types, groups and positions', state: st.overlay === 'picker' ? 'focus' : (st.errors ? 'error' : '') }) + (st.overlay === 'picker' && d ? audPicker(ctx) : '') + '</div>' +
+      U.input({ icon: 'search', ph: 'Search saved filters, account types, groups and positions', state: st.overlay === 'picker' ? 'focus' : (st.errors ? 'error' : '') }) + (st.overlay === 'picker' && ctx.size !== 'phone' ? audPicker(ctx) : '') + '</div>' +
       (st.errors ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who gets this email.</span></div>' : '') +
       (blank ? '' : '<div style="margin-top:8px">' + audBox(ctx) + '</div><p class="t-small muted" style="margin-top:8px">Covers 70 members. 2 will be skipped because their email bounces.</p>') + '</div>';
     var subject = U.field({ label: 'Subject', inp: { value: blank ? '' : EMAILS[0].s, state: st.errors ? 'error' : '' }, err: st.errors ? 'Add a subject.' : null });
-    var message = '<div class="field"><div class="f-label"><span>Message</span><span class="right"><a href="#" class="cm-insert">Insert first name</a></span></div><div class="f-hint">Plain text. A blank line starts a new paragraph, and links work. {first name} becomes each member’s preferred first name.</div>' +
-      '<div class="ta cm-ta' + (st.braceErr ? ' error' : '') + '">' + esc(blank ? 'Hi {first name},\n\n' : st.braceErr ? MESSAGE.replace('\n\nAlex', '\n\nThanks, {name}') : MESSAGE) + '</div>' + (st.braceErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>HQ only fills in {first name}. Change or remove {name}.</span></div>' : '') + '</div>';
-    var from = '<div style="margin-top:16px">' + U.box({ body: U.fact('mail', 'From APO HQ', 'notifications@hq.aposdsu.org') + U.fact('reply', 'Replies go to you', esc(SENDER.email) + ' · <a href="#" class="ul">Change it in your profile</a>') }) + '</div>';
+    // The field's toolbar ends the field, so "Insert first name" sits under the line being written (above the keyboard on phones).
+    var tb = '<div class="cm-tb">' + U.btn('Insert first name', { size: 'sm', icon: 'braces' }) + '</div>';
+    var message = '<div class="field"><div class="f-label"><span>Message</span></div><div class="f-hint">Plain text. A blank line starts a paragraph. {first name} becomes each member’s first name.</div>' +
+      '<div class="cm-msgbox' + (st.braceErr ? ' error' : '') + '"><div class="ta cm-ta">' + esc(blank ? 'Hi {first name},\n\n' : st.braceErr ? MESSAGE.replace('\n\nAlex', '\n\nThanks, {name}') : MESSAGE) + '</div>' + tb + '</div>' + (st.braceErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>HQ only fills in {first name}. Change or remove {name}.</span></div>' : '') + '</div>';
+    var from = '<div style="margin-top:16px">' + U.box({ body: U.fact('mail', 'From APO HQ', 'notifications@hq.aposdsu.org') + U.fact('reply', 'Replies go to you', esc(SENDER.email), { second2: '<a href="#" class="ul">Change it in your profile</a>' }) }) + '</div>';
     var buttons = d ? '<div class="btn-row" style="margin-top:32px">' + U.btn('Send', { v: 'primary', act: sendAct }) + U.btn('Preview', { icon: 'eye', act: 'rs:email-new:overlay:preview' }) + U.btn('Cancel', { v: 'invisible', go: 'group-email' }) + '</div>' : '';
     var overlay = st.overlay === 'picker' && !d ? audPicker(ctx) : st.overlay === 'preview' ? emailPreview(ctx, st) : st.overlay === 'confirm' || st.overlay === 'sending' ? sendConfirm(ctx, st) : '';
-    return { nav: 'group-email', back: d ? null : 'Group email', width: 'form', body: head(ctx, 'New email') + flashes + '<div class="form">' + to + subject + message + from + buttons + '</div>',
-      actionBar: U.btn('Send', { v: 'primary', size: 'bar', cls: 'grow', act: sendAct }) + U.btn('Preview', { size: 'bar', icon: 'eye', act: 'rs:email-new:overlay:preview' }), overlay: overlay, toast: st.toast };
+    return { nav: 'group-email', back: 'Group email', width: 'form', body: head(ctx, 'New email') + flashes + '<div class="form">' + to + subject + message + from + buttons + '</div>',
+      actionBar: U.btn('Send', { v: 'primary', size: 'bar', cls: 'grow', act: sendAct }) + U.btn('Preview', { size: 'bar', icon: 'eye', act: 'rs:email-new:overlay:preview' }), overlay: overlay,
+      toast: st.discarded ? U.toast('Draft discarded.', 'ok', 'Undo') : st.toast };
   };
 
   // st.state: sent | sending | limit | nogmail ; st.noskip ; st.loading
   S.emailSent = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx), s = st.state || 'sent', sending = s !== 'sent', e = EMAILS[0];
+    var d = isD(ctx), two = ctx.size !== 'phone', s = st.state || 'sent', sending = s !== 'sent', e = EMAILS[0];
     var sub = '<div class="t-small muted" style="margin-top:4px">Sent by <b style="color:var(--fg-default)">' + esc(SENDER.name) + '</b> · Mon, Mar 15 at 4:12 PM</div>';
     var lbl = '<div class="labels" style="margin-top:8px">' + (sending ? U.lbl('attention', 'Sending') : U.lbl('success', 'Sent')) + '</div>';
     var flash = s === 'limit' ? U.flash('attention', 'Gmail’s daily limit was reached.', 'HQ sends the other 28 tomorrow from 8:00 AM. Nobody gets a second copy.')
@@ -158,15 +178,20 @@
       '<p class="t-small muted" style="margin-top:8px">Addresses that bounce after sending are marked on the roster check within the hour.</p>';
     var msg = '<h2 class="t-section section-h">Message</h2>' + U.box({ body: '<div class="cm-msg">' + esc(MESSAGE) + '</div>' });
     var skipped = st.noskip ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Skipped', counter: 2, body: '<div class="row t-small muted" style="display:block">Their email bounces, so HQ didn’t send to them. Once their address is corrected, email them yourself.</div>' +
-      ['gl', 'nw'].map(function (id) { var m = D.member(id); return U.row({ lead: U.av(m, d ? 32 : 40), title: esc(U.name(m)), meta: esc(m.email.replace('.edu', id === 'gl' ? '' : '.ed')), right: U.lbl('danger', 'Email bounces') }); }).join('') +
+      // The label shares the name's line; the address gets the row's full width under it and breaks anywhere rather than being cut.
+      ['gl', 'nw'].map(function (id) { var m = D.member(id); return '<div class="row">' + U.av(m, d ? 32 : 40) + '<div class="row-main"><div class="cm-etitle"><div class="row-title">' + esc(U.name(m)) + '</div>' + U.lbl('danger', 'Email bounces') + '</div><div class="row-meta cm-addr">' + esc(m.email.replace('.edu', id === 'gl' ? '' : '.ed')) + '</div></div></div>'; }).join('') +
       '<a class="row row-link" href="#" data-go="roster-check"><div class="row-main"><div class="row-title" style="font-weight:400;color:var(--link)">Correct them on the roster check</div></div>' + I('chevron-right', 16, 'chev') + '</a>' }) + '</div>';
     var title = '<h1 class="t-page">' + esc(e.s) + '</h1>';
     var body;
-    if (st.loading) body = '<span class="skel" style="display:block;width:70%;height:20px"></span><div style="margin-top:16px">' + U.box({ body: U.skelRows(3) }) + '</div>';
-    else if (d) body = '<div class="detail"><div>' + title + sub + lbl + (flash ? '<div style="margin-top:16px">' + flash + '</div>' : '') + msg + skipped + '</div><div class="side">' + facts + '</div></div>';
+    if (st.loading) {
+      var skMain = '<span class="skel" style="display:block;width:70%;height:20px"></span><div style="margin-top:16px">' + U.box({ body: U.skelRows(3) }) + '</div>';
+      // Tablet and desktop: the loaded page's two columns, a facts skeleton on the right, so nothing narrows when it loads.
+      body = two ? '<div class="detail"><div>' + skMain + '<div style="margin-top:24px">' + U.box({ body: U.skelRows(3) }) + '</div></div><div class="side">' + U.box({ body: U.skelRows(3) }) + '</div></div>' : skMain;
+    }
+    else if (two) body = '<div class="detail"><div>' + title + sub + lbl + (flash ? '<div style="margin-top:16px">' + flash + '</div>' : '') + msg + skipped + '</div><div class="side">' + facts + '</div></div>';
     else body = title + sub + lbl + (flash ? '<div style="margin-top:16px">' + flash + '</div>' : '') + '<div style="margin-top:16px">' + facts + '</div>' + msg + skipped;
     var toast = st.toast === 'sending' ? U.toast('Sending to 70 members.') : st.toast;
-    return { nav: 'group-email', back: d ? null : 'Group email', body: body, toast: toast };
+    return { nav: 'group-email', back: 'Group email', body: body, toast: toast };
   };
 
   /* ================= Shared files ================= */
@@ -192,8 +217,9 @@
     var meta = f.gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '<span>Added by ' + who(f.by) + ', ' + esc(f.added) + '</span></div>' + (manage ? '<div class="row-meta">' + GONE_LINE + '</div>' : '')
       : '<div class="row-meta">' + KIND[f.kind][0] + ' · Updated ' + esc(f.updated) + '</div><div class="row-meta">Added by ' + who(f.by) + ', ' + esc(f.added) + '</div>';
     var tag = f.gone || (ctx.size !== 'phone' && OPEN === 'rowmenu' && f.name === 'Rush week schedule') ? 'div' : 'a'; // no link inside a link while its menu is open
+    // With a "…" the row ends with it alone: the external-link glyph goes, and the accessible name still says it opens in Drive.
     return '<' + tag + ' class="row' + (f.gone ? '' : ' row-link') + (hl ? ' is-hover' : '') + '"' + (f.gone ? '' : ' href="#" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens in Google Drive"') + '>' + sq(f.kind, 40, f.gone) +
-      '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div>' + meta + '</div>' + (f.gone ? '' : I('external-link', 16, 'chev')) + (manage ? more(ctx, f, f.gone ? 'rs:files:overlay:gonemenu' : null) : '') + '</' + tag + '>';
+      '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div>' + meta + '</div>' + (f.gone || manage ? '' : I('external-link', 16, 'chev')) + (manage ? more(ctx, f, f.gone ? 'rs:files:overlay:gonemenu' : null) : '') + '</' + tag + '>';
   }
   function fileTable(ctx, files, manage) {
     var th = '<thead><tr><th><button class="sort" type="button">Name ' + I('arrow-up-down', 16) + '</button></th><th>Kind</th><th>Added by</th><th><button class="sort on" type="button">Added ' + I('arrow-down', 16) + '</button></th><th><button class="sort" type="button">Last updated ' + I('arrow-up-down', 16) + '</button></th>' + (manage ? '<th style="width:44px"><span class="sr-only">Actions</span></th>' : '') + '</tr></thead>';
@@ -225,7 +251,9 @@
     var primary = o.primary ? fbtn(ctx, o.primary, { v: o.primaryV || 'primary', act: o.primaryAct, disabled: o.checking, loading: o.saving, loadingText: o.savingText }) : '';
     var cancel = fbtn(ctx, o.cancel || 'Cancel', { act: o.cancelAct || 'close-overlay' });
     var other = o.other ? fbtn(ctx, o.other, { act: o.otherAct }) : '';
-    var buttons = isD(ctx) ? cancel + other + primary : primary + other + cancel;
+    // Link sharing is fixed in Drive, so its button comes first on phones and last (rightmost) on tablet and desktop.
+    var drive = o.drive ? fbtn(ctx, 'Open in Google Drive', { icon: 'external-link' }) : '';
+    var buttons = isD(ctx) ? cancel + other + drive + primary : primary + drive + other + cancel;
     return SCR.modal(ctx, { title: o.title, body: body, foot: buttons, stack: true });
   }
   var ACCOUNT_OK = ['ok', 'From leadership@aposdsu.org, a position account you hold'];
@@ -235,7 +263,7 @@
     accountmulti: [['bad', 'Picked as treasurer@aposdsu.org', 'That isn’t the account of a position you hold. Pick again, signed in to Google as secretary@aposdsu.org or service@aposdsu.org.']],
     account: [['bad', 'Picked as treasurer@aposdsu.org', 'That isn’t the account of a position you hold. Pick again, signed in to Google as leadership@aposdsu.org.']],
     owner: [ACCOUNT_OK, ['bad', 'Owned by marcus.brown@gmail.com, outside aposdsu.org', 'Shared files must live in the chapter’s Drive. Move it to a chapter shared drive, or make a copy in leadership@aposdsu.org’s Drive, then pick that.']],
-    link: [ACCOUNT_OK, OWNER_OK, ['bad', 'Only people given access can open it', 'In Google Drive, choose Share and set General access to “Anyone with the link”, then pick it again. <a href="#" class="ul">Open in Google Drive</a>']],
+    link: [ACCOUNT_OK, OWNER_OK, ['bad', 'Only people given access can open it', 'In Google Drive, choose Share and set General access to “Anyone with the link”, then pick it again.']],
     cantread: [ACCOUNT_OK, OWNER_OK, ['bad', 'You can’t see who this file is shared with', 'Ask its owner, Marcus Brown, to set General access to “Anyone with the link”.']],
     trash: [ACCOUNT_OK, ['bad', 'This file is in the trash', 'Restore it in Google Drive, then pick it again.']]
   };
@@ -244,7 +272,8 @@
     if (c === 'checking') { o.checking = true; o.primary = 'Add file'; }
     else if (c === 'ok' || c === 'adding') {
       o.checks = [ACCOUNT_OK, OWNER_OK, LINK_OK];
-      o.extra = '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. The file in Drive keeps its name.', inp: { value: 'Rush week schedule', state: 'focus' } }) + '</div><p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>';
+      // Phones start focus on the sheet's title, so the keyboard doesn't cover the checks.
+      o.extra = '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. The file in Drive keeps its name.', inp: { value: 'Rush week schedule', state: ctx.size === 'phone' ? '' : 'focus' } }) + '</div><p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>';
       o.primary = 'Add file'; o.primaryAct = 'rsm:files:overlay=|added=true|toast=Added Rush week schedule. Members were notified.'; o.saving = c === 'adding'; o.savingText = 'Adding…';
     } else if (c === 'already') {
       o.flash = U.flash('info', 'Rush week schedule is already in shared files.', 'Added by Priya Raman on Mar 12. <a href="#" class="ul">Show it</a>');
@@ -253,13 +282,13 @@
       o.flash = U.flash('danger', 'Google didn’t answer. Try again in a minute.'); o.other = 'Try again'; o.otherAct = 'rs:files:check:checking';
     } else if (c === 'refused') {
       o.flash = U.flash('danger', 'You can’t add files right now.', 'Ask an admin if you think you should.'); o.cancel = 'Close';
-    } else { o.checks = FAILS[c]; o.other = 'Pick another file'; o.otherAct = 'rs:files:overlay:google'; }
+    } else { o.checks = FAILS[c]; o.other = 'Pick another file'; o.otherAct = 'rs:files:overlay:google'; o.drive = c === 'link'; }
     return checkDialog(ctx, o);
   }
   // Google's own screen stands here. Not drawn: DESIGN.md › Shared files › Don't.
   function googleStandIn(ctx, title) {
     return '<div class="backdrop"></div><div class="cm-google open-in" role="img" aria-label="Google’s own screen opens here"><div class="nd"><div class="t-section" style="color:var(--fg-default)">Google’s file picker</div><p style="margin-top:8px">Google’s own screen opens here, titled “' + esc(title) + '”. HQ draws nothing of its own while it’s open.</p><div class="btn-row" style="justify-content:center;margin-top:16px">' +
-      U.btn('Demo: pick a file', { v: 'primary', act: 'rs:files:overlay:check' }) + U.btn('Demo: close it', { act: 'rs:files:overlay:' }) + '</div></div></div>';
+      U.btn('Demo: pick a file', { act: 'rs:files:overlay:check' }) + U.btn('Demo: close it', { act: 'rs:files:overlay:' }) + '</div></div></div>';
   }
   function rowMenu(ctx, gone) {
     var items = (gone ? '<a href="#" class="menu-item">' + I('external-link', 16) + 'Open in Google Drive</a><div class="menu-div"></div>' : '') + '<a href="#" class="menu-item" data-act="rs:files:overlay:rename">' + I('pencil', 16) + 'Rename…</a><div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rs:files:overlay:remove">' + I('trash-2', 16) + 'Remove…</a>';
@@ -270,15 +299,18 @@
   function addAsMenu(ctx) {
     var items = [['Secretary', 'secretary@aposdsu.org'], ['VP Service', 'service@aposdsu.org']].map(function (x) { return '<a href="#" class="menu-item cm-2line" data-act="rs:files:overlay:google"><div><div>' + x[0] + '</div><div class="t-small muted">' + x[1] + '</div></div></a>'; }).join('');
     if (ctx.size === 'phone') return SCR.sheet(ctx, { title: 'Add from Google Drive', body: '<p class="t-small muted" style="margin-bottom:8px">Sign in to Google as the position’s account.</p><div class="more-list">' + items + '</div>' });
-    return pop(items, { right: isD(ctx), w: 264 });
+    return pop(items, { right: true, w: 264 });
   }
   function filterSheet(ctx) {
     var body = U.field({ label: 'Kind', inp: { value: 'Any kind', select: true } }) + U.field({ label: 'Added by', inp: { value: 'Anyone', select: true } }) + '<div style="margin-top:16px">' + U.check(true, 'Only files that no longer open') + '</div>';
+    // Tablets: the 360px popover under the button; filters apply as they change, and "Clear all" is a link at its bottom.
+    if (ctx.size !== 'phone') return '<div class="popover open-in cm-r cm-fpop" role="dialog" aria-label="Filter files">' + body + '<div class="cm-fpop-f"><a href="#" data-act="rsm:files:filter=|overlay=">Clear all</a></div></div>';
     var clear = U.btn('Clear all', { v: 'invisible', size: 'lg' }), show = U.btn('Show 1 file', { v: 'primary', size: 'lg', act: 'rsm:files:filter=true|overlay=' });
     return SCR.sheet(ctx, { title: 'Filter files', body: body, foot: ctx.size === 'phone' ? clear + '<span style="flex:1"></span>' + show : show + clear });
   }
   function sortMenu(ctx) {
-    var items = [['Name', 0], ['Date added', 1], ['Last updated', 0]].map(function (x) { return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + !!x[1] + '" data-act="rs:files:overlay:"><span style="width:16px;display:inline-flex">' + (x[1] ? I('check', 16) : '') + '</span>' + x[0] + '</a>'; }).join('');
+    // Choosing the checked item again reverses it; the arrow after it says which way it runs.
+    var items = [['Name', 0], ['Date added', 1], ['Last updated', 0]].map(function (x) { return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + !!x[1] + '" data-act="rs:files:overlay:"' + (x[1] ? ' aria-label="Date added, newest first"' : '') + '><span style="width:16px;display:inline-flex">' + (x[1] ? I('check', 16) : '') + '</span>' + x[0] + (x[1] ? I('arrow-down', 16, 'cm-dir') : '') + '</a>'; }).join('');
     if (ctx.size === 'phone') return SCR.sheet(ctx, { title: 'Sort files', body: '<div class="more-list">' + items + '</div>' });
     return pop(items, { right: true });
   }
@@ -290,24 +322,25 @@
     var d = isD(ctx), role = st.role || 'manager', canAdd = role === 'manager' || role === 'multi', manage = role !== 'member';
     var view = st.view === 'grid' || st.view === 1 || st.view === '1' ? 'grid' : 'list';
     var addAct = role === 'multi' ? 'rs:files:overlay:addas' : 'rs:files:overlay:google';
-    var addBtn = canAdd ? U.btn('Add from Google Drive', { v: d ? 'primary' : 'default', size: 'lg', icon: 'plus', full: !d, act: addAct, loading: !!st.opening, loadingText: 'Opening Google Drive…' }) : '';
-    OPEN = st.overlay;
     var inl = ctx.size !== 'phone';
-    if (addBtn && inl && st.overlay === 'addas') addBtn = anchor(addBtn, addAsMenu(ctx), { block: !d });
+    // Tablet and desktop: the green text action on the title line, at its natural width. Phones: a full-width default button under the title.
+    var addBtn = canAdd ? U.btn('Add from Google Drive', { v: inl ? 'primary' : 'default', size: 'lg', icon: 'plus', full: !inl, act: addAct, loading: !!st.opening, loadingText: 'Opening Google Drive…' }) : '';
+    OPEN = st.overlay;
+    if (addBtn && inl && st.overlay === 'addas') addBtn = anchor(addBtn, addAsMenu(ctx));
     var sub = role === 'noaccount' ? 'To add files, you need to hold a position with its own chapter Google account.' : null;
-    var header = head(ctx, 'Shared files', sub, d ? addBtn : '') + (!d && canAdd ? '<div style="margin:-4px 0 16px">' + addBtn + '</div>' : '');
+    var header = head(ctx, 'Shared files', sub, inl ? addBtn : '') + (!inl && canAdd ? '<div style="margin:-4px 0 16px">' + addBtn + '</div>' : '');
     var files = st.filter ? FILES.filter(function (f) { return f.gone; }) : FILES;
     if (st.added) files = [{ id: 'fn', name: 'Rush week schedule', kind: 'doc', added: 'Mar 15', by: D.me, updated: 'Mar 14' }].concat(FILES.slice(1));
     var dd = function (t) { return U.btn(t, { iconRight: 'chevron-down' }); };
     var search = U.input({ icon: 'search', ph: 'Search files', value: st.q || '', clear: !!st.q });
-    var row = '<div class="searchrow' + (d ? ' cm-sr' : '') + '">' + search + (d ? dd('Kind') + dd('Added by') + (st.filter ? '<button type="button" class="btn">' + '<span class="lt">Status</span>' + U.counter(1) + I('chevron-down', 16) + '</button>' : dd('Status')) : '') + (function () { var sb = U.btn(d ? 'Sort' : '', { icon: 'arrow-up-down', v: d ? null : 'icon', aria: d ? null : 'Sort', size: d ? null : 'lg', cls: d ? '' : 'cm-ib', act: 'rs:files:overlay:sort' }); return inl && st.overlay === 'sort' ? anchor(sb, sortMenu(ctx)) : sb; })() +
-      (d ? '' : '<button type="button" class="btn lg" data-act="rs:files:overlay:filter">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (st.filter ? U.counter(1) : '') + '</button>') + '</div>';
+    var row = '<div class="searchrow' + (d ? ' cm-sr' : '') + '">' + search + (d ? dd('Kind') + dd('Added by') + (st.filter ? '<button type="button" class="btn">' + '<span class="lt">Status</span>' + U.counter(1) + I('chevron-down', 16) + '</button>' : dd('Status')) : '') + (function () { var ph = ctx.size === 'phone', sb = U.btn(ph ? '' : 'Sort', { icon: 'arrow-up-down', v: ph ? 'icon' : null, aria: ph ? 'Sort' : null, size: d ? null : 'lg', cls: ph ? 'cm-ib' : '', act: 'rs:files:overlay:sort' }); return inl && st.overlay === 'sort' ? anchor(sb, sortMenu(ctx)) : sb; })() +
+      (d ? '' : (function () { var fb = '<button type="button" class="btn lg" data-act="rs:files:overlay:filter">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (st.filter ? U.counter(1) : '') + '</button>'; return inl && st.overlay === 'filter' ? anchor(fb, filterSheet(ctx)) : fb; })()) + '</div>';
     var chips = st.filter || st.filterEmpty ? '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Status is No longer available" data-act="rs:files:filter:false">Status <b>No longer available</b>' + I('x', 16) + '</button><a href="#" data-act="rs:files:filter:false">Clear filters</a></div>' : '';
     var sw = U.segs([['List', 'list'], ['Large icons', 'layout-grid']], view === 'grid' ? 1 : 0, { icons: true, aria: 'View', act: 'rs:files:view' });
     var inner;
     if (st.failed) return { nav: 'files', body: header + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) };
     if (st.empty) {
-      inner = U.empty({ icon: 'folder', title: 'No shared files yet', text: canAdd ? 'Files the chapter needs, like schedules and handbooks, live here.' : 'Files your officers share show up here.', btn: canAdd ? U.btn('Add from Google Drive', { size: bsz(ctx), icon: 'plus', act: addAct }) : '' });
+      inner = U.empty({ icon: 'folder', title: 'No shared files yet', text: canAdd ? 'Files the chapter needs, like schedules and handbooks, live here.' : 'Files your officers share show up here.' }); // the header's button is right above
       return { nav: 'files', width: d ? 'wide' : '', body: header + U.box({ body: inner }), overlay: overlayFor(ctx, st), toast: st.toast };
     }
     if (st.loading) inner = view === 'grid' ? skelTiles() : d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Kind</th><th>Added by</th><th>Added</th><th>Last updated</th></tr></thead></table></div>' + U.skelRows(5) : U.skelRows(3);
@@ -320,6 +353,8 @@
     var toast = st.addedToast ? U.toast('Added Rush week schedule. Members were notified.') : st.blocked ? U.toast('Your browser blocked Google’s sign-in window. Allow pop-ups for this site, then try again.', 'error') : st.toast;
     return { nav: 'files', width: d ? 'wide' : '', body: header + row + chips + box, overlay: overlayFor(ctx, st), toast: toast };
   };
+  // Renaming is the whole task, so its phone sheet keeps focus in the field: drawn with the keyboard up (Dialog and sheet › With the keyboard up).
+  function kbd(ctx, html) { return ctx.size === 'phone' ? html + '<div class="cm-kb" aria-hidden="true">Keyboard</div>' : html; }
   function overlayFor(ctx, st) {
     switch (st.overlay) {
       case 'addas': return ctx.size === 'phone' ? addAsMenu(ctx) : '';
@@ -327,9 +362,9 @@
       case 'check': return addDialog(ctx, st);
       case 'rowmenu': return ctx.size === 'phone' ? rowMenu(ctx, false) : '';
       case 'gonemenu': return ctx.size === 'phone' ? rowMenu(ctx, true) : '';
-      case 'rename': return SCR.modal(ctx, { title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : 'Rush week schedule', state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + '<p class="t-small muted" style="margin-top:8px">Name in Drive: Rush_schedule_FINAL_v3</p>', foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true });
+      case 'rename': return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : 'Rush week schedule', state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + '<p class="t-small muted" style="margin-top:8px">Name in Drive: Rush_schedule_FINAL_v3</p>', foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
       case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. The file stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
-      case 'filter': return ctx.size === 'desktop' ? '' : filterSheet(ctx);
+      case 'filter': return ctx.size === 'phone' ? filterSheet(ctx) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
     }
     return '';
@@ -356,10 +391,10 @@
     else if (m === 'failed') inner = '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load the minutes.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'sm' : 'md' }) + '</div>' }) + '</div>';
     else {
       var meta = gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '</div>' + (linker ? '<div class="row-meta">Google can’t open it anymore. Fix its sharing in Drive, or change the minutes.</div>' : '')
-        : '<div class="row-meta">Google Doc · Updated Mon, Mar 15 at 9:40 AM</div><div class="row-meta">Linked by ' + who('ak') + '</div>';
+        : '<div class="row-meta">Google Doc · Updated ' + (ctx.size === 'phone' ? '<span class="nw">Mar 15</span>' : '<span class="nw">Mon, Mar 15</span> at <span class="nw">9:40 AM</span>') + '</div><div class="row-meta">Linked by ' + who('ak') + '</div>';
       var tag = gone || (st.moverlay === 'mmenu' && ctx.size !== 'phone') ? 'div' : 'a';
       inner = '<' + tag + ' class="row' + (gone ? '' : ' row-link') + '"' + (gone ? '' : ' href="#" aria-label="Chapter meeting minutes, Mar 14, Google Doc, opens in Google Drive"') + '>' + (gone ? '<span class="thumb bad"' + (d ? ' style="width:32px;height:32px"' : '') + '>' + I('circle-alert', 16) + '</span>' : sq('doc', d ? 32 : 40)) +
-        '<div class="row-main"><div class="row-title cm-2l">Chapter meeting minutes, Mar 14</div>' + meta + '</div>' + (gone ? '' : I('external-link', 16, 'chev')) +
+        '<div class="row-main"><div class="row-title cm-2l">Chapter meeting minutes, <span class="nw">Mar 14</span></div>' + meta + '</div>' + (gone || linker ? '' : I('external-link', 16, 'chev')) +
         (linker ? (function () { var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for the minutes', size: d ? 'md' : 'lg', act: 'rs:meeting:overlay:mmenu', cls: 'cm-more' }); return st.moverlay === 'mmenu' && ctx.size !== 'phone' ? anchor(b, minutesMenu(ctx)) : b; })() : '') + '</' + tag + '>';
     }
     return U.box({ title: 'Minutes', cls: st.moverlay === 'mmenu' && ctx.size !== 'phone' ? 'cm-open' : '', body: inner });
@@ -371,12 +406,12 @@
   }
   function linkDialog(ctx, st) {
     var c = st.mcheck || 'ok', change = !!st.change;
-    var o = { title: change ? 'Change minutes' : 'Link minutes', name: 'Chapter meeting minutes, Mar 14', kind: 'doc' };
-    var DOC_OK = ['ok', 'A Google Doc'], line = '<p class="t-small muted" style="margin-top:16px">52 members who can see this event get a notification.</p>';
+    var o = { title: change ? 'Change minutes' : 'Link minutes', name: change ? 'Chapter meeting minutes, Mar 14 (corrected)' : 'Chapter meeting minutes, Mar 14', kind: 'doc' };
+    var DOC_OK = ['ok', 'A Google Doc'], line = (change ? '<p class="t-small muted" style="margin-top:16px">Replaces Chapter meeting minutes, Mar 14.</p>' : '') + '<p class="t-small muted" style="margin-top:' + (change ? 8 : 16) + 'px">52 members who can see this event get a notification.</p>';
     if (c === 'checking') { o.checking = true; o.primary = change ? 'Link these minutes' : 'Link minutes'; }
     else if (c === 'ok' || c === 'linking') { o.checks = [DOC_OK, OWNER_OK, LINK_OK]; o.extra = line; o.primary = change ? 'Link these minutes' : 'Link minutes'; o.primaryAct = 'rsm:meeting:overlay=|minutes=linked-linker|toast=' + (change ? 'Minutes changed. 52 members were notified.' : 'Minutes linked. 52 members were notified.'); o.saving = c === 'linking'; o.savingText = 'Linking…'; }
     else if (c === 'doc') { o.kind = 'pdf'; o.name = 'Minutes Mar 14.pdf'; o.checks = [['bad', 'Minutes have to be a Google Doc.', 'Pick a Doc, or make one from this file in Google Drive.']]; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; }
-    else { o.checks = [DOC_OK, OWNER_OK, FAILS.link[2]]; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; }
+    else { o.checks = [DOC_OK, OWNER_OK, FAILS.link[2]]; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; o.drive = true; }
     o.cancelAct = 'rs:meeting:overlay:';
     return checkDialog(ctx, o);
   }
@@ -422,7 +457,7 @@
   S.commsNotifs = function (ctx, st) {
     st = st || {};
     var keep = D.notifications; D.notifications = NOTIFS;
-    try { var p = S.notifications(ctx, { tab: st.tab || 'all' }); } finally { D.notifications = keep; }
+    try { var p = S.notifications(ctx, { tab: st.tab }); } finally { D.notifications = keep; }
     return p;
   };
 

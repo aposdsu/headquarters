@@ -18,16 +18,17 @@
   }
   function profileLine() { return '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p>'; }
 
-  // One frame for every group. Phone and tablet: a page with the back button. Desktop: "Your settings", the sub-navigation and the group.
+  // One frame for every group. Phone: a page with the back button. Tablet and desktop: "Your settings", the sub-navigation and the group
+  // (tablets save in the sticky action bar; desktop under the form).
   // o: { back, bar (sticky action bar), deskFoot (desktop buttons under the form), overlay, toast, flash }
   function frame(ctx, key, title, body, o) {
     o = o || {};
     var fl = o.flash ? o.flash + '<div class="set-gap"></div>' : '';
-    if (isD(ctx)) {
+    if (ctx.size !== 'phone') {
       var sub = '<nav class="set-sub" aria-label="Your settings">' + GROUPS.map(function (g) {
         return '<a href="#" class="nav-item' + (g[0] === key ? ' cur' : '') + '" data-go="' + go(g[0]) + '"' + (g[0] === key ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + g[1] + '</span></a>';
       }).join('') + profileLine() + '</nav>';
-      return { nav: '', body: '<h1 class="t-page set-h1">Your settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (o.deskFoot || '') + '</div></div>', overlay: o.overlay, toast: o.toast };
+      return { nav: '', body: '<h1 class="t-page set-h1">Your settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
     return { nav: 'more', back: o.back || 'Your settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
@@ -48,7 +49,7 @@
   /* ---------- /settings (phone and tablet) ---------- */
   S.settingsHome = function (ctx, st) {
     st = st || {};
-    if (isD(ctx)) return S.setAccount(ctx, st);
+    if (ctx.size !== 'phone') return S.setAccount(ctx, st);
     var rows = GROUPS.map(function (g) {
       return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? '<span class="skel" style="width:' + [70, 55, 65, 50][GROUPS.indexOf(g)] + '%;margin-top:4px"></span>' : (g[0] === 'account' ? summary(g[0], st) : esc(summary(g[0], st))), link: true, go: go(g[0]) });
     }).join('');
@@ -160,8 +161,9 @@
   S.setTfSetup = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
-    var inner = '<p><b>1.</b> Scan this code with an authenticator app, such as Google Authenticator.</p>' + U.qr() +
-      '<p class="t-small muted" style="margin-bottom:8px">Can’t scan it? Enter this key in the app:</p><div class="codebox"><span class="t-mono">' + esc(D.authKey) + '</span>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy key', act: 'toast:Copied.', size: 'lg' }) + '</div>' +
+    // Step 1 (DESIGN.md › Two-step sign-in setup): below 1024px lead with "Add to authenticator app" and the key, the QR code behind a disclosure.
+    var s1 = {}; for (var k in st) s1[k] = st[k]; s1.route = s1.route || 'set-tfsetup';
+    var inner = SCR.S.tfStep1(ctx, s1) +
       '<div class="set-div"></div><p style="margin-bottom:16px"><b>2.</b> Enter the 6-digit code the app shows.</p>' +
       U.field({ label: 'Code', inp: { value: st.wrong ? '482 913' : '', mono: true, state: st.wrong ? 'error' : '' }, err: st.wrong ? 'That code didn’t work. Try the newest code in the app.' : null });
     var green = function (size, cls) { return U.btn('Verify', { v: 'primary', size: size, cls: cls, act: 'set-tfverify' }); };
@@ -174,7 +176,7 @@
     st = st || {};
     var codes = '<div class="box"><div class="codes t-mono">' + D.backupCodes.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div></div>';
     var inner = '<p style="margin-bottom:16px">If you lose your phone, each code signs you in once. Keep them somewhere safe, like a password manager.</p>' + codes +
-      '<div style="display:flex;gap:8px;margin-top:8px">' + U.btn('Copy', { icon: 'copy', attrs: { style: 'flex:1' }, act: 'toast:Copied.' }) + U.btn('Download', { icon: 'download', attrs: { style: 'flex:1' }, act: 'toast:Saved apo-hq-backup-codes.txt.' }) + '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:8px">' + U.btn('Copy', { icon: 'copy', attrs: ctx.size === 'phone' ? { style: 'flex:1' } : null, act: 'toast:Copied.' }) + U.btn('Download', { icon: 'download', attrs: ctx.size === 'phone' ? { style: 'flex:1' } : null, act: 'toast:Saved apo-hq-backup-codes.txt.' }) + '</div>' +
       '<div style="margin-top:8px">' + U.check(!!st.ticked, 'I’ve saved my backup codes', null, 'set-tick') + '</div>';
     var done = function (size, cls) { return U.btn('Done', { v: 'primary', size: size, cls: cls, disabled: !st.ticked, act: 'set-codesdone' }); };
     return frame(ctx, 'account', 'Save your new backup codes', U.box({ cls: 'set-pad', body: inner }), { back: 'Account', bar: done('bar', 'grow'), deskFoot: '<div class="btn-row" style="margin-top:24px">' + done('md') + '</div>' });

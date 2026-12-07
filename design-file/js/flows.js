@@ -304,27 +304,29 @@
 
   /* ---------- Views by role ---------- */
   function rf(name, size, route, state, role, viewport) {
-    return { name: name, size: size, w: size === 'phone' ? 390 : 1280, viewport: !!viewport, placeholder: true, render: function (theme) { return SCR.render({ size: size, theme: theme, viewport: !!viewport, role: role }, route, state || {}); } };
+    return { name: name, size: size, w: { phone: 390, tablet: 768, desktop: 1280 }[size], viewport: !!viewport, placeholder: true, render: function (theme) { return SCR.render({ size: size, theme: theme, viewport: !!viewport, role: role }, route, state || {}); } };
   }
   // The member rows are seen by a member with no position (Grace Liu; Alex Kim, the usual viewer, is Secretary on the
   // executive board, so an officer), or by an alum (Ben Carter): the frame swaps the viewer while it draws.
   function as(id, fr) { var draw = fr.render; fr.render = function (theme) { var keep = D.me; D.me = id; try { return draw(theme); } finally { D.me = keep; } }; return fr; }
+  // A state at all three widths (Design order), drawn as viewer `who` when given.
+  function three(route, state, role, who) { return ['Phone', 'Tablet', 'Desktop'].map(function (n) { var f = rf(n, n.toLowerCase(), route, state, role); return who ? as(who, f) : f; }); }
   var VIEWS = [
-    ['Navigation and home by role', 'Layout › The shell: the Officer and Admin groups show only with their permissions. The system admin has its own short navigation.', [
-      ['Member with no position: home', [as('gl', rf('Phone', 'phone', 'home', {}, 'member')), as('gl', rf('More sheet', 'phone', 'overlay', { kind: 'more' }, 'member', true)), as('gl', rf('Desktop', 'desktop', 'home', {}, 'member'))]],
-      ['Officer (no admin role): adds the Officer group', [rf('More sheet', 'phone', 'overlay', { kind: 'more' }, 'officer-only', true), rf('Desktop', 'desktop', 'home', {}, 'officer-only')]],
-      ['Admin holding no officer position (the advisor): adds the Admin group', [rf('More sheet, during setup', 'phone', 'overlay', { kind: 'more', inSetup: true }, 'admin-only', true), rf('Desktop, during setup', 'desktop', 'setup-home', {}, 'admin-only')]],
-      ['Officer who is also an admin: both groups', [rf('More sheet', 'phone', 'overlay', { kind: 'more' }, 'officer', true), rf('Desktop', 'desktop', 'home', {}, 'officer')]],
-      ['System admin: a separate login with its own navigation', [rf('Phone', 'phone', 'system', {}, 'sysadmin'), rf('Desktop', 'desktop', 'system', {}, 'sysadmin')]],
-      ['Owes nothing this term (alumni, usually): an alum’s home', [as('bc', rf('Phone', 'phone', 'home', { owesNothing: true }, 'member'))]]
+    ['Navigation and home by role', 'Layout › The shell: the Officer and Admin groups show only with their permissions (on tablets, in the 320px More sheet from the left). The system admin has its own short navigation.', [
+      ['Member with no position: home', [as('gl', rf('Phone', 'phone', 'home', {}, 'member')), as('gl', rf('More sheet', 'phone', 'overlay', { kind: 'more' }, 'member', true)), as('gl', rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'member', true)), as('gl', rf('Desktop', 'desktop', 'home', {}, 'member'))]],
+      ['Officer (no admin role): adds the Officer group', [rf('More sheet', 'phone', 'overlay', { kind: 'more' }, 'officer-only', true), rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'officer-only', true), rf('Desktop', 'desktop', 'home', {}, 'officer-only')]],
+      ['Admin holding no officer position (the advisor): adds the Admin group', [rf('More sheet, during setup', 'phone', 'overlay', { kind: 'more', inSetup: true }, 'admin-only', true), rf('Tablet: More open, during setup', 'tablet', 'overlay', { kind: 'more', inSetup: true }, 'admin-only', true), rf('Desktop, during setup', 'desktop', 'setup-home', {}, 'admin-only')]],
+      ['Officer who is also an admin: both groups', [rf('More sheet', 'phone', 'overlay', { kind: 'more' }, 'officer', true), rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'officer', true), rf('Desktop', 'desktop', 'home', {}, 'officer')]],
+      ['System admin: a separate login with its own navigation', [rf('Phone', 'phone', 'system', {}, 'sysadmin'), rf('Tablet: the three-item rail', 'tablet', 'system', {}, 'sysadmin'), rf('Desktop', 'desktop', 'system', {}, 'sysadmin')]],
+      ['Owes nothing this term (alumni, usually): an alum’s home', [as('bc', rf('Phone', 'phone', 'home', { owesNothing: true }, 'member')), as('bc', rf('Tablet', 'tablet', 'home', { owesNothing: true }, 'member')), as('bc', rf('Desktop', 'desktop', 'home', { owesNothing: true }, 'member'))]]
     ]],
     ['Profiles by account type, and by who is looking', 'Layout › Member profile. What shows follows the account type’s requirements and the viewer’s permissions; the layout is the same.', [
-      ['Active, seen by a member with no position: no Progress box, private fields, notes or “…”', [as('gl', rf('Phone', 'phone', 'mprofile', { id: 'jl' }, 'member')), as('gl', rf('Desktop', 'desktop', 'mprofile', { id: 'jl' }, 'member'))]],
-      ['Active, seen by an officer who manages the roster: private fields, timeline notes, the “…” menu', [rf('Phone', 'phone', 'mprofile', { id: 'jl' }, 'officer'), rf('Desktop', 'desktop', 'mprofile', { id: 'jl' }, 'officer')]],
-      ['Potential New Member, seen by an officer: the Progress box shows what a PNM owes', [rf('Phone', 'phone', 'mprofile', { id: 'lp' }, 'officer')]],
-      ['Alumni, seen by an officer: owes nothing, so no Progress box', [rf('Phone', 'phone', 'mprofile', { id: 'bc' }, 'officer')]],
-      ['Associate (an account type the chapter added), seen by an officer: owes only what its type owes', [rf('Phone', 'phone', 'mprofile', { id: 'sr' }, 'officer')]],
-      ['Your own profile, as a member with no position: Edit profile, your private fields', [as('gl', rf('Phone', 'phone', 'mprofile', { own: true }, 'member'))]]
+      ['Active, seen by a member with no position: no Progress box, private fields, notes or “…”', three('mprofile', { id: 'jl' }, 'member', 'gl')],
+      ['Active, seen by an officer who manages the roster: private fields, timeline notes, the “…” menu', three('mprofile', { id: 'jl' }, 'officer')],
+      ['Potential New Member, seen by an officer: the Progress box shows what a PNM owes', three('mprofile', { id: 'lp' }, 'officer')],
+      ['Alumni, seen by an officer: owes nothing, so no Progress box', three('mprofile', { id: 'bc' }, 'officer')],
+      ['Associate (an account type the chapter added), seen by an officer: owes only what its type owes', three('mprofile', { id: 'sr' }, 'officer')],
+      ['Your own profile, as a member with no position: Edit profile, your private fields', three('mprofile', { own: true }, 'member', 'gl')]
     ]]
   ];
 
