@@ -120,6 +120,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-06: Client decision: the account type is "Potential New Member" (PNMs for more than one), not "Pledge", and the members who joined in the same term are a "PNM class", in place of "pledge class" and "new member class".
 - 2026-12-06: Client decision: the family tree is drawn as a tree, bigs above their littles joined by lines, which members drag and zoom on any screen. The earlier one-member-at-a-time browsing stays as a List view.
 - 2026-12-06: Client decision: the bell opens the notifications page directly, with no dropdown. Its number counts what's new since the member last opened the page. A notification stays unread until it's opened, and a notification that needs a decision (a held spot) has its buttons right in the list, as on LinkedIn.
+- 2026-12-06: Client decision, from comparing APOonline with HQ: added to Launch, six features APOonline has. (1) An event can give extra credit to its organiser and chairs, and to members who drive in a carpool, on top of its other credit. (2) An event can let any member volunteer to be an event chair. (3) A weekly email each Sunday evening listing the coming week's events a member can sign up for, which they can turn off. (4) Leaderboards can compare PNM classes with each other, as well as list the members in one. (5) One page to assign every position for a term at once, inviting anyone who isn't in HQ yet, and a warning to admins about positions with nobody in them. (6) National ID (APO's member number) and graduation class are built-in profile fields. The other APOonline features stay in "Not in this version" and the Later list.
 
 ## Assumptions
 
@@ -200,6 +201,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Terms with names and dates, one marked current.
 - Account types the chapter defines, where one type can build on another.
 - Member profiles, and a roster grouped by account type. Each member can add a profile photo, optional, cropped to a square when they pick it. The roster and lists show a small copy and the profile page a larger one, both made small on the phone before upload, as social networks do (`docs/adr/0002-stack.md`). Members see everyone's photo, and the member or an officer who manages the roster can remove it.
+- Built-in profile fields include National ID (APO's member number) and graduation class (client decision, 2026-12-06).
 - Profile fields the chapter adds, each with who can see it (every member, some account types, groups or positions, officers, or private), whether the chapter decides that or each member chooses for their own answer, and who can edit it. Built-in fields (phone, email, birthday, address) have the same settings.
   - Visible to every member by default: name (with the preferred first name in place of the first name), pronouns, contact phone, contact email, and birthday month and day.
   - Private by default: birth year and home address.
@@ -219,7 +221,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Deleting an account, a permission given to the exec board by default. It removes personal details and keeps the name in the chapter's history.
 
 ### 3. Groups, positions and permissions
-- Groups such as the exec board or committees, with positions inside them. Several people can hold the same position. Positions are assigned per term.
+- Groups such as the exec board or committees, with positions inside them. Several people can hold the same position. Positions are assigned per term, one position at a time or all on one page, which invites anyone not in HQ yet. Admins see a warning about positions with nobody in them this term (client decisions, 2026-12-06).
 - Roles (named sets of permissions), given to a group, a position, an account type or one person, for a term.
 - The admin role is the exception: it's given to people by name, to anyone with an HQ account, and has no term. It lasts until an admin removes it, transitions never touch it, and HQ won't remove the last admin.
 - Overrides on a single position.
@@ -248,7 +250,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Officers add and delete credit by hand, and can block hand entry on a requirement.
 - A member's progress over this term, this year and all time, plus progress bars.
 - An officer's table of everyone's progress on one requirement.
-- Leaderboards per requirement and per PNM class. Everyone is listed, members with no credit too.
+- Leaderboards per requirement and per PNM class, and a leaderboard comparing PNM classes with each other (client decision, 2026-12-06). Everyone is listed, members with no credit too.
 - Tasks: the admin work members have to get done, such as paying dues, filling out a form or submitting a transcript. Requirements earn credit; a task is simply done or not done. Each member sees their task list next to their requirements and progress.
   - Officers create a task with a title, instructions and a due date, and choose who it's for the same way as a requirement: account types, groups, positions or single members, for a term. Creating tasks is a permission, given to the exec board by default.
   - Each task is completed one of three ways:
@@ -272,7 +274,8 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Who can see and who can sign up: any mix of account types, groups and positions, or public.
 - Signing up and cancelling, with sign-ups that open, lock and close, and a note on a sign-up.
 - Repeating events, with the same options as Google Calendar. Every series ends.
-- An organiser and event chairs.
+- An organiser and event chairs. An event can let any member volunteer to be a chair (client decision, 2026-12-06).
+- Extra credit for the organiser and chairs, and for members who drive in a carpool, set per event on top of its other credit (client decision, 2026-12-06).
 - Attendance limits and a waiting list:
   - Members are moved in automatically by default.
   - A member can choose "ask me first" instead. The spot is held for 3 hours, counting only the hours between 8 am and 10 pm in the chapter's timezone, so an offer made at night waits until morning. The hours and the window are app settings.
@@ -369,6 +372,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Email from the app, sent from HQ's address on `hq.aposdsu.org`:
   - Emails to a chosen group, with names filled in.
   - Reminders before events, and before tasks are due.
+  - A weekly email each Sunday evening with the coming week's events the member can sign up for. Members can turn it off (client decision, 2026-12-06).
   - "You're behind" notices near the end of term.
 - Filtering the member list (for example, everyone behind on service), saving the filter, and copying the emails or phone numbers.
 - A shared file list: one list of files shared with the whole chapter, such as documents about events. No folders for now.
