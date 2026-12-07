@@ -2097,15 +2097,16 @@
 .hq .ph.row1 > .desk-back { margin: 0 -4px 0 -4px; flex: none; font-size: var(--fs-body); line-height: var(--lh-body); }
 .hq .ph.row1 > .desk-back::after { content: "/"; color: var(--fg-muted); margin-left: 8px; }
 .hq .ph-gap { flex: 1; min-width: 0; }
-.hq .ph.row1 > .ph-tabs { flex: 0 1 auto; min-width: 0; height: 48px; align-self: flex-end; margin: 0 0 -1px 4px; border-bottom-color: transparent; }
+.hq .ph.row1 > .ph-tabs { flex: 0 1 auto; min-width: 160px; height: 48px; align-self: flex-end; margin: 0 0 -1px 4px; border-bottom-color: transparent; }
 .hq .ph.row1.has-tabs { border-bottom: 1px solid var(--border-default); }
-.hq .ph.row1 + .ph-sub { margin: -12px 0 16px; }
-.hq .ph.row1 > .searchrow.in-ph { margin: 0; flex: none; width: 360px; --ctl-h: 40px; } /* the header's controls are all 40px */
+.hq .ph-wrap + .ph-sub { margin: -12px 0 16px; }
+.hq .ph.row1 > .searchrow.in-ph { margin: 0; flex: none; width: auto; --ctl-h: 40px; } /* the header's controls are all 40px */
+.hq .ph.row1 > .searchrow.in-ph > .inp:first-child { flex: none; width: 200px; }
 .hq .ph.row1 > .btn, .hq .ph.row1 > .ph-acts { flex: none; }
 
 /* Banner: a full-width strip under the page header, with a link and an x (admin warnings have no x) */
 .hq .banner { display: flex; align-items: center; gap: 8px; margin: 0 calc(var(--page-pad) * -1) 16px; padding: 4px var(--page-pad); min-height: 40px; border-top: 1px solid var(--flash-info-border); border-bottom: 1px solid var(--flash-info-border); background: var(--accent-muted); }
-.hq .ph.row1.has-tabs + .banner, .hq .ph.row1 + .banner { margin-top: -16px; border-top: 0; }
+.hq .ph-wrap + .banner { margin-top: -16px; border-top: 0; }
 .hq .banner > .i { flex: none; color: var(--link); }
 .hq .banner .bn-t { flex: 1; min-width: 0; }
 .hq .banner .bn-t a { margin-left: 8px; white-space: nowrap; }
@@ -2162,3 +2163,13 @@
 .hq .ph.row1 .btn-row { flex-wrap: nowrap; }
 .hq .bleed + .sumcols { margin-top: 16px; } /* tabs on the line above (phones and tablets) */
 .hq .sum-side > .box + .box { margin-top: 0; } /* the column's 16px gap is the only space between summary boxes */
+/* Page header › Desktop, in a narrow window (the row under 920px): the tabs, then the search and filters, drop to their own
+   lines under the title and actions, full width, the tabs with their own underline, as on tablets. */
+.hq .ph-wrap { container-type: inline-size; }
+@container (max-width: 920px) {
+  .hq .ph.row1:is(.has-tabs, :has(> .searchrow.in-ph)) { flex-wrap: wrap; height: auto; min-height: 48px; row-gap: 16px; border-bottom: 0; }
+  .hq .ph.row1 > .ph-tabs { order: 10; flex-basis: 100%; min-width: 0; margin: 0; border-bottom-color: var(--border-default); }
+  .hq .ph.row1 > .searchrow.in-ph { order: 11; flex-basis: 100%; min-width: 0; }
+  .hq .ph.row1 > .searchrow.in-ph > .inp:first-child { flex: 1; width: auto; min-width: 0; }
+}
+
