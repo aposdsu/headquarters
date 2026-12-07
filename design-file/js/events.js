@@ -506,10 +506,10 @@
   // api: { route, id, go, toast, render, act, overlay(v) }
   function act(Sd, v, api) {
     var p = v.split(':'), k = p[0], a = p[1], b = p.slice(2).join(':');
-    var routeSt = function () { var r = Sd.route === 'event' ? 'ev-' + (Sd.params.id || 'e1') : Sd.route; Sd.rs[r] = Sd.rs[r] || {}; return Sd.rs[r]; };
+    var routeSt = function () { var r = Sd.route === 'event' ? 'ev-' + (Sd.params.id || 'e1') : Sd.route; if (r === '__proto__' || r === 'constructor' || r === 'prototype') return {}; if (!Object.prototype.hasOwnProperty.call(Sd.rs, r)) Sd.rs[r] = {}; return Sd.rs[r]; };
     switch (k) {
       case 'ov': Sd.overlay = Sd.overlay === 'ev-' + a && (a === 'more' || a === 'guestmenu' || a === 'drivermenu') ? null : 'ev-' + a; break;
-      case 'set': routeSt()[a] = b; if (Sd.overlay === 'ev-custom') Sd.overlay = null; if (a === 'repeat' && b === 'custom') Sd.overlay = null; if (k === 'set' && a === 'repeat') break; break;
+      case 'set': if (a === '__proto__' || a === 'constructor' || a === 'prototype') break; routeSt()[a] = b; if (Sd.overlay === 'ev-custom') Sd.overlay = null; if (a === 'repeat' && b === 'custom') Sd.overlay = null; if (k === 'set' && a === 'repeat') break; break;
       case 'toast': Sd.overlay = null; api.toast(p.slice(1).join(':')); break;
       case 'saved': Sd.overlay = null; api.toast(p.slice(1).join(':')); break;
       case 'go': api.go(a === 'carpools' ? 'carpools' : a); return true;

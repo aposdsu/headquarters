@@ -100,7 +100,9 @@ window.DEMO = (function () {
         if (PLACEHOLDER[r]) { id = 'placeholder'; st = { title: PLACEHOLDER[r][0], nav: r, sys: S.role === 'sysadmin', text: null }; }
     }
     if (ov && ov.indexOf('ev-') === 0 && r !== 'event') st.overlay = ov.slice(3); // events.js overlays
-    var fn = SCR.S[{ 'ev-org': 'evOrg', 'ev-member': 'evMember', 'cal-share': 'calShare', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'chapterSettings' }[id] || id] || SCR.S.placeholder;
+    var fnName = { 'ev-org': 'evOrg', 'ev-member': 'evMember', 'cal-share': 'calShare', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'chapterSettings' }[id] || id;
+    // Only a screen SCR.S really has: the address can name anything.
+    var fn = Object.prototype.hasOwnProperty.call(SCR.S, fnName) && typeof SCR.S[fnName] === 'function' ? SCR.S[fnName] : SCR.S.placeholder;
     // Every paginated table's Rows per page: the current page's own choice (U.pager reads it while the page draws).
     window.HQ_PG = S.pg && S.pg.route === r ? S.pg : null;
     var page; try { page = fn(ctx, st); } finally { window.HQ_PG = null; }
@@ -276,9 +278,9 @@ window.DEMO = (function () {
         if (ntAct(k, v)) return; break;
       case 'hc-open': case 'hc-done': case 'hc-reset': case 'hc-up': case 'hc-down': case 'hc-menu': case 'hc-pick': case 'hc-toggle':
         hcAct(k, v); break;
-      case 'close-overlay': S.hc.menu = null; S.hc.picked = null; if (S.rs[S.route]) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
+      case 'close-overlay': S.hc.menu = null; S.hc.picked = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
         if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
-      case 'toast': toast(v); if (S.rs[S.route]) S.rs[S.route].overlay = null; break;
+      case 'toast': toast(v); if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; break;
       case 'bugsent': S.overlay = null; S.rs.bug = {}; toast('Report sent. Thanks.'); break;
       case 'addcal': S.overlay = S.overlay === 'addcal' ? null : 'addcal'; break;
       case 'calcolor': S.cal.colorCal = v; S.overlay = 'color'; break;
@@ -389,17 +391,18 @@ window.DEMO = (function () {
       case 'set-pushoff': S.set.push = 'off'; toast('Push is off for this device.'); break;
       case 'set-rec': S.set.rec = !S.set.rec; toast('Saved.'); break;
       case 'set-unsubundo': S.set.unsub = 'undone'; break;
-      case 'rs': { var rp = v.split(':'), rr = rp[0], rk = rp[1], rv = rp.slice(2).join(':'); S.rs[rr] = S.rs[rr] || {}; S.rs[rr][rk] = rv === 'true' ? true : rv === 'false' ? false : rv; if (rk === 'overlay') S.overlay = null; if (S.route !== rr) { go(rr); return; } break; }
-      case 'rst': { var rq = v.split('|'), rr2 = rq[0].split(':'); S.rs[rr2[0]] = S.rs[rr2[0]] || {}; S.rs[rr2[0]][rr2[1]] = rr2.slice(2).join(':'); S.overlay = null; if (rq[1]) toast(rq[1]); if (S.route !== rr2[0]) { go(rr2[0]); return; } break; }
+      case 'rs': { var rp = v.split(':'), rr = rp[0], rk = rp[1], rv = rp.slice(2).join(':'); if (rr === '__proto__' || rr === 'constructor' || rr === 'prototype' || rk === '__proto__' || rk === 'constructor' || rk === 'prototype') break; S.rs[rr] = S.rs[rr] || {}; S.rs[rr][rk] = rv === 'true' ? true : rv === 'false' ? false : rv; if (rk === 'overlay') S.overlay = null; if (S.route !== rr) { go(rr); return; } break; }
+      case 'rst': { var rq = v.split('|'), rr2 = rq[0].split(':'); if (rr2[0] === '__proto__' || rr2[0] === 'constructor' || rr2[0] === 'prototype' || rr2[1] === '__proto__' || rr2[1] === 'constructor' || rr2[1] === 'prototype') break; S.rs[rr2[0]] = S.rs[rr2[0]] || {}; S.rs[rr2[0]][rr2[1]] = rr2.slice(2).join(':'); S.overlay = null; if (rq[1]) toast(rq[1]); if (S.route !== rr2[0]) { go(rr2[0]); return; } break; }
       case 'tick': { S.rs.tasks = S.rs.tasks || {}; var tk = S.rs.tasks.ticked = S.rs.tasks.ticked || {}; tk[v] = !tk[v]; window.REQ_TICKED = tk; if (tk[v]) toast('Marked done.', 'ok', { type: 'tick', id: v }); else toast('Marked not done.'); break; }
       case 'rsx': { // members.js: rs with comma lists, then close the screen's overlay and show a toast: rsx:<route>:<keys>:<values>:<toast>
         var tp = v.split(':'), tr = tp[0], tk = tp[1], tv = tp[2], tt = tp.slice(3).join(':');
-        if (S.rs[S.route]) S.rs[S.route].overlay = null;
-        S.rs[tr] = S.rs[tr] || {}; var tks = tk.split(','), tvs = tv.split(','); tks.forEach(function (kk, ii) { var vv = tvs[ii]; S.rs[tr][kk] = vv === 'true' ? true : vv === 'false' ? false : vv === '' || vv == null ? null : vv; }); // keys and values may be comma lists S.rs[tr].overlay = null; S.overlay = null;
+        if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null;
+        if (tr === '__proto__' || tr === 'constructor' || tr === 'prototype') break;
+        S.rs[tr] = S.rs[tr] || {}; var tks = tk.split(','), tvs = tv.split(','); tks.forEach(function (kk, ii) { var vv = tvs[ii]; if (kk === '__proto__' || kk === 'constructor' || kk === 'prototype') return; S.rs[tr][kk] = vv === 'true' ? true : vv === 'false' ? false : vv === '' || vv == null ? null : vv; }); // keys and values may be comma lists S.rs[tr].overlay = null; S.overlay = null;
         if (tt) toast(tt);
         if (S.route !== tr) { go(tr); return; } break; }
       // rsm:<route>:k=v|k=v sets several keys at once; toast=<text> shows a toast; leaving a route closes its overlay.
-      case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { if (S.rs[S.route]) S.rs[S.route].overlay = ''; go(mr); return; } break; }
+      case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; if (mr === '__proto__' || mr === 'constructor' || mr === 'prototype') break; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === '__proto__' || mk === 'constructor' || mk === 'prototype') return; if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { if (S.rs[S.route]) S.rs[S.route].overlay = ''; go(mr); return; } break; }
       // pg:open | pg:per:<n> | pg:prev | pg:next — pagination under any table (ui.js › pager). The demo draws each table's first page.
       case 'pg': { if (!S.pg || S.pg.route !== S.route) S.pg = { route: S.route, open: false, per: 50 };
         if (v === 'open') S.pg.open = !S.pg.open; else if (v.indexOf('per:') === 0) { S.pg.per = [25, 50, 100][+v.slice(4)]; S.pg.open = false; } else { S.note = { html: 'The demo draws the first page of each table.' }; renderNote(); return; } break; }
@@ -444,7 +447,7 @@ window.DEMO = (function () {
       if (e.key === 'Escape') { e.preventDefault(); S.hc.picked = null; render(true); return; }
     }
     if (e.key === 'Escape' && (S.nt.menu || S.hc.menu)) { S.nt.menu = null; S.hc.menu = null; render(true); return; }
-    if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (S.rs[S.route] && S.rs[S.route].overlay))) { S.overlay = null; if (S.rs[S.route]) S.rs[S.route].overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
+    if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (Object.prototype.hasOwnProperty.call(S.rs, S.route) && S.rs[S.route].overlay))) { S.overlay = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
     if (e.key === 'Enter' && e.target.closest && e.target.closest('form.panel')) { e.preventDefault(); act('signin'); }
   }
 
