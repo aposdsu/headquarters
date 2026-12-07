@@ -3465,6 +3465,8 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
 ### Search
 Decided 2026-12-06 (Kingsley: Monarch-style controls and a search). One box finds members, groups and positions, events and HQ's own pages. It replaces "no global search". A list's own search field still only narrows that list.
 
+Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for searching things, not doing things"). Its results never include actions such as "New event", "Record payment" or "Add credit". Each job's button stays on its own page.
+
 - **Built from:** shadcn `Dialog` (desktop and tablet) and a full-screen layer on phones, with the same listbox as the Picker, written to the WAI-ARIA combobox pattern. Not shadcn's `Command`: it needs the `cmdk` package, which isn't approved.
 - **Opening it:** the Search button (the sidebar's top row on desktop, the app bar on phones and tablets), or `/` or Ctrl+K (⌘K on a Mac) anywhere outside a text field. Closing it returns focus to whatever opened it.
 - **Desktop and tablet:** a dialog 640px wide (never wider than the screen less 24px each side), its top 15% of the window's height from the top, so the results grow downward without the field moving. `canvas`, 12px radius, overlay shadow, the dialog backdrop. On tablets it's centred right of the rail, like the tablet dialog. At most 70% of the window tall; the results scroll and the field stays.
@@ -3837,3 +3839,4 @@ The family tree's Tree view (see Screens designed so far › Family tree). Laid 
 - **Don't** write "Pledge" on screen. The account type is Potential New Member, and the class is a PNM class.
 - **Don't** draw the family tree as a list. The Tree view is the default; the List view is the alternative.
 - **Don't** let a select step to its next choice on a click. A select opens its list.
+- **Don't** put actions in Search ("New event", "Record payment"). Search finds members, groups, events and pages; each job's button stays on its page.
