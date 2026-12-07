@@ -34,12 +34,40 @@ window.DATA = (function () {
     m('do', 'Daniel', 'Ortiz', 'he/him', 'Alum', 'Fall 2021', '', { birthday: 'February 14' }),
     m('sr', 'Sam', 'Rivera', 'he/him', 'Associate', 'Fall 2025', '', { birthday: 'May 5' })
   ];
-  var byId = {}; members.forEach(function (x) { byId[x.id] = x; });
+  // More of the chapter (feedback 2026-12-06): the rest of the 52 actives and 18 PNMs, for the leaderboards, and the older
+  // members of the family tree's lines. Kept out of `members`, so the roster and other lists draw what they always did.
+  // [id, first, last, pronouns, type, PNM class]
+  var others = [
+    ['ra', 'Rosa', 'Alvarez', 'she/her', 'Alum', 'Spring 2021'], ['kv', 'Kevin', 'Tran', 'he/him', 'Alum', 'Fall 2022'], ['lf', 'Lena', 'Fischer', 'she/her', 'Alum', 'Fall 2021'],
+    ['op', 'Owen', 'Price', 'he/him', 'Alum', 'Spring 2022'], ['ts', 'Tara', 'Singh', 'she/her', 'Alum', 'Fall 2022'], ['jb', 'Jamal', 'Baker', 'he/him', 'Alum', 'Spring 2022'],
+    ['cl', 'Camila', 'Lopez', 'she/her', 'Alum', 'Fall 2022'], ['mg', 'Miguel', 'Gomez', 'he/him', 'Alum', 'Spring 2023'],
+    ['ar', 'Ana', 'Ruiz', 'she/her', 'Active', 'Fall 2023'], ['tk', 'Theo', 'King', 'he/him', 'Active', 'Fall 2025'], ['dw', 'David', 'Walsh', 'he/him', 'Active', 'Spring 2024'],
+    ['ny', 'Nora', 'Young', 'she/her', 'Active', 'Spring 2026'], ['lh', 'Leo', 'Hart', 'he/him', 'Active', 'Spring 2026'], ['si', 'Sara', 'Ito', 'she/her', 'Active', 'Fall 2024'],
+    ['im', 'Isaac', 'Moore', 'he/him', 'Potential New Member', 'Spring 2027'], ['vr', 'Vivian', 'Reed', 'she/her', 'Potential New Member', 'Spring 2027'],
+    // Redwood, Tidepool and the second line in No family
+    ['f01', 'Grant', 'Ellis', 'he/him', 'Alum', 'Fall 2019'], ['f02', 'Hana', 'Sato', 'she/her', 'Alum', 'Fall 2021'], ['f03', 'Marco', 'Bianchi', 'he/him', 'Active', 'Spring 2024'],
+    ['f04', 'Tessa', 'Lowe', 'she/her', 'Active', 'Fall 2025'], ['f05', 'Dev', 'Kapoor', 'he/him', 'Potential New Member', 'Spring 2027'], ['f06', 'Wendy', 'Clarke', 'she/her', 'Alum', 'Spring 2020'],
+    ['f07', 'Rahul', 'Mehta', 'he/him', 'Alum', 'Fall 2022'], ['f08', 'Elena', 'Petrova', 'she/her', 'Active', 'Spring 2025'], ['f09', 'Jonas', 'Berg', 'he/him', 'Active', 'Fall 2025'],
+    ['f10', 'Hazel', 'Brooks', 'she/her', 'Alum', 'Fall 2020'], ['f11', 'Mateo', 'Castro', 'he/him', 'Alum', 'Spring 2022'], ['f12', 'June', 'Ota', 'she/her', 'Active', 'Fall 2024'],
+    ['f13', 'Rory', 'Byrne', 'he/him', 'Active', 'Spring 2025'], ['f14', 'Simone', 'Leroy', 'she/her', 'Alum', 'Spring 2021'], ['f15', 'Arjun', 'Rao', 'he/him', 'Active', 'Fall 2023'],
+    ['f16', 'Maeve', 'Doyle', 'she/her', 'Active', 'Fall 2025'], ['f17', 'Peter', 'Lund', 'he/him', 'Alum', 'Fall 2020'], ['f18', 'Yara', 'Nasser', 'she/her', 'Alum', 'Spring 2022'],
+    ['f19', 'Cole', 'Becker', 'he/him', 'Active', 'Fall 2024'], ['f20', 'Lina', 'Moretti', 'she/her', 'Active', 'Spring 2026']
+  ];
+  var MORE_ACTIVE = ['Caleb Morris he', 'Dana Kowalski she', 'Eli Foster he', 'Fatima Ali she', 'Gabe Ortega he', 'Holly Chang she', 'Ian Murphy he', 'Jade Lin she', 'Kyle Bennett he', 'Lily Sanders she', 'Mason Reyes he', 'Nadia Hassan she',
+    'Oscar Vega he', 'Paige Collins she', 'Quinn Harper they', 'Riley Adams they', 'Sienna Cruz she', 'Tomas Silva he', 'Uma Joshi she', 'Victor Lam he', 'Wes Coleman he', 'Ximena Rios she', 'Yusuf Demir he', 'Zara Ahmed she'];
+  var MORE_PNM = ['Aiden Scott he', 'Brooke Kelly she', 'Carlos Mendez he', 'Delia Ross she', 'Felix Grant he', 'Gemma Lewis she', 'Hector Diaz he', 'Ivy Larson she', 'Jasper Cole he'];
+  var PRON = { he: 'he/him', she: 'she/her', they: 'they/them' };
+  var CLASSES = ['Fall 2023', 'Spring 2024', 'Fall 2024', 'Spring 2025', 'Fall 2025', 'Spring 2026'];
+  MORE_ACTIVE.forEach(function (s, i) { var p = s.split(' '); others.push(['qa' + i, p[0], p[1], PRON[p[2]], 'Active', CLASSES[i % CLASSES.length]]); });
+  MORE_PNM.forEach(function (s, i) { var p = s.split(' '); others.push(['qp' + i, p[0], p[1], PRON[p[2]], 'Potential New Member', 'Spring 2027']); });
+  others = others.map(function (o) { return m(o[0], o[1], o[2], o[3], o[4], o[5], ''); });
+  var byId = {}; members.forEach(function (x) { byId[x.id] = x; }); others.forEach(function (x) { byId[x.id] = x; });
 
   return {
     chapter: { app: 'APO HQ', term: 'Spring 2027', week: 'Week 7 of 16', today: 'Mon, Mar 15' },
     me: 'ak',
     members: members,
+    others: others, // the rest of the chapter (see above): everyone = members.concat(others)
     member: function (id) { return byId[id]; },
     counts: { Active: 52, 'Potential New Member': 18, Alum: 531 },
 
@@ -128,12 +156,17 @@ window.DATA = (function () {
     ],
 
     notifications: [
-      { icon: 'circle-alert', html: 'You’re behind on <b>Chapter meetings</b>: 2 of the 3 needed by now.', when: '20m ago', unread: true },
-      { icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>.', when: '1h ago', unread: true },
-      { icon: 'megaphone', html: '<b>Diego Flores</b> posted an announcement.', when: '2h ago', unread: true },
-      { icon: 'clock', html: '<b>Pay spring dues</b> is due in 3 days (Fri, Mar 19).', when: '5h ago', unread: false },
-      { icon: 'inbox', html: '<b>Blood drive volunteers</b> is waiting to be closed.', when: 'Yesterday', unread: false },
-      { icon: 'check', html: 'Your attendance at <b>Coffee social</b> was approved.', when: 'Wed', unread: false }
+      // Newest first, today being Mon, Mar 15 (DESIGN.md › Bell and notifications; wording from Notification wording).
+      // go: what the row opens; action: 'spot' (Accept spot, Decline) or 'task' (Mark as done, for a task the member ticks off); task: its id.
+      { id: 'n-behind', icon: 'circle-alert', html: 'You’re behind on <b>Chapter meetings</b>: 2 of the 3 needed by now.', when: '20m ago', day: 'Today', unread: true, go: 'home' },
+      { id: 'n-spot', icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>. Accept it by 10:00 AM Thu, Mar 18.', when: '1h ago', day: 'Today', unread: true, go: 'event:e3', action: 'spot', event: 'e3' },
+      { id: 'n-ann', icon: 'megaphone', html: '<b>Diego Flores</b> posted an announcement.', when: '2h ago', day: 'Today', unread: true, go: 'announcements' },
+      { id: 'n-task', icon: 'list-checks', html: 'New task: <b>Read the chapter bylaws</b>, due Fri, Apr 2.', when: '5h ago', day: 'Today', unread: true, go: 'task', action: 'task', task: 't-bylaws' },
+      { id: 'n-close', icon: 'inbox', html: '<b>Blood drive volunteers</b> is waiting for you to close it.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'closing' },
+      { id: 'n-signed', icon: 'circle-check', html: 'You’re signed up for <b>Chapter meeting</b> on Sun, Mar 21.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'event:e4' },
+      { id: 'n-overdue', icon: 'circle-alert', html: '<b>Sign up for a spring interview slot</b> was due Fri, Mar 12.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'tasks', action: 'task', task: 't-int' },
+      { id: 'n-dues', icon: 'wallet', html: '<b>Spring 2027 dues</b> of $85.00 are due Fri, Mar 19.', when: 'Fri, Mar 12', day: 'Older', unread: false, go: 'owe' },
+      { id: 'n-att', icon: 'circle-check', html: 'Your attendance at <b>Coffee social</b> was approved: Fellowship 1.', when: 'Thu, Mar 11', day: 'Older', unread: false, go: 'event:p2' }
     ],
 
     files: [

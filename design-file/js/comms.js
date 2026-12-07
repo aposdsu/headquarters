@@ -66,7 +66,7 @@
         return '<tr class="link" data-go="email-sent"><td><a href="#" class="strong" data-go="email-sent">' + esc(e.s) + '</a>' + (e.sending ? ' ' + U.lbl('attention', 'Sending') : '') + '</td><td>' + esc(e.to) + '</td><td class="nw"><span class="who">' + U.av(D.member(e.by), 24) + who(e.by) + '</span></td><td class="nw tnum">' + esc(e.when) + ', ' + esc(e.time) + '</td><td class="r">' + e.sent + ' of ' + e.of + '</td></tr>';
       }).join('');
       body = U.box({ title: 'Sent', counter: list.length, body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Subject</th><th>To</th><th>Sent by</th><th>Sent</th><th class="r">Delivered</th></tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
-        '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–5 of 5</span>' + U.btn('Next', { disabled: true }) + '</div>';
+        U.pager({ total: 5 });
     } else {
       var rows = list.map(function (e) {
         return '<a class="row row-link" href="#" data-go="email-sent"><div class="row-main"><div class="row-title cm-2l">' + esc(e.s) + '</div><div class="row-meta">To ' + esc(e.to) + ' · ' + who(e.by) + ' · ' + esc(e.when) + '</div><div class="row-meta">' + (e.sending ? e.sent + ' of ' + (e.of - (e.skipped || 0)) + ' sent' : e.sent + ' sent') + (e.skipped ? ' · <span class="cm-bad">' + e.skipped + ' skipped</span>' : '') + '</div></div>' +
@@ -412,7 +412,7 @@
     return p;
   };
 
-  // The four notification kinds this area adds, on the notifications page (st.bell: also the bell's menu).
+  // The four notification kinds this area adds, on the notifications page (the bell opens the page; there's no bell menu).
   var NOTIFS = [
     { icon: 'folder', html: '<b>Priya Raman</b> added <b>Rush week schedule</b> to shared files.', when: '2h ago', unread: true },
     { icon: 'file-text', html: 'Minutes for <b>Chapter meeting</b> on Sun, Mar 14 are posted.', when: '5h ago', unread: true },
@@ -422,7 +422,7 @@
   S.commsNotifs = function (ctx, st) {
     st = st || {};
     var keep = D.notifications; D.notifications = NOTIFS;
-    try { var p = S.notifications(ctx, { tab: 'all' }); if (st.bell) p.overlay = SCR.bellMenu(ctx); } finally { D.notifications = keep; }
+    try { var p = S.notifications(ctx, { tab: st.tab || 'all' }); } finally { D.notifications = keep; }
     return p;
   };
 

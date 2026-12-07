@@ -242,7 +242,7 @@
       foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Send back', { v: 'primary', act: 'toast:Sent back.' }) : U.btn('Send back', { v: 'primary', size: 'lg', act: 'toast:Sent back.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true }) : '';
     if (isD(ctx)) {
       var side = ok ? '' : '<div class="side"><div style="display:flex;flex-direction:column;gap:8px">' + U.btn('Approve', { v: 'primary', size: 'lg', full: true, act: 'rst:submission:approved:true|' + toastTxt }) + U.btn('Send back…', { size: 'lg', full: true, act: 'rs:submission:overlay:sendback' }) + '</div></div>';
-      return { nav: 'tasks', body: ok ? '<div style="max-width:720px">' + title + ansBox + '</div>' : '<div class="detail"><div>' + title + ansBox + '</div>' + side + '</div>', overlay: overlay, toast: st.toast };
+      return { nav: 'tasks', body: ok ? '<div>' + title + ansBox + '</div>' : '<div class="detail"><div>' + title + ansBox + '</div>' + side + '</div>', overlay: overlay, toast: st.toast };
     }
     return { nav: 'tasks', back: 'Sign the risk waiver', body: title + ansBox, actionBar: ok ? null : U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'rst:submission:approved:true|' + toastTxt }) + U.btn('Send back…', { size: 'bar', act: 'rs:submission:overlay:sendback' }), overlay: overlay, toast: st.toast };
   }
@@ -385,14 +385,14 @@
     else {
       var tr = ms.map(function (m, i) { return '<tr><td class="sticky-col nw"><span class="who">' + U.av(m, 24) + '<span class="strong">' + esc(U.name(m)) + '</span></span></td><td>' + U.reqLbl('Service') + '</td><td class="r tnum">' + fmtH(HOURS[i]) + '</td><td class="r tnum">' + [9, 8, 7, 6, 6, 5, 4, 3][i] + '</td></tr>'; }).join('');
       box = U.box({ head: '<h2 class="t-section">52 rows</h2>', body: '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th><th>Requirement</th><th class="r"><button class="sort on" type="button">Hours ' + I('arrow-down', 16) + '</button></th><th class="r">Events</th></tr></thead><tbody>' + tr + '<tr class="tot"><td class="sticky-col strong">Total</td><td></td><td class="r tnum strong">1,204h 30m</td><td class="r tnum strong">286</td></tr></tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>' }) +
-        (d ? '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–50 of 52</span>' + U.btn('Next') + '</div>' : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>');
+        (d ? U.pager({ total: 52 }) : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>');
     }
     var overlay = '';
     if (st.overlay === 'save') overlay = SCR.modal(ctx, { title: 'Save report', body: U.field({ label: 'Name', inp: { value: 'Credit, Mar 15', state: 'focus' } }), foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save report', { v: 'primary', act: 'toast:Saved.' }) : U.btn('Save report', { v: 'primary', size: 'lg', act: 'toast:Saved.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
     if (st.overlay === 'columns') {
       var cols = [['Member', true], ['Requirement', true], ['Hours', true], ['Events', true], ['PNM class', false], ['Position', false]];
       var list = cols.map(function (c, i) { return '<div class="rp-col">' + U.check(c[1], c[0]) + '<span class="grow"></span>' + U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move ' + c[0] + ' up', size: 'md', disabled: i === 0 }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move ' + c[0] + ' down', size: 'md', disabled: i === cols.length - 1 }) + '</div>'; }).join('') + '<p class="t-small muted" style="margin-top:8px">Only columns you’re allowed to see are listed.</p>';
-      overlay = d ? '<div class="popover menu open-in" style="top:312px;left:' + (248 + 42) + 'px;width:360px;padding:12px 16px" role="dialog" aria-label="Columns">' + list + '</div>' : SCR.sheet(ctx, { title: 'Columns', body: list, foot: U.btn('Done', { v: 'primary', size: 'lg', cls: 'grow', act: 'close-overlay', attrs: { style: 'flex:1' } }) });
+      overlay = d ? '<div class="popover menu open-in" style="top:248px;left:' + (248 + 42) + 'px;width:360px;padding:12px 16px" role="dialog" aria-label="Columns">' + list + '</div>' : SCR.sheet(ctx, { title: 'Columns', body: list, foot: U.btn('Done', { v: 'primary', size: 'lg', cls: 'grow', act: 'close-overlay', attrs: { style: 'flex:1' } }) });
     }
     var bar = d ? null : U.btn(st.fresh ? 'Save' : 'Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:report:overlay:save' }) + U.btn('Download CSV', { size: 'bar', icon: 'download', act: 'toast:Downloaded.' });
     return { nav: 'reports', back: d ? null : 'Reports', width: d ? 'wide' : '', body: head(ctx, name, null, actions) + selects + tools + box, actionBar: bar, overlay: overlay, toast: st.toast };

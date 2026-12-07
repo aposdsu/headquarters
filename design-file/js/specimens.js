@@ -103,7 +103,7 @@ window.SPEC = (function () {
     var sel = '<div class="bulk-bar">' + U.check(true, '') + '<b>3 selected</b><span style="flex:1"></span>' + U.btn('Copy emails', { size: 'sm' }) + U.btn('Add to group', { size: 'sm' }) + '</div><div class="tbl-wrap"><table class="tbl"><tbody>' + ppl.slice(0, 3).map(function (x) { return '<tr><td style="width:40px">' + U.check(true, '') + '</td><td><b>' + esc(U.name(x)) + '</b></td><td class="nw">' + esc(x.cls) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     var scroll = '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col">Member</th><th class="r">Service</th><th class="r">Fellowship</th><th class="r">Meetings</th><th class="r">Leadership</th></tr></thead><tbody>' + ppl.map(function (x) { return '<tr><td class="sticky-col nw"><b>' + esc(U.name(x)) + '</b></td><td class="r">12h 30m</td><td class="r">3</td><td class="r">5</td><td class="r">1</td></tr>'; }).join('') + '</tbody></table><span class="fade-edge"></span></div>';
     var loading = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Position</th><th>PNM class</th></tr></thead></table></div>' + U.skelRows(5);
-    return grid([cell('Sortable headers, a hovered row, numbers right-aligned, totals row', U.box({ body: table }) + '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–50 of 212</span>' + U.btn('Next') + '</div>', 560),
+    return grid([cell('Sortable headers, a hovered row, numbers right-aligned, totals row', U.box({ body: table }) + U.pager({ total: 212 }), 560),
       cell('Selected rows: a bar replaces the header', U.box({ body: sel }), 460), cell('Phone, 4+ columns: scrolls sideways, sticky first column, fade on the right', U.box({ body: scroll }), 360),
       cell('Loading: header row plus 5 skeleton rows', U.box({ body: loading }), 460)]);
   };
@@ -239,11 +239,15 @@ window.SPEC = (function () {
       cell('Backdrop', '<div style="height:80px;border-radius:6px;background:var(--backdrop)"></div>', 200)]);
   };
 
+  // The bell opens the notifications page (no menu). Rows as the page draws them (screens.js).
   C.bell = function (ctx) {
-    var d = isD(ctx);
-    var rows = D.notifications.map(function (n) { return '<div class="notif-row' + (n.unread ? ' unread' : '') + '">' + I(n.icon, 16) + '<div class="row-main"><div>' + n.html + '</div><div class="row-meta">' + esc(n.when) + '</div></div></div>'; }).join('') + '<div class="notif-foot"><a href="#">Mark all as read</a><a href="#">See all notifications</a></div>';
-    return grid([cell('Bell: 3 unread, 99+, none', '<div style="display:flex;gap:16px;align-items:center">' + U.bell(3) + U.bell(120) + U.bell(0) + '</div>', 260),
-      cell(d ? 'The bell’s menu: a 360px popover' : 'The bell’s menu: a sheet on phones', d ? '<div class="menu" style="width:360px;padding:0;overflow:hidden">' + rows + '</div>' : '<div class="sheet-static"><div class="grab"></div><div class="dlg-h"><h2 class="t-section">Notifications</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close' }) + '</div>' + rows + '</div>', 380)]);
+    var d = isD(ctx), list = SCR.ntList({}), by = {};
+    list.forEach(function (n) { by[n.id] = n; });
+    var acted = {}; for (var k in by['n-overdue']) acted[k] = by['n-overdue'][k]; acted.done = 'done'; acted.unread = false;
+    var rows = '<div class="nt-day">Today</div>' + SCR.ntRow(by['n-spot'], { green: true }) + SCR.ntRow(by['n-ann']) + SCR.ntRow(by['n-task']) +
+      '<div class="nt-day">Yesterday</div>' + SCR.ntRow(by['n-signed']) + '<div class="nt-day">Older</div>' + SCR.ntRow(acted);
+    return grid([cell('Bell: 3 new, 99+, nothing new (a 32px square)', '<div style="display:flex;gap:16px;align-items:center">' + U.bell(3) + U.bell(120) + U.bell(0) + '</div>', 260),
+      cell('Rows: unread (dot, accent-muted) with a held spot’s buttons, unread, a task to mark done, read, and a row after acting', '<div class="box nt-box">' + rows + '</div>', d ? 560 : 360)]);
   };
 
   C.images = function (ctx) {
@@ -293,11 +297,13 @@ window.SPEC = (function () {
     var sh = function (inner, w) { return '<div class="hq-mini" style="max-width:' + w + 'px">' + inner + '</div>'; };
     var bar = '<header class="appbar"><a class="home" href="#">' + U.mark(28) + '<span class="appname">APO HQ</span></a><div class="end">' + U.bell(3) + U.av(D.member(D.me), 32) + '</div></header>';
     var back = '<header class="appbar"><a class="back" href="#">' + I('chevron-left', 20) + '<span>Events</span></a><div class="end">' + U.bell(3) + U.av(D.member(D.me), 32) + '</div></header>';
-    var tb = '<nav class="tabbar">' + [['Home', 'house', 1], ['Events', 'map-pin'], ['Calendar', 'calendar-days'], ['Roster', 'users'], ['More', 'menu']].map(function (t) { return '<a class="tb-item' + (t[2] ? ' cur' : '') + '">' + I(t[1], 24) + '<span>' + t[0] + '</span></a>'; }).join('') + '</nav>';
-    var rail = '<nav class="rail" style="height:auto">' + [['Home', 'house'], ['Events', 'map-pin', 1], ['Calendar', 'calendar-days'], ['Roster', 'users'], ['More', 'menu']].map(function (t) { return '<a class="rail-item' + (t[2] ? ' cur' : '') + '">' + I(t[1], 24) + '<span>' + t[0] + '</span></a>'; }).join('') + '</nav>';
-    var nav = '<div style="width:248px;border:1px solid var(--border-default);border-radius:6px;padding:8px">' + '<a class="nav-item cur">' + I('house', 16) + 'Home</a><a class="nav-item is-hover">' + I('map-pin', 16) + 'Events</a><a class="nav-item">' + I('calendar-days', 16) + 'Calendar</a><div class="sb-group"><div class="gh">Officer</div><a class="nav-item">' + I('inbox', 16) + 'Closing queue</a></div></div>';
+    var tb = '<nav class="tabbar">' + [['Home', 'house', 1], ['Events', 'calendar-days'], ['Roster', 'users'], ['Tasks', 'list-checks'], ['More', 'menu']].map(function (t) { return '<a class="tb-item' + (t[2] ? ' cur' : '') + '">' + I(t[1], 24) + '<span>' + t[0] + '</span></a>'; }).join('') + '</nav>';
+    var rail = '<nav class="rail" style="height:auto">' + [['Home', 'house'], ['Events', 'calendar-days', 1], ['Roster', 'users'], ['Tasks', 'list-checks'], ['More', 'menu']].map(function (t) { return '<a class="rail-item' + (t[2] ? ' cur' : '') + '">' + I(t[1], 24) + '<span>' + t[0] + '</span></a>'; }).join('') + '</nav>';
+    var nav = '<div style="width:248px;border:1px solid var(--border-default);border-radius:6px;padding:8px">' + '<a class="nav-item cur">' + I('house', 16) + 'Home</a><a class="nav-item is-hover">' + I('calendar-days', 16) + 'Events</a><a class="nav-item">' + I('users', 16) + 'Roster</a><div class="sb-group"><div class="gh">Officer</div><a class="nav-item">' + I('inbox', 16) + 'Closing queue</a></div></div>';
     return grid([cell('App bar: home', sh(bar, 390), 390), cell('App bar: back to the parent', sh(back, 390), 390), cell('Bottom tab bar, Home current', sh(tb, 390), 390),
-      cell('Tablet rail, Events current', sh(rail, 72), 120), cell('Sidebar items: current, hover, default, group heading', nav, 280)]);
+      cell('Tablet rail, Events current', sh(rail, 72), 120), cell('Sidebar items: current, hover, default, group heading', nav, 280),
+      cell('Desktop sidebar, top row: logo, app name, and the bell at the right end', '<div style="width:248px;border:1px solid var(--border-default);border-radius:6px"><div class="sb-top"><span class="sb-home">' + U.mark(32) + '<span class="appname">APO HQ</span></span>' + U.bell(3) + '</div></div>', 280),
+      cell('Desktop sidebar, bottom: Help, Report a bug, a divider, the account button (default and hover)', '<div style="width:248px;border:1px solid var(--border-default);border-radius:6px;padding:8px 16px 16px"><a class="nav-item">' + I('circle-help', 16) + 'Help</a><a class="nav-item">' + I('bug', 16) + 'Report a bug</a><div class="sb-div"></div><button type="button" class="acct-btn">' + U.av(D.member(D.me), 24) + '<span class="acct-name">' + esc(U.name(D.member(D.me))) + '</span>' + I('chevrons-up-down', 16) + '</button><button type="button" class="acct-btn is-hover" style="margin-top:8px">' + U.av(D.member(D.me), 24) + '<span class="acct-name">' + esc(U.name(D.member(D.me))) + '</span>' + I('chevrons-up-down', 16) + '</button></div>', 280)]);
   };
 
   return { C: C, cell: cell, grid: grid };

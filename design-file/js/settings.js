@@ -1,5 +1,5 @@
-/* The member's own Settings (DESIGN.md › Layout › Member settings):
-   the Settings list and sub-navigation, Account (email, password, Google sign-in, two-step sign-in), Notifications,
+/* The member's own settings, "Your settings" (DESIGN.md › Layout › Member settings), never called plain "Settings":
+   the list of groups and sub-navigation, Account (email, password, Google sign-in, two-step sign-in), Notifications,
    Google Calendar (the Google Calendar settings page, in this frame), Privacy, and the unsubscribe page. Placeholder data throughout. */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
@@ -18,18 +18,18 @@
   }
   function profileLine() { return '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p>'; }
 
-  // One frame for every group. Phone and tablet: a page with the back button. Desktop: "Settings", the sub-navigation and the group.
+  // One frame for every group. Phone and tablet: a page with the back button. Desktop: "Your settings", the sub-navigation and the group.
   // o: { back, bar (sticky action bar), deskFoot (desktop buttons under the form), overlay, toast, flash }
   function frame(ctx, key, title, body, o) {
     o = o || {};
     var fl = o.flash ? o.flash + '<div class="set-gap"></div>' : '';
     if (isD(ctx)) {
-      var sub = '<nav class="set-sub" aria-label="Settings">' + GROUPS.map(function (g) {
+      var sub = '<nav class="set-sub" aria-label="Your settings">' + GROUPS.map(function (g) {
         return '<a href="#" class="nav-item' + (g[0] === key ? ' cur' : '') + '" data-go="' + go(g[0]) + '"' + (g[0] === key ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + g[1] + '</span></a>';
       }).join('') + profileLine() + '</nav>';
-      return { nav: '', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (o.deskFoot || '') + '</div></div>', overlay: o.overlay, toast: o.toast };
+      return { nav: '', body: '<h1 class="t-page set-h1">Your settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (o.deskFoot || '') + '</div></div>', overlay: o.overlay, toast: o.toast };
     }
-    return { nav: 'more', back: o.back || 'Settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
+    return { nav: 'more', back: o.back || 'Your settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
   window.SETTINGS_FRAME = frame;
 
@@ -52,7 +52,7 @@
     var rows = GROUPS.map(function (g) {
       return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? '<span class="skel" style="width:' + [70, 55, 65, 50][GROUPS.indexOf(g)] + '%;margin-top:4px"></span>' : (g[0] === 'account' ? summary(g[0], st) : esc(summary(g[0], st))), link: true, go: go(g[0]) });
     }).join('');
-    return { nav: 'more', width: 'form', body: '<h1 class="t-page set-h1">Settings</h1>' + U.box({ body: rows }) + profileLine(), toast: st.toast };
+    return { nav: 'more', width: 'form', body: '<h1 class="t-page set-h1">Your settings</h1>' + U.box({ body: rows }) + profileLine(), toast: st.toast };
   };
 
   /* ---------- Account ---------- */
@@ -156,7 +156,7 @@
     return frame(ctx, 'account', 'Change email', '<div class="form">' + form + '</div>', { back: 'Account', bar: green('bar', 'grow') + cancel('bar'), deskFoot: '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>', toast: st.toast });
   };
 
-  /* ---------- Change authenticator app (setup steps from Settings) ---------- */
+  /* ---------- Change authenticator app (setup steps from Your settings) ---------- */
   S.setTfSetup = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);

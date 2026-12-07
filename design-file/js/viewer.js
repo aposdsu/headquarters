@@ -7,6 +7,8 @@
   var root = $('#vw'), canvas = $('#canvas'), world = $('#world'), left = $('#left'), focus = $('#focus');
 
   function chromeTheme() { return V.theme === 'dark' ? 'dark' : 'light'; }
+  // The demo lives at #demo, and each of its screens at #demo/<screen> (js/demo.js), so Back and Forward step through them.
+  function inDemo() { var h = location.hash || ''; return h === '#demo' || h.indexOf('#demo/') === 0; }
   function setChromeTheme(t) { root.classList.remove('t-light', 't-dark'); root.classList.add('t-' + t); }
 
   /* ---------- Top bar ---------- */
@@ -159,7 +161,7 @@
     e.preventDefault();
     if (act.indexOf('theme:') === 0) {
       var i = +act.split(':')[1];
-      if (location.hash === '#demo') { DEMO.setTheme(i === 1 ? 'dark' : 'light'); setChromeTheme(DEMO.theme()); topBar('demo'); return; }
+      if (inDemo()) { DEMO.setTheme(i === 1 ? 'dark' : 'light'); setChromeTheme(DEMO.theme()); topBar('demo'); return; }
       V.theme = ['light', 'dark', 'both'][i]; store.set('theme', V.theme); setChromeTheme(chromeTheme());
       var keep = { x: V.x, y: V.y, z: V.zoom }; renderPage(); V.x = keep.x; V.y = keep.y; V.zoom = keep.z; apply(); return;
     }
@@ -176,10 +178,10 @@
     if (act === 'f-prev') return openFocus(Math.max(0, V.focusIdx - 1));
     if (act === 'f-next') return openFocus(Math.min(V.items.length - 1, V.focusIdx + 1));
     if (act.indexOf('f-scale:') === 0) { V.focusScale = act.split(':')[1] === '1' ? '100' : 'auto'; openFocus(V.focusIdx); return; }
-    if (window.DEMO && location.hash === '#demo') DEMO.chromeAct(act, a);
+    if (window.DEMO && inDemo()) DEMO.chromeAct(act, a);
   });
   document.addEventListener('keydown', function (e) {
-    if (location.hash === '#demo') return;
+    if (inDemo()) return;
     if (e.target.closest && e.target.closest('input, textarea, select')) return;
     if (!focus.hidden) {
       if (e.key === 'Escape') closeFocus();
@@ -199,11 +201,11 @@
   });
   window.addEventListener('resize', function () { if (!focus.hidden) layoutFocus(); });
 
-  /* ---------- Routing: #<page id> or #demo ---------- */
+  /* ---------- Routing: #<page id>, or #demo and #demo/<screen> ---------- */
   function route() {
     root.classList.remove('left-open');
     var h = (location.hash || '').slice(1);
-    var isDemo = h === 'demo';
+    var isDemo = inDemo();
     $('#canvas-view').hidden = isDemo;
     $('#demo-view').hidden = !isDemo;
     if (isDemo) {

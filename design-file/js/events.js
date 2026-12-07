@@ -486,14 +486,14 @@
   }
   S.calShare = function (ctx, st) {
     st = st || {};
-    var r = S.calendar(ctx, { view: ctx.size === 'phone' ? 'list' : 'month' });
+    var r = S.events(ctx, {});
     r.overlay = calShare(ctx, st);
     return r;
   };
-  // The Calendars sheet gets a Share button on each chapter calendar's row.
-  var baseCal = S.calendar;
-  S.calendar = function (ctx, st) {
-    var r = baseCal(ctx, st);
+  // The Calendars sheet (on the Events page) gets a Share button on each chapter calendar's row.
+  var baseEvents = S.events;
+  S.events = function (ctx, st) {
+    var r = baseEvents(ctx, st);
     if (r.overlay && st && st.overlay === 'cals') {
       r.overlay = r.overlay.replace(/<button class="([^"]*cal-pal[^"]*)" type="button" data-act="calcolor:([^"]+)"/g, function (m, cls, name) {
         return U.btn('', { v: 'icon', icon: 'share', aria: 'Share ' + name + ' calendar', act: 'ev:go:cal-share', size: 'md', cls: 'cal-share' }) + m;

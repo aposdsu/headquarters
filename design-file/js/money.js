@@ -162,7 +162,7 @@
     var title = st.loading ? 'Members who owe' : st.nobody ? 'Nobody owes' : rows.length + ' members owe ' + money(total);
     return searchRow(ctx, 'Search members', st.filtered ? '<button type="button" class="chip" aria-label="Remove filter: Overdue only">Overdue <b>only</b>' + I('x', 16) + '</button>' : '') +
       U.box({ head: '<h2 class="t-section">' + title + '</h2>', aside: st.loading ? '' : aside, body: table }) +
-      (!st.loading && !st.nobody && !st.nomatch ? (d ? '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–' + rows.length + ' of ' + rows.length + '</span>' + U.btn('Next', { disabled: true }) + '</div>' : '') : '');
+      (!st.loading && !st.nobody && !st.nomatch ? (d ? U.pager({ total: rows.length }) : '') : '');
   }
 
   function duesTab(ctx, st) {
@@ -206,7 +206,7 @@
     else {
       var t = ledgerTable(ctx, rows), net = t.inS - t.outS;
       box = U.box({ head: '<h2 class="t-section">' + rows.length + ' entries</h2>', aside: '<span class="t-small muted">Net <b class="tnum">' + (net < 0 ? MINUS : '') + money(Math.abs(net)) + '</b></span>', body: t.html }) +
-        (d ? '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–' + rows.length + ' of ' + rows.length + '</span>' + U.btn('Next', { disabled: true }) + '</div>' : '');
+        (d ? U.pager({ total: rows.length }) : '');
     }
     return tools + box;
   }

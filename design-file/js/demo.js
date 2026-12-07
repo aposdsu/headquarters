@@ -13,7 +13,13 @@ window.DEMO = (function () {
       decisions: D.attendance.map(function (a) { return a.d; }),
       check: { mode: '', tab: 'all', saves: 0 }, imp: { step: 1, file: 'none', tab: 'all' },
       ticked: false, signinError: false, backup: false, onb: 1, unread: 3, ntab: 'unread', fview: 1, waitAsk: false, loading: null,
-      cal: { view: null, hidden: [], sel: 15, pop: null, dayPop: null }, gc: 'connected', gcAuto: true, gcState: 'connected',
+      // unread: the bell's badge, what's new since the last visit to the notifications page (visiting clears it).
+      // nt: the notifications page (read overrides, what was done from a row, the open "…" menu, what the Unread tab listed when opened).
+      nt: { read: {}, done: {}, menu: null, snap: null },
+      // hc: the home page's blocks (order, hidden) and Customize home (the open "…" menu, the block picked up with the keyboard).
+      hc: { order: null, hidden: [], menu: null, picked: null },
+      // Events: view null opens List on phones and Month on tablet and desktop; date is the period's anchor day (day numbers of March 2027).
+      cal: { view: null, date: 15, sel: 15, hidden: [], pop: null, dayPop: null, over: {} }, gc: 'connected', gcAuto: true, gcState: 'connected',
       rs: {},
       set: { google: 'connected', tf: 'optional', rec: true, push: 'off', over: {}, flash: null, ticked: false, unsub: 'off' }
     };
@@ -24,7 +30,7 @@ window.DEMO = (function () {
 
   /* ---------- Routes ---------- */
   var JUMPS = [
-    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Calendar: month', 'calview:month'], ['Calendar: week', 'calview:week'], ['Calendar: day', 'calview:day'], ['Calendar: list', 'calview:list'], ['Settings', 'settings'], ['Settings: Account', 'set-account'], ['Settings: Notifications', 'set-notifications'], ['Settings: Google Calendar', 'gcal'], ['Settings: Privacy', 'set-privacy'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Shared files', 'files']]],
+    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Events: List', 'calview:list'], ['Events: Day', 'calview:day'], ['Events: Week (3 days on a phone)', 'calview:week'], ['Events: Month', 'calview:month'], ['Your settings', 'settings'], ['Your settings: Account', 'set-account'], ['Your settings: Notifications', 'set-notifications'], ['Your settings: Google Calendar', 'gcal'], ['Your settings: Privacy', 'set-privacy'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Customize home', 'customize'], ['Shared files', 'files']]],
     ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['Chapter settings', 'chapter']]],
     ['Events', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
@@ -36,7 +42,7 @@ window.DEMO = (function () {
     ['Money', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget']]],
     ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['Members and access', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Membership stages', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
-    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu links', 'ch-links'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Google connection', 'ch-google'], ['Feature switches', 'switches'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
+    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Google connection', 'ch-google'], ['Feature switches', 'switches'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
     ['System admin login', [['System page', 'sys:system'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]]
   ];
   var PLACEHOLDER = {
@@ -57,14 +63,13 @@ window.DEMO = (function () {
   function evMerge(st, x, keepOverlay) { for (var k in x || {}) if (keepOverlay || k !== 'overlay') st[k] = x[k]; return st; }
   function screen() {
     var r = S.route, p = S.params, ov = S.overlay;
-    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1] };
+    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null };
     var id = r, st = {};
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
-      case 'home': st = {}; break;
-      case 'events': st = { tab: S.eventsTab }; break;
+      case 'home': st = { order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }; break;
+      case 'events': st = { view: S.cal.view, tab: S.eventsTab, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
       case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]); break;
-      case 'calendar': st = { view: S.cal.view || (S.size === 'phone' ? 'list' : 'month'), hidden: S.cal.hidden, sel: S.cal.sel, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
       case 'settings': st = { tf: S.set.tf, push: S.set.push, gc: S.gc !== 'none', rec: S.set.rec, google: S.set.google, flash: S.set.flash }; break;
       case 'set-account': st = { google: S.set.google, tf: S.set.tf, flash: S.set.flash, overlay: ['gdisc', 'tfchange', 'tfsetup', 'tfcodes', 'tfoff'].indexOf(ov) >= 0 ? ov : null }; break;
@@ -76,8 +81,8 @@ window.DEMO = (function () {
       case 'unsubscribe': st = { state: S.set.unsub }; break;
       case 'roster': st = { tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }; break;
       case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
-      case 'profile-edit': st = { overlay: ov === 'crop' ? 'crop' : null }; break;
-      case 'notifications': st = { tab: S.ntab }; break;
+      case 'profile-edit': st = evMerge({ overlay: ov === 'crop' ? 'crop' : null }, S.rs['profile-edit']); break; // + who-can-see menus (members.js)
+      case 'notifications': st = { tab: S.ntab, read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.ntab === 'unread' ? S.nt.snap : null }; break;
       case 'files': st = S.rs.files || {}; break; // comms.js draws it
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
@@ -96,10 +101,11 @@ window.DEMO = (function () {
     }
     if (ov && ov.indexOf('ev-') === 0 && r !== 'event') st.overlay = ov.slice(3); // events.js overlays
     var fn = SCR.S[{ 'ev-org': 'evOrg', 'ev-member': 'evMember', 'cal-share': 'calShare', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'chapterSettings' }[id] || id] || SCR.S.placeholder;
-    var page = fn(ctx, st);
+    // Every paginated table's Rows per page: the current page's own choice (U.pager reads it while the page draws).
+    window.HQ_PG = S.pg && S.pg.route === r ? S.pg : null;
+    var page; try { page = fn(ctx, st); } finally { window.HQ_PG = null; }
     if (ov === 'more') page.overlay = SCR.moreSheet(ctx);
-    if (ov === 'bell') page.overlay = SCR.bellMenu(ctx);
-    if (ov === 'account') page.overlay = SCR.accountMenu(ctx);
+    if (ov === 'account') page.overlay = SCR.accountMenu(ctx); // the bell has no menu: it opens the notifications page
     if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
     if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'notifications', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0) page.back = 'Back';
@@ -115,16 +121,16 @@ window.DEMO = (function () {
   }
   function render(keepScroll) {
     var sc = device.querySelector('.main-scroll'), top = keepScroll && sc ? sc.scrollTop : 0;
+    var hours = device.querySelector('.cal-scroll'), hoursTop = keepScroll && hours ? hours.scrollTop : null; // a time grid keeps the hour it showed
     var active = document.activeElement, activeId = active && active.id, caret = active && active.selectionStart;
     device.innerHTML = screen();
     fitDevice();
     var sc2 = device.querySelector('.main-scroll'); if (sc2) sc2.scrollTop = top;
     if (activeId) { var el = device.querySelector('#' + activeId); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) { /* not a text input */ } } }
     var auto = device.querySelector('[data-autofocus]'); if (auto) auto.focus();
-    if (window.CAL) CAL.scroll7(device);
+    // Opens time grids at 7 AM (or keeps the hour), and puts the event, day, Calendars and color popovers beside their controls.
+    if (window.CAL) CAL.scroll7(device, hoursTop);
     if (window.REQ) REQ.tabsIntoView(device);
-    var pop = device.querySelector('.cal-pop'), app = device.querySelector('.hq.app');
-    if (pop && app) { var key = S.cal.pop ? 'calpop:' + S.cal.pop : 'calday:' + S.cal.dayPop; var anchor = device.querySelector('[data-act="' + key + '"]'); if (anchor) { var a = anchor.getBoundingClientRect(), b = app.getBoundingClientRect(), sc = b.width / app.offsetWidth; var left = (a.right - b.left) / sc + 8, top = (a.top - b.top) / sc; if (left + 330 > app.offsetWidth) left = (a.left - b.left) / sc - 328; pop.style.left = Math.max(8, left) + 'px'; pop.style.top = Math.max(8, Math.min(top, app.offsetHeight - pop.offsetHeight - 8)) + 'px'; } }
     renderNote();
     renderPanel();
   }
@@ -139,30 +145,117 @@ window.DEMO = (function () {
       '<div class="gh">Demo</div><a href="#" class="nav-item" data-act="demo-reset">' + I('rotate-ccw', 16) + '<span>Start over</span></a>';
   }
 
-  /* ---------- Navigation ---------- */
+  /* ---------- Navigation ----------
+     Every screen has its own address, #demo/<route>[:<id>] (#demo/sys:<route> for the system admin), so the browser's
+     Back and Forward step through the screens like real pages and a copied link opens the same screen. */
+  function key(route, params) { return route + (params && params.id ? ':' + params.id : ''); }
+  function hashOf() { return '#demo/' + (S.role === 'sysadmin' && S.route !== 'signin' ? 'sys:' : '') + key(S.route, S.params); }
+  function syncHash(replace) {
+    var h = hashOf();
+    if (location.hash === h) return;
+    try { history[replace ? 'replaceState' : 'pushState'](null, '', h); } catch (e) { if (!replace) location.hash = h; } // pushState can be refused on some file:// pages
+  }
+  // Back or Forward in the browser (or a #demo/... link opened): go to the screen the address names, without a new history entry.
+  function fromHash() {
+    var m = /^#demo\/(.+)$/.exec(location.hash || '');
+    if (!m) return false;
+    var target = decodeURIComponent(m[1]);
+    if ('#demo/' + target === hashOf()) return false;
+    var top = S.stack[S.stack.length - 1];
+    go(target, { fromHash: true, pop: !!top && key(top.route, top.params) === target.replace(/^sys:/, '') });
+    return true;
+  }
   function go(target, opt) {
     opt = opt || {};
-    if (S.route === 'roster-check' && (S.check.mode === 'unsaved') && target !== 'roster-check' && !opt.force) { S.pending = target; S.overlay = 'leave'; render(true); return; }
+    if (S.route === 'roster-check' && (S.check.mode === 'unsaved') && target !== 'roster-check' && !opt.force) { S.pending = target; S.overlay = 'leave'; if (opt.fromHash) syncHash(true); render(true); return; }
     var parts = String(target).split(':'), r = parts[0], id = parts[1];
     if (r === 'bug') { S.overlay = 'bug'; S.rs.bug = S.rs.bug || {}; render(true); return; } // Report a bug opens over the page
-    if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'calendar'; id = null; }
-    if (r === 'sys') { S.role = 'sysadmin'; r = id; id = null; S.stack = []; }
+    // The Calendar is part of Events now: old calendar links open Events, calview:<view> in that view.
+    if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'events'; id = null; }
+    if (r === 'calendar') { if (!S.cal.view || S.cal.view === 'list') S.cal.view = 'month'; r = 'events'; }
+    S.cal.pop = S.cal.dayPop = null; // an event or day popover closes when the member goes anywhere
+    var customize = r === 'customize'; if (customize) r = 'home'; // the demo's jump to Customize home: home with the dialog open
+    if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
     else if (S.role === 'sysadmin' && ['system', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
-    if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
+    if (opt.pop) S.stack.pop();
+    else if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
     if (S.stack.length > 30) S.stack.shift();
     if (S.route === 'set-account' && r !== 'set-account') S.set.flash = null; // a page's flash goes when the member leaves it
     S.route = r; S.params = id ? { id: id } : {};
     if (r === 'import' && !opt.keep) S.imp = { step: 1, file: 'none', tab: 'all' };
     if (r === 'onboarding' && !opt.keep) S.onb = 1;
-    S.overlay = null; S.note = null;
+    if (r === 'notifications') openNotifications();
+    S.overlay = customize ? 'customize' : null; S.note = null; S.nt.menu = null; S.hc.menu = null; S.hc.picked = null;
     if (PLACEHOLDER[r]) S.note = { html: esc(PLACEHOLDER[r][0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
+    if (!opt.fromHash) syncHash(false);
     render(false);
   }
+  // In-app back (the app bar's back button) goes to the parent like a link: a new history entry, so Back returns here.
   function back() {
     var prev = S.stack.pop();
     if (!prev) { go('home', { replace: true }); return; }
-    S.route = prev.route; S.params = prev.params; S.overlay = null; S.note = null; render(false);
+    S.route = prev.route; S.params = prev.params; S.overlay = null; S.note = null;
+    if (S.route === 'notifications') openNotifications();
+    syncHash(false);
+    render(false);
+  }
+
+  /* ---------- Notifications (DESIGN.md › Bell and notifications) ---------- */
+  function ntFind(id) { return D.notifications.filter(function (n) { return n.id === id; })[0]; }
+  function ntUnread(n) { return S.nt.done[n.id] ? false : S.nt.read[n.id] != null ? !S.nt.read[n.id] : !!n.unread; }
+  function ntUnreadIds() { return D.notifications.filter(ntUnread).map(function (n) { return n.id; }); }
+  // Opening the page clears the badge (what's new), and nothing else. It opens on Unread while anything is unread.
+  function openNotifications() {
+    S.unread = 0; S.nt.menu = null;
+    var ids = ntUnreadIds();
+    S.ntab = ids.length ? 'unread' : 'all'; S.nt.snap = ids;
+  }
+  function ntAct(k, v) {
+    var n = ntFind(v);
+    switch (k) {
+      case 'nt-open': if (!n) return; S.nt.read[v] = true; if (n.go) { go(n.go); return true; } break; // opening a row marks it read
+      case 'nt-accept': if (n && n.event) S.my[n.event] = 'signed'; S.nt.done[v] = 'accepted'; S.nt.read[v] = true; break;
+      case 'nt-decline': if (n && n.event) S.my[n.event] = 'none'; S.nt.done[v] = 'declined'; S.nt.read[v] = true; break;
+      case 'nt-done': if (n && n.task) { S.rs.tasks = S.rs.tasks || {}; var tk = S.rs.tasks.ticked = S.rs.tasks.ticked || {}; tk[n.task] = true; window.REQ_TICKED = tk; } S.nt.done[v] = 'done'; S.nt.read[v] = true; break;
+      case 'nt-menu': S.nt.menu = v && S.nt.menu !== v ? v : null; return;
+      case 'nt-toggle': if (n) S.nt.read[v] = ntUnread(n); break;
+      case 'nt-off': S.nt.menu = null; go('set-notifications'); return true;
+      case 'nt-allread': D.notifications.forEach(function (x) { S.nt.read[x.id] = true; }); break;
+    }
+    S.nt.menu = null;
+  }
+
+  /* ---------- Customize home (DESIGN.md › Page patterns › Home) ---------- */
+  var HOME_KEYS = ['progress', 'announcements', 'tasks', 'owe', 'upcoming', 'signup', 'files'];
+  function hcOrder() { return (S.hc.order || HOME_KEYS).slice(); }
+  // Moves a block by step (-1 up, +1 down), or next to another block (to, after).
+  function hcMove(k, step, to, after) {
+    var o = hcOrder(), i = o.indexOf(k);
+    if (i < 0) return;
+    o.splice(i, 1);
+    var j = to ? o.indexOf(to) + (after ? 1 : 0) : Math.max(0, Math.min(o.length, i + step));
+    o.splice(j, 0, k);
+    S.hc.order = o;
+  }
+  function hcAct(k, v) {
+    var hidden = S.hc.hidden;
+    switch (k) {
+      case 'hc-open': S.overlay = 'customize'; S.hc.menu = null; S.hc.picked = null; return;
+      case 'hc-done': S.overlay = null; S.hc.menu = null; S.hc.picked = null; return;
+      case 'hc-reset': S.hc.order = null; S.hc.hidden = []; break;
+      case 'hc-up': hcMove(v, -1); break;
+      case 'hc-down': hcMove(v, 1); break;
+      case 'hc-menu': S.hc.menu = S.hc.menu === v ? null : v; return;
+      case 'hc-pick': S.hc.picked = S.hc.picked === v ? null : v; S.hc.menu = null; return;
+      case 'hc-toggle': {
+        var i = hidden.indexOf(v);
+        if (i >= 0) hidden.splice(i, 1);
+        else if (HOME_KEYS.length - hidden.length > 1) hidden.push(v); // the last block shown can't be hidden
+        break;
+      }
+    }
+    S.hc.menu = null;
   }
   function toast(text, kind, undo) {
     clearTimeout(timer);
@@ -178,9 +271,12 @@ window.DEMO = (function () {
     switch (k) {
       case 'back': return back();
       case 'more': S.overlay = 'more'; break;
-      case 'bell': S.overlay = S.overlay === 'bell' ? null : 'bell'; break;
       case 'account': S.overlay = S.overlay === 'account' ? null : 'account'; break;
-      case 'close-overlay': if (S.rs[S.route]) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
+      case 'nt-open': case 'nt-accept': case 'nt-decline': case 'nt-done': case 'nt-menu': case 'nt-toggle': case 'nt-off': case 'nt-allread':
+        if (ntAct(k, v)) return; break;
+      case 'hc-open': case 'hc-done': case 'hc-reset': case 'hc-up': case 'hc-down': case 'hc-menu': case 'hc-pick': case 'hc-toggle':
+        hcAct(k, v); break;
+      case 'close-overlay': S.hc.menu = null; S.hc.picked = null; if (S.rs[S.route]) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
         if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
       case 'toast': toast(v); if (S.rs[S.route]) S.rs[S.route].overlay = null; break;
       case 'bugsent': S.overlay = null; S.rs.bug = {}; toast('Report sent. Thanks.'); break;
@@ -192,10 +288,9 @@ window.DEMO = (function () {
       case 'note': if (v === 'Carpools') { go('carpools'); return; } if (v === 'Add a note' || v === 'Edit note') { S.overlay = 'ev-note'; break; } note(v); return;
       case 'ev': if (window.EVENTS && window.EVENTS.act(S, v, { go: go, toast: toast, render: function () { render(true); }, act: act })) return; return;
       case 'dismiss-toast': S.toast = null; break;
-      case 'mark-read': S.unread = 0; S.overlay = null; toast('Marked as read.'); break;
       case 'tab': S.eventsTab = v; break;
       case 'rtab': S.rosterTab = v; S.q = ''; break;
-      case 'ntab': S.ntab = v; break;
+      case 'ntab': S.ntab = v; S.nt.menu = null; if (v === 'unread') S.nt.snap = ntUnreadIds(); break;
       case 'ctab': S.check.tab = v; break;
       case 'itab': S.imp.tab = v; break;
       case 'fview': S.fview = +v; break;
@@ -247,16 +342,27 @@ window.DEMO = (function () {
       case 'onb-next': if (S.onb < 3) S.onb++; else { go('home'); return; } break;
       case 'onb-back': if (S.onb > 1) S.onb--; break;
       case 'demo-note-close': S.note = null; renderNote(); return;
-      case 'calview': S.cal.view = isNaN(+v) ? v : ['month', 'week', 'day', 'list'][+v]; S.cal.pop = S.cal.dayPop = null; break;
-      case 'calprev': case 'calnext': note('Other months (the demo has March 2027 only)'); return;
-      case 'caltoday': S.cal.sel = 15; S.cal.pop = S.cal.dayPop = null; break;
+      // Events: the view switch (its segments differ by width: 3 days on phones, Week elsewhere), Previous, Next and Today.
+      case 'calview': S.cal.view = isNaN(+v) ? v : window.CAL.viewAt(S.size, +v); S.cal.pop = S.cal.dayPop = null; break;
+      case 'calprev': case 'calnext': {
+        var cv = S.cal.view || (S.size === 'phone' ? 'list' : 'month'); if (cv === 'week' && S.size === 'phone') cv = '3day'; if (cv === '3day' && S.size !== 'phone') cv = 'week';
+        S.cal.date = window.CAL.step(cv, S.cal.date, k === 'calnext' ? 1 : -1); if (cv === 'month') S.cal.sel = window.CAL.selFor(S.cal.date);
+        S.cal.pop = S.cal.dayPop = null; break;
+      }
+      case 'caltoday': S.cal.date = window.CAL.TODAY; S.cal.sel = window.CAL.TODAY; S.cal.pop = S.cal.dayPop = null; break;
+      case 'calpopclose': S.cal.pop = S.cal.dayPop = null; break;
       case 'calcals': S.overlay = 'cals'; break;
       case 'caltoggle': var hi = S.cal.hidden.indexOf(v); if (hi >= 0) S.cal.hidden.splice(hi, 1); else S.cal.hidden.push(v); break;
       case 'calshowall': S.cal.hidden = []; break;
       case 'calsel': S.cal.sel = +v; break;
       case 'calday': S.cal.dayPop = +v; S.cal.pop = null; break;
       case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone') { go('event:' + en.id); return; } S.cal.pop = v; S.cal.dayPop = null; break;
-      case 'calsignup': var ce = window.CAL.findEntry(S.cal.pop); if (ce) { ce.k = 's'; S.my[ce.id] = 'signed'; } S.cal.pop = null; toast(S.gc !== 'none' && S.gcAuto ? 'Signed up. Added to Google Calendar.' : 'Signed up.'); break;
+      // The event popover's actions, as on the event page. S.cal.over keeps the member's changes without touching data.js.
+      case 'calsignup': case 'calaccept': { var ce = window.CAL.findEntry(S.cal.pop); if (ce) { S.cal.over[S.cal.pop] = { k: 's', held: false, full: false, waiting: false }; if (S.my[ce.id] !== undefined) S.my[ce.id] = 'signed'; } S.cal.pop = null; toast(S.gc !== 'none' && S.gcAuto ? 'Signed up. Added to Google Calendar.' : 'Signed up.'); break; }
+      case 'calcancel': { var cx = window.CAL.findEntry(S.cal.pop); if (cx) { S.cal.over[S.cal.pop] = { k: 'c', held: false }; if (S.my[cx.id] !== undefined) S.my[cx.id] = 'none'; } S.cal.pop = null; toast('Removed from the list.'); break; }
+      case 'calleavewait': { var cw = window.CAL.findEntry(S.cal.pop); if (cw) { S.cal.over[S.cal.pop] = { waiting: false }; if (S.my[cw.id] !== undefined) S.my[cw.id] = 'none'; } S.cal.pop = null; toast('Left the waiting list.'); break; }
+      // Joining a waiting list asks how (move me in, or ask me first), so it opens the event page with that sheet.
+      case 'caljoinwait': { var cj = window.CAL.findEntry(S.cal.pop); S.cal.pop = null; if (!cj) break; go('event:' + cj.id); S.overlay = 'waitsheet'; render(true); return; }
       case 'calconnect': S.gc = 'connected'; S.gcState = 'catchup'; go('gcal'); toast('Connected.'); render(true); return;
       case 'calauto': S.gcAuto = !S.gcAuto; if (S.gcAuto) S.gcState = 'catchup'; toast('Saved.'); break;
       case 'caladd6': S.gcState = 'adding'; render(true); setTimeout(function () { S.gcState = 'connected'; toast('Added 6 events.'); render(true); }, 800); return;
@@ -294,12 +400,15 @@ window.DEMO = (function () {
         if (S.route !== tr) { go(tr); return; } break; }
       // rsm:<route>:k=v|k=v sets several keys at once; toast=<text> shows a toast; leaving a route closes its overlay.
       case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { if (S.rs[S.route]) S.rs[S.route].overlay = ''; go(mr); return; } break; }
+      // pg:open | pg:per:<n> | pg:prev | pg:next — pagination under any table (ui.js › pager). The demo draws each table's first page.
+      case 'pg': { if (!S.pg || S.pg.route !== S.route) S.pg = { route: S.route, open: false, per: 50 };
+        if (v === 'open') S.pg.open = !S.pg.open; else if (v.indexOf('per:') === 0) { S.pg.per = [25, 50, 100][+v.slice(4)]; S.pg.open = false; } else { S.note = { html: 'The demo draws the first page of each table.' }; renderNote(); return; } break; }
       case 'ci-sheet': S.overlay = 'ci-sheet'; break;
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
         if (/^decide\d+$/.test(k)) { var i = +k.slice(6), j = +v; S.decisions[i] = ['ok', 'no', 'ex'][j]; break; }
         if (k === 'jump' && v === 'ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; go('event-form'); return; }
-        if (k === 'jump') { if (v.indexOf('calview:') === 0) { S.cal.view = v.split(':')[1]; S.cal.pop = S.cal.dayPop = null; go('calendar'); return; } go(v); return; }
+        if (k === 'jump') { go(v); return; } // go() opens calview:<view> as Events in that view
         return;
     }
     render(true);
@@ -308,6 +417,10 @@ window.DEMO = (function () {
   function onClick(e) {
     var t = e.target.closest('[data-act], [data-go]');
     if ((S.cal.pop || S.cal.dayPop) && device.contains(e.target) && !e.target.closest('.cal-pop') && !(t && /^cal(pop|day):/.test(t.getAttribute('data-act') || ''))) { S.cal.pop = S.cal.dayPop = null; if (!t) { render(true); return; } }
+    // A click outside an open "…" menu (a notification's, or a block's in Customize home) closes it.
+    var ta = t ? t.getAttribute('data-act') || '' : '';
+    if (S.nt.menu && device.contains(e.target) && !e.target.closest('.nt-menu') && !/^nt-menu:/.test(ta)) { S.nt.menu = null; if (!t) { render(true); return; } }
+    if (S.hc.menu && device.contains(e.target) && !e.target.closest('.hc-menu') && !/^hc-menu:/.test(ta)) { S.hc.menu = null; if (!t) { render(true); return; } }
     if (!t || !device.contains(t) && !noteEl.contains(t)) return;
     e.preventDefault();
     if (t.hasAttribute('data-act')) {
@@ -325,6 +438,12 @@ window.DEMO = (function () {
     if (e.target.id === 'roster-q') { S.q = e.target.value; render(true); }
   }
   function onKey(e) {
+    // Customize home with the keyboard: Space on a row's handle picks the block up, the arrow keys move it, Space puts it down.
+    if (S.hc.picked && S.overlay === 'customize') {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); hcMove(S.hc.picked, e.key === 'ArrowUp' ? -1 : 1); render(true); return; }
+      if (e.key === 'Escape') { e.preventDefault(); S.hc.picked = null; render(true); return; }
+    }
+    if (e.key === 'Escape' && (S.nt.menu || S.hc.menu)) { S.nt.menu = null; S.hc.menu = null; render(true); return; }
     if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (S.rs[S.route] && S.rs[S.route].overlay))) { S.overlay = null; if (S.rs[S.route]) S.rs[S.route].overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
     if (e.key === 'Enter' && e.target.closest && e.target.closest('form.panel')) { e.preventDefault(); act('signin'); }
   }
@@ -336,12 +455,38 @@ window.DEMO = (function () {
       stage = document.querySelector('#stage'); device = document.querySelector('#device'); panel = document.querySelector('#demo-left'); noteEl = document.querySelector('#demo-note');
       device.addEventListener('click', onClick); noteEl.addEventListener('click', onClick);
       device.addEventListener('input', onInput); device.addEventListener('keydown', onKey);
-      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; render(false); return; } if (a === 'jump:ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; document.querySelector('#vw').classList.remove('left-open'); go('event-form'); return; } if (a === 'jump:event-form') S.rs['event-form'] = {}; if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
+      // Dragging a block in Customize home: a line marks where it lands; dropping moves it.
+      var dragKey = null;
+      var clearDrop = function () { device.querySelectorAll('.hc-row.drop-above, .hc-row.drop-below').forEach(function (n) { n.classList.remove('drop-above', 'drop-below'); }); };
+      device.addEventListener('dragstart', function (e) {
+        var r = e.target.closest && e.target.closest('.hc-row'); if (!r) return;
+        dragKey = r.getAttribute('data-hc'); r.classList.add('is-dragging'); S.hc.menu = null;
+        try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragKey); } catch (x) { /* older browsers */ }
+      });
+      device.addEventListener('dragover', function (e) {
+        if (!dragKey) return;
+        var r = e.target.closest && e.target.closest('.hc-row'); clearDrop();
+        if (!r || r.getAttribute('data-hc') === dragKey) return;
+        e.preventDefault();
+        var b = r.getBoundingClientRect(); r.classList.add(e.clientY < b.top + b.height / 2 ? 'drop-above' : 'drop-below');
+      });
+      device.addEventListener('drop', function (e) {
+        if (!dragKey) return;
+        e.preventDefault();
+        var r = e.target.closest && e.target.closest('.hc-row');
+        if (r && r.getAttribute('data-hc') !== dragKey) hcMove(dragKey, 0, r.getAttribute('data-hc'), r.classList.contains('drop-below'));
+        dragKey = null; render(true);
+      });
+      device.addEventListener('dragend', function () { if (dragKey) { dragKey = null; render(true); } });
+      // The browser's Back and Forward move between the demo's screens.
+      window.addEventListener('popstate', function () { if (/^#demo\//.test(location.hash)) fromHash(); });
+      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; syncHash(false); render(false); return; } if (a === 'jump:ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; document.querySelector('#vw').classList.remove('left-open'); go('event-form'); return; } if (a === 'jump:event-form') S.rs['event-form'] = {}; if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
       window.addEventListener('resize', fitDevice);
       if (window.ResizeObserver) new ResizeObserver(fitDevice).observe(stage);
       mounted = true;
     }
-    render(true);
+    // #demo/<screen> opens that screen (a link, or Back and Forward); plain #demo shows the current one and names it.
+    if (!fromHash()) { syncHash(true); render(true); }
   }
   function toolbar() {
     return U.segs([['Phone', 'smartphone'], ['Tablet', 'tablet'], ['Desktop', 'monitor']], ['phone', 'tablet', 'desktop'].indexOf(S.size), { act: 'demo-size', aria: 'Width', alwaysIcon: true });
