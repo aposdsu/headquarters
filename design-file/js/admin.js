@@ -24,8 +24,8 @@
 
   /* ---------- One settings frame for Chapter settings and the system admin's Settings (the Member settings layout) ---------- */
   var CH = { title: 'Chapter settings', nav: 'chapter', home: 'chapter', groups: [
-    ['general', 'General', 'settings', 'ch-general'], ['links', 'Menu links', 'external-link', 'ch-links'],
-    ['terms', 'Terms', 'calendar-range', 'ch-terms'], ['types', 'Account types', 'users', 'ch-types'], ['fields', 'Profile fields', 'id-card', 'ch-fields'],
+    ['general', 'General', 'settings', 'ch-general'], ['menu', 'Menu', 'panel-left', 'ch-menu'],
+    ['terms', 'Terms', 'calendar-range', 'ch-terms'], ['types', 'Account types', 'users', 'ch-types'], ['fields', 'Profile fields', 'id-card', 'profile-fields'],
     ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['google', 'Google connection', 'link-2', 'ch-google']] };
   var SYS = { title: 'Settings', nav: 'sysset', home: 'sysset', sys: true, groups: [['alerts', 'Alerts', 'bell', 'ss-alerts'], ['uploads', 'Uploads', 'image', 'ss-uploads'], ['twostep', 'Two-step sign-in', 'key-round', 'ss-twostep']] };
   window.CH_GROUPS = CH.groups; // members.js, remaining.js and requirements.js draw their Chapter settings sub-navigation from this
@@ -76,7 +76,7 @@
   }
 
   /* ================= Chapter settings ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', links: '3 links', terms: 'Spring 2027 is current', types: 'Pledge, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
+  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
   S.chapterSettings = function (ctx, st) {
     st = st || {};
     if (isD(ctx)) return S.chGeneral(ctx, st);
@@ -110,31 +110,148 @@
     return frame(ctx, CH, 'general', 'General', '<div class="form ad-form">' + name + tz + logoF + color + '</div>', { bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast });
   };
 
-  // Menu links. st.empty ; st.added (Instagram added at the end) ; st.removed (Discord gone) ; st.overlay: add | edit | remove | menu ; st.err: url | long
+  // A "…" menu anchored to its button, so it sits 4px under it wherever the row is. items: [text, act, danger] or '-'.
+  function anchoredMenu(btn, label, items, open) {
+    return '<span class="sel-anchor ad-anchor">' + btn + (open ? '<div class="popover menu open-in ad-amenu" role="menu" aria-label="' + esc(label) + '">' + items.map(function (it) {
+      if (it === '-') return '<div class="menu-div"></div>';
+      return '<a href="#" class="menu-item' + (it[2] ? ' danger' : '') + '" role="menuitem" data-act="' + (it[1] || 'close-overlay') + '"><span>' + esc(it[0]) + '</span></a>';
+    }).join('') + '</div>' : '') + '</span>';
+  }
+
+  /* ---------- Menu (decided 2026-12-06, replaces Menu links): which pages everyone's menu shows, their order, and the chapter's links ----------
+     st.hidden: pages hidden ('.'-separated keys) ; st.order, st.oorder: the member and officer pages' order ('.'-separated) ; st.menu: a page's … menu open
+     The Links box keeps Menu links' states: st.empty ; st.added (Instagram) ; st.removed (Discord gone) ; st.overlay: add | edit | remove | menu ; st.err: url | long
+     The demo changes this page's own drawing. The sidebar, tab bar and More are screens.js's, which keeps its own list. */
+  var MENU_PAGES = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['roster', 'Roster', 'users'], ['tasks', 'Tasks', 'list-checks'], ['leaderboards', 'Leaderboards', 'list-ordered'],
+    ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['owe', 'What I owe', 'wallet'], ['store', 'Store', 'shopping-bag']];
+  var MENU_OFFICER = [['closing', 'Closing queue', 'inbox'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['group-email', 'Group email', 'mail']];
+  var SWITCHED_OFF = { store: true }; // The store is off in Feature switches (placeholder)
+  function ordered(list, order) { if (!order) return list.slice(); var by = {}; list.forEach(function (p) { by[p[0]] = p; }); return String(order).split('.').map(function (k) { return by[k]; }).filter(Boolean); }
+  function moved(keys, i, by) { var k = keys.slice(), t = k[i]; k[i] = k[i + by]; k[i + by] = t; return k.join('.'); }
   var LINKS0 = [['Chapter website', 'https://aposdsu.org'], ['Discord', 'https://discord.gg/apo-sdsu-placeholder'], ['Service hour form', 'https://forms.gle/placeholder']];
-  S.chLinks = function (ctx, st) {
+  S.chMenu = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx);
+    var d = isD(ctx), hidden = String(st.hidden || '').split('.').filter(Boolean);
+    var isHidden = function (k) { return hidden.indexOf(k) >= 0; };
+    var hiddenWith = function (k, hide) { var h = hidden.filter(function (x) { return x !== k; }); if (hide) h.push(k); return h.join('.'); };
+    var pages = ordered(MENU_PAGES.slice(1), st.order), officerPages = ordered(MENU_OFFICER, st.oorder);
+    // The first three shown pages after Home are the phone's tabs.
+    var tabs = pages.filter(function (p) { return !isHidden(p[0]) && !SWITCHED_OFF[p[0]]; }).slice(0, 3).map(function (p) { return p[0]; });
+    function pageRow(p, i, list, key, ok) {
+      var k = p[0], off = !!SWITCHED_OFF[k], shown = !isHidden(k) && !off;
+      var keys = list.map(function (x) { return x[0]; });
+      var note = off ? 'Switched off in Feature switches' : key === 'order' && tabs.indexOf(k) >= 0 ? 'Phone tab' : '';
+      var items = [];
+      if (i > 0) items.push(['Move up', 'rsm:ch-menu:' + key + '=' + moved(keys, i, -1) + '|menu=|toast=Moved.']);
+      if (i < list.length - 1) items.push(['Move down', 'rsm:ch-menu:' + key + '=' + moved(keys, i, 1) + '|menu=|toast=Moved.']);
+      var open = st.menu === k;
+      var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + p[1], size: d ? 'md' : 'lg', act: 'rs:ch-menu:menu:' + (open ? '' : k) });
+      var sw = '<label class="ad-show' + (off ? ' is-off' : '') + '"' + (off ? '' : ' data-act="rsm:ch-menu:hidden=' + hiddenWith(k, shown) + '|toast=' + (shown ? 'Hidden from the menu.' : 'Shown in the menu.') + '"') + '><span>Show</span><span class="sw' + (shown ? ' on' : '') + '" role="switch" aria-checked="' + shown + '" aria-label="Show ' + esc(p[1]) + '"' + (off ? ' aria-disabled="true"' : '') + '></span></label>';
+      return '<div class="row ad-mrow' + (off ? ' is-off' : '') + '">' + U.btn('', { v: 'icon', icon: 'grip-vertical', aria: 'Move ' + p[1] + '. Space picks it up, the arrow keys move it.', size: 'md', cls: 'ad-grip' }) +
+        '<span class="ad-mic">' + I(p[2], 16) + '</span><div class="row-main"><div class="row-title">' + esc(p[1]) + '</div>' + (note ? '<div class="row-meta">' + note + '</div>' : '') + '</div>' + sw + anchoredMenu(more, 'More for ' + p[1], items, open) + '</div>';
+    }
+    var home = '<div class="row ad-mrow"><span class="ad-grip-gap"></span><span class="ad-mic">' + I('house', 16) + '</span><div class="row-main"><div class="row-title">Home</div><div class="row-meta">Always first</div></div></div>';
+    var shownN = pages.filter(function (p) { return !isHidden(p[0]); }).length + 1;
+    var open = !!st.menu;
+    var pagesBox = U.box({ title: 'Pages', counter: shownN, body: home + pages.map(function (p, i) { return pageRow(p, i, pages, 'order'); }).join(''), cls: open && st.menu !== 'none' && pages.some(function (p) { return p[0] === st.menu; }) ? 'ad-open' : '' });
+    var officerBox = U.box({ title: 'Officer pages', counter: officerPages.filter(function (p) { return !isHidden(p[0]); }).length, body: officerPages.map(function (p, i) { return pageRow(p, i, officerPages, 'oorder'); }).join(''), cls: officerPages.some(function (p) { return p[0] === st.menu; }) ? 'ad-open' : '' });
+    // The Links box (what was Menu links).
     var LINKS = LINKS0.filter(function (l) { return !(st.removed && l[0] === 'Discord'); }).concat(st.added ? [['Instagram', 'https://instagram.com/aposdsu']] : []);
-    var rows = st.empty ? U.emptyRow('No links yet. Links show in every member’s menu, under Links.') : LINKS.map(function (l, i) {
-      return '<div class="row ad-row">' + U.av(null, 32, { icon: 'external-link' }) + '<div class="row-main"><div class="row-title">' + esc(l[0]) + '</div><div class="row-meta ad-ell">' + esc(l[1]) + '</div></div>' +
-        U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: l[0] === 'Discord' ? 'rs:ch-links:overlay:menu' : null }) + '</div>';
+    var linkRows = st.empty ? U.emptyRow('No links yet. Links show in every member’s menu, under Links.') : LINKS.map(function (l, i) {
+      var lopen = st.overlay === 'menu' && l[0] === 'Discord';
+      var items = [['Edit', 'rs:ch-menu:overlay:edit']].concat(i > 0 ? [['Move up', 'rsx:ch-menu:overlay::Moved.']] : []).concat(i < LINKS.length - 1 ? [['Move down', 'rsx:ch-menu:overlay::Moved.']] : []).concat(['-', ['Remove…', 'rs:ch-menu:overlay:remove', true]]);
+      var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: lopen ? 'rs:ch-menu:overlay:' : l[0] === 'Discord' ? 'rs:ch-menu:overlay:menu' : null });
+      return '<div class="row ad-row">' + U.av(null, 32, { icon: 'external-link' }) + '<div class="row-main"><div class="row-title">' + esc(l[0]) + '</div><div class="row-meta ad-ell">' + esc(l[1]) + '</div></div>' + anchoredMenu(more, 'More for ' + l[0], items, lopen) + '</div>';
     }).join('');
-    var box = U.box({ head: '<h2 class="t-section">Links</h2>' + (st.empty ? '' : U.counter(LINKS.length)), aside: d ? addBtnHead('Add link', 'rs:ch-links:overlay:add') : '', body: rows, cls: 'ad-relbox' });
+    var linksBox = U.box({ head: '<h2 class="t-section">Links</h2>' + (st.empty ? '' : U.counter(LINKS.length)), aside: d ? addBtnHead('Add link', 'rs:ch-menu:overlay:add') : '', body: linkRows, cls: 'ad-relbox' + (st.overlay === 'menu' ? ' ad-open' : '') });
     var overlay = '';
-    if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>' + rowMenu('More for Discord', [['Edit', 'rs:ch-links:overlay:edit'], ['Move up', 'toast:Moved.'], ['Move down', 'toast:Moved.'], '-', ['Remove…', 'rs:ch-links:overlay:remove', true]], d ? 'top:368px;right:132px' : isP(ctx) ? 'top:336px;right:24px' : 'top:330px;right:52px');
     if (st.overlay === 'add' || st.overlay === 'edit') {
       var e = st.err;
       var form = U.field({ label: 'Name', hint: 'As it shows in the menu, like Discord.', inp: { value: st.overlay === 'edit' ? 'Discord' : e === 'long' ? 'The chapter’s Instagram, for photos' : e ? 'Instagram' : '', state: e === 'long' ? 'error' : st.overlay === 'add' && !e ? 'focus' : '' }, err: e === 'long' ? 'Keep the name to 30 characters or fewer.' : null }) +
         U.field({ label: 'Address', inp: { value: st.overlay === 'edit' ? 'https://discord.gg/apo-sdsu-placeholder' : e === 'url' ? 'instagram.com/aposdsu' : e ? 'https://instagram.com/aposdsu' : '', ph: 'https://', state: e === 'url' ? 'error' : '' }, err: e === 'url' ? 'Enter an address that starts with https:// or http://.' : null });
       var label = st.overlay === 'edit' ? 'Save link' : 'Add link';
-      var green = U.btn(label, { v: 'primary', size: isP(ctx) || ctx.size === 'tablet' ? 'lg' : 'md', act: st.overlay === 'add' ? 'rs:ch-links:err:url' : 'toast:Saved.' });
+      var green = U.btn(label, { v: 'primary', size: isP(ctx) || ctx.size === 'tablet' ? 'lg' : 'md', act: st.overlay === 'add' ? (e === 'url' ? 'rsm:ch-menu:overlay=|err=|added=true|toast=Link added. Members see it in their menu.' : 'rs:ch-menu:err:url') : 'rsx:ch-menu:overlay::Saved.' });
       var cancel = U.btn('Cancel', { act: 'close-overlay', size: isP(ctx) || ctx.size === 'tablet' ? 'lg' : 'md' });
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: st.overlay === 'edit' ? 'Edit link' : 'Add a link', body: '<div class="ad-dlgform">' + form + '</div>', foot: green + cancel, stack: true }) : SCR.dialog(ctx, { title: st.overlay === 'edit' ? 'Edit link' : 'Add a link', body: '<div class="ad-dlgform">' + form + '</div>', foot: cancel + green });
     }
-    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove Discord from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'toast:Removed.' });
-    return frame(ctx, CH, 'links', 'Menu links', box + addBtnBelow(ctx, 'Add link', 'rs:ch-links:overlay:add'), { lead: 'Links show in every member’s menu, under Links, and open in a new tab.', overlay: overlay, toast: st.toast });
+    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove Discord from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=true|toast=Removed.' });
+    var body = pagesBox + officerBox + linksBox + addBtnBelow(ctx, 'Add link', 'rs:ch-menu:overlay:add');
+    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Home is always first. On phones, the next three pages are the tabs at the bottom, and the rest are in More.', overlay: overlay, toast: st.toast });
   };
+  S.chLinks = function (ctx, st) { return S.chMenu(ctx, st); };
+
+  /* ---------- Account types (feedback 2026-12-06: drawn in full, after Kingsley couldn't find how to add, change or delete one) ----------
+     [name, name for more than one, builds on, membership stage, members this term, id]. The order is the roster's tabs' order. */
+  var TYPES0 = [['Potential New Member', 'PNMs', '', '1st', 18, 'pledge'], ['Associate', 'Associates', 'Potential New Member', '', 0, 'associate'], ['Active', 'Actives', 'Potential New Member', '2nd', 52, 'active'], ['Alumni', 'Alumni', '', '3rd', 531, 'alumni']];
+  var HONORARY = ['Honorary', 'Honorary members', '', '', 0, 'honorary'];
+  var TYPE_BY = {}; TYPES0.concat([HONORARY]).forEach(function (t) { TYPE_BY[t[5]] = t; });
+  // Deleting: refused while members have it this term or another type builds on it; otherwise confirmed.
+  function typeDelete(ctx, id) {
+    var t = TYPE_BY[id] || TYPE_BY.active;
+    var on = TYPES0.filter(function (x) { return x[2] === t[0]; })[0];
+    if (t[4] > 0 && !on) return refuse(ctx, t[0] + ' can’t be deleted', '<p>' + (t[4] === 1 ? '1 member has' : t[4] + ' members have') + ' it this term. Give them another account type first.</p><p style="margin-top:12px"><a href="#" data-go="roster">See them on the roster</a></p>');
+    if (on) return refuse(ctx, t[0] + ' can’t be deleted', '<p>' + esc(on[0]) + ' builds on ' + esc(t[0]) + '. Change ' + esc(on[0]) + ' first.</p>');
+    return confirmIt(ctx, { title: 'Delete ' + t[0] + '?', text: 'Members who had it in past terms keep it in those terms’ records.', go: 'Delete account type', act: 'rsm:ch-types:overlay=|menu=|deleted=' + t[5] + '|toast=Deleted.' });
+  }
+  // st.empty ; st.added (Honorary, just made, at the end) ; st.deleted (an id) ; st.order ('.'-separated ids) ; st.menu (a type's … menu open) ; st.overlay: delete
+  // st.stageAdded, st.stageMenu: the Membership stages section under the list (members.js)
+  S.chTypes = function (ctx, st) {
+    st = st || {};
+    var d = isD(ctx);
+    var all = TYPES0.concat(st.added ? [HONORARY] : []).filter(function (t) { return t[5] !== st.deleted; });
+    if (st.order) { var by = {}; all.forEach(function (t) { by[t[5]] = t; }); all = String(st.order).split('.').map(function (k) { return by[k]; }).filter(Boolean); }
+    var ids = all.map(function (t) { return t[5]; });
+    var editAct = function (t) { return 'rsm:ch-type:mode=edit|id=' + t[5] + '|err=|overlay='; };
+    var menuFor = function (t, i) {
+      var items = d ? [['Edit', editAct(t)]] : [];
+      if (i > 0) items.push(['Move up', 'rsm:ch-types:order=' + moved(ids, i, -1) + '|menu=|toast=Moved.']);
+      if (i < all.length - 1) items.push(['Move down', 'rsm:ch-types:order=' + moved(ids, i, 1) + '|menu=|toast=Moved.']);
+      items.push('-', ['Delete…', 'rsm:ch-types:menu=|overlay=delete|del=' + t[5], true]);
+      var open = st.menu === t[5];
+      return anchoredMenu(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t[0], size: d ? 'md' : 'lg', act: 'rs:ch-types:menu:' + (open ? '' : t[5]) }), 'More for ' + t[0], items, open);
+    };
+    var add = 'rsm:ch-type:mode=new|id=|err=|overlay=';
+    var listBody;
+    if (d) {
+      listBody = '<div class="tbl-wrap"><table class="tbl ad-types"><thead><tr><th>Account type</th><th>Builds on</th><th>Membership stage</th><th class="r">Members this term</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + all.map(function (t, i) {
+        return '<tr><td><a href="#" class="strong" data-act="' + editAct(t) + '">' + esc(t[0]) + '</a></td><td>' + (t[2] ? esc(t[2]) : '<span class="muted">Nothing</span>') + '</td><td>' + (t[3] || '<span class="muted">Not a stage</span>') + '</td>' +
+          '<td class="r"><a href="#" data-go="roster">' + t[4] + '</a></td><td class="r ad-tmore">' + menuFor(t, i) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    } else {
+      listBody = all.map(function (t, i) {
+        return '<div class="row ad-row">' + U.av(null, 32, { icon: 'users' }) + '<a href="#" class="row-main ad-rowlink" data-act="' + editAct(t) + '"><div class="row-title">' + esc(t[0]) + '</div><div class="row-meta">' + (t[2] ? 'Builds on ' + esc(t[2]) + ' · ' : '') + (t[4] === 1 ? '1 member' : t[4] + ' members') + ' this term</div></a>' + menuFor(t, i) + '</div>';
+      }).join('');
+    }
+    var list = st.empty
+      ? U.box({ body: U.empty({ icon: 'users', title: 'No account types yet', text: 'Add the kinds of member your chapter has, like Potential New Member, Active and Alumni.', btn: U.btn('New account type', { size: bsz(ctx), icon: 'plus', act: add }) }) })
+      : U.box({ head: '<h2 class="t-section">Account types</h2>' + U.counter(all.length), aside: d ? addBtnHead('New account type', add) : '', body: listBody, cls: st.menu ? 'ad-open' : '' }) + addBtnBelow(ctx, 'New account type', add);
+    var stages = window.MB && !st.empty ? window.MB.stagesSection(ctx, st) : '';
+    var sb = window.MB ? window.MB.saveBar(ctx, 'Save changes', 'toast:Saved.', 'chapter') : {};
+    var overlay = st.overlay === 'delete' ? typeDelete(ctx, st.del) : '';
+    return frame(ctx, CH, 'types', 'Account types', list + stages, { lead: 'The order here is the order of the roster’s tabs.', bar: stages ? sb.bar : null, deskFoot: stages ? sb.deskFoot : '', overlay: overlay, toast: st.toast, only: st.only });
+  };
+  // The Membership stages page is this group, opened at its section.
+  S.stages = function (ctx, st) { st = st || {}; return S.chTypes(ctx, { stageMenu: st.menu, stageAdded: st.added, toast: st.toast }); };
+  // An account type. st.mode: new | edit ; st.id: active (to start) | pledge | associate | alumni | honorary ; st.err: loop | name ; st.overlay: refuse | builds | delete
+  var TYPE = { active: ['Active', 'Actives', 'Potential New Member'], pledge: ['Potential New Member', 'PNMs', 'Nothing'], associate: ['Associate', 'Associates', 'Potential New Member'], alumni: ['Alumni', 'Alumni', 'Nothing'], honorary: ['Honorary', 'Honorary members', 'Nothing'] };
+  var DEL_OF = { active: 'refuse', pledge: 'builds', associate: 'delete', alumni: 'refuse', honorary: 'delete' };
+  S.chType = function (ctx, st) {
+    st = st || {};
+    var isNew = st.mode === 'new', e = st.err;
+    var id = TYPE[st.id] ? st.id : e === 'loop' ? 'pledge' : 'active', ty = TYPE[id];
+    var builds = e === 'loop' ? 'Active' : isNew ? 'Nothing' : ty[2];
+    var form = U.field({ label: 'Name', inp: { value: isNew ? (e === 'name' ? 'Active' : '') : ty[0], state: e === 'name' ? 'error' : isNew ? 'focus' : '' }, err: e === 'name' ? 'There’s already an account type called Active.' : null }) +
+      U.field({ label: 'Name for more than one', hint: 'For the roster’s tabs.', inp: { value: isNew ? (e === 'name' ? 'Actives' : '') : ty[1] } }) +
+      U.field({ label: 'Builds on', hint: 'Members of this type also get every role given to the type it builds on.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Potential New Member already, so Potential New Member can’t build on Active. Choose another type.' : null }) +
+      (builds === 'Potential New Member' && !e ? '<p class="t-small muted" style="margin-top:8px">Also gets roles given to Potential New Member.</p>' : '');
+    var b = saveBtns(ctx, isNew ? 'Create account type' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-types', isNew ? 'rsm:ch-types:added=true|toast=Account type created.' : 'rsm:ch-types:toast=Saved.');
+    var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + DEL_OF[id] }) + '</div>';
+    var overlay = st.overlay ? typeDelete(ctx, st.overlay === 'refuse' ? (id === 'alumni' ? 'alumni' : 'active') : st.overlay === 'builds' ? 'pledge' : id === 'honorary' ? 'honorary' : 'associate') : '';
+    return frame(ctx, CH, 'types', isNew ? 'New account type' : ty[0], '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
+  };
+
+  // Profile fields: members.js draws the group (Members and access › Profile fields).
+  S.chFields = function (ctx, st) { return S.profileFields(ctx, st); };
 
   // Terms. st.empty ; st.nocurrent ; st.noSummer (Summer 2027 not made yet, or deleted)
   var TERMS0 = [['Summer 2027', 'Jun 1 – Aug 13, 2027'], ['Spring 2027', 'Jan 20 – May 15, 2027', true], ['Fall 2026', 'Aug 24 – Dec 18, 2026'], ['Spring 2026', 'Jan 21 – May 16, 2026']];
@@ -174,43 +291,6 @@
     if (st.overlay === 'refuse') overlay = refuse(ctx, 'Summer 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ account types' }) + U.row({ title: '14 positions held' }) + U.row({ title: '6 events' }) }) + '</div>');
     var page = frame(ctx, CH, 'terms', title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Terms', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast, only: st.only });
     return page;
-  };
-
-  // Account types. st.empty ; st.added (Honorary, just made, at the end)
-  var TYPES0 = [['Pledge', '18 members this term', 'pledge'], ['Associate', 'Builds on Pledge · 0 members this term', 'associate'], ['Active', 'Builds on Pledge · 52 members this term', 'active'], ['Alumni', '531 members this term', 'alumni']];
-  S.chTypes = function (ctx, st) {
-    st = st || {};
-    var d = isD(ctx), TYPES = st.added ? TYPES0.concat([['Honorary', '0 members this term', 'honorary']]) : TYPES0;
-    var body = st.empty
-      ? U.box({ body: U.empty({ icon: 'users', title: 'No account types yet', text: 'Add the kinds of member your chapter has, like Pledge, Active and Alumni.', btn: U.btn('New account type', { size: bsz(ctx), icon: 'plus', act: 'rs:ch-type:mode:new' }) }) })
-      : U.box({ head: '<h2 class="t-section">Account types</h2>' + U.counter(TYPES.length), aside: d ? addBtnHead('New account type', 'rs:ch-type:mode:new') : '', body: TYPES.map(function (t) {
-        return '<div class="row ad-row">' + U.av(null, 32, { icon: 'users' }) + '<a href="#" class="row-main ad-rowlink" data-act="rsm:ch-type:mode=edit|id=' + t[2] + '|err=|overlay="><div class="row-title">' + esc(t[0]) + '</div><div class="row-meta">' + esc(t[1]) + '</div></a>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t[0], size: d ? 'md' : 'lg' }) + '</div>';
-      }).join('') }) + addBtnBelow(ctx, 'New account type', 'rs:ch-type:mode:new');
-    return frame(ctx, CH, 'types', 'Account types', body, { lead: 'The order here is the order of the roster’s tabs.', toast: st.toast });
-  };
-  // An account type. st.mode: new | edit ; st.id: active (default) | pledge | associate ; st.err: loop | name ; st.overlay: refuse | builds | delete
-  var TYPE = { active: ['Active', 'Actives', 'Pledge', 'refuse'], pledge: ['Pledge', 'Pledges', 'Nothing', 'builds'], associate: ['Associate', 'Associates', 'Pledge', 'delete'] };
-  S.chType = function (ctx, st) {
-    st = st || {};
-    var isNew = st.mode === 'new', e = st.err;
-    var ty = TYPE[st.id] || (e === 'loop' ? TYPE.pledge : TYPE.active);
-    var builds = e === 'loop' ? 'Active' : isNew ? 'Nothing' : ty[2];
-    var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About Builds on', size: 'sm', cls: 'ad-info' }) + (st.tip ? '<span class="tip ad-tip" role="tooltip">Members of this type also get every role given to the type it builds on.</span>' : '') + '</span>';
-    var form = U.field({ label: 'Name', inp: { value: isNew ? '' : ty[0], state: e === 'name' ? 'error' : isNew ? 'focus' : '' }, err: e === 'name' ? 'There’s already an account type called Active.' : null }) +
-      U.field({ label: 'Name for more than one', hint: 'For the roster’s tabs.', inp: { value: isNew ? '' : ty[1] } }) +
-      U.field({ label: 'Builds on', hint: 'Members of this type also get every role given to the type it builds on.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Pledge already, so Pledge can’t build on Active. Choose another type.' : null }) +
-      (builds === 'Pledge' && !e ? '<p class="t-small muted" style="margin-top:8px">Also gets roles given to Pledge.</p>' : '');
-    var b = saveBtns(ctx, isNew ? 'Create account type' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-types', isNew ? 'toast:Account type created.' : 'rs:ch-type:err:loop');
-    var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + ty[3] }) + '</div>';
-    var overlay = '';
-    if (st.overlay === 'refuse') overlay = refuse(ctx, 'Active can’t be deleted', '<p>52 members have it this term. Give them another account type first.</p><p style="margin-top:12px"><a href="#" data-go="roster">See them on the roster</a></p>');
-    if (st.overlay === 'builds') overlay = refuse(ctx, 'Pledge can’t be deleted', '<p>Active builds on Pledge. Change Active first.</p>');
-    if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Associate?', text: 'Members who had it in past terms keep it in those terms’ records.', go: 'Delete account type', act: 'toast:Deleted.' });
-    return frame(ctx, CH, 'types', isNew ? 'New account type' : ty[0], '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
-  };
-
-  S.chFields = function (ctx) {
-    return frame(ctx, CH, 'fields', 'Profile fields', '<div class="nd"><div class="t-section" style="color:var(--fg-default)">Designed with the member pages</div><p style="margin-top:8px">Profile fields, with who can see and edit each one, are designed with Members and access. This group holds them.</p></div>');
   };
 
   // Check-in and Money: the groups from DESIGN.md › Check-in and The chapter store, unchanged, in this frame.
@@ -339,7 +419,7 @@
       var tr = st.loading ? [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:80%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:' + [85, 60, 75, 55, 70][i - 1] + '%"></span></td><td><span class="skel" style="width:60%"></span></td></tr>'; }).join('')
         : rows.map(function (a) { var w = auditWho(a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + (a[6] ? 'Deleted' : esc(a[3])) + '</div></td></tr>'; }).join('');
       body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr><th style="width:150px">When</th><th style="width:180px">Who</th><th>What</th><th style="width:220px">Record</th></tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
-        (st.loading ? '' : '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">' + (st.filtered ? '1–38 of 38' : '1–50 of 2,184') + '</span>' + U.btn('Next', { disabled: !!st.filtered }) + '</div>');
+        (st.loading ? '' : U.pager({ total: st.filtered ? 38 : 2184 }));
     } else {
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
         var w = auditWho(a[0], 32);
@@ -405,7 +485,7 @@
     var box2 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can see the System page', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find System in their Admin menu. They see the numbers but can’t change these settings.</p>' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div>' +
       (st.one ? U.emptyRow('Only you can see the System page.') : U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' })) }) + '</div>';
     var overlay = '';
-    if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>' + rowMenu('More for Priya Raman', [['Remove admin role…', st.one ? 'rs:admins:overlay:last' : 'rs:admins:overlay:remove', true]], d ? 'top:260px;right:52px' : isP(ctx) ? 'top:276px;right:32px' : 'top:272px;right:48px');
+    if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>' + rowMenu('More for Priya Raman', [['Remove admin role…', st.one ? 'rs:admins:overlay:last' : 'rs:admins:overlay:remove', true]], d ? 'top:194px;right:52px' : isP(ctx) ? 'top:276px;right:32px' : 'top:272px;right:48px');
     if (st.overlay === 'add') {
       var body = '<div class="field" style="margin-top:0"><div class="f-label">Person</div><div class="inp"><span class="v" style="gap:8px">' + U.av(who('jl'), 24) + '<span>Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md' }) + '</div></div><p class="t-small muted" style="margin-top:12px">They can change every permission until an admin or you remove it.</p>';
       var green = U.btn('Add admin', { v: 'primary', size: d ? 'md' : 'lg', act: 'toast:Jordan Lee is an admin.' }), cancel = U.btn('Cancel', { act: 'close-overlay', size: d ? 'md' : 'lg' });
@@ -532,7 +612,7 @@
     return r;
   };
 
-  var NAMES = { 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-google': 'chGoogle',
+  var NAMES = { 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-google': 'chGoogle',
     'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();

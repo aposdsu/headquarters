@@ -28,7 +28,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 | GitHub: public repo, Issues, a Projects board, Actions | Requirement | Already set up. Open source from day one, MIT license |
 | Playwright for end-to-end tests, Vitest for unit tests | Preference, confirmed | The standard pair for this stack |
 | Web app first, installable on phones (PWA). A React Native (Expo) app later | Requirement, adjusted in the tech lead's review | Every feature is built so a phone app can use it later: its logic lives in one server layer, and the phone app's API is added on top of that layer when the app is built. Better Auth supports phone apps. See `docs/adr/0011-ready-for-a-phone-app-without-building-its-api-now.md` |
-| Nothing specific to this chapter written into the code | Requirement | Other chapters should be able to run it. Names, colors and logo live in settings. HQ's words are APO SDSU's own (family, line, big, little, pledge class) and aren't renamed in settings (client decision, 2026-12-04). Each chapter runs its own copy of HQ (`docs/adr/0003-one-copy-of-hq-per-chapter.md`) |
+| Nothing specific to this chapter written into the code | Requirement | Other chapters should be able to run it. Names, colors and logo live in settings. HQ's words are APO SDSU's own (family, line, big, little, Potential New Member, PNM class) and aren't renamed in settings (client decisions, 2026-12-04 and 2026-12-06). Each chapter runs its own copy of HQ (`docs/adr/0003-one-copy-of-hq-per-chapter.md`) |
 | Running cost of $0 a month apart from the domain | Requirement | Any paid plan needs the client's approval first. One is approved in advance (question 20): if the database is on pace to run out of Neon's free hours, HQ emails the client, who moves it to Neon's paid plan for the rest of that month (it needs the account owner and a card), billed only for hours used after the switch (about $2 for the last 5 days of a month, at most about $10 to $13 for a whole one), and back to free at the start of the next month |
 
 ## Scale and resources
@@ -113,6 +113,15 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-04: Client decision: every notification always shows in HQ, and members choose push and email for each kind. None is locked on.
 - 2026-12-04: Client decision: each budget has a "Who can see this" setting: the committee's chair, the executive board, named people, a group, or a mix. The Treasurer and the President always see every budget, and change it at any time.
 - 2026-12-04: Client correction: a family holds several lines. A line is a big, their littles, those littles' littles, and so on, named after its first member ("Ben Carter's line"). Pledge class and new member class are the same thing.
+- 2026-12-06: Client decision, from reviewing the design file: Events and the calendar are one page. The Events tab shows every chapter event as a list (Upcoming, Signed up, Past) or on a calendar (day, week and month; on phones, 3 days in place of week, since seven days don't fit a phone). There's no separate Calendar tab or page any more, which frees a tab on phones for Tasks.
+- 2026-12-06: Client decision: each member arranges their own home page. "Customize" on the home page lets them reorder the blocks and hide the ones they don't want, saved to their account. The starting order puts Announcements second, after My progress and before What I owe. This replaces the chapter reordering the blocks for everyone.
+- 2026-12-06: Client decision: the chapter controls its menu. In Chapter settings, "Menu" shows or hides each page for everyone (for a part of HQ the chapter doesn't use) and sets their order, along with the chapter's own links. On phones, the first three pages after Home become the tabs at the bottom. It's a permission, "Change the menu", given to admins by default. The Admin pages can't be hidden, so the way back to the settings never disappears. Hiding a page doesn't switch the feature off; its pages still open from links and notifications.
+- 2026-12-06: Client decision: who can see each profile field. For each field the chapter chooses who sees it (every member, some account types, groups or positions, officers, or only the member and roster officers) and whether the chapter decides that for everyone or each member chooses for their own answer. Phone and email can be set to show to every member, so HQ works as the chapter's directory. Officers who manage the roster always see every field.
+- 2026-12-06: Client decision: the account type is "Potential New Member" (PNMs for more than one), not "Pledge", and the members who joined in the same term are a "PNM class", in place of "pledge class" and "new member class".
+- 2026-12-06: Client decision: the family tree is drawn as a tree, bigs above their littles joined by lines, which members drag and zoom on any screen. The earlier one-member-at-a-time browsing stays as a List view.
+- 2026-12-06: Client decision: the bell opens the notifications page directly, with no dropdown. Its number counts what's new since the member last opened the page. A notification stays unread until it's opened, and a notification that needs a decision (a held spot) has its buttons right in the list, as on LinkedIn.
+- 2026-12-06: Client decision, from comparing APOonline with HQ: added to Launch, six features APOonline has. (1) An event can give extra credit to its organiser and chairs, and to members who drive in a carpool, on top of its other credit. (2) An event can let any member volunteer to be an event chair. (3) A weekly email each Sunday evening listing the coming week's events a member can sign up for, which they can turn off. (4) Leaderboards can compare PNM classes with each other, as well as list the members in one. (5) One page to assign every position for a term at once, inviting anyone who isn't in HQ yet, and a warning to admins about positions with nobody in them. (6) National ID (APO's member number) and graduation class are built-in profile fields. The other APOonline features stay in "Not in this version" and the Later list.
+- 2026-12-06: Client decision: HQ gets a search, in the sidebar's top row on desktop and the app bar on phones. One box finds members (by name, preferred name or email), groups and positions, events, and HQ's own pages, showing only what that person may see. Pressing / or Ctrl+K opens it. Next to it: the bell, a settings button that opens the member's own settings, and on desktop a button that shrinks the sidebar to icons. This replaces "no global search".
 
 ## Assumptions
 
@@ -156,7 +165,7 @@ Each of these is easy to get wrong in a rebuild:
 - **A setting that changes what many people owe shows who it affects before it saves.** Deleting something says what else will change first.
 - **The app refuses to remove, demote or lock out the last person who can change permissions.**
 - **Nothing is decided by reading words in a position's title.** Whether someone is an officer depends on which group their position sits in.
-- **HQ uses APO SDSU's own words on screen:** family, line, big, little and pledge class. Chapters don't rename them.
+- **HQ uses APO SDSU's own words on screen:** family, line, big, little, Potential New Member and PNM class. Chapters don't rename them.
 
 ## What's in it
 
@@ -183,17 +192,19 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Seeing it is a permission held by the system admin, who can also give it to admins. Each meter is added when the service it measures is built.
   - Alerts are system admin settings: for each meter, on or off, at what level, and who gets them, by email or in-app. Database hours start on, at 50% and 80% of the month, to the system admin and the client, so there's time to switch Neon to its paid plan. Emails, jobs and storage start off: the counts are on the page whenever someone looks.
 - The app installs to a phone's home screen.
+- A search on every page for members, groups and positions, events and HQ's pages, showing only what each person may see (client decision, 2026-12-06).
 - A "Report a bug" button on every page for signed-in members. It files a public GitHub issue labelled `bug` through a GitHub App the `aposdsu` organization owns, warns the member that the report is public, and adds only the page, the device and a link to the visit's recording (which only people with a PostHog login can open), never the member's details. At most 5 reports per member a day. The client approves a bug by adding `client-approved`.
 - One help page, plus tooltips throughout.
 
 ### 2. Chapter setup and members
 - A setup checklist that walks a chapter through its first setup. This chapter goes through it too.
 - Chapter settings: name (shown as "[chapter] HQ"), timezone, color and logo.
-- Navigation links in the menu, such as the chapter website or Discord. Adding them is a permission, given to admins by default.
+- The menu: which pages show and in what order, for everyone, plus links such as the chapter website or Discord. Changing it is a permission, "Change the menu", given to admins by default. On phones, the first three pages after Home are the tabs.
 - Terms with names and dates, one marked current.
 - Account types the chapter defines, where one type can build on another.
 - Member profiles, and a roster grouped by account type. Each member can add a profile photo, optional, cropped to a square when they pick it. The roster and lists show a small copy and the profile page a larger one, both made small on the phone before upload, as social networks do (`docs/adr/0002-stack.md`). Members see everyone's photo, and the member or an officer who manages the roster can remove it.
-- Profile fields the chapter adds, each with who can see and edit it.
+- Built-in profile fields include National ID (APO's member number) and graduation class (client decision, 2026-12-06).
+- Profile fields the chapter adds, each with who can see it (every member, some account types, groups or positions, officers, or private), whether the chapter decides that or each member chooses for their own answer, and who can edit it. Built-in fields (phone, email, birthday, address) have the same settings.
   - Visible to every member by default: name (with the preferred first name in place of the first name), pronouns, contact phone, contact email, and birthday month and day.
   - Private by default: birth year and home address.
 - Inviting people:
@@ -206,13 +217,13 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Pronouns show next to the member's name on their profile and the roster. Members pick he/him, she/her or they/them, or type their own.
 - A page to check and correct the whole roster at once.
 - Membership stages and a "graduate members" action.
-- A family tree of bigs and littles. A family holds several lines. A line is a big, their littles, those littles' littles, and so on, and it's named after its first member ("Ben Carter's line"). Officers put each line in a family.
+- A family tree of bigs and littles. A family holds several lines. A line is a big, their littles, those littles' littles, and so on, and it's named after its first member ("Ben Carter's line"). Officers put each line in a family. It's drawn as a tree that members drag and zoom, with a list view too.
 - A dated timeline on each member's profile.
 - Removing a member from the chapter.
 - Deleting an account, a permission given to the exec board by default. It removes personal details and keeps the name in the chapter's history.
 
 ### 3. Groups, positions and permissions
-- Groups such as the exec board or committees, with positions inside them. Several people can hold the same position. Positions are assigned per term.
+- Groups such as the exec board or committees, with positions inside them. Several people can hold the same position. Positions are assigned per term, one position at a time or all on one page, which invites anyone not in HQ yet. Admins see a warning about positions with nobody in them this term (client decisions, 2026-12-06).
 - Roles (named sets of permissions), given to a group, a position, an account type or one person, for a term.
 - The admin role is the exception: it's given to people by name, to anyone with an HQ account, and has no term. It lasts until an admin removes it, transitions never touch it, and HQ won't remove the last admin.
 - Overrides on a single position.
@@ -241,7 +252,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Officers add and delete credit by hand, and can block hand entry on a requirement.
 - A member's progress over this term, this year and all time, plus progress bars.
 - An officer's table of everyone's progress on one requirement.
-- Leaderboards per requirement and per pledge class (new member class). Everyone is listed, members with no credit too.
+- Leaderboards per requirement and per PNM class, and a leaderboard comparing PNM classes with each other (client decision, 2026-12-06). Everyone is listed, members with no credit too.
 - Tasks: the admin work members have to get done, such as paying dues, filling out a form or submitting a transcript. Requirements earn credit; a task is simply done or not done. Each member sees their task list next to their requirements and progress.
   - Officers create a task with a title, instructions and a due date, and choose who it's for the same way as a requirement: account types, groups, positions or single members, for a term. Creating tasks is a permission, given to the exec board by default.
   - Each task is completed one of three ways:
@@ -265,7 +276,8 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Who can see and who can sign up: any mix of account types, groups and positions, or public.
 - Signing up and cancelling, with sign-ups that open, lock and close, and a note on a sign-up.
 - Repeating events, with the same options as Google Calendar. Every series ends.
-- An organiser and event chairs.
+- An organiser and event chairs. An event can let any member volunteer to be a chair (client decision, 2026-12-06).
+- Extra credit for the organiser and chairs, and for members who drive in a carpool, set per event on top of its other credit (client decision, 2026-12-06).
 - Attendance limits and a waiting list:
   - Members are moved in automatically by default.
   - A member can choose "ask me first" instead. The spot is held for 3 hours, counting only the hours between 8 am and 10 pm in the chapter's timezone, so an offer made at night waits until morning. The hours and the window are app settings.
@@ -294,7 +306,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Copying all attendees' emails or phone numbers with one click.
 
 ### 6. Calendar
-- A calendar in the app with month, week, day and list views, switchable, like Google and Apple Calendar. Members see every chapter calendar they can see and choose which to show or hide. Nobody follows or unfollows a calendar (client decision, 2026-12-04).
+- The calendar is the Events page (client decision, 2026-12-06): one page with list, day, week and month views, switchable, like Google and Apple Calendar. Phones get 3 days in place of week. Members see every chapter calendar they can see and choose which to show or hide. Nobody follows or unfollows a calendar (client decision, 2026-12-04).
 - Each main requirement is one calendar, and each calendar is a real Google calendar owned by HQ's calendar account on `hq.aposdsu.org`. HQ creates it when the requirement is made and deletes it when the requirement is deleted, after saying who will lose it. HQ keeps the master record of every event, and Google holds a copy that HQ updates automatically.
 - A calendar can also be another kind that isn't tied to a requirement, such as a meetings calendar (client decision, 2026-12-04).
 - Every calendar has a color, as in Google Calendar, so it's easy to see what kind of events each day has. A requirement's calendar takes the requirement's color. Another calendar's color is set by people with the "Manage calendars" permission, given to the exec board by default (client decision, 2026-12-04).
@@ -330,11 +342,11 @@ Everything below is in the Launch release unless it's marked otherwise.
 - The chapter store: items with sizes and prices. Members order and pay by Venmo outside the app, and the Treasurer marks the order paid. Pickup only.
 
 ### 8. Telling people things, and documents
-- A home page built from blocks the chapter can reorder: announcements, my tasks, my upcoming events, my progress, what I owe, events I can sign up for, and recently shared files.
+- A home page built from blocks each member can reorder and hide (client decision, 2026-12-06): my progress, announcements, my tasks, what I owe, my upcoming events, events I can sign up for, and recently shared files, in that order to start.
 - Announcements, with images.
 - Notifications:
-  - A bell on every page with the number unread. It opens the latest few.
-  - A notifications page listing all of a member's notifications, newest first. Each one links to the event, minutes or other thing it's about, and can be marked read one at a time or all at once. It works the same on the web and in the installed phone app.
+  - A bell on every page with the number of new notifications. It opens the notifications page (client decision, 2026-12-06).
+  - A notifications page listing all of a member's notifications, newest first. Each one links to the event, minutes or other thing it's about, stays unread until it's opened, and can be marked read one at a time or all at once. One that needs a decision, such as a held spot, has its buttons in the list. It works the same on the web and in the installed phone app.
   - What sends one, and who gets it:
 
     | What happened | Who's notified |
@@ -362,6 +374,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Email from the app, sent from HQ's address on `hq.aposdsu.org`:
   - Emails to a chosen group, with names filled in.
   - Reminders before events, and before tasks are due.
+  - A weekly email each Sunday evening with the coming week's events the member can sign up for. Members can turn it off (client decision, 2026-12-06).
   - "You're behind" notices near the end of term.
 - Filtering the member list (for example, everyone behind on service), saving the filter, and copying the emails or phone numbers.
 - A shared file list: one list of files shared with the whole chapter, such as documents about events. No folders for now.

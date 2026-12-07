@@ -37,9 +37,9 @@ window.SPEC = (function () {
   };
 
   C.tabs = function (ctx) {
-    var base = [{ t: 'Actives', n: 52, cur: true }, { t: 'Pledges', n: 18 }, { t: 'Alumni', n: 531 }];
-    var hover = [{ t: 'Actives', n: 52, cur: true }, { t: 'Pledges', n: 18, state: 'hover' }, { t: 'Alumni', n: 531 }];
-    var focus = [{ t: 'Actives', n: 52, cur: true }, { t: 'Pledges', n: 18 }, { t: 'Alumni', n: 531, state: 'focus' }];
+    var base = [{ t: 'Actives', n: 52, cur: true }, { t: 'PNMs', n: 18 }, { t: 'Alumni', n: 531 }];
+    var hover = [{ t: 'Actives', n: 52, cur: true }, { t: 'PNMs', n: 18, state: 'hover' }, { t: 'Alumni', n: 531 }];
+    var focus = [{ t: 'Actives', n: 52, cur: true }, { t: 'PNMs', n: 18 }, { t: 'Alumni', n: 531, state: 'focus' }];
     var many = [{ t: 'All', n: 200 }, { t: 'Ready', n: 197, cur: true }, { t: 'Won’t import', n: 3 }, { t: 'Duplicates', n: 1 }, { t: 'No email', n: 12 }];
     return grid([cell('Current and default', U.tabs(base), 420), cell('Hover', U.tabs(hover), 420), cell('Keyboard focus', U.tabs(focus), 420),
       cell(isD(ctx) ? 'Left-aligned under the page title' : 'Too many to fit: the row scrolls sideways, no scrollbar', '<div style="max-width:' + (isD(ctx) ? 600 : 340) + 'px">' + U.tabs(many) + '</div>', 420)]);
@@ -91,7 +91,7 @@ window.SPEC = (function () {
   C.facts = function (ctx) {
     var e = D.events[1];
     var facts = U.fact('calendar', e.date + ', ' + e.time) + U.fact('map-pin', esc(e.place), '<a href="#" class="ul">' + esc(e.address) + '</a>') + U.fact('users', '14 of 20 signed up', 'Sign-ups lock ' + e.lock) + U.fact('link-2', 'Part 1 of 3 linked events', 'Credit comes after you attend all 3', { link: true }) + U.fact('car', 'Carpools', e.carpools, { link: true });
-    var labelled = '<div class="fact-l"><span class="k">Major</span><span>Mechanical engineering</span></div><div class="fact-l"><span class="k">Pledge class</span><span>Fall 2025</span></div><div class="fact-l"><span class="k">Hometown</span><span>Chula Vista</span></div>';
+    var labelled = '<div class="fact-l"><span class="k">Major</span><span>Mechanical engineering</span></div><div class="fact-l"><span class="k">PNM class</span><span>Fall 2025</span></div><div class="fact-l"><span class="k">Hometown</span><span>Chula Vista</span></div>';
     return grid([cell('Icon rows, link rows with chevrons', U.box({ body: facts }), 400), cell('Labelled version (desktop forms and admin pages)', U.box({ title: 'About', body: labelled }), 400),
       cell('Backups: overdue', U.box({ title: 'Backups', body: U.fact('archive', 'Last backup Tue, Mar 16, 3:12 AM', '52 hours ago', { bad: true, tail: U.lbl('danger', 'Overdue') }) }), 400)]);
   };
@@ -99,11 +99,11 @@ window.SPEC = (function () {
   C.table = function (ctx) {
     var ppl = D.members.slice(0, 4);
     var trs = ppl.map(function (x, i) { return '<tr class="link' + (i === 1 ? ' is-hover' : '') + '"><td><span class="who">' + U.av(x, 24) + '<b>' + esc(U.name(x)) + '</b> <span class="muted t-small">' + esc(x.pronouns) + '</span></span></td><td>' + (x.pos ? U.lbl('', x.pos) : '') + '</td><td class="nw">' + esc(x.cls) + '</td><td class="r">' + ['12h 30m', '25h 00m', '8h 15m', '19h 45m'][i] + '</td></tr>'; }).join('');
-    var table = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th><button class="sort on" type="button">Name ' + I('arrow-up', 16) + '</button></th><th>Position</th><th><button class="sort" type="button">Pledge class ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort" type="button">Service ' + I('arrow-up-down', 16) + '</button></th></tr></thead><tbody>' + trs + '<tr class="total"><td>Total</td><td></td><td></td><td class="r">65h 30m</td></tr></tbody></table></div>';
+    var table = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th><button class="sort on" type="button">Name ' + I('arrow-up', 16) + '</button></th><th>Position</th><th><button class="sort" type="button">PNM class ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort" type="button">Service ' + I('arrow-up-down', 16) + '</button></th></tr></thead><tbody>' + trs + '<tr class="total"><td>Total</td><td></td><td></td><td class="r">65h 30m</td></tr></tbody></table></div>';
     var sel = '<div class="bulk-bar">' + U.check(true, '') + '<b>3 selected</b><span style="flex:1"></span>' + U.btn('Copy emails', { size: 'sm' }) + U.btn('Add to group', { size: 'sm' }) + '</div><div class="tbl-wrap"><table class="tbl"><tbody>' + ppl.slice(0, 3).map(function (x) { return '<tr><td style="width:40px">' + U.check(true, '') + '</td><td><b>' + esc(U.name(x)) + '</b></td><td class="nw">' + esc(x.cls) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     var scroll = '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col">Member</th><th class="r">Service</th><th class="r">Fellowship</th><th class="r">Meetings</th><th class="r">Leadership</th></tr></thead><tbody>' + ppl.map(function (x) { return '<tr><td class="sticky-col nw"><b>' + esc(U.name(x)) + '</b></td><td class="r">12h 30m</td><td class="r">3</td><td class="r">5</td><td class="r">1</td></tr>'; }).join('') + '</tbody></table><span class="fade-edge"></span></div>';
-    var loading = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Position</th><th>Pledge class</th></tr></thead></table></div>' + U.skelRows(5);
-    return grid([cell('Sortable headers, a hovered row, numbers right-aligned, totals row', U.box({ body: table }) + '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–50 of 212</span>' + U.btn('Next') + '</div>', 560),
+    var loading = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Position</th><th>PNM class</th></tr></thead></table></div>' + U.skelRows(5);
+    return grid([cell('Sortable headers, a hovered row, numbers right-aligned, totals row', U.box({ body: table }) + U.pager({ total: 212 }), 560),
       cell('Selected rows: a bar replaces the header', U.box({ body: sel }), 460), cell('Phone, 4+ columns: scrolls sideways, sticky first column, fade on the right', U.box({ body: scroll }), 360),
       cell('Loading: header row plus 5 skeleton rows', U.box({ body: loading }), 460)]);
   };
@@ -130,7 +130,7 @@ window.SPEC = (function () {
   };
 
   C.chosen = function (ctx) {
-    var list = U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Pledges', meta: 'Account type · 18 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Service committee', meta: 'Group · 6 members' }) + U.chosen({ lead: U.av(D.member('pr'), 32), name: 'Priya Raman', meta: 'Member' });
+    var list = U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · 18 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Service committee', meta: 'Group · 6 members' }) + U.chosen({ lead: U.av(D.member('pr'), 32), name: 'Priya Raman', meta: 'Member' });
     var emails = U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'advisor@example.edu', meta: 'Email' }) + '<div class="chosen"><span class="av sq s32" style="background:var(--danger-muted);color:var(--danger-fg)">' + I('circle-alert', 16) + '</span><div class="row-main"><div class="row-title">jordan.lee@example</div><div class="f-err" style="margin-top:0">Not an email address.</div></div>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove jordan.lee@example' }) + '</div>';
     return grid([cell('Chosen list with audience count', U.input({ icon: 'search', ph: 'Search people, groups and positions' }) + '<div class="box" style="margin-top:8px">' + list + '</div><div class="t-small muted" style="margin-top:8px">Covers 23 members</div>', 420),
       cell('Long list: after 10 rows', '<div class="box">' + list + '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show 4 more</div></a></div>', 420),
@@ -141,9 +141,9 @@ window.SPEC = (function () {
   C.picker = function (ctx) {
     var d = isD(ctx), sz = d ? 24 : 32;
     var r = function (lead, nm, meta, chk) { return '<div class="pick-row" role="option">' + (chk != null ? '<span class="cb' + (chk ? ' on' : '') + '">' + (chk ? I('check', 16) : '') + '</span>' : '') + lead + '<div style="min-width:0">' + (d ? '<span class="nm">' + nm + '</span> <span class="t-small muted">' + meta + '</span>' : '<div class="nm">' + nm + '</div><div class="t-small muted">' + meta + '</div>') + '</div></div>'; };
-    var results = '<div class="pick-h">Saved filters</div>' + r(U.av(null, sz, { icon: 'bookmark' }), 'Behind on service', '9 members', false) + '<div class="pick-h">Account types</div>' + r(U.av(null, sz, { icon: 'users' }), 'Pledges', '18 members', true) +
+    var results = '<div class="pick-h">Saved filters</div>' + r(U.av(null, sz, { icon: 'bookmark' }), 'Behind on service', '9 members', false) + '<div class="pick-h">Account types</div>' + r(U.av(null, sz, { icon: 'users' }), 'PNMs', '18 members', true) +
       '<div class="pick-h">Groups</div>' + r(U.av(null, sz, { icon: 'users' }), 'Service committee', '6 members', true) + '<div class="pick-h">Positions</div>' + r(U.av(null, sz, { icon: 'briefcase' }), 'VP Service', 'Executive board · 1 holder', false) +
-      '<div class="pick-h">Members</div>' + r(U.av(D.member('pr'), sz), 'Priya Raman <span class="t-small muted" style="font-weight:400">she/her</span>', 'Active', true) + r(U.av(D.member('lp'), sz), 'Liam Patel <span class="t-small muted" style="font-weight:400">he/him</span>', 'Pledge · Spring 2027', false);
+      '<div class="pick-h">Members</div>' + r(U.av(D.member('pr'), sz), 'Priya Raman <span class="t-small muted" style="font-weight:400">she/her</span>', 'Active', true) + r(U.av(D.member('lp'), sz), 'Liam Patel <span class="t-small muted" style="font-weight:400">he/him</span>', 'Potential New Member · Spring 2027', false);
     var shell = d ? '<div class="menu" style="padding:0;overflow:hidden">' + results + '</div>' : '<div class="sheet-static">' + '<div class="grab"></div><div style="padding:16px 16px 8px">' + U.input({ icon: 'search', value: 'p', state: 'focus' }) + '</div>' + results + '<div class="dlg-f" style="align-items:center"><span class="muted" style="margin-right:auto">3 chosen</span>' + U.btn('Done', { v: 'primary', size: 'lg' }) + '</div></div>';
     var states = U.box({ body: '<div class="pick-h">Members</div>' + U.skelRows(3) }) + '<div class="box" style="margin-top:8px"><div class="row-empty">No one matches “xq”.</div></div>' + '<div class="box" style="margin-top:8px"><div class="row-empty">Keep typing to narrow it down.</div></div>';
     var one = U.field({ label: 'Event chair', input: '<div class="inp"><span class="v" style="gap:8px">' + U.av(D.member('jl'), 24) + '<span>Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md' }) + '</div>' });
@@ -207,8 +207,8 @@ window.SPEC = (function () {
   C.filters = function (ctx) {
     var d = isD(ctx);
     var btnF = '<button type="button" class="btn">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + U.counter(2) + '</button>';
-    var chips = '<div class="chips" style="margin:0"><button type="button" class="chip">Behind on <b>Service</b>' + I('x', 16) + '</button><button type="button" class="chip">Pledge class <b>Fall 2025</b>' + I('x', 16) + '</button><a href="#">Clear filters</a></div>';
-    var panel = '<div class="field"><div class="f-label">Saved filters</div>' + U.input({ value: 'Behind on service', select: true }) + '</div>' + U.field({ label: 'Progress', inp: { value: 'Behind on Service', select: true } }) + U.field({ label: 'Pledge class', inp: { value: 'Fall 2025', select: true } }) + '<div style="margin-top:8px">' + U.check(false, 'Missing required fields') + U.check(false, 'Email bounces') + '</div><a href="#" style="display:inline-flex;gap:8px;align-items:center;margin-top:8px">' + I('bookmark', 16) + 'Save this filter</a>';
+    var chips = '<div class="chips" style="margin:0"><button type="button" class="chip">Behind on <b>Service</b>' + I('x', 16) + '</button><button type="button" class="chip">PNM class <b>Fall 2025</b>' + I('x', 16) + '</button><a href="#">Clear filters</a></div>';
+    var panel = '<div class="field"><div class="f-label">Saved filters</div>' + U.input({ value: 'Behind on service', select: true }) + '</div>' + U.field({ label: 'Progress', inp: { value: 'Behind on Service', select: true } }) + U.field({ label: 'PNM class', inp: { value: 'Fall 2025', select: true } }) + '<div style="margin-top:8px">' + U.check(false, 'Missing required fields') + U.check(false, 'Email bounces') + '</div><a href="#" style="display:inline-flex;gap:8px;align-items:center;margin-top:8px">' + I('bookmark', 16) + 'Save this filter</a>';
     var shellP = d ? '<div class="menu" style="width:360px;padding:16px">' + panel + '<div style="margin-top:16px"><a href="#">Clear all</a></div></div>' : '<div class="sheet-static"><div class="grab"></div><div class="dlg-h"><h2 class="t-section">Filter actives</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close' }) + '</div><div class="dlg-b">' + panel + '</div><div class="dlg-f">' + U.btn('Clear all', { v: 'invisible', size: 'lg' }) + U.btn('Show 14 members', { v: 'primary', size: 'lg', attrs: { style: 'flex:1' } }) + '</div></div>';
     var copy = d ? U.box({ head: '<h2 class="t-section">14 members</h2>', aside: U.btn('Copy emails', { size: 'sm', icon: 'copy' }) + U.btn('Copy phones', { size: 'sm', icon: 'copy' }), body: U.emptyRow('…') }) : U.box({ body: '<div class="row" style="gap:8px">' + U.btn('Copy emails', { full: true, icon: 'copy' }) + U.btn('Copy phones', { full: true, icon: 'copy' }) + '</div>' + U.emptyRow('…') });
     var save = '<div class="dialog-static">' + '<div class="dlg-h"><h2 class="t-section">Save this filter</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: 'md' }) + '</div><div class="dlg-b">' + U.field({ label: 'Name', inp: { value: 'Behind on service' } }) + '</div><div class="dlg-f">' + U.btn('Cancel') + U.btn('Save filter', { v: 'primary' }) + '</div></div>';
@@ -239,11 +239,15 @@ window.SPEC = (function () {
       cell('Backdrop', '<div style="height:80px;border-radius:6px;background:var(--backdrop)"></div>', 200)]);
   };
 
+  // The bell opens the notifications page (no menu). Rows as the page draws them (screens.js).
   C.bell = function (ctx) {
-    var d = isD(ctx);
-    var rows = D.notifications.map(function (n) { return '<div class="notif-row' + (n.unread ? ' unread' : '') + '">' + I(n.icon, 16) + '<div class="row-main"><div>' + n.html + '</div><div class="row-meta">' + esc(n.when) + '</div></div></div>'; }).join('') + '<div class="notif-foot"><a href="#">Mark all as read</a><a href="#">See all notifications</a></div>';
-    return grid([cell('Bell: 3 unread, 99+, none', '<div style="display:flex;gap:16px;align-items:center">' + U.bell(3) + U.bell(120) + U.bell(0) + '</div>', 260),
-      cell(d ? 'The bell’s menu: a 360px popover' : 'The bell’s menu: a sheet on phones', d ? '<div class="menu" style="width:360px;padding:0;overflow:hidden">' + rows + '</div>' : '<div class="sheet-static"><div class="grab"></div><div class="dlg-h"><h2 class="t-section">Notifications</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close' }) + '</div>' + rows + '</div>', 380)]);
+    var d = isD(ctx), list = SCR.ntList({}), by = {};
+    list.forEach(function (n) { by[n.id] = n; });
+    var acted = {}; for (var k in by['n-overdue']) acted[k] = by['n-overdue'][k]; acted.done = 'done'; acted.unread = false;
+    var rows = '<div class="nt-day">Today</div>' + SCR.ntRow(by['n-spot'], { green: true }) + SCR.ntRow(by['n-ann']) + SCR.ntRow(by['n-task']) +
+      '<div class="nt-day">Yesterday</div>' + SCR.ntRow(by['n-signed']) + '<div class="nt-day">Older</div>' + SCR.ntRow(acted);
+    return grid([cell('Bell: 3 new, 99+, nothing new (a 32px square)', '<div style="display:flex;gap:16px;align-items:center">' + U.bell(3) + U.bell(120) + U.bell(0) + '</div>', 260),
+      cell('Rows: unread (dot, accent-muted) with a held spot’s buttons, unread, a task to mark done, read, and a row after acting', '<div class="box nt-box">' + rows + '</div>', d ? 560 : 360)]);
   };
 
   C.images = function (ctx) {
@@ -293,11 +297,13 @@ window.SPEC = (function () {
     var sh = function (inner, w) { return '<div class="hq-mini" style="max-width:' + w + 'px">' + inner + '</div>'; };
     var bar = '<header class="appbar"><a class="home" href="#">' + U.mark(28) + '<span class="appname">APO HQ</span></a><div class="end">' + U.bell(3) + U.av(D.member(D.me), 32) + '</div></header>';
     var back = '<header class="appbar"><a class="back" href="#">' + I('chevron-left', 20) + '<span>Events</span></a><div class="end">' + U.bell(3) + U.av(D.member(D.me), 32) + '</div></header>';
-    var tb = '<nav class="tabbar">' + [['Home', 'house', 1], ['Events', 'map-pin'], ['Calendar', 'calendar-days'], ['Roster', 'users'], ['More', 'menu']].map(function (t) { return '<a class="tb-item' + (t[2] ? ' cur' : '') + '">' + I(t[1], 24) + '<span>' + t[0] + '</span></a>'; }).join('') + '</nav>';
-    var rail = '<nav class="rail" style="height:auto">' + [['Home', 'house'], ['Events', 'map-pin', 1], ['Calendar', 'calendar-days'], ['Roster', 'users'], ['More', 'menu']].map(function (t) { return '<a class="rail-item' + (t[2] ? ' cur' : '') + '">' + I(t[1], 24) + '<span>' + t[0] + '</span></a>'; }).join('') + '</nav>';
-    var nav = '<div style="width:248px;border:1px solid var(--border-default);border-radius:6px;padding:8px">' + '<a class="nav-item cur">' + I('house', 16) + 'Home</a><a class="nav-item is-hover">' + I('map-pin', 16) + 'Events</a><a class="nav-item">' + I('calendar-days', 16) + 'Calendar</a><div class="sb-group"><div class="gh">Officer</div><a class="nav-item">' + I('inbox', 16) + 'Closing queue</a></div></div>';
+    var tb = '<nav class="tabbar">' + [['Home', 'house', 1], ['Events', 'calendar-days'], ['Roster', 'users'], ['Tasks', 'list-checks'], ['More', 'menu']].map(function (t) { return '<a class="tb-item' + (t[2] ? ' cur' : '') + '">' + I(t[1], 24) + '<span>' + t[0] + '</span></a>'; }).join('') + '</nav>';
+    var rail = '<nav class="rail" style="height:auto">' + [['Home', 'house'], ['Events', 'calendar-days', 1], ['Roster', 'users'], ['Tasks', 'list-checks'], ['More', 'menu']].map(function (t) { return '<a class="rail-item' + (t[2] ? ' cur' : '') + '">' + I(t[1], 24) + '<span>' + t[0] + '</span></a>'; }).join('') + '</nav>';
+    var nav = '<div style="width:248px;border:1px solid var(--border-default);border-radius:6px;padding:8px">' + '<a class="nav-item cur">' + I('house', 16) + 'Home</a><a class="nav-item is-hover">' + I('calendar-days', 16) + 'Events</a><a class="nav-item">' + I('users', 16) + 'Roster</a><div class="sb-group"><div class="gh">Officer</div><a class="nav-item">' + I('inbox', 16) + 'Closing queue</a></div></div>';
     return grid([cell('App bar: home', sh(bar, 390), 390), cell('App bar: back to the parent', sh(back, 390), 390), cell('Bottom tab bar, Home current', sh(tb, 390), 390),
-      cell('Tablet rail, Events current', sh(rail, 72), 120), cell('Sidebar items: current, hover, default, group heading', nav, 280)]);
+      cell('Tablet rail, Events current', sh(rail, 72), 120), cell('Sidebar items: current, hover, default, group heading', nav, 280),
+      cell('Desktop sidebar, top row: logo, app name, and the bell at the right end', '<div style="width:248px;border:1px solid var(--border-default);border-radius:6px"><div class="sb-top"><span class="sb-home">' + U.mark(32) + '<span class="appname">APO HQ</span></span>' + U.bell(3) + '</div></div>', 280),
+      cell('Desktop sidebar, bottom: Help, Report a bug, a divider, the account button (default and hover)', '<div style="width:248px;border:1px solid var(--border-default);border-radius:6px;padding:8px 16px 16px"><a class="nav-item">' + I('circle-help', 16) + 'Help</a><a class="nav-item">' + I('bug', 16) + 'Report a bug</a><div class="sb-div"></div><button type="button" class="acct-btn">' + U.av(D.member(D.me), 24) + '<span class="acct-name">' + esc(U.name(D.member(D.me))) + '</span>' + I('chevrons-up-down', 16) + '</button><button type="button" class="acct-btn is-hover" style="margin-top:8px">' + U.av(D.member(D.me), 24) + '<span class="acct-name">' + esc(U.name(D.member(D.me))) + '</span>' + I('chevrons-up-down', 16) + '</button></div>', 280)]);
   };
 
   return { C: C, cell: cell, grid: grid };

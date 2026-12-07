@@ -40,10 +40,10 @@
   /* ================= Group email ================= */
   var SENDER = { name: 'Alex Kim', email: 'alex.kim@example.edu' };
   var EMAILS = [
-    { s: 'Sunday’s meeting moves to Room 220', to: 'Actives, Pledges, Behind on Service', by: 'ak', when: 'Mon, Mar 15', time: '4:12 PM', sent: 68, of: 70, skipped: 2 },
+    { s: 'Sunday’s meeting moves to Room 220', to: 'Actives, PNMs, Behind on Service', by: 'ak', when: 'Mon, Mar 15', time: '4:12 PM', sent: 68, of: 70, skipped: 2 },
     { s: 'You’re behind on service hours', to: 'Behind on Service', by: 'pr', when: 'Fri, Mar 12', time: '10:03 AM', sent: 14, of: 14 },
     { s: 'Spring dues are due Fri, Mar 19', to: 'Actives', by: 'mc', when: 'Mon, Mar 8', time: '9:30 AM', sent: 51, of: 52, skipped: 1 },
-    { s: 'Pledge retreat packing list', to: 'Pledges, Pledge educator', by: 'am', when: 'Thu, Mar 4', time: '7:45 PM', sent: 20, of: 20 },
+    { s: 'Potential New Member retreat packing list', to: 'PNMs, Potential New Member educator', by: 'am', when: 'Thu, Mar 4', time: '7:45 PM', sent: 20, of: 20 },
     { s: 'Exec board meeting moved to Tuesday', to: 'Executive board', by: 'df', when: 'Tue, Mar 2', time: '8:10 PM', sent: 9, of: 9 }
   ];
   var MESSAGE = 'Hi {first name},\n\nSunday’s chapter meeting moves to Room 220 in the Aztec Student Union. Same time, 6:00 PM.\n\nWe’re voting on the spring retreat budget, so please come. If you can’t make it, reply to this email and let me know.\n\nAlex';
@@ -66,7 +66,7 @@
         return '<tr class="link" data-go="email-sent"><td><a href="#" class="strong" data-go="email-sent">' + esc(e.s) + '</a>' + (e.sending ? ' ' + U.lbl('attention', 'Sending') : '') + '</td><td>' + esc(e.to) + '</td><td class="nw"><span class="who">' + U.av(D.member(e.by), 24) + who(e.by) + '</span></td><td class="nw tnum">' + esc(e.when) + ', ' + esc(e.time) + '</td><td class="r">' + e.sent + ' of ' + e.of + '</td></tr>';
       }).join('');
       body = U.box({ title: 'Sent', counter: list.length, body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Subject</th><th>To</th><th>Sent by</th><th>Sent</th><th class="r">Delivered</th></tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
-        '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–5 of 5</span>' + U.btn('Next', { disabled: true }) + '</div>';
+        U.pager({ total: 5 });
     } else {
       var rows = list.map(function (e) {
         return '<a class="row row-link" href="#" data-go="email-sent"><div class="row-main"><div class="row-title cm-2l">' + esc(e.s) + '</div><div class="row-meta">To ' + esc(e.to) + ' · ' + who(e.by) + ' · ' + esc(e.when) + '</div><div class="row-meta">' + (e.sending ? e.sent + ' of ' + (e.of - (e.skipped || 0)) + ' sent' : e.sent + ' sent') + (e.skipped ? ' · <span class="cm-bad">' + e.skipped + ' skipped</span>' : '') + '</div></div>' +
@@ -79,7 +79,7 @@
 
   var AUD = [
     { n: 'Actives', kind: 'Account type', size: '52 members', icon: 'users' },
-    { n: 'Pledges', kind: 'Account type', size: '18 members', icon: 'users' },
+    { n: 'PNMs', kind: 'Account type', size: '18 members', icon: 'users' },
     { n: 'Behind on Service', kind: 'Saved filter', size: '14 members now', icon: 'bookmark' }
   ];
   function audBox(ctx) {
@@ -88,9 +88,9 @@
   function audPicker(ctx) {
     var groups = [
       ['Your saved filters', [['Behind on Service', '14 members', 'bookmark', 1], ['Missing required fields', '6 members', 'bookmark', 0]]],
-      ['Account types', [['Actives', '52 members', 'users', 1], ['Pledges', '18 members', 'users', 1], ['Alumni', '531 members', 'users', 0]]],
+      ['Account types', [['Actives', '52 members', 'users', 1], ['PNMs', '18 members', 'users', 1], ['Alumni', '531 members', 'users', 0]]],
       ['Groups', [['Executive board', '9 members', 'users', 0], ['Service committee', '6 members', 'users', 0]]],
-      ['Positions', [['VP Service', '1 holder', 'briefcase', 0], ['Pledge educator', '2 holders', 'briefcase', 0]]]
+      ['Positions', [['VP Service', '1 holder', 'briefcase', 0], ['Potential New Member educator', '2 holders', 'briefcase', 0]]]
     ];
     var d = isD(ctx), sz = d ? 24 : 32;
     var rows = groups.map(function (g) {
@@ -109,12 +109,12 @@
     var d = isD(ctx), none = !!st.blank, name = none ? 'Alex' : 'Jordan';
     var kv = function (k, v) { return d ? '<div class="fact-l"><div class="k">' + k + '</div><div>' + v + '</div></div>' : '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
     var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@hq.aposdsu.org&gt;') + kv('Reply to', esc(SENDER.name) + ' &lt;' + esc(SENDER.email) + '&gt;') + kv('To', none ? '<span class="muted">(nobody chosen yet)</span>' : 'Jordan Lee &lt;jordan.lee@example.edu&gt;') + kv('Subject', none ? '<span class="muted">(no subject yet)</span>' : esc(EMAILS[0].s)) +
-      '<div class="cm-mail-b">' + msgHtml(none ? 'Hi {first name},' : MESSAGE, name) + '<div class="cm-mail-f">' + esc(SENDER.name) + ' sent this to Actives, Pledges and Behind on Service through APO HQ. Reply to reach Alex.</div></div></section>';
+      '<div class="cm-mail-b">' + msgHtml(none ? 'Hi {first name},' : MESSAGE, name) + '<div class="cm-mail-f">' + esc(SENDER.name) + ' sent this to Actives, PNMs and Behind on Service through APO HQ. Reply to reach Alex.</div></div></section>';
     var body = '<p class="t-small muted" style="margin-bottom:12px">' + (none ? 'Nobody is chosen yet, so this shows your own name.' : 'As Jordan Lee will get it. <a href="#" class="ul">Show another member</a>') + '</p>' + mail;
     return SCR.modal(ctx, { title: 'Preview', body: body, cls: ctx.size === 'phone' ? 'tall' : 'wide', foot: fbtn(ctx, 'Close', { act: 'rs:email-new:overlay:' }) });
   }
   function sendConfirm(ctx, st) {
-    var rows = [['Actives', '52 members'], ['Pledges', '18 members'], ['Behind on Service', 'Saved filter · 14 members']];
+    var rows = [['Actives', '52 members'], ['PNMs', '18 members'], ['Behind on Service', 'Saved filter · 14 members']];
     var aud = U.box({ body: rows.map(function (r) { return U.row({ title: esc(r[0]), meta: esc(r[1]) }); }).join('') }) + '<p class="t-small muted" style="margin-top:8px">Members in more than one are emailed once.</p>';
     var skipped = '<div style="margin-top:12px">' + U.box({ body: '<div class="row"><span class="thumb bad">' + I('circle-alert', 16) + '</span><div class="row-main"><div class="row-title">2 skipped</div><div class="row-meta">Their email bounces: Grace Liu, Noah Williams.</div></div></div>' }) + '</div>';
     var sending = st.overlay === 'sending';
@@ -176,7 +176,7 @@
     { id: 'f2', name: 'Spring 2027 budget', kind: 'sheet', added: 'Mar 9', by: 'mc', updated: 'Mar 13' },
     { id: 'f7', name: 'Spring formal flyer', kind: 'image', added: 'Mar 5', by: 'hp', updated: 'Mar 5' },
     { id: 'f4', name: 'Chapter retreat slides', kind: 'slides', added: 'Feb 20', by: 'df', updated: 'Mar 1' },
-    { id: 'f3', name: 'Pledge handbook', kind: 'pdf', added: 'Feb 2', by: 'am', updated: 'Jan 28' },
+    { id: 'f3', name: 'Potential New Member handbook', kind: 'pdf', added: 'Feb 2', by: 'am', updated: 'Jan 28' },
     { id: 'f5', name: 'Service partner contacts', kind: 'sheet', added: 'Jan 30', by: 'ak', updated: 'Mar 10', gone: true },
     { id: 'f6', name: 'Bylaws', kind: 'pdf', added: 'Jan 18', by: 'df', updated: 'Jan 18' }
   ];
@@ -412,7 +412,7 @@
     return p;
   };
 
-  // The four notification kinds this area adds, on the notifications page (st.bell: also the bell's menu).
+  // The four notification kinds this area adds, on the notifications page (the bell opens the page; there's no bell menu).
   var NOTIFS = [
     { icon: 'folder', html: '<b>Priya Raman</b> added <b>Rush week schedule</b> to shared files.', when: '2h ago', unread: true },
     { icon: 'file-text', html: 'Minutes for <b>Chapter meeting</b> on Sun, Mar 14 are posted.', when: '5h ago', unread: true },
@@ -422,11 +422,33 @@
   S.commsNotifs = function (ctx, st) {
     st = st || {};
     var keep = D.notifications; D.notifications = NOTIFS;
-    try { var p = S.notifications(ctx, { tab: 'all' }); if (st.bell) p.overlay = SCR.bellMenu(ctx); } finally { D.notifications = keep; }
+    try { var p = S.notifications(ctx, { tab: st.tab || 'all' }); } finally { D.notifications = keep; }
     return p;
   };
 
-  var NAMES = { 'comms-notifs': 'commsNotifs', 'group-email': 'groupEmail', 'email-new': 'emailNew', 'email-sent': 'emailSent', 'files-block': 'filesBlock' };
+  /* ================= This week's events: the Sunday email (decided 2026-12-06) ================= */
+  // From APO HQ, every Sunday at 6:00 PM, to members who keep it on. The group email's HTML rules: one line per event by day,
+  // the title a link to the event, the member's own sign-ups marked "Signed up" first. Never in HQ's notifications list.
+  var WEEK = [
+    ['Tue, Mar 16', '3:00 PM', 'Library book sale setup', '8 of 10 spots', 'e7', true],
+    ['Thu, Mar 18', '2:00 PM', 'Beach cleanup at Mission Bay', '14 of 20 spots', 'e1'],
+    ['Fri, Mar 19', '7:00 PM', 'Trivia night', '11 of 12 spots', 'e3'],
+    ['Sat, Mar 20', '9:00 AM', 'Food bank sorting shift', 'Full · 3 waiting', 'e2'],
+    ['Sun, Mar 21', '6:00 PM', 'Chapter meeting', '41 of 80 spots', 'e4', true]
+  ];
+  S.weekEmail = function (ctx, st) {
+    var kv = function (k, v) { return '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
+    var lines = '<ul class="xc-week">' + WEEK.map(function (w) {
+      return '<li>' + (w[5] ? '<b>Signed up</b> · ' : '') + esc(w[0]) + ' · ' + esc(w[1]) + ' · <a href="#" data-go="event:' + w[4] + '">' + esc(w[2]) + '</a> · ' + esc(w[3]) + '</li>';
+    }).join('') + '</ul>';
+    var body = '<p>Hi Alex,</p><p>Here’s what you can sign up for this week.</p>' + lines + '<p><a href="#" data-go="events">See every event in HQ</a></p>' +
+      '<div class="cm-mail-f">You get this every Sunday from APO HQ. <a href="#" data-act="week-unsub">Turn off these emails</a></div>';
+    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@hq.aposdsu.org&gt;') + kv('To', 'Alex Kim &lt;alex.kim@example.edu&gt;') +
+      kv('Subject', 'This week: 5 events you can sign up for') + '<div class="cm-mail-b">' + body + '</div></section>';
+    return { bare: true, body: '<div class="mb-mailpage"><p class="t-small muted">Sent Sun, Mar 14 at 6:00 PM. No events that week means no email.</p>' + mail + '</div>' };
+  };
+
+  var NAMES = { 'week-email': 'weekEmail', 'comms-notifs': 'commsNotifs', 'group-email': 'groupEmail', 'email-new': 'emailNew', 'email-sent': 'emailSent', 'files-block': 'filesBlock' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
   window.COMMS = { FILES: FILES, KIND: KIND, EMAILS: EMAILS };
 })();

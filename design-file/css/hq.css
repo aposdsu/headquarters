@@ -398,11 +398,6 @@
 .hq .bell.none { width: 32px; padding: 0; justify-content: center; }
 .hq .bell::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
 .hq .badge { display: inline-grid; place-items: center; height: 20px; min-width: 20px; padding: 0 6px; border-radius: 9999px; background: var(--accent-emphasis); color: var(--on-emphasis); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 500; font-variant-numeric: tabular-nums; }
-.hq .notif-row { display: flex; gap: 8px; align-items: flex-start; padding: 12px 16px 12px 24px; position: relative; /* Bell › rows: 24px left padding for the dot */ border-top: 1px solid var(--border-muted); }
-.hq .notif-row:first-child { border-top: 0; }
-.hq .notif-row > .i { color: var(--fg-muted); margin-top: calc((var(--lh-body) - 16px) / 2); }
-.hq .notif-row.unread::before { content: ""; position: absolute; left: 8px; top: calc(12px + (var(--lh-body) - 8px) / 2); width: 8px; height: 8px; border-radius: 9999px; background: var(--accent-emphasis); }
-.hq .notif-foot { display: flex; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--border-muted); font-size: var(--fs-small); }
 
 /* ---------- Facts list ---------- */
 .hq .fact { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-top: 1px solid var(--border-muted); } /* Facts list › Rows: icon 12px from the value */
@@ -458,19 +453,15 @@
 .hq .appbar .home { display: flex; align-items: center; gap: 8px; color: var(--fg-default); text-decoration: none; } /* The shell › App bar: mark and name 8px apart */
 .hq .appbar .back { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-left: -4px; color: var(--link); font-size: var(--fs-body); text-decoration: none; } /* The shell › App bar: back chevron 4px from the text, 4px outside the padding */
 .hq .appbar .back .i { width: 20px; height: 20px; }
-.hq .appbar .end, .hq .topbar .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.hq .appbar .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .hq .av-btn { border-radius: 9999px; cursor: pointer; position: relative; display: inline-flex; }
 .hq .av-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 .hq .body-row { flex: 1; display: flex; min-height: 0; }
 .hq .main { flex: 1; min-width: 0; padding: var(--page-pad); }
 .hq.viewport .main-scroll { overflow-y: auto; overflow-x: hidden; }
 .hq .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
-.hq .content { margin: 0 auto; width: 100%; }
-.hq.sz-tablet .content { max-width: 720px; }
-.hq.sz-desktop .content { max-width: 1012px; }
-.hq.sz-desktop .content.table-wide { max-width: 1280px; }
-.hq .content.form-w { max-width: 640px; margin-left: 0; }
-.hq.sz-desktop .content.form-w, .hq.sz-tablet .content.form-w { margin: 0 auto; }
+.hq .content { margin: 0 auto; width: 100%; max-width: 1280px; } /* The shell › One page width: the same at every page, centred past 1280px */
+.hq .form-w { max-width: 640px; } /* a form page's column stops at 640px, on the page's left edge */
 .hq .tabbar { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); height: 64px; background: var(--canvas); border-top: 1px solid var(--border-default); }
 .hq .tabbar.three { grid-template-columns: repeat(3, 1fr); }
 .hq .tabbar.four { grid-template-columns: repeat(4, 1fr); }
@@ -482,9 +473,9 @@
 .hq .rail-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 64px; border-radius: 6px; color: var(--fg-muted); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 500; cursor: pointer; text-decoration: none; }
 .hq .rail-item:hover { background: var(--control-hover); text-decoration: none; }
 .hq .rail-item.cur { background: var(--control-hover); color: var(--fg-default); font-weight: 600; }
-.hq .sidebar { flex: none; width: 248px; border-right: 1px solid var(--border-default); background: var(--canvas); display: flex; flex-direction: column; overflow-y: auto; }
+.hq .sidebar { flex: none; width: 248px; border-right: 1px solid var(--border-default); background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
 .hq .sb-top { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 16px; flex: none; } /* The shell › Desktop: 56px top row, 16px padding */
-.hq .sb-nav { padding: 0 16px 16px; flex: 1; }
+.hq .sb-nav { padding: 0 16px 16px; flex: 1; min-height: 0; overflow-y: auto; } /* its middle scrolls on its own; the top row and bottom stay put */
 .hq .sb-group { margin-top: 16px; }
 .hq .sb-group > .gh { font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; color: var(--fg-muted); padding: 0 8px 4px; }
 .hq .nav-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 6px; color: var(--fg-default); font-size: var(--fs-body); text-decoration: none; cursor: pointer; }
@@ -493,7 +484,6 @@
 .hq .nav-item.cur { background: var(--control-hover); font-weight: 600; }
 .hq .nav-item.cur .i { color: var(--fg-default); }
 .hq .sb-foot { padding: 0 16px 16px; flex: none; }
-.hq .topbar { flex: none; display: flex; align-items: center; height: 56px; padding: 0 32px; background: var(--canvas); border-bottom: 1px solid var(--border-default); }
 .hq .actionbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--canvas); border-top: 1px solid var(--border-default); }
 .hq .actionbar .grow { flex: 1; }
 .hq .actionbar .note { font-size: var(--fs-small); color: var(--fg-muted); }
@@ -517,9 +507,9 @@
 .hq .chip .i { width: 16px; height: 16px; }
 .hq .chip:hover { background: var(--control-hover); }
 .hq .section-h { margin: 24px 0 8px; }
-.hq .two-col { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.hq .detail { display: grid; grid-template-columns: minmax(0, 720px) 296px; gap: 24px; align-items: start; }
-.hq .detail.left { grid-template-columns: 296px minmax(0, 720px); }
+.hq .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.hq .detail { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: 24px; align-items: start; } /* Page patterns › Detail page: the main column fills the page width */
+.hq .detail.left { grid-template-columns: 296px minmax(0, 1fr); }
 .hq .side > * + * { margin-top: 16px; } /* Page patterns › Detail page: 16px between right-column parts */
 .hq .side .btn.invisible { width: 100%; justify-content: flex-start; }
 
@@ -628,13 +618,7 @@
 .hq .main-scroll, .hq .sidebar, .hq .tbl-wrap, .hq .dlg-b { scrollbar-width: thin; scrollbar-color: var(--border-default) transparent; }
 .hq.sz-phone .main-scroll, .hq.sz-tablet .main-scroll { scrollbar-width: none; }
 
-/* ---------- Calendar (proposed in the calendar PR: Month, Week, Day and List views) ---------- */
-.hq .cal-head { display: flex; align-items: center; gap: 8px; }
-.hq .cal-head h1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hq .cal-head2 { display: flex; gap: 8px; margin-top: 8px; }
-.hq .cal-head2 .segs { flex: 1; }
-.hq.sz-desktop .cal-head h1, .hq.sz-tablet .cal-head h1 { flex: none; }
-.hq .cal-head .push { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+/* ---------- Calendar views: Month, Day, 3 days, Week and List (the Events page's header is in the 2026-12-06 block at the end) ---------- */
 .hq .cal-note { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-top: 8px; }
 .hq .cal-view { margin-top: 16px; }
 .hq .cal-wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); height: 36px; align-items: center; background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--fg-muted); }
@@ -652,9 +636,7 @@
 .hq .cal-line .tm { color: var(--fg-muted); font-variant-numeric: tabular-nums; flex: none; }
 .hq .cal-line .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .hq .cal-line .i { width: 12px; height: 12px; flex: none; }
-.hq .cal-line .i.ok, .hq .cal-blk .i.ok { color: var(--link); }
-.hq .cal-line .i.clash, .hq .cal-blk .i.clash { color: var(--attention-fg); }
-.hq .cal-line .i.ing, .hq .cal-blk .i.ing { color: var(--fg-muted); }
+.hq .cal-line .i.clash { color: var(--attention-fg); } /* Month's clash icon, the only icon left in the tight views */
 .hq .c-gray { --cc: var(--cal-gray); --cm: var(--cal-gray-muted); --ct: var(--cal-gray-text); }
 .hq .c-blue { --cc: var(--cal-blue); --cm: var(--cal-blue-muted); --ct: var(--cal-blue-text); }
 .hq .c-green { --cc: var(--cal-green); --cm: var(--cal-green-muted); --ct: var(--cal-green-text); }
@@ -698,47 +680,42 @@
 .hq .cal-dots i.s { background: var(--accent-emphasis); }
 .hq .cal-dots i.g { background: transparent; box-shadow: inset 0 0 0 1px var(--fg-muted); }
 .hq .cal-dots i.cc { background: var(--cc); }
-/* time grid (week and day) */
+/* time grid (Day, 3 days and Week): a 44px gutter and 40px hours on phones, 52px and 48px elsewhere (the hour height comes from calendar.js) */
 .hq .cal-tg { --gut: 52px; --hr: 48px; }
-.hq.sz-phone .cal-tg { --gut: 44px; }
+.hq.sz-phone .cal-tg { --gut: 44px; --hr: 40px; }
 .hq .cal-tg-head { display: grid; grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr)); background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); }
-.hq .cal-tg-head > div { padding: 6px 4px; text-align: center; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--fg-muted); border-left: 1px solid var(--border-muted); min-width: 0; }
+/* Each day header is one line, 32px: "Sun 14" in label type, the number 600. On phones in 3 days, "Sun" over "14". */
+.hq .cal-tg-head > div { height: 32px; padding: 0 4px; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--fg-muted); border-left: 1px solid var(--border-muted); min-width: 0; }
+.hq .cal-tg-head > div.two { height: 48px; flex-direction: column; gap: 0; }
 .hq .cal-tg-head > div:first-child { border-left: 0; }
-.hq .cal-tg-head b { color: var(--fg-default); font-weight: 600; }
-.hq.sz-phone .cal-tg-head b { display: block; font-size: 15px; line-height: 20px; }
-.hq .cal-tg-head b.today { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 9999px; background: var(--accent-emphasis); color: var(--on-emphasis); }
-.hq.sz-phone .cal-tg-head b.today { display: grid; margin: 0 auto; }
+.hq .cal-tg-head b { display: inline-grid; place-items: center; height: 24px; color: var(--fg-default); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hq .cal-tg-head b.today { min-width: 24px; border-radius: 9999px; background: var(--accent-emphasis); color: var(--on-emphasis); }
 .hq .cal-allday { display: grid; grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr)); border-bottom: 1px solid var(--border-default); }
 .hq .cal-allday > div { padding: 2px; border-left: 1px solid var(--border-muted); min-width: 0; }
-.hq .cal-allday > div:first-child { border-left: 0; font-size: var(--fs-label); color: var(--fg-muted); text-align: right; padding: 4px 8px 4px 0; }
+.hq .cal-allday > div:first-child { border-left: 0; }
 .hq .cal-scroll { height: calc(var(--hr) * 12); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-default) transparent; }
 .hq .cal-tg-body { position: relative; display: grid; grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr)); height: calc(var(--hr) * 24); }
 .hq .cal-gut { position: relative; }
 .hq .cal-gut span { position: absolute; right: 4px; transform: translateY(-50%); font-size: var(--fs-label); line-height: var(--lh-label); color: var(--fg-muted); white-space: nowrap; }
 .hq.sz-desktop .cal-gut span, .hq.sz-tablet .cal-gut span { right: 8px; }
 .hq .cal-col { position: relative; border-left: 1px solid var(--border-muted); background-image: repeating-linear-gradient(to bottom, var(--border-muted) 0 1px, transparent 1px var(--hr)); min-width: 0; }
-.hq .cal-blk { position: absolute; left: 2px; right: 2px; min-height: 20px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border-default); background: var(--canvas-subtle); font-size: var(--fs-small); line-height: var(--lh-small); overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
-.hq .cal-blk .nm { font-weight: 600; display: flex; gap: 4px; align-items: flex-start; }
-.hq .cal-blk .nm .i { width: 12px; height: 12px; margin-top: 3px; flex: none; }
+/* Blocks: nothing but words, told apart by fill, border and weight (DESIGN.md › Calendar entry; Kingsley, 2026-12-06: no icons).
+   Chapter event: canvas, a 1px border in its calendar's strong color, title 600. Signed up: the calendar's muted fill.
+   The member's own Google event: canvas-subtle, a solid border-field border, fg-muted 400, not a link. */
+.hq .cal-blk { position: absolute; min-height: 20px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border-field); background: var(--canvas-subtle); color: var(--fg-muted); font-size: var(--fs-small); line-height: var(--lh-small); overflow: hidden; display: flex; flex-direction: column; }
 .hq .cal-blk .tm { color: var(--fg-muted); font-variant-numeric: tabular-nums; }
-.hq .cal-blk:hover { background: var(--control-hover); }
-.hq .cal-blk.s { background: var(--accent-muted); border-color: var(--accent-emphasis); }
-.hq .cal-blk.s:hover { background: var(--accent-muted); }
-.hq .cal-blk.g { background: var(--canvas); border: 1px dashed var(--border-field); color: var(--fg-muted); cursor: default; }
-.hq .cal-blk.g .nm { font-weight: 400; }
-.hq .cal-blk.g:hover { background: var(--canvas); }
-.hq.sz-phone .cal-tg.week .cal-blk { padding: 2px 3px; font-size: var(--fs-label); line-height: 16px; }
-.hq.sz-phone .cal-tg.week .cal-blk .tm, .hq.sz-phone .cal-tg.week .cal-blk .nm .i { display: none; }
-.hq.sz-phone .cal-tg.week .cal-blk .nm { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hq .cal-blk.cc { background: var(--canvas); border-color: var(--cc); color: var(--fg-default); cursor: pointer; }
+.hq .cal-blk.cc .tt, .hq .cal-blk.cc .t1 { font-weight: 600; }
+.hq .cal-blk.cc:hover { background: var(--control-hover); }
+.hq .cal-blk.cc.s { background: var(--cm); }
+.hq .cal-blk.cc.s:hover { background: var(--cm); border-color: var(--fg-muted); }
+.hq .cal-blk.g { cursor: default; }
 /* Staggered overlaps and text that fits (DESIGN.md › Calendar time grid) */
 .hq .cal-blk.over { box-shadow: 0 0 0 1px var(--canvas); }
 .hq .cal-blk .tt { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; overflow-wrap: normal; word-break: normal; }
 .hq .cal-blk .t1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hq .cal-blk .tm-in { font-weight: 400; color: var(--fg-muted); }
 .hq .cal-blk .tm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hq.sz-phone .cal-tg.week .cal-blk .tm-in { display: none; }
-.hq.sz-phone .cal-tg.week .cal-blk .nm { display: flex; }
-.hq.sz-phone .cal-tg.week .cal-blk .tt, .hq.sz-phone .cal-tg.week .cal-blk .t1 { -webkit-line-clamp: 2 !important; display: -webkit-box; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
 .hq .cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent-emphasis); z-index: 2; pointer-events: none; }
 .hq .cal-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 9999px; background: var(--accent-emphasis); }
 /* list */
@@ -759,10 +736,6 @@
 .hq.sz-phone .btn.md, .hq.sz-tablet .btn.md { height: 40px; padding: 0 16px; }
 .hq.sz-phone .btn.icon.md, .hq.sz-tablet .btn.icon.md { width: 40px; padding: 0; }
 .hq .inp .btn.icon { width: 32px; height: 32px; padding: 0; }
-/* The tablet calendar header is the desktop one: 32px controls (DESIGN.md › Calendar) */
-.hq.sz-tablet .cal-head .btn.md { height: 32px; padding: 0 12px; }
-.hq.sz-tablet .cal-head .btn.icon.md { width: 32px; padding: 0; }
-.hq.sz-tablet .cal-head .segs { --seg-h: 32px; height: 32px; }
 /* Box headers stay 48px whatever sits in them */
 .hq .box-h .btn { margin-block: calc((24px - var(--ctl-h)) / 2); }
 .hq .box-h .btn.sm { margin-block: -2px; }
@@ -813,7 +786,6 @@
 .hq .actionbar .bar-in { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 640px; margin: 0 auto; }
 .hq.sz-phone .actionbar .bar-in { max-width: none; }
 /* Form pages sit at the page's left edge, like every other page */
-.hq.sz-desktop .content.form-w, .hq.sz-tablet .content.form-w { margin-left: 0; margin-right: 0; }
 /* Sign-in column: full width minus 32px on phones (DESIGN.md › Sign-in) */
 .hq.sz-phone .auth { width: calc(100% - 32px); }
 /* Code box: its copy button fits inside the border */
@@ -835,9 +807,6 @@
 .hq.sz-phone .cal-tg-head b.today { width: 24px; height: 24px; }
 /* Month day numbers start 8px in on tablet and desktop */
 .hq:not(.sz-phone) .cal-day .cal-num:not(.today) { min-width: 0; padding: 0; justify-content: start; place-items: center start; margin-left: 4px; }
-/* Phone calendar header: Previous, period, Next together; Today on the right */
-.hq.sz-phone .cal-head h1 { flex: none; }
-.hq.sz-phone .cal-head > .btn:last-child { margin-left: auto; }
 /* Calendars sheet rows: the palette button doesn't make rows taller or sit low */
 .hq .check-row .cal-pal { margin-block: calc((var(--lh-body) - var(--ctl-h)) / 2); align-self: flex-start; }
 .hq.sz-tablet .cal-pop .check-row .cal-pal, .hq:not(.sz-phone) .popover .check-row .cal-pal { margin-block: calc((var(--lh-body) - 32px) / 2); }
@@ -1036,7 +1005,7 @@
 .hq .pm-chosen-box .chosen:first-child { border-top: 0; }
 .hq .pm-src { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .hq .pm-src .i { flex: none; margin-top: calc((var(--lh-small) - 16px) / 2); }
-.hq .pm-720 { max-width: 720px; }
+.hq .pm-720 { max-width: none; } /* one page width (DESIGN.md › The shell): no 720px column */
 .hq .pm-was { font-size: var(--fs-small); line-height: var(--lh-small); margin-top: 4px; }
 .hq .pm-was .muted { display: inline-block; width: 72px; }
 .hq .pm-kv-row { display: flex; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border-muted); }
@@ -1057,7 +1026,7 @@
 .hq .pm-addr.t-mono { font-size: var(--fs-small); font-weight: 400; color: var(--fg-default); }
 .hq .pm-note + div[style] + .pm-step, .hq .pm-pad + .pm-step { border-top: 1px solid var(--border-muted); }
 /* ===== Money (PR "Design: money"; DESIGN.md › Layout › Money) ===== */
-.hq.sz-desktop .mn-col, .hq.sz-tablet .mn-col { max-width: 720px; }
+.hq.sz-desktop .mn-col, .hq.sz-tablet .mn-col { max-width: none; } /* one page width (DESIGN.md › The shell): no 720px column */
 .hq .mn-gap { height: var(--box-gap); }
 .hq .mn-gap16 { height: 16px; }
 .hq .mn-tl { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; }
@@ -1450,3 +1419,283 @@
 .fl-hit { outline: 4px solid var(--tab-indicator) !important; outline-offset: 3px; border-radius: 8px; }
 /* Inside a box (overflow hidden) the ring is drawn inward, so it isn't clipped. */
 .box .fl-hit, .fl-hit.row, .fl-hit.mrow { outline-offset: -4px; }
+
+/* Feedback 2026-12-06: shell, home, notifications */
+/* The shell › Desktop: no top bar. The sidebar's top row holds the logo, the app name and the bell; its bottom holds
+   Help, Report a bug, a divider and the account button. The content area starts with the page's own header, 24px down. */
+.hq.sz-desktop .main { padding-top: 24px; }
+.hq .sb-home { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--fg-default); text-decoration: none; }
+.hq .sb-home:hover { text-decoration: none; }
+.hq .sb-top .bell { margin-left: auto; flex: none; }
+.hq .sb-div { height: 1px; background: var(--border-muted); margin: 8px 0; }
+.hq .acct-btn { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-default); font: inherit; font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; text-align: left; cursor: pointer; transition: background-color 80ms; }
+.hq .acct-btn:hover, .hq .acct-btn.is-hover, .hq .acct-btn.is-open { background: var(--control-hover); }
+.hq .acct-btn .av { flex: none; }
+.hq .acct-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hq .acct-btn > .i { flex: none; color: var(--fg-muted); }
+.hq .acct-menu.up.open-in { animation-name: hq-in-up; }
+@keyframes hq-in-up { from { opacity: 0; transform: translateY(-8px); } }
+
+/* Page patterns › Home: the term line with Customize, then the blocks; on desktop two equal columns, each stacking its own. */
+.hq .home-term { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.hq .home-term .term-line { flex: 1; min-width: 0; margin: 0; }
+.hq .home-term .btn { flex: none; }
+.hq .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+
+/* Customize home: rows in a box, 48px each: handle, icon and name, Show switch, "…" menu. */
+.hq .hc-dlg, .hq .hc-dlg .dlg-b { overflow: visible; }
+.hq .dialog.hc-dlg .dlg-f { justify-content: space-between; }
+.hq .hc-list { border: 1px solid var(--border-default); border-radius: 6px; background: var(--canvas); }
+.hq .hc-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 8px 4px 4px; border-top: 1px solid var(--border-muted); background: var(--canvas); }
+.hq .hc-row:first-child { border-top: 0; border-radius: 5px 5px 0 0; }
+.hq .hc-row:last-child { border-radius: 0 0 5px 5px; }
+.hq .hc-row.is-picked { background: var(--control-hover); }
+.hq .hc-row.drop-above { box-shadow: inset 0 2px 0 var(--accent-emphasis); }
+.hq .hc-row.drop-below { box-shadow: inset 0 -2px 0 var(--accent-emphasis); }
+.hq .hc-row.is-dragging { opacity: 0.5; }
+.hq .hc-grip { cursor: grab; flex: none; }
+.hq .hc-ic { display: inline-flex; flex: none; color: var(--fg-muted); }
+.hq .hc-name { flex: 1; min-width: 0; padding: 4px 0; }
+.hq .hc-t { color: var(--fg-default); }
+.hq .hc-show { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); cursor: pointer; }
+.hq .hc-show.is-disabled { cursor: not-allowed; }
+.hq .hc-show.is-disabled .sw { opacity: 0.5; }
+.hq .hc-row .menu-anchor { flex: none; }
+.hq .hc-row .menu-anchor > .popover { left: auto; right: 0; }
+.hq .hc-row .menu-anchor > .popover.up { top: auto; bottom: calc(100% + 4px); }
+
+/* Bell and notifications › The notifications page: rows grouped by day, the unread dot in a 24px column every row keeps,
+   unread rows on accent-muted, the whole row a link, actions under the text, a "…" menu on the right. */
+.hq .nt-head { flex: none; flex-wrap: nowrap; }
+.hq .nt-box { overflow: visible; }
+.hq .nt-day { padding: 8px 16px; border-top: 1px solid var(--border-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; color: var(--fg-muted); }
+.hq .nt-box > .nt-day:first-child { border-top: 0; }
+.hq .nt-row { position: relative; display: flex; align-items: flex-start; padding: 12px 8px 12px 0; border-top: 1px solid var(--border-muted); background: var(--canvas); }
+.hq .nt-box > .nt-row:last-child { border-radius: 0 0 5px 5px; }
+.hq .nt-row.unread { background: var(--accent-muted); }
+.hq .nt-row.is-link { cursor: pointer; }
+.hq .nt-row.is-link:hover, .hq .nt-row.is-hover { background: var(--control-hover); }
+.hq .nt-dot { flex: none; width: 24px; height: var(--lh-body); display: flex; align-items: center; justify-content: center; }
+.hq .nt-row.unread .nt-dot::before { content: ""; width: 8px; height: 8px; border-radius: 9999px; background: var(--accent-emphasis); }
+.hq .nt-row > .i { flex: none; color: var(--fg-muted); margin: calc((var(--lh-body) - 16px) / 2) 8px 0 0; }
+.hq .nt-main { flex: 1; min-width: 0; }
+.hq .nt-link { display: block; color: var(--fg-default); text-decoration: none; }
+.hq .nt-link:hover { text-decoration: none; }
+.hq .nt-row.is-link .nt-link::after { content: ""; position: absolute; inset: 0; } /* the whole row opens what it's about */
+.hq .nt-text { display: block; }
+.hq .nt-text b { font-weight: 600; }
+.hq .nt-link .row-meta { display: block; }
+.hq .nt-acts { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.hq .nt-did { margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
+.hq .nt-more { position: relative; z-index: 2; flex: none; margin: calc((var(--lh-body) - 32px) / 2) 0 0 8px; }
+.hq .nt-more > .popover { left: auto; right: 0; min-width: 240px; }
+.hq .nt-more > .popover.up { top: auto; bottom: calc(100% + 4px); }
+.hq .nt-row.menu-open .nt-more { z-index: 3; }
+
+/* Feedback 2026-12-06: Events and the calendar */
+/* One Events page with List, Day, 3 days (phones) or Week, and Month (DESIGN.md › Screens designed so far › Events and the calendar).
+   Sticky offsets are the page padding upward: a scroll container pins sticky boxes inside its padding, so top 0 would sit 16px low.
+   Its tools never scroll out of reach: the phone header and the tablet and desktop toolbar are pinned, and the view scrolls under them. */
+.hq .ev-head { position: sticky; top: calc(var(--page-pad) * -1); z-index: 6; margin: calc(var(--page-pad) * -1) calc(var(--page-pad) * -1) 0; padding: var(--page-pad) var(--page-pad) 8px; background: var(--canvas); border-bottom: 1px solid transparent; }
+.hq .ev-head.tabbed { padding-bottom: 0; }
+.hq .ev-top { display: flex; align-items: center; gap: 8px; }
+.hq .ev-top .t-page { flex: 1; min-width: 0; }
+.hq .ev-acts { display: flex; gap: 8px; }
+.hq .ev-seg { margin-top: 12px; }
+.hq .ev-per { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.hq .ev-per > .btn.icon:first-child { margin-left: -12px; } /* the chevron lines up with the page's left edge */
+.hq .ev-per .grow { flex: 1; }
+.hq .ev-period { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hq .ev-per .ev-period { font-size: var(--fs-item); line-height: var(--lh-item); font-weight: 600; } /* item title type */
+.hq.sz-phone .ev-per .btn.sm { position: relative; }
+.hq.sz-phone .ev-per .btn.sm::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); } /* a 44px tap area */
+.hq .ev-tabs { margin-top: 8px; }
+.hq .ev-tabs .tabs { margin: 0 calc(var(--page-pad) * -1); padding: 0 var(--page-pad); } /* the tab row's line bleeds to the screen edges */
+/* Tablet and desktop: the page header scrolls away; the toolbar under it stays at the top of the content area. */
+.hq .ev-ph { margin-bottom: 8px; }
+.hq .ev-bar { position: sticky; top: calc(var(--page-pad) * -1); z-index: 6; display: flex; align-items: center; gap: 8px; margin: 0 calc(var(--page-pad) * -1); padding: 8px var(--page-pad); background: var(--canvas); border-bottom: 1px solid transparent; }
+.hq .ev-bar-l { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.hq .ev-bar-l > .btn.sm { margin-right: 4px; }
+.hq .ev-bar-l .ev-period { margin: 0 0 0 4px; }
+.hq .ev-bar-r { flex: none; display: flex; align-items: center; gap: 8px; }
+.hq .ev-bar .segs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; } /* segments share the width equally */
+.hq.sz-tablet .ev-bar .segs { --seg-h: 32px; height: 32px; }
+.hq.sz-tablet .ev-bar .btn.md { height: 32px; padding: 0 12px; }
+.hq.sz-tablet .ev-bar .btn.icon.md { width: 32px; padding: 0; }
+/* In List the tabs take the toolbar's left side; their line runs the page's width under the whole toolbar.
+   Where both don't fit on one line (a tablet's 648px), the tabs drop under the view switch, which stays where the other views have it. */
+.hq .ev-bar.tabbed { padding-top: 8px; padding-bottom: 1px; flex-wrap: wrap-reverse; row-gap: 8px; align-items: stretch; background: linear-gradient(var(--border-default), var(--border-default)) no-repeat center bottom / calc(100% - var(--page-pad) * 2) 1px, var(--canvas); }
+.hq .ev-bar.tabbed .ev-bar-l { flex: 1 0 auto; }
+.hq .ev-bar.tabbed .tabs { flex: 1; border-bottom: 0; }
+.hq .ev-bar.tabbed .ev-bar-r { align-self: center; margin-left: auto; }
+/* A 1px border-muted line under the pinned header once the view scrolls beneath it */
+@keyframes ev-line { to { border-bottom-color: var(--border-muted); } }
+@supports (animation-timeline: scroll()) {
+  .hq .ev-head.lines, .hq .ev-bar.lines { animation: ev-line linear both; animation-timeline: scroll(nearest block); animation-range: 0 8px; }
+}
+/* What sits under the header */
+.hq .ev-head.lines + .cal-note, .hq .ev-bar.lines + .cal-note { margin-top: 0; }
+.hq .ev-head.lines ~ .cal-view, .hq .ev-bar.lines ~ .cal-view { margin-top: 8px; }
+.hq .ev-flash { margin-top: 16px; }
+.hq .ev-more { text-align: center; margin-top: 16px; }
+.hq .cal-daybox { margin-top: 16px; }
+/* Day, 3 days and Week fill the height left under the header; only the hours scroll, inside the box */
+.hq .main:has(.ev-page.fill) { display: flex; flex-direction: column; overflow: hidden; }
+.hq .main:has(.ev-page.fill) > .content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hq .ev-page.fill { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hq .ev-page.fill > * { flex: none; }
+.hq .ev-page.fill > .cal-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hq .ev-page.fill .cal-tg { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hq .ev-page.fill .cal-tg > * { flex: none; }
+.hq .ev-page.fill .cal-scroll { flex: 1; min-height: 0; height: auto; }
+/* Month lines: signed up takes the calendar's muted fill, title 600; no icon but the clash icon */
+.hq .cal-line.cc.s, .hq .cal-line.cc.s:hover { background: var(--cm); }
+.hq .cal-blk.x .tt, .hq .cal-blk.x .t1 { text-decoration: line-through; color: var(--fg-muted); }
+/* The event popover (DESIGN.md › Calendar entry › The event popover) */
+.hq .cal-pop .pop-top { display: flex; align-items: flex-start; gap: 8px; }
+.hq .cal-pop .pop-top > .cdot { margin-top: 7px; }
+.hq .cal-pop .pop-top .t-section { flex: 1; min-width: 0; }
+.hq .cal-pop .pop-top .btn.icon { width: 32px; height: 32px; margin: -4px -8px -4px 0; flex: none; }
+.hq .cal-pop .pop-facts { margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
+.hq .cal-pop .pop-status { margin-top: 12px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-default); }
+.hq .cal-pop .pop-status .warn { color: var(--attention-fg); }
+.hq .cal-pop .pop-status .muted { color: var(--fg-muted); }
+.hq .cal-pop .pop-credit { margin-top: 8px; }
+.hq .cal-pop .pop-btns { margin-top: 16px; display: flex; justify-content: flex-end; gap: 8px; }
+.hq .cal-pop.day .pop-lines { margin-top: 8px; }
+.hq .cal-popsheet { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.hq .cal-popsheet figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+/* The Calendars popover: 360px, under its button */
+.hq .ev-calpop { width: 360px; padding: 8px 16px 16px; max-height: 560px; overflow: auto; }
+
+/* Feedback 2026-12-06: profiles, settings, family tree, leaderboards */
+/* A select that opens its list (Don'ts: a select never steps to its next choice), and its menu: a check on the current choice */
+.hq .sel-anchor { position: relative; display: block; }
+.hq .selbtn { cursor: pointer; text-align: left; font: inherit; font-size: var(--fs-input); line-height: var(--lh-input); }
+.hq .selbtn > .i:last-child { color: var(--fg-muted); }
+.hq .selbtn[disabled] { cursor: not-allowed; }
+.hq .sel-menu { left: 0; top: calc(100% + 4px); min-width: 100%; max-height: 360px; overflow: auto; }
+.hq .sel-menu.up { top: auto; bottom: calc(100% + 4px); }
+.hq .sel-ck { flex: none; display: inline-flex; width: 16px; color: var(--fg-default); }
+.hq .sel-t { flex: 1; }
+.hq .sel-note { padding: 8px 8px 4px; border-top: 1px solid var(--border-muted); margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); white-space: normal; }
+.hq .sel-sheet .menu-item { height: 40px; }
+/* Pagination: Rows per page on the left; the count, then Previous and Next 8px apart, on the right (Components › Table › Pagination) */
+.hq .pager.pg { justify-content: space-between; gap: 16px; }
+.hq .pg-per, .hq .pg-nav { display: flex; align-items: center; gap: 8px; }
+.hq .pg-nav { gap: 16px; }
+.hq .pg-btns { display: flex; gap: 8px; }
+.hq .pg-per .sel-anchor { display: inline-block; }
+.hq .pg-sel { width: 72px; height: 32px; padding: 0 8px; font-size: var(--fs-small); line-height: var(--lh-small); }
+.hq .pg .sel-menu { min-width: 96px; }
+
+/* Member profile: a centred header; on desktop it sits in the 296px left column, contact facts left-aligned under Edit profile */
+.hq .av.s128 { --s: 128px; font-size: 40px; }
+.hq .mb-phead { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.hq .mb-phead .mb-pname { margin-top: 12px; font-size: var(--fs-title); line-height: var(--lh-title); }
+.hq .mb-labels { justify-content: center; margin-top: 8px; }
+.hq .mb-editwrap { margin-top: 16px; }
+.hq .mb-contact { margin-top: 16px; }
+.hq .mb-see { display: block; }
+.hq .mb-fv > span { min-width: 0; }
+/* Edit profile: who can see each field, 8px under it */
+.hq .mb-chap { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
+.hq .mb-chap .i { color: var(--fg-muted); flex: none; }
+.hq .mb-eyerow { margin-top: 8px; }
+.hq .mb-eyerow .sel-anchor { display: inline-block; }
+.hq .btn.mb-eye { gap: 6px; padding: 0 8px; }
+.hq.sz-phone .btn.mb-eye, .hq.sz-tablet .btn.mb-eye { height: 32px; padding: 0 8px; } /* 32px at every width; the tap area stays 44px */
+.hq .mb-eyemenu { min-width: 240px; }
+/* Profile fields: the picker under "Who can see it", and Name's read-only controls */
+.hq .mb-some { margin-top: 8px; }
+.hq .radios.mb-locked { opacity: 0.5; pointer-events: none; }
+
+/* Chapter settings: "…" menus anchored to their button; a box holding an open menu lets it overhang */
+.hq .ad-anchor { display: inline-flex; flex: none; }
+.hq .mb-anchor { display: inline-flex; flex: none; } /* the profile's … button, its menu under it */
+.hq .ad-amenu { right: 0; top: calc(100% + 4px); min-width: 192px; }
+.hq .box.ad-open { overflow: visible; }
+.hq .box.ad-open > .box-h { border-radius: 5px 5px 0 0; }
+.hq .box.ad-open .tbl th:first-child { border-top-left-radius: 5px; }
+.hq .box.ad-open .tbl th:last-child { border-top-right-radius: 5px; }
+.hq .box.ad-open .tbl-wrap { overflow: visible; }
+/* Menu: page rows, 48px: handle, icon, name and note, Show switch, … */
+.hq .row.ad-mrow { align-items: center; gap: 8px; min-height: 48px; padding: 4px 8px 4px 8px; }
+.hq .ad-grip { flex: none; cursor: grab; }
+.hq .ad-grip-gap { flex: none; width: 32px; }
+.hq.sz-phone .ad-grip-gap, .hq.sz-tablet .ad-grip-gap { width: 40px; }
+.hq .ad-mic { flex: none; display: inline-flex; color: var(--fg-muted); margin-right: 4px; }
+.hq .ad-show { flex: none; display: flex; align-items: center; gap: 16px; cursor: pointer; }
+.hq .ad-show.is-off { cursor: not-allowed; }
+.hq .ad-show.is-off .sw { opacity: 0.5; }
+.hq .row.ad-mrow.is-off .ad-mic, .hq .row.ad-mrow.is-off .row-title { opacity: 0.5; }
+.hq .row.ad-mrow .ad-anchor { margin-left: 4px; }
+/* Account types: the desktop table */
+.hq .tbl.ad-types td.ad-tmore { width: 48px; padding-top: 0; padding-bottom: 0; }
+
+/* Family tree diagram (Components › Family tree diagram): HTML cards over one SVG of lines; drag and zoom */
+.hq .ft-mode { margin-top: 12px; }
+.hq .ft-dia { position: relative; overflow: hidden; touch-action: none; cursor: grab; background: var(--canvas); user-select: none; }
+.hq .ft-dia.dragging { cursor: grabbing; }
+.hq .ft-dia.box { margin-top: 16px; height: max(480px, calc(var(--vh, 800px) - 230px)); }
+/* Phones and tablets: the diagram fills the rest of the screen under the toolbar, edge to edge, no box */
+.hq .ft-page { display: flex; flex-direction: column; height: calc(var(--vh, 844px) - 152px); } /* the app bar, the tab bar and the page padding above and below */
+.hq.sz-tablet .ft-page { height: calc(var(--vh, 1024px) - 104px); }
+.hq .ft-fill { flex: 1; min-height: 0; margin: 12px calc(var(--page-pad) * -1) calc(var(--page-pad) * -1); }
+.hq .ft-cv { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
+.hq .ft-svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.hq .ft-svg path { fill: none; stroke: var(--border-default); stroke-width: 1; }
+.hq .ft-svg.skel-lines path { stroke: var(--skeleton); stroke-width: 2; }
+.hq .ft-card { position: absolute; width: 152px; height: 72px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--canvas); border: 1px solid var(--border-default); border-radius: 6px; color: var(--fg-default); font: inherit; text-align: left; cursor: pointer; }
+.hq.sz-phone .ft-card, .hq.sz-tablet .ft-card { height: 80px; }
+.hq .ft-card:hover { background: var(--control-hover); }
+.hq .ft-card.cur { border: 2px solid var(--accent-emphasis); padding: 7px 9px; }
+.hq .ft-card.skel-card { cursor: default; }
+.hq .ft-card.skel-card:hover { background: var(--canvas); }
+.hq .ft-ct { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hq .ft-nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; overflow-wrap: anywhere; } /* two lines at most, ending with an ellipsis */
+.hq .ft-n { font-weight: 600; }
+.hq .ft-nm .lbl { display: inline-flex; vertical-align: middle; font-weight: 500; }
+.hq .ft-cls { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--fg-muted); }
+.hq .ft-lname { position: absolute; width: 240px; text-align: center; font-size: var(--fs-label); line-height: 20px; font-weight: 600; color: var(--fg-muted); white-space: nowrap; }
+.hq .ft-ftitle { position: absolute; white-space: nowrap; }
+.hq .ft-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; flex-direction: column; }
+.hq .ft-zoom .btn { border-radius: 0; }
+.hq .ft-zoom .btn + .btn { margin-top: -1px; }
+.hq .ft-zoom .btn:first-child { border-radius: 6px 6px 0 0; }
+.hq .ft-zoom .btn:last-child { border-radius: 0 0 6px 6px; }
+.hq .ft-zoom .btn:focus-visible { position: relative; z-index: 1; }
+/* The phone's person sheet */
+.hq .ft-person { position: relative; display: flex; align-items: center; gap: 12px; }
+.hq .ft-pfacts { margin-top: 12px; display: grid; gap: 4px; }
+.hq .ft-pmenu { right: 0; top: calc(100% + 4px); }
+.hq .ft-famsheet { margin: 0; }
+
+/* APOonline features 2026-12-06 */
+/* Event form › People: "Up to [2] chairs." on one line under the checkbox, lined up with its label */
+.hq .inp.ev-num.w64 { width: 64px; }
+.hq .xc-limit { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 0 24px; }
+/* The closing list: "Chair · +1h", "Drove · +1h" under a name */
+.hq .xc-line { display: block; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); font-weight: 400; }
+.hq .xc-who { display: inline-flex; flex-direction: column; min-width: 0; }
+/* Notification settings: email only, so a muted dash stands in the Push column */
+.hq .xc-dash { display: flex; align-items: center; justify-content: center; min-height: 44px; color: var(--fg-muted); }
+/* The Sunday email: one line per event */
+.hq .xc-week { list-style: none; margin: 16px 0 0; padding: 0; }
+.hq .xc-week li { padding: 8px 0; border-top: 1px solid var(--border-muted); }
+.hq .xc-week li:last-child { border-bottom: 1px solid var(--border-muted); }
+.hq .xc-week + p { margin-top: 16px; }
+/* Assign positions: a row per position, the name above its picker (beside it on desktop) */
+.hq .pm-asg-term { max-width: 240px; }
+.hq .pm-asg-term .sel-anchor, .hq .pm-asg-term .selbtn { width: 100%; }
+.hq .row.pm-asg-row { display: block; }
+.hq .pm-asg-name { margin-bottom: 8px; }
+.hq.sz-desktop .row.pm-asg-row { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 16px; align-items: start; }
+.hq.sz-desktop .pm-asg-name { margin: 6px 0 0; }
+.hq .pm-asg-in { position: relative; }
+.hq .pm-asg-pop { top: calc(100% + 4px); left: 0; right: 0; padding: 0 0 8px; overflow: hidden; }
+.hq .pm-asg-pop .menu-item { margin: 0 8px; }
+.hq .box.pm-asg-openbox { overflow: visible; }
+.hq .box.pm-asg-openbox > .box-h { border-radius: 5px 5px 0 0; }
+.hq .pm-asg-new { margin-top: 8px; padding: 12px 16px 16px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--canvas-subtle); }
+.hq .pm-asg-new .field:first-child { margin-top: 0; }

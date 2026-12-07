@@ -58,6 +58,17 @@
   function anchor(btn, open, items, right, up) { return '<span class="menu-anchor' + (right ? ' r' : ' ev-ma') + (up ? ' up' : '') + '">' + btn + (open ? menu(items) : '') + '</span>'; }
 
   /* ================= The event form ================= */
+  // People › volunteering to chair, and extra credit for running it and for drivers (decided 2026-12-06).
+  // st.volunteer 'on' | 'off' (ticked: the chair limit shows under it) ; st.chairLimit ; st.extra (the organiser's and chairs' extra) ; st.driverExtra ; st.carpools 'off' hides For drivers
+  function peopleExtras(ctx, st) {
+    var d = isD(ctx), on = st.volunteer === 'on' || st.volunteer === true;
+    var vol = '<div class="field">' + U.check(on, 'Let members volunteer to chair', null, 'ev:set:volunteer:' + (on ? 'off' : 'on')) +
+      (on ? '<div class="xc-limit"><span class="t-small muted">Members who can sign up see a Volunteer to chair button. Up to</span>' + num(st.chairLimit || '2', null, { w: 64 }) + '<span class="t-small muted">chairs.</span></div>' : '') + '</div>';
+    var xrow = function (v) { return U.box({ body: '<div class="row ev-req">' + U.reqLbl('Service') + '<span class="grow"></span>' + num(v || '', 'hours', { w: 96 }) + '</div>' }); };
+    var extra = '<div class="field"><div class="f-label"><span>Extra credit for running it</span><span class="opt">Optional</span></div><div class="f-hint">The organiser and chairs get this on top of the event’s credit when it closes.</div>' + xrow(st.extra) + '</div>';
+    var drivers = st.carpools === 'off' ? '' : '<div class="field"><div class="f-label"><span>For drivers</span><span class="opt">Optional</span></div><div class="f-hint">Members who drive in a carpool get this on top. Shown only while carpools are on.</div>' + xrow(st.driverExtra) + '</div>';
+    return vol + extra + drivers;
+  }
   var AUD = [['users', 'Actives', 'Account type · 52 members'], ['users', 'Service committee', 'Group · 6 members']];
   // st.mode new|edit; st.where person|online; st.see all|some; st.signup all|some; st.repeat none|weekly|custom;
   // st.errors; st.loading; st.uploading; st.overlay custom|series|audience|leave|picker
@@ -84,7 +95,7 @@
     var who = radios('Who can see it', [U.radio(!someSee, 'Everyone in the chapter', null, 'ev:set:see:all'), U.radio(someSee, 'Only some people', null, 'ev:set:see:some')]) +
       (someSee ? '<div class="ev-sub">' + picker(AUD, 'Covers 58 members') + '</div>' : '') +
       radios('Who can sign up', [U.radio(!someSign, 'Everyone who can see it', null, 'ev:set:signup:all'), U.radio(someSign, 'Only some people', null, 'ev:set:signup:some')], 'Others can see the event but can’t sign up.') +
-      (someSign ? '<div class="ev-sub">' + (st.audErr ? U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'error' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: '<span class="av sq s' + (d ? 24 : 32) + ' ev-bad" aria-hidden="true">' + I('circle-alert', 16) + '</span>', name: 'Pledges', meta: 'Account type · 18 members', err: 'Pledges can’t see this event. Add them to who can see it first.' }) + '</div>' : picker([AUD[0]], 'Covers 52 members')) + '</div>' : '') +
+      (someSign ? '<div class="ev-sub">' + (st.audErr ? U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'error' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: '<span class="av sq s' + (d ? 24 : 32) + ' ev-bad" aria-hidden="true">' + I('circle-alert', 16) + '</span>', name: 'PNMs', meta: 'Account type · 18 members', err: 'PNMs can’t see this event. Add them to who can see it first.' }) + '</div>' : picker([AUD[0]], 'Covers 52 members')) + '</div>' : '') +
       '<p class="t-small muted ev-note">' + I('info', 16) + '<span>The “When they’re free” heat map from Free time and the create-event form sits here while calendar reading is on.</span></p>';
     var rep = st.repeat || 'none';
     var repLabel = { none: 'Doesn’t repeat', weekly: 'Weekly on Thursday', custom: 'Every 2 weeks on Tuesday and Thursday' }[rep];
@@ -103,7 +114,8 @@
       '<div class="field"><div class="f-label"><span>Other requirements</span><span class="opt">Optional</span></div><div class="f-hint">Credit can be 0, to count the event without giving credit.</div>' +
       U.box({ body: reqRow('Fellowship', '1', 'events') }) + '<div style="margin-top:8px">' + U.btn('Add a requirement', { icon: 'plus', size: xs }) + '</div></div>';
     var people = U.field({ label: 'Organiser', input: '<div class="inp ev-one">' + U.av(D.member('pr'), 24) + '<span class="v"><span class="vt">Priya Raman</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear organiser', size: 'md', cls: 'clear' }) + '</div>' }) +
-      U.field({ label: 'Event chairs', opt: true, hint: 'Chairs can edit the event, run check-in, add guests and close it.', input: U.input({ icon: 'search', ph: 'Search members' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(D.member('jl'), d ? 24 : 32), name: 'Jordan Lee', meta: 'Member' }) + '</div>' });
+      U.field({ label: 'Event chairs', opt: true, hint: 'Chairs can edit the event, run check-in, add guests and close it.', input: U.input({ icon: 'search', ph: 'Search members' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(D.member('jl'), d ? 24 : 32), name: 'Jordan Lee', meta: 'Member' }) + '</div>' }) +
+      peopleExtras(ctx, st);
     var signups = U.field({ label: 'Attendance limit', opt: true, hint: 'Guests count toward it. Leave it empty for no limit.', input: num('20', 'people', { w: 96 }) }) +
       '<div class="field"><div class="f-label"><span>Sign-ups open</span><span class="opt">Optional</span></div><div class="f-hint">Leave it empty to open them as soon as you save.</div>' + two(U.input({ ph: 'Date', icon: 'calendar' }), U.input({ ph: 'Time' })) + '</div>' +
       '<div class="field"><div class="f-label"><span>Sign-ups lock</span></div><div class="f-hint">After this, members can’t sign up or cancel. You can still change the list.</div>' + two(U.input({ value: 'Wed, Mar 17', icon: 'calendar' }), U.input({ value: '5:00 PM' })) + '</div>';
@@ -353,8 +365,27 @@
       var my = st.my || (e.my === 'signed' ? 'signed' : 'none');
       r.overlay = eventOverlay(ctx, st, e, my, []);
     }
+    if (st.volunteer) volunteer(ctx, st, r);
     return r;
   };
+  // Volunteer to chair (decided 2026-12-06). st.volunteer: the event lets members volunteer; st.chaired: the viewer just did;
+  // st.chairsFull: the chair limit is reached. A default button next to Share (phones and tablets) or under the primary action (desktop).
+  function volunteer(ctx, st, r) {
+    var e = findEvent(st.id || 'e1'), d = isD(ctx);
+    if (st.chaired) {
+      r.body = r.body.replace(/Event chair <b style="color:var\(--fg-default\)">([^<]*)<\/b>/, 'Event chairs <b style="color:var(--fg-default)">$1</b>, <b style="color:var(--fg-default)">' + esc(U.name(D.member(D.me))) + '</b>');
+      return;
+    }
+    if (st.chairsFull) return;
+    var act = st.volAct || 'rsm:ev-volunteer:my=signed|chaired=true|toast=You’re a chair for ' + e.title.replace(/ at .*$/, '') + '.';
+    if (d) {
+      var btn = U.btn('Volunteer to chair', { size: 'lg', full: true, act: act });
+      r.body = r.body.replace(/(<div class="side"><div style="display:flex;flex-direction:column;gap:8px">[\s\S]*?)(<\/div><section class="box)/, function (m, a, b) { return a + btn + b; });
+    } else {
+      var pbtn = U.btn('Volunteer to chair', { act: act });
+      r.body = r.body.replace(/(<button class="btn" type="button"[^>]*>(<svg[\s\S]*?<\/svg>)?<span class="lt">Share<\/span><\/button>)/, function (m) { return m + pbtn; });
+    }
+  }
   // The Carpools row by where the member stands, as four facts boxes.
   S.evCarRows = function (ctx) {
     var box = function (v) { return U.box({ body: U.fact('car', 'Carpools', v, { link: true }) }); };
@@ -364,6 +395,8 @@
   };
   S.evOrg = function (ctx, st) { return evPage(ctx, mix({ id: 'e1', org: true, files: 'some', guests: true }, st)); };
   S.evMember = function (ctx, st) { return evPage(ctx, mix({ id: 'p4', my: 'ended' }, st)); };
+  // Beach cleanup with volunteering on (up to 2 chairs, Jordan Lee is the first): the member's page, before and after volunteering.
+  S.evVolunteer = function (ctx, st) { var r = S.event(ctx, mix({ id: 'e1', my: 'none', clash: false, volunteer: true }, st)); r.nav = 'events'; return r; };
 
   /* ================= Close event page: name the event; Change credit ================= */
   var baseClose = S.close;
@@ -486,14 +519,14 @@
   }
   S.calShare = function (ctx, st) {
     st = st || {};
-    var r = S.calendar(ctx, { view: ctx.size === 'phone' ? 'list' : 'month' });
+    var r = S.events(ctx, {});
     r.overlay = calShare(ctx, st);
     return r;
   };
-  // The Calendars sheet gets a Share button on each chapter calendar's row.
-  var baseCal = S.calendar;
-  S.calendar = function (ctx, st) {
-    var r = baseCal(ctx, st);
+  // The Calendars sheet (on the Events page) gets a Share button on each chapter calendar's row.
+  var baseEvents = S.events;
+  S.events = function (ctx, st) {
+    var r = baseEvents(ctx, st);
     if (r.overlay && st && st.overlay === 'cals') {
       r.overlay = r.overlay.replace(/<button class="([^"]*cal-pal[^"]*)" type="button" data-act="calcolor:([^"]+)"/g, function (m, cls, name) {
         return U.btn('', { v: 'icon', icon: 'share', aria: 'Share ' + name + ' calendar', act: 'ev:go:cal-share', size: 'md', cls: 'cal-share' }) + m;
@@ -506,10 +539,10 @@
   // api: { route, id, go, toast, render, act, overlay(v) }
   function act(Sd, v, api) {
     var p = v.split(':'), k = p[0], a = p[1], b = p.slice(2).join(':');
-    var routeSt = function () { var r = Sd.route === 'event' ? 'ev-' + (Sd.params.id || 'e1') : Sd.route; Sd.rs[r] = Sd.rs[r] || {}; return Sd.rs[r]; };
+    var routeSt = function () { var r = Sd.route === 'event' ? 'ev-' + (Sd.params.id || 'e1') : Sd.route; if (r === '__proto__' || r === 'constructor' || r === 'prototype') return {}; if (!Object.prototype.hasOwnProperty.call(Sd.rs, r)) Sd.rs[r] = {}; return Sd.rs[r]; };
     switch (k) {
       case 'ov': Sd.overlay = Sd.overlay === 'ev-' + a && (a === 'more' || a === 'guestmenu' || a === 'drivermenu') ? null : 'ev-' + a; break;
-      case 'set': routeSt()[a] = b; if (Sd.overlay === 'ev-custom') Sd.overlay = null; if (a === 'repeat' && b === 'custom') Sd.overlay = null; if (k === 'set' && a === 'repeat') break; break;
+      case 'set': if (a === '__proto__' || a === 'constructor' || a === 'prototype') break; routeSt()[a] = b; if (Sd.overlay === 'ev-custom') Sd.overlay = null; if (a === 'repeat' && b === 'custom') Sd.overlay = null; if (k === 'set' && a === 'repeat') break; break;
       case 'toast': Sd.overlay = null; api.toast(p.slice(1).join(':')); break;
       case 'saved': Sd.overlay = null; api.toast(p.slice(1).join(':')); break;
       case 'go': api.go(a === 'carpools' ? 'carpools' : a); return true;
@@ -531,7 +564,7 @@
   }
 
   // SCR.render looks screens up by route id.
-  S['ev-org'] = S.evOrg; S['ev-member'] = S.evMember; S['cal-share'] = S.calShare; S['ev-carrows'] = S.evCarRows;
+  S['ev-org'] = S.evOrg; S['ev-member'] = S.evMember; S['cal-share'] = S.calShare; S['ev-carrows'] = S.evCarRows; S['ev-volunteer'] = S.evVolunteer;
 
   window.EVENTS = { act: act, evPage: evPage };
 })();

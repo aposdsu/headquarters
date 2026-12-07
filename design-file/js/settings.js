@@ -1,5 +1,5 @@
-/* The member's own Settings (DESIGN.md › Layout › Member settings):
-   the Settings list and sub-navigation, Account (email, password, Google sign-in, two-step sign-in), Notifications,
+/* The member's own settings, "Your settings" (DESIGN.md › Layout › Member settings), never called plain "Settings":
+   the list of groups and sub-navigation, Account (email, password, Google sign-in, two-step sign-in), Notifications,
    Google Calendar (the Google Calendar settings page, in this frame), Privacy, and the unsubscribe page. Placeholder data throughout. */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
@@ -18,18 +18,18 @@
   }
   function profileLine() { return '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p>'; }
 
-  // One frame for every group. Phone and tablet: a page with the back button. Desktop: "Settings", the sub-navigation and the group.
+  // One frame for every group. Phone and tablet: a page with the back button. Desktop: "Your settings", the sub-navigation and the group.
   // o: { back, bar (sticky action bar), deskFoot (desktop buttons under the form), overlay, toast, flash }
   function frame(ctx, key, title, body, o) {
     o = o || {};
     var fl = o.flash ? o.flash + '<div class="set-gap"></div>' : '';
     if (isD(ctx)) {
-      var sub = '<nav class="set-sub" aria-label="Settings">' + GROUPS.map(function (g) {
+      var sub = '<nav class="set-sub" aria-label="Your settings">' + GROUPS.map(function (g) {
         return '<a href="#" class="nav-item' + (g[0] === key ? ' cur' : '') + '" data-go="' + go(g[0]) + '"' + (g[0] === key ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + g[1] + '</span></a>';
       }).join('') + profileLine() + '</nav>';
-      return { nav: '', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (o.deskFoot || '') + '</div></div>', overlay: o.overlay, toast: o.toast };
+      return { nav: '', body: '<h1 class="t-page set-h1">Your settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (o.deskFoot || '') + '</div></div>', overlay: o.overlay, toast: o.toast };
     }
-    return { nav: 'more', back: o.back || 'Settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
+    return { nav: 'more', back: o.back || 'Your settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
   window.SETTINGS_FRAME = frame;
 
@@ -52,7 +52,7 @@
     var rows = GROUPS.map(function (g) {
       return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? '<span class="skel" style="width:' + [70, 55, 65, 50][GROUPS.indexOf(g)] + '%;margin-top:4px"></span>' : (g[0] === 'account' ? summary(g[0], st) : esc(summary(g[0], st))), link: true, go: go(g[0]) });
     }).join('');
-    return { nav: 'more', width: 'form', body: '<h1 class="t-page set-h1">Settings</h1>' + U.box({ body: rows }) + profileLine(), toast: st.toast };
+    return { nav: 'more', width: 'form', body: '<h1 class="t-page set-h1">Your settings</h1>' + U.box({ body: rows }) + profileLine(), toast: st.toast };
   };
 
   /* ---------- Account ---------- */
@@ -156,7 +156,7 @@
     return frame(ctx, 'account', 'Change email', '<div class="form">' + form + '</div>', { back: 'Account', bar: green('bar', 'grow') + cancel('bar'), deskFoot: '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>', toast: st.toast });
   };
 
-  /* ---------- Change authenticator app (setup steps from Settings) ---------- */
+  /* ---------- Change authenticator app (setup steps from Your settings) ---------- */
   S.setTfSetup = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
@@ -183,7 +183,9 @@
   /* ---------- Notifications ---------- */
   // [group, [[kind, second line, [push, email]]]] : 1 on, 0 off. Every kind always shows in HQ, so there's no In app column.
   var KINDS = [
-    ['Events', [['An event you signed up for is moved or changed', '', [1, 1]], ['An event you signed up for is cancelled', '', [1, 1]], ['An event you signed up for is deleted', '', [1, 1]], ['Your sign-up is confirmed, or a spot opens for you', '', [1, 0]]]],
+    ['Events', [['An event you signed up for is moved or changed', '', [1, 1]], ['An event you signed up for is cancelled', '', [1, 1]], ['An event you signed up for is deleted', '', [1, 1]], ['Your sign-up is confirmed, or a spot opens for you', '', [1, 0]],
+      // This week's events (decided 2026-12-06): the Sunday email, email only (null: no Push checkbox, a muted dash), on to start.
+      ['This week’s events', 'Every Sunday at 6:00 PM, the events you can sign up for in the coming week.', [null, 1]]]],
     ['Progress', [['Attendance or credit changes', 'Approved, rejected, added or removed', [0, 0]], ['You’re falling behind on a requirement', '', [1, 1]]]],
     ['Tasks and forms', [['A task is added for you', '', [1, 0]], ['A task is coming due or is overdue', '', [1, 1]], ['A form you sent is approved or sent back', '', [1, 0]]]],
     ['Money', [['Dues are coming due, or a late fee is added', '', [1, 1]], ['A store order is marked paid', '', [0, 1]]]],
@@ -193,6 +195,7 @@
   var CH = ['Push', 'Email'];
   window.SETTINGS_KINDS = KINDS;
   function cbCell(kind, v, ci, key, over) {
+    if (v === null) return '<td class="c"><span class="xc-dash" aria-label="' + esc(CH[ci] + ': not sent this way') + '">–</span></td>';
     var val = over && over[key] != null ? over[key] : v;
     return '<td class="c"><label class="ncb" data-act="set-ntoggle:' + key + '"><span class="cb' + (val ? ' on' : '') + '" role="checkbox" aria-checked="' + (val ? 'true' : 'false') + '" aria-label="' + esc(CH[ci] + ': ' + kind) + '">' + (val ? I('check', 16) : '') + '</span></label></td>';
   }
@@ -241,6 +244,8 @@
     var s = st.state || 'off';
     var head = { off: 'Emails turned off', undone: 'Emails turned back on', bad: 'This link doesn’t work anymore' }[s];
     var text = { off: 'You won’t get emails about meeting minutes anymore. You’ll still see them in HQ.', undone: 'You’ll get emails about meeting minutes again.', bad: 'Turn emails on or off in your notification settings.' }[s];
+    // From the Sunday email's "Turn off these emails" (st.kind 'week').
+    if (st.kind === 'week' && s !== 'bad') text = s === 'off' ? 'You won’t get the Sunday email of this week’s events anymore. Every event is still on Events in HQ.' : 'You’ll get the Sunday email of this week’s events again.';
     var body = '<div class="auth">' + U.mark(48) + '<h1>' + head + '</h1><p class="set-unsub">' + text + '</p>' +
       (s === 'off' ? '<div style="width:100%;margin-top:16px">' + U.btn('Undo', { full: true, size: 'lg', act: 'set-unsubundo' }) + '</div>' : '') +
       '<div class="auth-foot" style="margin-top:16px"><a href="#" data-go="set-notifications">Notification settings</a></div></div>';

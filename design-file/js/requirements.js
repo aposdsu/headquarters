@@ -34,7 +34,7 @@
   function who(m, size) { return '<span class="who">' + U.av(m, size || 24) + '<span class="strong">' + esc(U.name(m)) + '</span></span>'; }
   function dash() { return '<span class="muted">–</span>'; }
   function miniBar(pct, bad, w) { return '<span class="rq-mini' + (bad ? ' behind' : '') + '" style="width:' + w + 'px" aria-hidden="true"><i style="width:' + pct + '%"></i></span>'; }
-  function pager(ctx, shown, total) { return isD(ctx) ? '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–' + shown + ' of ' + total + '</span>' + U.btn('Next') + '</div>' : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>'; }
+  function pager(ctx, shown, total) { return isD(ctx) ? U.pager(shown === 50 ? { total: total } : { to: shown, total: total }) : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>'; }
   function statusLbl(s) { return { pace: U.lbl('success', 'On pace'), behind: U.lbl('danger', 'Behind'), met: U.lbl('done', 'Met', 'check'), cant: U.lbl('danger', 'Can’t meet') }[s] || ''; }
   function amountFields(ctx, h, m, o) {
     o = o || {};
@@ -43,10 +43,10 @@
 
   /* ================= Placeholder data ================= */
   var REQS = [
-    { k: 'Service', kind: 'Hours', t: 'Pledge 10h, Active 15h', td: 'Pledge 10h · Active 15h', cap: 'Up to 5h from outside events', capD: 'Up to 5h', behind: 6, owe: 52 },
-    { k: 'Fellowship', kind: 'Count', t: 'Pledge 4, Active 6', td: 'Pledge 4 · Active 6', cap: null, capD: 'No cap', behind: 3, owe: 70 },
+    { k: 'Service', kind: 'Hours', t: 'Potential New Member 10h, Active 15h', td: 'Potential New Member 10h · Active 15h', cap: 'Up to 5h from outside events', capD: 'Up to 5h', behind: 6, owe: 52 },
+    { k: 'Fellowship', kind: 'Count', t: 'Potential New Member 4, Active 6', td: 'Potential New Member 4 · Active 6', cap: null, capD: 'No cap', behind: 3, owe: 70 },
     { k: 'Leadership', kind: 'Count', t: 'Active 2', td: 'Active 2', cap: 'Up to 1 from outside events', capD: 'Up to 1', behind: 0, owe: 52 },
-    { k: 'Chapter meetings', kind: 'Percentage of events', t: 'Pledge 75%, Active 75%', td: 'Pledge 75% · Active 75%', blocked: true, behind: 4, owe: 70 },
+    { k: 'Chapter meetings', kind: 'Percentage of events', t: 'Potential New Member 75%, Active 75%', td: 'Potential New Member 75% · Active 75%', blocked: true, behind: 4, owe: 70 },
     { k: 'Interviews', kind: 'Counter only', t: 'Nothing required', td: '–', cap: null, capD: 'No cap', behind: 0, owe: 18 }
   ];
   // Service progress, least done first. [id, done, pct, target, needed by now, status, override]
@@ -90,9 +90,9 @@
       { id: 't-refl', how: 'tick', title: 'Fall service reflection', meta: 'Closed Fri, Dec 18', st: 'closed' }
     ],
     managing: [
-      { id: 'm-waiver', how: 'form', title: 'Sign the risk waiver', meta: 'Was due Fri, Mar 12 · For Actives, Pledges · 43 of 48 done', st: 'waiting', go: 'task-members' },
-      { id: 'm-bylaws', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2 · For Pledges · 6 of 18 done', st: 'none', go: 'task-members' },
-      { id: 'm-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · For Pledges · 14 of 18 done', st: 'overdue', go: 'task-members' }
+      { id: 'm-waiver', how: 'form', title: 'Sign the risk waiver', meta: 'Was due Fri, Mar 12 · For Actives, PNMs · 43 of 48 done', st: 'waiting', go: 'task-members' },
+      { id: 'm-bylaws', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2 · For PNMs · 6 of 18 done', st: 'none', go: 'task-members' },
+      { id: 'm-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · For PNMs · 14 of 18 done', st: 'overdue', go: 'task-members' }
     ]
   };
   var TASK_LBL = { due: ['attention', 'Due soon'], overdue: ['danger', 'Overdue'], waiting: ['attention', 'Waiting for approval'], sentback: ['danger', 'Sent back'], done: ['done', 'Done'], closed: ['done', 'Closed'] };
@@ -153,10 +153,10 @@
 
   /* ================= The requirement form ================= */
   var KINDS = [['hours', 'Hours and minutes', 'Like 15 service hours.'], ['count', 'A count', 'Like 6 interviews.'], ['pct', 'A percentage of events', 'Like attending 75% of chapter meetings. Only events that give this requirement’s credit count.'], ['none', 'Counter only', 'Nothing is required. Nobody is behind on it.']];
-  var TYPES = [['Pledge', null], ['Active', null], ['Associate', 'Active'], ['Alumni', null]];
+  var TYPES = [['Potential New Member', null], ['Active', null], ['Associate', 'Active'], ['Alumni', null]];
   function targetCell(ctx, kind, type, o) {
     o = o || {};
-    var vals = { hours: { Pledge: ['10', '0'], Active: [o.changed ? '18' : '15', '0'] }, count: { Pledge: ['4'], Active: ['6'] }, pct: { Pledge: ['75'], Active: ['75'] } };
+    var vals = { hours: { 'Potential New Member': ['10', '0'], Active: [o.changed ? '18' : '15', '0'] }, count: { 'Potential New Member': ['4'], Active: ['6'] }, pct: { 'Potential New Member': ['75'], Active: ['75'] } };
     var v = (vals[kind] || {})[type];
     var ph = type === 'Associate' ? (kind === 'hours' ? (o.changed ? '18h' : '15h') : kind === 'count' ? '6' : '75%') : '';
     var badM = o.errM && type === 'Active'; // o.errM: Active's minutes are 75
@@ -240,7 +240,7 @@
     var prog = PROG;
     if (jlOff) prog = PROG.map(function (r) { return r[0] === 'jl' ? ['jl', '4h 30m', 30, '15h', '6h 34m', 'behind'] : r; }).sort(function (a, b) { return a[2] - b[2]; });
     // A new requirement: everyone who owes it starts at 0h, behind from day one of its term
-    if (st.name) prog = PROG.map(function (r) { var pl = D.member(r[0]).type === 'Pledge'; return [r[0], '0h', 0, pl ? '10h' : '15h', pl ? '4h 23m' : '6h 34m', 'behind']; });
+    if (st.name) prog = PROG.map(function (r) { var pl = D.member(r[0]).type === 'Potential New Member'; return [r[0], '0h', 0, pl ? '10h' : '15h', pl ? '4h 23m' : '6h 34m', 'behind']; });
     var rows = pct ? PCT : (st.filtered ? prog.filter(function (r) { return r[5] === 'behind'; }) : prog);
     var tr = rows.map(function (r) {
       var m = D.member(r[0]), bad, cells;
@@ -286,7 +286,7 @@
   }
   function targetsTab(ctx, st) {
     var pct = st.kind === 'pct';
-    var by = U.box({ title: 'By account type', aside: '<a href="#" data-go="req-form-edit">Edit amounts</a>', body: [['Pledge', pct ? '75%' : '10h'], ['Active', pct ? '75%' : '15h'], ['Associate', pct ? '75%, from Active' : '15h, from Active'], ['Alumni', null]].map(function (t) {
+    var by = U.box({ title: 'By account type', aside: '<a href="#" data-go="req-form-edit">Edit amounts</a>', body: [['Potential New Member', pct ? '75%' : '10h'], ['Active', pct ? '75%' : '15h'], ['Associate', pct ? '75%, from Active' : '15h, from Active'], ['Alumni', null]].map(function (t) {
       return '<div class="row"><div class="row-main"><div class="row-title">' + t[0] + '</div></div><span class="tnum' + (t[1] ? '' : ' muted') + '">' + (t[1] || 'Doesn’t owe it') + '</span></div>'; }).join('') });
     // st.adjusted: only these member ids are adjusted (['zm'] once Jordan's adjustment is removed)
     var adj = [['jl', '8h', 'Studying abroad until April.', 'Mar 2'], ['zm', '6h', 'Joined three weeks into the term.', 'Feb 9']].filter(function (o) { return !st.adjusted || st.adjusted.indexOf(o[0]) >= 0; });
@@ -308,7 +308,7 @@
       U.field({ label: 'Note', hint: 'Say what it’s for, like “Tutoring at Hoover High, Mar 12”.', inp: { value: cap ? 'Habitat for Humanity build, Mar 13' : st.noteErr ? '' : 'Tutoring at Hoover High, Mar 12', state: st.noteErr ? 'error' : '' }, err: st.noteErr ? 'Add a note.' : null }) +
       (cap ? '<div style="margin-top:16px">' + U.flash('attention', '<b>Only 1h of this counts.</b> Ethan Nguyen has 4h of the 5h cap on outside credit.') + '</div>' : '');
     if (st.picker) {
-      var rows = [['ak', 'You can’t add credit for yourself.', true], ['jl', 'Active · Fall 2024'], ['en', 'Active · Spring 2024'], ['lp', 'Pledge · Spring 2027']].map(function (x) { var mm = D.member(x[0]); return '<div class="pick-row' + (x[2] ? ' rq-dis' : '') + '" role="option"' + (x[2] ? ' aria-disabled="true"' : '') + '>' + U.av(mm, isD(ctx) ? 24 : 32) + (isD(ctx) ? '<div style="min-width:0"><span class="nm">' + esc(U.name(mm)) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span></div>' : '<div style="min-width:0"><div class="nm">' + esc(U.name(mm)) + '</div><div class="t-small muted">' + esc(x[1]) + '</div></div>') + '</div>'; }).join('');
+      var rows = [['ak', 'You can’t add credit for yourself.', true], ['jl', 'Active · Fall 2024'], ['en', 'Active · Spring 2024'], ['lp', 'Potential New Member · Spring 2027']].map(function (x) { var mm = D.member(x[0]); return '<div class="pick-row' + (x[2] ? ' rq-dis' : '') + '" role="option"' + (x[2] ? ' aria-disabled="true"' : '') + '>' + U.av(mm, isD(ctx) ? 24 : 32) + (isD(ctx) ? '<div style="min-width:0"><span class="nm">' + esc(U.name(mm)) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span></div>' : '<div style="min-width:0"><div class="nm">' + esc(U.name(mm)) + '</div><div class="t-small muted">' + esc(x[1]) + '</div></div>') + '</div>'; }).join('');
       body = memberF + '<div class="rq-pickres" role="listbox"><div class="pick-h">Members</div>' + rows + '</div>';
     }
     var toastTxt = cap ? 'Added 3h for Ethan Nguyen. Only 1h counts, because of the 5h cap.' : 'Added 2h for Jordan Lee.';
@@ -449,7 +449,7 @@
     var offBtns = function (v, full) { return officer ? U.btn('Who’s done', { v: v, icon: 'users', size: bsz(ctx), go: 'task-members', full: full }) + U.btn('Edit task', { v: v, icon: 'pencil', size: bsz(ctx), go: 'task-edit', full: full }) : ''; };
     if (isD(ctx)) {
       var side = (green ? green('lg') : '') + offBtns('invisible', true);
-      return { nav: 'tasks', body: side ? '<div class="detail"><div>' + top + instr + note + '</div><div class="side">' + side + '</div></div>' : '<div style="max-width:720px">' + top + instr + note + '</div>', toast: st.toast };
+      return { nav: 'tasks', body: side ? '<div class="detail"><div>' + top + instr + note + '</div><div class="side">' + side + '</div></div>' : '<div>' + top + instr + note + '</div>', toast: st.toast }; // one page width: no 720px column
     }
     return { nav: 'tasks', back: 'Tasks', body: top + (officer ? '<div class="rq-acts" style="margin-bottom:16px">' + offBtns('default') + '</div>' : '') + instr + note, actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
   };
@@ -459,7 +459,7 @@
     st = st || {};
     var how = st.how || 'tick', edit = !!st.edit, R = edit ? 'task-edit' : 'task-new', errs = !!st.errors;
     var flash = errs ? U.flash('danger', 'Fix 3 problems before saving.', '<a href="#">Give the task a title.</a><br><a href="#">Choose a due date.</a><br><a href="#">Choose who it’s for.</a>') + '<div class="set-gap"></div>' : '';
-    var chosen = errs ? '' : '<div class="box chosen-box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Pledges', meta: 'Account type · 18 members' }) + '</div><p class="t-small muted" style="margin-top:8px">Covers 70 members</p>';
+    var chosen = errs ? '' : '<div class="box chosen-box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · 18 members' }) + '</div><p class="t-small muted" style="margin-top:8px">Covers 70 members</p>';
     var form = U.field({ label: 'Title', inp: { value: errs ? '' : 'Read the chapter bylaws', state: errs ? 'error' : '' }, err: errs ? 'Give the task a title.' : null }) +
       U.field({ label: 'Instructions', opt: true, input: '<div class="ta">' + (errs ? '' : 'Read the chapter bylaws before the pledge retreat. They’re in Shared files, under Chapter documents. Bring one question to the retreat.') + '</div>' }) +
       U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) +
@@ -492,7 +492,7 @@
     var file = 'sign-the-risk-waiver-' + tabSlug + '-2027-03-15.csv';
     var dl = function (full) { return U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + file + '.', full: full }); };
     var edit = function (full) { return U.btn('Edit task', { icon: 'pencil', size: 'lg', go: 'task-edit', full: full }); };
-    var top = head(ctx, 'Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, Pledges · 48 members', d ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (d ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
+    var top = head(ctx, 'Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, PNMs · 48 members', d ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (d ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
       '<div class="bleed">' + U.tabs([['all', 'All', 48], ['done', 'Done', st.none ? 45 : 43], ['waiting', 'Waiting for approval', st.none ? 0 : 2], ['overdue', 'Overdue', 3]].map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members:tab:' + t[0] }; })) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = st.none ? [] : TM.filter(function (r) { return tab === 'all' || r[1] === tab || (tab === 'overdue' && r[1] === 'sentback'); });
@@ -502,32 +502,90 @@
     var box;
     if (!rows.length) box = U.box({ body: U.emptyRow(empties[tab] || 'No one is overdue.') });
     else box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr class="link" data-go="submission"><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: !d }) });
-    return { nav: 'tasks', back: d ? null : 'Tasks', width: d ? 'wide' : '', body: top + box + (tab === 'all' && !st.loading ? pager(ctx, 48, 48).replace('1–48 of 48', '1–10 of 48') : ''), toast: st.toast };
+    return { nav: 'tasks', back: d ? null : 'Tasks', width: d ? 'wide' : '', body: top + box + (tab === 'all' && !st.loading ? pager(ctx, 10, 48) : ''), toast: st.toast };
   };
 
   /* ================= Leaderboards ================= */
+  // Everyone who earns credit is listed (decided 2026-12-04), 50 at a time to start (feedback 2026-12-06: 8 at a time was far too few).
+  // Members whose figures show elsewhere keep them (BOARD, BOARD_FELLOW); everyone else gets a placeholder figure from a fixed seed.
+  var LB_REQS = ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Interviews'];
+  var termN = function (cls) { var p = String(cls).split(' '); return (+p[1]) * 2 + (p[0] === 'Fall' ? 1 : 0); };
+  function lbAll() { return D.members.concat(D.others || []).filter(function (m) { return m.type !== 'Alum'; }); }
+  function lbClasses() { var seen = {}; lbAll().forEach(function (m) { seen[m.cls] = 1; }); return Object.keys(seen).sort(function (a, b) { return termN(b) - termN(a); }); }
+  function lbBoard(req) {
+    var hours = req === 'Service', known = {}, seed = req.length * 7919;
+    (req === 'Service' ? BOARD : req === 'Fellowship' ? BOARD_FELLOW : []).forEach(function (b) { known[b[0]] = hours ? lbMin(b[2]) : +b[2]; });
+    var rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    var rows = lbAll().map(function (m) {
+      var v = known[m.id];
+      if (v == null) { var r = rnd(); v = r < 0.2 ? 0 : hours ? Math.round(r * 36) * 15 : Math.floor(r * (req === 'Fellowship' ? 5 : 4)); }
+      return { m: m, v: v };
+    });
+    rows.sort(function (a, b) { return b.v - a.v || (a.m.first + ' ' + a.m.last).localeCompare(b.m.first + ' ' + b.m.last); });
+    return rows;
+  }
+  function lbMin(t) { var h = /(\d+)h/.exec(t), mi = /(\d+)m/.exec(t); return (h ? +h[1] * 60 : 0) + (mi ? +mi[1] : 0); }
+  function lbFig(v, hours) { if (!hours) return String(v); var h = Math.floor(v / 60), m = v % 60; return h && m ? h + 'h ' + m + 'm' : m ? m + 'm' : h + 'h'; }
+  // Ties share a rank and the next rank skips: 1, 2, 2, 4.
+  function lbRank(rows) { var last = null, rank = 0; return rows.map(function (r, i) { if (r.v !== last) { rank = i + 1; last = r.v; } return { m: r.m, v: r.v, rank: rank }; }); }
+  var LB_PER = [25, 50, 100];
+  var LB_COMPARE = 'Compare PNM classes';
+  // One row per PNM class: its members' combined credit and their average, ranked by the average so big and small classes compare fairly.
+  // A row opens that class's own list. Desktop: a table with Rank, PNM class, Members, Average, Total.
+  function lbCompare(ctx, req, hours) {
+    var by = {}, board = lbBoard(req), classes = lbClasses();
+    board.forEach(function (r) { var c = by[r.m.cls] = by[r.m.cls] || { n: 0, sum: 0 }; c.n++; c.sum += r.v; });
+    var list = classes.map(function (c, i) { var x = by[c]; return { cls: c, n: x.n, sum: x.sum, v: x.sum / x.n, idx: i + 1 }; });
+    list.sort(function (a, b) { return b.v - a.v || termN(b.cls) - termN(a.cls); });
+    var avg = function (v) { return hours ? lbFig(Math.round(v / 5) * 5, true) : (Math.round(v * 10) / 10).toFixed(1); };
+    var tot = function (v) { return hours ? lbFig(v, true) : String(v); };
+    var pick = function (c) { return 'rsm:leaderboards:overlay=|page=1|more=|who=:' + c.idx; };
+    var ranked = list.map(function (c, i) { c.rank = i + 1; return c; });
+    if (isD(ctx)) {
+      var tr = ranked.map(function (c) { return '<tr class="link" data-act="' + pick(c) + '"><td class="r rq-rank">' + c.rank + '</td><td><a href="#" class="strong" data-act="' + pick(c) + '">' + esc(c.cls) + ' PNM class</a></td><td class="r tnum">' + c.n + '</td><td class="r tnum">' + avg(c.v) + '</td><td class="r tnum strong">' + tot(c.sum) + '</td></tr>'; }).join('');
+      return U.box({ title: req, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th><th>PNM class</th><th class="r">Members</th><th class="r">Average</th><th class="r">Total</th>', rows: tr }) });
+    }
+    return U.box({ title: req, body: ranked.map(function (c) {
+      return '<a href="#" class="row row-link rq-lb" data-act="' + pick(c) + '"><span class="rq-rank tnum">' + c.rank + '</span><div class="row-main"><div class="row-title">' + esc(c.cls) + ' PNM class</div><div class="row-meta">Average ' + avg(c.v) + ' · ' + c.n + ' members</div></div><span class="tnum strong">' + tot(c.sum) + '</span>' + I('chevron-right', 16, 'chev') + '</a>';
+    }).join('') });
+  }
+  // st.req ; st.who (a PNM class, or ':n' from the Who list, n = its place) ; st.cls ('pledge' = Spring 2027, kept for older frames)
+  // st.overlay: who (the Who list open) | per (Rows per page open) ; st.per (25 | 50 | 100, or ':n') ; st.page ; st.more (phones: 50 more) ; st.empty ; st.loading
   S.leaderboards = function (ctx, st) {
     st = st || {};
-    var req = st.req || 'Service', cls = st.cls === 'pledge', d = isD(ctx);
-    var reqs = ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Interviews'];
-    var src = req === 'Fellowship' ? BOARD_FELLOW : BOARD;
-    if (cls) { var last = 0, prev = null; src = src.filter(function (b) { return D.member(b[0]).cls === 'Spring 2027'; }).map(function (b, i) { if (b[2] !== prev) { last = i + 1; prev = b[2]; } return [b[0], last, b[2]]; }); }
+    var req = st.req || 'Service', d = isD(ctx), hours = req === 'Service';
+    var classes = lbClasses(), opts = ['Whole chapter'].concat(classes.map(function (c) { return c + ' PNM class'; })).concat([LB_COMPARE]);
+    // "Compare PNM classes", the select's last choice (decided 2026-12-06): st.who 'compare', or its place in the list.
+    var compare = st.who === 'compare' || String(st.who) === ':' + (opts.length - 1);
+    var who = compare ? '' : st.cls === 'pledge' ? 'Spring 2027' : st.who && String(st.who).charAt(0) === ':' ? (classes[+String(st.who).slice(1) - 1] || '') : (st.who || '');
+    var rows = lbBoard(req);
+    if (who) rows = rows.filter(function (r) { return r.m.cls === who; });
+    rows = lbRank(rows);
+    var total = rows.length, whoLabel = compare ? LB_COMPARE : who ? who + ' PNM class' : 'Whole chapter', open = st.overlay === 'who';
+    var whoSel = U.selectBtn({ value: whoLabel, aria: 'Who', act: 'rs:leaderboards:overlay:' + (open ? '' : 'who'), open: open && !isP(ctx), options: opts, cur: whoLabel, pick: 'rsm:leaderboards:overlay=|page=1|more=|who=' });
     var top = head(ctx, 'Leaderboards', 'This term’s credit, Spring 2027') +
-      '<div class="bleed">' + U.tabs(reqs.map(function (r) { return { t: r, cur: r === req, act: 'rs:leaderboards:req:' + r }; })) + '</div>' +
-      '<div class="rq-who" data-act="rs:leaderboards:cls:' + (cls ? '' : 'pledge') + '">' + U.field({ label: 'Who', inp: { value: cls ? 'Spring 2027 new member class' : 'Whole chapter', select: true } }) + '</div>';
-    var total = cls ? 18 : 52;
-    var mine = src.filter(function (b) { return b[0] === D.me; })[0];
-    var aside = mine && !st.empty ? 'You’re ' + ord(mine[1]) + ' of ' + total : '';
+      '<div class="bleed">' + U.tabs(LB_REQS.map(function (r) { return { t: r, cur: r === req, act: 'rsm:leaderboards:req=' + r + '|page=1|more=' }; })) + '</div>' +
+      '<div class="rq-who"><div class="field"><div class="f-label"><span>Who</span></div>' + whoSel + '</div></div>';
+    var mine = rows.filter(function (r) { return r.m.id === D.me; })[0];
+    var aside = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : '';
+    var perRaw = String(st.per || 50), per = perRaw.charAt(0) === ':' ? LB_PER[+perRaw.slice(1)] : +perRaw;
+    var page = +(st.page || 1), from = (page - 1) * per, shown = d ? rows.slice(from, from + per) : rows.slice(0, st.more ? 100 : 50);
+    var fig = function (r, cls) { return '<span class="' + cls + ' tnum ' + (r.v ? 'strong' : 'muted') + '">' + lbFig(r.v, hours) + '</span>'; };
     var body;
     if (st.loading) body = U.box({ title: req, body: U.skelRows(5) });
     else if (st.empty) body = U.box({ title: req, body: U.emptyRow('No ' + req + ' credit yet this term.') });
+    else if (compare) body = lbCompare(ctx, req, hours);
     else if (d) {
-      var tr = src.map(function (b) { var m = D.member(b[0]); return '<tr' + (b[0] === D.me ? ' class="rq-me"' : '') + '><td class="r rq-rank">' + b[1] + '</td><td><span class="who">' + U.av(m, 24) + '<span class="strong">' + esc(U.name(m)) + '</span>' + (b[0] === D.me ? U.lbl('accent', 'You') : '') + '</span></td><td class="nw">' + esc(m.cls) + '</td><td class="r ' + (/^0/.test(b[2]) ? 'muted' : 'strong') + '">' + b[2] + '</td></tr>'; }).join('');
-      body = U.box({ title: req, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th><th>Member</th><th>New member class</th><th class="r">Credit</th>', rows: tr }) }) + pager(ctx, cls ? 6 : 16, total).replace('1–' + (cls ? 6 : 16), '1–' + src.length);
+      var tr = shown.map(function (r) { var me = r.m.id === D.me; return '<tr' + (me ? ' class="rq-me"' : '') + '><td class="r rq-rank">' + r.rank + '</td><td><span class="who">' + U.av(r.m, 24) + '<span class="strong">' + esc(U.name(r.m)) + '</span>' + (me ? U.lbl('accent', 'You') : '') + '</span></td><td class="nw">' + esc(r.m.cls) + '</td><td class="r">' + fig(r, '') + '</td></tr>'; }).join('');
+      body = U.box({ title: req, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th><th>Member</th><th>PNM class</th><th class="r">Credit</th>', rows: tr }) }) +
+        U.pager({ from: from + 1, to: Math.min(from + per, total), total: total, per: per, open: st.overlay === 'per', openAct: 'rs:leaderboards:overlay:' + (st.overlay === 'per' ? '' : 'per'), pickAct: 'rsm:leaderboards:overlay=|page=1|per=', prevAct: 'rs:leaderboards:page:' + (page - 1), nextAct: 'rs:leaderboards:page:' + (page + 1) });
     } else {
-      body = U.box({ title: req, aside: aside, body: src.map(function (b) { var m = D.member(b[0]); return '<div class="row rq-lb"><span class="rq-rank tnum">' + b[1] + '</span>' + U.av(m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + (b[0] === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(m.cls) + '</div></div><span class="tnum ' + (/^0/.test(b[2]) ? 'muted' : 'strong') + '" style="align-self:center">' + b[2] + '</span></div>'; }).join('') }) + pager(ctx, src.length, total);
+      body = U.box({ title: req, aside: aside, body: shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join('') }) +
+        (shown.length < total ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:leaderboards:more:true' }) + '</div>' : '');
     }
-    return { nav: 'leaderboards', body: d ? '<div style="max-width:720px">' + top + body + '</div>' : top + body };
+    // Phones: a list of more than 6 choices opens as a sheet.
+    var overlay = open && isP(ctx) ? SCR.sheet(ctx, { title: 'Who', body: '<div class="sel-sheet" role="listbox" aria-label="Who">' + U.selectItems({ options: opts, cur: whoLabel, pick: 'rsm:leaderboards:overlay=|page=1|more=|who=' }) + '</div>', keepSheet: true }) : '';
+    return { nav: 'leaderboards', body: top + body, overlay: overlay, toast: st.toast };
   };
   // Adjusted: Jordan Lee's profile, where their Service requirement was lowered to 8h for the term. st.tip shows the info popover.
   // The profile is drawn with Jordan's own progress (DATA.progressBy.jl) in place of the sample.
@@ -544,7 +602,9 @@
   };
   function ord(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
-  var NAMES = { reqs: 'reqs', requirements: 'reqs', 'req-form': 'reqForm', 'req-form-edit': 'reqFormEdit', req: 'req', 'req-member': 'reqMember', 'req-pct': 'reqPct', 'req-settings': 'reqSettings', 'task-new': 'taskNew', 'task-edit': 'taskEdit', 'task-members': 'taskMembers', leaderboards: 'leaderboards', task: 'task', 'req-adjusted': 'reqAdjusted' };
+  // The leaderboard comparing PNM classes, for the demo's jump list and the frames; its controls work on the Leaderboards route.
+  S.lbClasses = function (ctx, st) { st = st || {}; var s = { who: 'compare' }; for (var k in st) s[k] = st[k]; return S.leaderboards(ctx, s); };
+  var NAMES = { 'lb-classes': 'lbClasses', reqs: 'reqs', requirements: 'reqs', 'req-form': 'reqForm', 'req-form-edit': 'reqFormEdit', req: 'req', 'req-member': 'reqMember', 'req-pct': 'reqPct', 'req-settings': 'reqSettings', 'task-new': 'taskNew', 'task-edit': 'taskEdit', 'task-members': 'taskMembers', leaderboards: 'leaderboards', task: 'task', 'req-adjusted': 'reqAdjusted' };
   S.reqFormEdit = function (ctx, st) { st = st || {}; var s = {}; for (var k in st) s[k] = st[k]; s.mode = 'edit'; var r = S.reqForm(ctx, s); r.back = isD(ctx) ? null : 'Service'; return r; };
   for (var k in NAMES) S[k] = S[NAMES[k]];
   // Underline tabs scroll so the current tab is in view (Components › Underline tabs), in the demo and the board frames.

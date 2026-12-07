@@ -13,7 +13,7 @@ The first name a **Member** wants to be called. HQ shows it everywhere in place 
 _Avoid_: Nickname, display name
 
 **Account type**:
-The chapter-defined kind of member, such as Pledge, Active or Alumni, recorded per **Term**. One account type can build on another.
+The chapter-defined kind of member, such as Potential New Member, Active or Alumni, recorded per **Term**. One account type can build on another.
 _Avoid_: Status, membership level
 
 **Group**:
@@ -64,8 +64,9 @@ _Avoid_: Family (for a line), named line
 A named group that holds several **Lines**, such as the Phoenix family. A member's family is the family of their line.
 _Avoid_: Line (for a family)
 
-**Pledge class**:
-The **Members** who joined the chapter in the same **Term**, such as the Spring 2027 pledge class. The same thing as a new member class.
+**PNM class**:
+The **Members** who joined the chapter in the same **Term**, such as the Spring 2027 PNM class. PNM stands for Potential New Member, the account type new members start with.
+_Avoid_: pledge class, new member class (the old names for the same thing), Pledge (for the account type)
 
 ## Time
 

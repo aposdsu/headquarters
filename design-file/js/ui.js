@@ -163,8 +163,9 @@ window.U = (function () {
     var segsH = ''; for (var i = 1; i <= total; i++) segsH += '<i' + (i <= cur ? ' class="on"' : '') + '></i>';
     return '<div class="steps-ind"><div class="t-small muted">Step ' + cur + ' of ' + total + '</div><div class="segs-line" aria-hidden="true">' + segsH + '</div></div>';
   }
+  // The bell (DESIGN.md › Bell and notifications) opens the notifications page: no menu. n: what's new since the last visit.
   function bell(n) {
-    return '<button type="button" class="bell' + (n ? '' : ' none') + '" aria-label="Notifications' + (n ? ', ' + n + ' unread' : '') + '" data-act="bell">' + I('bell', 16) + (n ? '<span class="badge"><span class="lt">' + (n > 99 ? '99+' : n) + '</span></span>' : '') + '</button>';
+    return '<button type="button" class="bell' + (n ? '' : ' none') + '" aria-label="Notifications' + (n ? ', ' + (n > 99 ? '99+' : n) + ' new' : '') + '" data-go="notifications">' + I('bell', 16) + (n ? '<span class="badge"><span class="lt">' + (n > 99 ? '99+' : n) + '</span></span>' : '') + '</button>';
   }
   function chosen(o) {
     return '<div class="chosen">' + o.lead + '<div class="row-main"><div class="row-title">' + esc(o.name) + '</div><div class="row-meta">' + esc(o.meta) + '</div>' + (o.err ? '<div class="f-err" style="margin-top:0">' + esc(o.err) + '</div>' : '') + '</div>' + btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + o.name }) + '</div>';
@@ -185,6 +186,42 @@ window.U = (function () {
     var inF = function (x, y) { return (x < 8 && y < 8) || (x > n - 9 && y < 8) || (x < 8 && y > n - 9); };
     for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (!inF(x, y) && rnd() > 0.52) s += '<rect x="' + x + '" y="' + y + '" width="1" height="1"/>';
     return '<div class="qr" role="img" aria-label="Placeholder QR code"><svg viewBox="0 0 ' + n + ' ' + n + '" shape-rendering="crispEdges" fill="#1F2328">' + finder(0, 0) + finder(n - 7, 0) + finder(0, n - 7) + s + '</svg></div>';
+  }
+
+  /* A select that opens its list of choices (DESIGN.md › Don'ts: a select never steps to its next choice on a click).
+     selectBtn({ value, aria, act (opens it), open, options: [label…], cur (label), pick (act prefix; a choice sends pick + ':' + its index),
+     icon, cls, up (opens upward), style, note (a small muted line under the choices), disabled })
+     The menu is a popover under the field, a check on the current choice. Phones show menus of more than 6 as a sheet: selectSheet. */
+  function selectItems(o) {
+    return (o.options || []).map(function (t, i) {
+      var on = t === o.cur;
+      return '<a href="#" class="menu-item sel-opt" role="option" aria-selected="' + on + '"' + (o.pick ? ' data-act="' + o.pick + ':' + i + '"' : '') + '><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t">' + esc(t) + '</span></a>';
+    }).join('') + (o.note ? '<div class="sel-note">' + esc(o.note) + '</div>' : '');
+  }
+  function selectBtn(o) {
+    o = o || {};
+    var b = '<button type="button" class="inp select selbtn' + (o.cls ? ' ' + o.cls : '') + (o.disabled ? ' disabled' : '') + (o.open ? ' focus' : '') + '" aria-haspopup="listbox" aria-expanded="' + !!o.open + '"' + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + (o.act && !o.disabled ? ' data-act="' + o.act + '"' : '') + (o.disabled ? ' disabled' : '') + (o.style ? ' style="' + o.style + '"' : '') + '>' +
+      (o.icon ? I(o.icon, 16) : '') + '<span class="v"><span class="vt">' + esc(o.value) + '</span></span>' + I('chevron-down', 16) + '</button>';
+    var menu = o.open && !o.sheet ? '<div class="popover menu open-in sel-menu' + (o.up ? ' up' : '') + '" role="listbox"' + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + '>' + selectItems(o) + '</div>' : '';
+    return '<span class="sel-anchor"' + (o.wrapStyle ? ' style="' + o.wrapStyle + '"' : '') + '>' + b + menu + '</span>';
+  }
+
+  /* Pagination (DESIGN.md › Components › Table › Pagination), desktop only; phones use "Show more".
+     pager({ from, to, total, per (25 | 50 | 100), open (Rows per page list open), openAct, pickAct, prevAct, nextAct, prevDisabled, nextDisabled }) */
+  // With no o.to, the page holds `per` rows. In the demo, window.HQ_PG ({ open, per }) is the current page's own choice (demo.js), so
+  // every paginated table opens its Rows per page list and keeps the number chosen.
+  var PER = ['25', '50', '100'];
+  function pager(o) {
+    o = o || {};
+    var g = window.HQ_PG || {};
+    var per = +(o.per || g.per || 50), fmt = function (n) { return Number(n).toLocaleString('en-US'); };
+    if (o.to == null) o.to = Math.min((o.from || 1) - 1 + per, o.total || 0);
+    var open = o.open != null ? o.open : !!g.open;
+    var first = o.prevDisabled != null ? o.prevDisabled : (o.from || 1) <= 1, last = o.nextDisabled != null ? o.nextDisabled : (o.to || 0) >= (o.total || 0);
+    return '<div class="pager pg">' +
+      '<div class="pg-per"><span>Rows per page</span>' + selectBtn({ value: String(per), aria: 'Rows per page', act: o.openAct || 'pg:open', open: open, options: PER, cur: String(per), pick: o.pickAct || 'pg:per', up: true, cls: 'pg-sel' }) + '</div>' +
+      '<div class="pg-nav"><span class="tnum">' + fmt(o.from || 1) + '–' + fmt(o.to) + ' of ' + fmt(o.total) + '</span><span class="pg-btns">' +
+      btn('Previous', { disabled: first, act: first ? null : o.prevAct || 'pg:prev' }) + btn('Next', { disabled: last, act: last ? null : o.nextAct || 'pg:next' }) + '</span></div></div>';
   }
 
   // Minimal Markdown for the reading pages: headings, paragraphs, lists, tables, links, bold, HTML comments.
@@ -228,5 +265,6 @@ window.U = (function () {
 
   return { esc: esc, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
     progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, toast: toast,
-    fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches };
+    fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
+    selectBtn: selectBtn, selectItems: selectItems, pager: pager };
 })();

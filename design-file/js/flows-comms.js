@@ -20,26 +20,30 @@
           st('announcement-form', {}, 'Ready to post', 'An image needs a description for screen readers. The audience says “Covers 70 members”.', 'Taps <b>Post announcement</b>', 'Post announcement', DK),
           st('announcements', { posted: true }, 'Posted', 'Back on Announcements with the toast “Posted.”, the new one at the top. The members it’s for are notified.', null, null, DK)] },
         { label: 'A member reads it', steps: [
-          st('overlay', { kind: 'bell' }, 'The bell', '“Diego Flores posted an announcement.”', 'Taps the notification', null, M),
+          st('notifications', {}, 'Notifications', 'The bell opens this page: “Diego Flores posted an announcement.”', 'Taps the notification', 'Diego Flores', M),
           st('announcements', {}, 'Announcements', 'Diego Flores’s post is at the top, with an Urgent label. Hannah Park’s from yesterday has a flyer.', 'Taps Hannah Park’s flyer', null, M),
           st('announcements', { overlay: 'image' }, 'The image, full size', 'A full-screen sheet on phones, a dialog on desktop.', null, null, M)] }
       ] },
 
     /* ---------- The bell and notifications ---------- */
     { page: P, id: 'com-bell', title: 'The bell and the notifications page', who: ['Every member'], ref: 'Components › Bell and notifications; Notification wording',
-      intro: 'Every notification shows in HQ. The bell holds the latest 5. The notifications page holds them all, and its header opens notification settings.',
+      intro: 'Every notification shows in HQ. The bell counts what’s new since the member last opened the notifications page, and opens that page: there’s no menu. Each notification opens what it’s about, and stays unread until it’s opened, marked read or “Mark all as read” is used.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('home', {}, 'Home', 'The bell shows 3 unread.', 'Taps the bell', '3', M),
-          st('overlay', { kind: 'bell' }, 'The bell’s menu', 'Unread ones have a dot. “Mark all as read” clears them.', 'Taps <b>See all notifications</b>', 'See all notifications', M),
-          st('notifications', {}, 'Unread', null, 'Taps <b>All</b>', 'All', M),
-          st('notifications', { tab: 'all' }, 'All', 'Read ones too.', 'Taps the settings icon', 'Notification settings', M),
+          st('home', {}, 'Home', 'The bell shows 3 new.', 'Taps the bell', '3', M),
+          st('notifications', {}, 'Unread', 'Opening the page clears the badge, and nothing else. Unread rows have a dot and a blue tint.', 'Taps the announcement', 'Diego Flores', o({ id: 'nt' }, M)),
+          st('announcements', {}, 'Announcements', 'That notification is read now.', null, null, M)] },
+        { label: 'A spot is held for them', from: 'nt', act: 'Taps <b>Accept spot</b>', steps: [
+          st('notifications', { done: { 'n-spot': 'accepted' } }, 'Accepted', '“You accepted the spot.” takes the buttons’ place, and the row is read. They’re signed up.', null, null, M)] },
+        { label: 'Reading them all at once', from: 'nt', act: 'Taps <b>All</b>', steps: [
+          st('notifications', { tab: 'all' }, 'All', 'Today, Yesterday and Older. Read ones too.', 'Taps <b>Mark all as read</b>', 'Mark all as read', M),
+          st('notifications', { tab: 'all', read: { 'n-behind': true, 'n-spot': true, 'n-ann': true, 'n-task': true } }, 'All read', 'Mark all as read is disabled now.', 'Taps <b>Notification settings</b>', 'Notification settings', M),
           st('set-notifications', { push: 'on', member: true }, 'Notification settings', 'Push and email for each kind.', null, null, M)] },
         { label: 'A file someone shared stopped opening', steps: [
-          st('comms-notifs', { bell: true }, 'In the bell', '“Service partner contacts stopped opening.” It goes to whoever shared the file.', 'Taps the notification'),
+          st('comms-notifs', {}, 'Notifications page', '“Service partner contacts stopped opening.” It goes to whoever shared the file.', 'Taps the notification', 'stopped opening'),
           st('files', { filter: true }, 'Shared files, filtered', 'Only files that no longer open. Alex Kim added this one.')] },
         { label: 'Minutes are posted', steps: [
-          st('comms-notifs', {}, 'Notifications page', '“Minutes for Chapter meeting on Sun, Mar 14 are posted.”', 'Taps the notification', null, M),
+          st('comms-notifs', {}, 'Notifications page', '“Minutes for Chapter meeting on Sun, Mar 14 are posted.”', 'Taps the notification', 'are posted', M),
           st('meeting', { minutes: 'linked' }, 'The event page', 'With the Minutes box.', null, null, M)] }
       ] },
 
@@ -199,17 +203,18 @@
       ] },
 
     /* ---------- Settings itself ---------- */
-    { page: P, id: 'com-settings', title: 'Finding Settings, and privacy', who: ['Every member'], ref: 'Layout › Member settings › Getting there; Privacy',
-      intro: 'Settings is the member’s own account: Account, Notifications, Google Calendar and Privacy. The account menu has it on every size. On phones and tablets, More has it too.',
+    { page: P, id: 'com-settings', title: 'Finding Your settings, and privacy', who: ['Every member'], ref: 'Layout › Member settings › Getting there; Privacy',
+      intro: 'Your settings is the member’s own account: Account, Notifications, Google Calendar and Privacy. It’s never called plain Settings, and never shares the Chapter settings icon. The account menu has it on every size: from the avatar on phones and tablets, and from the account button at the bottom of the sidebar on desktop. On phones and tablets, More has it too.',
       lanes: [
         { label: 'On desktop', steps: [
-          st('overlay', { kind: 'account' }, 'The account menu', 'From the avatar in the top bar.', 'Taps <b>Settings</b>', 'Settings', MD),
-          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Settings opens Account', 'The sub-navigation lists each group.', 'Taps <b>Notifications</b>', 'Notifications', MD),
+          st('home', {}, 'Home', 'The account button sits at the bottom of the sidebar: avatar, name and arrows.', 'Clicks the account button', 'Alex Kim', MD),
+          st('overlay', { kind: 'account' }, 'The account menu', 'It opens upward from the account button.', 'Clicks <b>Your settings</b>', 'Your settings', MD),
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Your settings opens Account', 'The sub-navigation lists each group.', 'Taps <b>Notifications</b>', 'Notifications', MD),
           st('set-notifications', { push: 'on', member: true }, 'Notifications', null, 'Taps <b>Privacy</b>', 'Privacy', MD),
           st('set-privacy', {}, 'Privacy', null, null, null, MD)] },
         { label: 'On a phone', steps: [
-          st('overlay', { kind: 'more' }, 'More', 'Settings comes before Help.', 'Taps <b>Settings</b>', 'Settings', M),
-          st('settings', { push: 'on' }, 'Settings', 'Each group with its summary line.', null, null, M)] },
+          st('overlay', { kind: 'more' }, 'More', 'Your settings comes before Help.', 'Taps <b>Your settings</b>', 'Your settings', M),
+          st('settings', { push: 'on' }, 'Your settings', 'Each group with its summary line.', null, null, M)] },
         { label: 'Turning off recordings', steps: [
           st('set-privacy', {}, 'Record my visits: on', 'Names, numbers and anything typed show as blank blocks.', 'Turns the switch off', null, M),
           st('set-privacy', { rec: false, toast: U.toast('Saved.') }, 'Off', 'HQ still sends error reports, without names or anything typed.', null, null, M)] }
@@ -239,7 +244,7 @@
       ] },
 
     /* ---------- Two-step sign-in ---------- */
-    { page: P, id: 'com-twostep', title: 'Two-step sign-in from Settings', who: ['Every member'], ref: 'Layout › Member settings › Account › Two-step sign-in',
+    { page: P, id: 'com-twostep', title: 'Two-step sign-in from Your settings', who: ['Every member'], ref: 'Layout › Member settings › Account › Two-step sign-in',
       intro: 'The system admin decides for the whole chapter: Off (no box), Optional (each member chooses) or Required (it can’t be turned off). Changing anything asks for the password.',
       lanes: [
         { label: 'Setting it up (Optional)', steps: [
@@ -270,7 +275,7 @@
       intro: 'Changing the password signs the member out on their other devices. A field with an error is emptied; the others keep what was typed.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('set-account', { google: 'connected', tf: 'required' }, 'Settings › Account', null, 'Taps <b>Password</b>', 'Password', M),
+          st('set-account', { google: 'connected', tf: 'required' }, 'Your settings › Account', null, 'Taps <b>Password</b>', 'Password', M),
           st('set-password', {}, 'Change password', null, 'Fills it in, taps <b>Change password</b>', 'Change password', { role: 'member', id: 'pw' }),
           st('set-password', { filled: true, saving: true }, 'Changing…', null, null, null, M),
           st('set-account', { google: 'connected', toast: U.toast('Password changed. You’re signed out on your other devices.') }, 'Back to Account', null, null, null, M)] },

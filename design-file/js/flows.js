@@ -271,8 +271,10 @@
     { page: 'People and admin', id: 'family', title: 'The family tree', who: ['Member', 'Officer with “manage the roster”'], ref: 'Layout › Family tree',
       intro: 'A family holds several lines; a line is a big, their littles, those littles’ littles, and so on.',
       lanes: [
-        { label: 'A member browses', steps: [st('roster', {}, 'Roster', null, 'Taps <b>Family tree</b>', 'Family tree', M), st('family-tree', { member: true }, 'Their big and littles', null, 'Taps the family picker', 'Family:', M), st('family-tree', { member: true, overlay: 'picker' }, 'Choose a family', null, 'Taps <b>Phoenix</b>', 'Phoenix', { role: 'member', hitLast: true }), st('family-tree', { member: true, view: 'family' }, 'The family’s lines', null, null, null, M)] },
-        { label: 'An officer sets a big', steps: [st('family-tree', {}, 'Officer view', null, 'Taps <b>Edit big</b>', 'Edit big'), st('family-tree', { overlay: 'loop' }, 'A loop is refused', null, null, null)] }
+        { label: 'A member browses the tree', steps: [st('roster', {}, 'Roster', null, 'Taps <b>Family tree</b>', 'Family tree', M), st('family-tree', { member: true }, 'The tree, centred on them', 'Drag to move around; the buttons zoom, fit the family and find you.', 'Taps <b>Priya Raman</b>', 'Priya Raman', { role: 'member', id: 'ft' }), st('family-tree', { member: true, sel: 'pr', overlay: 'person' }, 'Priya’s sheet', 'Her big and littles, and View profile.', null, null, M)] },
+        { label: 'On a computer', steps: [st('family-tree', { member: true }, 'The tree and the chosen member', 'Clicking a person fills the right column.', 'Clicks <b>Priya Raman</b>', 'Priya Raman', { role: 'member', size: 'desktop' }), st('family-tree', { member: true, sel: 'pr' }, 'Priya chosen', null, null, null, { role: 'member', size: 'desktop' })] },
+        { label: 'The List view', from: 'ft', act: 'Taps <b>List</b>', steps: [st('family-tree', { member: true, mode: 'list' }, 'Their big and littles', 'One member at a time, with the path above.', 'Taps the family picker', 'Family:', M), st('family-tree', { member: true, mode: 'list', overlay: 'picker' }, 'Choose a family', null, 'Taps <b>Phoenix</b>', 'Phoenix', { role: 'member', hitLast: true }), st('family-tree', { member: true, view: 'family', mode: 'list' }, 'The family’s lines', null, null, null, M)] },
+        { label: 'An officer sets a big', steps: [st('family-tree', { sel: 'ak', overlay: 'person' }, 'Alex’s sheet', null, 'Taps <b>Edit big</b>', 'Edit big', { hitLast: true }), st('family-tree', { overlay: 'loop' }, 'A loop is refused', null, null, null)] }
       ] },
     { page: 'Messages and settings', id: 'email', title: 'Sending a group email', who: ['Officer with “email members”'], ref: 'Layout › Group email',
       intro: 'Sent from the chapter’s address to each member alone, with replies to the officer.',
@@ -285,7 +287,7 @@
       intro: 'The sign-in email is also the contact email. With Google sign-in connected, it has to be disconnected first.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Settings › Account', null, 'Taps <b>Email</b>', 'Email', M),
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Your settings › Account', null, 'Taps <b>Email</b>', 'Email', M),
           st('set-email', { filled: true }, 'Change email', 'The new address, alex.kim@gmail.com, and their password.', 'Taps <b>Send link</b>', 'Send link', M),
           st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'pending', toast: T('Link sent.') }, 'Link sent', 'Until they open the link, they sign in with alex.kim@example.edu.', 'Opens the link in the new address’s inbox', null, { role: 'member', id: 'sent' }),
           st('set-account', { google: 'none', tf: 'optional', emailCodes: true, changed: true }, 'Email changed', 'They sign in with alex.kim@gmail.com now. HQ emails the old address to say so.', null, null, M)] },
@@ -319,7 +321,7 @@
     ['Profiles by account type, and by who is looking', 'Layout › Member profile. What shows follows the account type’s requirements and the viewer’s permissions; the layout is the same.', [
       ['Active, seen by a member with no position: no Progress box, private fields, notes or “…”', [as('gl', rf('Phone', 'phone', 'mprofile', { id: 'jl' }, 'member')), as('gl', rf('Desktop', 'desktop', 'mprofile', { id: 'jl' }, 'member'))]],
       ['Active, seen by an officer who manages the roster: private fields, timeline notes, the “…” menu', [rf('Phone', 'phone', 'mprofile', { id: 'jl' }, 'officer'), rf('Desktop', 'desktop', 'mprofile', { id: 'jl' }, 'officer')]],
-      ['Pledge, seen by an officer: the Progress box shows what a pledge owes', [rf('Phone', 'phone', 'mprofile', { id: 'lp' }, 'officer')]],
+      ['Potential New Member, seen by an officer: the Progress box shows what a PNM owes', [rf('Phone', 'phone', 'mprofile', { id: 'lp' }, 'officer')]],
       ['Alumni, seen by an officer: owes nothing, so no Progress box', [rf('Phone', 'phone', 'mprofile', { id: 'bc' }, 'officer')]],
       ['Associate (an account type the chapter added), seen by an officer: owes only what its type owes', [rf('Phone', 'phone', 'mprofile', { id: 'sr' }, 'officer')]],
       ['Your own profile, as a member with no position: Edit profile, your private fields', [as('gl', rf('Phone', 'phone', 'mprofile', { own: true }, 'member'))]]

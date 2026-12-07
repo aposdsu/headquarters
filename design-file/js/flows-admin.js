@@ -28,21 +28,28 @@
         { label: 'Name too long, or a wrong color', from: 'gen', act: 'Taps <b>Save changes</b>', steps: [st('ch-general', { nameErr: 'long', badColor: true }, 'Two field errors', 'At most 24 characters; a color like #003087.', null, null, D)] },
         { label: 'Removing the logo', from: 'up', act: 'Taps <b>Remove logo</b>', steps: [st('ch-general', { logo: 'uploaded', overlay: 'rmlogo' }, 'Remove the logo?', 'HQ shows the placeholder mark until another is uploaded.', 'Taps <b>Remove logo</b>', 'Remove logo', DL), st('ch-general', {}, 'The placeholder mark', null, null, null, D)] }
       ] },
-    { page: 'Chapter and system admin', id: 'adm-links', title: 'Adding a link to everyone’s menu', who: ['Admin'], ref: 'Chapter settings › Menu links',
-      intro: 'Links show in every member’s menu, under Links, and open in a new tab. A list group has no Save button: each add, edit, move or remove saves on its own.',
+    { page: 'Chapter and system admin', id: 'adm-links', title: 'Changing the menu', who: ['Admin'], ref: 'Chapter settings › Menu',
+      intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06). Home is always first; on phones the next three pages are the tabs. Each change saves on its own.',
       lanes: [
+        { label: 'Hiding a page', steps: [
+          st('ch-menu', {}, 'Menu', 'Pages, then Officer pages, then Links.', 'Turns off <b>Show</b> for Leaderboards', 'Show', d('mn')),
+          st('ch-menu', { hidden: 'leaderboards', toast: U.toast('Hidden from the menu.') }, 'Hidden', 'Gone from every menu. Its page still opens from a link or a notification.', null, null, D)] },
+        { label: 'Moving a page', from: 'mn', act: 'Taps <b>…</b> on Tasks', steps: [
+          st('ch-menu', { menu: 'tasks' }, 'A page’s menu', 'Dragging the handle moves it too.', 'Taps <b>Move up</b>', 'Move up', D),
+          st('ch-menu', { order: 'events.tasks.roster.leaderboards.files.announcements.owe.store', toast: U.toast('Moved.') }, 'Moved', 'Tasks is a phone tab now, and Roster moves to More.', null, null, D)] },
+        { label: 'On a phone', steps: [st('ch-menu', {}, 'Menu', '“Phone tab” marks the three pages after Home. Store’s switch is off: it’s switched off in Feature switches.', null, null, null)] },
         { label: 'Adding a link', steps: [
-          st('ch-links', {}, 'Menu links', null, 'Taps <b>Add link</b>', 'Add link', d('ln')),
-          st('ch-links', { overlay: 'add' }, 'Add a link', 'A name as it shows in the menu, and an address.', 'Types Instagram and its address, taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'add', hitLast: true }),
-          st('ch-links', { added: true, toast: U.toast('Link added. Members see it in their menu.') }, 'Added', 'Instagram is last in the list.', null, null, D)] },
-        { label: 'An address without https://', from: 'add', act: 'Taps <b>Add link</b>', steps: [st('ch-links', { overlay: 'add', err: 'url' }, 'Address refused', '“Enter an address that starts with https:// or http://.”', null, null, D)] },
-        { label: 'A name over 30 characters', from: 'add', act: 'Taps <b>Add link</b>', steps: [st('ch-links', { overlay: 'add', err: 'long' }, 'Name too long', null, null, null, D)] },
+          st('ch-menu', {}, 'The Links box', 'Under the pages. Links open in a new tab.', 'Taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'ln', scroll: 860 }),
+          st('ch-menu', { overlay: 'add' }, 'Add a link', 'A name as it shows in the menu, and an address.', 'Types Instagram and its address, taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'add', hitLast: true }),
+          st('ch-menu', { added: true, toast: U.toast('Link added. Members see it in their menu.') }, 'Added', 'Instagram is last in the list.', null, null, { size: 'desktop', scroll: 860 })] },
+        { label: 'An address without https://', from: 'add', act: 'Taps <b>Add link</b>', steps: [st('ch-menu', { overlay: 'add', err: 'url' }, 'Address refused', '“Enter an address that starts with https:// or http://.”', null, null, D)] },
+        { label: 'A name over 30 characters', from: 'add', act: 'Taps <b>Add link</b>', steps: [st('ch-menu', { overlay: 'add', err: 'long' }, 'Name too long', null, null, null, D)] },
         { label: 'Editing or moving a link', from: 'ln', act: 'Taps a link’s <b>…</b>', steps: [
-          st('ch-links', { overlay: 'menu' }, 'A link’s menu', 'Move up and Move down save at once: “Moved.”', 'Taps <b>Edit</b>', 'Edit', d('lm')),
-          st('ch-links', { overlay: 'edit' }, 'Edit link', null, 'Taps <b>Save link</b>', 'Save link', D),
-          st('ch-links', { toast: U.toast('Saved.') }, 'Saved', '“Saved.”', null, null, D)] },
-        { label: 'Removing a link', from: 'lm', act: 'Taps <b>Remove…</b>', steps: [st('ch-links', { overlay: 'remove' }, 'Remove Discord from the menu?', 'Members stop seeing it in their menu.', 'Taps <b>Remove link</b>', 'Remove link', D), st('ch-links', { removed: true, toast: U.toast('Removed.') }, 'Removed', 'Discord is off the list.', null, null, D)] },
-        { label: 'No links yet', steps: [st('ch-links', { empty: true }, 'No links yet', 'The menu has no Links group while there are none.', 'Taps <b>Add link</b>', 'Add link', D), st('ch-links', { empty: true, overlay: 'add' }, 'Add a link', null, null, null, D)] }
+          st('ch-menu', { overlay: 'menu' }, 'A link’s menu', 'Move up and Move down save at once: “Moved.”', 'Taps <b>Edit</b>', 'Edit', { size: 'desktop', id: 'lm', scroll: 860 }),
+          st('ch-menu', { overlay: 'edit' }, 'Edit link', null, 'Taps <b>Save link</b>', 'Save link', DL),
+          st('ch-menu', { toast: U.toast('Saved.') }, 'Saved', '“Saved.”', null, null, D)] },
+        { label: 'Removing a link', from: 'lm', act: 'Taps <b>Remove…</b>', steps: [st('ch-menu', { overlay: 'remove' }, 'Remove Discord from the menu?', 'Members stop seeing it in their menu.', 'Taps <b>Remove link</b>', 'Remove link', D), st('ch-menu', { removed: true, toast: U.toast('Removed.') }, 'Removed', 'Discord is off the list.', null, null, { size: 'desktop', scroll: 860 })] },
+        { label: 'No links yet', steps: [st('ch-menu', { empty: true }, 'No links yet', 'The menu has no Links group while there are none.', 'Taps <b>Add link</b>', 'Add link', { size: 'desktop', scroll: 860 }), st('ch-menu', { empty: true, overlay: 'add' }, 'Add a link', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-term-new', title: 'Adding a term and making it current', who: ['Admin'], ref: 'Chapter settings › Terms',
       intro: 'One term is current. Home pages, requirements and the roster use it, and position permissions end on its last day unless a transition ends them sooner.',
@@ -77,42 +84,58 @@
       intro: 'A type that builds on another also gets every role given to that type. The order of the list is the order of the roster’s tabs.',
       lanes: [
         { label: 'Adding a type', steps: [
-          st('ch-types', {}, 'Account types', 'Each row says what it builds on and how many members have it.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
+          st('ch-types', {}, 'Account types', 'A table: what each builds on, its membership stage and its members this term. Membership stages sit under it.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
           st('ch-type', { mode: 'new' }, 'New account type', 'Name, name for more than one, and Builds on.', 'Names it Honorary, taps <b>Create account type</b>', 'Create account type', d('tyn')),
           st('ch-types', { added: true, toast: U.toast('Account type created.') }, 'Created', 'Honorary is last in the list.', null, null, D)] },
         { label: 'The name is taken', from: 'tyn', act: 'Taps <b>Create account type</b>', steps: [st('ch-type', { mode: 'new', err: 'name' }, 'Name taken', '“There’s already an account type called Active.”', null, null, D)] },
         { label: 'Editing a type', from: 'tyl', act: 'Taps <b>Active</b>', steps: [
-          st('ch-type', {}, 'Active, building on Pledge', 'The line under Builds on lists the whole chain.', 'Taps <b>Save changes</b>', 'Save changes', d('tye')),
+          st('ch-type', {}, 'Active, building on Potential New Member', 'The line under Builds on lists the whole chain.', 'Taps <b>Save changes</b>', 'Save changes', d('tye')),
           st('ch-types', { toast: U.toast('Saved.') }, 'Saved', '“Saved.”', null, null, D)] },
-        { label: 'A loop', from: 'tyl', act: 'Opens <b>Pledge</b>', steps: [
-          st('ch-type', { id: 'pledge' }, 'Pledge, building on nothing', null, 'Picks Active in Builds on, taps <b>Save changes</b>', 'Save changes', D),
-          st('ch-type', { id: 'pledge', err: 'loop' }, 'A loop is refused', 'Active builds on Pledge already. Choose another type.', null, null, D)] },
+        { label: 'A loop', from: 'tyl', act: 'Opens <b>Potential New Member</b>', steps: [
+          st('ch-type', { id: 'pledge' }, 'Potential New Member, building on nothing', null, 'Picks Active in Builds on, taps <b>Save changes</b>', 'Save changes', D),
+          st('ch-type', { id: 'pledge', err: 'loop' }, 'A loop is refused', 'Active builds on Potential New Member already. Choose another type.', null, null, D)] },
         { label: 'Members have it this term', from: 'tye', act: 'Taps <b>Delete account type…</b>', steps: [
           st('ch-type', { overlay: 'refuse' }, 'Active can’t be deleted', '52 members have it. Give them another account type first.', 'Taps <b>See them on the roster</b>', 'See them on the roster', D),
           st('roster', {}, 'Roster', null, null, null, D)] },
-        { label: 'Another type builds on it', from: 'tyl', act: 'Opens <b>Pledge</b>', steps: [
-          st('ch-type', { id: 'pledge' }, 'Pledge', null, 'Taps <b>Delete account type…</b>', 'Delete account type…', D),
-          st('ch-type', { id: 'pledge', overlay: 'builds' }, 'Pledge can’t be deleted', 'Active builds on Pledge. Change Active first.', null, null, D)] },
+        { label: 'Another type builds on it', from: 'tyl', act: 'Opens <b>Potential New Member</b>', steps: [
+          st('ch-type', { id: 'pledge' }, 'Potential New Member', null, 'Taps <b>Delete account type…</b>', 'Delete account type…', D),
+          st('ch-type', { id: 'pledge', overlay: 'builds' }, 'Potential New Member can’t be deleted', 'Active builds on Potential New Member. Change Active first.', null, null, D)] },
         { label: 'Nobody has it this term', from: 'tyl', act: 'Opens <b>Associate</b>', steps: [
           st('ch-type', { id: 'associate' }, 'Associate', 'No members have it this term.', 'Taps <b>Delete account type…</b>', 'Delete account type…', D),
           st('ch-type', { id: 'associate', overlay: 'delete' }, 'Delete Associate?', 'Members who had it in past terms keep it in those terms’ records.', 'Taps <b>Delete account type</b>', 'Delete account type', DL)] },
-        { label: 'No account types yet', steps: [st('ch-types', { empty: true }, 'No account types yet', 'Like Pledge, Active and Alumni.', 'Taps <b>New account type</b>', 'New account type', D), st('ch-type', { mode: 'new' }, 'New account type', null, null, null, D)] }
+        { label: 'Moving or deleting from the list', from: 'tyl', act: 'Taps <b>…</b> on Active', steps: [
+          st('ch-types', { menu: 'active' }, 'A type’s menu', 'Edit, Move up, Move down and Delete…. Moving saves at once.', 'Taps <b>Delete…</b>', 'Delete…', D),
+          st('ch-types', { overlay: 'delete', del: 'active' }, 'Active can’t be deleted', '52 members have it this term.', null, null, D)] },
+        { label: 'On a phone', steps: [
+          st('ch-types', {}, 'Account types', 'One row per type, New account type under the box.', 'Taps <b>…</b> on Associate', 'More for Associate'),
+          st('ch-types', { menu: 'associate' }, 'Its menu', null, 'Taps <b>Delete…</b>', 'Delete…'),
+          st('ch-types', { overlay: 'delete', del: 'associate' }, 'Delete Associate?', 'Nobody has it this term.', 'Taps <b>Delete account type</b>', 'Delete account type', { hitLast: true }),
+          st('ch-types', { deleted: 'associate', toast: U.toast('Deleted.') }, 'Deleted', null, null, null)] },
+        { label: 'No account types yet', steps: [st('ch-types', { empty: true }, 'No account types yet', 'Like Potential New Member, Active and Alumni.', 'Taps <b>New account type</b>', 'New account type', D), st('ch-type', { mode: 'new' }, 'New account type', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-fields', title: 'Profile fields', who: ['Admin'], ref: 'Members and access › Profile fields',
       intro: 'Profiles show these fields in this order. The first seven are built into HQ and can’t be moved or deleted; the chapter adds its own after them.',
       lanes: [
         { label: 'Adding a field', steps: [
-          st('profile-fields', {}, 'Profile fields', 'Each row: the kind, who sees it and who edits it.', 'Taps <b>Add field</b>', 'Add field', d('pf')),
-          st('profile-field', { id: 'new' }, 'New field', 'Name, kind, who sees it, who edits it, and whether onboarding asks for it.', 'Names it, taps <b>Add field</b>', 'Add field', d('pfn')),
+          st('profile-fields', {}, 'Profile fields', 'Each row: the kind, who sees it, who decides that, and who edits it.', 'Taps <b>Add field</b>', 'Add field', d('pf')),
+          st('profile-field', { id: 'new' }, 'New field', 'Name, kind, who can see it, who decides, who edits it, and whether onboarding asks for it.', 'Names it, taps <b>Add field</b>', 'Add field', d('pfn')),
           st('profile-fields', { toast: 'Saved.', added: true }, 'Added', '“Saved.” The new field, T-shirt size, goes last.', null, null, D)] },
         { label: 'No name', from: 'pfn', act: 'Taps <b>Add field</b> with the name empty', steps: [st('profile-field', { id: 'new', err: true }, 'Refused', '“Give the field a name.”', null, null, D)] },
         { label: 'A choice from a list', from: 'pfn', act: 'Picks <b>Choice from a list</b> in Kind', steps: [st('profile-field', { id: 'major', choice: true }, 'Options', 'One field per option, and Add option.', null, null, D)] },
         { label: 'Editing a chapter field', from: 'pf', act: 'Taps the Major row', steps: [
           st('profile-field', { id: 'major' }, 'Major', 'Who sees it, who edits it, and whether onboarding asks for it.', 'Taps <b>Save field</b>', 'Save field', D),
           st('profile-fields', { toast: 'Saved.' }, 'Saved', '“Saved.”', null, null, D)] },
-        { label: 'A built-in field', from: 'pf', act: 'Taps <b>Birth year</b>', steps: [st('profile-field', { id: 'birth' }, 'Birth year', 'Its name and kind are read only, and it can’t be deleted.', null, null, D)] },
+        { label: 'Who can see it', from: 'pfn', act: 'Opens <b>Who can see it</b>', steps: [
+          st('profile-field', { id: 'major', seeOpen: true }, 'The list', 'Every member, Only some people…, Officers, Private.', 'Picks <b>Only some people…</b>', 'Only some people', D),
+          st('profile-field', { id: 'major', see: 'some' }, 'The picker', 'Account types, groups and positions. Officers who manage the roster always see every field.', null, null, D)] },
+        { label: 'A built-in field', from: 'pf', act: 'Taps <b>Birth year</b>', steps: [st('profile-field', { id: 'birth' }, 'Birth year', 'Its name and kind are read only, and it can’t be deleted. Private, and each member chooses.', null, null, D)] },
+        { label: 'A field the chapter decides', from: 'pf', act: 'Taps <b>Contact phone</b>', steps: [st('profile-field', { id: 'phone' }, 'Contact phone', 'Every member sees it and the chapter decides, so the roster is the chapter’s directory.', null, null, D)] },
+        { label: 'What a member sees', steps: [
+          st('profile-edit', {}, 'Edit profile', 'A field the chapter decides says so. One each member chooses for has its own select.', 'Taps <b>Officers</b> under Birthday', 'Officers', { scroll: 1040 }),
+          st('profile-edit', { eye: 'birthday' }, 'Who can see your birthday', '“Officers who manage the roster always see it.”', 'Keeps <b>Officers</b>, saves', null, { scroll: 1040 }),
+          st('profile', { id: 'ak' }, 'Your profile', 'A field others can’t see names who does: “Officers”, “Only you and roster officers”.', null, null, { scroll: 260 })] },
         { label: 'Deleting a field', from: 'pf', act: 'Taps the <b>…</b> on Major', steps: [
-          st('profile-fields', { overlay: 'fieldmenu' }, 'A field’s menu', 'Move up and Move down save at once.', 'Taps <b>Delete field…</b>', 'Delete field…', D),
+          st('profile-fields', { overlay: 'fieldmenu' }, 'A field’s menu', 'Move up and Move down save at once.', 'Taps <b>Delete field…</b>', 'Delete field…', { size: 'desktop', scroll: 300 }),
           st('profile-fields', { overlay: 'delete' }, 'Delete the Major field?', 'The answers 48 members gave are deleted.', 'Taps <b>Delete field</b>', 'Delete field', D),
           st('profile-fields', { toast: 'Field deleted.', deleted: true }, 'Deleted', '“Field deleted.” Major is gone.', null, null, D)] }
       ] },
@@ -209,7 +232,7 @@
           st('my-permissions', { own: false }, 'Alex Kim’s permissions', 'Sources under each one; a Taken away box for overrides.', null, null, d('mp'))] },
         { label: 'Nothing beyond every member', from: 'mp', act: 'Looks up Liam Patel', steps: [st('my-permissions', { own: false, empty: true }, 'Nothing beyond every member', 'No button.', null, null, D)] },
         { label: 'A member checks their own', steps: [
-          st('my-permissions', {}, 'Your permissions', 'From the account menu, under Settings.', 'Types “refund” in Search permissions', null, M),
+          st('my-permissions', {}, 'Your permissions', 'From the account menu, under Your settings.', 'Types “refund” in Search permissions', null, M),
           st('my-permissions', { q: 'refund' }, 'No match', null, 'Taps <b>Clear search</b>', 'Clear search', M),
           st('my-permissions', {}, 'Your permissions', null, null, null, M)] }
       ] },

@@ -44,9 +44,9 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
 | # | Milestone | Dates | What works at the end |
 |---|---|---|---|
 | 1 | Foundation and chapter setup | Dec 2 to Dec 9 | Sign in (with members changing their own sign-in email), the setup checklist, chapter settings, terms, account types, groups, positions and permissions, inviting and importing members, onboarding. Alongside these: the public home page, the privacy notice and the bare Google Calendar connection (connect, see your own events, show or hide them, disconnect), so Google's review can be sent by December 10 |
-| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in (opening and closing at times the organiser sets), attendance and closing, the calendar with its month, week, day and list views, one public Google calendar per requirement, adding signed-up events to members' own calendars (HQ adds them for members who connect Google Calendar, once Google's second review approves it; until then, and for everyone else, "Add to calendar"), sharing calendars, guests added by organisers and their answers from Google, and the rest of calendar reading: clash marks, event suggestions and the free-time heat map |
-| 3 | Money, notifications and reports | Dec 18 to Dec 26 | Dues (with the Treasurer changing one member's dues in place of waivers), the ledger and budgets (each with who can see it), announcements, notifications and reminders, the task list shown with requirements, transitions between terms, email from the app, the shared file list, minutes as linked Google Docs, and the report builder with charts (ready-made reports first) |
-| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards (listing everyone), waiting lists, carpools, linked events, push notifications, the help page and tooltips, the form builder for tasks, including tasks done by upload (behind a switch until it's ready), and a full test import. Stretch goal, only if everything else is on schedule: private messages, switched off at launch |
+| 2 | Requirements, events and calendar | Dec 9 to Dec 18 | Requirements and progress, events, sign-ups, check-in (opening and closing at times the organiser sets), attendance and closing, extra credit for organisers, chairs and drivers, members volunteering as chairs, the Events page with its list, day, week and month views (3 days in place of week on phones; Events and the calendar are one page, client decision 2026-12-06), one public Google calendar per requirement, adding signed-up events to members' own calendars (HQ adds them for members who connect Google Calendar, once Google's second review approves it; until then, and for everyone else, "Add to calendar"), sharing calendars, guests added by organisers and their answers from Google, and the rest of calendar reading: clash marks, event suggestions and the free-time heat map |
+| 3 | Money, notifications and reports | Dec 18 to Dec 26 | Dues (with the Treasurer changing one member's dues in place of waivers), the ledger and budgets (each with who can see it), announcements, notifications and reminders (with the weekly Sunday email of events), the task list shown with requirements, transitions between terms, email from the app, the shared file list, minutes as linked Google Docs, and the report builder with charts (ready-made reports first) |
+| 4 | The rest, and ready to launch | Dec 26 to Dec 31 | The store, leaderboards (listing everyone, and comparing PNM classes), waiting lists, carpools, linked events, push notifications, the help page and tooltips, the form builder for tasks, including tasks done by upload (behind a switch until it's ready), and a full test import. Stretch goal, only if everything else is on schedule: private messages, switched off at launch |
 | Launch | Members invited | January 1, 2027 | Every Launch feature is built, and members start accepting invitations |
 | Spring | During the semester | January to May 2027 | The "start a new term" screen, private messages if they weren't finished in milestone 4 (planned by the tech lead in December), full-page screenshot tests (`docs/adr/0014-catching-bugs-early.md`), and fixes from real use |
 | Later | After Spring | | Everything in the brief's Later list, starting with the React Native phone app |
@@ -62,25 +62,25 @@ The order inside the milestone, so that each step stands on the one before:
    - The System page in the system admin's pages, starting with database hours and the last backup, and its alerts, with the database-hours alert (50% and 80%) on by default (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
    - The system admin login and the recovery command.
    - Error tracking and recordings of visits with PostHog on the live site, with details hidden, including the check that every kind of error arrives (`docs/adr/0015-recording-how-members-use-hq.md`), so officers' testing in December is recorded from the start.
-   - The PWA shell and the bug report button.
+   - The PWA shell (with its search, bell, settings button and collapsible sidebar, client decision 2026-12-06) and the bug report button.
 2. **Google's app approval, worked on alongside steps 3 to 6 so it can be sent as soon as possible:**
    - The About page (`/about`, the home page address Google is given) and the privacy notice on `hq.aposdsu.org`, both linked from the sign-in screen at `hq.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
-   - A first working version of calendar reading, live on the real web address behind its feature switch: connect a Google Calendar on Google's permission screen, see your own events in HQ (the calendar's List view), show or hide each of your calendars, and disconnect. The heat map moved to milestone 2 (client decision, 2026-12-04). The review should ask for every calendar permission HQ will need, including adding the events members sign up for, for the tech lead to confirm.
+   - A first working version of calendar reading, live on the real web address behind its feature switch: connect a Google Calendar on Google's permission screen, see your own events in HQ (the Events page's List view), show or hide each of your calendars, and disconnect. The heat map moved to milestone 2 (client decision, 2026-12-04). The review should ask for every calendar permission HQ will need, including adding the events members sign up for, for the tech lead to confirm.
    - A short video of that flow, then Google's permission review, sent by about December 10. Google says the review can take up to 10 days.
-3. **Chapter settings and the setup checklist,** with terms and account types.
-4. **Groups, positions, roles and grants:**
+3. **Chapter settings and the setup checklist,** with terms, account types (National ID and graduation class are built-in profile fields) and the Menu group (which pages show, their order and the chapter's links; client decision, 2026-12-06).
+4. **Groups, positions, roles and grants** (with one page to assign every position, and the empty-positions warning, client decision 2026-12-06):
    - Last-admin protection.
    - Position dates: next term's holders added early, position accounts, and permissions that end on the term's last day. Transitions themselves come with tasks in milestone 3.
    - The screen that shows where each permission comes from.
 5. **Members:**
-   - Profiles and profile fields with who can see them.
+   - Profiles and profile fields with who can see them, decided by the chapter or chosen by each member (client decision, 2026-12-06).
    - The invitation list, the spreadsheet and APOonline imports, and records without an email.
    - Invitation email from `notifications@hq.aposdsu.org`, through the outbox and QStash, with bounces read back.
    - Onboarding.
    - Members changing their own sign-in email (after disconnecting Google sign-in), and officers changing it for them.
 6. **Roster tools:**
    - The roster check page and membership stages.
-   - The family tree: families, each holding several lines.
+   - The family tree: families, each holding several lines, drawn as a tree members drag and zoom, with a list view too.
    - The member timeline.
    - Removing and deleting members.
 

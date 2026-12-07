@@ -46,7 +46,7 @@
   var GROUPS = [
     { id: 'exec', name: 'Executive Board', exec: true, pos: [['President', ['df']], ['VP Service', ['pr']], ['VP Fellowship', ['hp']], ['VP Leadership', ['am']], ['Secretary', ['ak']], ['Treasurer', ['mc', 'en'], true], ['Parliamentarian', ['mb']], ['Historian', ['jl']]] },
     { id: 'fellowship', name: 'Fellowship Committee', pos: [['Fellowship Chair', ['sg']], ['Social Lead', ['nw', 'gl']]] },
-    { id: 'membership', name: 'Membership Committee', pos: [['Pledge Educator', ['en']], ['Recruitment Chair', ['gl']]] },
+    { id: 'membership', name: 'Membership Committee', pos: [['Potential New Member Educator', ['en']], ['Recruitment Chair', ['gl']]] },
     { id: 'leadership', name: 'Leadership Committee', pos: [['Leadership Chair', ['am']], ['Workshop Lead', ['hp']], ['Mentorship Lead', []], ['Retreat Lead', ['mb']]] },
     { id: 'finance', name: 'Finance Committee', pos: [['Fundraising Chair', ['jl']], ['Store Manager', ['nw']], ['Sponsorship Lead', []], ['Budget Lead', ['ak']]] },
     { id: 'service', name: 'Service Committee', pos: [['Service Chair', ['sg']], ['Project Lead', ['nw', 'gl']], ['Publicity', []], ['Campus Liaison', ['ak']]] }
@@ -89,8 +89,13 @@
   S.pmGroups = function (ctx, st) {
     st = st || {};
     var a = listAction(ctx, 'New group', { icon: 'plus', act: rs('groups', 'overlay', 'group-form') });
-    var body = head(ctx, 'Groups and positions', null, a.head) + a.under +
+    // Assign positions (decided 2026-12-06): a default button in the header (phones: full width under it, as the header has no room).
+    var assign = U.btn('Assign positions', { icon: 'users', size: 'lg', go: 'groups-assign' });
+    var body = head(ctx, 'Groups and positions', null, isD(ctx) ? '<div class="btn-row">' + assign + a.head + '</div>' : a.head) + a.under +
+      (isD(ctx) ? '' : U.btn('Assign positions', { icon: 'users', size: 'lg', full: true, go: 'groups-assign', attrs: { style: 'margin:-4px 0 16px' } })) +
       '<p class="t-small muted pm-term"><b class="strong">' + TERM + '</b> · holders shown for this term</p>';
+    // While any position has nobody this term, admins see the empty-positions flash, with "Fill them".
+    if (!st.failed && !st.loading && !st.empty && !st.allFilled) body += emptyFlash() + '<div style="height:16px"></div>';
     if (st.failed) return { nav: 'groups', body: body + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' }) };
     if (st.noExec) body += U.flash('attention', 'No group is marked as the executive board, so nobody is an officer yet. <a href="#" data-act="' + rs('group', 'overlay', 'group-form') + '">Choose a group</a>') + '<div style="height:16px"></div>';
     if (st.loading) body += U.box({ body: U.skelRows(3) });
@@ -137,6 +142,43 @@
       ? confirm(ctx, 'Delete ' + g.name + '?', 'This group is the executive board, so it can’t be deleted while it’s marked.', U.flash('info', 'Mark another group as the executive board first.'), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, disabled: true }); })
       : confirm(ctx, 'Delete ' + g.name + '?', 'Its ' + g.pos.length + ' positions go with it. Their holders lose what those positions give them now. Past terms’ records keep them.', U.box({ body: U.row({ title: g.pos.length + ' positions · ' + holders(g) + ' holders · 2 grants' }) }), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, act: 'toast:Deleted ' + g.name + '.' }); });
     return { nav: 'groups', back: d ? null : 'Groups and positions', body: body, actionBar: d ? null : newPos('bar', 'grow'), overlay: ov, toast: st.toast };
+  };
+
+  /* ================= Assign positions (decided 2026-12-06) ================= */
+  function emptyPositions() { var out = []; GROUPS.forEach(function (g) { g.pos.forEach(function (p) { if (!p[1].length) out.push(p[0]); }); }); return out; }
+  function emptyFlash() {
+    var e = emptyPositions(), names = e.length > 3 ? e.slice(0, 2).join(', ') + ' and ' + (e.length - 2) + ' more' : e.slice(0, -1).join(', ') + (e.length > 1 ? ' and ' : '') + e[e.length - 1];
+    return U.flash('attention', e.length + (e.length === 1 ? ' position has' : ' positions have') + ' nobody this term: ' + esc(names) + '. <a href="#" data-go="groups-assign">Fill them</a>');
+  }
+  // /groups/assign, the form page pattern: a term select, then a box per group with a row per position and a member picker.
+  // st.term 'next' (Fall 2027: next term's holders start the transition tasks) ; st.open (the position whose picker list is open) ;
+  // st.invite (the "Invite someone new" fields open on Mentorship Lead) ; st.filled (Mentorship Lead filled, with an invitation) ; st.saving
+  var ASSIGN_PICK = ['gl', 'sg', 'hp', 'jl', 'lp'];
+  S.pmAssign = function (ctx, st) {
+    st = st || {};
+    var d = isD(ctx), next = st.term === 'next', term = next ? NEXT : TERM, sz = d ? 24 : 32;
+    var termSel = U.selectBtn({ value: term, aria: 'Term', act: rs('groups-assign', 'termOpen', !st.termOpen), open: !!st.termOpen, options: [TERM, NEXT], cur: term, pick: 'rsm:groups-assign:termOpen=false|open=|term=' });
+    var termField = '<div class="field pm-asg-term"><div class="f-label"><span>Term</span></div>' + (next ? '<div class="f-hint">Next term’s holders made here start the usual transition tasks.</div>' : '') + termSel + '</div>';
+    var holderRow = function (id) { var m = M(id); return U.chosen({ lead: U.av(m, sz), name: U.name(m), meta: m.type === 'Active' ? 'Active' : m.type }); };
+    var newRow = U.chosen({ lead: U.av(null, sz, { icon: 'mail' }), name: 'Riley Nguyen', meta: 'riley.nguyen@example.edu · Invited when you save' });
+    var picker = function (g, p) {
+      var key = g.id + ':' + p[0], open = st.open === key, inviting = st.invite && p[0] === 'Mentorship Lead';
+      var who = next ? (p[2] ? p[1] : []) : p[1];
+      var chosen = who.map(holderRow).join('') + (st.filled && p[0] === 'Mentorship Lead' && !next ? newRow : '');
+      var list = open ? '<div class="popover menu open-in pick-pop pm-asg-pop" role="listbox">' + ASSIGN_PICK.map(function (id) { var m = M(id); return '<div class="pick-row" role="option" data-act="rsm:groups-assign:open=">' + U.av(m, sz) + '<div style="min-width:0">' + (d ? '<span class="nm">' + esc(U.name(m)) + '</span> <span class="t-small muted">' + esc(m.cls) + '</span>' : '<div class="nm">' + esc(U.name(m)) + '</div><div class="t-small muted">' + esc(m.cls) + '</div>') + '</div></div>'; }).join('') +
+        '<div class="menu-div"></div><a href="#" class="menu-item" data-act="rsm:groups-assign:open=|invite=true">' + I('user-plus', 16) + 'Invite someone new</a></div>' : '';
+      var input = '<div class="pm-asg-in" data-act="rsm:groups-assign:invite=|open=' + (open ? '' : key) + '">' + U.input({ icon: 'search', ph: 'Search members', state: open ? 'focus' : '' }) + list + '</div>';
+      var invite = inviting ? '<div class="pm-asg-new">' + U.field({ label: 'Name', inp: { value: 'Riley Nguyen' } }) + U.field({ label: 'Email', inp: { value: 'riley.nguyen@example.edu', state: 'focus' } }) +
+        '<div class="btn-row" style="margin-top:12px">' + U.btn('Add', { size: d ? 'md' : 'lg', act: 'rsm:groups-assign:invite=|filled=true' }) + U.btn('Cancel', { v: 'invisible', size: d ? 'md' : 'lg', act: 'rsm:groups-assign:invite=' }) + '</div>' +
+        '<p class="t-small muted" style="margin-top:8px">The invitation goes when you save the page.</p></div>' : '';
+      return '<div class="row pm-asg-row"><div class="row-title pm-asg-name">' + esc(p[0]) + '</div><div class="pm-asg-pick">' + input + invite + (chosen ? '<div class="box" style="margin-top:8px">' + chosen + '</div>' : '') + '</div></div>';
+    };
+    var boxes = GROUPS.map(function (g) { return U.box({ title: g.name, body: g.pos.map(function (p) { return picker(g, p); }).join(''), cls: g.pos.some(function (p) { return st.open === g.id + ':' + p[0]; }) ? 'pm-asg-openbox' : '' }); }).join('<div style="height:' + (d ? 24 : 16) + 'px"></div>');
+    var save = function (size, cls) { return U.btn(st.saving ? 'Saving…' : 'Save positions', { v: 'primary', size: size, cls: cls, loading: !!st.saving, loadingText: 'Saving…', act: 'rsm:groups-assign:filled=|invite=|open=|toast=Saved.' + (st.filled ? ' 1 invitation sent.' : '') }); };
+    var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'groups', disabled: !!st.saving }); };
+    var body = head(ctx, 'Assign positions') + '<div class="form">' + termField + '</div><div style="height:24px"></div>' + boxes +
+      (d ? '<div class="btn-row" style="margin-top:32px">' + save('md') + cancel('md') + '</div>' : '');
+    return { nav: 'groups', back: d ? null : 'Groups and positions', width: 'form', body: body, actionBar: save('bar', 'grow') + cancel('bar'), toast: st.toast };
   };
 
   /* ================= A position's page ================= */
@@ -307,7 +349,7 @@
     var own = st.own !== false, who = own ? 'You' : 'Alex';
     var title = own ? 'Your permissions' : 'Alex Kim’s permissions';
     var sub = (own ? 'What you can do' : 'What they can do') + ' in ' + TERM + ', and where each comes from.';
-    var summary = U.box({ body: U.fact('briefcase', st.empty ? 'Not an officer' : 'Officer · Secretary, Executive Board') + U.fact('shield', 'Not an admin') + U.fact('id-card', 'Account type · ' + (st.empty ? 'Pledge' : 'Active')) });
+    var summary = U.box({ body: U.fact('briefcase', st.empty ? 'Not an officer' : 'Officer · Secretary, Executive Board') + U.fact('shield', 'Not an admin') + U.fact('id-card', 'Account type · ' + (st.empty ? 'Potential New Member' : 'Active')) });
     var search = '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search permissions', value: st.q || '', clear: !!st.q }) + '</div>';
     var content;
     if (st.empty) content = U.box({ body: U.empty({ icon: 'key-round', title: 'Nothing beyond every member', text: (own ? 'You have' : 'Liam has') + ' no permissions beyond what every member can do.' }) });
@@ -364,6 +406,6 @@
     return { nav: 'tasks', back: d ? null : 'Tasks', body: body, actionBar: bar, overlay: ov, toast: st.toast };
   };
 
-  var NAMES = { groups: 'pmGroups', group: 'pmGroup', position: 'pmPosition', permissions: 'pmPermissions', role: 'pmRole', 'grant-form': 'pmGrantForm', 'my-permissions': 'pmMine', handover: 'pmHandover' };
+  var NAMES = { 'groups-assign': 'pmAssign', groups: 'pmGroups', group: 'pmGroup', position: 'pmPosition', permissions: 'pmPermissions', role: 'pmRole', 'grant-form': 'pmGrantForm', 'my-permissions': 'pmMine', handover: 'pmHandover' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();
