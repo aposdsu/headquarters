@@ -19,9 +19,11 @@ window.SCR = (function () {
     var left = p.back
       ? '<a class="back" href="#" data-act="back">' + I('chevron-left', 20) + '<span>' + esc(p.back) + '</span></a>'
       : '<a class="home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>';
-    return '<header class="appbar">' + left + '<div class="end">' + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
+    return '<header class="appbar">' + left + '<div class="end">' + srchBtn('sq-btn') + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
       '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(p.me || ME(), 32)) + '</span></div></header>';
   }
+  // Search (DESIGN.md › Components › Search): a bordered square in the app bar, an invisible icon button in the sidebar.
+  function srchBtn(cls) { return '<button type="button" class="' + cls + '" aria-label="Search" data-act="search">' + I('search', 16) + '</button>'; }
   // On the notifications page the bell is current (DESIGN.md › Bell and notifications).
   function curBell(h, p) { return p.nav === 'notifications' ? h.replace('class="bell', 'class="bell cur').replace('data-go="notifications"', 'data-go="notifications" aria-current="page"') : h; }
   // A page's nav key as the menu knows it: the calendar lives in Events now.
@@ -55,12 +57,53 @@ window.SCR = (function () {
     return '<a href="#" class="nav-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>';
   }
   // Desktop (DESIGN.md › The shell › Desktop): everything about the member lives in the sidebar. The top row holds the
-  // logo and app name with the bell at its right end; the bottom holds Help, Report a bug, a divider and the account button.
-  // There's no top bar: the content area starts with the page's own header.
+  // logo and app name, then Search, the bell, Your settings and Collapse (Kingsley, 2026-12-06); the bottom holds Help,
+  // Report a bug, a divider and the account button. There's no top bar: the content area starts with the page's own header.
+  // ctx.navMini: collapsed to the 56px strip; ctx.navPeek: the full sidebar slid out over the page; ctx.navTouch: a touch
+  // screen, where the strip shows Pin navigation instead of sliding out; ctx.tipOn: draw one tooltip (search, bell, settings, collapse).
+  function sbTools(ctx, p, fly) {
+    var n = p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread;
+    var setCur = !!p.yours;
+    return '<div class="sb-tools">' + srchBtn('ibtn') + curBell(U.bell(n), p) +
+      (p.sys ? '' : '<button type="button" class="ibtn' + (setCur ? ' cur' : '') + '" aria-label="Your settings" data-go="settings"' + (setCur ? ' aria-current="page"' : '') + '>' + I('user-cog', 16) + '</button>') +
+      (fly ? '<button type="button" class="ibtn" aria-label="Pin navigation" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>'
+        : '<button type="button" class="ibtn" aria-label="Collapse sidebar" data-act="nav-collapse">' + I('panel-left-close', 16) + '</button>') + '</div>';
+  }
+  // One tooltip, drawn at the shell's level so the sidebar's edge never clips it (Tooltip: inverted, small type).
+  var TIP_NAMES = { search: 'Search', bell: 'Notifications', settings: 'Your settings', collapse: 'Collapse sidebar', pin: 'Pin navigation' };
+  function sbTip(ctx, p) {
+    var k = ctx.tipOn; if (!k || !TIP_NAMES[k]) return '';
+    var order = p.sys ? ['search', 'bell', 'collapse'] : ['search', 'bell', 'settings', 'collapse'];
+    if (ctx.navMini) { // 8px right of the strip, beside the button (the mark's 56px row, then 32px buttons 4px apart)
+      var mo = (ctx.navTouch ? ['pin'] : []).concat(order.slice(0, -1)), i = mo.indexOf(k); if (i < 0) return '';
+      return '<span class="tip sb-tip" role="tooltip" style="left:64px;top:' + (56 + i * 36 + 4) + 'px">' + TIP_NAMES[k] + '</span>';
+    }
+    var j = order.indexOf(k); if (j < 0) return '';
+    var x = 280 - 8 - 1 - (order.length - j) * 32 - (order.length - 1 - j) * 4 + 16; // the button's centre
+    return '<span class="tip sb-tip" role="tooltip" style="left:' + x + 'px;top:48px;transform:translateX(-50%)">' + TIP_NAMES[k] + '</span>';
+  }
   function sidebar(ctx, p) {
-    var cur = navKey(p.nav), open = ctx.acctOpen;
-    var h = '<aside class="sidebar" aria-label="Main"><div class="sb-top"><a class="sb-home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(32) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>' +
-      curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) + '</div><div class="sb-nav">';
+    if (ctx.navMini) return miniStrip(ctx, p) + (ctx.navPeek && !ctx.navTouch ? fullSidebar(ctx, p, true) : '') + sbTip(ctx, p);
+    return fullSidebar(ctx, p, false) + sbTip(ctx, p);
+  }
+  // The collapsed strip: icons only, each with its name as a tooltip and aria-label; the bell's badge becomes a dot.
+  function miniItem(t, cur) { return '<a href="#" class="sbm-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '" aria-label="' + esc(t[1]) + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '</a>'; }
+  function miniStrip(ctx, p) {
+    var cur = navKey(p.nav), n = p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread, me = p.me || ME();
+    var tools = (ctx.navTouch ? '<button type="button" class="ibtn" aria-label="Pin navigation" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>' : '') + srchBtn('ibtn') + curBell(U.bell(n), p) +
+      (p.sys ? '' : '<button type="button" class="ibtn' + (p.yours ? ' cur' : '') + '" aria-label="Your settings" data-go="settings">' + I('user-cog', 16) + '</button>');
+    var groups = p.sys ? [SYS_NAV] : [memberNav(ctx)].concat(showOfficer(ctx) ? [officerNav(ctx)] : []).concat(showAdmin(ctx) ? [adminNav(ctx)] : []).concat([D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; })]);
+    var nav = groups.map(function (g) { return g.map(function (t) { return miniItem(t, cur); }).join(''); }).join('<div class="sbm-div" role="separator"></div>');
+    var foot = p.sys ? miniItem(['help', 'Help', 'circle-help'], cur) + miniItem(['signout', 'Sign out', 'log-out'], cur)
+      : miniItem(['help', 'Help', 'circle-help'], cur) + miniItem(['bug', 'Report a bug', 'bug'], cur) + '<div class="sbm-div" role="separator"></div>' +
+        '<button type="button" class="sbm-acct' + (ctx.acctOpen ? ' is-open' : '') + '" data-act="account" aria-haspopup="menu" aria-expanded="' + (ctx.acctOpen ? 'true' : 'false') + '" aria-label="Account menu, ' + esc(U.name(me)) + '">' + U.av(me, 24) + '</button>';
+    return '<aside class="sidebar mini" aria-label="Main"><div class="sbm-top"><a class="sbm-home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '" aria-label="Home">' + U.mark(32) + '</a></div>' +
+      '<div class="sbm-tools">' + tools + '</div><div class="sbm-nav">' + nav + '</div><div class="sbm-foot">' + foot + '</div></aside>';
+  }
+  function fullSidebar(ctx, p, fly) {
+    var cur = navKey(p.nav), open = ctx.acctOpen && !ctx.navMini;
+    var h = '<aside class="sidebar' + (fly ? ' fly open-in' : '') + '" aria-label="Main"><div class="sb-top"><a class="sb-home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(32) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>' +
+      sbTools(ctx, p, fly) + '</div><div class="sb-nav">';
     if (p.sys) {
       h += '<div class="sb-group">' + SYS_NAV.map(function (t) { return navItem(t, cur); }).join('') + '</div></div><div class="sb-foot">' +
         navItem(['help', 'Help', 'circle-help'], cur) + navItem(['signout', 'Sign out', 'log-out'], cur) + '</div></aside>';
@@ -127,6 +170,90 @@ window.SCR = (function () {
     if (ctx.size !== 'phone') return dialog(ctx, { title: o.title, body: body, foot: U.btn(o.cancel || 'Cancel', { act: 'close-overlay', attrs: { 'data-autofocus': '' } }) + o.danger });
     return sheet(ctx, { title: o.title, body: body, foot: o.danger + U.btn(o.cancel || 'Cancel', { act: 'close-overlay', size: 'lg' }), stack: true });
   }
+
+  /* ---------------- Search (DESIGN.md › Components › Search) ---------------- */
+  // HQ's pages and settings: [name, icon, where it lives, route, everyday words, who may open it ('' everyone, 'o' officers, 'a' admins)].
+  var SRCH_PAGES = [
+    ['Home', 'house', 'Menu', 'home', '', ''], ['Events', 'calendar-days', 'Menu', 'events', 'calendar', ''], ['Roster', 'users', 'Menu', 'roster', 'members directory', ''],
+    ['Tasks', 'list-checks', 'Menu', 'tasks', 'to do', ''], ['Leaderboards', 'list-ordered', 'Menu', 'leaderboards', 'ranking', ''], ['Shared files', 'folder', 'Menu', 'files', 'documents bylaws', ''],
+    ['Announcements', 'megaphone', 'Menu', 'announcements', 'news', ''], ['What I owe', 'wallet', 'Menu', 'owe', 'dues pay payment fees money', ''], ['Store', 'shopping-bag', 'Menu', 'store', 'merch shop', ''],
+    ['Notifications', 'bell', 'Your account', 'notifications', 'alerts', ''], ['Your profile', 'user', 'Your account', 'profile:' + D.me, 'photo', ''],
+    ['Your settings', 'user-cog', 'Your account', 'settings', 'preferences account', ''], ['Notification settings', 'bell', 'Your settings', 'set-notifications', 'email push', ''],
+    ['Change password', 'lock', 'Your settings', 'set-password:change', 'password', ''], ['Two-step verification', 'shield', 'Your settings', 'set-account', '2fa security authenticator', ''],
+    ['Google Calendar', 'calendar', 'Your settings', 'gcal', 'sync', ''], ['Privacy', 'eye', 'Your settings', 'set-privacy', 'recording', ''],
+    ['Closing queue', 'inbox', 'Officer', 'closing', 'close events', 'o'], ['Free time', 'calendar-clock', 'Officer', 'freetime', 'heat map availability', 'o'],
+    ['Requirements', 'clipboard-list', 'Officer', 'requirements', 'credit', 'o'], ['Money', 'banknote', 'Officer', 'money', 'dues budget payments', 'o'],
+    ['Reports', 'chart-column', 'Officer', 'reports', 'export', 'o'], ['Group email', 'mail', 'Officer', 'comms', 'email send', 'o'],
+    ['Members and invitations', 'user-plus', 'Admin', 'members', 'invite import', 'a'], ['Groups and positions', 'network', 'Admin', 'groups', 'committees officers', 'a'],
+    ['Permissions', 'key-round', 'Admin', 'permissions', 'roles access', 'a'], ['Feature switches', 'toggle-right', 'Admin', 'switches', 'flags', 'a'],
+    ['Audit log', 'scroll-text', 'Admin', 'audit', 'history', 'a'], ['Chapter settings', 'settings', 'Admin', 'chapter', 'logo name color', 'a'],
+    ['Menu', 'menu', 'Chapter settings', 'chapter', 'navigation order', 'a'], ['Terms', 'calendar', 'Chapter settings', 'chapter', 'semester dates', 'a'],
+    ['Help', 'circle-help', 'Help', 'help', 'support', '']
+  ];
+  // Where a word starts matching (start of the text or of a word), else -1.
+  function srchAt(text, q) { var t = String(text).toLowerCase(), i = t.indexOf(q); while (i > 0 && /[a-z0-9]/.test(t.charAt(i - 1))) i = t.indexOf(q, i + 1); return i; }
+  function srchHl(text, q) { var i = srchAt(text, q); if (i < 0) return esc(text); return esc(text.slice(0, i)) + '<b>' + esc(text.slice(i, i + q.length)) + '</b>' + esc(text.slice(i + q.length)); }
+  function evStart(e) { var t = e.time.split('–'), a = t[0], ap = /[AP]M/.exec(t[1] || ''); return /[AP]M/.test(a) || !ap ? a : a + ' ' + ap[0]; }
+  // The results as groups of rows: [{ key, title, rows: [{ html, act, two }] }], each group in DESIGN.md's order.
+  function srchGroups(ctx, q) {
+    q = String(q || '').trim().toLowerCase(); if (!q) return [];
+    var everyone = D.members.concat((D.others || []).filter(function (o) { return o && o.first; }));
+    var mem = everyone.filter(function (m) { return srchAt(U.name(m), q) >= 0 || srchAt(m.last, q) >= 0 || (m.fullFirst && srchAt(m.fullFirst, q) >= 0) || (m.email && m.email.toLowerCase().indexOf(q) === 0); }).map(function (m) {
+      return { act: 'srch-go:profile:' + m.id, html: U.av(m, ctx.size === 'desktop' ? 24 : 32) + '<span class="sr-t">' + srchHl(U.name(m), q) + '</span><span class="sr-m">' + esc(m.type) + '</span>' };
+    });
+    var grp = [];
+    (window.PM_GROUPS || []).forEach(function (g) {
+      if (srchAt(g.name, q) >= 0) grp.push({ act: 'srch-go:rs|group:id:' + g.id, html: I('network', 16) + '<span class="sr-t">' + srchHl(g.name, q) + '</span><span class="sr-m">Group</span>' });
+      g.pos.forEach(function (p) { if (srchAt(p[0], q) >= 0) grp.push({ act: 'srch-go:rs|group:id:' + g.id, html: I('network', 16) + '<span class="sr-t">' + srchHl(p[0], q) + '</span><span class="sr-m">Position</span>' }); });
+    });
+    var evs = D.events.map(function (e) { return [e, false]; }).concat(D.past.map(function (e) { return [e, true]; })).filter(function (x) { return srchAt(x[0].title, q) >= 0; }).map(function (x) {
+      return { two: true, act: 'srch-go:event:' + x[0].id, html: I('calendar-days', 16) + '<span class="sr-t">' + srchHl(x[0].title, q) + '<span class="sr-d">' + esc(x[0].date + ' · ' + evStart(x[0]) + (x[1] ? ' · Past' : '')) + '</span></span>' };
+    });
+    var off = ctx.role === 'member', noAdmin = off || ctx.role === 'officer-only' || ctx.role === 'money-only', noOff = off || ctx.role === 'admin-only';
+    var pages = SRCH_PAGES.filter(function (p) { return !(p[5] === 'o' && noOff) && !(p[5] === 'a' && noAdmin); }).filter(function (p) {
+      return srchAt(p[0], q) >= 0 || p[4].split(' ').some(function (w) { return w && w.indexOf(q) === 0; });
+    }).map(function (p) { return { act: 'srch-go:' + p[3], html: I(p[1], 16) + '<span class="sr-t">' + srchHl(p[0], q) + '</span><span class="sr-m">' + esc(p[2]) + '</span>' }; });
+    return [['members', 'Members', mem], ['groups', 'Groups and positions', grp], ['events', 'Events', evs], ['pages', 'Pages', pages]]
+      .filter(function (g) { return g[2].length; }).map(function (g) { return { key: g[0], title: g[1], rows: g[2] }; });
+  }
+  function srchRow(r, i, sel) { return '<div class="sr-row' + (r.two ? ' two' : '') + (i === sel ? ' sel' : '') + (r.cls ? ' ' + r.cls : '') + '" id="sr-' + i + '" role="option" aria-selected="' + (i === sel) + '" data-act="' + r.act + '">' + r.html + '</div>'; }
+  var SRCH_RECENT = ['Beach cleanup', 'Priya', 'dues'];
+  // st: { q, sel, all: a group's key ('Show all'), loading, error, offline, recent: [...] }
+  function searchOverlay(ctx, st) {
+    st = st || {};
+    var q = st.q || '', sel = st.sel == null ? 0 : st.sel, body = '', n = 0, count = 0;
+    if (st.offline) body = '<div class="srch-none">You’re offline. Search needs a connection.</div>';
+    else if (st.error) body = '<div class="srch-none">Couldn’t search right now.<div style="margin-top:16px">' + U.btn('Try again', { act: 'srch-retry' }) + '</div></div>';
+    else if (st.loading) body = [0, 1].map(function (g) { return '<div class="srch-gh"><span class="skel" style="width:' + (g ? 56 : 72) + 'px;margin:4px 0"></span></div>' + [0, 1, 2].map(function (k) { return '<div class="srch-sk"><span class="skel sk16"></span><span class="skel" style="width:' + [180, 140, 210][k] + 'px"></span></div>'; }).join(''); }).join('');
+    else if (!q.trim()) {
+      var rec = st.recent || SRCH_RECENT;
+      body = (rec.length ? '<div class="srch-gh">Recent</div>' + rec.slice(0, 5).map(function (t, i) {
+        return '<div class="sr-row' + (i === sel ? ' sel' : '') + '" id="sr-' + i + '" role="option" aria-selected="' + (i === sel) + '" data-act="srch-recent:' + esc(t) + '">' + I('clock', 16) + '<span class="sr-t">' + esc(t) + '</span>' + U.btn('', { v: 'icon', icon: 'x', size: 'sm', aria: 'Remove from recent searches', act: 'srch-forget:' + esc(t) }) + '</div>';
+      }).join('') : '') + '<div class="srch-hint">Try a name, a group, an event or a page.</div>';
+    } else {
+      var groups = srchGroups(ctx, q);
+      if (st.all) groups = groups.filter(function (g) { return g.key === st.all; });
+      groups.forEach(function (g) { count += g.rows.length; });
+      if (!groups.length) body = '<div class="srch-none">Nothing matches “' + esc(q.length > 40 ? q.slice(0, 40) + '…' : q) + '”.</div>';
+      else body = (st.all ? srchRow({ act: 'srch-all:', html: I('chevron-left', 16) + '<span class="sr-t">All results</span>' }, n++, sel) : '') + groups.map(function (g) {
+        var rows = st.all ? g.rows : g.rows.slice(0, 5);
+        var h = '<div role="group" aria-labelledby="srg-' + g.key + '"><div class="srch-gh" id="srg-' + g.key + '">' + g.title + '</div>' + rows.map(function (r) { return srchRow(r, n++, sel); }).join('');
+        if (!st.all && g.rows.length > 5) h += srchRow({ cls: 'more', act: 'srch-all:' + g.key, html: '<span class="sr-t">Show all ' + g.rows.length + ' ' + (g.key === 'groups' ? 'groups and positions' : g.title.toLowerCase()) + '</span>' }, n++, sel);
+        return h + '</div>';
+      }).join('');
+    }
+    var live = '<span class="sr-only" aria-live="polite">' + (q.trim() && !st.loading ? (count ? count + ' results' : 'No results') : '') + '</span>';
+    var input = '<input id="srch-q" class="srch-in" type="search" role="combobox" aria-expanded="true" aria-controls="srch-list" aria-autocomplete="list" aria-label="Search" autocomplete="off" placeholder="' + (ctx.size === 'phone' ? 'Search HQ' : 'Search members, groups, events and pages') + '" value="' + esc(q) + '"' + (q || st.loading ? ' aria-activedescendant="sr-' + sel + '"' : '') + ' data-autofocus>';
+    var list = '<div class="srch-b" id="srch-list" role="listbox" aria-label="Results">' + body + '</div>';
+    if (ctx.size === 'phone') {
+      return '<div class="srch-full open-in" role="dialog" aria-modal="true" aria-label="Search"><div class="srch-f"><span class="inp">' + I('search', 16) + input + '</span>' + U.btn('Cancel', { v: 'invisible', act: 'close-overlay' }) + '</div>' + list + live + '</div>';
+    }
+    var end = ctx.size === 'desktop' ? '<kbd class="kbd">Esc</kbd>' : U.btn('', { v: 'icon', icon: 'x', size: 'lg', aria: 'Close', act: 'close-overlay' });
+    return '<div class="backdrop" data-act="close-overlay"></div><div class="dialog srch open-in" role="dialog" aria-modal="true" aria-label="Search"><div class="srch-f">' + I('search', 16) + input + end + '</div>' + list +
+      (ctx.size === 'desktop' ? '<div class="srch-foot">↑↓ to move · Enter to open · Esc to close</div>' : '') + live + '</div>';
+  }
+  // How many rows the open results have, for the demo's arrow keys.
+  function searchCount(ctx, st) { var d = document.createElement('div'); d.innerHTML = searchOverlay(ctx, st); return d.querySelectorAll('.sr-row').length; }
 
   /* ---------------- Shared pieces ---------------- */
   function pageHead(ctx, title, o) {
@@ -465,7 +592,7 @@ window.SCR = (function () {
     ctx.acctOpen = true;
     var items = '<div class="menu-who"><div class="row-title">' + esc(U.name(me)) + '</div><div class="row-meta">' + esc(me.email) + '</div></div><div class="menu-div"></div>' +
       '<a href="#" class="menu-item" role="menuitem" data-go="profile:' + D.me + '">' + I('user', 16) + 'Your profile</a><a href="#" class="menu-item" role="menuitem" data-go="settings">' + I('user-cog', 16) + 'Your settings</a><div class="menu-div"></div><a href="#" class="menu-item" role="menuitem" data-go="signin">' + I('log-out', 16) + 'Sign out</a>';
-    var pos = isD(ctx) ? 'left:16px;bottom:60px' : 'top:60px;right:12px'; // desktop: 16px sidebar padding; 16px + the 40px button + 4px from the bottom
+    var pos = isD(ctx) ? (ctx.navMini ? 'left:8px' : 'left:16px') + ';bottom:60px' : 'top:60px;right:12px'; // desktop: the sidebar's padding (8px in the collapsed strip); 16px + the 40px button + 4px from the bottom
     return '<div class="backdrop clear" data-act="close-overlay"></div><div class="popover menu acct-menu open-in' + (isD(ctx) ? ' up' : '') + '" style="' + pos + '" role="menu" aria-label="Account">' + items + '</div>';
   }
 
@@ -941,6 +1068,8 @@ window.SCR = (function () {
     r.toast = st.error ? U.toast('Couldn’t sign you up. Try again.', 'error') : U.toast('Signed up.', 'ok', 'Undo');
     return r;
   };
+  // Search open over home (or the event page): the canvas frames on the Shell page.
+  S.searchOpen = function (ctx, st) { var r = (st.base === 'event' ? S.event(ctx, { id: 'e1' }) : S.home(ctx, {})); r.overlay = searchOverlay(ctx, st); return r; };
   S.overlay = function (ctx, st) {
     var r = st.base === 'event' ? S.event(ctx, { id: 'e1' }) : S.home(ctx, {});
     if (st.kind === 'more') r.overlay = moreSheet(ctx);
@@ -955,5 +1084,5 @@ window.SCR = (function () {
     if (!fn) fn = S.placeholder;
     return shell(ctx, fn(ctx, st || {}));
   }
-  return { render: render, shell: shell, S: S, VH: VH, moreSheet: moreSheet, accountMenu: accountMenu, ntRow: ntRow, ntList: ntList, sheet: sheet, dialog: dialog, modal: modal, MEMBER_NAV: MEMBER_NAV, OFFICER_NAV: OFFICER_NAV, ADMIN_NAV: ADMIN_NAV, SYS_NAV: SYS_NAV };
+  return { render: render, shell: shell, S: S, VH: VH, moreSheet: moreSheet, accountMenu: accountMenu, searchOverlay: searchOverlay, searchCount: searchCount, ntRow: ntRow, ntList: ntList, sheet: sheet, dialog: dialog, modal: modal, MEMBER_NAV: MEMBER_NAV, OFFICER_NAV: OFFICER_NAV, ADMIN_NAV: ADMIN_NAV, SYS_NAV: SYS_NAV };
 })();

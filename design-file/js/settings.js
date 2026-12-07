@@ -28,9 +28,9 @@
       var sub = '<nav class="set-sub" aria-label="Your settings">' + GROUPS.map(function (g) {
         return '<a href="#" class="nav-item' + (g[0] === key ? ' cur' : '') + '" data-go="' + go(g[0]) + '"' + (g[0] === key ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + g[1] + '</span></a>';
       }).join('') + profileLine() + '</nav>';
-      return { nav: '', body: '<h1 class="t-page set-h1">Your settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
+      return { nav: '', yours: true, body: '<h1 class="t-page set-h1">Your settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
-    return { nav: 'more', back: o.back || 'Your settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
+    return { nav: 'more', yours: true, back: o.back || 'Your settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
   window.SETTINGS_FRAME = frame;
 
@@ -53,7 +53,7 @@
     var rows = GROUPS.map(function (g) {
       return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? '<span class="skel" style="width:' + [70, 55, 65, 50][GROUPS.indexOf(g)] + '%;margin-top:4px"></span>' : (g[0] === 'account' ? summary(g[0], st) : esc(summary(g[0], st))), link: true, go: go(g[0]) });
     }).join('');
-    return { nav: 'more', width: 'form', body: '<h1 class="t-page set-h1">Your settings</h1>' + U.box({ body: rows }) + profileLine(), toast: st.toast };
+    return { nav: 'more', yours: true, width: 'form', body: '<h1 class="t-page set-h1">Your settings</h1>' + U.box({ body: rows }) + profileLine(), toast: st.toast };
   };
 
   /* ---------- Account ---------- */

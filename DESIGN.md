@@ -572,7 +572,7 @@ Tailwind 4's defaults, no custom ones:
 |---|---|---|
 | Phone | under 768px (`base`) | Designed at 390px, works from 320px. App bar on top, tab bar at the bottom, one column |
 | Tablet | 768–1023px (`md`) | The tab bar becomes a 72px left rail. The desktop's arrangement at touch sizes (see Tablets) |
-| Desktop | 1024px and up (`lg`) | 248px sidebar, no top bar. Two-column pages, full tables |
+| Desktop | 1024px and up (`lg`) | 280px sidebar (or a 56px icon strip when collapsed), no top bar. Two-column pages, full tables |
 | Wide | 1280px and up (`xl`) | The page stops growing at 1280px, centred in the space right of the sidebar |
 
 **Design order: phone, then tablet, then desktop** (Kingsley, 2026-12-06). Every screen is designed at 390px first, then widened. A screen's tools (its title, view switch, Previous and Next) never scroll out of reach: when a view needs the whole screen, the tools stay pinned and only the view scrolls under them.
@@ -602,7 +602,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 **Phone (under 768px)**
 - **App bar:** 56px, sticky at the top, `canvas-subtle` with a bottom border. The logo mark and app name sit 8px apart. A back button's chevron is 20px and 4px from its text, and starts 4px left of the padding edge, so the arrow's point lines up with the page text.
   - Left: the logo mark (28px) and the app name ("APO HQ", from settings), 16/24 600, linking home. On a detail page the left side is a back button instead: chevron-left plus the parent's name ("Events"), in link blue, with a 44px tap area.
-  - Right, 8px apart: the bell (see Components; it opens the notifications page) and the member's avatar (32px, opens the account menu: Your profile, Your settings and Sign out; see Member settings). There is no global search; lists have their own search fields.
+  - Right, 8px apart, in this order: **Search**, a default-style bordered 32px square button with a 16px `search` icon in `fg-muted` and a 44px tap area (`aria-label` "Search"; it opens Search, see Components), the bell (see Components; it opens the notifications page) and the member's avatar (32px, opens the account menu: Your profile, Your settings and Sign out; see Member settings). Your settings stays in the account menu here; the app bar has no settings button. Lists keep their own search fields, which narrow the list in front of the member; Search finds things anywhere in HQ.
 - **Bottom tab bar:** 64px plus the phone's safe-area inset, `canvas` with a top border.
   - Five equal tabs, each an icon (24px) over a label (label type). Home (`house`) is always first and More (`menu`) always last. The three between are the first three pages of the chapter's menu after Home (see Chapter settings › Menu): to start, Events (`calendar-days`), Roster (`users`) and Tasks (`list-checks`). The desktop sidebar and tablet rail use the same icons.
   - Events holds the calendar (see Events and the calendar), so there's no separate Calendar tab.
@@ -634,19 +634,36 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 | Report a bug | `bug` | Help | `circle-question-mark` |
 | System | `gauge` | Sign out | `log-out` |
 | Events | `calendar-days` | Notifications | `bell` |
+| Search | `search` | Collapse the sidebar | `panel-left-close` |
+| Pin navigation | `panel-left-open` | Free time | `calendar-clock` |
 
   Your settings and Chapter settings never share an icon or a name: `user-cog` is always the member's own, `settings` always the chapter's.
 
   Elsewhere: "Add a note" and "Edit note" use `sticky-note`, the Carpools fact `car`, a phone number `phone`, an image placeholder `image`, a "…" icon button `ellipsis`, a select's arrow `chevron-down`, the account menu's Your profile `user`, the account button's arrows `chevrons-up-down`, a drag handle `grip-vertical`, Customize `layout-grid`, the offline page `wifi-off`, and the button spinner `loader-circle`. A page added later gets its icon here before it's built.
 
 **Tablet (768–1023px)**
+- **App bar:** as on phones, with Search, the bell and the avatar on the right in that order. Your settings stays in the account menu.
 - The bottom tab bar becomes a **left rail**, 72px wide, full height under the app bar, with a right border. Same five items, icon (24px) over label (4px apart), each 64px tall, inset 4px from the rail's edges and 4px apart. The current item gets a `control-hover` background, a 6px radius and `fg-default` 600 text. Pages reached from More mark More, as on phones.
 - **More** opens the same list as a sheet from the left: 320px wide, the screen's full height (over the app bar and the rail), `canvas`, 12px radius on its right corners, the overlay shadow and backdrop. Its header is the sheet header ("More" and an x; see Dialog and sheet), and the list scrolls under it. Escape, the backdrop and the x close it.
 - The page uses the full width right of the rail, with 24px page padding (the one page width below, narrowed by the rail), arranged as Tablets says.
 
 **Desktop (1024px and up)**, laid out the way Monarch and Linear lay out an app: everything that's about the member (their notifications, their account) lives in the sidebar, and the content area belongs to the page.
-- **Sidebar:** 248px, full height, `canvas`, right border. 16px padding at the sides; nav items have 8px side padding. Its middle scrolls on its own; its top row and its bottom stay put.
-  - **Top row:** 56px. The logo mark (32px) and the app name, 8px apart, linking home. At the row's right end, the bell (see Bell and notifications), which opens the notifications page.
+- **Sidebar:** 280px, full height, `canvas`, right border. 16px padding at the sides; nav items have 8px side padding. Its middle scrolls on its own; its top row and its bottom stay put. It was 248px until the top row gained Search, Your settings and Collapse (Kingsley, 2026-12-06): four buttons and the app name need the extra 32px (the name alone needs about 60px).
+  - **Top row** (Kingsley, 2026-12-06, the way Monarch does it): 56px, 16px padding on the left and 8px on the right, so the last icon lines up with the 16px edge.
+    - Left: the logo mark (32px) and the app name, 8px apart, linking home. A long name is cut short with an ellipsis; the buttons never move.
+    - Right, 8px after the name: four invisible icon buttons, 32px square, 4px apart, each a 16px `fg-muted` icon, a 6px radius and `control-hover` on hover, with a tooltip naming it (below the button, after 400ms). In this order: **Search** (`search`, opens Search, see Components), **the bell** (see Bell and notifications), **Your settings** (`user-cog`, opens Your settings, never Chapter settings) and **Collapse** (`panel-left-close`, `aria-label` "Collapse sidebar").
+    - The bell keeps its badge, which here sits over the button's top right corner so all four buttons stay 32px: see Bell and notifications.
+    - On the notifications page the bell is current, and on Your settings and its pages the settings button is: `control-hover` background and `aria-current="page"`.
+    - The system admin's top row has Search (its own pages only), the bell and Collapse. It has no settings button, since Settings is in its navigation.
+  - **Collapsed:** Collapse shrinks the sidebar to a **56px icon strip**, full height, `canvas`, right border, 8px padding at the sides. The page widens into the space it leaves (still up to 1280px).
+    - Top: the logo mark (32px, linking home), centred in a 56px row. Under it, 4px apart: Search, the bell and Your settings, as 40px-wide, 32px-tall invisible icon buttons with the icon centred. The bell's badge becomes an 8px `accent-emphasis` dot with a 2px `canvas` ring at the icon's top right, and its `aria-label` still says the count.
+    - Nav: every item is its icon alone, 40 × 32px, in the same order. Group headings become 1px `border-muted` dividers with 8px around them. The current item keeps its `control-hover` background.
+    - Bottom: Help and Report a bug as icons, the divider, then the account button as just the 24px avatar in a 40px square. It opens the account menu upward as before, left-aligned with the strip's padding.
+    - Every icon has a tooltip with its name, 8px right of the strip, after 400ms, and the name as its `aria-label`.
+  - **Sliding out:** after the pointer rests on the strip for 150ms, the full sidebar slides out over the page from the left (200ms, ease-out), with the overlay shadow and no backdrop. The page doesn't move under it. It slides back (150ms) 300ms after the pointer leaves it, on Escape, or once a page is opened from it. Tabbing into the strip opens it the same way, with focus on the matching item in the full sidebar, and tabbing out closes it. With reduce motion on, it appears and goes at once.
+    - Its top row holds **Pin navigation** (`panel-left-open`) where Collapse was. Pinning puts the sidebar back in its place, and the page narrows again.
+    - A touch screen 1024px or wider has no pointer to rest, so there the strip shows Pin navigation as its first button under the logo mark, and the sidebar never slides out.
+  - **Remembered:** whether the sidebar is collapsed is saved to the member's account, so it stays that way on their next visit and on any computer. Everyone starts with it open. Phones and tablets are never affected.
   - **Nav items:** 32px tall, a 16px icon and body text, 8px between them, 6px radius.
   - **Groups** in this order: the chapter's menu (to start: Home, Events, Roster, Tasks, Leaderboards, Shared files, Announcements, What I owe, and Store while it's switched on; see Chapter settings › Menu); **Officer** and **Admin** (each only with permission); **Links** (the chapter's own links).
   - Group headings are small type, 600, `fg-muted`, 16px above the group.
@@ -3401,6 +3418,31 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
 - **Disabled items** (Members and access): the icon and text at 50% opacity, no hover, and a small `fg-muted` line under the text at full strength saying why ("Signs in with Google only"), so the reason stays readable.
 - **Phone:** menus with more than 6 items open as a sheet instead. A select's list does too: the sheet is titled with the field's label ("Check-in closes"), one 44px row per choice, with a check on the chosen one.
 
+### Search
+Decided 2026-12-06 (Kingsley: Monarch-style controls and a search). One box finds members, groups and positions, events and HQ's own pages. It replaces "no global search". A list's own search field still only narrows that list.
+
+- **Built from:** shadcn `Dialog` (desktop and tablet) and a full-screen layer on phones, with the same listbox as the Picker, written to the WAI-ARIA combobox pattern. Not shadcn's `Command`: it needs the `cmdk` package, which isn't approved.
+- **Opening it:** the Search button (the sidebar's top row on desktop, the app bar on phones and tablets), or `/` or Ctrl+K (⌘K on a Mac) anywhere outside a text field. Closing it returns focus to whatever opened it.
+- **Desktop and tablet:** a dialog 640px wide (never wider than the screen less 24px each side), its top 15% of the window's height from the top, so the results grow downward without the field moving. `canvas`, 12px radius, overlay shadow, the dialog backdrop. On tablets it's centred right of the rail, like the tablet dialog. At most 70% of the window tall; the results scroll and the field stays.
+  - **Field row:** 48px on desktop, 56px on tablets, a 16px `search` icon in `fg-muted` 16px from the left, then the field with no border of its own, body type, placeholder "Search members, groups, events and pages". A 1px `border-default` line under the row. At its right end: on desktop a small "Esc" key hint (small type, `fg-muted`, 1px `border-default`, 4px radius, 2px 6px padding); on tablets an x icon button (40px, `aria-label` "Close").
+  - **Footer, desktop only:** 36px, `canvas-subtle`, a top border, small `fg-muted`: "↑↓ to move · Enter to open · Esc to close".
+- **Phone:** full screen, `canvas`, with no backdrop or radius. The top row is 56px, like the app bar: a 40px search field (with its `search` icon) filling the row, then an invisible "Cancel" button 8px after it. The field's placeholder is the short "Search HQ", since the full one doesn't fit at 390px; the hint under the recent searches says what it finds. The results fill the rest and scroll above the on-screen keyboard.
+- **Results** come as the member types (from the first letter, after a 150ms pause), in groups, in this order, leaving out a group with nothing in it:
+  1. **Members:** a 24px avatar (32px on phones and tablets), the preferred name and last name, and the account type in small `fg-muted` at the row's right end ("Active", "Potential New Member", "Alum"). Finds a member by name, preferred name, or email where the person may see emails. Opens the member's profile.
+  2. **Groups and positions:** the `network` icon, the name, and "Group" or "Position" in small `fg-muted` at the right end. Opens its page in Groups and positions.
+  3. **Events:** the `calendar-days` icon, the event's name, and a date line under it in small `fg-muted` ("Thu, Mar 18 · 2:00 PM"; a past event adds " · Past"). Upcoming events first, soonest first, then past ones, most recent first. Opens the event page.
+  4. **Pages:** HQ's pages and settings the person may open, with the destination's own icon (Layout › The shell › Icons for every destination), its name, and where it lives in small `fg-muted` at the right end ("Your settings", "Money", "Chapter settings"). Each page also answers to everyday words: "dues" and "pay" find What I owe, "password" finds Change password, "logo" finds Chapter settings › General. Opens the page.
+  - **Headings:** small type, 600, `fg-muted`, 12px above (the first 8px) and 4px below, inset to line up with the rows' icons.
+  - **Rows:** 36px on desktop and 44px on phones and tablets, or 52px and 56px with a date line. 8px side padding, 6px radius, 8px from the dialog's edges, a 16px icon or the avatar 8px from the text. The matched letters are 600 in `fg-default`; the rest of the name is 400.
+  - **At most 5 per group.** A group with more ends with a "Show all 12 members" row in `link` color. It shows that group alone, every match, under an "All results" back row (`chevron-left`).
+  - **The selected row** has a `control-hover` background. The first result is selected as results arrive; the arrow keys move the selection (and scroll it into view), Enter opens it, and the pointer selects whatever it rests on. Opening a result closes Search and saves the text to the member's recent searches.
+  - **Only what the person may see:** a page they can't open, an event hidden from them, a member field they may not see, or anything their permissions leave out never appears, not even as a count.
+- **Nothing typed yet:** "Recent" (a heading) and up to 5 of the member's recent searches, newest first, each a row with a 16px `clock` icon and the text, and an x icon button at its right end (on hover on desktop, always on phones and tablets) that removes it (`aria-label` "Remove from recent searches"). Choosing one types it into the field. Under them, or alone when there are none, a hint in small `fg-muted`, 16px padding: "Try a name, a group, an event or a page."
+- **No match:** one line centred, 32px padding, `fg-muted`: "Nothing matches "{text}"." The text the member typed is shown as typed, cut short with an ellipsis after 40 characters.
+- **Loading** (only if results take longer than 300ms): a skeleton heading and three skeleton rows in each group's place (see Loading). Earlier results stay up while new ones load.
+- **Error:** "Couldn't search right now." in `fg-muted`, with a default "Try again" button under it. Offline: "You're offline. Search needs a connection."
+- **Accessibility:** the field is a combobox (`role="combobox"`, `aria-expanded`, `aria-controls` the results list, `aria-activedescendant` the selected row). The results are a listbox with each group as a `group` labelled by its heading. A live region says the count after a pause ("8 results"), or "No results".
+
 ### Filter panel, filter chips and saved filters
 - **The Filter button:** in the list page's search row, with a counter for the filters that are on ("Filter 2").
 - **The panel:** a sheet on phones, titled after the tab ("Filter actives"), and a 360px popover under the button on tablet and desktop (on a tablet with 40px fields, and "Clear all" keeps a 44px tap area). On tablet and desktop the popover stays tied to the button that opened it, and the list behind it changes as filters change.
@@ -3415,8 +3457,9 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
 ### Bell and notifications
 Decided 2026-12-06 (Kingsley: "the notifications button should just lead to the notifications page directly, no notifications dropdown"). It works the way LinkedIn's does: the bell counts what's new, the page shows everything, and each notification opens what it's about.
 
-- **Where the bell sits:** in the app bar on phones and tablets (right side, before the avatar), and at the right end of the sidebar's top row on desktop, next to the app name.
-- **The bell:** a default-style bordered button, 32px tall with a 44px tap area, holding a 16px bell icon in `fg-muted`. Its `aria-label` says the count ("Notifications, 3 new").
+- **Where the bell sits:** in the app bar on phones and tablets (right side, after Search and before the avatar), and in the sidebar's top row on desktop, between Search and Your settings (see Layout › The shell › Desktop).
+- **In the sidebar's top row** the bell is an invisible 32px icon button like its neighbours, and its badge sits over the button's top right corner, 2px in from it: 16px tall, at least 16px wide, 4px side padding, `accent-emphasis` with white 12px 600 numbers, and a 2px `canvas` ring so it stays clear of the icon. In the collapsed strip the badge is an 8px dot instead.
+- **The bell (app bar):** a default-style bordered button, 32px tall with a 44px tap area, holding a 16px bell icon in `fg-muted`. Its `aria-label` says the count ("Notifications, 3 new").
 - **The badge:** inside the button, 4px right of the icon, with 7px padding on the button's sides. A full-radius badge, 20px tall, at least 20px wide, `accent-emphasis` with white label text. More than 99 shows "99+". Nothing new: no badge, and the button is a 32px square.
 - **What the bell does:** opens the notifications page. No menu, no popover, no sheet.
 - **On the notifications page** the bell shows as current (`control-hover` background) at every width, and no tab, rail item or sidebar item is current, since the page isn't one of them. Its back button and way back read "Home".

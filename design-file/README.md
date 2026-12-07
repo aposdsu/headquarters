@@ -9,6 +9,8 @@ Open `index.html` in a browser. Nothing needs installing or serving.
 - **Canvas:** pages on the left, frames on the canvas. Drag or scroll to pan; Ctrl or ⌘ + scroll (or pinch) to zoom. Keys: `+` and `−` zoom, `0` is 100%, `1` fits the page, `2` fits the width. Click a frame to open it larger, then use the arrows to step through frames.
 - **Light, Dark, Both:** the switch at the top redraws every frame in light, dark, or both side by side.
 - **Clickable demo:** "Open demo" at the top. Switch between phone, tablet and desktop widths, and light and dark. The list on the left jumps straight to any screen. Each screen has its own address (`#demo/events`, `#demo/event:e3`), so the browser's Back and Forward step through the screens like real pages, and opening such an address opens that screen.
+- **Search in the demo:** the Search button (the app bar on phone and tablet, the sidebar's top row on desktop), or `/` or Ctrl+K (⌘K) outside a text field, opens Search. Type to filter the placeholder members, groups and positions, events and pages; the arrow keys move the selection, Enter opens it, Escape closes. Recent searches fill in when chosen, and opening a result adds it to them.
+- **Collapsing the sidebar in the demo (desktop):** Collapse (`panel-left-close`) in the sidebar's top row shrinks it to the icon strip. Rest the pointer on the strip, or tab into it, and the full sidebar slides out over the page; Pin navigation (`panel-left-open`) puts it back.
 
 ## What's in it
 
@@ -18,7 +20,7 @@ Open `index.html` in a browser. Nothing needs installing or serving.
 | Views by role | The same app for a member, an officer, an admin, an officer who is also an admin, and the system admin: navigation and home. Then profiles by account type (active, Potential New Member, alumni, associate) and by who's looking |
 | Colors, Typography, Spacing, Icons | Every token in `DESIGN.md`'s frontmatter, with contrast measured live against `DESIGN.md`'s table |
 | Actions and status, Boxes, Fields, Feedback | Every component in `DESIGN.md`'s Components section, with its states, at phone (390), tablet (768) and desktop (1280) |
-| Shell and navigation | App bar and tab bar (Home, Events, Roster, Tasks, More), tablet rail, the desktop sidebar (the bell in its top row, Help, Report a bug and the account button at its bottom, and no top bar), one page width, More sheet, the account menu, the bell, the system admin's navigation |
+| Shell and navigation | App bar (Search, the bell and the avatar) and tab bar (Home, Events, Roster, Tasks, More), tablet rail, the 280px desktop sidebar (its top row holding Search, the bell, Your settings and Collapse; Help, Report a bug and the account button at its bottom; no top bar), its tooltips, the collapsed 56px icon strip, the sidebar sliding out over the page with Pin navigation, one page width, Search (nothing typed and recent searches, results in groups, Show all, no match, loading, couldn't search, offline, and what a member without officer pages sees), More sheet, the account menu, the bell, the system admin's navigation |
 | Home and events, Roster and more, Officer screens, Forms and settings, Sign-in, Reading pages | Every designed screen and its states, full length, at the three widths. Home has its blocks in the member's order (two equal columns on desktop) and Customize home; Roster and more has the notifications page (Unread and All, grouped by day, actions on a row, the "…" menu) |
 | Events and the calendar | The one Events page (decided 2026-12-06: Events and Calendar are the same page): List, Day, 3 days on phones or Week on tablet and desktop, and Month, with the pinned header, the time views filling the screen, every List tab, the event popover in each status, Calendars, the milestone 1 List, Google Calendar settings and calendar colors. Time-view frames are drawn at viewport height, because only their hours scroll. `js/calendar.js` draws it |
 | Settings | The member's own settings, "Your settings": the account menu and More doors, Account (email, password, Google sign-in, two-step sign-in), Notifications, Google Calendar, Privacy and the unsubscribe page, with their states. `js/settings.js` draws it |
@@ -45,10 +47,10 @@ Every name, number, date, place, price and image is a placeholder.
 |---|---|
 | `css/hq.css` | HQ's tokens and components, as `DESIGN.md` specifies them |
 | `css/viewer.css` | The canvas viewer, built from the same tokens |
-| `js/screens.js` | The shell and every screen, drawn for a given width, theme and state |
+| `js/screens.js` | The shell and every screen, drawn for a given width, theme and state. Also Search: its pages list with their everyday words, and the matching that fills its groups |
 | `js/specimens.js` | The component sheets |
 | `js/catalog.js` | The pages and frames, the token pages and the Gaps list |
 | `js/calendar.js` | The Events page and its calendar views, the event popover, Calendars and Google Calendar settings. The old Calendar route opens Events in a calendar view |
-| `js/demo.js` | The clickable demo. Events' view switch, Previous, Next, Today, the List tabs, the popover and its buttons work at each width |
+| `js/demo.js` | The clickable demo. Events' view switch, Previous, Next, Today, the List tabs, the popover and its buttons work at each width, and so do Search, collapsing the sidebar and pinning it back |
 | `js/ui.js`, `js/icons.js`, `js/data.js`, `js/content.js` | Shared builders (a select that opens its list, and the pagination with Rows per page that every paginated table uses), icons, placeholder data (the roster's members, plus the rest of the chapter for the leaderboards and the family tree), reading-page text |
 | `js/members.js`, `js/admin.js`, `js/familytree.js`, `js/requirements.js` | Profiles, Edit profile and Profile fields; Chapter settings (Menu, Account types); the family tree; requirements, tasks and the leaderboards (50 rows to start, the Who list) |

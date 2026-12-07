@@ -51,6 +51,7 @@
     { id: 'finance', name: 'Finance Committee', pos: [['Fundraising Chair', ['jl']], ['Store Manager', ['nw']], ['Sponsorship Lead', []], ['Budget Lead', ['ak']]] },
     { id: 'service', name: 'Service Committee', pos: [['Service Chair', ['sg']], ['Project Lead', ['nw', 'gl']], ['Publicity', []], ['Campus Liaison', ['ak']]] }
   ];
+  window.PM_GROUPS = GROUPS; // Search (screens.js) finds groups and positions by name
   // A group just made with New group (st.added on the Groups page).
   var NEW_GROUP = { id: 'alumni', name: 'Alumni Relations Committee', pos: [] };
   function holders(g) { var s = {}; g.pos.forEach(function (p) { p[1].forEach(function (x) { s[x] = 1; }); }); return Object.keys(s).length; }

@@ -85,7 +85,7 @@ window.CATALOG = (function () {
     return '<div class="doc"><h1 class="doc-h1">Spacing, shape and depth</h1>' +
       '<h2 class="doc-h2">Spacing scale</h2>' + sp.map(function (s) { return '<div class="sp-row"><code>' + s[0] + '</code><span class="sp-bar" style="width:' + s[1] + 'px"></span><span class="muted">' + s[1] + 'px</span></div>'; }).join('') +
       '<div class="box" style="margin-top:16px"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Where</th><th>Phone</th><th>Tablet</th><th>Desktop</th></tr></thead><tbody>' +
-      [['Page padding', '16px', '24px', '32px'], ['Between boxes', '16px', '16px', '24px'], ['Rows inside a box', '12px 16px', '12px 16px', '12px 16px'], ['Above / below a section title', '24px / 8px', '24px / 8px', '24px / 8px'], ['Between fields', '16px', '16px', '16px'], ['Above a form section', '32px', '32px', '32px'], ['Page width (the same on every page)', 'full, less padding', 'right of the rail, less padding', 'right of the sidebar, less padding, up to 1280px, centred beyond (forms 640, reading text 720, on the left edge)'], ['Navigation', 'app bar 56px, tab bar 64px', 'app bar 56px, rail 72px', 'sidebar 248px with the bell and account button; no top bar']].map(function (r) { return '<tr><td class="strong">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
+      [['Page padding', '16px', '24px', '32px'], ['Between boxes', '16px', '16px', '24px'], ['Rows inside a box', '12px 16px', '12px 16px', '12px 16px'], ['Above / below a section title', '24px / 8px', '24px / 8px', '24px / 8px'], ['Between fields', '16px', '16px', '16px'], ['Above a form section', '32px', '32px', '32px'], ['Page width (the same on every page)', 'full, less padding', 'right of the rail, less padding', 'right of the sidebar, less padding, up to 1280px, centred beyond (forms 640, reading text 720, on the left edge)'], ['Navigation', 'app bar 56px (Search, bell, avatar), tab bar 64px', 'app bar 56px (Search, bell, avatar), rail 72px', 'sidebar 280px (a 56px strip when collapsed) with Search, the bell, Your settings, Collapse and the account button; no top bar']].map(function (r) { return '<tr><td class="strong">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
       '<h2 class="doc-h2">Radius</h2><div class="rad-row">' + rad.map(function (r) { return '<div class="rad-cell"><span class="rad" style="border-radius:' + r[1] + '"></span><code>' + r[0] + ' · ' + r[1] + '</code><div class="t-small muted">' + r[2] + '</div></div>'; }).join('') + '</div>' +
       '<p class="t-small muted" style="margin-top:8px">Borders are always 1px. The only 2px lines are the current-tab marker and the focus ring.</p>' +
       '<h2 class="doc-h2">Elevation</h2><p class="doc-lead">Flat by default. Only things that float get a shadow.</p><div class="rad-row">' +
@@ -123,7 +123,7 @@ window.CATALOG = (function () {
   function docFrame(name, fn, w) { return { name: name, w: w || 1280, kind: 'doc', render: function (theme) { return hqRoot(theme, 'desktop', fn(theme), 48); } }; }
   function screenFrames(id, st, o) {
     o = o || {};
-    return WIDTHS.map(function (w) {
+    return WIDTHS.filter(function (w) { return !o.only || o.only.indexOf(w[0]) >= 0; }).map(function (w) {
       var vp = o.viewport === true || o.viewport === w[0];
       return { name: w[2], size: w[0], w: w[1], viewport: vp, placeholder: true, render: function (theme) { var c = { size: w[0], theme: theme, viewport: vp, role: 'officer' }; for (var k in o.ctx || {}) c[k] = o.ctx[k]; return SCR.render(c, id, st); } };
     });
@@ -183,7 +183,33 @@ window.CATALOG = (function () {
       g('Images in announcements', 'Components › Images in announcements', [cr('Kinds', 'images')]),
       g('Error states', 'Components › Error states', [cr('Kinds', 'errors')])] },
     { id: 'shell', title: 'Shell and navigation', icon: 'panel-left', groups: [
-      g('The shell', 'Layout › The shell', [sr('Member home in the shell (phone: app bar and tab bar; tablet: app bar and rail; desktop: the sidebar holds the bell and the account button, and there’s no top bar)', 'home', {}, { viewport: true }), sr('A list page in the one page width (desktop: the page header starts 24px from the top)', 'roster', {}, { viewport: true })]),
+      g('The shell', 'Layout › The shell', [sr('Member home in the shell (phone: app bar with Search, the bell and the avatar, and the tab bar; tablet: the same app bar and the rail; desktop: the 280px sidebar, its top row holding Search, the bell, Your settings and Collapse, and no top bar)', 'home', {}, { viewport: true }), sr('A list page in the one page width (desktop: the page header starts 24px from the top)', 'roster', {}, { viewport: true })]),
+      g('The sidebar’s top row', 'Layout › The shell › Desktop › Top row', [
+        sr('Pointer resting on Collapse: its tooltip, below the button', 'home', {}, { viewport: true, only: ['desktop'], ctx: { tipOn: 'collapse' } }),
+        sr('On Your settings: the settings button is current', 'settings', {}, { viewport: true, only: ['desktop'] }),
+        sr('Nothing new: the bell has no badge', 'home', {}, { viewport: true, only: ['desktop'], ctx: { unread: 0 } }),
+        sr('More than 99 new: the badge reads 99+', 'home', {}, { viewport: true, only: ['desktop'], ctx: { unread: 120 } })]),
+      g('Collapsed sidebar', 'Layout › The shell › Desktop › Collapsed, Sliding out', [
+        sr('Collapsed to the 56px icon strip: the page widens; the bell’s badge is a dot', 'home', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true } }),
+        sr('Pointer resting on Search in the strip: its tooltip, 8px right of the strip', 'home', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true, tipOn: 'search' } }),
+        sr('Pointer on the strip: the full sidebar slides out over the page, with Pin navigation in its top row', 'home', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true, navPeek: true } }),
+        sr('Collapsed on a list page: the page header and table use the wider space', 'roster', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true } }),
+        sr('Account menu from the strip’s avatar', 'overlay', { kind: 'account' }, { viewport: true, only: ['desktop'], ctx: { navMini: true } }),
+        sr('A touch screen 1024px or wider: Pin navigation sits in the strip, and nothing slides out', 'home', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true, navTouch: true } })]),
+      g('Search', 'Components › Search', [
+        sr('Nothing typed yet: recent searches and the hint (phone: full screen; tablet: the dialog right of the rail; desktop: the dialog with the Esc hint and the key footer)', 'searchOpen', {}, { viewport: true }),
+        sr('Nothing typed and no recent searches: the hint alone', 'searchOpen', { recent: [] }, { viewport: true }),
+        sr('Typing “pr”: members, groups and positions, and pages, the first result selected', 'searchOpen', { q: 'pr' }, { viewport: true }),
+        sr('The arrow keys move the selection', 'searchOpen', { q: 'pr', sel: 3 }, { viewport: true }),
+        sr('Typing “clean”: events with a date line, upcoming first, then past', 'searchOpen', { q: 'clean' }, { viewport: true }),
+        sr('Everyday words: “dues” finds What I owe and Money', 'searchOpen', { q: 'dues' }, { viewport: true }),
+        sr('Only what the person may see: for a member, “dues” finds What I owe only', 'searchOpen', { q: 'dues' }, { viewport: true, ctx: { role: 'member' } }),
+        sr('More than 5 in a group: “Show all”', 'searchOpen', { q: 'a' }, { viewport: true }),
+        sr('Show all: one group, every match, under “All results”', 'searchOpen', { q: 'a', all: 'members' }, { viewport: true }),
+        sr('No match', 'searchOpen', { q: 'xylophone' }, { viewport: true }),
+        sr('Loading (after 300ms): skeleton rows', 'searchOpen', { q: 'mar', loading: true }, { viewport: true }),
+        sr('Couldn’t search', 'searchOpen', { q: 'mar', error: true }, { viewport: true }),
+        sr('Offline', 'searchOpen', { q: 'mar', offline: true }, { viewport: true })]),
       g('More', 'Layout › The shell › More', [sr('More sheet (desktop shows everything in the sidebar)', 'overlay', { kind: 'more' }, { viewport: true })]),
       g('Account menu', 'Member settings › Getting there; Layout › The shell', [sr('Account menu: your name and email, Your profile, Your settings, Sign out (phone and tablet: from the avatar; desktop: opens upward from the account button)', 'overlay', { kind: 'account' }, { viewport: true })]),
       g('The bell', 'Components › Bell and notifications', [sr('The bell opens the notifications page (no menu): the app bar on phones and tablets, the sidebar’s top row on desktop', 'notifications', {}, { viewport: true })]),
