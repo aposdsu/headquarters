@@ -152,8 +152,14 @@ window.DEMO = (function () {
      Back and Forward step through the screens like real pages and a copied link opens the same screen. */
   function key(route, params) { return route + (params && params.id ? ':' + params.id : ''); }
   function hashOf() { return '#demo/' + (S.role === 'sysadmin' && S.route !== 'signin' ? 'sys:' : '') + key(S.route, S.params); }
+  // The screens an address may open: the jump list's, plus each one this visit has put in the address.
+  var KNOWN = [];
+  function knowTarget(t) { if (KNOWN.indexOf(t) < 0) KNOWN.push(t); }
+  function knownTarget(t) { var i = KNOWN.indexOf(t); return i >= 0 ? KNOWN[i] : null; }
+  JUMPS.forEach(function (g) { g[1].forEach(function (j) { knowTarget(j[1]); }); });
   function syncHash(replace) {
     var h = hashOf();
+    knowTarget(h.slice(6));
     if (location.hash === h) return;
     try { history[replace ? 'replaceState' : 'pushState'](null, '', h); } catch (e) { if (!replace) location.hash = h; } // pushState can be refused on some file:// pages
   }
@@ -161,10 +167,13 @@ window.DEMO = (function () {
   function fromHash() {
     var m = /^#demo\/(.+)$/.exec(location.hash || '');
     if (!m) return false;
-    var target = decodeURIComponent(m[1]);
-    if ('#demo/' + target === hashOf()) return false;
+    var asked = decodeURIComponent(m[1]);
+    if ('#demo/' + asked === hashOf()) return false;
+    // Only a screen the demo knows, and the demo's own copy of its name: anything else opens Home.
+    var target = knownTarget(asked) || knownTarget(asked.replace(/^sys:/, '')) || 'home';
     var top = S.stack[S.stack.length - 1];
     go(target, { fromHash: true, pop: !!top && key(top.route, top.params) === target.replace(/^sys:/, '') });
+    if (target !== asked) syncHash(true); // an unknown address shows Home, and says so
     return true;
   }
   function go(target, opt) {
