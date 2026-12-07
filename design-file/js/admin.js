@@ -24,7 +24,7 @@
   function addBtnBelow(ctx, text, act) { return !isP(ctx) ? '' : '<div style="margin-top:12px">' + U.btn(text, { size: 'lg', icon: 'plus', full: true, act: act }) + '</div>'; }
 
   /* ---------- One settings frame for Chapter settings and the system admin's Settings (the Member settings layout) ---------- */
-  var CH = { title: 'Chapter settings', nav: 'chapter', home: 'chapter', groups: [
+  var CH = { title: 'Settings', nav: 'chapter', home: 'chapter', groups: [
     ['general', 'General', 'settings', 'ch-general'], ['menu', 'Menu', 'panel-left', 'ch-menu'],
     ['terms', 'Terms', 'calendar-range', 'ch-terms'], ['types', 'Account types', 'users', 'ch-types'], ['fields', 'Profile fields', 'id-card', 'profile-fields'],
     ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['google', 'Google connection', 'link-2', 'ch-google']] };
@@ -38,9 +38,10 @@
     var fl = o.flash ? o.flash + '<div class="set-gap"></div>' : '';
     var lead = o.lead ? '<p class="set-lead ad-lead">' + o.lead + '</p>' : '';
     if (!isP(ctx)) {
-      var sub = '<nav class="set-sub" aria-label="' + esc(cfg.title) + '">' + visible(cfg, o.only).map(function (g) {
+      // Chapter groups sit under You in the one Settings sub-navigation (DESIGN.md › Settings); the system admin's Settings keeps its own.
+      var sub = cfg.sys ? '<nav class="set-sub" aria-label="' + esc(cfg.title) + '">' + visible(cfg, o.only).map(function (g) {
         return '<a href="#" class="nav-item' + (g[0] === key ? ' cur' : '') + '" data-go="' + g[3] + '"' + (g[0] === key ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + g[1] + '</span></a>';
-      }).join('') + '</nav>';
+      }).join('') + '</nav>' : SCR.setSub(ctx, key, visible(cfg, o.only));
       return { sys: !!cfg.sys, nav: cfg.nav, body: '<h1 class="t-page set-h1">' + esc(cfg.title) + '</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + lead + fl + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
     return { sys: !!cfg.sys, nav: cfg.nav, back: o.back || cfg.title, width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + lead + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
@@ -78,12 +79,12 @@
 
   /* ================= Chapter settings ================= */
   var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
+  window.CH_SUM = CH_SUM; // settings.js lists the Chapter group on phones with these
+  // /chapter and /chapter/... redirect to /settings and /settings/chapter/... : on phones, the Settings list (You, then Chapter).
   S.chapterSettings = function (ctx, st) {
     st = st || {};
     if (!isP(ctx)) return S.chGeneral(ctx, st);
-    var sums = {}; for (var k in CH_SUM) sums[k] = esc(CH_SUM[k]);
-    if (st.gbroken) sums.google = '<span class="ad-bad">Sending account disconnected</span>';
-    return home(ctx, CH, sums, st);
+    return S.settingsHome(ctx, st);
   };
 
   // General. st.logo: placeholder | uploaded | uploading | small | notpng | notsquare ; st.badColor ; st.nameErr ; st.saving ; st.overlay: rmlogo
@@ -334,14 +335,15 @@
   // The admins' warning, on every page. st.which: send | cal | both
   function gWarn(which) {
     var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'] }[which || 'send'];
-    return U.flash('attention', '<b>' + t[0] + '</b> ' + t[1] + ' <a href="#" data-go="ch-google">Reconnect</a>', null, { cls: 'global-flash' });
+    // An admin warning is a banner under the page header, with no x: it stays until the connection is fixed (Components › Banner).
+    return U.banner('attention', '<b>' + t[0] + '</b> ' + t[1] + ' <a href="#" data-go="ch-google">Reconnect</a>');
   }
-  S.googleWarn = function (ctx, st) { var r = S.home(ctx, {}); r.gflash = gWarn((st || {}).which); return r; };
+  S.googleWarn = function (ctx, st) { var r = S.home(ctx, {}); r.banner = gWarn((st || {}).which); return r; };
   var errors0 = S.errors;
   S.errors = function (ctx, st) { if (st && st.kind === 'google') return S.googleWarn(ctx, { which: 'send' }); return errors0(ctx, st); };
 
   /* ================= Feature switches and the Testers group ================= */
-  var SW = [['Chapter setup', 'Chapter settings, terms and account types', 2, 'Mar 2 by Priya Raman'], ['Audit log', 'The audit log page', 2, 'Mar 2 by Priya Raman'], ['Two-step sign-in', 'Two-step sign-in for admins and members', 1, 'Mar 10 by Diego Flores'],
+  var SW = [['Chapter setup', 'The chapter’s settings, terms and account types', 2, 'Mar 2 by Priya Raman'], ['Audit log', 'The audit log page', 2, 'Mar 2 by Priya Raman'], ['Two-step sign-in', 'Two-step sign-in for admins and members', 1, 'Mar 10 by Diego Flores'],
     ['Bug reports', 'Report a bug, on every page', 1, 'Mar 4 by Priya Raman'], ['Calendar reading', 'Members connecting Google Calendar', 1, 'Mar 12 by Priya Raman'], ['Check-in', 'QR check-in at events', 0, 'Never changed'], ['The store', 'The chapter store and orders', 0, 'Never changed'], ['Reports', 'Reports and charts', 0, 'Never changed']];
   var TESTERS = ['pr', 'df', 'mc', 'hp', 'am', 'mb'];
   // st.tab: switches | testers ; st.overlay: everyone | off ; st.loading ; st.over (index → state) ; st.emptyTesters
@@ -399,7 +401,7 @@
   // Filtered to Priya Raman, last 7 days: her two rows above and more of her changes, newest first (38 in all; the newest 10 drawn).
   var AUDIT_PR = [AUDIT[0], ['pr', 'changed {r}’s first day from Jun 7 to Jun 1.', 'Summer 2027', 'Term', 'Mar 15, 9:30 AM'], ['pr', 'added the menu link {r}.', 'Service hour form', 'Menu link', 'Mar 14, 5:12 PM'],
     ['pr', 'granted Event organiser to {r} for Spring 2027.', 'Service Chair', 'Position', 'Mar 14, 11:48 AM'], ['pr', 'added {r} to testers.', 'Maya Chen', 'Member', 'Mar 13, 4:40 PM'], AUDIT[4],
-    ['pr', 'changed the time zone in {r}.', 'Chapter settings', 'Chapter setting', 'Mar 12, 2:05 PM'], ['pr', 'renamed the position {r}.', 'Publicity', 'Position', 'Mar 11, 10:17 AM'],
+    ['pr', 'changed the time zone in {r}.', 'Settings › General', 'Chapter setting', 'Mar 12, 2:05 PM'], ['pr', 'renamed the position {r}.', 'Publicity', 'Position', 'Mar 11, 10:17 AM'],
     ['pr', 'added the profile field {r}.', 'Hometown', 'Profile field', 'Mar 10, 7:55 PM'], ['pr', 'made {r} the executive board.', 'Executive Board', 'Group', 'Mar 9, 1:22 PM']];
   function auditWho(id, size) {
     if (id === 'hq') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
@@ -488,7 +490,7 @@
     var summary = st.loading ? '' : look.length ? U.flash(danger ? 'danger' : 'attention', look.length === 1 ? '1 thing needs a look' : look.length + ' things need a look', null, { extra: '<ul class="ad-look">' + look.map(function (t) { return '<li><a href="#">' + esc(t) + '</a></li>'; }).join('') + '</ul>' }) : '<p class="t-small muted">Everything is within its limit.</p>';
     // Desktop: the service boxes in two alternating columns, as Home's blocks; Usage elsewhere full width under both.
     var grid = isD(ctx) ? '<div class="ad-syscols"><div class="stack">' + [boxes[0], boxes[2], boxes[4]].join('') + '</div><div class="stack">' + [boxes[1], boxes[3], boxes[5]].join('') + '</div></div>' + boxes[6] : '<div class="stack">' + boxes.join('') + '</div>';
-    return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + grid, gflash: !sysadmin && gb ? gWarn('send') : '', toast: st.toast };
+    return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + grid, banner: !sysadmin && gb ? gWarn('send') : '', toast: st.toast };
   };
 
   /* ================= System admin: Admins ================= */

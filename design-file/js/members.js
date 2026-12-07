@@ -454,7 +454,7 @@
     };
     var withUnder = function (fieldHtml, key) { return fieldHtml.slice(0, -6) + under(key) + '</div>'; }; // inside the field, 8px under it
     var photo = '<div style="display:flex;gap:16px;align-items:center">' + U.av(mm, 96) + '<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">' + U.btn('Change photo', { size: bsz(ctx), act: own ? 'crop' : null }) + U.btn('Remove photo', { v: 'danger-outline', size: bsz(ctx) }) + '</div></div>';
-    var emailHint = own ? 'You also sign in with this. Change it in Your settings, under Account.' : mm.first + ' also signs in with this. <a href="#" data-act="rsx:profile:overlay,id:email,jl:">Change sign-in email</a>';
+    var emailHint = own ? 'You also sign in with this. Change it in Settings, under Account.' : mm.first + ' also signs in with this. <a href="#" data-act="rsx:profile:overlay,id:email,jl:">Change sign-in email</a>';
     var form = '<div class="field"><div class="f-label">Profile photo<span class="opt">Optional</span></div>' + photo + '</div>' +
       '<div class="form-section"><h2 class="t-section">Name</h2>' + U.field({ label: 'First name', inp: { value: full } }) + U.field({ label: 'Middle name', opt: true, inp: {} }) + U.field({ label: 'Last name', inp: { value: mm.last } }) +
         withUnder(U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in HQ.', inp: { value: mm.first } }), 'name') +
@@ -490,10 +490,10 @@
   function chapterFrame(ctx, group, title, inner, o) {
     o = o || {};
     if (!isP(ctx)) {
-      var sub = '<nav class="set-sub" aria-label="Chapter settings">' + (window.CH_GROUPS || []).map(function (g) { var cur = g[1] === group; return '<a href="#" class="nav-item' + (cur ? ' cur' : '') + '" data-go="' + (OWN_GO[g[1]] || g[3]) + '"' + (cur ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + esc(g[1]) + '</span></a>'; }).join('') + '</nav>';
-      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Chapter settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + inner + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
+      var sub = SCR.setSub(ctx, group);
+      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + inner + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
-    return { nav: 'chapter', back: o.back || 'Chapter settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + inner, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
+    return { nav: 'chapter', back: o.back || 'Settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + inner, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
   function saveBar(ctx, text, act, cancelGo) {
     var g = function (size, cls) { return U.btn(text, { v: 'primary', size: size, cls: cls, act: act }); };
@@ -605,7 +605,7 @@
     if (w === 'setpw') inner += '<h1>Set a password</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now. Google sign-in was disconnected, so set a password to sign in with.</p>' +
       '<div class="mb-auth-form">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '', state: 'focus' } }) + U.field({ label: 'Confirm new password', inp: {} }) + '</div><div class="ci-act">' + U.btn('Set password', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
     else if (w === 'expired') inner += '<h1>This link has expired</h1><p class="mb-auth-line">You still sign in with jordan.lee@example.edu. To try again, ask an officer to send a new link.</p><div class="auth-foot"><a href="#" data-go="signin">Back to sign in</a></div>';
-    else inner += '<h1>Email changed</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now' + (w === 'done-google' ? ', and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Your settings, under Account.' : '.') + '</p><div class="ci-act">' + U.btn('Continue to HQ', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
+    else inner += '<h1>Email changed</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now' + (w === 'done-google' ? ', and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Settings, under Account.' : '.') + '</p><div class="ci-act">' + U.btn('Continue to HQ', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
     return { bare: true, body: '<div class="auth">' + inner + '</div>' };
   };
 

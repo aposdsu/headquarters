@@ -111,10 +111,10 @@
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size }); };
     var b = bar2(ctx, green, cancel);
     if (ctx.size !== 'phone') {
-      var sub = '<nav class="set-sub" aria-label="Chapter settings">' + (window.CH_GROUPS || []).map(function (x) { var cur = x[1] === g; return '<a href="#" class="nav-item' + (cur ? ' cur' : '') + '" data-go="' + x[3] + '"' + (cur ? ' aria-current="page"' : '') + '>' + I(x[2], 16) + '<span>' + esc(x[1]) + '</span></a>'; }).join('') + '</nav>';
-      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Chapter settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(g) + '</h2><div class="form">' + form + '</div>' + b.foot + '</div></div>', actionBar: b.actionBar, toast: st.toast };
+      var sub = SCR.setSub(ctx, g);
+      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(g) + '</h2><div class="form">' + form + '</div>' + b.foot + '</div></div>', actionBar: b.actionBar, toast: st.toast };
     }
-    return { nav: 'chapter', back: 'Chapter settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(g) + '</h1><div class="form">' + form + '</div>', actionBar: b.actionBar, toast: st.toast };
+    return { nav: 'chapter', back: 'Settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(g) + '</h1><div class="form">' + form + '</div>', actionBar: b.actionBar, toast: st.toast };
   };
 
   /* ================= Forms for tasks ================= */
@@ -401,7 +401,8 @@
     var views = ['table', 'bar', 'line'], view = isNaN(+st.view) ? (st.view || 'table') : views[+st.view];
     var att = st.report === 'attendance' || view === 'line', d = isD(ctx);
     var name = st.fresh ? 'New report' : att ? 'Chapter meetings by week' : 'Hours by member';
-    var actions = d ? '<div class="btn-row">' + U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded hours-by-member-2027-03-15.csv.' }) + U.btn(st.fresh ? 'Save' : 'Save changes', { v: 'primary', size: 'lg', act: 'rs:report:overlay:save' }) + '</div>' : '';
+    var hid = !!st.sumHidden;
+    var actions = d ? '<div class="btn-row">' + SCR.hideSummaryBtn(ctx, hid, 'rs:report:sumHidden:' + !hid) + U.btn(st.fresh ? 'Save' : 'Save changes', { v: 'primary', size: 'lg', act: 'rs:report:overlay:save' }) + '</div>' : '';
     var selects = '<div class="rp-sets">' + U.field({ label: 'Report on', inp: { value: att ? 'Attendance' : 'Credit', select: true } }) + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>';
     var viewSeg = U.segs([['Table', 'table'], ['Bar', 'chart-bar'], ['Line', 'chart-line']], views.indexOf(view), { act: 'rs:report:view', aria: 'View', alwaysIcon: true });
     var colsOpen = st.overlay === 'columns' && !isP(ctx);
@@ -440,7 +441,11 @@
       overlay = SCR.sheet(ctx, { title: 'Report settings', body: setBody, foot: U.btn('Done', { v: 'primary', size: 'lg', cls: 'grow', act: 'close-overlay', attrs: { style: 'flex:1' } }) });
     }
     var bar = d ? null : U.btn(st.fresh ? 'Save' : 'Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:report:overlay:save' }) + U.btn('Download CSV', { size: 'bar', icon: 'download', act: 'toast:Downloaded.' });
-    return { nav: 'reports', back: 'Reports', width: d ? 'wide' : '', body: head(ctx, name, null, actions) + selects + tools + box, actionBar: bar, overlay: overlay, toast: st.toast };
+    // Summary column (DESIGN.md › Page patterns › Summary column): the report's totals and Download CSV beside the results.
+    var row = function (k, v) { return '<div class="sum-row"><span class="k">' + k + '</span><span class="tnum">' + v + '</span></div>'; };
+    var sumBox = st.loading ? '' : U.box({ title: 'Totals', body: (st.empty ? row('Members', '0') : row('Members', '52') + row('Credit', '512h 30m') + row('Average', '9h 51m') + row('Highest', '41h')) +
+      (d ? '<div class="sum-pad">' + U.btn('Download CSV', { icon: 'download', size: 'md', full: true, act: 'toast:Downloaded hours-by-member-2027-03-15.csv.' }) + '</div>' : '') });
+    return { nav: 'reports', back: 'Reports', width: d ? 'full' : '', body: head(ctx, name, null, actions) + selects + (sumBox ? SCR.summaryCols(ctx, tools + box, [sumBox], hid) : tools + box), actionBar: bar, overlay: overlay, toast: st.toast };
   };
 
   var NAMES = { 'checkin-screen': 'checkinScreen', 'checkin-page': 'checkinPage', 'checkin-photo': 'checkinPhoto', 'chapter-group': 'chapterGroup', 'form-editor': 'formEditor', 'form-answer': 'formAnswer', 'task-form': 'taskForm', submission: 'submission', store: 'store', 'store-item': 'storeItem', 'store-order': 'storeOrder', 'store-orders': 'storeOrders', 'store-item-form': 'storeItemForm', reports: 'reports', report: 'report' };

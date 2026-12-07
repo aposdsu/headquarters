@@ -100,7 +100,7 @@
 
   /* ================= Setup checklist ================= */
   var STEPS = [
-    ['Chapter settings', 'Your chapter’s name, timezone, color and logo.', 'Alpha Phi Omega, San Diego State · Pacific time', 'Open chapter settings'],
+    ['Chapter details', 'Your chapter’s name, timezone, color and logo, in Settings.', 'Alpha Phi Omega, San Diego State · Pacific time', 'Open Settings'],
     ['Terms', 'Add the current term with its start and end dates.', 'Spring 2027 · current', 'Add a term'],
     ['Account types', 'The kinds of member you have, such as Potential New Member, Active and Alumni.', 'Potential New Member, Active, Alumni', 'Add account types'],
     ['Groups and positions', 'Your executive board, committees and the positions in each.', '6 groups · 24 positions', 'Add groups'],

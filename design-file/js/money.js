@@ -89,11 +89,10 @@
   }
   // Desktop's right column on What I owe (DESIGN.md › What I owe › How to pay).
   function howToPay(total) {
-    return '<div class="side">' + U.box({ title: 'How to pay', body: '<div class="fact-l"><span class="k">Total</span><span class="tnum strong">' + total + '</span></div><div class="fact-l"><span class="k">Pay to</span><span>' + esc(nm('mc')) + '</span></div>' +
+    return U.box({ title: 'How to pay', body: '<div class="fact-l"><span class="k">Total</span><span class="tnum strong">' + total + '</span></div><div class="fact-l"><span class="k">Pay to</span><span>' + esc(nm('mc')) + '</span></div>' +
       '<div class="fact-l"><span class="k">Venmo</span><span class="mn-code"><span class="t-mono">@apo-sdsu</span>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy Venmo account', size: 'sm', act: 'toast:Copied.' }) + '</span></div>' +
-      '<p class="t-small muted mn-howto-in">Payments show here once they’re recorded.</p>' }) + '</div>';
+      '<p class="t-small muted mn-howto-in">Payments show here once they’re recorded.</p>' });
   }
-  function payLine() { return '<p class="t-small muted mn-howto">Pay dues and fees to the Treasurer, <b class="strong">' + esc(nm('mc')) + '</b>. Payments show here once they’re recorded.</p>'; }
 
   /* ================= What I owe (member) ================= */
   // st.state: default | overdue | changed | none | loading | failed | store
@@ -108,8 +107,10 @@
     else {
       var items = aliceItems(s), tot = ALEX_TOTAL[s] || ALEX_TOTAL.default;
       var hist = U.box({ title: 'History', body: (s === 'changed' ? [{ t: 'Spring 2027 dues changed', date: 'Wed, Mar 10', meta: '$85.00 to $45.00', amt: MINUS + '$40.00' }].concat(ALEX_HIST) : ALEX_HIST).map(function (h) { return histRow(h); }).join('') + U.row({ title: '<span class="linkish">Show earlier</span>', link: true }) });
-      if (isD(ctx) && s !== 'store') return { nav: 'owe', body: head(ctx, 'What I owe') + '<div class="detail"><div>' + toPayBox(ctx, items, { total: tot }) + gap + hist + '</div>' + howToPay(tot) + '</div>', toast: st.toast };
-      body = toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : payLine() + gap + hist);
+      // Summary column (DESIGN.md › Page patterns › Summary column): How to pay and the due dates beside the list (above it on phones).
+      var hid = !!st.sumHidden, dues = [['Spring 2027 dues', s === 'overdue' ? '<span class="ad-bad">Overdue</span>' : 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26']];
+      var dueBox = U.box({ title: 'Due dates', body: dues.map(function (r) { return '<div class="sum-row"><span class="k">' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join('') });
+      return { nav: 'owe', body: head(ctx, 'What I owe', null, SCR.hideSummaryBtn(ctx, hid, 'rs:owe:sumHidden:' + !hid)) + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [howToPay(tot)] : [howToPay(tot), dueBox], hid), toast: st.toast };
     }
     return { nav: 'owe', body: col(head(ctx, 'What I owe') + body), toast: st.toast };
   };
@@ -142,7 +143,7 @@
   function tabsFor(ctx, cur, role) {
     var all = [['owes', 'Who owes what', 8], ['dues', 'Dues and fees'], ['ledger', 'Ledger'], ['budgets', 'Budgets']];
     if (role === 'viewer') return '';
-    return '<div class="bleed">' + U.tabs(all.map(function (t) { return { t: t[1], n: t[2], cur: t[0] === cur, act: 'rs:money:tab:' + t[0] }; })) + '</div><div style="height:16px"></div>';
+    return '<div class="bleed">' + U.tabs(all.map(function (t) { return { t: t[1], n: t[2], cur: t[0] === cur, act: 'rs:money:tab:' + t[0] }; })) + '</div>' + (ctx.size === 'phone' ? '<div style="height:16px"></div>' : '');
   }
   var ACTION = { owes: ['Record payment', 'plus', 'rs:money:overlay:pay'], dues: ['Add fee', 'plus', 'rs:money:overlay:fee'], ledger: ['Add entry', 'plus', 'rs:money:overlay:entry'], budgets: ['New budget', 'plus', 'rs:money:overlay:budget'] };
 
@@ -180,7 +181,7 @@
   }
 
   function duesTab(ctx, st) {
-    var term = '<div class="mn-term">' + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>';
+    var term = ''; // the term is in the page title (DESIGN.md › Page patterns › The period in the title)
     var dues = st.none ? U.box({ title: 'Spring 2027 dues', body: U.empty({ icon: 'banknote', title: 'No dues for Spring 2027 yet', text: 'Set what each account type owes and when it’s due.', btn: U.btn('Set dues', { size: bsz(ctx), act: 'rs:money-dues-form:mode:new' }) }) })
       : U.box({ title: 'Spring 2027 dues', aside: '<span class="t-small muted">Due Fri, Mar 19</span>' + U.btn('Edit', { size: 'sm', act: 'rs:money-dues-form:mode:edit' }), body:
         U.row({ title: 'Actives', meta: st.fresh ? '52 members · 0 paid in full' : '52 members · 38 paid in full · 2 with changed dues', right: '<span class="mn-amt tnum">$85.00</span>' }) + U.row({ title: 'PNMs', meta: st.fresh ? '18 members · 0 paid in full' : '18 members · 9 paid in full', right: '<span class="mn-amt tnum">$120.00</span>' }) + U.row({ title: 'Alumni', meta: '531 members', right: '<span class="muted">No dues</span>' }) });
@@ -205,13 +206,13 @@
     if (!d) {
       var signed = function (v) { return (v < 0 ? MINUS : '') + money(Math.abs(v)); };
       var trP = rows.map(function (r) {
-        return '<tr class="link" data-act="rs:money:overlay:editentry"><td class="sticky-col nw">' + r[0] + '</td><td class="strong mn-what">' + esc(r[1]) + '</td><td class="r nw tnum">' + signed(r[4] - r[5]) + '</td><td class="nw">' + r[2] + '</td><td class="nw">' + (r[3] ? esc(r[3]) : DASH) + '</td></tr>';
+        return '<tr class="link' + (o.panel != null && +o.panel === LEDGER.indexOf(r) ? ' dp-on' : '') + '" data-act="' + (ctx.size === 'phone' ? 'rs:money:overlay:editentry' : 'panel:money:' + LEDGER.indexOf(r)) + '"><td class="sticky-col nw">' + r[0] + '</td><td class="strong mn-what">' + esc(r[1]) + '</td><td class="r nw tnum">' + signed(r[4] - r[5]) + '</td><td class="nw">' + r[2] + '</td><td class="nw">' + (r[3] ? esc(r[3]) : DASH) + '</td></tr>';
       }).join('');
       return { inS: inS, outS: outS, html: '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort on" type="button">Date ' + I('arrow-down', 16) + '</button></th><th>What</th><th class="r"><button class="sort" type="button">Amount ' + I('arrow-up-down', 16) + '</button></th><th>Category</th><th>Budget</th></tr></thead><tbody>' + trP +
         '<tr class="tot"><td class="sticky-col strong">Total</td><td></td><td class="r strong tnum">' + signed(inS - outS) + '</td><td></td><td></td></tr></tbody></table><span class="fade-edge"></span></div>' };
     }
     var tr = rows.map(function (r) {
-      return '<tr class="link" data-act="rs:money:overlay:editentry"><td class="sticky-col nw">' + r[0] + '</td><td class="strong mn-what">' + esc(r[1]) + '</td><td class="nw">' + r[2] + '</td><td class="nw">' + (r[3] ? esc(r[3]) : DASH) + '</td><td class="r">' + (r[4] ? money(r[4]) : DASH) + '</td><td class="r">' + (r[5] ? money(r[5]) : DASH) + '</td>' + (d ? '<td class="nw">Maya Chen</td>' : '') + '</tr>';
+      return '<tr class="link' + (o.panel != null && +o.panel === LEDGER.indexOf(r) ? ' dp-on' : '') + '" data-act="' + (ctx.size === 'phone' ? 'rs:money:overlay:editentry' : 'panel:money:' + LEDGER.indexOf(r)) + '"><td class="sticky-col nw">' + r[0] + '</td><td class="strong mn-what">' + esc(r[1]) + '</td><td class="nw">' + r[2] + '</td><td class="nw">' + (r[3] ? esc(r[3]) : DASH) + '</td><td class="r">' + (r[4] ? money(r[4]) : DASH) + '</td><td class="r">' + (r[5] ? money(r[5]) : DASH) + '</td>' + (d ? '<td class="nw">Maya Chen</td>' : '') + '</tr>';
     }).join('');
     return { inS: inS, outS: outS, html: '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort on" type="button">Date ' + I('arrow-down', 16) + '</button></th><th>What</th><th>Category</th><th>Budget</th><th class="r"><button class="sort" type="button">In ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort" type="button">Out ' + I('arrow-up-down', 16) + '</button></th>' + (d ? '<th>Recorded by</th>' : '') + '</tr></thead><tbody>' + tr +
       '<tr class="tot"><td class="sticky-col strong">Total</td><td></td><td></td><td></td><td class="r strong">' + money(inS) + '</td><td class="r strong">' + money(outS) + '</td>' + (d ? '<td></td>' : '') + '</tr></tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>' };
@@ -229,7 +230,7 @@
     else if (st.empty) box = U.box({ body: U.empty({ icon: 'book-open', title: 'Nothing in the ledger yet', text: 'Record money in and out, like fundraising or supplies. Dues payments aren’t added here automatically.' }) });
     else if (st.nomatch) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx) }) }) });
     else {
-      var t = ledgerTable(ctx, rows), net = t.inS - t.outS;
+      var t = ledgerTable(ctx, rows, { panel: st.panel }), net = t.inS - t.outS;
       box = U.box({ head: '<h2 class="t-section">' + rows.length + ' entries</h2>', aside: '<span class="t-small muted">Net <b class="tnum">' + (net < 0 ? MINUS : '') + money(Math.abs(net)) + '</b></span>', body: t.html }) +
         (d ? U.pager({ total: rows.length }) : '');
     }
@@ -248,7 +249,7 @@
       '<div class="prog-bot"><span class="tnum">' + money(b[2]) + ' of ' + money(b[3]) + ' spent</span>' + right + '</div></div>' + (o.link === false ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
   }
   function budgetsTab(ctx, st) {
-    var term = '<div class="mn-term">' + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>';
+    var term = ''; // the term is in the page title
     // Phones: the total moves to a small line between the Term select and the box, read before the list (DESIGN.md › Budgets).
     var p = ctx.size === 'phone';
     var line = function (t) { return p ? '<p class="t-small muted tnum mn-btotal">' + t + '</p>' : ''; };
@@ -334,8 +335,40 @@
     if (o === 'budget' || o === 'budgetdup') ov = budgetDialog(ctx, { dup: o === 'budgetdup' });
     var wide = tab === 'owes' || tab === 'ledger';
     var under = st.role === 'viewer' ? '' : underAction(ctx, a[0], a[2]);
-    return { nav: 'money', width: d && wide ? 'wide' : '', body: head(ctx, 'Money', null, action) + under + tabsFor(ctx, tab, st.role) + inner, overlay: ov, toast: st.toast };
+    // Summary column (DESIGN.md › Page patterns › Summary column) on Who owes what and Dues and fees; "Hide summary" is remembered.
+    var sumTab = (tab === 'owes' || tab === 'dues') && !st.loading && st.role !== 'viewer', hid = !!st.sumHidden;
+    if (sumTab) inner = SCR.summaryCols(ctx, inner, tab === 'owes' ? owesSummary(ctx, st) : duesSummary(ctx, st), hid);
+    // Rows on the ledger open the details panel on tablet and desktop (st.panel: the entry's index).
+    if (tab === 'ledger' && st.panel != null && ctx.size !== 'phone') ov = ledgerPanel(ctx, +st.panel);
+    var acts = (sumTab ? SCR.hideSummaryBtn(ctx, hid, 'rs:money:sumHidden:' + !hid) : '') + action;
+    var hd = '<div class="ph c">' + SCR.termTitle(ctx, 'Money', { next: false }) + (acts ? '<div class="btn-row ph-acts">' + acts + '</div>' : '') + '</div>';
+    return { nav: 'money', width: wide ? 'full' : '', body: hd + under + tabsFor(ctx, tab, st.role) + inner, overlay: ov, toast: st.toast };
   };
+
+  // Summary boxes. Who owes what: the term's totals, the next due date, and Download CSV.
+  function sumBox(title, rows, extra) {
+    return U.box({ title: title, body: rows.map(function (r) { return '<div class="sum-row"><span class="k">' + r[0] + '</span><span class="' + (r[2] || '') + '">' + r[1] + '</span></div>'; }).join('') + (extra || '') });
+  }
+  function owesSummary(ctx, st) {
+    var csv = '<div class="sum-pad">' + U.btn('Download CSV', { icon: 'download', size: isD(ctx) ? 'md' : 'lg', full: true, act: 'toast:Downloaded who-owes-spring-2027.csv.' }) + '</div>';
+    return [sumBox('Spring 2027', [['Billed', '$6,380.00'], ['Paid', '$5,452.50'], ['Still owed', st.nobody ? '$0.00' : '$927.50', 'strong']], csv),
+      sumBox('Due dates', [['Dues', 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26'], ['Retreat bus fee', 'Fri, Apr 2']]),
+      sumBox('Overdue', [['Members', '3'], ['Owed', '$255.00', 'strong']])];
+  }
+  function duesSummary(ctx, st) {
+    return [sumBox('Spring 2027', [['Dues billed', st.none ? '$0.00' : '$5,510.00'], ['Fees billed', st.noFees ? '$0.00' : '$1,230.00'], ['Paid in full', st.fresh ? '0 of 70' : '52 of 70', 'strong']]),
+      sumBox('Due dates', [['Dues', 'Fri, Mar 19'], ['Late fees start', st.lateOn ? 'Fri, Mar 26' : 'Off']].concat(st.noFees ? [] : [['Retreat bus fee', 'Fri, Apr 2']]))];
+  }
+  // The details panel for a ledger entry (tablet and desktop): its facts, then Edit and Delete.
+  function ledgerPanel(ctx, i) {
+    var e = LEDGER[i] || LEDGER[0], sz = isD(ctx) ? 'md' : 'lg';
+    var facts = [['Date', e[0] + ', 2027'], ['Category', e[2]], ['Budget', e[3] || '<span class="muted">None</span>'], [e[4] ? 'In' : 'Out', '<span class="tnum strong">' + money(e[4] || e[5]) + '</span>'], ['Recorded by', esc(nm('mc'))]];
+    var body = '<h2 class="t-page" style="margin-bottom:16px">' + esc(e[1]) + '</h2>' + U.box({ body: facts.map(function (f) { return '<div class="sum-row"><span class="k">' + f[0] + '</span><span>' + f[1] + '</span></div>'; }).join('') }) +
+      '<p class="t-small muted" style="margin-top:16px">Changed once, Mar 13, by ' + esc(nm('mc')) + ': the amount from $550.00.</p>';
+    return SCR.detailsPanel(ctx, { title: e[1], body: body, full: 'money', pos: (i + 1) + ' of ' + LEDGER.length, first: i === 0, last: i === LEDGER.length - 1,
+      prevAct: 'panel:money:' + Math.max(0, i - 1), nextAct: 'panel:money:' + Math.min(LEDGER.length - 1, i + 1),
+      foot: U.btn('Edit', { size: sz, act: 'rs:money:overlay:editentry' }) + U.btn('Delete…', { v: 'danger-outline', size: sz, act: 'rs:money:overlay:delentry' }) });
+  }
 
   /* ================= A member's account (Treasurer) ================= */
   // st.overlay: pay | payover | editpay | fee | change | changezero | changeerr | changemulti | removepay | removefee | putback ; st.changed

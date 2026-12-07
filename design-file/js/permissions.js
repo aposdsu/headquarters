@@ -96,7 +96,8 @@
       (isD(ctx) ? '' : U.btn('Assign positions', { icon: 'users', size: 'lg', full: true, go: 'groups-assign', attrs: { style: 'margin:-4px 0 16px' } })) +
       '<p class="t-small muted pm-term"><b class="strong">' + TERM + '</b> · holders shown for this term</p>';
     // While any position has nobody this term, admins see the empty-positions flash, with "Fill them".
-    if (!st.failed && !st.loading && !st.empty && !st.allFilled) body += emptyFlash() + '<div style="height:16px"></div>';
+    // ...as a banner under the page header, with no x (an admin warning stays until the positions are filled).
+    var banner = !st.failed && !st.loading && !st.empty && !st.allFilled ? emptyFlash() : '';
     if (st.failed) return { nav: 'groups', body: body + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' }) };
     if (st.noExec) body += U.flash('attention', 'No group is marked as the executive board, so nobody is an officer yet. <a href="#" data-act="' + rs('group', 'overlay', 'group-form') + '">Choose a group</a>') + '<div style="height:16px"></div>';
     if (st.loading) body += U.box({ body: U.skelRows(3) });
@@ -105,7 +106,7 @@
       return U.row({ title: esc(g.name) + (g.exec && !st.noExec ? ' ' + U.lbl('', 'Executive board') : ''), meta: g.pos.length + ' positions · ' + holders(g) + ' holders', link: true, act: rs('group', 'id', g.id) });
     }).join('') });
     var overlay = st.overlay === 'group-form' ? groupForm(ctx, {}) : '';
-    return { nav: 'groups', body: body, overlay: overlay, toast: st.toast };
+    return { nav: 'groups', body: body, overlay: overlay, toast: st.toast, banner: banner };
   };
   function groupForm(ctx, o) {
     var body = '<div class="form">' + U.field({ label: 'Name', inp: { value: o.name || '', ph: 'Such as Service Committee', state: o.name ? '' : 'focus' } }) +
@@ -154,7 +155,7 @@
   function emptyPositions() { var out = []; GROUPS.forEach(function (g) { g.pos.forEach(function (p) { if (!p[1].length) out.push(p[0]); }); }); return out; }
   function emptyFlash() {
     var e = emptyPositions(), names = e.length > 3 ? e.slice(0, 2).join(', ') + ' and ' + (e.length - 2) + ' more' : e.slice(0, -1).join(', ') + (e.length > 1 ? ' and ' : '') + e[e.length - 1];
-    return U.flash('attention', e.length + (e.length === 1 ? ' position has' : ' positions have') + ' nobody this term: ' + esc(names) + '. <a href="#" data-go="groups-assign">Fill them</a>');
+    return U.banner('attention', e.length + (e.length === 1 ? ' position has' : ' positions have') + ' nobody this term: ' + esc(names) + '. <a href="#" data-go="groups-assign">Fill them</a>');
   }
   // /groups/assign, the form page pattern: a term select, then a box per group with a row per position and a member picker.
   // st.term 'next' (Fall 2027: next term's holders start the transition tasks) ; st.open (the position whose picker list is open) ;
@@ -197,7 +198,7 @@
     var now = U.box({ title: TERM + ' holders', counter: 2, aside: '<span class="tnum">Jan 20 to May 22</span>', body: hRow('mc') + hRow('en', next === 'set' ? 'Also holds it in ' + NEXT : null) + (admin ? linkRow('Add holders', 'plus', rs('position', 'overlay', 'picker')) : '') });
     var nextLine = st.transitions === 'off' ? 'They get the position’s permissions on Aug 24. ' + TERM + ' holders keep theirs until May 22.' : 'They get the position’s permissions when the hand-over is done, or on Aug 24.';
     var nextBody;
-    if (next === 'noterm') nextBody = '<div class="row-empty">' + NEXT + ' isn’t set up yet.' + (admin ? ' <a href="#" data-go="chapter">Add it in Chapter settings, under Terms</a>' : '') + '</div>';
+    if (next === 'noterm') nextBody = '<div class="row-empty">' + NEXT + ' isn’t set up yet.' + (admin ? ' <a href="#" data-go="ch-terms">Add it in Settings, under Terms</a>' : '') + '</div>';
     else nextBody = '<div class="pm-note t-small muted">' + nextLine + '</div>' + (next === 'set' ? hRow('gl') + hRow('en', 'Also holds it in ' + TERM) : U.emptyRow('No one holds this position in ' + NEXT + '.')) + (admin ? linkRow('Add holders', 'plus', rs('position', 'overlay', 'picker-next')) : '');
     var nextBox = U.box({ title: NEXT + ' holders', counter: next === 'set' ? 2 : null, aside: next === 'noterm' ? '' : 'From Aug 24', body: nextBody });
     var hoBox = '';

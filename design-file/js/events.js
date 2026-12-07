@@ -501,7 +501,7 @@
     if (st.empty) rows = [];
     var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Closing queue</h1></div></div>' +
       (st.only ? '' : '<div class="bleed">' + U.tabs([{ t: 'Mine', n: st.empty ? 0 : mineN, cur: tab === 'mine', act: 'ev:qtab:mine' }, { t: 'All', n: st.empty ? 0 : QUEUE.length - (st.p1closed ? 1 : 0), cur: tab === 'all', act: 'ev:qtab:all' }]) + '</div><div style="height:16px"></div>');
-    var go = function (q) { return 'close:' + (q.id === 'p1' ? 'p1' : 'p1'); };
+    var go = function (q) { return 'close:' + (ctx.size === 'phone' ? 'p1' : q.id); }; // every row's page is drawn from p1's placeholder data
     var body;
     if (st.failed) body = U.box({ title: 'Waiting to be closed', body: '<div class="row" style="display:block">' + U.flash('danger', 'Couldn’t load the closing queue.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' }) + '</div>' });
     else if (st.loading) body = U.box({ title: 'Waiting to be closed', body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Event</th><th>Ended</th><th class="r">Waiting</th><th class="r">On the list</th><th class="r">Sent attendance</th><th>Credit</th></tr></thead></table></div>' + U.skelRows(5) : U.skelRows(3) });
@@ -517,7 +517,10 @@
         return U.row({ title: esc(q.title), meta: 'Ended ' + esc(q.ended) + ' · waiting ' + waitTxt(q) + ' · ' + q.list + ' on the list' + (q.sent ? ' · ' + q.sent + ' sent attendance' : ''), link: true, go: go(q), extra: '<div class="labels row-labels">' + (over ? U.lbl('danger', 'Overdue') : '') + q.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>' });
       }).join('') });
     }
-    return { nav: 'closing', width: d ? 'wide' : '', body: head + body };
+    // Details panel (tablet and desktop): a row opens its closing page in the panel.
+    body = SCR.panelRows(ctx, body, 'close', 'closing', st.panel);
+    var cov = st.panel && ctx.size !== 'phone' ? SCR.pagePanel(ctx, 'close:p1', { title: (QUEUE.filter(function (q) { return q.id === st.panel; })[0] || QUEUE[0]).title, list: rows.map(function (q) { return q.id; }), key: st.panel, at: 'closing' }) : '';
+    return { nav: 'closing', width: d ? 'wide' : '', body: head + body, overlay: cov || undefined };
   };
 
   /* ================= Carpools ================= */

@@ -1,5 +1,5 @@
-/* The member's own settings, "Your settings" (DESIGN.md › Layout › Member settings), never called plain "Settings":
-   the list of groups and sub-navigation, Account (email, password, Google sign-in, two-step sign-in), Notifications,
+/* Settings (DESIGN.md › Layout › Settings, Kingsley 2026-12-07): one page whose You group is the member's own settings
+   and whose Chapter group is the admins' (admin.js draws those). This file draws the list of groups and the You groups: Account (email, password, Google sign-in, two-step sign-in), Notifications,
    Google Calendar (the Google Calendar settings page, in this frame), Privacy, and the unsubscribe page. Placeholder data throughout. */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
@@ -18,19 +18,17 @@
   }
   function profileLine() { return '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p>'; }
 
-  // One frame for every group. Phone: a page with the back button. Tablet and desktop: "Your settings", the sub-navigation and the group
+  // One frame for every group. Phone: a page with the back button. Tablet and desktop: "Settings", the sub-navigation and the group
   // (tablets save in the sticky action bar; desktop under the form).
   // o: { back, bar (sticky action bar), deskFoot (desktop buttons under the form), overlay, toast, flash }
   function frame(ctx, key, title, body, o) {
     o = o || {};
     var fl = o.flash ? o.flash + '<div class="set-gap"></div>' : '';
     if (ctx.size !== 'phone') {
-      var sub = '<nav class="set-sub" aria-label="Your settings">' + GROUPS.map(function (g) {
-        return '<a href="#" class="nav-item' + (g[0] === key ? ' cur' : '') + '" data-go="' + go(g[0]) + '"' + (g[0] === key ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + g[1] + '</span></a>';
-      }).join('') + profileLine() + '</nav>';
-      return { nav: '', yours: true, body: '<h1 class="t-page set-h1">Your settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
+      var sub = SCR.setSub(ctx, go(key));
+      return { nav: '', yours: true, body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + fl + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
-    return { nav: 'more', yours: true, back: o.back || 'Your settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
+    return { nav: 'more', yours: true, back: o.back || 'Settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
   window.SETTINGS_FRAME = frame;
 
@@ -50,10 +48,19 @@
   S.settingsHome = function (ctx, st) {
     st = st || {};
     if (ctx.size !== 'phone') return S.setAccount(ctx, st);
-    var rows = GROUPS.map(function (g) {
-      return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? '<span class="skel" style="width:' + [70, 55, 65, 50][GROUPS.indexOf(g)] + '%;margin-top:4px"></span>' : (g[0] === 'account' ? summary(g[0], st) : esc(summary(g[0], st))), link: true, go: go(g[0]) });
+    var skel = function (i) { return '<span class="skel" style="width:' + [70, 55, 65, 50][i % 4] + '%;margin-top:4px"></span>'; };
+    var rows = GROUPS.map(function (g, i) {
+      return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? skel(i) : (g[0] === 'account' ? summary(g[0], st) : esc(summary(g[0], st))), link: true, go: go(g[0]) });
     }).join('');
-    return { nav: 'more', yours: true, width: 'form', body: '<h1 class="t-page set-h1">Your settings</h1>' + U.box({ body: rows }) + profileLine(), toast: st.toast };
+    // The Chapter group, for anyone who can open at least one chapter group (st.only: just those groups).
+    var ch = (window.CH_GROUPS || []).filter(function (g) { return !st.only || st.only.indexOf(g[1]) >= 0; }), sums = window.CH_SUM || {};
+    var chRows = ch.map(function (g, i) {
+      var sm = g[0] === 'google' && st.gbroken ? '<span class="ad-bad">Sending account disconnected</span>' : esc(sums[g[0]] || '');
+      return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? skel(i) : sm, link: true, go: g[3] });
+    }).join('');
+    var showCh = SCR.canChapter(ctx) && !st.youOnly && chRows;
+    return { nav: 'more', yours: true, width: 'form', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-gh">You</div>' + U.box({ body: rows }) + profileLine() +
+      (showCh ? '<div class="set-gh">Chapter</div>' + U.box({ body: chRows }) : ''), toast: st.toast };
   };
 
   /* ---------- Account ---------- */

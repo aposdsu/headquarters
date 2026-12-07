@@ -103,6 +103,8 @@ window.DEMO = (function () {
     }
     if (ov && ov.indexOf('ev-') === 0 && r !== 'event') st.overlay = ov.slice(3); // events.js overlays
     var fnName = { 'ev-org': 'evOrg', 'ev-member': 'evMember', 'cal-share': 'calShare', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'chapterSettings' }[id] || id;
+    // The details panel (tablet and desktop) open over this page's list: the row's id (Components › Details panel).
+    if (S.panel && S.panel.route === r && S.size !== 'phone') st.panel = S.panel.id;
     // Only a screen SCR.S really has: the address can name anything.
     var fn = Object.prototype.hasOwnProperty.call(SCR.S, fnName) && typeof SCR.S[fnName] === 'function' ? SCR.S[fnName] : SCR.S.placeholder;
     // Every paginated table's Rows per page: the current page's own choice (U.pager reads it while the page draws).
@@ -112,9 +114,10 @@ window.DEMO = (function () {
     if (ov === 'account') page.overlay = SCR.accountMenu(ctx); // the bell has no menu: it opens the notifications page
     if (ov === 'search') page.overlay = SCR.searchOverlay(ctx, S.srch); // Components › Search
     if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
+    if ((r === 'home' || r === 'announcements') && !S.urgentOff && S.role !== 'sysadmin') page.banner = page.banner || SCR.urgentBanner(); // until it's dismissed
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
     if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'notifications', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0) page.back = 'Back';
-    return SCR.shell(ctx, page);
+    return SCR.shell(ctx, SCR.pageWidth(id, page));
   }
 
   /* ---------- Render ---------- */
@@ -188,6 +191,7 @@ window.DEMO = (function () {
     if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'events'; id = null; }
     if (r === 'calendar') { if (!S.cal.view || S.cal.view === 'list') S.cal.view = 'month'; r = 'events'; }
     S.cal.pop = S.cal.dayPop = null; // an event or day popover closes when the member goes anywhere
+    S.panel = null; // so does the details panel ("Open full page" goes to the row's page)
     var customize = r === 'customize'; if (customize) r = 'home'; // the demo's jump to Customize home: home with the dialog open
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
     else if (S.role === 'sysadmin' && ['system', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
@@ -297,11 +301,14 @@ window.DEMO = (function () {
       // The desktop sidebar (The shell › Desktop › Collapsed, Sliding out): collapse to the strip, pin it back.
       case 'nav-collapse': S.navMini = true; S.navPeek = false; break;
       case 'nav-pin': S.navMini = false; S.navPeek = false; break;
+      case 'urgent-off': S.urgentOff = true; break; // the urgent announcement's banner, dismissed for this member
+      // A row opens the details panel (tablet and desktop): panel:<page>:<row id>; Up and Down send the next row's.
+      case 'panel': { var pi = v.indexOf(':'); S.panel = { route: v.slice(0, pi), id: v.slice(pi + 1) }; if (S.panel.route === 'notifications') S.nt.read[S.panel.id] = true; break; }
       case 'nt-open': case 'nt-accept': case 'nt-decline': case 'nt-done': case 'nt-menu': case 'nt-toggle': case 'nt-off': case 'nt-allread':
         if (ntAct(k, v)) return; break;
       case 'hc-open': case 'hc-done': case 'hc-reset': case 'hc-up': case 'hc-down': case 'hc-menu': case 'hc-pick': case 'hc-toggle':
         hcAct(k, v); break;
-      case 'close-overlay': S.hc.menu = null; S.hc.picked = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
+      case 'close-overlay': S.panel = null; S.hc.menu = null; S.hc.picked = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
         if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
       case 'toast': toast(v); if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; break;
       case 'bugsent': S.overlay = null; S.rs.bug = {}; toast('Report sent. Thanks.'); break;
@@ -495,6 +502,7 @@ window.DEMO = (function () {
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); hcMove(S.hc.picked, e.key === 'ArrowUp' ? -1 : 1); render(true); return; }
       if (e.key === 'Escape') { e.preventDefault(); S.hc.picked = null; render(true); return; }
     }
+    if (e.key === 'Escape' && S.panel) { S.panel = null; render(true); return; } // Escape closes the details panel
     if (e.key === 'Escape' && (S.nt.menu || S.hc.menu)) { S.nt.menu = null; S.hc.menu = null; render(true); return; }
     if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (Object.prototype.hasOwnProperty.call(S.rs, S.route) && S.rs[S.route].overlay))) { S.overlay = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
     if (e.key === 'Enter' && e.target.closest && e.target.closest('form.panel')) { e.preventDefault(); act('signin'); }

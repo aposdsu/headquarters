@@ -218,7 +218,7 @@
     // st.name: a requirement just created (Fundraising hours), with no credit yet
     var name = pct ? 'Chapter meetings' : st.name || 'Service';
     var sub = (pct ? 'Percentage of events · 75% · Spring 2027 · Hand entry off' : 'Hours · Spring 2027 · Up to 5h from outside events') + ' · <a href="#" data-go="leaderboards">Leaderboard</a>';
-    var acts = !isP(ctx) ? '<div class="btn-row">' + U.btn('Edit', { icon: 'pencil', size: 'lg', go: 'req-form-edit' }) + (blocked ? '' : U.btn('Add credit', { v: 'primary', icon: 'plus', size: 'lg', act: 'rs:req:overlay:add' })) + '</div>' : '';
+    var acts = !isP(ctx) ? '<div class="btn-row">' + (st._sum ? SCR.hideSummaryBtn(ctx, !!st.sumHidden, 'rs:req:sumHidden:' + !st.sumHidden) : '') + U.btn('Edit', { icon: 'pencil', size: 'lg', go: 'req-form-edit' }) + (blocked ? '' : U.btn('Add credit', { v: 'primary', icon: 'plus', size: 'lg', act: 'rs:req:overlay:add' })) + '</div>' : '';
     var phoneActs = !isP(ctx) ? '' : '<div class="rq-acts">' + (blocked ? '' : U.btn('Add credit', { icon: 'plus', size: 'lg', act: 'rs:req:overlay:add' })) + U.btn('Edit', { icon: 'pencil', size: 'lg', go: 'req-form-edit' }) + '</div>';
     var tab = st.tab || 'progress';
     var tabs = '<div class="bleed">' + U.tabs([{ t: 'Progress', n: pct || st.name ? 70 : 52, cur: tab === 'progress', act: 'rs:req:tab:progress' }, { t: 'Credit', n: pct || st.name ? 0 : st.deletedFirst ? 213 : st.addedCap ? 215 : 214, cur: tab === 'credit', act: 'rs:req:tab:credit' }, { t: 'Required amounts', cur: tab === 'targets', act: 'rs:req:tab:targets' }]) + '</div>' + (tab === 'targets' ? '<div style="height:16px"></div>' : ''); // the search row brings its own 16px
@@ -349,7 +349,11 @@
   S.req = function (ctx, st) {
     st = st || {};
     var tab = st.tab || 'progress';
-    var body = reqHeader(ctx, st) + (tab === 'credit' ? creditTab(ctx, st) : tab === 'targets' ? targetsTab(ctx, st) : progressTab(ctx, st));
+    // Summary column (DESIGN.md › Page patterns › Summary column) on Progress and Credit: where the chapter stands, and Download CSV.
+    var sum = tab !== 'targets' && !st.loading;
+    var s2 = {}; for (var k in st) s2[k] = st[k]; s2._sum = sum;
+    var tabBody = tab === 'credit' ? creditTab(ctx, st) : tab === 'targets' ? targetsTab(ctx, st) : progressTab(ctx, st);
+    var body = reqHeader(ctx, s2) + (sum ? SCR.summaryCols(ctx, tabBody, reqSummary(ctx, st), !!st.sumHidden) : tabBody);
     var overlay = '';
     if (st.overlay === 'add' || st.overlay === 'addcap') overlay = addCreditModal(ctx, st, 'req');
     if (st.overlay === 'delete') overlay = deleteCredit(ctx, 'req');
@@ -358,6 +362,14 @@
     if (st.permission) body = head(ctx, 'Service') + U.box({ body: U.empty({ icon: 'lock', title: 'You don’t have permission to see this.', text: 'Ask an admin if you think you should.' }) });
     return { nav: 'requirements', back: 'Requirements', width: isD(ctx) ? 'wide' : '', body: body, overlay: overlay, toast: st.toast };
   };
+
+  function reqSummary(ctx, st) {
+    var pct = st.kind === 'pct', fresh = !!st.name;
+    var row = function (k, v, c) { return '<div class="sum-row"><span class="k">' + k + '</span><span class="' + (c || '') + '">' + v + '</span></div>'; };
+    var csv = '<div class="sum-pad">' + U.btn('Download CSV', { icon: 'download', size: isD(ctx) ? 'md' : 'lg', full: true, act: 'toast:Downloaded service-spring-2027.csv.' }) + '</div>';
+    return [U.box({ title: 'Spring 2027', body: row('Members', fresh || pct ? '70' : '52') + row('Behind', fresh ? '70' : pct ? '4' : '6', 'danger-text strong') + row('On pace', fresh ? '0' : pct ? '65' : '43') + row('Met', fresh ? '0' : pct ? '0' : '3') + csv }),
+      U.box({ title: 'Dates', body: row('Term ends', 'Sat, May 15') + row('Week', '7 of 16') + (pct ? row('Events so far', '4 of 12') : row('Credit this week', fresh ? '0h' : '38h 30m')) })];
+  }
 
   /* ================= One member on one requirement ================= */
   S.reqMember = function (ctx, st) {
@@ -417,10 +429,10 @@
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size }); };
     var b = bar2(ctx, green, cancel);
     if (!isP(ctx)) {
-      var sub = '<nav class="set-sub" aria-label="Chapter settings">' + chGroups().map(function (g) { var cur = g[0] === 'requirements'; return '<a href="#" class="nav-item' + (cur ? ' cur' : '') + '" data-go="' + g[3] + '"' + (cur ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + esc(g[1]) + '</span></a>'; }).join('') + '</nav>';
-      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Chapter settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">Requirements</h2><div class="form">' + form + '</div>' + b.foot + '</div></div>', actionBar: b.actionBar, toast: st.toast };
+      var sub = SCR.setSub(ctx, 'requirements', chGroups());
+      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">Requirements</h2><div class="form">' + form + '</div>' + b.foot + '</div></div>', actionBar: b.actionBar, toast: st.toast };
     }
-    return { nav: 'chapter', back: 'Chapter settings', width: 'form', body: '<h1 class="t-page set-h1">Requirements</h1><div class="form">' + form + '</div>', actionBar: b.actionBar, toast: st.toast };
+    return { nav: 'chapter', back: 'Settings', width: 'form', body: '<h1 class="t-page set-h1">Requirements</h1><div class="form">' + form + '</div>', actionBar: b.actionBar, toast: st.toast };
   };
 
   /* ================= The Tasks page ================= */
@@ -436,7 +448,11 @@
     else if (st.failed) body = U.box({ body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) + '</div>' });
     else if (st.empty) body = U.box({ body: tab === 'managing' ? '<div class="row-empty">' + empties.managing + '<div style="margin-top:8px">' + U.btn('New task', { size: 'md', go: 'task-new' }) + '</div></div>' : U.emptyRow(empties[tab]) });
     else body = U.box({ body: taskRows(TASKS[tab], { ticked: st.ticked || {}, managing: tab === 'managing' }) });
-    return { nav: 'tasks', body: top + body, toast: st.toast };
+    // Details panel (tablet and desktop): a task's row opens the task in the panel.
+    body = SCR.panelRows(ctx, body, 'task', 'tasks', st.panel);
+    var list = (TASKS[tab] || []).filter(function (t) { return !t.go; }).map(function (t) { return t.id; });
+    var tov = st.panel && ctx.size !== 'phone' ? SCR.pagePanel(ctx, 'task:' + st.panel, { title: ((TASKS[tab] || []).filter(function (t) { return t.id === st.panel; })[0] || {}).title || 'Task', list: list, key: st.panel, at: 'tasks' }) : '';
+    return { nav: 'tasks', body: top + body, toast: st.toast, overlay: tov || undefined };
   };
 
   /* ================= A task ================= */
@@ -576,7 +592,7 @@
     rows = lbRank(rows);
     var total = rows.length, whoLabel = compare ? LB_COMPARE : who ? who + ' PNM class' : 'Whole chapter', open = st.overlay === 'who';
     var whoSel = U.selectBtn({ value: whoLabel, aria: 'Who', act: 'rs:leaderboards:overlay:' + (open ? '' : 'who'), open: open && !isP(ctx), options: opts, cur: whoLabel, pick: 'rsm:leaderboards:overlay=|page=1|more=|who=' });
-    var top = head(ctx, 'Leaderboards', 'This term’s credit, Spring 2027') +
+    var top = '<div class="ph c">' + SCR.termTitle(ctx, 'Leaderboards', { next: false }) + '</div>' + // the term in the title, ‹ Spring 2027 › (Kingsley, 2026-12-07)
       '<div class="bleed rq-lbtabs">' + U.tabs(LB_REQS.map(function (r) { return { t: r, cur: r === req, act: 'rsm:leaderboards:req=' + r + '|page=1|more=' }; })) + '</div>' +
       '<div class="rq-who"><div class="field"><div class="f-label"><span>Who</span></div>' + whoSel + '</div></div>';
     var mine = rows.filter(function (r) { return r.m.id === D.me; })[0];

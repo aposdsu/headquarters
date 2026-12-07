@@ -134,6 +134,13 @@ window.U = (function () {
       '<div class="f-main"><div>' + main + '</div>' + (second ? '<div class="f-2nd">' + second + '</div>' : '') + (o.extra || '') + '</div>' +
       (o.dismiss ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'md', act: o.dismissAct }) : '') + '</div>';
   }
+  // Banner (DESIGN.md › Components › Banner): a full-width strip under the page header, for an urgent announcement, an admin
+  // warning or the empty-positions warning. o.dismiss draws the x; admin warnings have none, so they stay until fixed.
+  function banner(v, text, o) {
+    o = o || {};
+    return '<div class="banner ' + v + '" role="' + (v === 'danger' ? 'alert' : 'status') + '">' + I(o.icon || FLASH_ICON[v] || 'info', 16) + '<div class="bn-t">' + text + '</div>' +
+      (o.dismiss ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'md', act: o.dismissAct || 'toast:Dismissed.' }) : '') + '</div>';
+  }
   function toast(text, kind, action) {
     return '<div class="toast" role="status">' + (kind === 'error' ? I('circle-alert', 16, 'bad') : I('check', 16, 'ok')) + '<span>' + esc(text) + '</span>' + (action ? btn(action, { v: 'invisible', size: 'sm', act: 'undo', cls: 'act' }) : '') + (kind === 'error' ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'sm', act: 'dismiss-toast' }) : '') + '</div>';
   }
@@ -264,7 +271,7 @@ window.U = (function () {
   }
 
   return { esc: esc, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
-    progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, toast: toast,
+    progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, banner: banner, toast: toast,
     fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
     selectBtn: selectBtn, selectItems: selectItems, pager: pager };
 })();
