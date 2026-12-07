@@ -554,7 +554,8 @@
     var del = !builtin && !isNew ? '<div style="margin-top:24px">' + U.btn('Delete field…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:profile-fields:overlay:delete' }) + '</div>' : '';
     var sb = saveBar(ctx, isNew ? 'Add field' : 'Save field', isNew && !st.err ? 'rs:profile-field:err:true' : 'rsx:profile-fields:overlay::Saved.', 'profile-fields');
     var form = '<div class="form">' + nameF + kindF + opts + seeF + whoF + editF + req + del + '</div>';
-    if (isD(ctx)) return chapterFrame(ctx, 'Profile fields', title, form, { deskFoot: sb.deskFoot });
+    // Desktop: Delete field… sits at the very bottom, under Save field and Cancel (DESIGN.md › Members and access › Profile fields).
+    if (isD(ctx)) return chapterFrame(ctx, 'Profile fields', title, '<div class="form">' + nameF + kindF + opts + seeF + whoF + editF + req + '</div>', { deskFoot: sb.deskFoot + del });
     return chapterFrame(ctx, 'Profile fields', title, form, { bar: sb.bar, back: 'Profile fields' });
   };
 
