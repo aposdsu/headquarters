@@ -4,6 +4,7 @@
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
   var isD = function (ctx) { return ctx.size === 'desktop'; };
+  var isP = function (ctx) { return ctx.size === 'phone'; };
 
   /* ================= Heat map ================= */
   var CONNECTED = 34;
@@ -30,7 +31,7 @@
       U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next week', size: 'md', disabled: o.lastWeek }) + '</div>';
   }
   function dayHeads(shift) {
-    return '<div></div>' + DAYS.map(function (d) { return '<div class="hm-day" role="columnheader"><span>' + d[0] + '</span><b>' + (d[2] - (shift || 0)) + '</b></div>'; }).join('');
+    return '<div class="hm-corner"></div>' + DAYS.map(function (d) { return '<div class="hm-day" role="columnheader"><span>' + d[0] + '</span><b>' + (d[2] - (shift || 0)) + '</b></div>'; }).join('');
   }
   function grid(from, to, sel) {
     var out = '<div class="hm-grid" role="table" aria-label="People free each half hour, Mar 21 to 27">' + dayHeads();
@@ -49,32 +50,40 @@
   }
   function mapBox(o) {
     o = o || {};
-    return '<section class="box">' + (o.head || '') + weekRow({ canvas: !!o.head }) + '<div class="hm">' + grid(o.from || 0, o.to == null ? 31 : o.to, o.sel) + '</div>' + legend() + '</section>';
+    return '<section class="box hm-box">' + (o.head || '') + weekRow({ canvas: !!o.head }) + '<div class="hm">' + grid(o.from || 0, o.to == null ? 31 : o.to, o.sel) + '</div>' + (o.more || '') + legend() + '</section>';
   }
   var AUD = [['Actives', 'Account type · 52 members'], ['PNMs', 'Account type · 18 members']];
   function chosenList(list) { return '<div class="box" style="margin-top:8px">' + list.map(function (a) { return U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: a[0], meta: a[1] }); }).join('') + '</div>'; }
   var whoField = function (label) { return U.field({ label: label || 'Who', inp: { icon: 'search', ph: 'Search account types, groups and positions' } }); };
   var coverage = function () { return '<p class="hm-cover">' + I('info', 16) + '<span><b>34 of 70</b> have connected Google Calendar. You see how many are free, never who.</span></p>'; };
-  var lead = '<p class="t-small muted hm-lead">How many people are free at each time, from those who connected Google Calendar.</p>';
+  var lead = '<p class="muted hm-lead">How many people are free at each time, from those who connected Google Calendar.</p>';
+  // Phones: "Who" is one picker button summing up the choice; it opens the picker sheet (Components › Picker button).
+  function whoButton(list) {
+    var v = list.length ? list.map(function (a) { return a[0]; }).join(', ') + ' · ' + (list.length === 2 ? 70 : 18) + ' people' : 'Choose who';
+    return '<div class="field"><div class="f-label"><span>Who</span></div><button type="button" class="btn lg ft-pick hm-pick" aria-haspopup="dialog" aria-label="Who: ' + esc(v) + '"><span class="v">' + esc(v) + '</span>' + I('chevron-down', 16) + '</button></div>';
+  }
 
   // The Free time page. st.state: map | nobody | nocal | loading | error
   S.freeTime = function (ctx, st) {
     st = st || {};
     var s = st.state || 'map', d = isD(ctx);
-    var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Free time</h1></div></div>' + lead;
-    var aud = s === 'nobody' ? '' : chosenList(s === 'map' ? AUD : [['Service committee', 'Group · 18 members']]);
-    var who = whoField() + aud;
+    var head = '<div class="ph c hm-ph"><div style="flex:1;min-width:0"><h1 class="t-page">Free time</h1></div></div>' + lead;
+    var list = s === 'nobody' ? [] : s === 'map' ? AUD : [['Service committee', 'Group · 18 members']];
+    var who = isP(ctx) ? whoButton(list) : whoField() + (list.length ? chosenList(list) : '');
     var box;
-    if (s === 'nobody') box = '<section class="box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.emptyRow('Choose who to see when they’re free.') + '</section>';
-    else if (s === 'nocal') box = '<section class="box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these 18 members have connected Google Calendar. The map shows as soon as one does.' }) + '</section>';
-    else if (s === 'loading') box = '<section class="box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + '<div class="hm"><div class="hm-grid">' + dayHeads(7) + [0, 1, 2, 3, 4, 5].map(function () { return '<div></div>' + '<span class="skel hm-sk"></span>'.repeat(7); }).join('') + '</div></div></section>';
+    if (s === 'nobody') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.emptyRow('Choose who to see when they’re free.') + '</section>';
+    else if (s === 'nocal') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these 18 members have connected Google Calendar. The map shows as soon as one does.' }) + '</section>';
+    else if (s === 'loading') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + '<div class="hm"><div class="hm-grid">' + dayHeads(7) + [0, 1, 2, 3, 4, 5].map(function () { return '<div></div>' + '<span class="skel hm-sk"></span>'.repeat(7); }).join('') + '</div></div></section>';
     else if (s === 'error') box = U.flash('danger', 'Couldn’t load free time.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' });
     else box = mapBox();
     var cov = s === 'map' ? coverage() : s === 'loading' ? '<p class="hm-cover"><span class="skel" style="width:240px;display:inline-block"></span></p>' : '';
     var note = s === 'map' ? '<p class="t-small muted" style="margin-top:8px">Shows 7:00 AM to 11:00 PM. HQ looks 8 weeks ahead.</p>' : '';
-    if (!d) return { nav: 'freetime', body: head + who + cov + '<div style="margin-top:16px">' + box + '</div>' + note };
+    // Phones: the coverage line moves under the map, so the map starts in the first view.
+    if (isP(ctx)) return { nav: 'freetime', body: head + who + '<div style="margin-top:16px">' + box + '</div>' + (cov ? cov.replace('class="hm-cover"', 'class="hm-cover under"') : '') + note };
+    if (!d) return { nav: 'freetime', body: head + '<div style="max-width:480px">' + who + '</div>' + cov + '<div style="margin-top:16px">' + box + '</div>' + note };
     var side = U.box({ title: 'About these counts', body: U.fact('users', '<b>34 of 70</b> have connected Google Calendar', 'Counts come only from them.') + U.fact('lock', 'How many are free, never who', 'Names and event details never show here.') + U.fact('calendar', 'Busy times only', 'From the calendars each member chose to show, for the next 8 weeks.') });
-    return { nav: 'freetime', body: head + '<div class="detail"><div><div style="max-width:480px">' + who + '</div><div style="margin-top:16px">' + box + '</div>' + note + '</div><div>' + (s === 'map' ? side : '') + '</div></div>' };
+    // Desktop: the title in the main column, so the right column's top is level with it.
+    return { nav: 'freetime', body: '<div class="detail"><div>' + head + '<div style="max-width:480px">' + who + '</div><div style="margin-top:16px">' + box + '</div>' + note + '</div><div>' + (s === 'map' ? side : '') + '</div></div>' };
   };
 
   // The create-event form's "Who can sign up" section with the map. The event is Thu, Mar 25, 7:00–9:00 PM.
@@ -83,15 +92,15 @@
     var head = '<div class="box-h"><h3 class="t-section">When they’re free</h3><div class="aside">34 of 70 connected' + (d ? ' · counts only' : '') + '</div></div>';
     var body = '<h1 class="t-page" style="margin-bottom:8px">New event</h1>' + U.field({ label: 'Name', inp: { value: 'Food bank shift' } }) +
       '<h2 class="t-section" style="margin-top:32px">Who can sign up</h2>' + whoField('Members') + chosenList(AUD) + '<p class="t-small muted" style="margin-top:8px">Covers 70 members</p>' +
-      '<div style="margin-top:16px">' + mapBox({ head: head, from: d ? 0 : 20, to: 31, sel: sel }) + '</div><p class="t-small muted" style="margin-top:8px">The outlined cells are the date and time below.</p>' +
+      '<div style="margin-top:16px">' + mapBox({ head: head, from: d ? 0 : 20, to: 31, sel: sel, more: d ? '' : '<div class="hm-more">' + U.btn('Show all hours', { size: 'lg' }) + '</div>' }) + '</div><p class="t-small muted" style="margin-top:8px">The outlined cells are the date and time below.</p>' +
       '<h2 class="t-section" style="margin-top:32px">Date and time</h2><div class="hm-dt">' + U.field({ label: 'Date', inp: { value: 'Thu, Mar 25' } }) + U.field({ label: 'Starts', inp: { value: '7:00 PM' } }) + U.field({ label: 'Ends', inp: { value: '9:00 PM' } }) + '</div>';
-    return { nav: 'events', back: d ? null : 'Events', width: 'form', body: body + (d ? '<div class="btn-row" style="margin-top:24px">' + U.btn('Create event', { v: 'primary' }) + U.btn('Cancel', { v: 'invisible' }) + '</div>' : ''),
+    return { nav: 'events', back: 'Events', width: 'form', body: body + (d ? '<div class="btn-row" style="margin-top:24px">' + U.btn('Create event', { v: 'primary' }) + U.btn('Cancel', { v: 'invisible' }) + '</div>' : ''),
       actionBar: d ? null : U.btn('Create event', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Cancel', { v: 'invisible', size: 'bar' }) };
   };
 
   /* ================= Setup checklist ================= */
   var STEPS = [
-    ['Chapter settings', 'Your chapter’s name, timezone, color and logo.', 'Alpha Phi Omega, San Diego State · Pacific time', 'Open chapter settings'],
+    ['Chapter details', 'Your chapter’s name, timezone, color and logo, in Settings.', 'Alpha Phi Omega, San Diego State · Pacific time', 'Open Settings'],
     ['Terms', 'Add the current term with its start and end dates.', 'Spring 2027 · current', 'Add a term'],
     ['Account types', 'The kinds of member you have, such as Potential New Member, Active and Alumni.', 'Potential New Member, Active, Alumni', 'Add account types'],
     ['Groups and positions', 'Your executive board, committees and the positions in each.', '6 groups · 24 positions', 'Add groups'],
@@ -122,21 +131,27 @@
     var done = four ? [0, 1, 2, 3] : s === 'progress' ? [0, 1, 2] : s === 'ready' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6], n = four ? 4 : s === 'progress' ? 3 : 5;
     var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Set up APO HQ</h1></div></div>';
     if (s === 'loading') return { nav: 'setup', body: head + '<span class="skel" style="width:60%;margin-bottom:24px"></span>' + U.box({ title: 'Steps', body: U.skelRows(7) }) };
-    var leadP = '<p class="t-small muted" style="margin:-8px 0 16px">Get APO HQ ready before you invite members. You can come back to any step.</p>';
+    var leadP = '<p class="muted" style="margin:-12px 0 16px">Get APO HQ ready before you invite members. You can come back to any step.</p>';
     var finishBtn = U.btn('Finish setup', { v: s === 'ready' ? 'primary' : 'default', size: d ? 'md' : 'lg', full: true, disabled: s === 'progress', act: s === 'ready' ? 'rs:setup:overlay:confirm' : null });
     var finishLine = four ? 'Finish the 1 required step left first.' : s === 'progress' ? 'Finish the 2 required steps left first.' : '';
-    var main, side = '';
+    var main, side = '', bar = null;
     if (s === 'done') {
       main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.') + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
         '<p class="t-small muted" style="margin-top:8px">Changing a step later doesn’t change anyone’s permissions. Change those in <a href="#" style="text-decoration:underline">Permissions</a>.</p>';
     } else {
       main = leadP + progress(n) + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>';
       if (d) side = U.box({ title: 'Finishing gives', body: grantRows() }) + '<div style="margin-top:16px">' + finishBtn + '</div>' + (finishLine ? '<p class="t-small muted" style="margin-top:8px">' + finishLine + ' You can change these permissions later in Permissions.</p>' : '');
-      else main += '<h2 class="t-section" style="margin-top:24px">Finish setup</h2><p class="t-small muted" style="margin:4px 0 8px">Finishing gives your executive board, Treasurer and admins their starting permissions.' + (s === 'ready' ? ' Roles and invitations can wait until after.' : '') + '</p>' + finishBtn + (finishLine ? '<p class="t-small muted" style="margin-top:8px">' + finishLine + '</p>' : '');
+      else {
+        // Phones and tablets: Finish setup lives in the sticky action bar, disabled with the steps left beside it until they're done.
+        var left = four ? '1 required step left' : s === 'progress' ? '2 required steps left' : '';
+        bar = (left ? '<span class="note">' + left + '</span>' : '') + U.btn('Finish setup', { v: s === 'ready' ? 'primary' : 'default', size: 'bar', cls: 'grow', disabled: s === 'progress', act: s === 'ready' ? 'rs:setup:overlay:confirm' : null });
+        if (ctx.size === 'tablet') side = U.box({ title: 'Finishing gives', body: grantRows() });
+        else main += '<h2 class="t-section" style="margin-top:24px">Finish setup</h2><p class="t-small muted" style="margin:4px 0 0">Finishing gives your executive board, Treasurer and admins their starting permissions.' + (s === 'ready' ? ' Roles and invitations can wait until after.' : '') + '</p>';
+      }
     }
     var overlay = st.overlay === 'confirm' ? SCR.modal(ctx, { title: 'Finish setup?', stack: !d, body: '<p>HQ gives these starting permissions. You can change any of them later in Permissions.</p><div class="box" style="margin-top:12px">' + grantRows() + '</div>',
       foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Finish setup', { v: 'primary', act: 'toast:Setup finished.' }) : U.btn('Finish setup', { v: 'primary', size: 'lg', act: 'toast:Setup finished.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
-    return { nav: 'setup', body: head + (d && side ? '<div class="detail"><div>' + main + '</div><div>' + side + '</div></div>' : main), overlay: overlay, toast: st.toast };
+    return { nav: 'setup', body: side ? '<div class="detail"><div>' + head + main + '</div><div class="side">' + side + '</div></div>' : head + main, actionBar: bar, overlay: overlay, toast: st.toast };
   };
 
   // The page "Choose them" opens: two selects (DESIGN.md › Setup checklist, the steps table). Pass st.inSetup for the setup-time Admin menu.
@@ -147,7 +162,7 @@
       U.field({ label: 'Treasurer', hint: 'This position manages dues and fees.', inp: { value: 'Treasurer', select: true } }) + '</div>';
     var green = function (sz, cls) { return U.btn('Save', { v: 'primary', size: sz, cls: cls }); };
     var cancel = function (sz) { return U.btn('Cancel', { v: 'invisible', size: sz, go: 'setup' }); };
-    return { nav: 'setup', back: d ? null : 'Set up APO HQ', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' + form + (d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' : ''),
+    return { nav: 'setup', back: 'Set up APO HQ', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' + form + (d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' : ''),
       actionBar: d ? null : green('bar', 'grow') + cancel('bar'), toast: st.toast };
   };
 
@@ -155,9 +170,10 @@
   S.setupHome = function (ctx) {
     var box = U.box({ title: 'Set up APO HQ', aside: '3 of 5 done', body: '<div class="row" style="display:block"><div class="pbar meter" style="margin:4px 0 0"><i style="width:60%"></i></div></div>' +
       U.fact('circle', '<span class="row-title">Next: Groups and positions</span>', 'Your executive board, committees and the positions in each.', { link: true }) + '<a class="row row-link" href="#" style="color:var(--link)">See all steps</a>' });
-    var rest = U.box({ title: 'My tasks', counter: 0, body: U.emptyRow('No tasks right now.') }) + U.box({ title: 'Announcements', body: U.emptyRow('No announcements.') });
-    var term = '<p class="t-small muted" style="margin-bottom:12px"><b style="color:var(--fg-default)">Spring 2027</b> · Starts Thu, Jan 21</p>';
-    return { nav: 'home', body: term + '<div class="stack16">' + box + rest + '</div>' };
+    // The member home (header line with Customize, then the blocks), with the setup box first: across both columns on tablet and desktop.
+    var r = S.home(ctx, {});
+    r.body = r.body.replace(/(<div class="home-term">[\s\S]*?<\/div>)/, '$1<div class="su-home">' + box + '</div>');
+    return r;
   };
 
   /* ================= App icon ================= */

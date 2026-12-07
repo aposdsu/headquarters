@@ -34,7 +34,7 @@
           st('notifications', {}, 'Unread', 'Opening the page clears the badge, and nothing else. Unread rows have a dot and a blue tint.', 'Taps the announcement', 'Diego Flores', o({ id: 'nt' }, M)),
           st('announcements', {}, 'Announcements', 'That notification is read now.', null, null, M)] },
         { label: 'A spot is held for them', from: 'nt', act: 'Taps <b>Accept spot</b>', steps: [
-          st('notifications', { done: { 'n-spot': 'accepted' } }, 'Accepted', '“You accepted the spot.” takes the buttons’ place, and the row is read. They’re signed up.', null, null, M)] },
+          st('notifications', { done: { 'n-spot': 'accepted' } }, 'Accepted', 'The row stays where it was, even on Unread: read now, with “You accepted the spot.” in place of the buttons, so nothing moves under the thumb. They’re signed up.', null, null, M)] },
         { label: 'Reading them all at once', from: 'nt', act: 'Taps <b>All</b>', steps: [
           st('notifications', { tab: 'all' }, 'All', 'Today, Yesterday and Older. Read ones too.', 'Taps <b>Mark all as read</b>', 'Mark all as read', M),
           st('notifications', { tab: 'all', read: { 'n-behind': true, 'n-spot': true, 'n-ann': true, 'n-task': true } }, 'All read', 'Mark all as read is disabled now.', 'Taps <b>Notification settings</b>', 'Notification settings', M),
@@ -60,12 +60,12 @@
         { label: 'Not a Google Doc', from: 'ml', act: 'Picks a PDF', steps: [
           st('meeting', { overlay: 'mcheck', mcheck: 'doc' }, 'Minutes have to be a Google Doc', null, 'Taps <b>Pick another file</b>', 'Pick another file', { next: 'Google’s picker opens again.' })] },
         { label: 'Not open to anyone with the link', from: 'ml', act: 'Picks the Doc', steps: [
-          st('meeting', { overlay: 'mcheck', mcheck: 'link' }, 'Only people given access can open it', 'Fix its sharing in Drive, then pick it again.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive')] },
+          st('meeting', { overlay: 'mcheck', mcheck: 'link' }, 'Only people given access can open it', 'Fix its sharing in Drive, then pick it again. “Open in Google Drive” is a button in the footer.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive')] },
         { label: 'A member opens them', steps: [
           st('meeting', { minutes: 'linked' }, 'Minutes', 'Linked by Alex Kim, with when the Doc was last updated.', 'Taps the minutes', 'Chapter meeting minutes', { role: 'member', next: 'The Doc opens in Google, in a new tab.' })] },
         { label: 'Changing them', from: 'lk', act: 'Taps the minutes’ “…”', steps: [
           st('meeting', { minutes: 'linked-linker', overlay: 'mmenu' }, 'Their menu', null, 'Taps <b>Change minutes…</b>, picks another Doc', 'Change minutes'),
-          st('meeting', { minutes: 'linked-linker', overlay: 'mcheck', mcheck: 'ok' }, 'Change minutes', 'The same checks.', 'Taps <b>Link these minutes</b>', 'Link these minutes'),
+          st('meeting', { minutes: 'linked-linker', overlay: 'mcheck', mcheck: 'ok' }, 'Change minutes', 'The same checks, and a line naming the minutes it replaces.', 'Taps <b>Link these minutes</b>', 'Link these minutes'),
           st('meeting', { minutes: 'linked-linker', toastText: 'Minutes changed. 52 members were notified.' }, 'Changed')] },
         { label: 'Unlinking them', from: 'lk', act: 'Opens the menu, taps <b>Unlink…</b>', steps: [
           st('meeting', { minutes: 'linked-linker', overlay: 'munlink' }, 'Unlink the minutes?', 'The Doc stays in Google Drive, and nobody is notified.', 'Taps <b>Unlink</b>', 'Unlink'),
@@ -94,7 +94,7 @@
         { label: 'Owned outside the chapter’s Drive', from: 'fc', act: 'The owner check fails', steps: [
           st('files', { overlay: 'check', check: 'owner' }, 'Owned outside aposdsu.org', 'Move it to a chapter shared drive, or copy it, then pick that.', 'Taps <b>Pick another file</b>', 'Pick another file')] },
         { label: 'Not open to anyone with the link', from: 'fc', act: 'The sharing check fails', steps: [
-          st('files', { overlay: 'check', check: 'link' }, 'Only people given access can open it', 'Fix its sharing in Drive, then pick it again.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive')] },
+          st('files', { overlay: 'check', check: 'link' }, 'Only people given access can open it', 'Fix its sharing in Drive, then pick it again. “Open in Google Drive” is a button in the footer.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive')] },
         { label: 'Its sharing can’t be read', from: 'fc', act: 'The sharing check fails', steps: [
           st('files', { overlay: 'check', check: 'cantread' }, 'Can’t see who it’s shared with', 'Ask its owner to open it to anyone with the link.')] },
         { label: 'In the trash', from: 'fc', act: 'The file is in Drive’s trash', steps: [

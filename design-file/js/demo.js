@@ -8,6 +8,7 @@ window.DEMO = (function () {
     return {
       size: 'phone', theme: 'light', role: 'officer', route: 'home', params: {}, stack: [],
       overlay: null, toast: null, note: null,
+      srch: { q: '', sel: 0, all: null, recent: ['Beach cleanup', 'Priya', 'dues'] }, navMini: false, navPeek: false,
       my: { e1: 'none', e2: 'none', e3: 'held', e4: 'signed', e5: 'waiting', e6: 'none', e7: 'signed', e8: 'none' },
       eventsTab: 'upcoming', rosterTab: 'Active', q: '', filtered: false, closed: false,
       decisions: D.attendance.map(function (a) { return a.d; }),
@@ -64,7 +65,7 @@ window.DEMO = (function () {
   function evMerge(st, x, keepOverlay) { for (var k in x || {}) if (keepOverlay || k !== 'overlay') st[k] = x[k]; return st; }
   function screen() {
     var r = S.route, p = S.params, ov = S.overlay;
-    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null };
+    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, navMini: S.navMini, navPeek: S.navPeek };
     var id = r, st = {};
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
@@ -102,6 +103,8 @@ window.DEMO = (function () {
     }
     if (ov && ov.indexOf('ev-') === 0 && r !== 'event') st.overlay = ov.slice(3); // events.js overlays
     var fnName = { 'ev-org': 'evOrg', 'ev-member': 'evMember', 'cal-share': 'calShare', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'chapterSettings' }[id] || id;
+    // The details panel (tablet and desktop) open over this page's list: the row's id (Components › Details panel).
+    if (S.panel && S.panel.route === r && S.size !== 'phone') st.panel = S.panel.id;
     // Only a screen SCR.S really has: the address can name anything.
     var fn = Object.prototype.hasOwnProperty.call(SCR.S, fnName) && typeof SCR.S[fnName] === 'function' ? SCR.S[fnName] : SCR.S.placeholder;
     // Every paginated table's Rows per page: the current page's own choice (U.pager reads it while the page draws).
@@ -109,10 +112,12 @@ window.DEMO = (function () {
     var page; try { page = fn(ctx, st); } finally { window.HQ_PG = null; }
     if (ov === 'more') page.overlay = SCR.moreSheet(ctx);
     if (ov === 'account') page.overlay = SCR.accountMenu(ctx); // the bell has no menu: it opens the notifications page
+    if (ov === 'search') page.overlay = SCR.searchOverlay(ctx, S.srch); // Components › Search
     if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
+    if ((r === 'home' || r === 'announcements') && !S.urgentOff && S.role !== 'sysadmin') page.banner = page.banner || SCR.urgentBanner(); // until it's dismissed
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
     if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'notifications', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0) page.back = 'Back';
-    return SCR.shell(ctx, page);
+    return SCR.shell(ctx, SCR.pageWidth(id, page));
   }
 
   /* ---------- Render ---------- */
@@ -186,6 +191,7 @@ window.DEMO = (function () {
     if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'events'; id = null; }
     if (r === 'calendar') { if (!S.cal.view || S.cal.view === 'list') S.cal.view = 'month'; r = 'events'; }
     S.cal.pop = S.cal.dayPop = null; // an event or day popover closes when the member goes anywhere
+    S.panel = null; // so does the details panel ("Open full page" goes to the row's page)
     var customize = r === 'customize'; if (customize) r = 'home'; // the demo's jump to Customize home: home with the dialog open
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
     else if (S.role === 'sysadmin' && ['system', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
@@ -198,7 +204,7 @@ window.DEMO = (function () {
     if (r === 'import' && !opt.keep) S.imp = { step: 1, file: 'none', tab: 'all' };
     if (r === 'onboarding' && !opt.keep) S.onb = 1;
     if (r === 'notifications') openNotifications();
-    S.overlay = customize ? 'customize' : null; S.note = null; S.nt.menu = null; S.hc.menu = null; S.hc.picked = null;
+    S.overlay = customize ? 'customize' : null; S.navPeek = false; S.note = null; S.nt.menu = null; S.hc.menu = null; S.hc.picked = null;
     if (PLACEHOLDER[r]) S.note = { html: esc(PLACEHOLDER[r][0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
     if (!opt.fromHash) syncHash(false);
     render(false);
@@ -284,11 +290,25 @@ window.DEMO = (function () {
       case 'back': return back();
       case 'more': S.overlay = 'more'; break;
       case 'account': S.overlay = S.overlay === 'account' ? null : 'account'; break;
+      // Search (Components › Search): open it, type to filter, open a result; recent searches; Show all.
+      case 'search': S.overlay = 'search'; S.navPeek = false; S.srch.q = ''; S.srch.sel = 0; S.srch.all = null; break;
+      case 'srch-go': { var sq = S.srch.q.trim(); if (sq) { S.srch.recent = [sq].concat(S.srch.recent.filter(function (x) { return x.toLowerCase() !== sq.toLowerCase(); })).slice(0, 5); }
+        S.overlay = null; S.navPeek = false; if (v.indexOf('rs|') === 0) { act('rs:' + v.slice(3)); return; } go(v); return; }
+      case 'srch-recent': S.srch.q = v; S.srch.sel = 0; S.srch.all = null; break;
+      case 'srch-forget': S.srch.recent = S.srch.recent.filter(function (x) { return x !== v; }); S.srch.sel = 0; break;
+      case 'srch-all': S.srch.all = v || null; S.srch.sel = 0; break;
+      case 'srch-retry': break;
+      // The desktop sidebar (The shell › Desktop › Collapsed, Sliding out): collapse to the strip, pin it back.
+      case 'nav-collapse': S.navMini = true; S.navPeek = false; break;
+      case 'nav-pin': S.navMini = false; S.navPeek = false; break;
+      case 'urgent-off': S.urgentOff = true; break; // the urgent announcement's banner, dismissed for this member
+      // A row opens the details panel (tablet and desktop): panel:<page>:<row id>; Up and Down send the next row's.
+      case 'panel': { var pi = v.indexOf(':'); S.panel = { route: v.slice(0, pi), id: v.slice(pi + 1) }; if (S.panel.route === 'notifications') S.nt.read[S.panel.id] = true; break; }
       case 'nt-open': case 'nt-accept': case 'nt-decline': case 'nt-done': case 'nt-menu': case 'nt-toggle': case 'nt-off': case 'nt-allread':
         if (ntAct(k, v)) return; break;
       case 'hc-open': case 'hc-done': case 'hc-reset': case 'hc-up': case 'hc-down': case 'hc-menu': case 'hc-pick': case 'hc-toggle':
         hcAct(k, v); break;
-      case 'close-overlay': S.hc.menu = null; S.hc.picked = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
+      case 'close-overlay': S.panel = null; S.hc.menu = null; S.hc.picked = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
         if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
       case 'toast': toast(v); if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; break;
       case 'bugsent': S.overlay = null; S.rs.bug = {}; toast('Report sent. Thanks.'); break;
@@ -450,13 +470,39 @@ window.DEMO = (function () {
   }
   function onInput(e) {
     if (e.target.id === 'roster-q') { S.q = e.target.value; render(true); }
+    if (e.target.id === 'srch-q') { S.srch.q = e.target.value; S.srch.sel = 0; S.srch.all = null; render(true); }
+  }
+  // Search with the keyboard: the arrow keys move the selection, Enter opens it (Components › Search).
+  function srchKey(e) {
+    var rows = device.querySelectorAll('.srch-b .sr-row'); if (!rows.length) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.srch.sel = (S.srch.sel + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length; render(true); var s = device.querySelector('.sr-row.sel'); if (s) s.scrollIntoView({ block: 'nearest' }); return true; }
+    if (e.key === 'Enter') { e.preventDefault(); var t = rows[S.srch.sel] || rows[0]; if (t) act(t.getAttribute('data-act'), t); return true; }
+    return false;
+  }
+  // / or Ctrl+K (⌘K) opens Search anywhere outside a text field.
+  function globalKey(e) {
+    if (!/^#demo/.test(location.hash) || S.overlay === 'search') return;
+    var el = e.target, typing = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    if ((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey) || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K'))) { e.preventDefault(); act('search'); render(true); }
+  }
+  // Sliding out: resting on the collapsed strip for 150ms brings out the full sidebar; leaving it for 300ms puts it back.
+  var peekTimer = null;
+  function onHover(e) {
+    if (!S.navMini || S.size !== 'desktop') return;
+    var onStrip = !!e.target.closest('.sidebar.mini'), onFly = !!e.target.closest('.sidebar.fly');
+    clearTimeout(peekTimer);
+    if (!S.navPeek && onStrip) peekTimer = setTimeout(function () { S.navPeek = true; render(true); }, 150);
+    else if (S.navPeek && !onStrip && !onFly && !e.target.closest('.popover, .dialog')) peekTimer = setTimeout(function () { S.navPeek = false; render(true); }, 300);
   }
   function onKey(e) {
+    if (S.overlay === 'search' && e.target.id === 'srch-q' && srchKey(e)) return;
+    if (e.key === 'Escape' && S.navPeek) { S.navPeek = false; render(true); return; }
     // Customize home with the keyboard: Space on a row's handle picks the block up, the arrow keys move it, Space puts it down.
     if (S.hc.picked && S.overlay === 'customize') {
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); hcMove(S.hc.picked, e.key === 'ArrowUp' ? -1 : 1); render(true); return; }
       if (e.key === 'Escape') { e.preventDefault(); S.hc.picked = null; render(true); return; }
     }
+    if (e.key === 'Escape' && S.panel) { S.panel = null; render(true); return; } // Escape closes the details panel
     if (e.key === 'Escape' && (S.nt.menu || S.hc.menu)) { S.nt.menu = null; S.hc.menu = null; render(true); return; }
     if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (Object.prototype.hasOwnProperty.call(S.rs, S.route) && S.rs[S.route].overlay))) { S.overlay = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
     if (e.key === 'Enter' && e.target.closest && e.target.closest('form.panel')) { e.preventDefault(); act('signin'); }
@@ -469,6 +515,9 @@ window.DEMO = (function () {
       stage = document.querySelector('#stage'); device = document.querySelector('#device'); panel = document.querySelector('#demo-left'); noteEl = document.querySelector('#demo-note');
       device.addEventListener('click', onClick); noteEl.addEventListener('click', onClick);
       device.addEventListener('input', onInput); device.addEventListener('keydown', onKey);
+      device.addEventListener('mouseover', onHover); device.addEventListener('mouseleave', function () { if (S.navPeek) { clearTimeout(peekTimer); peekTimer = setTimeout(function () { S.navPeek = false; render(true); }, 300); } });
+      device.addEventListener('focusin', function (e) { if (S.navMini && !S.navPeek && S.size === 'desktop' && e.target.closest('.sidebar.mini')) { S.navPeek = true; render(true); } });
+      document.addEventListener('keydown', globalKey);
       // Dragging a block in Customize home: a line marks where it lands; dropping moves it.
       var dragKey = null;
       var clearDrop = function () { device.querySelectorAll('.hc-row.drop-above, .hc-row.drop-below').forEach(function (n) { n.classList.remove('drop-above', 'drop-below'); }); };

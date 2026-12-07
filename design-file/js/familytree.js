@@ -82,22 +82,25 @@
   }
   // fams: [[name, roots]], titled: draw each family's name (All families). Returns cards, paths, labels and the canvas size.
   function layout(ctx, fams, titled) {
-    var ch = CH(ctx), out = { cards: [], paths: [], labels: [], titles: [] }, y = PAD, maxW = 0;
+    var ch = CH(ctx), out = { cards: [], paths: [], labels: [], titles: [] }, y = PAD, maxW = 0, maxR = 0;
     fams.forEach(function (f, fi) {
       if (titled) { out.titles.push({ text: f[0] === 'No family' ? 'No family' : f[0] + ' family', x: PAD, y: y }); y += 24 + 16; }
       var x = PAD, h = 0;
       f[1].forEach(function (root, li) {
         if (li) x += LGAP;
+        // A line's name (240px, centred over its first member) stays 16px inside the drawing, so fitting never cuts it off.
+        if (!li) { var rel = place(root, 0, 0, ch, { cards: [], paths: [] }).x; x = Math.max(x, 16 - rel - CW / 2 + 120); }
         var w = width(root), top = y + 20 + 8;
         var r = place(root, x, top, ch, out);
         out.labels.push({ text: lineName(root), x: r.x + CW / 2, y: y });
+        maxR = Math.max(maxR, r.x + CW / 2 + 120 + 16);
         h = Math.max(h, 20 + 8 + depth(root) * ch + (depth(root) - 1) * VGAP);
         x += w;
       });
       maxW = Math.max(maxW, x);
       y += h + (fi < fams.length - 1 ? 48 : 0);
     });
-    out.w = maxW + PAD; out.h = y + PAD;
+    out.w = Math.max(maxW + PAD, maxR); out.h = y + PAD;
     out.at = {}; out.cards.forEach(function (c) { out.at[c.id] = c; });
     return out;
   }
@@ -185,7 +188,7 @@
   /* ---------- Shared parts ---------- */
   function picker(ctx, value, open, officer) {
     var btn = '<button type="button" class="btn ft-pick' + (isD(ctx) ? '' : ' lg') + '" aria-haspopup="listbox" aria-label="Family: ' + esc(value) + '" data-act="rs:family-tree:overlay:picker"><span class="k">Family:</span><span class="v">' + esc(value) + '</span>' + I('chevron-down', 16) + '</button>';
-    if (!open || !isD(ctx)) return btn;
+    if (!open || ctx.size === 'phone') return btn;
     return '<span class="menu-anchor">' + btn + '<div class="popover menu open-in ft-menu" role="listbox" aria-label="Choose a family">' + pickerItems(value, officer) + '</div></span>';
   }
   function pickerItems(value, officer) {
@@ -198,7 +201,7 @@
   function crumbs(ctx, items, cur) {
     var sep = '<span class="ft-sep" aria-hidden="true">/</span>';
     var shown = items;
-    if (!isD(ctx) && items.length > 2) shown = [items[0], '…'].concat(items.slice(-2));
+    if (ctx.size === 'phone' && items.length > 4) shown = [items[0], '…'].concat(items.slice(-2));
     var hidden = items.length - 3;
     return '<nav class="ft-path" aria-label="Where you are in the tree">' + shown.map(function (x) {
       return x === '…' ? '<button type="button" class="ft-more" aria-label="Show ' + hidden + ' more">' + I('ellipsis', 16) + '</button>' : '<a href="#" data-act="' + x[1] + '">' + esc(x[0]) + '</a>';
@@ -209,15 +212,20 @@
     chain(id).forEach(function (a) { items.push([nm(a), 'rs:family-tree:sel:' + a]); });
     return items;
   }
-  function head(ctx, officer) {
-    var act = officer ? (isD(ctx) ? U.btn('Manage families', { icon: 'settings', size: 'md', go: 'families' }) : U.btn('', { v: 'icon', icon: 'settings', aria: 'Manage families', size: 'lg', go: 'families' })) : '';
-    return '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Family tree</h1></div>' + act + '</div>';
+  function head(ctx, officer, list) {
+    var ph = ctx.size === 'phone';
+    var act = officer ? (!ph ? U.btn('Manage families', { icon: 'settings', size: 'lg', go: 'families' }) : U.btn('', { v: 'icon', icon: 'settings', aria: 'Manage families', size: 'lg', go: 'families' })) : '';
+    // Phones: Tree and List as an icon switch in the title row, so the diagram gets the row a text switch would take.
+    var sw = ph ? U.segs([['Tree', 'network'], ['List', 'list']], list ? 1 : 0, { icons: true, act: 'rs:family-tree:mode', aria: 'Show the family tree as' }) : '';
+    return '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Family tree</h1></div>' + (sw || act ? '<div class="btn-row ft-hact">' + sw + act + '</div>' : '') + '</div>';
   }
-  function toolbar(ctx, value, st, officer) {
-    return '<div class="ft-tool">' + picker(ctx, value, st.overlay === 'picker', officer) + U.input({ icon: 'search', ph: 'Find a member', style: isD(ctx) ? 'max-width:320px' : '' }) + '</div>';
+  function toolbar(ctx, value, st, officer, list) {
+    return '<div class="ft-tool">' + picker(ctx, value, st.overlay === 'picker', officer) + U.input({ icon: 'search', ph: 'Find a member', style: isD(ctx) ? 'max-width:320px' : '' }) +
+      (ctx.size === 'tablet' ? U.segs([['Tree'], ['List']], list ? 1 : 0, { act: 'rs:family-tree:mode', aria: 'Show the family tree as', style: 'width:200px;flex:none' }) : '') + '</div>';
   }
   // Tree and List: a segmented control under the toolbar row, full width on phones, 200px on desktop.
   function modeSwitch(ctx, list) {
+    if (!isD(ctx)) return ''; // phones: in the title row; tablets: at the end of the toolbar row
     return '<div class="ft-mode">' + U.segs([['Tree'], ['List']], list ? 1 : 0, { act: 'rs:family-tree:mode', aria: 'Show the family tree as', style: isD(ctx) ? 'width:200px' : '' }) + '</div>';
   }
   function familyFacts(id) {
@@ -250,9 +258,10 @@
     var fam = view === 'all' ? null : view === 'family' ? (st.fam || 'Phoenix') : famOf(sel);
     if (view === 'family' && famOf(sel) !== fam) sel = null; // a family on its own: nobody chosen until a person is
     var value = view === 'all' ? 'All families' : fam;
-    var body = head(ctx, officer), main = '', side = '', overlay = '';
-    var top = toolbar(ctx, value, st, officer) + modeSwitch(ctx, list);
-    var page = function (b) { return { nav: 'roster', back: d ? null : 'Roster', body: b, overlay: overlay, toast: st.toast }; };
+    var body = head(ctx, officer, list), main = '', side = '', overlay = '';
+    var top = toolbar(ctx, value, st, officer, list) + modeSwitch(ctx, list);
+    var wide = ctx.size !== 'phone'; // the List view's detail layout: tablet and desktop
+    var page = function (b) { return { nav: 'roster', back: 'Roster', body: b, overlay: overlay, toast: st.toast }; };
 
     if (st.empty) {
       main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: officer ? 'Find a member above, then add their big. Bigs can also be added from a member’s profile.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
@@ -266,7 +275,7 @@
       if (list) {
         main = top + '<div class="ft-path"><span class="skel" style="width:220px;height:12px;display:inline-block"></span></div>' +
           U.box({ title: 'Big and littles', body: [0, 1, 2].map(function () { return '<div class="row ft-row"><span class="av s32 skel-av"></span><div class="row-main"><span class="skel" style="width:60%;display:block"></span><span class="skel" style="width:35%;display:block;margin-top:8px"></span></div></div>'; }).join('') });
-        return page(body + (d ? '<div class="detail"><div>' + main + '</div><div></div></div>' : main));
+        return page(body + (wide ? '<div class="detail"><div>' + main + '</div><div></div></div>' : main));
       }
       if (d) return page(body + '<div class="detail"><div>' + top + diagramLoading(ctx, true) + '</div><div></div></div>');
       return page('<div class="ft-page">' + body + top + diagramLoading(ctx, false) + '</div>');
@@ -299,12 +308,14 @@
       var root = rootOf(sel);
       main = top + crumbs(ctx, pathTo(sel), nm(sel)) + U.box({ title: 'Big and littles', aside: esc(lineName(root)), body: listRows(ctx, sel) });
       var editLabel = BIG[sel] ? 'Edit big' : 'Edit big and family', editOv = BIG[sel] ? 'edit' : 'edit-start';
-      if (d) side = memberBox(ctx, sel, officer) + '<div style="margin-top:24px">' + familyBox(sel) + '</div>';
+      if (wide) side = memberBox(ctx, sel, officer) + '<div style="margin-top:24px">' + familyBox(sel) + '</div>';
       else main += '<div class="ft-btns">' + U.btn('View profile', { icon: 'user', size: 'lg', go: 'profile:' + sel }) + (officer ? U.btn(editLabel, { icon: 'pencil', size: 'lg', act: 'rs:family-tree:overlay:' + editOv }) : '') + '</div>' +
         '<div style="margin-top:16px">' + familyBox(sel) + '</div>';
     }
     overlay = overlays(ctx, st, sel, officer, value);
-    body += d && side ? '<div class="detail"><div>' + main + '</div><div>' + side + '</div></div>' : main;
+    // Tablet: the toolbar spans the page above the two columns (a 368px main column can't hold the picker, search and switch).
+    if (wide && side && !d && main.indexOf(top) === 0) body += top + '<div class="detail" style="margin-top:12px"><div>' + main.slice(top.length) + '</div><div>' + side + '</div></div>';
+    else body += wide && side ? '<div class="detail"><div>' + main + '</div><div>' + side + '</div></div>' : main;
     return page(body);
   };
   function allFamiliesBox() {
@@ -314,7 +325,7 @@
 
   function overlays(ctx, st, sel, officer, value) {
     var d = isD(ctx), ov = st.overlay;
-    if (ov === 'picker' && !d) return SCR.sheet(ctx, { title: 'Choose a family', body: '<div class="ft-sheet-list">' + pickerItems(value, officer) + '</div>' });
+    if (ov === 'picker' && ctx.size === 'phone') return SCR.sheet(ctx, { title: 'Choose a family', body: '<div class="ft-sheet-list">' + pickerItems(value, officer) + '</div>' });
     // Phone Tree view: tapping a person opens their sheet.
     if ((ov === 'person' || ov === 'person-menu') && sel && !d) {
       var mm = M(sel), big = BIG[sel], ks = kids(sel);
@@ -323,22 +334,25 @@
       var pb = '<div class="ft-person">' + U.av(mm, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(mm)) + ' <span class="ft-pron">' + esc(mm.pronouns) + '</span></div><div class="row-meta">' + esc(typeWord(mm) + ' · ' + mm.cls + ' PNM class') + '</div></div>' + more + menu + '</div>' +
         '<div class="ft-pfacts"><div>' + (big ? 'Big: ' + esc(nm(big)) : 'No big on record') + '</div><div>' + (ks.length ? plural(ks.length, 'little', 'littles') + ': ' + esc(ks.map(nm).join(', ')) : 'No littles yet') + '</div></div>' +
         '<div class="ft-btns">' + U.btn('View profile', { icon: 'user', size: 'lg', go: 'profile:' + sel }) + (officer ? U.btn(big ? 'Edit big' : 'Edit big and family', { icon: 'pencil', size: 'lg', act: 'rs:family-tree:overlay:' + (big ? 'edit' : 'edit-start') }) : '') + '</div>';
+      // Tablet: the same content as a 480px dialog (SCR.sheet turns into one there), never a sheet across the rail.
+      if (ctx.size === 'tablet') return SCR.dialog(ctx, { title: U.name(mm), body: pb.replace('<div class="ft-btns">', '<div class="ft-btns ft-dbtns">'), cls: 'ft-pdlg' });
       return SCR.sheet(ctx, { body: pb, cls: 'ft-psheet', keepSheet: true });
     }
-    if (ov === 'family' && sel) { var fm = famOf(sel); return SCR.sheet(ctx, { title: fm === 'No family' ? 'No family' : fm + ' family', body: '<div class="box ft-famsheet">' + familyFacts(sel) + '</div>', keepSheet: true }); }
-    var footFor = function () { return d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save', { v: 'primary', act: 'rsx:family-tree:overlay::Saved.' }) : U.btn('Save', { v: 'primary', size: 'lg', cls: 'grow', act: 'rsx:family-tree:overlay::Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'lg', act: 'close-overlay' }); };
+    // Family: a sheet on phones and a dialog on tablets. Desktop has no sheet: the family box is already in the right column.
+    if (ov === 'family' && sel && !d) { var fm = famOf(sel); return SCR.sheet(ctx, { title: fm === 'No family' ? 'No family' : fm + ' family', body: '<div class="box ft-famsheet">' + familyFacts(sel) + '</div>', keepSheet: ctx.size === 'phone' }); }
+    var footFor = function () { return d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save', { v: 'primary', act: 'rsx:family-tree:overlay::Saved.' }) : U.btn('Save', { v: 'primary', size: 'lg', full: true, act: 'rsx:family-tree:overlay::Saved.' }) + U.btn('Cancel', { size: 'lg', full: true, act: 'close-overlay' }); };
     if (ov === 'edit' || ov === 'loop') {
       var loop = ov === 'loop', who = loop || !sel || !BIG[sel] ? 'ak' : sel, big = loop ? M('lp') : M(BIG[who]);
       var bigInp = '<div class="inp' + (loop ? ' error' : '') + '">' + U.av(big, 24) + '<span class="v"><span class="vt">' + esc(U.name(big)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear big', size: 'md', cls: 'clear' }) + '</div>';
       var ebody = U.field({ label: 'Big', input: bigInp, err: loop ? 'Liam Patel can’t be Alex’s big, because Liam is already below Alex in the tree.' : null }) +
         '<div class="field"><div class="f-label"><span>Family</span></div><div class="ft-ro">' + esc(famOf(who) === 'No family' ? 'No family, with ' + lineName(rootOf(who)) : famOf(who) + ' family, with ' + lineName(rootOf(who))) + '</div><div class="f-hint">A member’s family comes from their line. Clear the big to start a new line.</div></div>';
-      return SCR.modal(ctx, { title: nm(who) + '’s big', body: ebody, foot: footFor() });
+      return SCR.modal(ctx, { title: nm(who) + '’s big', body: ebody, foot: footFor(), stack: true });
     }
     if (ov === 'edit-start') {
       var w2 = sel && !BIG[sel] ? sel : 'cw', fn = M(w2).first, pr = /^she/.test(M(w2).pronouns) ? 'her' : /^he/.test(M(w2).pronouns) ? 'him' : 'them', ps = pr === 'them' ? 'their' : pr === 'him' ? 'his' : 'her';
       var sbody = U.field({ label: 'Big', inp: { icon: 'search', ph: 'Search members' }, hint: fn + ' has no big on record, so ' + ps + ' line starts with ' + pr + '.' }) +
         U.field({ label: 'Family', inp: { select: true, value: famOf(w2) }, hint: fn + ' and everyone below ' + pr + ' move with the line.' });
-      return SCR.modal(ctx, { title: nm(w2) + '’s big and family', body: sbody, foot: footFor() });
+      return SCR.modal(ctx, { title: nm(w2) + '’s big and family', body: sbody, foot: footFor(), stack: true });
     }
     return '';
   }
@@ -347,12 +361,12 @@
   S.families = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
-    var act = d ? U.btn('New family', { v: 'primary', size: 'lg', go: 'family-form' }) : U.btn('', { v: 'icon', icon: 'plus', aria: 'New family', size: 'lg', go: 'family-form' });
+    var act = ctx.size !== 'phone' ? U.btn('New family', { v: 'primary', size: 'lg', go: 'family-form' }) : U.btn('', { v: 'icon', icon: 'plus', aria: 'New family', size: 'lg', go: 'family-form' });
     var nf = famCounts('No family');
     var body = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Families</h1></div>' + act + '</div>' +
       U.box({ body: FAMS.map(function (f) { var c = famCounts(f[0]); return U.row({ title: esc(f[0]), meta: plural(c.lines, 'line', 'lines') + ' · ' + plural(c.n, 'member', 'members'), link: true, go: 'family-form' }); }).join('') +
         U.row({ title: 'No family', meta: plural(nf.lines, 'line', 'lines') + ' · ' + plural(nf.n, 'member', 'members') + '. Lines go here until they’re put in a family.', link: true, act: 'rsm:family-tree:view=family|fam=No family|mode=1' }) });
-    return { nav: 'roster', back: d ? null : 'Family tree', width: d ? 'form' : '', body: body, toast: st.toast };
+    return { nav: 'roster', back: 'Family tree', body: body, toast: st.toast };
   };
 
   // A family's form: name, the lines in it, and deleting it.
@@ -368,7 +382,7 @@
     var foot = d ? '<div class="btn-row" style="margin-top:24px">' + U.btn('Save changes', { v: 'primary', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', go: 'families' }) + '</div>' : '';
     var overlay = st.overlay === 'delete' ? SCR.modal(ctx, { title: 'Delete the Phoenix family?', body: '<p>Its ' + c.lines + ' lines move to No family. Nobody’s big or littles change.</p>', stack: !d,
       foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Delete family', { v: 'danger', act: 'toast:Deleted the Phoenix family.' }) : U.btn('Delete family', { v: 'danger', size: 'lg', act: 'toast:Deleted the Phoenix family.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
-    return { nav: 'roster', back: d ? null : 'Families', width: 'form', body: body + foot, actionBar: d ? null : U.btn('Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'families' }), overlay: overlay, toast: st.toast };
+    return { nav: 'roster', back: 'Families', width: 'form', body: body + foot, actionBar: d ? null : U.btn('Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'families' }), overlay: overlay, toast: st.toast };
   };
 
   // The facts row on a member's profile (DESIGN.md › Family tree › Where it lives).

@@ -91,11 +91,13 @@
 
   /* ---------- Month line (month grid, all-day row, day popover) ---------- */
   // Only Month's clash icon; signed up is the line's muted fill and 600 weight (DESIGN.md › Calendar entry).
-  function line(e) {
+  function line(e, inert) {
     var tm = e.allDay ? '' : '<span class="tm">' + fmt(e.s) + '</span>';
     var lab = esc(kindLabel(e) + e.t + (e.allDay ? ', all day' : ', ' + fmt(e.s, true)));
     var cls = 'cal-line' + colorCls(e) + (e.cancelled ? ' x' : '');
-    if (e.k === 'g') return '<span class="' + cls + '"><span class="sr-only">Your Google Calendar: </span>' + tm + '<span class="nm">' + esc(e.t) + '</span></span>';
+    if (e.k === 'g') return '<span class="' + cls + '"><span class="sr-only">Your Google Calendar: </span>' + (inert ? '' : tm) + '<span class="nm">' + esc(e.t) + '</span></span>';
+    // Tablets (DESIGN.md › Calendar month grid › Tablets): the 20px lines are too small to tap, so the whole day cell opens the day popover.
+    if (inert) return '<span class="' + cls + '" aria-hidden="true">' + (e.clash ? I('calendar-x', 16, 'clash') : '') + U.calDot(e.cal) + '<span class="nm">' + esc(e.t) + '</span></span>';
     return '<a class="' + cls + '" href="#" role="button" data-act="calpop:' + key(e) + '" aria-label="' + lab + '">' + (e.clash ? I('calendar-x', 16, 'clash') : '') + U.calDot(e.cal) + tm + '<span class="nm">' + esc(e.t) + '</span></a>';
   }
 
@@ -112,8 +114,10 @@
         var n = '<span class="cal-num' + (d === TODAY ? ' today' : '') + (!big(ctx) && d === sel ? ' sel' : '') + '">' + dom(d) + '</span>';
         if (big(ctx)) {
           var shown = es.slice().sort(function (a, b) { return rank[a.k] - rank[b.k] || byTime(a, b); });
-          var more = shown.length > 3 ? '<a href="#" class="cal-more" data-act="calday:' + d + '">' + (shown.length - 3) + ' more</a>' : '';
-          h += '<div class="cal-day' + (out ? ' out' : '') + '">' + n + (st.loading ? '<span class="skel" style="width:70%;margin:4px"></span>' : shown.slice(0, 3).map(line).join('') + more) + '</div>';
+          var tab = ctx.size === 'tablet';
+          var more = shown.length > 3 ? (tab ? '<span class="cal-more" aria-hidden="true">' : '<a href="#" class="cal-more" data-act="calday:' + d + '">') + (shown.length - 3) + ' more' + (tab ? '</span>' : '</a>') : '';
+          var cellA = tab && !st.loading ? ' role="button" tabindex="0" data-act="calday:' + d + '" aria-label="' + esc(dayName(d) + ', ' + es.length + (es.length === 1 ? ' event' : ' events')) + '"' : '';
+          h += '<div class="cal-day' + (out ? ' out' : '') + (cellA ? ' tap' : '') + '"' + cellA + '>' + n + (st.loading ? '<span class="skel" style="width:70%;margin:4px"></span>' : shown.slice(0, 3).map(function (e) { return line(e, tab); }).join('') + more) + '</div>';
         } else {
           var dots = es.slice().sort(function (a, b) { return rank[a.k] - rank[b.k]; }).slice(0, 3).map(function (e) { return '<i class="' + (e.k === 'g' ? 'g' : 'cc c-' + U.colorOf(e.cal)) + '"></i>'; }).join('');
           h += '<div class="cal-day' + (out ? ' out' : '') + '" role="button" tabindex="0" data-act="calsel:' + d + '" aria-label="' + esc(dayName(d) + ', ' + es.length + (es.length === 1 ? ' event' : ' events')) + '">' + n + '<span class="cal-dots" aria-hidden="true">' + dots + '</span></div>';
@@ -152,13 +156,14 @@
     var pos = 'top:' + top + 'px;height:' + ht + 'px;left:calc(' + ind + 'px + (100% - ' + ind + 'px) * ' + e._slot + ' / ' + e._n + ' + 2px);width:calc((100% - ' + ind + 'px) / ' + e._n + ' - 4px);z-index:' + (1 + e._indent);
     var room = Math.min(ht, e._room || ht), short = room < 40, lines = Math.max(1, Math.floor((room - 6) / o.lh));
     var second = o.day ? range(e) + (e.k === 'g' ? '' : (e.place ? ' · ' + e.place : '') + (e.held ? '' : e.k === 's' ? ' · Signed up' : '') + (e._inG ? ' · In Google Calendar' : '')) : fmt(e.s);
-    var inner = short ? '<span class="t1">' + esc(e.t) + '<span class="tm-in">, ' + fmt(e.s) + '</span></span>'
+    var inner = o.phone && !o.day && room < 64 ? '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, Math.floor((room - 4) / o.lh)) + '">' + esc(e.t) + '</span>'
+      : short ? '<span class="t1">' + esc(e.t) + '<span class="tm-in">, ' + fmt(e.s) + '</span></span>'
       : '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, lines - 1) + '">' + esc(e.t) + '</span><span class="tm">' + esc(second) + '</span>';
     var a = e.k === 'g' ? '' : ' role="button" tabindex="0" data-act="calpop:' + key(e) + '"';
     return '<div class="cal-blk' + colorCls(e) + (e.cancelled ? ' x' : '') + (e._indent ? ' over' : '') + '"' + a + ' style="' + pos + '" aria-label="' + esc(kindLabel(e) + e.t + ', ' + range(e)) + '">' + inner + '</div>';
   }
   function timegrid(ctx, st, days, view) {
-    var phone = !big(ctx), hr = phone ? 40 : 48, two = phone && view === '3day';
+    var phone = !big(ctx), hr = phone ? 56 : 48, two = phone && view === '3day';
     var head = '<div class="cal-tg-head"><div></div>' + days.map(function (d) {
       var n = '<b' + (d === TODAY ? ' class="today"' : '') + '>' + dom(d) + '</b>';
       return '<div' + (two ? ' class="two"' : '') + '>' + (two ? '<span>' + WD[wd(d)] + '</span>' + n : WD[wd(d)] + ' ' + n) + '</div>';
@@ -167,7 +172,7 @@
     var all = dayEs.map(function (es) { return es.filter(function (e) { return e.allDay; }); });
     var allRow = all.some(function (a) { return a.length; }) ? '<div class="cal-allday"><div></div>' + all.map(function (a) { return '<div>' + a.map(line).join('') + '</div>'; }).join('') + '</div>' : '';
     var gut = '<div class="cal-gut" aria-hidden="true">' + Array.from({ length: 23 }, function (_, i) { return '<span style="top:' + ((i + 1) * hr) + 'px">' + fmt(i + 1) + '</span>'; }).join('') + '</div>';
-    var o = { hr: hr, step: two ? 12 : 24, day: view === 'day', lh: ctx.size === 'desktop' ? 18 : 20 }, first = 7;
+    var o = { hr: hr, step: two || ctx.size === 'tablet' ? 12 : 24, day: view === 'day', lh: phone ? 20 : 18, phone: phone }, first = 7;
     var cols = days.map(function (d, i) {
       var es = lanes(dayEs[i], hr);
       es.forEach(function (e) { first = Math.min(first, e.s); });
@@ -188,10 +193,12 @@
       : (e.k === 's' ? U.lbl('accent', 'Signed up') : '') + (e.waiting ? U.lbl('attention', 'Waiting list') : '') + (e._inG ? U.lbl('', 'In Google Calendar') : '') + (e.full ? U.lbl('', 'Full') : '');
     return (e.cancelled ? U.lbl('danger', 'Cancelled') : '') + (e.clash ? U.lbl('attention', 'Clash') : '') + mine + credits(e);
   }
+  // Phones have no time column (DESIGN.md › Calendar list › Rows): the time leads the second line, so titles keep about 290px.
+  var PHONE = false;
   function lrow(e, o) {
-    var labs = labelsFor(e, o);
-    var meta = e.k === 'g' ? 'Your Google Calendar · ' + esc(e.cal) : esc(e.place || '') + ' · ' + esc(e.cal) + ' calendar';
-    var inner = '<span class="when">' + (e.allDay ? 'All day' : fmt(e.s, true)) + '</span>' + (e.k === 'g' ? '<i class="cdot ring" aria-hidden="true"></i>' : U.calDot(e.cal)) +
+    var labs = labelsFor(e, o), when = e.allDay ? 'All day' : fmt(e.s, true);
+    var meta = (PHONE ? when + ' · ' : '') + (e.k === 'g' ? 'Your Google Calendar · ' + esc(e.cal) : (e.place ? esc(e.place) + ' · ' : '') + esc(e.cal) + ' calendar');
+    var inner = (PHONE ? '' : '<span class="when">' + when + '</span>') + (e.k === 'g' ? '<i class="cdot ring" aria-hidden="true"></i>' : U.calDot(e.cal)) +
       '<div class="row-main"><div class="row-title">' + esc(e.t) + '</div><div class="row-meta">' + meta + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div>';
     if (e.k === 'g') return '<div class="cal-lrow g">' + inner + '</div>';
     return '<a class="cal-lrow" href="#" data-go="event:' + e.id + '">' + inner + I('chevron-right', 16, 'chev') + '</a>';
@@ -216,7 +223,7 @@
   function startOf(t) { var p = t.split('–'), a = p[0].trim(); return /[AP]M$/.test(a) ? a : a + ' ' + /([AP]M)\s*$/.exec(p[1])[1]; }
   function fitRow(e) {
     var labs = (e.my === 'signed' ? U.lbl('accent', 'Signed up') : e.my === 'waiting' ? U.lbl('attention', 'Waiting list') : '') + (e.signed >= e.cap && e.my === 'none' ? U.lbl('', 'Full') : '') + e.credit.map(function (c) { return U.reqLbl(c); }).join('');
-    return '<a class="cal-lrow" href="#" data-go="event:' + e.id + '"><span class="when">' + startOf(e.time) + '</span>' + U.calDot(e.cal) + '<div class="row-main"><div class="row-title">' + esc(e.title) + '</div><div class="row-meta">' + esc(e.date + ' · ' + e.place + ' · ' + e.cal) + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div>' + I('chevron-right', 16, 'chev') + '</a>';
+    return '<a class="cal-lrow" href="#" data-go="event:' + e.id + '">' + (PHONE ? '' : '<span class="when">' + startOf(e.time) + '</span>') + U.calDot(e.cal) + '<div class="row-main"><div class="row-title">' + esc(e.title) + '</div><div class="row-meta">' + esc(e.date + ' · ' + (PHONE ? startOf(e.time) + ' · ' : '') + e.place + (PHONE ? '' : ' · ' + e.cal)) + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div>' + I('chevron-right', 16, 'chev') + '</a>';
   }
   function fitsBox(ctx, st) {
     if (st.gc === false) return U.box({ title: 'Fits your free time', body: '<div class="row-empty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'md', go: 'gcal' }) + '</div></div>' });
@@ -248,6 +255,14 @@
   // Phone: pinned under the app bar. Title and two icon buttons; the view switch filling the row; then the period line
   // (Previous, the period, Next, Today) in the calendar views, or the Upcoming, Signed up and Past tabs in List.
   function headPhone(ctx, st, per) {
+    var acts = U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' }) +
+      (canCreate(ctx) ? U.btn('', { v: 'icon', icon: 'plus', aria: 'New event', go: 'event-form', size: 'lg' }) : '');
+    // Day, 3 days and Month: two lines (Previous, the period, Next, Today and the two icon buttons; then the view switch).
+    if (st.view !== 'list') {
+      return '<div class="ev-head lines ev-h2l"><h1 class="sr-only">Events</h1><div class="ev-per ev-per1">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: 'lg' }) +
+        '<h2 class="ev-period">' + esc(per.title) + '</h2>' + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: 'lg' }) + '<span class="grow"></span>' +
+        '<span class="ev-acts">' + U.btn('Today', { size: 'sm', act: 'caltoday' }) + acts + '</span></div>' + (st.noMonth ? '' : '<div class="ev-seg">' + segs(ctx, st) + '</div>') + '</div>';
+    }
     var h = '<div class="ev-top"><h1 class="t-page">Events</h1><div class="ev-acts">' + U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' }) +
       (canCreate(ctx) ? U.btn('', { v: 'icon', icon: 'plus', aria: 'New event', go: 'event-form', size: 'lg' }) : '') + '</div></div>';
     if (!st.noMonth) h += '<div class="ev-seg">' + segs(ctx, st) + '</div>';
@@ -259,9 +274,11 @@
   // Tablet and desktop: the page header, then one toolbar line pinned at the top of the content area.
   function headBig(ctx, st, per) {
     var ph = '<div class="ph c ev-ph"><h1 class="t-page">Events</h1>' + (canCreate(ctx) ? U.btn('New event', { v: 'primary', size: 'lg', go: 'event-form' }) : '') + '</div>';
-    var left = st.view === 'list' ? tabs(st) : U.btn('Today', { size: 'sm', act: 'caltoday' }) + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: 'md' }) +
-      U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: 'md' }) + '<h2 class="t-section ev-period">' + esc(per.title) + '</h2>';
-    var right = (st.noMonth ? '' : segs(ctx, st)) + U.btn('Calendars', { icon: 'sliders-horizontal', act: 'calcals', size: 'md' });
+    // Tablets: touch sizes (40px), and "Calendars" as an icon button so the toolbar fits one 648px line.
+    var tb = ctx.size === 'tablet';
+    var left = st.view === 'list' ? tabs(st) : U.btn('Today', { size: tb ? 'lg' : 'sm', act: 'caltoday' }) + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: tb ? 'lg' : 'md' }) +
+      U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: tb ? 'lg' : 'md' }) + '<h2 class="t-section ev-period">' + esc(per.title) + '</h2>';
+    var right = (st.noMonth ? '' : segs(ctx, st)) + (tb ? U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' }) : U.btn('Calendars', { icon: 'sliders-horizontal', act: 'calcals', size: 'md' }));
     return ph + '<div class="ev-bar' + (st.view === 'list' ? ' tabbed' : ' lines') + '"><div class="ev-bar-l">' + left + '</div><div class="ev-bar-r">' + right + '</div></div>';
   }
 
@@ -275,12 +292,12 @@
     var ev = evOf(e), sz = ctx.size === 'desktop' ? 'md' : 'lg', act = '', s;
     if (e.cancelled) s = 'Cancelled.';
     else if (e.d < TODAY) s = 'Sign-ups are locked.';
-    else if (e.held) { s = 'A spot is held for you until ' + String(ev.heldUntil || '10:00 AM Thu').replace(/,.*$/, '') + '.'; act = U.btn('Accept spot', { v: 'primary', size: sz, act: 'calaccept' }); }
+    else if (e.held) { s = 'A spot is held for you until ' + String(ev.heldUntil || '10:00 AM Thu').replace(/,.*$/, '') + '.'; act = U.btn('Accept spot', { size: sz, act: 'calaccept' }); }
     else if (e.k === 's') { s = 'You’re signed up.'; if (!ev.locked) act = U.btn('Cancel sign-up', { size: sz, act: 'calcancel' }); }
     else if (e.waiting) { s = 'You’re ' + (ev.line || '4th') + ' on the waiting list.'; act = U.btn('Leave waiting list', { size: sz, act: 'calleavewait' }); }
     else if (e.full) { s = 'Full. ' + (ev.waiting || 3) + ' people are waiting.'; act = U.btn('Join waiting list', { size: sz, act: 'caljoinwait' }); }
     else if (ev.locked) s = 'Sign-ups are locked.';
-    else { s = (ev.signed || 0) + ' of ' + (ev.cap || 20) + ' spots taken.'; act = U.btn('Sign up', { v: 'primary', size: sz, act: 'calsignup' }); }
+    else { s = (ev.signed || 0) + ' of ' + (ev.cap || 20) + ' spots taken.'; act = U.btn('Sign up', { size: sz, act: 'calsignup' }); }
     var clash = e.clash ? D.googleEvents.filter(function (g) { return !g.copyOf && g.days.indexOf(e.d) >= 0 && g.s < e.e && g.e > e.s; })[0] : null;
     var status = esc(s) + (clash ? ' <span class="warn">Clashes with ' + esc(clash.t) + '.</span>' : '') + (e._inG ? ' <span class="muted">In your Google Calendar.</span>' : '');
     var cr = e.cancelled ? '' : credits(e);
@@ -295,7 +312,7 @@
   }
   function dayPopover(ctx, st) {
     var d = +st.dayPop, es = entries(d, st);
-    return '<div class="popover menu cal-pop day open-in" style="top:400px;left:400px" data-anchor="calday:' + d + '" role="dialog" aria-label="' + esc(dayName(d)) + '"><h2 class="t-section">' + dayName(d) + '</h2><div class="pop-lines">' + es.map(line).join('') + '</div></div>';
+    return '<div class="popover menu cal-pop day open-in" style="top:400px;left:400px" data-anchor="calday:' + d + '" role="dialog" aria-label="' + esc(dayName(d)) + '"><h2 class="t-section">' + dayName(d) + '</h2><div class="pop-lines' + (ctx.size === 'tablet' ? ' touch' : '') + '">' + es.map(function (e) { return line(e); }).join('') + '</div></div>';
   }
   // Every status of the popover side by side, for the design file's canvas (not a screen).
   var POP_STATES = [['Spots open, with a clash', '18:BeachcleanupatMissionBay'], ['Signed up, in your Google Calendar', '21:Chaptermeeting'], ['A spot held for you', '19:Trivianight'], ['Full', '20:Foodbanksortingshift'],
@@ -325,12 +342,12 @@
     var goog = st.gc === false
       ? '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">Your Google calendars</div><div style="padding:12px 16px"><p class="t-small muted" style="margin-bottom:8px">See your own events next to the chapter’s.</p>' + U.btn('Connect Google Calendar', { go: 'gcal' }) + '</div></div>'
       : '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">Your Google calendars</div>' + D.googleCals.map(function (c) { return U.check(hid.indexOf(c) < 0, c, null, 'caltoggle:' + c); }).join('') +
-        '<p class="t-small muted" style="padding:4px 16px 0">Hidden calendars don’t count toward your free time.</p><p style="padding:8px 16px 0"><a href="#" data-go="gcal">Google Calendar settings</a></p></div>';
+        '<p class="t-small muted" style="padding:4px 16px 0">Hidden calendars don’t count toward your free time.</p><div style="padding:8px 16px 0"><a href="#" data-go="gcal">Google Calendar settings</a></div></div>';
     return chap + goog;
   }
   function calendarsOverlay(ctx, st) {
     if (big(ctx)) return '<div class="popover menu open-in ev-calpop" style="top:136px;right:' + (ctx.size === 'desktop' ? 32 : 24) + 'px" data-anchor="calcals" data-place="below" role="dialog" aria-label="Calendars">' + calendarsList(ctx, st) + '</div>';
-    return SCR.sheet(ctx, { title: 'Calendars', body: calendarsList(ctx, st), foot: U.btn('Show all', { v: 'invisible', size: 'lg', act: 'calshowall' }) + U.btn('Done', { v: 'primary', size: 'lg', act: 'close-overlay', attrs: { style: 'flex:1' } }), cls: 'tall' });
+    return SCR.sheet(ctx, { title: 'Calendars', body: calendarsList(ctx, st), foot: U.btn('Done', { v: 'primary', size: 'lg', act: 'close-overlay' }) + U.btn('Show all', { v: 'invisible', size: 'lg', act: 'calshowall' }), stack: true, cls: 'tall' });
   }
 
   /* ---------- The page ---------- */
@@ -339,13 +356,14 @@
   // noMonth (month-calendar off: List only), m1, loading, emptyPeriod, later (an empty July), gfail, gend, failed, tz, scrollPage.
   S.events = function (ctx, st) {
     st = mix(st);
+    PHONE = !big(ctx);
     if (st.later) st.date = num(2027, 6, 1);
     st.view = st.noMonth ? 'list' : normView(ctx, st.view);
     st.date = st.date == null ? TODAY : +st.date;
     st.sel = st.sel == null ? st.date : +st.sel;
     st.tab = st.tab || 'upcoming';
     st.gShow = st.gc !== false && !st.gfail && !st.gend;
-    var per = period(st.view, st.date), fill = !st.failed && ['day', '3day', 'week'].indexOf(st.view) >= 0;
+    var per = period(st.view, st.date), fill = !st.failed && (['day', '3day', 'week'].indexOf(st.view) >= 0 || (st.view === 'month' && !big(ctx)));
     var head = big(ctx) ? headBig(ctx, st, per) : headPhone(ctx, st, per);
     // Lines under the header: hidden calendars, nothing in the period, the timezone, Google's flashes.
     var hiddenN = (st.hidden || []).length, total = D.calendars.length + D.googleCals.length, notes = '';
@@ -406,7 +424,7 @@
   function after(root, keep) {
     root = root || document;
     root.querySelectorAll('[data-scroll7]').forEach(function (s) { s.scrollTop = keep != null ? keep : +s.getAttribute('data-scroll7') || 0; });
-    root.querySelectorAll('[data-pagescroll]').forEach(function (el) { var sc = el.closest('.main-scroll'); if (sc) sc.scrollTop = +el.getAttribute('data-pagescroll'); });
+    root.querySelectorAll('[data-pagescroll]').forEach(function (el) { var sc = el.classList.contains('fill') ? el.querySelector('.cal-daybox') : el.closest('.main-scroll'); if (sc) sc.scrollTop = +el.getAttribute('data-pagescroll'); });
     root.querySelectorAll('[data-anchor]').forEach(function (pop) {
       var app = pop.closest('.hq.app'); if (!app) return;
       var a = app.querySelector('[data-act="' + pop.getAttribute('data-anchor') + '"]'); if (!a) return;

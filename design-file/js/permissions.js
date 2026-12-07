@@ -17,10 +17,10 @@
   function head(ctx, title, sub, action) {
     return '<div class="ph' + (sub ? '' : ' c') + '"><div style="flex:1;min-width:0"><h1 class="t-page">' + esc(title) + '</h1>' + (sub ? '<div class="ph-sub">' + sub + '</div>' : '') + '</div>' + (action || '') + '</div>';
   }
-  // A list page's primary action: green in the header on desktop; an icon button (icon given) or a full-width default button under the title on phones.
+  // A list page's primary action: green in the header on tablet and desktop; an icon button (icon given) or a full-width default button under the title on phones.
   function listAction(ctx, text, o) {
     o = o || {};
-    if (isD(ctx)) return { head: U.btn(text, { v: 'primary', size: 'lg', act: o.act, go: o.go }), under: '' };
+    if (ctx.size !== 'phone') return { head: U.btn(text, { v: 'primary', size: 'lg', act: o.act, go: o.go }), under: '' };
     if (o.icon) return { head: U.btn('', { v: 'icon', icon: o.icon, aria: text, size: 'lg', act: o.act, go: o.go }), under: '' };
     return { head: '', under: U.btn(text, { full: true, size: 'lg', act: o.act, go: o.go, attrs: { style: 'margin:-4px 0 16px' } }) };
   }
@@ -51,6 +51,7 @@
     { id: 'finance', name: 'Finance Committee', pos: [['Fundraising Chair', ['jl']], ['Store Manager', ['nw']], ['Sponsorship Lead', []], ['Budget Lead', ['ak']]] },
     { id: 'service', name: 'Service Committee', pos: [['Service Chair', ['sg']], ['Project Lead', ['nw', 'gl']], ['Publicity', []], ['Campus Liaison', ['ak']]] }
   ];
+  window.PM_GROUPS = GROUPS; // Search (screens.js) finds groups and positions by name
   // A group just made with New group (st.added on the Groups page).
   var NEW_GROUP = { id: 'alumni', name: 'Alumni Relations Committee', pos: [] };
   function holders(g) { var s = {}; g.pos.forEach(function (p) { p[1].forEach(function (x) { s[x] = 1; }); }); return Object.keys(s).length; }
@@ -61,7 +62,7 @@
     ['Tasks', ['Create tasks', 'Approve form answers']],
     ['Money', ['Manage dues and fees', 'Manage the ledger']],
     ['Telling people things', ['Send announcements', 'Email a group', 'Manage shared files']],
-    ['Chapter', ['Manage groups and positions', 'Change permissions', 'Manage feature switches', 'See the audit log', 'Change chapter settings', 'Add menu links']]
+    ['Chapter', ['Manage groups and positions', 'Change permissions', 'Manage feature switches', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
   ];
   var ROLES = [
     { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download member details', 'Send announcements', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Force a password reset'] },
@@ -95,16 +96,17 @@
       (isD(ctx) ? '' : U.btn('Assign positions', { icon: 'users', size: 'lg', full: true, go: 'groups-assign', attrs: { style: 'margin:-4px 0 16px' } })) +
       '<p class="t-small muted pm-term"><b class="strong">' + TERM + '</b> · holders shown for this term</p>';
     // While any position has nobody this term, admins see the empty-positions flash, with "Fill them".
-    if (!st.failed && !st.loading && !st.empty && !st.allFilled) body += emptyFlash() + '<div style="height:16px"></div>';
+    // ...as a banner under the page header, with no x (an admin warning stays until the positions are filled).
+    var banner = !st.failed && !st.loading && !st.empty && !st.allFilled ? emptyFlash() : '';
     if (st.failed) return { nav: 'groups', body: body + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' }) };
     if (st.noExec) body += U.flash('attention', 'No group is marked as the executive board, so nobody is an officer yet. <a href="#" data-act="' + rs('group', 'overlay', 'group-form') + '">Choose a group</a>') + '<div style="height:16px"></div>';
     if (st.loading) body += U.box({ body: U.skelRows(3) });
-    else if (st.empty) body += U.box({ body: U.empty({ icon: 'network', title: 'No groups yet', text: 'Make a group for each part of the chapter, such as the Executive Board or a committee.', btn: U.btn('New group', { v: 'primary', size: bsz(ctx), act: rs('groups', 'overlay', 'group-form') }) }) });
+    else if (st.empty) body += U.box({ body: U.empty({ icon: 'network', title: 'No groups yet', text: 'Make a group for each part of the chapter, such as the Executive Board or a committee.', btn: U.btn('New group', { size: bsz(ctx), act: rs('groups', 'overlay', 'group-form') }) }) });
     else body += U.box({ body: GROUPS.concat(st.added ? [NEW_GROUP] : []).map(function (g) {
       return U.row({ title: esc(g.name) + (g.exec && !st.noExec ? ' ' + U.lbl('', 'Executive board') : ''), meta: g.pos.length + ' positions · ' + holders(g) + ' holders', link: true, act: rs('group', 'id', g.id) });
     }).join('') });
     var overlay = st.overlay === 'group-form' ? groupForm(ctx, {}) : '';
-    return { nav: 'groups', body: body, overlay: overlay, toast: st.toast };
+    return { nav: 'groups', body: body, overlay: overlay, toast: st.toast, banner: banner };
   };
   function groupForm(ctx, o) {
     var body = '<div class="form">' + U.field({ label: 'Name', inp: { value: o.name || '', ph: 'Such as Service Committee', state: o.name ? '' : 'focus' } }) +
@@ -121,16 +123,21 @@
     }).join('');
     var posBox = U.box({ title: 'Positions', counter: g.pos.length, body: rows || U.emptyRow('No positions yet.') });
     var facts = U.box({ body: U.fact('briefcase', g.pos.length + ' positions') + U.fact('users', holders(g) + ' holders in ' + TERM) + U.fact('user', 'Created by <b class="strong">Diego Flores</b>, Dec 10') });
-    var sub = '<p class="t-small muted" style="margin-top:4px">' + (g.exec ? 'Holders of its positions this term are officers.' : 'Its positions don’t make anyone an officer.') + '</p>';
+    var p = ctx.size === 'phone';
+    // Phones have no facts box: the holders and who made it go in a second line under the title (the Positions counter says how many).
+    var sub = '<p class="t-small muted" style="margin-top:4px">' + (g.exec ? 'Holders of its positions this term are officers.' : 'Its positions don’t make anyone an officer.') + '</p>' +
+      (p ? '<p class="t-small muted">' + holders(g) + ' holders in ' + TERM + ' · Created by Diego Flores, Dec 10</p>' : '');
     var title = '<h1 class="t-page">' + esc(g.name) + '</h1>' + (g.exec ? '<div class="labels" style="margin-top:8px">' + U.lbl('', 'Executive board') + '</div>' : '') + sub;
     var newPos = function (sz, cls) { return U.btn('New position', { v: 'primary', size: sz, cls: cls, full: d, act: rs('group', 'overlay', 'new-position') }); };
+    // Where Delete goes: last on the page on phones and tablets, last in the right column on desktop.
+    var delG = g.exec ? '' : U.btn('Delete group…', { v: 'danger-outline', size: bsz(ctx), act: rs('group', 'overlay', 'delete') });
     var body;
-    if (d) {
-      body = '<div class="detail"><div>' + title + '<div style="margin-top:24px">' + posBox + '</div></div><div class="side">' + newPos('lg') + facts +
-        '<div>' + U.btn('Edit group', { v: 'invisible', icon: 'pencil', act: rs('group', 'overlay', 'edit') }) + (g.exec ? '' : U.btn('Delete group', { v: 'invisible', icon: 'trash-2', cls: 'danger-text', act: rs('group', 'overlay', 'delete') })) + '</div></div></div>';
+    if (!p) {
+      body = '<div class="detail"><div>' + title + '<div style="margin-top:24px">' + posBox + '</div>' + (!d && delG ? '<div class="pm-del">' + delG + '</div>' : '') + '</div><div class="side">' + (d ? newPos('lg') : '') + facts +
+        '<div>' + U.btn('Edit group', { v: 'invisible', icon: 'pencil', size: d ? null : 'lg', act: rs('group', 'overlay', 'edit') }) + '</div>' + (d ? delG : '') + '</div></div>';
     } else {
-      body = title + '<div class="btn-row" style="margin-top:16px">' + U.btn('Edit group', { icon: 'pencil', act: rs('group', 'overlay', 'edit') }) + (g.exec ? '' : U.btn('Delete group', { icon: 'trash-2', cls: 'danger-text', act: rs('group', 'overlay', 'delete') })) + '</div>' +
-        '<div class="stack" style="margin-top:16px">' + facts + posBox + '</div>';
+      body = title + '<div class="btn-row" style="margin-top:16px">' + U.btn('Edit group', { icon: 'pencil', size: 'lg', act: rs('group', 'overlay', 'edit') }) + '</div>' +
+        '<div style="margin-top:16px">' + posBox + '</div>' + (delG ? '<div class="pm-del">' + delG + '</div>' : '');
     }
     var ov = '';
     if (st.overlay === 'new-position') ov = SCR.modal(ctx, { title: 'New position', body: U.field({ label: 'Name', hint: 'Such as Treasurer or Service Chair. HQ never reads anything into the name.', inp: { state: 'focus', ph: '' } }), foot: foot(ctx, function (sz) { return U.btn('Add position', { v: 'primary', size: sz, act: 'rs:position:id:Treasurer' }); }), stack: true });
@@ -141,14 +148,14 @@
     if (st.overlay === 'delete') ov = g.exec
       ? confirm(ctx, 'Delete ' + g.name + '?', 'This group is the executive board, so it can’t be deleted while it’s marked.', U.flash('info', 'Mark another group as the executive board first.'), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, disabled: true }); })
       : confirm(ctx, 'Delete ' + g.name + '?', 'Its ' + g.pos.length + ' positions go with it. Their holders lose what those positions give them now. Past terms’ records keep them.', U.box({ body: U.row({ title: g.pos.length + ' positions · ' + holders(g) + ' holders · 2 grants' }) }), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, act: 'toast:Deleted ' + g.name + '.' }); });
-    return { nav: 'groups', back: d ? null : 'Groups and positions', body: body, actionBar: d ? null : newPos('bar', 'grow'), overlay: ov, toast: st.toast };
+    return { nav: 'groups', back: 'Groups and positions', body: body, actionBar: d ? null : newPos('bar', 'grow'), overlay: ov, toast: st.toast };
   };
 
   /* ================= Assign positions (decided 2026-12-06) ================= */
   function emptyPositions() { var out = []; GROUPS.forEach(function (g) { g.pos.forEach(function (p) { if (!p[1].length) out.push(p[0]); }); }); return out; }
   function emptyFlash() {
     var e = emptyPositions(), names = e.length > 3 ? e.slice(0, 2).join(', ') + ' and ' + (e.length - 2) + ' more' : e.slice(0, -1).join(', ') + (e.length > 1 ? ' and ' : '') + e[e.length - 1];
-    return U.flash('attention', e.length + (e.length === 1 ? ' position has' : ' positions have') + ' nobody this term: ' + esc(names) + '. <a href="#" data-go="groups-assign">Fill them</a>');
+    return U.banner('attention', e.length + (e.length === 1 ? ' position has' : ' positions have') + ' nobody this term: ' + esc(names) + '. <a href="#" data-go="groups-assign">Fill them</a>');
   }
   // /groups/assign, the form page pattern: a term select, then a box per group with a row per position and a member picker.
   // st.term 'next' (Fall 2027: next term's holders start the transition tasks) ; st.open (the position whose picker list is open) ;
@@ -191,7 +198,7 @@
     var now = U.box({ title: TERM + ' holders', counter: 2, aside: '<span class="tnum">Jan 20 to May 22</span>', body: hRow('mc') + hRow('en', next === 'set' ? 'Also holds it in ' + NEXT : null) + (admin ? linkRow('Add holders', 'plus', rs('position', 'overlay', 'picker')) : '') });
     var nextLine = st.transitions === 'off' ? 'They get the position’s permissions on Aug 24. ' + TERM + ' holders keep theirs until May 22.' : 'They get the position’s permissions when the hand-over is done, or on Aug 24.';
     var nextBody;
-    if (next === 'noterm') nextBody = '<div class="row-empty">' + NEXT + ' isn’t set up yet.' + (admin ? ' <a href="#" data-go="chapter">Add it in Chapter settings, under Terms</a>' : '') + '</div>';
+    if (next === 'noterm') nextBody = '<div class="row-empty">' + NEXT + ' isn’t set up yet.' + (admin ? ' <a href="#" data-go="ch-terms">Add it in Settings, under Terms</a>' : '') + '</div>';
     else nextBody = '<div class="pm-note t-small muted">' + nextLine + '</div>' + (next === 'set' ? hRow('gl') + hRow('en', 'Also holds it in ' + TERM) : U.emptyRow('No one holds this position in ' + NEXT + '.')) + (admin ? linkRow('Add holders', 'plus', rs('position', 'overlay', 'picker-next')) : '');
     var nextBox = U.box({ title: NEXT + ' holders', counter: next === 'set' ? 2 : null, aside: next === 'noterm' ? '' : 'From Aug 24', body: nextBody });
     var hoBox = '';
@@ -216,13 +223,16 @@
         return '<div class="row"><div class="row-main"><div class="row-title">' + esc(o[0]) + '</div><div class="row-meta">Set by Diego Flores, ' + o[3] + '</div></div><div class="pm-ov-r">' + U.lbl('', o[1], o[2]) + (admin ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove override: ' + o[0], size: bsz(ctx), act: 'toast:Override removed.' }) : '') + '</div></div>';
       }).join('') : U.emptyRow('No overrides.')) + (admin ? linkRow('Add an override', 'plus', rs('position', 'overlay', 'override')) : '') });
     var sub = '<p class="t-small muted" style="margin-top:4px"><a href="#" data-act="' + rs('group', 'id', 'exec') + '">Executive Board</a> · makes its holders officers</p>';
-    var secondary = function (inv) { return admin ? U.btn('Rename', { v: inv ? 'invisible' : null, icon: 'pencil' }) + U.btn('Delete position', { v: inv ? 'invisible' : null, icon: 'trash-2', cls: 'danger-text', act: rs('position', 'overlay', 'delete') }) : ''; };
-    var boxes = '<div class="stack" style="margin-top:' + (d ? 24 : 16) + 'px">' + now + nextBox + hoBox + acctBox + permBox + '</div>';
+    var p = ctx.size === 'phone';
+    var rename = function (inv) { return U.btn('Rename', { v: inv ? 'invisible' : null, size: d ? null : 'lg', icon: 'pencil' }); };
+    // Where Delete goes: last on the page on phones and tablets, last in the right column on desktop.
+    var delP = admin ? U.btn('Delete position…', { v: 'danger-outline', size: bsz(ctx), act: rs('position', 'overlay', 'delete') }) : '';
+    var boxes = '<div class="stack" style="margin-top:' + (p ? 16 : 24) + 'px">' + now + nextBox + hoBox + acctBox + permBox + '</div>';
     var facts = U.box({ body: U.fact('users', '2 holders this term') + U.fact('calendar-days', next === 'set' ? '2 holders next term' : 'No one next term yet') + U.fact('user', 'Created by <b class="strong">Diego Flores</b>, Dec 10') });
-    var body = d
-      ? '<div class="detail"><div><h1 class="t-page">' + name + '</h1>' + sub + boxes + '</div><div class="side">' + facts + (admin ? '<div>' + secondary(true) + '</div>' : '') + '</div></div>'
-      : '<h1 class="t-page">' + name + '</h1>' + sub + (admin ? '<div class="btn-row" style="margin-top:16px">' + secondary(false) + '</div>' : '') + boxes;
-    return { nav: 'groups', back: d ? null : 'Executive Board', body: body, overlay: positionOverlay(ctx, st), toast: st.toast };
+    var body = !p
+      ? '<div class="detail"><div><h1 class="t-page">' + name + '</h1>' + sub + boxes + (!d && delP ? '<div class="pm-del">' + delP + '</div>' : '') + '</div><div class="side">' + facts + (admin ? '<div>' + rename(true) + '</div>' : '') + (d ? delP : '') + '</div></div>'
+      : '<h1 class="t-page">' + name + '</h1>' + sub + '<div style="margin-top:16px">' + facts + '</div>' + (admin ? '<div class="btn-row" style="margin-top:16px">' + rename(false) + '</div>' : '') + boxes + (delP ? '<div class="pm-del">' + delP + '</div>' : '');
+    return { nav: 'groups', back: 'Executive Board', body: body, overlay: positionOverlay(ctx, st), toast: st.toast };
   };
   function positionOverlay(ctx, st) {
     var o = st.overlay;
@@ -252,7 +262,13 @@
       var rows = ['gl', 'hp', 'sg', 'nw'].map(function (id, i) { return '<div class="pick-row">' + '<span class="cb' + (i === 0 ? ' on' : '') + '" role="checkbox" aria-checked="' + (i === 0) + '">' + (i === 0 ? I('check', 16) : '') + '</span>' + U.av(id, isD(ctx) ? 24 : 32) + '<div class="row-main"><div class="row-title">' + esc(nm(id)) + '</div><div class="row-meta">' + esc(M(id).type + ' · ' + M(id).cls) + '</div></div></div>'; }).join('');
       var pb = U.input({ icon: 'search', value: '', ph: 'Search members', state: 'focus' }) + '<div class="box pm-pick-list"><div class="pick-h">Members</div>' + rows + '</div>';
       var addTo = o === 'picker-next' ? NEXT : TERM;
-      return SCR.modal(ctx, { title: 'Add holders for ' + addTo, body: pb, foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Add 1 holder', { v: 'primary', act: 'toast:Added Grace Liu. The hand-over task is on both terms’ holders’ task lists.' }) : '<span class="t-small muted grow" style="align-self:center">1 chosen</span>' + U.btn('Done', { v: 'primary', size: 'lg', act: 'toast:Added Grace Liu. The hand-over task is on both terms’ holders’ task lists.' }) });
+      // One footer at every width (Picker › Opened from a link row): the count, then a green button naming the result.
+      var addAct = 'toast:Added Grace Liu. The hand-over task is on both terms’ holders’ task lists.';
+      var pf = ctx.size === 'phone'
+        ? '<span class="t-small muted pm-count">1 chosen</span>' + U.btn('Add 1 holder', { v: 'primary', size: 'lg', act: addAct })
+        : '<span class="t-small muted pm-count">1 chosen</span>' + U.btn('Cancel', { size: bsz(ctx), act: 'close-overlay' }) + U.btn('Add 1 holder', { v: 'primary', size: bsz(ctx), act: addAct });
+      var po = { title: 'Add holders for ' + addTo, body: pb, foot: pf, stack: true, cls: 'pm-pickdlg' };
+      return ctx.size === 'phone' ? SCR.sheet(ctx, po) : SCR.dialog(ctx, po);
     }
     return '';
   }
@@ -274,15 +290,16 @@
       var term = '<div class="pm-term-sel">' + U.input({ value: st.term || TERM, select: true }) + '</div>';
       if (st.term === NEXT) content = term + U.box({ body: U.emptyRow('No grants in ' + NEXT + '.') });
       else if (d) {
-        content = term + U.box({ body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Role</th><th>Given to</th><th>Term</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>' +
-          GRANTS.map(function (g) { return '<tr><td class="strong nw">' + esc(g[0]) + '</td><td><span class="who">' + grantLead(g, 24) + '<span>' + esc(g[2]) + ' <span class="t-small muted">' + (g[1] === 'Given to' ? 'Member' : g[1]) + '</span></span></span></td><td class="nw">' + g[3] + '</td><td class="r">' + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove grant: ' + g[0] + ' to ' + g[2], size: 'md', act: rs('permissions', 'overlay', 'remove-grant') }) + '</td></tr>'; }).join('') + '</tbody></table></div>' });
+        // No Term column: the term select above already says it.
+        content = term + U.box({ body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Role</th><th>Given to</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>' +
+          GRANTS.map(function (g) { return '<tr><td class="strong nw">' + esc(g[0]) + '</td><td><span class="who">' + grantLead(g, 24) + '<span>' + esc(g[2]) + ' <span class="t-small muted">' + (g[1] === 'Given to' ? 'Member' : g[1]) + '</span></span></span></td><td class="r">' + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove grant: ' + g[0] + ' to ' + g[2], size: 'md', act: rs('permissions', 'overlay', 'remove-grant') }) + '</td></tr>'; }).join('') + '</tbody></table></div>' });
       } else {
         content = term + U.box({ body: GRANTS.map(function (g) { return U.row({ lead: grantLead(g, 32), title: esc(g[0]), meta: esc(grantTo(g) + ' · ' + g[3]), link: true, act: rs('permissions', 'overlay', 'grant') }); }).join('') });
       }
     } else {
       var admins = st.only ? [['df', 'Dec 10, 2026', 'the system admin']] : [['df', 'Dec 10, 2026', 'the system admin'], ['pr', 'Dec 10, 2026', 'the system admin'], ['hp', 'Mar 13, 2027', 'Priya Raman']]; // the same three as the system admin's Admins page
       content = U.box({ title: 'Admins', counter: admins.length, body: '<div class="pm-note t-small muted">Admins can change everyone’s permissions. The role has no term, and hand-overs never change it.</div>' +
-        admins.map(function (x) { return U.row({ lead: U.av(x[0], 32), title: esc(nm(x[0])), meta: 'Admin since ' + x[1] + ' · added by ' + x[2], right: st.only ? '' : U.btn('Remove', { size: d ? 'sm' : 'md', act: rs('permissions', 'overlay', x[0] === 'df' ? 'lastadmin' : 'remove-admin') }) }); }).join('') }) +
+        admins.map(function (x) { return U.row({ lead: U.av(x[0], 32), title: esc(nm(x[0])), meta: 'Admin since ' + x[1] + ' · added by ' + x[2], right: st.only ? '' : U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(x[0]), size: bsz(ctx), act: rs('permissions', 'overlay', x[0] === 'df' ? 'lastadmin' : 'remove-admin') }) }); }).join('') }) +
         (st.only ? '<p class="t-small muted" style="margin-top:8px">Diego Flores is the only admin. Add another admin before removing them.</p>' : '');
     }
     var body = head(ctx, 'Permissions', null, a.head) + a.under + look + tabs + '<div style="margin-top:16px">' + content + '</div>';
@@ -291,7 +308,7 @@
     if (st.overlay === 'remove-admin') ov = confirm(ctx, 'Remove Hannah Park as an admin?', 'They lose every admin permission now. Anything else they’ve been granted stays. This is recorded in the audit log.', '', function (sz) { return U.btn('Remove admin', { v: 'danger', size: sz, act: 'toast:Hannah Park is no longer an admin.' }); });
     if (st.overlay === 'lastadmin') ov = SCR.modal(ctx, { title: 'Remove Diego Flores from the chapter?', body: '<p>They lose access to HQ now. Their records stay in the chapter’s history.</p><div style="margin-top:16px">' + lastAdminFlash() + '</div>', foot: foot(ctx, function (sz) { return U.btn('Remove from chapter', { v: 'danger', size: sz, disabled: true }); }), stack: true });
     if (st.overlay === 'remove-grant') ov = confirm(ctx, 'Remove this grant?', 'The 9 people it covers lose its permissions on their next action, unless another grant gives them the same ones.', U.box({ body: U.row({ lead: U.av(null, 32, { icon: 'users' }), title: 'Event organiser', meta: 'Group: Executive Board · ' + TERM + ' · covers 9 members' }) }), function (sz) { return U.btn('Remove grant', { v: 'danger', size: sz, act: 'toast:Grant removed.' }); });
-    if (st.overlay === 'grant') ov = SCR.modal(ctx, { title: 'Event organiser', body: U.box({ body: U.fact('user', 'Given to <b class="strong">Alex Kim</b>', 'Covers 1 member') + U.fact('calendar-days', TERM, 'Ends with the term') }), foot: isD(ctx) ? U.btn('Close', { act: 'close-overlay' }) + U.btn('Remove grant', { v: 'danger', act: rs('permissions', 'overlay', 'remove-grant') }) : U.btn('Remove grant', { v: 'danger', size: 'lg', act: rs('permissions', 'overlay', 'remove-grant') }) + U.btn('Close', { size: 'lg', act: 'close-overlay' }), stack: true });
+    if (st.overlay === 'grant') ov = SCR.modal(ctx, { title: 'Event organiser', body: U.box({ body: U.fact('user', 'Given to <b class="strong">Alex Kim</b>', 'Covers 1 member') + U.fact('calendar-days', TERM, 'Ends with the term') }), foot: isD(ctx) ? U.btn('Close', { act: 'close-overlay' }) + U.btn('Remove grant…', { v: 'danger-outline', act: rs('permissions', 'overlay', 'remove-grant') }) : U.btn('Remove grant…', { v: 'danger-outline', size: 'lg', act: rs('permissions', 'overlay', 'remove-grant') }) + U.btn('Close', { size: 'lg', act: 'close-overlay' }), stack: true });
     return { nav: 'permissions', body: body, overlay: ov, toast: st.toast };
   };
 
@@ -300,25 +317,25 @@
     st = st || {};
     var d = isD(ctx), id = st.id || 'organiser';
     if (id === 'admin') {
-      return { nav: 'permissions', back: d ? null : 'Permissions', width: 'form', body: '<h1 class="t-page">Admin</h1><div class="labels" style="margin-top:8px">' + U.lbl('', 'Built in') + '</div><p style="margin-top:16px">Admins have every permission. The role is given by name on the Admins tab and has no term.</p><p style="margin-top:8px"><a href="#" data-act="' + rs('permissions', 'tab', 'admins') + '">Go to Admins</a></p>' };
+      return { nav: 'permissions', back: 'Permissions', width: 'form', body: '<h1 class="t-page">Admin</h1><div class="labels" style="margin-top:8px">' + U.lbl('', 'Built in') + '</div><p style="margin-top:16px">Admins have every permission. The role is given by name on the Admins tab and has no term.</p><p style="margin-top:8px"><a href="#" data-act="' + rs('permissions', 'tab', 'admins') + '">Go to Admins</a></p>' };
     }
     var r = id === 'new' ? { name: '', perms: [] } : ROLES.filter(function (x) { return x.id === id; })[0] || ROLES[1], fresh = id === 'new';
     var errs = st.errors === true || st.errors === 'true';
     var sections = PERMS.map(function (p) {
       return '<div class="form-section pm-perm-sec"><div class="pm-sec-h"><h2 class="t-section">' + esc(p[0]) + '</h2><a href="#" class="t-small">Choose all</a></div>' +
-        p[1].map(function (x) { return U.check(r.perms.indexOf(x) >= 0, x); }).join('') + '</div>';
+        '<div class="pm-checks">' + p[1].map(function (x) { return U.check(r.perms.indexOf(x) >= 0, x); }).join('') + '</div></div>';
     }).join('');
     var form = '<div class="form">' + U.field({ label: 'Name', hint: 'Such as Event organiser or Money team.', inp: { value: r.name, state: errs ? 'error' : '' }, err: errs ? 'Give the role a name.' : null }) +
       '<div class="field"><div class="f-label">Permissions</div><div class="f-hint">' + r.perms.length + ' chosen</div>' + (errs ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose at least one permission.</span></div>' : '') + '</div>' + sections + '</div>';
     var granted = fresh ? '' : '<div style="margin-top:32px">' + U.box({ title: 'Granted to', counter: 3, body: GRANTS.filter(function (g) { return g[0] === r.name; }).concat(r.name === 'Event organiser' ? [] : []).map(function (g) { return U.row({ lead: grantLead(g, 32), title: esc(grantTo(g)), meta: g[3] }); }).join('') + linkRow('Grant this role', 'plus', rs('grant-form', 'errors', false)) }) + '</div>';
     var green = function (sz, cls) { return U.btn(fresh ? 'Create role' : 'Save changes', { v: 'primary', size: sz, cls: cls, act: fresh ? rs('role', 'errors', true) : rs('role', 'overlay', 'save') }); };
-    var del = fresh ? '' : '<div style="margin-top:24px">' + U.btn('Delete role', { v: 'invisible', icon: 'trash-2', cls: 'danger-text', size: bsz(ctx), act: rs('role', 'overlay', 'delete') }) + '</div>';
+    var del = fresh ? '' : '<div class="pm-del">' + U.btn('Delete role…', { v: 'danger-outline', size: bsz(ctx), act: rs('role', 'overlay', 'delete') }) + '</div>';
     var footBtns = d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + U.btn('Cancel', { v: 'invisible' }) + '</div>' : '';
     var body = '<h1 class="t-page set-h1">' + (fresh ? 'New role' : esc(r.name)) + '</h1>' + form + footBtns + granted + del;
     var ov = '';
     if (st.overlay === 'save') ov = confirm(ctx, 'Save changes to ' + r.name + '?', 'It’s granted 3 times, covering 14 people. They get these changes on their next action.', U.box({ body: U.row({ title: 'Adds: Share calendars' }) }), function (sz) { return U.btn('Save changes', { v: 'primary', size: sz, act: 'toast:Saved ' + r.name + '.' }); });
     if (st.overlay === 'delete') ov = confirm(ctx, 'Delete ' + r.name + '?', 'Its 3 grants go with it, and the 14 people they cover lose these permissions on their next action.', '', function (sz) { return U.btn('Delete role', { v: 'danger', size: sz, act: 'toast:Deleted ' + r.name + '.' }); });
-    return { nav: 'permissions', back: d ? null : 'Permissions', width: 'form', body: body, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar' }), overlay: ov, toast: st.toast };
+    return { nav: 'permissions', back: 'Permissions', width: 'form', body: body, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar' }), overlay: ov, toast: st.toast };
   };
 
   // Grant a role (form page). st.errors ; st.dup (Service Chair, which already has it, chosen)
@@ -332,7 +349,7 @@
       (st.dup ? U.flash('danger', 'Event organiser is already granted to Service Chair for ' + TERM + '.') : '') + '</div>';
     var green = function (sz, cls) { return U.btn('Grant role', { v: 'primary', size: sz, cls: cls, act: 'toast:Granted Event organiser to ' + to[0] + ' for ' + TERM + '.' }); };
     var footBtns = d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + U.btn('Cancel', { v: 'invisible' }) + '</div>' : '';
-    return { nav: 'permissions', back: d ? null : 'Permissions', width: 'form', body: '<h1 class="t-page set-h1">Grant a role</h1>' + form + footBtns, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar' }), toast: st.toast };
+    return { nav: 'permissions', back: 'Permissions', width: 'form', body: '<h1 class="t-page set-h1">Grant a role</h1>' + form + footBtns, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar' }), toast: st.toast };
   };
 
   /* ================= Where someone's permissions come from ================= */
@@ -360,7 +377,7 @@
       }).join('') });
     }).join('') + U.box({ title: 'Taken away', body: '<div class="row"><div class="row-main"><div class="row-title">Create events</div><div class="pm-src">' + I('sliders-horizontal', 16) + '<span>Override on Secretary · set by Diego Flores, Mar 2</span></div></div></div>' }) + '</div>';
     var body = '<h1 class="t-page">' + (st.empty && !own ? 'Liam Patel’s permissions' : title) + '</h1><p class="t-small muted" style="margin-top:4px">' + sub + '</p><div style="margin-top:16px">' + summary + '</div>' + search + content;
-    return { nav: own ? null : 'permissions', back: isD(ctx) ? null : (own ? 'Back' : 'Permissions'), body: '<div class="pm-720">' + body + '</div>' };
+    return { nav: own ? null : 'permissions', back: (own ? 'Back' : 'Permissions'), body: '<div class="pm-720">' + body + '</div>' };
   };
 
   /* ================= The hand-over task ================= */
@@ -396,14 +413,15 @@
     };
     var forThem = who !== 'admin' && !done && !ended && st.exec ? U.btn('Complete it for them', { v: 'invisible', icon: 'user-check', act: rs('handover', 'overlay', 'complete') }) : '';
     var main = '<h1 class="t-page">Hand over Treasurer</h1>' + sub + '<div class="labels" style="margin-top:8px">' + label + '</div>' + (flash ? '<div style="margin-top:16px">' + flash + '</div>' : '');
-    var body = d
-      ? '<div class="detail"><div>' + main + '<div class="stack" style="margin-top:24px">' + accountBox + tickBox + '</div></div><div class="side">' + (action('lg') ? '<div style="display:flex;flex-direction:column;gap:8px">' + action('lg') + '</div>' : '') + facts + (forThem ? '<div>' + forThem + '</div>' : '') + '</div></div>'
+    // Tablet and desktop: two columns; tablets keep the action in the sticky action bar.
+    var body = ctx.size !== 'phone'
+      ? '<div class="detail"><div>' + main + '<div class="stack" style="margin-top:24px">' + accountBox + tickBox + '</div></div><div class="side">' + (d && action('lg') ? '<div style="display:flex;flex-direction:column;gap:8px">' + action('lg') + '</div>' : '') + facts + (forThem ? '<div>' + forThem + '</div>' : '') + '</div></div>'
       : main + '<div class="stack" style="margin-top:16px">' + facts + accountBox + tickBox + '</div>' + (forThem ? '<div style="margin-top:16px">' + forThem + '</div>' : '');
     var ov = st.overlay === 'complete' ? confirm(ctx, 'Complete the hand-over without Maya Chen?', 'Maya Chen loses Treasurer’s permissions now, and Grace Liu gets them, before ' + NEXT + ' starts. This is recorded in the audit log.',
       steps < 4 && acct ? U.flash('attention', 'The account steps aren’t all done, so the outgoing holders may still be able to sign in to treasurer@aposdsu.org.') : '',
       function (sz) { return U.btn('Complete hand-over', { v: 'primary', size: sz, act: 'rs:handover:done:true' }); }) : '';
     var bar = d || done || ended ? null : action('bar', true);
-    return { nav: 'tasks', back: d ? null : 'Tasks', body: body, actionBar: bar, overlay: ov, toast: st.toast };
+    return { nav: 'tasks', back: 'Tasks', body: body, actionBar: bar, overlay: ov, toast: st.toast };
   };
 
   var NAMES = { 'groups-assign': 'pmAssign', groups: 'pmGroups', group: 'pmGroup', position: 'pmPosition', permissions: 'pmPermissions', role: 'pmRole', 'grant-form': 'pmGrantForm', 'my-permissions': 'pmMine', handover: 'pmHandover' };
