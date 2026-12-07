@@ -62,7 +62,7 @@ The order inside the milestone, so that each step stands on the one before:
    - The System page in the system admin's pages, starting with database hours and the last backup, and its alerts, with the database-hours alert (50% and 80%) on by default (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
    - The system admin login and the recovery command.
    - Error tracking and recordings of visits with PostHog on the live site, with details hidden, including the check that every kind of error arrives (`docs/adr/0015-recording-how-members-use-hq.md`), so officers' testing in December is recorded from the start.
-   - The PWA shell and the bug report button.
+   - The PWA shell (with its search, bell, settings button and collapsible sidebar, client decision 2026-12-06) and the bug report button.
 2. **Google's app approval, worked on alongside steps 3 to 6 so it can be sent as soon as possible:**
    - The About page (`/about`, the home page address Google is given) and the privacy notice on `hq.aposdsu.org`, both linked from the sign-in screen at `hq.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
    - A first working version of calendar reading, live on the real web address behind its feature switch: connect a Google Calendar on Google's permission screen, see your own events in HQ (the Events page's List view), show or hide each of your calendars, and disconnect. The heat map moved to milestone 2 (client decision, 2026-12-04). The review should ask for every calendar permission HQ will need, including adding the events members sign up for, for the tech lead to confirm.
