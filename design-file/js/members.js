@@ -287,6 +287,9 @@
     { key: 'birthday', name: 'Birthday (month and day)', kind: 'Date', see: 'every', who: 'member', edit: 'both', builtin: true },
     { key: 'birthyear', name: 'Birth year', kind: 'Short text', see: 'private', who: 'member', edit: 'both', builtin: true },
     { key: 'address', name: 'Home address', kind: 'Paragraph', see: 'private', who: 'member', edit: 'both', builtin: true },
+    // Added 2026-12-06: APO's member number, and the term the member graduates in.
+    { key: 'natid', name: 'National ID', kind: 'Short text', see: 'officers', who: 'chapter', edit: 'both', builtin: true },
+    { key: 'grad', name: 'Graduation class', kind: 'Choice from a list', see: 'every', who: 'member', edit: 'both', builtin: true },
     { key: 'major', name: 'Major', kind: 'Short text', see: 'every', who: 'member', edit: 'both', req: true },
     { key: 'cls', name: 'PNM class', kind: 'Choice from a list', see: 'every', who: 'chapter', edit: 'officers' },
     { key: 'hometown', name: 'Hometown', kind: 'Short text', see: 'every', who: 'member', edit: 'both' }
@@ -306,6 +309,8 @@
     if (key === 'birthyear') return { ak: '2005', jl: '2004', lp: '2007' }[mm.id] || '2005';
     if (key === 'address') return { ak: '5960 Montezuma Rd, San Diego', jl: '4512 College Ave, San Diego' }[mm.id] || '6150 Montezuma Rd, San Diego';
     if (key === 'cls') return mm.cls;
+    if (key === 'natid') return { ak: '1048217', jl: '1046932' }[mm.id] || String(1040000 + (mm.id.charCodeAt(0) * 97 + mm.id.charCodeAt(1) * 13) % 9000);
+    if (key === 'grad') return { ak: 'Spring 2028', jl: 'Spring 2027' }[mm.id] || (/^(Spring|Fall) (\d{4})$/.test(mm.cls) ? mm.cls.replace(/\d{4}/, function (y) { return String(+y + 3); }) : 'Spring 2028');
     return '';
   }
   function seeOf(key, id) { var f = F[key]; return (f.who === 'member' && CHOICES[id] && CHOICES[id][key]) || f.see; }
@@ -344,7 +349,7 @@
     // About: the chapter's own fields, then the private built-ins, each only for those it shows to.
     var aboutRows = (plain ? '' : fl('Stage', stage + '<div class="t-small muted">' + stageLine + '</div>')) +
       (mm.fullFirst && mm.fullFirst !== mm.first ? fl('Full first name', esc(mm.fullFirst)) : '');
-    [['major', 'Major'], ['cls', 'PNM class'], ['hometown', 'Hometown'], ['birthyear', 'Birth year'], ['address', 'Home address']].forEach(function (p) {
+    [['major', 'Major'], ['cls', 'PNM class'], ['hometown', 'Hometown'], ['birthyear', 'Birth year'], ['address', 'Home address'], ['natid', 'National ID'], ['grad', 'Graduation class']].forEach(function (p) {
       if (!canSee(p[0], id, v)) return;
       var val = p[0] === 'major' && st.missing && own ? '<span class="muted">Not filled in</span>' : esc(valueOf(p[0], mm));
       aboutRows += fl(p[1], val, seeText(p[0], mm, v));
@@ -439,7 +444,7 @@
     var full = own ? (mm.fullFirst || mm.first) : mm.first;
     var under = function (key) {
       var f = F[key];
-      if (f.who === 'chapter') return '<div class="mb-chap">' + I('eye', 12) + '<span>Every member sees this. Set by the chapter.</span></div>';
+      if (f.who === 'chapter') return '<div class="mb-chap">' + I('eye', 12) + '<span>' + (f.see === 'officers' ? 'Officers see this' : 'Every member sees this') + '. Set by the chapter.</span></div>';
       var words = own ? EYE : ['Every member', 'Officers', 'Only ' + mm.first], wkey = { every: words[0], officers: words[1], 'private': words[2] };
       var picked = st['see-' + key], cur = picked != null && picked !== '' ? words[+String(picked).replace(':', '')] : wkey[seeOf(key, mm.id)] || 'Every member';
       var open = st.eye === key, label = (own ? 'Who can see your ' : 'Who can see ' + mm.first + '’s ') + f.name.replace(/ \(.*\)$/, '').toLowerCase();
@@ -459,7 +464,10 @@
         withUnder(U.field({ label: 'Birthday', hint: 'Month and day.', inp: { value: mm.birthday || '' } }), 'birthday') +
         withUnder(U.field({ label: 'Birth year', opt: true, inp: { value: valueOf('birthyear', mm) } }), 'birthyear') +
         withUnder(U.field({ label: 'Home address', opt: true, inp: { value: valueOf('address', mm) } }), 'address') + '</div>' +
+      // National ID and Graduation class (built in, 2026-12-06) open Chapter details, before the chapter's own fields.
       '<div class="form-section"><h2 class="t-section">Chapter details</h2>' +
+        withUnder(U.field({ label: 'National ID', opt: true, hint: (own ? 'Your' : esc(mm.first) + '’s') + ' APO member number.', inp: { value: valueOf('natid', mm) } }), 'natid') +
+        withUnder(U.field({ label: 'Graduation class', opt: true, inp: { value: valueOf('grad', mm), select: true } }), 'grad') +
         withUnder(U.field({ label: 'Major', inp: { value: st.missing ? '' : valueOf('major', mm), state: st.missing ? 'error' : '' }, err: st.missing ? 'Enter your major.' : null }), 'major') +
         withUnder(own ? U.field({ label: 'PNM class', hint: 'Only officers can change this.', inp: { value: mm.cls, state: 'disabled', select: true } }) : U.field({ label: 'PNM class', inp: { value: mm.cls, select: true } }), 'cls') +
         withUnder(U.field({ label: 'Hometown', opt: true, inp: { value: valueOf('hometown', mm) } }), 'hometown') + '</div>';
@@ -531,7 +539,7 @@
     var add = U.btn('Add field', { icon: 'plus', size: 'sm', act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' });
     var box = st.loading ? U.box({ title: 'Profile fields', body: U.skelRows(3) }) : U.box({ title: 'Profile fields', counter: list.length, aside: d ? add : '', body: rows, cls: st.overlay === 'fieldmenu' ? 'ad-open' : '' });
     var under = d ? '' : '<div style="margin-top:12px">' + U.btn('Add field', { icon: 'plus', size: 'lg', full: true, act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' }) + '</div>';
-    var lead = '<p class="t-small muted" style="margin-bottom:16px">Profiles show these in this order. The first seven are built into HQ.</p>';
+    var lead = '<p class="t-small muted" style="margin-bottom:16px">Profiles show these in this order. The first nine are built into HQ.</p>';
     var ov = '';
     if (st.overlay === 'delete') ov = modal(ctx, { title: 'Delete the Major field?', body: '<p>It comes off every profile, and the answers 48 members gave are deleted.</p>', foot: foot(ctx, dangerBtn('Delete field', 'rsx:profile-fields:overlay,deleted:,true:Field deleted.')) });
     return chapterFrame(ctx, 'Profile fields', 'Profile fields', lead + box + under, { overlay: ov, toast: st.toast ? U.toast(st.toast) : null });

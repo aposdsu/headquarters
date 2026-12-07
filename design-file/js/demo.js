@@ -44,7 +44,8 @@ window.DEMO = (function () {
     ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['Members and access', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Membership stages', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
     ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Google connection', 'ch-google'], ['Feature switches', 'switches'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
-    ['System admin login', [['System page', 'sys:system'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]]
+    ['System admin login', [['System page', 'sys:system'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]],
+    ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: compare PNM classes', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
   ];
   var PLACEHOLDER = {
     link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
@@ -79,14 +80,14 @@ window.DEMO = (function () {
       case 'set-tfsetup': st = { fresh: p.id === 'new' }; break;
       case 'set-notifications': st = { push: S.set.push, over: S.set.over }; break;
       case 'set-privacy': st = { rec: S.set.rec }; break;
-      case 'unsubscribe': st = { state: S.set.unsub }; break;
+      case 'unsubscribe': st = { state: S.set.unsub, kind: S.set.unsubKind }; break;
       case 'roster': st = { tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }; break;
       case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
       case 'profile-edit': st = evMerge({ overlay: ov === 'crop' ? 'crop' : null }, S.rs['profile-edit']); break; // + who-can-see menus (members.js)
       case 'notifications': st = { tab: S.ntab, read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.ntab === 'unread' ? S.nt.snap : null }; break;
       case 'files': st = S.rs.files || {}; break; // comms.js draws it
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
-      case 'close': st = { id: 'p1', decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
+      case 'close': st = { id: 'p1', extra: true, decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
       case 'roster-check': st = { mode: S.check.mode, tab: S.check.tab, overlay: ov === 'leave' ? 'leave' : null, emptyTab: S.check.tab === 'bounce' && S.check.saves > 1 }; break;
       case 'import': st = { step: S.imp.step, file: S.imp.file, tab: S.imp.tab }; break;
       case 'event-form': st = evMerge({}, S.rs['event-form']); break;
@@ -413,6 +414,7 @@ window.DEMO = (function () {
       case 'set-pushoff': S.set.push = 'off'; toast('Push is off for this device.'); break;
       case 'set-rec': S.set.rec = !S.set.rec; toast('Saved.'); break;
       case 'set-unsubundo': S.set.unsub = 'undone'; break;
+      case 'week-unsub': S.set.unsub = 'off'; S.set.unsubKind = 'week'; go('unsubscribe'); return; // the Sunday email's "Turn off these emails"
       case 'rs': { var rp = v.split(':'), rr = rp[0], rk = rp[1], rv = rp.slice(2).join(':'); if (rr === '__proto__' || rr === 'constructor' || rr === 'prototype' || rk === '__proto__' || rk === 'constructor' || rk === 'prototype') break; S.rs[rr] = S.rs[rr] || {}; S.rs[rr][rk] = rv === 'true' ? true : rv === 'false' ? false : rv; if (rk === 'overlay') S.overlay = null; if (S.route !== rr) { go(rr); return; } break; }
       case 'rst': { var rq = v.split('|'), rr2 = rq[0].split(':'); if (rr2[0] === '__proto__' || rr2[0] === 'constructor' || rr2[0] === 'prototype' || rr2[1] === '__proto__' || rr2[1] === 'constructor' || rr2[1] === 'prototype') break; S.rs[rr2[0]] = S.rs[rr2[0]] || {}; S.rs[rr2[0]][rr2[1]] = rr2.slice(2).join(':'); S.overlay = null; if (rq[1]) toast(rq[1]); if (S.route !== rr2[0]) { go(rr2[0]); return; } break; }
       case 'tick': { S.rs.tasks = S.rs.tasks || {}; var tk = S.rs.tasks.ticked = S.rs.tasks.ticked || {}; tk[v] = !tk[v]; window.REQ_TICKED = tk; if (tk[v]) toast('Marked done.', 'ok', { type: 'tick', id: v }); else toast('Marked not done.'); break; }

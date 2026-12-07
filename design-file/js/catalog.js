@@ -441,6 +441,47 @@ window.CATALOG = (function () {
         sr('No longer opens: a member', 'meeting', { minutes: 'gone' }), sr('No longer opens: someone who can change them', 'meeting', { minutes: 'gone-linker' }), sr('Loading', 'meeting', { minutes: 'loading' }), sr('Couldn’t load the minutes', 'meeting', { minutes: 'failed' })]),
       g('Linking minutes', 'DESIGN.md › Meeting minutes › Linking, Changing, Unlinking', [sr('Google’s picker, Docs only (not drawn)', 'meeting', { overlay: 'mgoogle' }, { viewport: true }), sr('Checking', 'meeting', { overlay: 'mcheck', mcheck: 'checking' }, { viewport: true }), sr('Every check passed', 'meeting', { overlay: 'mcheck', mcheck: 'ok' }, { viewport: true }), sr('Linking…', 'meeting', { overlay: 'mcheck', mcheck: 'linking' }, { viewport: true }), sr('Not a Google Doc', 'meeting', { overlay: 'mcheck', mcheck: 'doc' }, { viewport: true }), sr('Not open to anyone with the link', 'meeting', { overlay: 'mcheck', mcheck: 'link' }, { viewport: true }),
         sr('Linked', 'meeting', { minutes: 'linked-linker', toastText: 'Minutes linked. 52 members were notified.' }, { viewport: true }), sr('Changing them', 'meeting', { minutes: 'linked-linker', overlay: 'mcheck', mcheck: 'ok' }, { viewport: true }), sr('Changed', 'meeting', { minutes: 'linked-linker', toastText: 'Minutes changed. 52 members were notified.' }, { viewport: true }), sr('Unlink', 'meeting', { minutes: 'linked-linker', overlay: 'munlink' }, { viewport: true })])] },
+    // The six features decided 2026-12-06, each at the three widths in light and dark.
+    { id: 'apo-features', title: 'APOonline features', icon: 'list-checks', groups: (function () {
+      var T = window.U.toast, vp = { viewport: true };
+      return [
+        g('Volunteering to chair and extra credit: the event form', 'DESIGN.md › The event form › People (2026-12-06)', [
+          sr('Volunteering on, with the chair limit; extra credit for running it and for drivers', 'event-form', { volunteer: 'on', extra: '1', driverExtra: '1' }),
+          sr('To start: volunteering off, no extra credit', 'event-form', {}),
+          sr('Carpools off: no For drivers row', 'event-form', { volunteer: 'on', extra: '1', carpools: 'off' })]),
+        g('Volunteer to chair: the event page', 'DESIGN.md › The event form › People: the event page’s Volunteer to chair button', [
+          sr('A member who can sign up: Volunteer to chair (phones: next to Share; desktop: the right column)', 'ev-volunteer', {}),
+          sr('After the click: signed up, a chair, with the toast', 'ev-volunteer', { my: 'signed', chaired: true, toast: T('You’re a chair for Beach cleanup.') }, vp),
+          sr('No room left among the chairs: no button', 'ev-volunteer', { chairsFull: true })]),
+        g('Extra credit on the closing list', 'DESIGN.md › The event form › People: “Chair · +1h” or “Drove · +1h” under a name', [sr('The chair and two drivers', 'close', { extra: true })]),
+        g('This week’s events: notification settings', 'DESIGN.md › Member settings › Notifications (2026-12-06)', [
+          sr('The last row of Events: email only, on to start', 'set-notifications', { push: 'on', member: true })]),
+        g('This week’s events: the Sunday email', 'DESIGN.md › Notification wording › This week’s events', [
+          sr('The email (one line per event, by day; your sign-ups marked)', 'week-email', {}),
+          sr('Turn off these emails: the unsubscribe page', 'unsubscribe', { kind: 'week' })]),
+        g('Compare PNM classes', 'DESIGN.md › Leaderboards › Classes (2026-12-06)', [
+          sr('Who: Compare PNM classes is the last choice', 'leaderboards', { overlay: 'who' }, vp),
+          sr('Service: a row per class, ranked by average (desktop: a table)', 'lb-classes', {}),
+          sr('Fellowship', 'lb-classes', { req: 'Fellowship' })]),
+        g('Assign positions', 'DESIGN.md › Groups, positions and permissions › Assign positions (2026-12-06)', [
+          sr('Groups and positions: Assign positions, and the empty-positions flash with Fill them', 'groups', {}),
+          sr('Every position filled: no flash', 'groups', { allFilled: true }),
+          sr('Assign positions, this term', 'groups-assign', {}),
+          sr('A position’s picker open, with Invite someone new', 'groups-assign', { open: 'leadership:Mentorship Lead' }),
+          sr('Invite someone new: name and email', 'groups-assign', { invite: true }),
+          sr('Someone new chosen, invited when the page saves', 'groups-assign', { filled: true }),
+          sr('Next term', 'groups-assign', { term: 'next' }),
+          sr('Saving', 'groups-assign', { filled: true, saving: true }),
+          sr('Saved', 'groups-assign', { toast: T('Saved. 3 invitations sent.') }, vp)]),
+        g('National ID and Graduation class', 'DESIGN.md › Members and access › Profile fields (2026-12-06: two more built-ins)', [
+          sr('Profile fields: nine built-ins', 'profile-fields', {}),
+          sr('National ID: officers see it, the chapter decides', 'profile-field', { id: 'natid' }),
+          sr('Graduation class: each member chooses', 'profile-field', { id: 'grad' }),
+          sr('Edit profile: both open Chapter details', 'profile-edit', {}),
+          sr('An officer editing Jordan Lee’s profile', 'mprofile-edit', {}),
+          sr('On your own profile', 'profile', { id: 'ak' })])
+      ];
+    })() },
     { id: 'patterns', title: 'Page patterns', icon: 'layout-grid', groups: [
       g('1. Home', 'Page patterns › Home', [sr('Blocks: one column on phones, then two equal columns on tablet and desktop, the blocks alternating', 'home', {})]),
       g('2. List page', 'Page patterns › List page', [sr('Roster', 'roster', {})]),

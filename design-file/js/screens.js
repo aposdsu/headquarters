@@ -767,6 +767,9 @@ window.SCR = (function () {
     st = st || {};
     var e = findEvent(st.id || 'p1');
     var rows = D.attendance.map(function (a, i) { var d = st.decisions ? st.decisions[i] : a.d; return { a: a, d: d, m: D.member(a.id) }; });
+    // Extra credit (decided 2026-12-06): with st.extra, the event gives its chair and its drivers 1h on top, named under their names.
+    var XC = st.extra ? { nw: 'Chair · +1h', mb: 'Drove · +1h', gl: 'Drove · +1h' } : {};
+    var xc = function (r) { return XC[r.a.id] ? '<span class="xc-line">' + XC[r.a.id] + '</span>' : ''; };
     var undecided = rows.filter(function (r) { return !r.d; }).length;
     var segOpts = [['Approved', 'check', 'ok'], ['Rejected', 'x', 'no'], ['Excused', null, '']];
     var idx = function (d) { return d === 'ok' ? 0 : d === 'no' ? 1 : d === 'ex' ? 2 : -1; };
@@ -775,7 +778,7 @@ window.SCR = (function () {
     if (isD(ctx)) {
       box = U.box({ head: '<h2 class="t-section">Attendance</h2>' + U.counter(rows.length) + '<span class="t-small muted">' + undecided + ' to decide</span>', aside: approveAll,
         body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>What happened</th><th>Credit</th><th>Decision</th><th style="width:48px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Actions</span></th></tr></thead><tbody>' + rows.map(function (r, i) {
-          return '<tr><td><span class="who">' + U.av(r.m, 24) + '<span class="strong nw">' + esc(U.name(r.m)) + '</span></span></td><td class="t-small muted">' + esc(r.a.what) + '</td><td class="nw">' + (r.a.changed ? '<span style="color:var(--attention-fg)">' + esc(r.a.changed) + '</span>' : esc(e.credit.join(', '))) + '</td><td>' + U.segs(segOpts, idx(r.d), { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m), style: 'width:300px' }) + '</td><td>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(r.m), size: 'md', act: 'close-menu' }) + '</td></tr>';
+          return '<tr><td><span class="who">' + U.av(r.m, 24) + (XC[r.a.id] ? '<span class="xc-who"><span class="strong nw">' + esc(U.name(r.m)) + '</span>' + xc(r) + '</span>' : '<span class="strong nw">' + esc(U.name(r.m)) + '</span>') + '</span></td><td class="t-small muted">' + esc(r.a.what) + '</td><td class="nw">' + (r.a.changed ? '<span style="color:var(--attention-fg)">' + esc(r.a.changed) + '</span>' : esc(e.credit.join(', '))) + '</td><td>' + U.segs(segOpts, idx(r.d), { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m), style: 'width:300px' }) + '</td><td>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(r.m), size: 'md', act: 'close-menu' }) + '</td></tr>';
         }).join('') + '</tbody></table></div>' });
     } else if (ctx.size === 'tablet') {
       // Tablet: one row per person, the 300px decision control (40px) on the right, then "…"; Approve everyone in the box header.
@@ -786,7 +789,7 @@ window.SCR = (function () {
         }).join('') });
     } else {
       box = U.box({ title: 'Attendance', counter: rows.length, aside: undecided + ' to decide', body: '<div class="row">' + approveAll + '</div>' + rows.map(function (r, i) {
-        return '<div class="row" style="display:block"><div style="display:flex;gap:12px;align-items:flex-start">' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + '</div><div class="row-meta">' + esc(r.a.what) + '</div>' + (r.a.changed ? '<div class="t-small" style="color:var(--attention-fg)">Credit changed: ' + esc(r.a.changed) + '</div>' : '') + '</div>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(r.m), act: 'close-menu' }) + '</div>' +
+        return '<div class="row" style="display:block"><div style="display:flex;gap:12px;align-items:flex-start">' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + '</div>' + xc(r) + '<div class="row-meta">' + esc(r.a.what) + '</div>' + (r.a.changed ? '<div class="t-small" style="color:var(--attention-fg)">Credit changed: ' + esc(r.a.changed) + '</div>' : '') + '</div>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(r.m), act: 'close-menu' }) + '</div>' +
           '<div style="margin-top:8px">' + U.segs(segOpts, idx(r.d), { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m) }) + '</div></div>';
       }).join('') });
     }
