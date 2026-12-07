@@ -426,7 +426,29 @@
     return p;
   };
 
-  var NAMES = { 'comms-notifs': 'commsNotifs', 'group-email': 'groupEmail', 'email-new': 'emailNew', 'email-sent': 'emailSent', 'files-block': 'filesBlock' };
+  /* ================= This week's events: the Sunday email (decided 2026-12-06) ================= */
+  // From APO HQ, every Sunday at 6:00 PM, to members who keep it on. The group email's HTML rules: one line per event by day,
+  // the title a link to the event, the member's own sign-ups marked "Signed up" first. Never in HQ's notifications list.
+  var WEEK = [
+    ['Tue, Mar 16', '3:00 PM', 'Library book sale setup', '8 of 10 spots', 'e7', true],
+    ['Thu, Mar 18', '2:00 PM', 'Beach cleanup at Mission Bay', '14 of 20 spots', 'e1'],
+    ['Fri, Mar 19', '7:00 PM', 'Trivia night', '11 of 12 spots', 'e3'],
+    ['Sat, Mar 20', '9:00 AM', 'Food bank sorting shift', 'Full · 3 waiting', 'e2'],
+    ['Sun, Mar 21', '6:00 PM', 'Chapter meeting', '41 of 80 spots', 'e4', true]
+  ];
+  S.weekEmail = function (ctx, st) {
+    var kv = function (k, v) { return '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
+    var lines = '<ul class="xc-week">' + WEEK.map(function (w) {
+      return '<li>' + (w[5] ? '<b>Signed up</b> · ' : '') + esc(w[0]) + ' · ' + esc(w[1]) + ' · <a href="#" data-go="event:' + w[4] + '">' + esc(w[2]) + '</a> · ' + esc(w[3]) + '</li>';
+    }).join('') + '</ul>';
+    var body = '<p>Hi Alex,</p><p>Here’s what you can sign up for this week.</p>' + lines + '<p><a href="#" data-go="events">See every event in HQ</a></p>' +
+      '<div class="cm-mail-f">You get this every Sunday from APO HQ. <a href="#" data-act="week-unsub">Turn off these emails</a></div>';
+    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@hq.aposdsu.org&gt;') + kv('To', 'Alex Kim &lt;alex.kim@example.edu&gt;') +
+      kv('Subject', 'This week: 5 events you can sign up for') + '<div class="cm-mail-b">' + body + '</div></section>';
+    return { bare: true, body: '<div class="mb-mailpage"><p class="t-small muted">Sent Sun, Mar 14 at 6:00 PM. No events that week means no email.</p>' + mail + '</div>' };
+  };
+
+  var NAMES = { 'week-email': 'weekEmail', 'comms-notifs': 'commsNotifs', 'group-email': 'groupEmail', 'email-new': 'emailNew', 'email-sent': 'emailSent', 'files-block': 'filesBlock' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
   window.COMMS = { FILES: FILES, KIND: KIND, EMAILS: EMAILS };
 })();

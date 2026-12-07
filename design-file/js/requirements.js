@@ -529,17 +529,39 @@
   // Ties share a rank and the next rank skips: 1, 2, 2, 4.
   function lbRank(rows) { var last = null, rank = 0; return rows.map(function (r, i) { if (r.v !== last) { rank = i + 1; last = r.v; } return { m: r.m, v: r.v, rank: rank }; }); }
   var LB_PER = [25, 50, 100];
+  var LB_COMPARE = 'Compare PNM classes';
+  // One row per PNM class: its members' combined credit and their average, ranked by the average so big and small classes compare fairly.
+  // A row opens that class's own list. Desktop: a table with Rank, PNM class, Members, Average, Total.
+  function lbCompare(ctx, req, hours) {
+    var by = {}, board = lbBoard(req), classes = lbClasses();
+    board.forEach(function (r) { var c = by[r.m.cls] = by[r.m.cls] || { n: 0, sum: 0 }; c.n++; c.sum += r.v; });
+    var list = classes.map(function (c, i) { var x = by[c]; return { cls: c, n: x.n, sum: x.sum, v: x.sum / x.n, idx: i + 1 }; });
+    list.sort(function (a, b) { return b.v - a.v || termN(b.cls) - termN(a.cls); });
+    var avg = function (v) { return hours ? lbFig(Math.round(v / 5) * 5, true) : (Math.round(v * 10) / 10).toFixed(1); };
+    var tot = function (v) { return hours ? lbFig(v, true) : String(v); };
+    var pick = function (c) { return 'rsm:leaderboards:overlay=|page=1|more=|who=:' + c.idx; };
+    var ranked = list.map(function (c, i) { c.rank = i + 1; return c; });
+    if (isD(ctx)) {
+      var tr = ranked.map(function (c) { return '<tr class="link" data-act="' + pick(c) + '"><td class="r rq-rank">' + c.rank + '</td><td><a href="#" class="strong" data-act="' + pick(c) + '">' + esc(c.cls) + ' PNM class</a></td><td class="r tnum">' + c.n + '</td><td class="r tnum">' + avg(c.v) + '</td><td class="r tnum strong">' + tot(c.sum) + '</td></tr>'; }).join('');
+      return U.box({ title: req, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th><th>PNM class</th><th class="r">Members</th><th class="r">Average</th><th class="r">Total</th>', rows: tr }) });
+    }
+    return U.box({ title: req, body: ranked.map(function (c) {
+      return '<a href="#" class="row row-link rq-lb" data-act="' + pick(c) + '"><span class="rq-rank tnum">' + c.rank + '</span><div class="row-main"><div class="row-title">' + esc(c.cls) + ' PNM class</div><div class="row-meta">Average ' + avg(c.v) + ' · ' + c.n + ' members</div></div><span class="tnum strong">' + tot(c.sum) + '</span>' + I('chevron-right', 16, 'chev') + '</a>';
+    }).join('') });
+  }
   // st.req ; st.who (a PNM class, or ':n' from the Who list, n = its place) ; st.cls ('pledge' = Spring 2027, kept for older frames)
   // st.overlay: who (the Who list open) | per (Rows per page open) ; st.per (25 | 50 | 100, or ':n') ; st.page ; st.more (phones: 50 more) ; st.empty ; st.loading
   S.leaderboards = function (ctx, st) {
     st = st || {};
     var req = st.req || 'Service', d = isD(ctx), hours = req === 'Service';
-    var classes = lbClasses(), opts = ['Whole chapter'].concat(classes.map(function (c) { return c + ' PNM class'; }));
-    var who = st.cls === 'pledge' ? 'Spring 2027' : st.who && String(st.who).charAt(0) === ':' ? (classes[+String(st.who).slice(1) - 1] || '') : (st.who || '');
+    var classes = lbClasses(), opts = ['Whole chapter'].concat(classes.map(function (c) { return c + ' PNM class'; })).concat([LB_COMPARE]);
+    // "Compare PNM classes", the select's last choice (decided 2026-12-06): st.who 'compare', or its place in the list.
+    var compare = st.who === 'compare' || String(st.who) === ':' + (opts.length - 1);
+    var who = compare ? '' : st.cls === 'pledge' ? 'Spring 2027' : st.who && String(st.who).charAt(0) === ':' ? (classes[+String(st.who).slice(1) - 1] || '') : (st.who || '');
     var rows = lbBoard(req);
     if (who) rows = rows.filter(function (r) { return r.m.cls === who; });
     rows = lbRank(rows);
-    var total = rows.length, whoLabel = who ? who + ' PNM class' : 'Whole chapter', open = st.overlay === 'who';
+    var total = rows.length, whoLabel = compare ? LB_COMPARE : who ? who + ' PNM class' : 'Whole chapter', open = st.overlay === 'who';
     var whoSel = U.selectBtn({ value: whoLabel, aria: 'Who', act: 'rs:leaderboards:overlay:' + (open ? '' : 'who'), open: open && !isP(ctx), options: opts, cur: whoLabel, pick: 'rsm:leaderboards:overlay=|page=1|more=|who=' });
     var top = head(ctx, 'Leaderboards', 'This term’s credit, Spring 2027') +
       '<div class="bleed">' + U.tabs(LB_REQS.map(function (r) { return { t: r, cur: r === req, act: 'rsm:leaderboards:req=' + r + '|page=1|more=' }; })) + '</div>' +
@@ -552,6 +574,7 @@
     var body;
     if (st.loading) body = U.box({ title: req, body: U.skelRows(5) });
     else if (st.empty) body = U.box({ title: req, body: U.emptyRow('No ' + req + ' credit yet this term.') });
+    else if (compare) body = lbCompare(ctx, req, hours);
     else if (d) {
       var tr = shown.map(function (r) { var me = r.m.id === D.me; return '<tr' + (me ? ' class="rq-me"' : '') + '><td class="r rq-rank">' + r.rank + '</td><td><span class="who">' + U.av(r.m, 24) + '<span class="strong">' + esc(U.name(r.m)) + '</span>' + (me ? U.lbl('accent', 'You') : '') + '</span></td><td class="nw">' + esc(r.m.cls) + '</td><td class="r">' + fig(r, '') + '</td></tr>'; }).join('');
       body = U.box({ title: req, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th><th>Member</th><th>PNM class</th><th class="r">Credit</th>', rows: tr }) }) +
@@ -579,7 +602,9 @@
   };
   function ord(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
-  var NAMES = { reqs: 'reqs', requirements: 'reqs', 'req-form': 'reqForm', 'req-form-edit': 'reqFormEdit', req: 'req', 'req-member': 'reqMember', 'req-pct': 'reqPct', 'req-settings': 'reqSettings', 'task-new': 'taskNew', 'task-edit': 'taskEdit', 'task-members': 'taskMembers', leaderboards: 'leaderboards', task: 'task', 'req-adjusted': 'reqAdjusted' };
+  // The leaderboard comparing PNM classes, for the demo's jump list and the frames; its controls work on the Leaderboards route.
+  S.lbClasses = function (ctx, st) { st = st || {}; var s = { who: 'compare' }; for (var k in st) s[k] = st[k]; return S.leaderboards(ctx, s); };
+  var NAMES = { 'lb-classes': 'lbClasses', reqs: 'reqs', requirements: 'reqs', 'req-form': 'reqForm', 'req-form-edit': 'reqFormEdit', req: 'req', 'req-member': 'reqMember', 'req-pct': 'reqPct', 'req-settings': 'reqSettings', 'task-new': 'taskNew', 'task-edit': 'taskEdit', 'task-members': 'taskMembers', leaderboards: 'leaderboards', task: 'task', 'req-adjusted': 'reqAdjusted' };
   S.reqFormEdit = function (ctx, st) { st = st || {}; var s = {}; for (var k in st) s[k] = st[k]; s.mode = 'edit'; var r = S.reqForm(ctx, s); r.back = isD(ctx) ? null : 'Service'; return r; };
   for (var k in NAMES) S[k] = S[NAMES[k]];
   // Underline tabs scroll so the current tab is in view (Components › Underline tabs), in the demo and the board frames.

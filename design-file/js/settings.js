@@ -183,7 +183,9 @@
   /* ---------- Notifications ---------- */
   // [group, [[kind, second line, [push, email]]]] : 1 on, 0 off. Every kind always shows in HQ, so there's no In app column.
   var KINDS = [
-    ['Events', [['An event you signed up for is moved or changed', '', [1, 1]], ['An event you signed up for is cancelled', '', [1, 1]], ['An event you signed up for is deleted', '', [1, 1]], ['Your sign-up is confirmed, or a spot opens for you', '', [1, 0]]]],
+    ['Events', [['An event you signed up for is moved or changed', '', [1, 1]], ['An event you signed up for is cancelled', '', [1, 1]], ['An event you signed up for is deleted', '', [1, 1]], ['Your sign-up is confirmed, or a spot opens for you', '', [1, 0]],
+      // This week's events (decided 2026-12-06): the Sunday email, email only (null: no Push checkbox, a muted dash), on to start.
+      ['This week’s events', 'Every Sunday at 6:00 PM, the events you can sign up for in the coming week.', [null, 1]]]],
     ['Progress', [['Attendance or credit changes', 'Approved, rejected, added or removed', [0, 0]], ['You’re falling behind on a requirement', '', [1, 1]]]],
     ['Tasks and forms', [['A task is added for you', '', [1, 0]], ['A task is coming due or is overdue', '', [1, 1]], ['A form you sent is approved or sent back', '', [1, 0]]]],
     ['Money', [['Dues are coming due, or a late fee is added', '', [1, 1]], ['A store order is marked paid', '', [0, 1]]]],
@@ -193,6 +195,7 @@
   var CH = ['Push', 'Email'];
   window.SETTINGS_KINDS = KINDS;
   function cbCell(kind, v, ci, key, over) {
+    if (v === null) return '<td class="c"><span class="xc-dash" aria-label="' + esc(CH[ci] + ': not sent this way') + '">–</span></td>';
     var val = over && over[key] != null ? over[key] : v;
     return '<td class="c"><label class="ncb" data-act="set-ntoggle:' + key + '"><span class="cb' + (val ? ' on' : '') + '" role="checkbox" aria-checked="' + (val ? 'true' : 'false') + '" aria-label="' + esc(CH[ci] + ': ' + kind) + '">' + (val ? I('check', 16) : '') + '</span></label></td>';
   }
@@ -241,6 +244,8 @@
     var s = st.state || 'off';
     var head = { off: 'Emails turned off', undone: 'Emails turned back on', bad: 'This link doesn’t work anymore' }[s];
     var text = { off: 'You won’t get emails about meeting minutes anymore. You’ll still see them in HQ.', undone: 'You’ll get emails about meeting minutes again.', bad: 'Turn emails on or off in your notification settings.' }[s];
+    // From the Sunday email's "Turn off these emails" (st.kind 'week').
+    if (st.kind === 'week' && s !== 'bad') text = s === 'off' ? 'You won’t get the Sunday email of this week’s events anymore. Every event is still on Events in HQ.' : 'You’ll get the Sunday email of this week’s events again.';
     var body = '<div class="auth">' + U.mark(48) + '<h1>' + head + '</h1><p class="set-unsub">' + text + '</p>' +
       (s === 'off' ? '<div style="width:100%;margin-top:16px">' + U.btn('Undo', { full: true, size: 'lg', act: 'set-unsubundo' }) + '</div>' : '') +
       '<div class="auth-foot" style="margin-top:16px"><a href="#" data-go="set-notifications">Notification settings</a></div></div>';
