@@ -60,7 +60,7 @@ window.SPEC = (function () {
 
   C.mark = function (ctx) {
     return grid([cell('Placeholder mark: 28 (app bar), 32 (sidebar), 48 (sign-in)', '<div style="display:flex;gap:16px;align-items:center">' + U.mark(28) + U.mark(32) + U.mark(48) + '</div>', 340),
-      cell('App icon (512 and 192), shown at 25%', '<div style="display:flex;gap:16px;align-items:flex-end"><span class="mark" style="--s:128px;border-radius:0;font-size:51px">HQ</span><span class="mark" style="--s:48px;border-radius:0;font-size:19px">HQ</span></div><p class="t-small muted" style="margin-top:8px">Letters at 40% inside the maskable safe zone. The artwork beyond the placeholder is not designed yet (#52).</p>', 340),
+      cell('App icon (512 and 192), shown at 25%', '<div style="display:flex;gap:16px;align-items:flex-end"><span class="mark" style="--s:128px;border-radius:0;font-size:51px">HQ</span><span class="mark" style="--s:48px;border-radius:0;font-size:19px">HQ</span></div><p class="t-small muted" style="margin-top:8px">Letters at 40% inside the maskable safe zone. The artwork beyond the placeholder is not designed yet.</p>', 340),
       cell('Logo upload field', '<div style="display:flex;gap:16px;align-items:center"><span class="logo-prev">' + U.mark(48) + '</span><div>' + U.btn('Upload logo', { icon: 'upload' }) + '<div class="t-small muted" style="margin-top:8px">Using the placeholder mark</div></div></div>', 340)]);
   };
 

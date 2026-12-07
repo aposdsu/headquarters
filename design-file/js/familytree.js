@@ -1,4 +1,4 @@
-/* The family tree (#74), as proposed in PR #161 (DESIGN.md › Layout › Family tree, Components › Family tree rows).
+/* The family tree (DESIGN.md › Layout › Family tree, Components › Family tree rows).
    A family holds several lines; a line is a big, their littles, those littles' littles, and so on (decided 2026-12-04).
    Every name, family, line, pledge class and count is placeholder data. In the demo, rs:<route>:<key>:<value> buttons
    change the screen's state (demo.js). */

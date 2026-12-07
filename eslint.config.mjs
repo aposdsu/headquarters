@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // The browsable design file: plain browser scripts, not part of the app.
     "design-file/**",
+    // Agent sessions' git worktrees: each is its own checkout, linted there.
+    ".claude/**",
   ]),
 ]);
 

@@ -18,7 +18,7 @@ window.SCR = (function () {
       ? '<a class="back" href="#" data-act="back">' + I('chevron-left', 20) + '<span>' + esc(p.back) + '</span></a>'
       : '<a class="home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>';
     return '<header class="appbar">' + left + '<div class="end">' + U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread) +
-      '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(ME(), 32)) + '</span></div></header>';
+      '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(p.me || ME(), 32)) + '</span></div></header>';
   }
   function tabKey(nav) { return ['home', 'events', 'calendar', 'roster'].indexOf(nav) >= 0 ? nav : 'more'; }
   function noCal(ctx, items) { return ctx.noCal ? items.filter(function (t) { return t[0] !== 'calendar'; }) : items; }
@@ -34,6 +34,12 @@ window.SCR = (function () {
       return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + '>' + I(t[2], 24) + '<span>' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }
+  function showOfficer(ctx) { return ctx.role !== 'member' && ctx.role !== 'admin-only'; }
+  function showAdmin(ctx) { return ctx.role !== 'member' && ctx.role !== 'officer-only' && ctx.role !== 'money-only'; }
+  // Each item shows only with its permission: 'money-only' is a committee chair who has only Money (a budget).
+  function officerNav(ctx) { return ctx.role === 'money-only' ? OFFICER_NAV.filter(function (t) { return t[0] === 'money'; }) : OFFICER_NAV; }
+  // The Setup checklist comes first in the Admin group while setup is going on, and moves to the end once it's finished.
+  function adminNav(ctx) { return ctx.inSetup ? ADMIN_NAV : ADMIN_NAV.slice(1).concat([ADMIN_NAV[0]]); }
   function navItem(t, cur) {
     return '<a href="#" class="nav-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>';
   }
@@ -45,17 +51,16 @@ window.SCR = (function () {
       return h;
     }
     h += '<div class="sb-group">' + noCal(ctx, MEMBER_NAV).map(function (t) { return navItem(t, cur); }).join('') + '</div>';
-    if (ctx.role !== 'member') {
-      h += '<div class="sb-group"><div class="gh">Officer</div>' + OFFICER_NAV.map(function (t) { return navItem(t, cur); }).join('') + '</div>';
-      h += '<div class="sb-group"><div class="gh">Admin</div>' + ADMIN_NAV.map(function (t) { return navItem(t, cur); }).join('') + '</div>';
-    }
+    // Roles: member (neither group), officer-only, admin-only, or anything else for an officer who is also an admin.
+    if (showOfficer(ctx)) h += '<div class="sb-group"><div class="gh">Officer</div>' + officerNav(ctx).map(function (t) { return navItem(t, cur); }).join('') + '</div>';
+    if (showAdmin(ctx)) h += '<div class="sb-group"><div class="gh">Admin</div>' + adminNav(ctx).map(function (t) { return navItem(t, cur); }).join('') + '</div>';
     h += '<div class="sb-group"><div class="gh">Links</div>' + D.links.map(function (l, i) { return navItem(['link' + i, l, 'external-link'], cur); }).join('') + '</div>';
     h += '</div><div class="sb-foot">' + navItem(['help', 'Help', 'circle-help'], cur) + navItem(['bug', 'Report a bug', 'bug'], cur) + '</div></aside>';
     return h;
   }
   function topbar(ctx, p) {
     return '<header class="topbar"><div class="end">' + U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread) +
-      '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(ME(), 32)) + '</span></div></header>';
+      '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(p.me || ME(), 32)) + '</span></div></header>';
   }
   function contentWrap(ctx, p) {
     var cls = 'content' + (p.width === 'wide' ? ' table-wide' : '') + (p.width === 'form' ? ' form-w' : '');
@@ -141,26 +146,49 @@ window.SCR = (function () {
   function memberRow(mm) {
     return U.row({ lead: U.av(mm, 40), title: esc(U.name(mm)) + ' <span class="t-small muted" style="font-weight:400">' + esc(mm.pronouns) + '</span>', meta: esc(mm.cls), link: false, go: 'profile:' + mm.id, cls: 'row-link', right: mm.pos ? U.lbl('', mm.pos) : '' });
   }
-  function nd(title, tickets) {
-    return '<div class="nd"><div class="t-section" style="color:var(--fg-default)">' + esc(title) + '</div><p style="margin-top:8px">Not designed yet (' + esc(tickets) + '). DESIGN.md lists it under “Not designed yet”.</p></div>';
+  function nd(title) {
+    return '<div class="nd"><div class="t-section" style="color:var(--fg-default)">' + esc(title) + '</div><p style="margin-top:8px">Not designed yet. DESIGN.md lists it under “Not designed yet”.</p></div>';
   }
   function findEvent(id) { var all = D.events.concat(D.past); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return D.events[1]; }
 
   /* ---------------- Screens ---------------- */
   var S = {};
 
+  // st.newMember: the first home page of someone who just joined (Liam Patel, a Spring 2027 pledge): nothing done yet,
+  // no tasks from before he joined, not signed up for anything, no Google Calendar (so no clashes). page.me is the viewer.
+  var FRESH = {
+    progress: [
+      { name: 'Service', status: 'pace', pct: 0, done: '0h of 10h', need: '0h needed by now', aria: '0%, on pace' },
+      { name: 'Fellowship', status: 'pace', pct: 0, done: '0 of 4 events', need: '0 needed by now', aria: '0%, on pace' },
+      { name: 'Chapter meetings', status: 'pace', pct: 0, done: '0 of 8 attended', need: '0 needed by now', aria: '0%, on pace' }
+    ],
+    tasks: [
+      { id: 'n1', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · $120.00', label: ['attention', 'Due soon'] },
+      { id: 'n2', title: 'Submit your transcript', meta: 'Due Mon, Apr 5', label: null }
+    ]
+  };
   S.home = function (ctx, st) {
     st = st || {};
+    if (st.newMember) {
+      var keepP = D.progress, keepT = D.tasks, keepE = D.events.map(function (e) { return [e.my, e.clash]; }), st2 = {};
+      for (var k in st) if (k !== 'newMember') st2[k] = st[k];
+      st2.freshTasks = true; // marks the tasks box so the sample My tasks box (requirements.js) doesn't replace it
+      D.progress = FRESH.progress; D.tasks = FRESH.tasks; D.events.forEach(function (e) { e.my = 'none'; e.clash = null; });
+      try { var r = S.home(ctx, st2); r.me = D.member('lp'); return r; }
+      finally { D.progress = keepP; D.tasks = keepT; D.events.forEach(function (e, i) { e.my = keepE[i][0]; e.clash = keepE[i][1]; }); }
+    }
     var me = ME();
-    var behind = D.progress.filter(function (p) { return p.status === 'behind'; }).length;
-    var pace = D.progress.length - behind;
-    var progress = U.box({ title: 'My progress', aside: pace + ' on pace · <span class="danger-text strong">' + behind + ' behind</span>', body: st.loading ? U.skelRows(3) : D.progress.map(U.progRow).join('') });
+    // The viewer's own figures when the sample has them (a member drawn as the viewer), so home matches their profile.
+    var myProg = (D.progressBy || {})[D.me] || D.progress;
+    var behind = myProg.filter(function (p) { return p.status === 'behind'; }).length;
+    var pace = myProg.length - behind;
+    var progress = st.owesNothing ? U.box({ title: 'My progress', body: U.emptyRow('You don’t owe any requirements this term.') }) : U.box({ title: 'My progress', aside: pace + ' on pace · <span class="danger-text strong">' + behind + ' behind</span>', body: st.loading ? U.skelRows(3) : myProg.map(U.progRow).join('') });
     var open = D.tasks.filter(function (t) { return !t.done; });
     var tasks = st.taskFail
       ? U.box({ title: 'My tasks', body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md', act: 'toast:Loaded.' }) + '</div>' }) + '</div>' })
-      : U.box({ title: 'My tasks', counter: st.empty ? 0 : open.length, body: st.loading ? U.skelRows(3) : st.empty ? U.emptyRow('No tasks right now.') : open.map(taskRow).join('') });
+      : U.box({ title: 'My tasks', cls: st.freshTasks ? 'fresh' : '', counter: st.empty ? 0 : open.length, body: st.loading ? U.skelRows(3) : st.empty ? U.emptyRow('No tasks right now.') : open.map(taskRow).join('') });
     var mine = D.events.filter(function (e) { return e.my === 'signed' || e.my === 'waiting'; });
-    var upcoming = U.box({ title: 'My upcoming events', body: st.loading ? U.skelRows(3) : st.empty
+    var upcoming = U.box({ title: 'My upcoming events', body: st.loading ? U.skelRows(3) : st.empty || !mine.length
       ? '<div class="row-empty">You’re not signed up for anything.<div style="margin-top:8px">' + U.btn('Browse events', { go: 'events', size: 'md' }) + '</div></div>'
       : mine.map(function (e) { return eventRow(e, { credit: false, clash: false, meta: e.date + ' · ' + e.time }); }).join('') });
     var open2 = D.events.filter(function (e) { return e.my === 'none' && e.signed < e.cap && !e.locked; });
@@ -197,7 +225,9 @@ window.SCR = (function () {
         ? U.box({ title: 'Fits your free time', body: '<div class="row-empty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'md', act: 'toast:Connected.' }) + '</div></div>' })
         : U.box({ title: 'Fits your free time', body: '<div class="row t-small muted">You’re behind on Chapter meetings, so those come first.</div>' + [findEvent('e4'), findEvent('e6'), findEvent('e8')].map(function (e) { return eventRow(e); }).join('') });
       var weeks = ['This week', 'Next week', 'April'];
-      body = fits + weeks.map(function (w) { return U.box({ title: w, body: D.events.filter(function (e) { return e.week === w; }).map(function (e) { return eventRow(e); }).join('') }); }).join('');
+      // Not connected to Google Calendar: no Clash labels (HQ can't see their calendar).
+      var rowO = st.notConnected ? { clash: false } : {};
+      body = fits + weeks.map(function (w) { return U.box({ title: w, body: D.events.filter(function (e) { return e.week === w; }).map(function (e) { return eventRow(e, rowO); }).join('') }); }).join('');
     }
     return { nav: 'events', body: head + '<div class="stack">' + body + '</div>' };
   };
@@ -205,14 +235,19 @@ window.SCR = (function () {
   // Event page. st.my overrides the member's state: none | signed | waiting | held | full | locked | loading | closed | to-close
   S.event = function (ctx, st) {
     st = st || {};
+    // The Google Calendar rules (DESIGN.md › Event page: signing up and Google Calendar) are the default; there's no "Add to my calendar".
+    if (st.calPR === undefined) { var st2 = {}; for (var k0 in st) st2[k0] = st[k0]; st2.calPR = true; st = st2; }
     var e = findEvent(st.id || 'e1');
     var my = st.my || (e.state === 'to-close' ? 'to-close' : e.state === 'closed' ? 'closed' : e.locked ? 'locked' : e.my === 'none' && e.signed >= e.cap ? 'full' : e.my);
     var org = D.member(e.org), chair = D.member(e.chair);
     var full = my === 'full' || (e.signed >= e.cap && my !== 'signed');
-    var spotsV = full ? e.cap + ' of ' + e.cap + ' signed up · ' + (e.waiting || 3) + ' waiting' : (my === 'signed' && st.my === 'signed' && e.my === 'none' ? e.signed + 1 : e.signed) + ' of ' + e.cap + ' signed up';
+    // Joining the waiting list adds them to its count; a held spot is the one that opened, so the list is one short of full.
+    var waitN = (e.waiting || 3) + (st.my === 'waiting' && e.my !== 'waiting' ? 1 : 0);
+    var spotsV = my === 'held' ? Math.min(e.signed, e.cap - 1) + ' of ' + e.cap + ' signed up' : full ? e.cap + ' of ' + e.cap + ' signed up · ' + waitN + ' waiting' : (my === 'signed' && st.my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed) + ' of ' + e.cap + ' signed up';
     var spots2 = my === 'held' ? 'Held for you until ' + e.heldUntil : my === 'locked' || my === 'closed' || my === 'to-close' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
     var heldFlash = my === 'held' ? U.flash('attention', '<b>A spot opened for you.</b>', 'Accept it by ' + e.heldUntil + ', or it goes to the next person on the waiting list.', { icon: 'clock' }) : '';
-    var clash = e.clash && st.clash !== false && !(my === 'closed' || my === 'to-close') ? U.flash('attention', 'Clashes with ' + e.clash, 'From your Google Calendar') : '';
+    // No Google Calendar connected (gcal 'none'), no clash: HQ can only see clashes in a connected calendar.
+    var clash = e.clash && st.clash !== false && st.gcal !== 'none' && !(my === 'closed' || my === 'to-close') ? U.flash('attention', 'Clashes with ' + e.clash, 'From your Google Calendar') : '';
     var who = '<div class="t-small muted" style="margin-top:4px">Organiser <b style="color:var(--fg-default)">' + esc(U.name(org)) + '</b>, ' + esc(org.pos) + '</div><div class="t-small muted">Event chair <b style="color:var(--fg-default)">' + esc(U.name(chair)) + '</b></div>';
     var statusLbl = my === 'closed' ? '<div class="labels" style="margin-top:8px">' + U.lbl('done', 'Closed') + '</div>' : '';
     var credit = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px"><span class="muted">Credit</span>' + e.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>';
@@ -234,8 +269,10 @@ window.SCR = (function () {
     };
     var about = '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about || 'Placeholder description of the event: what to bring, where to meet and who to ask.') + '</p>';
     var people = D.members.filter(function (x) { return x.type === 'Active' && x.id !== D.me; }).slice(0, 6);
+    // The event being closed: its sign-up list is the closing page's attendance list.
+    if (e.id === 'p1' && D.attendance) people = D.attendance.slice(0, 6).map(function (a) { return D.member(a.id); });
     if (my === 'signed') people = [ME()].concat(people.slice(0, 5));
-    var list = U.box({ title: 'Sign-up list', counter: my === 'signed' && e.my === 'none' ? e.signed + 1 : e.signed, body: people.map(function (x) {
+    var list = U.box({ title: 'Sign-up list', counter: my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed, body: people.map(function (x) {
       return U.row({ lead: U.av(x, isD(ctx) ? 32 : 40), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', meta: esc(x.cls), right: x.id === D.me ? U.lbl('accent', 'You') : '' });
     }).join('') });
     var more = '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: isD(ctx) ? 'md' : 'lg' }) + '</div>';
@@ -252,9 +289,9 @@ window.SCR = (function () {
       case 'loading': bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', loading: true, loadingText: 'Signing up…' }) + U.btn('Add a note', { size: sz, disabled: true }); break;
       case 'to-close': bar = U.btn('Close event', { v: 'primary', size: sz, cls: 'grow', go: 'close:' + e.id }); break;
       case 'closed': bar = U.btn('Reopen event…', { v: 'danger-outline', size: sz, cls: 'grow', act: 'reopen' }); break;
-      // Check-in (PR #167): while it's open, a signed-up member's action is Check in; the organiser's is Open check-in.
+      // Check-in: while it's open, a signed-up member's action is Check in; the organiser's is Open check-in.
       case 'checkin': bar = U.lbl('accent', 'Signed up') + '<span class="grow"></span>' + U.btn('Check in', { v: 'primary', size: sz, icon: 'qr-code', act: 'ci-sheet' }); break;
-      case 'checkedin': bar = U.lbl('success', 'Checked in') + '<span class="note">9:02 AM</span>'; break;
+      case 'checkedin': bar = U.lbl('success', 'Checked in') + '<span class="note">' + esc(e.ciAt || '9:02 AM') + '</span>'; break;
       case 'organiser-live': bar = U.btn('Open check-in', { v: 'primary', size: sz, cls: 'grow', icon: 'qr-code', go: 'checkin-screen' }); break;
       default: bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', act: 'signup' }) + U.btn('Add a note', { size: sz, act: 'note:Add a note' });
     }
@@ -270,7 +307,9 @@ window.SCR = (function () {
     } else if (st.overlay === 'ci-sheet' && window.CHECKIN) {
       overlay = window.CHECKIN.sheet(ctx, st);
     } else if (st.overlay === 'reopen') {
-      overlay = confirmBox(ctx, { title: 'Reopen this event?', text: 'This removes the credit closing gave to 18 members. Credit added by hand stays.', danger: U.btn('Reopen event', { v: 'danger', size: isD(ctx) ? 'md' : 'lg', act: 'do-reopen' }) });
+      // Closing gave credit only to those approved: st.approved, else the event's own count, else everyone signed up.
+      var gaveN = st.approved != null ? st.approved : e.approved != null ? e.approved : e.signed;
+      overlay = confirmBox(ctx, { title: 'Reopen this event?', text: 'This removes the credit closing gave to ' + gaveN + (gaveN === 1 ? ' member' : ' members') + '. Credit added by hand stays.', danger: U.btn('Reopen event', { v: 'danger', size: isD(ctx) ? 'md' : 'lg', act: 'do-reopen' }) });
     }
     var body;
     if (isD(ctx)) {
@@ -288,7 +327,7 @@ window.SCR = (function () {
         'to-close': U.btn('Close event', o2({ v: 'primary', go: 'close:' + e.id })),
         closed: U.btn('Reopen event…', o2({ v: 'danger-outline', act: 'reopen' })),
         checkin: '<div>' + U.lbl('accent', 'Signed up') + '</div>' + U.btn('Check in', o2({ v: 'primary', icon: 'qr-code', act: 'ci-sheet' })),
-        checkedin: '<div style="display:flex;gap:8px;align-items:center">' + U.lbl('success', 'Checked in') + '<span class="t-small muted">9:02 AM</span></div>',
+        checkedin: '<div style="display:flex;gap:8px;align-items:center">' + U.lbl('success', 'Checked in') + '<span class="t-small muted">' + esc(e.ciAt || '9:02 AM') + '</span></div>',
         'organiser-live': U.btn('Open check-in', o2({ v: 'primary', icon: 'qr-code', go: 'checkin-screen' }))
       }[my] || '';
       var noteBtn = officerOwned || my === 'locked' ? '' : U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'note:' + (my === 'signed' ? 'Edit note' : 'Add a note') });
@@ -400,12 +439,16 @@ window.SCR = (function () {
     return { nav: 'tasks', back: null, body: pageHead(ctx, 'Tasks') + U.box({ title: 'My tasks', counter: D.tasks.filter(function (t) { return !t.done; }).length, body: D.tasks.map(taskRow).join('') }) };
   };
 
+  // st.posted: just after Post announcement on the form, its post on top and the toast "Posted.".
   S.announcements = function (ctx, st) {
     st = st || {};
-    var body = pageHead(ctx, 'Announcements', { action: { text: 'New announcement', icon: 'plus', go: 'announcement-form' } }) +
-      U.box({ body: st.empty ? U.empty({ icon: 'megaphone', title: 'No announcements.', btn: U.btn('New announcement', { size: isD(ctx) ? 'md' : 'lg' }) }) : D.announcements.map(function (a) { return annRow(a); }).join('') });
+    var canPost = ctx.role !== 'member'; // "send announcements" (DESIGN.md › Announcements)
+    // The form's post (S.announcementForm), by the person posting it.
+    var list = st.posted ? [{ who: D.me, when: 'Just now', aud: 'Actives, Pledges', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } }].concat(D.announcements) : D.announcements;
+    var body = pageHead(ctx, 'Announcements', canPost ? { action: { text: 'New announcement', icon: 'plus', go: 'announcement-form' } } : {}) +
+      U.box({ body: st.empty ? U.empty({ icon: 'megaphone', title: 'No announcements.', btn: canPost ? U.btn('New announcement', { size: isD(ctx) ? 'md' : 'lg' }) : '' }) : list.map(function (a) { return annRow(a); }).join('') });
     var overlay = st.overlay === 'image' ? (isD(ctx) ? dialog(ctx, { title: 'Spring formal flyer', cls: 'image', body: '<div class="ann-img" style="height:420px;margin:0">' + I('image', 32) + '<span class="t-small">Placeholder image</span></div>' }) : '<div class="backdrop"></div><div class="sheet full open-in" role="dialog" aria-label="Image"><div class="dlg-h"><h2 class="t-section">Spring formal flyer</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'close-overlay' }) + '</div><div class="dlg-b" style="display:grid;place-items:center"><div class="ann-img" style="height:480px;width:100%;margin:0">' + I('image', 32) + '<span class="t-small">Placeholder image</span></div></div></div>') : '';
-    return { nav: 'announcements', body: body, overlay: overlay };
+    return { nav: 'announcements', body: body, overlay: overlay, toast: st.posted ? U.toast('Posted.') : st.toast };
   };
   S.announcementForm = function (ctx, st) {
     st = st || {};
@@ -430,12 +473,13 @@ window.SCR = (function () {
     var rows = list.map(notifRow).join('');
     // The page header opens notification settings (DESIGN.md › Bell and notifications).
     var nhead = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Notifications</h1></div>' + (isD(ctx) ? U.btn('Notification settings', { icon: 'settings', size: 'lg', go: 'set-notifications' }) : U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div>';
-    return { nav: 'home', back: isD(ctx) ? null : 'Home', body: nhead + '<div class="bleed">' + U.tabs([{ t: 'Unread', n: 3, cur: !all, act: 'ntab:unread' }, { t: 'All', n: D.notifications.length, cur: all, act: 'ntab:all' }]) + '</div><div style="height:16px"></div>' +
+    return { nav: 'home', back: isD(ctx) ? null : 'Home', body: nhead + '<div class="bleed">' + U.tabs([{ t: 'Unread', n: D.notifications.filter(function (n) { return n.unread; }).length, cur: !all, act: 'ntab:unread' }, { t: 'All', n: D.notifications.length, cur: all, act: 'ntab:all' }]) + '</div><div style="height:16px"></div>' +
       U.box({ body: st.empty ? U.emptyRow('No notifications.') : rows }) };
   };
-  function notifRow(n) { return '<div class="notif-row' + (n.unread ? ' unread' : '') + '">' + I(n.icon, 16) + '<div class="row-main"><div>' + n.html + '</div><div class="row-meta">' + esc(n.when) + '</div></div></div>'; }
+  // Each row opens something (DESIGN.md › Notification wording, "Opens"), so it's a link; n.nolink for the one that opens nothing (a deleted event).
+  function notifRow(n) { var tag = n.nolink ? 'div' : 'a'; return '<' + tag + ' class="notif-row' + (n.unread ? ' unread' : '') + '"' + (n.nolink ? '' : ' href="#" style="color:inherit;text-decoration:none"') + '>' + I(n.icon, 16) + '<div class="row-main"><div>' + n.html + '</div><div class="row-meta">' + esc(n.when) + '</div></div></' + tag + '>'; }
   function bellMenu(ctx) {
-    var inner = D.notifications.map(notifRow).join('') + '<div class="notif-foot"><a href="#" data-act="mark-read">Mark all as read</a><a href="#" data-go="notifications">See all notifications</a></div>';
+    var inner = D.notifications.slice(0, 5).map(notifRow).join('') + '<div class="notif-foot"><a href="#" data-act="mark-read">Mark all as read</a><a href="#" data-go="notifications">See all notifications</a></div>';
     if (isD(ctx)) return '<div class="popover menu open-in" style="top:60px;right:72px;width:360px;padding:0;overflow:hidden" role="dialog" aria-label="Notifications">' + inner + '</div>';
     return sheet(ctx, { title: 'Notifications', body: '<div style="margin:0 -16px -16px">' + inner + '</div>' });
   }
@@ -443,7 +487,7 @@ window.SCR = (function () {
     if (isD(ctx)) return ''; // desktop shows everything in the sidebar
     var it = function (t) { return '<a href="#" class="menu-item" data-go="' + t[0] + '">' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
     var list = '<div class="more-list">' + [MEMBER_NAV[3], MEMBER_NAV[4], MEMBER_NAV[8], MEMBER_NAV[9], MEMBER_NAV[6], MEMBER_NAV[7]].map(it).join('') +
-      (ctx.role !== 'member' ? '<div class="gh">Officer</div>' + OFFICER_NAV.map(it).join('') + '<div class="gh">Admin</div>' + ADMIN_NAV.map(it).join('') : '') +
+      (showOfficer(ctx) ? '<div class="gh">Officer</div>' + officerNav(ctx).map(it).join('') : '') + (showAdmin(ctx) ? '<div class="gh">Admin</div>' + adminNav(ctx).map(it).join('') : '') +
       '<div class="gh">Links</div>' + D.links.map(function (l, i) { return it(['link' + i, l, 'external-link']); }).join('') +
       '<div class="menu-div"></div>' + it(['settings', 'Settings', 'settings']) + it(['help', 'Help', 'circle-help']) + it(['bug', 'Report a bug', 'bug']) + it(['signin', 'Sign out', 'log-out']) + '</div>';
     if (ctx.size === 'tablet') return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet left open-in" role="dialog" aria-label="More"><div class="dlg-h"><h2 class="t-section">More</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'close-overlay' }) + '</div><div class="dlg-b">' + list + '</div></div>';
@@ -451,7 +495,7 @@ window.SCR = (function () {
   }
 
   S.calendar = function (ctx) {
-    return { nav: 'calendar', body: pageHead(ctx, 'Calendar') + nd('The month calendar and the member’s own calendar view', '#119, #113') };
+    return { nav: 'calendar', body: pageHead(ctx, 'Calendar') + nd('The month calendar and the member’s own calendar view') };
   };
   S.placeholder = function (ctx, st) {
     return { sys: !!st.sys, nav: st.nav || 'more', body: pageHead(ctx, st.title || 'Page') + '<div class="nd"><div class="t-section" style="color:var(--fg-default)">Not drawn in DESIGN.md</div><p style="margin-top:8px">' + esc(st.text || 'This page is built from the page patterns, but DESIGN.md doesn’t draw it screen by screen.') + '</p></div>' };
@@ -478,7 +522,7 @@ window.SCR = (function () {
     return { nav: 'closing', body: pageHead(ctx, 'Closing queue') + U.box({ title: 'Waiting to be closed', counter: st.empty ? 0 : 1, body: st.empty ? U.emptyRow('No events waiting to be closed.') : rows }) };
   };
 
-  // Closing an event (#97). st.decisions overrides; st.overlay: confirm | credit | menu
+  // Closing an event. st.decisions overrides; st.overlay: confirm | credit | menu
   S.close = function (ctx, st) {
     st = st || {};
     var e = findEvent(st.id || 'p1');
@@ -518,11 +562,13 @@ window.SCR = (function () {
     return { nav: 'closing', back: isD(ctx) ? null : e.title, body: body, actionBar: U.btn('Close event', { v: 'primary', size: 'bar', cls: 'grow', act: 'confirm-close' }), overlay: overlay, toast: st.toast };
   };
 
-  // Roster check (#72). st.tab, st.mode: '' | 'unsaved' | 'errors' ; st.overlay: 'leave'
+  // Roster check. st.tab, st.mode: '' | 'unsaved' | 'errors' ; st.overlay: 'leave'
   S.rosterCheck = function (ctx, st) {
     st = st || {};
     var tab = st.tab || 'all';
-    var rows = D.rosterCheck.filter(function (r) { return tab === 'all' || (tab === 'missing' && r.flag && r.flag[1] === 'Missing fields') || (tab === 'bounce' && r.flag && r.flag[1] === 'Email bounces'); });
+    // A row can carry two flags (r.flag, r.flag2): Noah Williams is missing fields and his email bounces.
+    var has = function (r, f) { return [r.flag, r.flag2].some(function (x) { return x && x[1] === f; }); };
+    var rows = D.rosterCheck.filter(function (r) { return tab === 'all' || (tab === 'missing' && has(r, 'Missing fields')) || (tab === 'bounce' && has(r, 'Email bounces')); });
     if (st.emptyTab) rows = [];
     var unsaved = st.mode === 'unsaved' || st.mode === 'errors';
     var cell = function (v, key, r) {
@@ -534,20 +580,20 @@ window.SCR = (function () {
     };
     var table = rows.length ? '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col">Name</th><th>Email</th><th>Phone</th><th>Account type, Spring 2027</th><th>Birthday</th><th>Major</th></tr></thead><tbody>' + rows.map(function (r) {
       var mm = D.member(r.id);
-      return '<tr><td class="sticky-col" style="min-width:' + (isD(ctx) ? 200 : 150) + 'px"><a href="#" class="strong" data-go="profile:' + r.id + '">' + esc(U.name(mm)) + '</a>' + (r.flag ? '<div style="margin-top:4px">' + U.lbl(r.flag[0], r.flag[1]) + '</div>' : '') + '</td>' +
+      return '<tr><td class="sticky-col" style="min-width:' + (isD(ctx) ? 200 : 150) + 'px"><a href="#" class="strong" data-go="profile:' + r.id + '">' + esc(U.name(mm)) + '</a>' + (r.flag ? '<div class="labels" style="margin-top:4px">' + U.lbl(r.flag[0], r.flag[1]) + (r.flag2 ? U.lbl(r.flag2[0], r.flag2[1]) : '') + '</div>' : '') + '</td>' +
         cell(r.email, 'email', r) + cell(r.phone, 'phone', r) + cell(r.type, 'type', r) + cell(r.birthday, 'birthday', r) + cell(r.major, 'major', r) + '</tr>';
     }).join('') + '</tbody></table>' + '<span class="fade-edge"></span>' + '</div>'
       : U.empty({ icon: 'check', title: tab === 'bounce' ? 'No emails are bouncing.' : 'No one is missing required fields.' });
-    var head = unsaved && isD(ctx) ? '<h2 class="t-section">2 unsaved changes</h2>' : '<h2 class="t-section">' + rows.length + ' members</h2>';
+    var head = unsaved && isD(ctx) ? '<h2 class="t-section">2 unsaved changes</h2>' : '<h2 class="t-section">' + rows.length + (rows.length === 1 ? ' member' : ' members') + '</h2>';
     var aside = unsaved && isD(ctx) ? U.btn('Discard', { size: 'md', act: 'discard' }) + U.btn('Save changes', { v: 'primary', size: 'md', act: 'save-check' }) : '';
     var flash = st.mode === 'errors' ? U.flash('danger', '1 row wasn’t saved. Your other changes are still here.', '<a href="#">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '';
-    var body = pageHead(ctx, 'Roster check') + '<div class="bleed">' + U.tabs([{ t: 'All', n: D.rosterCheck.length, cur: tab === 'all', act: 'ctab:all' }, { t: 'Missing fields', n: 3, cur: tab === 'missing', act: 'ctab:missing' }, { t: 'Email bounces', n: 1, cur: tab === 'bounce', act: 'ctab:bounce' }]) + '</div><div style="height:16px"></div>' +
+    var body = pageHead(ctx, 'Roster check') + '<div class="bleed">' + U.tabs([{ t: 'All', n: D.rosterCheck.length, cur: tab === 'all', act: 'ctab:all' }, { t: 'Missing fields', n: D.rosterCheck.filter(function (r) { return has(r, 'Missing fields'); }).length, cur: tab === 'missing', act: 'ctab:missing' }, { t: 'Email bounces', n: D.rosterCheck.filter(function (r) { return has(r, 'Email bounces'); }).length, cur: tab === 'bounce', act: 'ctab:bounce' }]) + '</div><div style="height:16px"></div>' +
       flash + U.box({ head: head, aside: aside, body: table });
     var overlay = st.overlay === 'leave' ? confirmBox(ctx, { title: 'Leave without saving?', text: '2 changes will be lost.', cancel: 'Stay', danger: U.btn('Leave', { v: 'danger', size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay' }) }) : '';
     return { nav: 'members', width: 'wide', body: body, actionBar: unsaved ? U.btn('Save 2 changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'save-check' }) + U.btn('Discard', { size: 'bar', act: 'discard' }) : null, overlay: overlay, toast: st.toast };
   };
 
-  // Import a spreadsheet (#69, #70). st.step 1-4; st.file: none|chosen|uploading|wrong|over; st.err (step 2)
+  // Import a spreadsheet. st.step 1-4; st.file: none|chosen|uploading|wrong|over; st.err (step 2)
   S.import = function (ctx, st) {
     st = st || {};
     var step = st.step || 1, body = '', next = '', back = step > 1 && step < 4;
@@ -585,7 +631,7 @@ window.SCR = (function () {
     return { nav: 'members', back: isD(ctx) ? null : 'Invitations', width: step === 3 ? '' : 'form', body: '<div class="form" style="' + (step === 3 ? 'max-width:none' : '') + '">' + page + '</div>', actionBar: step < 4 ? next + backBtn : null };
   };
 
-  // Event form, showing the Linked events section (#111). st.err: shares don't add up; st.overlay: picker
+  // Event form, showing the Linked events section. st.err: shares don't add up; st.overlay: picker
   S.eventForm = function (ctx, st) {
     st = st || {};
     var share = function (v, err) { return '<div class="inp' + (err ? ' error' : '') + '" style="width:72px;flex:none"><span class="v tnum">' + v + '</span><span class="suffix">%</span></div>'; };
@@ -611,24 +657,6 @@ window.SCR = (function () {
     return sheet(ctx, { body: U.input({ icon: 'search', ph: 'Search events', state: 'focus' }) + '<div style="margin:12px -16px 0"><div class="pick-h">Events</div>' + rows + '</div>', cls: 'tall' });
   }
 
-  S.settings = function (ctx, st) {
-    st = st || {};
-    var groups = ['Name and look', 'Terms', 'Account types', 'Profile fields', 'Notifications', 'Google Workspace'];
-    var form = '<div class="form">' + U.field({ label: 'App name', hint: 'Shown in the app bar and on the sign-in page.', inp: { value: 'APO HQ' } }) +
-      '<div class="field"><div class="f-label">Logo</div><div class="f-hint">A PNG with a transparent background, at least 512 × 512 pixels.</div><div style="display:flex;gap:16px;align-items:center"><span class="logo-prev">' + U.mark(48) + '</span><div>' + U.btn('Upload logo', { icon: 'upload' }) + '<div class="t-small muted" style="margin-top:8px">Using the placeholder mark</div></div></div></div>' +
-      '<div class="field"><div class="f-label">Chapter color</div><div class="f-hint">Used only for the logo mark, the app icon and the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="swatch" style="background:#003087" aria-label="Choose a color"></button>' + U.input({ value: st.badColor ? '#00308' : '#003087', state: st.badColor ? 'error' : '', style: 'width:136px' }) + '</div>' +
-      (st.badColor ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter a color like #003087.</span></div>' : '') +
-      '<div class="strip" style="margin-top:12px">' + U.mark(28) + '<span class="appname">APO HQ</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">HQ puts white or dark letters on the color, whichever is easier to read.</div></div>' +
-      '<div class="form-section"><h2 class="t-section">Switches</h2><div style="margin-top:8px">' + U.switchRow('Show the leaderboards', true) + U.switchRow('Let members connect Google Calendar', false) + '</div></div>' +
-      (isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + U.btn('Save changes', { v: 'primary', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible' }) + '</div>' : '') + '</div>';
-    if (isD(ctx)) {
-      var sub = '<nav style="width:220px;flex:none">' + groups.map(function (g, i) { return '<a href="#" class="nav-item' + (i === 0 ? ' cur' : '') + '">' + esc(g) + '</a>'; }).join('') + '</nav>';
-      return { nav: 'chapter', width: '', body: pageHead(ctx, 'Chapter settings') + '<div style="display:flex;gap:32px;align-items:flex-start">' + sub + '<div style="flex:1;min-width:0">' + form + '</div></div>', toast: st.toast };
-    }
-    if (st.group) return { nav: 'chapter', back: 'Chapter settings', width: 'form', body: pageHead(ctx, 'Name and look') + form, actionBar: U.btn('Save changes', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Cancel', { v: 'invisible', size: 'bar' }), toast: st.toast };
-    return { nav: 'chapter', body: pageHead(ctx, 'Chapter settings') + U.box({ body: groups.map(function (g) { return U.row({ title: esc(g), link: true }); }).join('') }) };
-  };
-
   S.confirm = function (ctx, st) {
     var ev = findEvent('e1');
     var base = S.event(ctx, { id: 'e1', my: 'none' });
@@ -652,7 +680,7 @@ window.SCR = (function () {
     var err = st.error ? U.flash('danger', 'Incorrect email or password.') : '';
     return auth(ctx, U.mark(48) + '<h1>Sign in to ' + esc(D.chapter.app) + '</h1>' + err +
       '<form class="panel" data-act="signin-submit" onsubmit="return false">' + U.field({ label: 'Email', inp: { value: st.error || st.filled ? 'alex.kim@example.edu' : '', live: !!ctx.demo, type: 'email', autocomplete: 'username', aria: 'Email', state: st.focus ? 'focus' : '' } }) +
-      U.field({ label: 'Password', right: '<a href="#" data-act="note:Forgot password">Forgot password?</a>', inp: { value: st.filled ? '••••••••••' : '', live: !!ctx.demo, type: 'password', autocomplete: 'current-password', aria: 'Password' } }) +
+      U.field({ label: 'Password', right: '<a href="#" data-go="forgot">Forgot password?</a>', inp: { value: st.filled ? '••••••••••' : '', live: !!ctx.demo, type: 'password', autocomplete: 'current-password', aria: 'Password' } }) +
       U.btn('Sign in', { v: 'primary', full: true, size: 'lg', act: 'signin', loading: st.loading, loadingText: 'Signing in…' }) + '</form>' +
       '<div class="or">or</div>' + '<button type="button" class="btn full lg" data-act="signin">' + window.GOOGLE_G + '<span>Sign in with Google</span></button>' + authFoot());
   };
@@ -661,9 +689,9 @@ window.SCR = (function () {
     var field = st.backup
       ? U.field({ label: 'Backup code', inp: { value: st.used ? '4f7k-29qd' : '', mono: true, state: st.used ? 'error' : '', live: !!ctx.demo, aria: 'Backup code' }, err: st.used ? 'That code has already been used.' : null })
       : U.field({ label: 'Code', inp: { value: st.wrong ? '482 913' : '', mono: true, state: st.wrong ? 'error' : '', live: !!ctx.demo, inputmode: 'numeric', autocomplete: 'one-time-code', aria: 'Code' }, err: st.wrong ? 'That code didn’t work. Try the newest code in the app.' : null });
-    return auth(ctx, U.mark(48) + '<h1>Two-step sign-in</h1><div class="panel"><p style="margin-bottom:16px">' + (st.backup ? 'Enter one of your backup codes.' : 'Enter the 6-digit code from your authenticator app.') + '</p>' + field +
+    return auth(ctx, U.mark(48) + '<h1>Two-step sign-in</h1><div class="panel"><p style="margin-bottom:16px">' + (st.backup ? 'Enter one of your backup codes.' : st.emailed ? 'We emailed a 6-digit code to a•••••@example.edu. It works for 10 minutes.' : 'Enter the 6-digit code from your authenticator app.') + '</p>' + field +
       U.btn('Verify', { v: 'primary', full: true, size: 'lg', act: 'verify' }) + '</div><div class="auth-foot" style="display:flex;flex-direction:column;gap:8px">' +
-      (st.backup ? '<a href="#" data-act="use-app-code">Use a code from the app</a>' : '<a href="#" data-act="use-backup">Use a backup code</a>') + '<a href="#" data-act="toast:Code sent.">Email me a code</a></div>');
+      (st.backup ? '<a href="#" data-act="use-app-code">Use a code from the app</a>' : '<a href="#" data-act="use-backup">Use a backup code</a>') + (st.emailed ? '<a href="#" data-act="toast:Code sent.">Send another code</a>' : '<a href="#" data-act="rs:twostep:emailed:true">Email me a code</a>') + '</div>');
   };
   S.setup2fa = function (ctx, st) {
     st = st || {};
@@ -691,10 +719,10 @@ window.SCR = (function () {
       return auth(ctx, U.mark(48) + '<h1>' + (st.used ? 'This invitation was already used' : 'This invitation has expired') + '</h1><div class="sub" style="margin-top:4px">Ask an officer to send you a new one.</div>' + (st.used ? '<div class="auth-foot"><a href="#" data-go="signin">Sign in</a></div>' : ''));
     }
     return auth(ctx, U.mark(48) + '<h1>Join ' + esc(D.chapter.app) + '</h1><div class="sub">liam.patel@example.edu</div><div class="panel">' +
-      U.field({ label: 'Password', hint: 'Placeholder for the password rules, which DESIGN.md doesn’t list.', inp: {} }) + U.btn('Create account', { v: 'primary', full: true, size: 'lg', go: 'onboarding' }) + '</div>');
+      U.field({ label: 'Password', hint: 'At least 8 characters.', inp: {} }) + U.btn('Create account', { v: 'primary', full: true, size: 'lg', go: 'onboarding' }) + '</div>');
   };
   function readHeader(ctx, signedIn, right) {
-    return '<header class="read-h"><a href="#" class="home" data-go="signin" style="display:flex;align-items:center;gap:8px;color:var(--fg-default)">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a><div class="end">' + (right || (signedIn ? U.av(ME(), 32) : '<a href="#" data-go="signin">Sign in</a>')) + '</div></header>';
+    return '<header class="read-h"><a href="#" class="home" data-go="signin" style="display:flex;align-items:center;gap:8px;color:var(--fg-default)">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a><div class="end">' + (right || (signedIn ? U.av(p.me || ME(), 32) : '<a href="#" data-go="signin">Sign in</a>')) + '</div></header>';
   }
   S.onboarding = function (ctx, st) {
     st = st || {};
@@ -757,8 +785,9 @@ window.SCR = (function () {
     return r;
   };
 
-  var NAMES = { 'calendar-m1': 'calendarM1', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', 'closing': 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', 'chapter': 'settings' };
+  var NAMES = { 'calendar-m1': 'calendarM1', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', 'closing': 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', 'chapter': 'chapterSettings' };
   function render(ctx, id, st) {
+    if (id === 'setup' || id === 'setup-home' || id === 'setup-exec' || (st && st.inSetup)) { var c2 = {}; for (var k1 in ctx) c2[k1] = ctx[k1]; c2.inSetup = true; ctx = c2; }
     var fn = S[NAMES[id] || id];
     if (!fn) fn = S.placeholder;
     return shell(ctx, fn(ctx, st || {}));
