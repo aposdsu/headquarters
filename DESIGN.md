@@ -900,7 +900,8 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
 - **Footer:** "About · Privacy notice" in small `fg-muted`, 48px below the text.
 - **The text itself:** from `content/about-page.md` and `content/privacy-notice.md`. Their facts stay as written, because Google's branding check reads these pages.
 
-**Events and the calendar** (the four views decided 2026-12-04; Events and Calendar made one page on 2026-12-06, Kingsley: "I don't see a difference between Events and Calendar"). One page for every chapter event, as a list or on a calendar, so members never wonder which of two places to look. It uses three parts from Components: the segmented control, the picker's group headings and the clash mark.
+**Events and the calendar** (the four views decided 2026-12-04; Events and Calendar made one page on 2026-12-06, Kingsley: "I don't see a difference between Events and Calendar"). One page for every chapter event, as a list or on a calendar, so members never wonder which of two places to look. It uses four parts from Components: the segmented control, choice chips, the picker's group headings and the clash mark.
+- **Two separate choices** (Kingsley, 2026-12-07: "List, Day, Week, Month are all just calendar views, not different sections of Events"). The **view** says how events are laid out: List, Day, Week (3 days on phones) or Month. **Show** says which events: All events, Signed up, or Fits your free time. Every Show works in every view, so a member can see only their sign-ups on the month, or what fits their free time this week. Past isn't a choice: Previous goes back in time in every view, List included.
 
 - **Where:** the Events tab (`calendar-days`), at `/events`. The view and period are in the address (`/events?view=week&date=2027-03-14`), so the back button returns to the same view and the same week. `/calendar` opens `/events` in the member's last calendar view. Every chapter calendar the member can see is on it. A calendar can be a requirement's calendar, a meetings calendar, or any other kind the chapter sets up.
 - **The views,** chosen with a segmented control:
@@ -908,19 +909,27 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - **Tablet and desktop:** List, Day, Week, Month.
   - HQ remembers the member's last view on each kind of screen. The first time, phones open on List, and tablets and desktops on Month. Week chosen on a computer opens as 3 days on the member's phone.
 - **Header, phone,** pinned under the app bar on `canvas`, with a 1px `border-muted` line under it once the view scrolls beneath it:
-  - **In List,** three lines. First: the title "Events" (`h1`, page title type), and on the right, 8px apart, "Calendars" (a 40px icon button, `sliders-horizontal`, `aria-label` "Calendars") and, for anyone who may create events, "New event" (a 40px icon button, `plus`, `aria-label` "New event"). Second, 12px below: the segmented control (List, Day, 3 days, Month) filling the row. Third, 8px below: the underline tabs Upcoming, Signed up and Past.
-  - **In Day, 3 days and Month,** two lines, so the view keeps the screen (2026-12-06: three lines took about a third of an 844px phone). First: "Previous" (`chevron-left`, a 40px icon button), the period in section title type ("March 2027", "Mar 14 – 16", "Thu, Mar 18"), "Next" (`chevron-right`), then on the right, 8px apart, "Today" (a small default button), "Calendars" and "New event" as in List. The period is the line's `h2`; the `h1` "Events" is still there for screen readers, visually hidden, since the Events tab already says where the member is. On a phone narrower than 360px the period is cut short with an ellipsis before anything else gives way. Second, 12px below: the segmented control filling the row.
-  - The header never scrolls away, so the period, Previous, Next and Today are always in reach.
+  - **Three lines in every view,** List included. First: "Previous" (`chevron-left`, a 40px icon button), the period in section title type ("March 2027", "Mar 14 – 16", "Thu, Mar 18"), "Next" (`chevron-right`), then on the right, 8px apart, "Today" (a small default button), "Calendars" (a 40px icon button, `sliders-horizontal`, `aria-label` "Calendars") and, for anyone who may create events, "New event" (a 40px icon button, `plus`, `aria-label` "New event"). The period is the line's `h2`; the `h1` "Events" is still there for screen readers, visually hidden, since the Events tab already says where the member is. On a phone narrower than 360px the period is cut short with an ellipsis before anything else gives way. Second, 12px below: the segmented control (List, Day, 3 days, Month) filling the row. Third, 8px below: the Show chips (see Show), in one row that scrolls sideways when it doesn't fit, never wrapping. The chips are 32px tall, so the header stays about 150px (2026-12-06: the old three-line List header took about a third of an 844px phone with 40px tabs).
+  - The header never scrolls away, so the period, Previous, Next, Today and Show are always in reach.
 - **Header, tablet and desktop:** the page header, "Events" on the left and, for anyone who may create events, "New event" (green) on the right. 16px under it, one toolbar line, pinned at the top of the content area while the view scrolls:
-  - Left: "Today" (a small default button), Previous and Next (32px invisible icon buttons), and the period as an `h2` in section title type. In List: the underline tabs Upcoming, Signed up and Past instead.
+  - Left: "Today" (a small default button), Previous and Next (32px invisible icon buttons), and the period as an `h2` in section title type, in every view (List's period is a month).
   - Right: the segmented control (List, Day, Week, Month; 32px tall) and a "Calendars" default button with the `sliders-horizontal` icon.
-  - **Tablets** are touch screens, so the toolbar's controls are touch-sized: "Today" a 40px default button, Previous and Next 40px icon buttons, the segmented control 40px tall, and "Calendars" a 40px icon button (`sliders-horizontal`, `aria-label` "Calendars"), which lets the whole line, List's tabs included, fit 648px.
-- **The time views fill the screen.** Day, 3 days and Week take all the height left under the header (above the tab bar on phones). Their hours scroll inside the box, never the page, so the header and the day headers stay put. Month on phones keeps the grid pinned under the header too, since it's the view's day picker, and only the day box under it scrolls.
-- **List** (the Calendar list component), by tab:
-  - **Upcoming** (to start). For members who've connected Google Calendar, while calendar reading is on, the "Fits your free time" box comes first: a first row in small `fg-muted` says why the order ("You're behind on Service, so Service events come first."), then event rows. Its events fall on different days, so each row's second line starts with the date ("Thu, Mar 18 · 7:00 PM · De Anza Cove"). A member who hasn't connected sees the box's empty state instead (see Empty state). Then one box per day, starting today.
-  - **Signed up:** the member's upcoming sign-ups and waiting-list places, by day.
-  - **Past:** by day, newest first. Chapter events only. Rows the member was signed up for carry "Attended" (success) or "Didn't attend" (default).
-  - Each tab has a counter. Upcoming counts this week's events.
+  - **Under it, 12px below:** the Show chips on the left, in one row. They're pinned with the toolbar.
+  - **Desktop's page header** also has "Hide summary" (see Your lists, desktop) before "New event".
+  - **Tablets** are touch screens, so the toolbar's controls are touch-sized: "Today" a 40px default button, Previous and Next 40px icon buttons, the segmented control 40px tall, and "Calendars" a 40px icon button (`sliders-horizontal`, `aria-label` "Calendars"), which lets the whole line fit 648px. The Show chips keep their 32px look, with the 44px tap area every chip has on tablets.
+- **The calendar views fill the screen.** Day, 3 days and Week take all the height left under the header (above the tab bar on phones). Their hours scroll inside the box, never the page, so the header and the day headers stay put. **Month on tablet and desktop fills the height too** (Kingsley, 2026-12-07): its weeks share the height left, each at least 96px, and when they don't fit the grid scrolls inside its box. Month on phones keeps the grid pinned under the header, since it's the view's day picker, and only the day box under it scrolls.
+- **Show** (choice chips, one chosen, decided 2026-12-07): "All events" (to start), "Signed up" with a counter, and "Fits your free time" with a counter. It filters whichever view is showing, and stays chosen as the member changes view or period. It's in the address with the view (`/events?view=month&date=2027-03-01&show=signed`) and remembered with it.
+  - **All events:** every chapter event in the calendars shown.
+  - **Signed up:** only events the member is signed up for or on the waiting list for. Its counter is their upcoming ones. In the past, the same events carry "Attended" (success) or "Didn't attend" (default).
+  - **Fits your free time:** only open events the member can sign up for that don't clash with their Google Calendar, from today on. Its counter is how many there are. Only while `calendar-reading` is on. A member who hasn't connected Google Calendar sees the chip without a counter, and choosing it shows the empty state "Connect Google Calendar to see events that fit your free time." with "Connect Google Calendar". In List, the first row under the header, in small `fg-muted`, says why the order: "You're behind on Service, so Service events come first."
+  - The member's own Google events stay in every Show, as muted entries, since they're the member's own time and explain what fits.
+  - **Nothing to show in the period:** the view keeps its grid, with a muted line under the header: "You're not signed up for anything in March." or "Nothing fits your free time in March.", followed by a "Show all events" link. In List, the same words in the list's empty state.
+- **Your lists, desktop** (the Summary column page pattern, decided 2026-12-07: "users would want to see those lists, but also what's in the calendar"): beside the view in every view, a 296px column with two boxes, 16px apart, starting level with the toolbar. It scrolls on its own, so it never pushes the calendar down.
+  - **"Your sign-ups"** with a counter: the next three sign-ups and waiting-list places as Calendar list rows with the date first ("Thu, Mar 18 · 2:00 PM") and only the Waiting list or Spot held label, so both boxes fit beside the view, then a last row with the link "Show on calendar", which chooses Signed up. Nothing coming up: one muted row, "You're not signed up for anything coming up."
+  - **"Fits your free time"** with a counter: the why line, then the first three as rows, and the same last row, "Show on calendar" (choosing Fits your free time). Not connected: the empty state with "Connect Google Calendar". Hidden while `calendar-reading` is off.
+  - While its own Show is chosen, a box's link reads "Show all events" instead.
+  - "Hide summary" hides the column and gives the view the whole width, as on every summary page. Tablets and phones have no column: the time views fill the screen, so the Show chips do the work there.
+- **List** (the Calendar list component): the period's events, one box per day, by month. This month starts at today, with an invisible "Show earlier days" button above the first box that adds the days before it. Previous goes to last month, where events the member signed up for carry "Attended" or "Didn't attend"; Next goes to next month.
 - **When calendars are hidden:** a small `fg-muted` line 8px under the header: "Showing 4 of 6 calendars." followed by a "Show all" link.
 - **Opening an event:** in List, a row opens the event page, at every width. In Day, 3 days, Week and Month, a chapter entry opens the event popover on tablet and desktop (see Calendar entry) and the event page on phones. The views themselves are in Components (Calendar month grid, Calendar time grid, Calendar list).
 - **Times** are in the chapter's timezone. When the device's zone differs, "Times are Pacific" sits in small `fg-muted` after the header.
@@ -938,7 +947,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - **Offline:** the offline flash under the app bar, and the last view stays.
 - **Switches:** the Events page and its List view are always there. Day, 3 days, Week and Month exist only while `month-calendar` is on; without it there's no segmented control and no period line. While `calendar-reading` is on, a connected member's own Google events show in every view, List included, as muted rows (see Calendar entry).
 - **Adding events** (`calendar-adding`, on once Google approves its second review): while it's off, Google Calendar settings have no "Events you sign up for" box and no catch-up flash, and the event page shows "Add to calendar" after signing up whether or not the member has connected.
-- **Before the month calendar is built (milestone 1):** with only `calendar-reading` on, Events is the List view. A connected member's own Google events show in it beside the chapter's. Not connected, Upcoming starts with the "Fits your free time" empty state, which offers "Connect Google Calendar".
+- **Before the month calendar is built (milestone 1):** with only `calendar-reading` on, Events is the List view. A connected member's own Google events show in it beside the chapter's. The header has the period line and the Show chips, but no segmented control. Not connected, "Fits your free time" shows its empty state, which offers "Connect Google Calendar".
 
 **Google Calendar settings**
 
@@ -3397,10 +3406,10 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
 - **Tapping a block:** as an entry (popover on tablet and desktop, the event page on phones).
 
 ### Calendar list
-- **Grouping:** one box per day that has events, starting today. The header is the day ("Thu, Mar 18"), with "Today" before it for today ("Today · Mon, Mar 15") and a counter.
+- **Grouping:** one box per day that has events in the period (a month), from today in the current month. The header is the day ("Thu, Mar 18"), with "Today" before it for today ("Today · Mon, Mar 15") and a counter.
 - **Rows:** 12px 16px padding. On the left (tablet and desktop), the time column, 72px, small `fg-muted` tabular figures, "2:00 PM" or "All day", never wrapping. **Phones have no time column** (2026-12-06: it left a title about 200px, so titles, places and labels wrapped one per line): the time leads the second line instead, "3:00 PM · Love Library, Room 430 · Service calendar" ("All day · …"), and in "Fits your free time" the date comes first, "Sun, Mar 21 · 6:00 PM · Aztec Student Union". Then the calendar's 8px dot (a `fg-muted` ring for Google events), level with the title's first line, and 8px after it the title (item title type), a second line in small `fg-muted` ("De Anza Cove · Service calendar", or "Your Google Calendar · Personal"), then the label line. Chapter rows are links with a chevron.
-- **More:** a "Show more" default button under the last box adds the next two weeks.
-- **Empty:** the empty state, "Nothing coming up." with "Show all calendars" when calendars are hidden.
+- **Earlier:** in the current month, an invisible "Show earlier days" button above the first box adds the month's days before today.
+- **Empty:** the empty state, "No events in March." with "Show all calendars" when calendars are hidden, or the Show's own words (see Events and the calendar › Show).
 
 ### Calendar color menu
 - **Who:** for a requirement's calendar, people who can set requirements; for another calendar, people with "Manage calendars". They open it from the `palette` button on the calendar's row in the Calendars sheet or popover.
@@ -3488,6 +3497,11 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
 - **Loading** (only if results take longer than 300ms): a skeleton heading and three skeleton rows in each group's place (see Loading). Earlier results stay up while new ones load.
 - **Error:** "Couldn't search right now." in `fg-muted`, with a default "Try again" button under it. Offline: "You're offline. Search needs a connection."
 - **Accessibility:** the field is a combobox (`role="combobox"`, `aria-expanded`, `aria-controls` the results list, `aria-activedescendant` the selected row). The results are a listbox with each group as a `group` labelled by its heading. A live region says the count after a pause ("8 results"), or "No results".
+
+### Choice chips (one choice that filters a view)
+- **Use:** to choose which items a view shows when the choices are few and always the same, so they're all shown at once (Events › Show). Unlike the segmented control, which switches how something is laid out, choice chips narrow what's in it.
+- **Look:** 32px tall, full radius, small type, 12px side padding, 8px apart in one row. Not chosen: `button-default` background, 1px `border-default`, `fg-default` text. Chosen: `accent-muted` background, 1px `accent-emphasis` border, `accent-fg` text in 600. A counter follows the words, 4px after them.
+- **Behaviour:** a radio group (`role="radiogroup"`, each chip `role="radio"`), arrow keys move between them, and choosing one applies it at once, with no toast. On phones and tablets each chip has a 44px tap area. When the row is wider than the screen it scrolls sideways, and the chosen chip is scrolled into view.
 
 ### Filter panel, filter chips and saved filters
 - **The Filter button:** in the list page's search row, with a counter for the filters that are on ("Filter 2").
@@ -3640,7 +3654,10 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Announcements | No announcements. | New announcement (with permission) |
 | What I owe | You don't owe anything. | none |
 | Carpools | No one's driving yet. | Offer to drive (signed-up members) |
-| Calendar list | Nothing coming up. | Show all calendars (when some are hidden) |
+| Calendar list | No events in March. | Show all calendars (when some are hidden) |
+| Events, Show Signed up | You're not signed up for anything in March. | Show all events |
+| Events, Show Fits your free time | Nothing fits your free time in March. | Show all events |
+| Your sign-ups box | You're not signed up for anything coming up. | none |
 | Calendar, calendars hidden | No events in the calendars you're showing. | Show all calendars |
 | Calendar month, week or day | No events in March. (this week, on Thu, Mar 18) | none |
 | Calendar day box (phone) | Nothing on this day. | none |

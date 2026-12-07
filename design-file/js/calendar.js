@@ -25,14 +25,14 @@
   function span(a, b) { return md(a) + ' – ' + (dt(a).getUTCMonth() === dt(b).getUTCMonth() ? dom(b) : md(b)); }
   // The days a view shows, from its anchor day, and the period line's words ("March 2027", "Mar 14 – 20", "Thu, Mar 18").
   function period(view, date) {
-    if (view === 'month') { var a = monthStart(date), x = dt(a); return { from: a, to: a + monthLen(date) - 1, title: MONTH[x.getUTCMonth()] + ' ' + x.getUTCFullYear(), name: MONTH[x.getUTCMonth()] }; }
+    if (view === 'month' || view === 'list') { var a = monthStart(date), x = dt(a); return { from: a, to: a + monthLen(date) - 1, title: MONTH[x.getUTCMonth()] + ' ' + x.getUTCFullYear(), name: MONTH[x.getUTCMonth()] }; }
     if (view === 'week') { var w = date - wd(date); return { from: w, to: w + 6, title: span(w, w + 6) }; }
     if (view === '3day') return { from: date, to: date + 2, title: span(date, date + 2) };
     return { from: date, to: date, title: dayName(date) };
   }
   // Previous and Next move by the view's own period: a month, a week, 3 days or a day.
   function step(view, date, dir) {
-    if (view === 'month') { var x = dt(monthStart(date)); return num(x.getUTCFullYear(), x.getUTCMonth() + dir, 1); }
+    if (view === 'month' || view === 'list') { var x = dt(monthStart(date)); return num(x.getUTCFullYear(), x.getUTCMonth() + dir, 1); }
     return date + dir * ({ week: 7, '3day': 3, day: 1 }[view] || 0);
   }
   function fmt(h, long) {
@@ -75,7 +75,10 @@
       if (e0.d !== d || hid.indexOf(e0.cal) >= 0) return;
       var e = mix(e0, over[key(e0)]);
       if (st.gShow === false) e.clash = false;
-      e._inG = inGoogle(e, st); out.push(e);
+      e._inG = inGoogle(e, st);
+      if (st.show === 'signed' && !mine(e)) return;
+      if (st.show === 'fits' && !fits(e, st)) return;
+      out.push(e);
     });
     if (st.gShow !== false) D.googleEvents.forEach(function (g) {
       if (g.days.indexOf(d) < 0 || hid.indexOf(g.cal) >= 0 || g.copyOf) return;
@@ -83,6 +86,10 @@
     });
     return out.sort(byTime);
   }
+  // Show (DESIGN.md › Events and the calendar › Show): Signed up is sign-ups, held spots and waiting-list places;
+  // Fits your free time is open events from today on that the member can sign up for and that don't clash.
+  function mine(e) { return e.k === 's' || e.waiting || e.held; }
+  function fits(e, st) { return st.gc !== false && e.d >= TODAY && !mine(e) && !e.full && !e.cancelled && !e.clash; }
   function kindLabel(e) {
     if (e.k === 'g') return 'Your Google Calendar: ';
     return (e.cancelled ? 'Cancelled: ' : '') + (e.held ? 'Spot held for you: ' : e.k === 's' ? 'Signed up: ' : '') + (e.clash ? 'Clashes with your calendar: ' : '') + (e._inG ? 'In your Google Calendar: ' : '');
@@ -203,89 +210,102 @@
     if (e.k === 'g') return '<div class="cal-lrow g">' + inner + '</div>';
     return '<a class="cal-lrow" href="#" data-go="event:' + e.id + '">' + inner + I('chevron-right', 16, 'chev') + '</a>';
   }
-  function dayBox(d, st, o) {
-    o = o || {};
-    var es = (o.only ? entries(d, st).filter(o.only) : entries(d, st));
+  function dayBox(d, st) {
+    var es = entries(d, st), o = { past: d < TODAY };
     var head = '<h2 class="t-section">' + (d === TODAY ? 'Today · ' : '') + dayName(d) + '</h2>' + (st.loading ? '' : U.counter(es.length));
-    return U.box({ head: head, body: st.loading ? U.skelRows(3) : es.length ? es.map(function (e) { return lrow(e, o); }).join('') : U.emptyRow(o.emptyText || 'Nothing on this day.') });
+    return U.box({ head: head, body: st.loading ? U.skelRows(3) : es.length ? es.map(function (e) { return lrow(e, o); }).join('') : U.emptyRow('Nothing on this day.') });
   }
-  var chapterOnly = function (e) { return e.k !== 'g'; };
-  var mineOnly = function (e) { return e.k === 's' || e.waiting; };
-  var UP_TO = 27; // Upcoming starts with today and runs to the end of next week; Show more adds the next two weeks.
+  var LAST = 34; // data.js has chapter events up to Apr 3
+  // The chips' counters: upcoming sign-ups, and upcoming events that fit. Neither depends on the period or the calendars shown.
   function counts(st) {
-    var c = { up: 0, signed: 0, past: 0 }, sat = TODAY + 6 - wd(TODAY);
-    for (var d = 1; d <= 34; d++) entries(d, st).filter(chapterOnly).forEach(function (e) {
-      if (d < TODAY) c.past++; else { if (d <= sat) c.up++; if (mineOnly(e)) c.signed++; }
-    });
+    var c = { signed: 0, fits: 0 }, all = mix(st, { show: 'all', hidden: [] });
+    for (var d = TODAY; d <= LAST; d++) entries(d, all).forEach(function (e) { if (e.k === 'g') return; if (mine(e)) c.signed++; else if (fits(e, all)) c.fits++; });
     return c;
   }
-  // "Fits your free time" rows are the event's own records, so their date leads the second line.
-  function startOf(t) { var p = t.split('–'), a = p[0].trim(); return /[AP]M$/.test(a) ? a : a + ' ' + /([AP]M)\s*$/.exec(p[1])[1]; }
-  function fitRow(e) {
-    var labs = (e.my === 'signed' ? U.lbl('accent', 'Signed up') : e.my === 'waiting' ? U.lbl('attention', 'Waiting list') : '') + (e.signed >= e.cap && e.my === 'none' ? U.lbl('', 'Full') : '') + e.credit.map(function (c) { return U.reqLbl(c); }).join('');
-    return '<a class="cal-lrow" href="#" data-go="event:' + e.id + '">' + (PHONE ? '' : '<span class="when">' + startOf(e.time) + '</span>') + U.calDot(e.cal) + '<div class="row-main"><div class="row-title">' + esc(e.title) + '</div><div class="row-meta">' + esc(e.date + ' · ' + (PHONE ? startOf(e.time) + ' · ' : '') + e.place + (PHONE ? '' : ' · ' + e.cal)) + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div>' + I('chevron-right', 16, 'chev') + '</a>';
+  function upcoming(st, test, n) {
+    var out = [], all = mix(st, { show: 'all' });
+    for (var d = TODAY; d <= LAST && out.length < n; d++) entries(d, all).forEach(function (e) { if (e.k !== 'g' && test(e, all) && out.length < n) out.push(e); });
+    return out;
   }
-  function fitsBox(ctx, st) {
-    if (st.gc === false) return U.box({ title: 'Fits your free time', body: '<div class="row-empty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'md', go: 'gcal' }) + '</div></div>' });
-    var hid = st.hidden || [];
-    var rows = ['e4', 'e6', 'e8'].map(function (id) { return D.events.filter(function (x) { return x.id === id; })[0]; }).filter(function (e) { return e && hid.indexOf(e.cal.replace(/ calendar$/, '')) < 0; });
-    return rows.length ? U.box({ title: 'Fits your free time', body: '<div class="row t-small muted">You’re behind on Chapter meetings, so chapter meetings come first.</div>' + rows.map(fitRow).join('') }) : '';
+  var WHY = 'You’re behind on Service, so Service events come first.';
+  // What a Show's empty line says for the period ("in March", "this week", "on Thu, Mar 18").
+  function inPeriod(st, per) {
+    if (st.view === 'month' || st.view === 'list') return 'in ' + per.name;
+    if (st.view === 'day') return 'on ' + per.title;
+    return st.view === 'week' && TODAY >= per.from && TODAY <= per.to ? 'this week' : 'in ' + per.title;
   }
-  function list(ctx, st) {
+  function showEmpty(st, per) {
+    if (st.show === 'fits' && st.gc === false) return null;
+    return st.show === 'signed' ? 'You’re not signed up for anything ' + inPeriod(st, per) + '.' : st.show === 'fits' ? 'Nothing fits your free time ' + inPeriod(st, per) + '.' : null;
+  }
+  function connectEmpty(sz) { return U.empty({ icon: 'calendar', title: 'Connect Google Calendar to see events that fit your free time.', btn: U.btn('Connect Google Calendar', { size: sz, go: 'gcal' }) }); }
+  // List: the period's days, one box each. This month starts at today, with "Show earlier days" above.
+  function list(ctx, st, per) {
     var hidden = (st.hidden || []).length, sz = big(ctx) ? 'md' : 'lg';
     if (st.loading) return '<div class="stack">' + dayBox(16, st) + dayBox(17, st) + '</div>';
-    var tab = st.tab, days = [], d, o = {};
-    if (tab === 'past') { for (d = TODAY - 1; d >= 1; d--) if (entries(d, st).some(chapterOnly)) days.push(d); o = { only: chapterOnly, past: true }; }
-    else if (tab === 'signed') { for (d = TODAY; d <= 34; d++) if (entries(d, st).some(mineOnly)) days.push(d); o = { only: mineOnly }; }
-    else for (d = TODAY; d <= UP_TO; d++) if (entries(d, st).length) days.push(d);
-    var fits = tab === 'upcoming' && days.length ? fitsBox(ctx, st) : '';
-    if (!days.length) return '<div class="stack">' + fits + U.box({ body: U.empty({ icon: 'calendar', title: hidden ? 'No events in the calendars you’re showing.' : 'Nothing coming up.', btn: hidden ? U.btn('Show all calendars', { act: 'calshowall', size: sz }) : '' }) }) + '</div>';
-    return '<div class="stack">' + fits + days.map(function (x) { return dayBox(x, st, o); }).join('') + '</div>' + (tab === 'upcoming' ? '<div class="ev-more">' + U.btn('Show more', { size: sz }) + '</div>' : '');
+    if (st.show === 'fits' && st.gc === false) return U.box({ body: connectEmpty(sz) });
+    var from = per.from, trimmed = false, days = [];
+    if (TODAY > per.from && TODAY <= per.to && !st.early) { from = TODAY; trimmed = true; }
+    for (var d = from; d <= per.to; d++) if (entries(d, st).length) days.push(d);
+    var earlier = trimmed ? '<div class="ev-earlier">' + U.btn('Show earlier days', { v: 'invisible', size: sz, act: 'calearly' }) + '</div>' : '';
+    var why = st.show === 'fits' && days.length ? '<p class="cal-note ev-why">' + WHY + '</p>' : '';
+    if (!days.length) {
+      var se = showEmpty(st, per);
+      return earlier + U.box({ body: U.empty({ icon: 'calendar', title: se || (hidden ? 'No events in the calendars you’re showing.' : 'No events in ' + per.name + '.'), btn: se ? U.btn('Show all events', { act: 'calshow:all', size: sz }) : hidden ? U.btn('Show all calendars', { act: 'calshowall', size: sz }) : '' }) });
+    }
+    return why + earlier + '<div class="stack">' + days.map(function (x) { return dayBox(x, st); }).join('') + '</div>';
+  }
+  // Your lists (desktop): the next sign-ups and what fits, beside every view. Rows lead with the date.
+  function sideRow(e) {
+    var labs = e.waiting ? U.lbl('attention', 'Waiting list') : e.held ? U.lbl('attention', 'Spot held') : '';
+    return '<a class="cal-lrow ev-srow" href="#" data-go="event:' + e.id + '">' + U.calDot(e.cal) + '<div class="row-main"><div class="row-title">' + esc(e.t) + '</div><div class="row-meta">' + dayName(e.d) + ' · ' + (e.allDay ? 'All day' : fmt(e.s, true)) + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div></a>';
+  }
+  function sideBoxes(ctx, st, c) {
+    var link = function (show) { return '<div class="ev-side-link">' + (st.show === show ? '<a href="#" data-act="calshow:all">Show all events</a>' : '<a href="#" data-act="calshow:' + show + '">Show on calendar</a>') + '</div>'; };
+    var mineRows = upcoming(st, mine, 3);
+    var boxes = [U.box({ head: '<h2 class="t-section">Your sign-ups</h2>' + U.counter(c.signed), body: mineRows.length ? mineRows.map(sideRow).join('') + link('signed') : U.emptyRow('You’re not signed up for anything coming up.') })];
+    if (st.gc === false) boxes.push(U.box({ title: 'Fits your free time', body: '<div class="row-empty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'md', go: 'gcal' }) + '</div></div>' }));
+    else { var fitRows = upcoming(st, fits, 3); boxes.push(U.box({ head: '<h2 class="t-section">Fits your free time</h2>' + U.counter(c.fits), body: fitRows.length ? '<div class="row t-small muted">' + WHY + '</div>' + fitRows.map(sideRow).join('') + link('fits') : U.emptyRow('No open events fit your free time right now.') })); }
+    return boxes;
+  }
+  // Show: choice chips, one chosen, in every view (DESIGN.md › Components › Choice chips).
+  function chips(ctx, st) {
+    var c = counts(st);
+    var one = function (id, t, n) { var on = st.show === id; return '<button type="button" class="cchip' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-act="calshow:' + id + '">' + t + (n != null ? U.counter(n) : '') + '</button>'; };
+    return '<div class="cchips" role="radiogroup" aria-label="Show">' + one('all', 'All events') + one('signed', 'Signed up', c.signed) + one('fits', 'Fits your free time', st.gc === false ? null : c.fits) + '</div>';
   }
 
   /* ---------- Header ---------- */
-  function tabs(st) {
-    var c = counts(st);
-    return U.tabs([{ t: 'Upcoming', n: c.up, cur: st.tab === 'upcoming', act: 'tab:upcoming' }, { t: 'Signed up', n: c.signed, cur: st.tab === 'signed', act: 'tab:signed' }, { t: 'Past', n: c.past, cur: st.tab === 'past', act: 'tab:past' }]);
-  }
   function segs(ctx, st) {
     var vs = views(ctx), cur = vs.map(function (v) { return v[1]; }).indexOf(st.view);
     return U.segs(vs.map(function (v) { return [v[0]]; }), cur, { act: 'calview', aria: 'View' });
   }
-  // Phone: pinned under the app bar. Title and two icon buttons; the view switch filling the row; then the period line
-  // (Previous, the period, Next, Today) in the calendar views, or the Upcoming, Signed up and Past tabs in List.
+  // Phone: pinned under the app bar, three lines in every view: Previous, the period, Next, Today and the two icon buttons;
+  // the view switch; then the Show chips.
   function headPhone(ctx, st, per) {
     var acts = U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' }) +
       (canCreate(ctx) ? U.btn('', { v: 'icon', icon: 'plus', aria: 'New event', go: 'event-form', size: 'lg' }) : '');
-    // Day, 3 days and Month: two lines (Previous, the period, Next, Today and the two icon buttons; then the view switch).
-    if (st.view !== 'list') {
-      return '<div class="ev-head lines ev-h2l"><h1 class="sr-only">Events</h1><div class="ev-per ev-per1">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: 'lg' }) +
-        '<h2 class="ev-period">' + esc(per.title) + '</h2>' + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: 'lg' }) + '<span class="grow"></span>' +
-        '<span class="ev-acts">' + U.btn('Today', { size: 'sm', act: 'caltoday' }) + acts + '</span></div>' + (st.noMonth ? '' : '<div class="ev-seg">' + segs(ctx, st) + '</div>') + '</div>';
-    }
-    var h = '<div class="ev-top"><h1 class="t-page">Events</h1><div class="ev-acts">' + U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' }) +
-      (canCreate(ctx) ? U.btn('', { v: 'icon', icon: 'plus', aria: 'New event', go: 'event-form', size: 'lg' }) : '') + '</div></div>';
-    if (!st.noMonth) h += '<div class="ev-seg">' + segs(ctx, st) + '</div>';
-    if (st.view === 'list') h += '<div class="ev-tabs bleed">' + tabs(st) + '</div>';
-    else h += '<div class="ev-per">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: 'lg' }) + '<span class="ev-period">' + esc(per.title) + '</span>' +
-      U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: 'lg' }) + '<span class="grow"></span>' + U.btn('Today', { size: 'sm', act: 'caltoday' }) + '</div>';
-    return '<div class="ev-head' + (st.view === 'list' ? ' tabbed' : ' lines') + '">' + h + '</div>';
+    return '<div class="ev-head lines ev-h2l"><h1 class="sr-only">Events</h1><div class="ev-per ev-per1">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: 'lg' }) +
+      '<h2 class="ev-period">' + esc(per.title) + '</h2>' + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: 'lg' }) + '<span class="grow"></span>' +
+      '<span class="ev-acts">' + U.btn('Today', { size: 'sm', act: 'caltoday' }) + acts + '</span></div>' + (st.noMonth ? '' : '<div class="ev-seg">' + segs(ctx, st) + '</div>') +
+      '<div class="ev-show">' + chips(ctx, st) + '</div></div>';
   }
-  // Tablet and desktop: the page header, then one toolbar line pinned at the top of the content area.
+  // Tablet and desktop: the page header (desktop adds Hide summary), then the toolbar and the Show chips, pinned together.
   function headBig(ctx, st, per) {
-    var ph = '<div class="ph c ev-ph"><h1 class="t-page">Events</h1>' + (canCreate(ctx) ? U.btn('New event', { v: 'primary', size: 'lg', go: 'event-form' }) : '') + '</div>';
+    var hide = ctx.size === 'desktop' ? SCR.hideSummaryBtn(ctx, !!st.sumHidden, 'calsum') : '';
+    var ph = '<div class="ph c ev-ph"><h1 class="t-page">Events</h1><div class="ph-acts">' + hide + (canCreate(ctx) ? U.btn('New event', { v: 'primary', size: 'lg', go: 'event-form' }) : '') + '</div></div>';
     // Tablets: touch sizes (40px), and "Calendars" as an icon button so the toolbar fits one 648px line.
     var tb = ctx.size === 'tablet';
-    var left = st.view === 'list' ? tabs(st) : U.btn('Today', { size: tb ? 'lg' : 'sm', act: 'caltoday' }) + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: tb ? 'lg' : 'md' }) +
+    var left = U.btn('Today', { size: tb ? 'lg' : 'sm', act: 'caltoday' }) + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: tb ? 'lg' : 'md' }) +
       U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: tb ? 'lg' : 'md' }) + '<h2 class="t-section ev-period">' + esc(per.title) + '</h2>';
     var right = (st.noMonth ? '' : segs(ctx, st)) + (tb ? U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' }) : U.btn('Calendars', { icon: 'sliders-horizontal', act: 'calcals', size: 'md' }));
-    return ph + '<div class="ev-bar' + (st.view === 'list' ? ' tabbed' : ' lines') + '"><div class="ev-bar-l">' + left + '</div><div class="ev-bar-r">' + right + '</div></div>';
+    return { ph: ph, bar: '<div class="ev-bar lines"><div class="ev-bar-row"><div class="ev-bar-l">' + left + '</div><div class="ev-bar-r">' + right + '</div></div><div class="ev-show">' + chips(ctx, st) + '</div></div>' };
   }
 
   /* ---------- Overlays ---------- */
   function findEntry(k, st) {
     var p = String(k).split(':'), d = +p[0];
-    return entries(d, mix(st, { hidden: [], emptyPeriod: false })).filter(function (e) { return e.k !== 'g' && e.t.replace(/[^a-z]/gi, '') === p[1]; })[0];
+    return entries(d, mix(st, { hidden: [], emptyPeriod: false, show: 'all' })).filter(function (e) { return e.k !== 'g' && e.t.replace(/[^a-z]/gi, '') === p[1]; })[0];
   }
   // The event popover (DESIGN.md › Calendar entry): one fact per line, one status in words, the buttons together at the bottom.
   function popInner(ctx, e, st) {
@@ -351,7 +371,7 @@
   }
 
   /* ---------- The page ---------- */
-  // st: view list|day|3day|week|month, tab upcoming|signed|past, date (the anchor day), sel (the phone month's chosen day),
+  // st: view list|day|3day|week|month, show all|signed|fits, early (List shows this month's days before today), sumHidden, date (the anchor day), sel (the phone month's chosen day),
   // hidden (calendars), over (the demo's sign-ups), pop, dayPop, overlay cals|color, colorCal, gc false (not connected), gAuto,
   // noMonth (month-calendar off: List only), m1, loading, emptyPeriod, later (an empty July), gfail, gend, failed, tz, scrollPage.
   S.events = function (ctx, st) {
@@ -361,16 +381,19 @@
     st.view = st.noMonth ? 'list' : normView(ctx, st.view);
     st.date = st.date == null ? TODAY : +st.date;
     st.sel = st.sel == null ? st.date : +st.sel;
-    st.tab = st.tab || 'upcoming';
+    st.show = st.show || 'all';
     st.gShow = st.gc !== false && !st.gfail && !st.gend;
-    var per = period(st.view, st.date), fill = !st.failed && (['day', '3day', 'week'].indexOf(st.view) >= 0 || (st.view === 'month' && !big(ctx)));
-    var head = big(ctx) ? headBig(ctx, st, per) : headPhone(ctx, st, per);
+    var per = period(st.view, st.date), fill = !st.failed && ['day', '3day', 'week', 'month'].indexOf(st.view) >= 0;
+    var hb = big(ctx) ? headBig(ctx, st, per) : null, head = hb ? hb.bar : headPhone(ctx, st, per);
     // Lines under the header: hidden calendars, nothing in the period, the timezone, Google's flashes.
     var hiddenN = (st.hidden || []).length, total = D.calendars.length + D.googleCals.length, notes = '';
     if (hiddenN) notes += '<p class="cal-note">Showing ' + (total - hiddenN) + ' of ' + total + ' calendars. <a href="#" data-act="calshowall">Show all</a></p>';
     if (st.view !== 'list' && !st.loading && !st.failed) {
-      var empty = true; for (var d = per.from; d <= per.to && empty; d++) if (entries(d, st).length) empty = false;
-      if (empty) notes += '<p class="cal-note">' + (hiddenN && !st.emptyPeriod ? 'No events in the calendars you’re showing. <a href="#" data-act="calshowall">Show all calendars</a>'
+      var empty = true; for (var d = per.from; d <= per.to && empty; d++) if (entries(d, st).some(function (e) { return e.k !== 'g' || st.show === 'all'; })) empty = false;
+      var se = showEmpty(st, per);
+      if (st.show === 'fits' && st.gc === false) notes += '<p class="cal-note">Connect Google Calendar to see events that fit your free time. <a href="#" data-go="gcal">Connect Google Calendar</a></p>';
+      else if (empty && se) notes += '<p class="cal-note">' + se + ' <a href="#" data-act="calshow:all">Show all events</a></p>';
+      else if (empty) notes += '<p class="cal-note">' + (hiddenN && !st.emptyPeriod ? 'No events in the calendars you’re showing. <a href="#" data-act="calshowall">Show all calendars</a>'
         : st.view === 'month' ? 'No events in ' + per.name + '.' : st.view === 'day' ? 'No events on ' + per.title + '.' : st.view === 'week' && TODAY >= per.from && TODAY <= per.to ? 'No events this week.' : 'No events in ' + per.title + '.') + '</p>';
     }
     if (st.tz) notes += '<p class="cal-note">Times are Pacific</p>';
@@ -379,10 +402,13 @@
     var view;
     if (st.failed) view = U.flash('danger', 'Couldn’t load the calendar. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: big(ctx) ? 'md' : 'lg' }) + '</div>' });
     else if (st.view === 'month') view = month(ctx, st);
-    else if (st.view === 'list') view = list(ctx, st);
+    else if (st.view === 'list') view = list(ctx, st, per);
     else { var days = []; for (var x = per.from; x <= per.to; x++) days.push(x); view = timegrid(ctx, st, days, st.view); }
     var overlay = st.overlay === 'color' ? colorMenu(ctx, st) : st.overlay === 'cals' ? calendarsOverlay(ctx, st) : st.pop && big(ctx) ? popover(ctx, st) : st.dayPop && big(ctx) ? dayPopover(ctx, st) : '';
-    var body = '<div class="ev-page v-' + st.view + (fill ? ' fill' : '') + '"' + (st.scrollPage ? ' data-pagescroll="' + st.scrollPage + '"' : '') + '>' + head + notes + '<div class="cal-view">' + view + '</div></div>';
+    var inner = head + notes + '<div class="cal-view">' + view + '</div>';
+    // Desktop: Your lists beside the view, unless hidden (DESIGN.md › Events and the calendar › Your lists, desktop).
+    if (ctx.size === 'desktop' && !st.sumHidden && !st.failed) inner = '<div class="ev-cols"><div class="ev-main">' + inner + '</div><aside class="ev-side" aria-label="Your lists">' + (st.loading ? '' : sideBoxes(ctx, st, counts(st)).join('')) + '</aside></div>';
+    var body = (hb ? hb.ph : '') + '<div class="ev-page v-' + st.view + (fill ? ' fill' : '') + (hb ? '' : '') + '"' + (st.scrollPage ? ' data-pagescroll="' + st.scrollPage + '"' : '') + '>' + inner + '</div>';
     return { nav: 'events', body: body, overlay: overlay, toast: st.toast };
   };
   // The old Calendar route opens Events in the member's last calendar view (Month, the first time).
