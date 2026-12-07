@@ -437,7 +437,8 @@
     return r;
   };
   // Volunteer to chair (decided 2026-12-06). st.volunteer: the event lets members volunteer; st.chaired: the viewer just did;
-  // st.chairsFull: the chair limit is reached. A default button next to Share (phones and tablets) or under the primary action (desktop).
+  // st.chairsFull: the chair limit is reached. A default button next to Share (phones), an invisible one under Share in the right column
+  // (tablets, where secondary actions sit there; Tablets › the event page), or under the primary action (desktop).
   function volunteer(ctx, st, r) {
     var e = findEvent(st.id || 'e1'), d = isD(ctx);
     if (st.chaired) {
@@ -449,6 +450,9 @@
     if (d) {
       var btn = U.btn('Volunteer to chair', { size: 'lg', full: true, act: act });
       r.body = r.body.replace(/(<div class="side"><div style="display:flex;flex-direction:column;gap:8px">[\s\S]*?)(<\/div><section class="box)/, function (m, a, b) { return a + btn + b; });
+    } else if (ctx.size === 'tablet') {
+      var tbtn = U.btn('Volunteer to chair', { v: 'invisible', size: 'lg', full: true, icon: 'hand', act: act });
+      r.body = r.body.replace(/(<span class="lt">Share<\/span><\/button>)/, function (m) { return m + tbtn; });
     } else {
       var pbtn = U.btn('Volunteer to chair', { act: act });
       r.body = r.body.replace(/(<button class="btn" type="button"[^>]*>(<svg[\s\S]*?<\/svg>)?<span class="lt">Share<\/span><\/button>)/, function (m) { return m + pbtn; });

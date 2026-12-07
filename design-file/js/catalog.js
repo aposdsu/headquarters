@@ -450,7 +450,7 @@ window.CATALOG = (function () {
           sr('To start: volunteering off, no extra credit', 'event-form', {}),
           sr('Carpools off: no For drivers row', 'event-form', { volunteer: 'on', extra: '1', carpools: 'off' })]),
         g('Volunteer to chair: the event page', 'DESIGN.md › The event form › People: the event page’s Volunteer to chair button', [
-          sr('A member who can sign up: Volunteer to chair (phones: next to Share; desktop: the right column)', 'ev-volunteer', {}),
+          sr('A member who can sign up: Volunteer to chair (phones: next to Share; tablets: under Share in the right column; desktop: the right column)', 'ev-volunteer', {}),
           sr('After the click: signed up, a chair, with the toast', 'ev-volunteer', { my: 'signed', chaired: true, toast: T('You’re a chair for Beach cleanup.') }, vp),
           sr('No room left among the chairs: no button', 'ev-volunteer', { chairsFull: true })]),
         g('Extra credit on the closing list', 'DESIGN.md › The event form › People: “Chair · +1h” or “Drove · +1h” under a name', [sr('The chair and two drivers', 'close', { extra: true })]),
