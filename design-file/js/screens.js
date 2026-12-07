@@ -350,10 +350,10 @@ window.SCR = (function () {
     if (q) people = people.filter(function (x) { return (U.name(x) + ' ' + x.pos + ' ' + x.cls).toLowerCase().indexOf(q.toLowerCase()) >= 0; });
     if (st.filtered) people = people.slice(0, 5);
     var nFilters = st.filtered ? 2 : 0;
-    var head = pageHead(ctx, 'Roster').replace(/<\/div><\/div>$/, '</div>' + U.btn('Family tree', { icon: 'network', size: isD(ctx) ? 'md' : 'lg', go: 'family-tree' }) + '</div>') + '<div class="bleed">' + U.tabs([{ t: 'Actives', n: D.counts.Active, cur: tab === 'Active', act: 'rtab:Active' }, { t: 'Pledges', n: D.counts.Pledge, cur: tab === 'Pledge', act: 'rtab:Pledge' }, { t: 'Alumni', n: D.counts.Alum, cur: tab === 'Alum', act: 'rtab:Alum' }]) + '</div>' +
+    var head = pageHead(ctx, 'Roster').replace(/<\/div><\/div>$/, '</div>' + U.btn('Family tree', { icon: 'network', size: isD(ctx) ? 'md' : 'lg', go: 'family-tree' }) + '</div>') + '<div class="bleed">' + U.tabs([{ t: 'Actives', n: D.counts.Active, cur: tab === 'Active', act: 'rtab:Active' }, { t: 'PNMs', n: D.counts['Potential New Member'], cur: tab === 'Potential New Member', act: 'rtab:Potential New Member' }, { t: 'Alumni', n: D.counts.Alum, cur: tab === 'Alum', act: 'rtab:Alum' }]) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search name, position or class', value: q, clear: !!q, live: !!ctx.demo, id: 'roster-q', aria: 'Search the roster', state: st.focus ? 'focus' : '' }) +
       '<button type="button" class="btn" data-act="filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (nFilters ? U.counter(nFilters) : '') + '</button></div>' +
-      (st.filtered ? '<div class="chips">' + '<button type="button" class="chip" aria-label="Remove filter: Behind on Service" data-act="unfilter">Behind on <b>Service</b>' + I('x', 16) + '</button>' + '<button type="button" class="chip" aria-label="Remove filter: Pledge class Fall 2025" data-act="unfilter">Pledge class <b>Fall 2025</b>' + I('x', 16) + '</button><a href="#" data-act="unfilter">Clear filters</a></div>' : '');
+      (st.filtered ? '<div class="chips">' + '<button type="button" class="chip" aria-label="Remove filter: Behind on Service" data-act="unfilter">Behind on <b>Service</b>' + I('x', 16) + '</button>' + '<button type="button" class="chip" aria-label="Remove filter: PNM class Fall 2025" data-act="unfilter">PNM class <b>Fall 2025</b>' + I('x', 16) + '</button><a href="#" data-act="unfilter">Clear filters</a></div>' : '');
     var body;
     if (!people.length) {
       body = U.box({ body: U.empty({ icon: 'search', title: q ? 'No members match “' + q + '”.' : 'Nothing matches these filters.', btn: U.btn(q ? 'Clear search' : 'Clear filters', { act: q ? 'clear-search' : 'unfilter', size: isD(ctx) ? 'md' : 'lg' }) }) });
@@ -364,7 +364,7 @@ window.SCR = (function () {
           '<td class="nw"><a href="#" data-act="toast:Copied." title="Copy">' + esc(x.phone) + '</a></td><td><a href="#" data-act="toast:Copied." title="Copy">' + esc(x.email) + '</a></td></tr>';
       }).join('');
       body = U.box({ head: '<h2 class="t-section">' + (st.filtered ? people.length + ' members' : D.counts[tab] + ' members') + '</h2>', aside: copyBtns,
-        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th><button class="sort on" type="button">Name ' + I('arrow-up', 16) + '</button></th><th>Position</th><th><button class="sort" type="button">Pledge class ' + I('arrow-up-down', 16) + '</button></th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' }) +
+        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th><button class="sort on" type="button">Name ' + I('arrow-up', 16) + '</button></th><th>Position</th><th><button class="sort" type="button">PNM class ' + I('arrow-up-down', 16) + '</button></th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' }) +
         '<div class="pager">' + U.btn('Previous', { disabled: true }) + '<span class="tnum">1–' + Math.min(50, D.counts[tab]) + ' of ' + D.counts[tab] + '</span>' + U.btn('Next') + '</div>';
     } else {
       var copyRow = st.filtered ? '<div class="row" style="gap:8px">' + U.btn('Copy emails', { full: true, icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { full: true, icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) + '</div>' : '';
@@ -375,7 +375,7 @@ window.SCR = (function () {
   };
   function filterPanel(ctx) {
     var inner = '<div class="field">' + '<div class="f-label">Saved filters</div>' + U.input({ value: 'Behind on service', select: true }) + '</div>' +
-      U.field({ label: 'Progress', inp: { value: 'Behind on Service', select: true } }) + U.field({ label: 'Pledge class', inp: { value: 'Fall 2025', select: true } }) + U.field({ label: 'Position', inp: { ph: 'Any position', select: true } }) +
+      U.field({ label: 'Progress', inp: { value: 'Behind on Service', select: true } }) + U.field({ label: 'PNM class', inp: { value: 'Fall 2025', select: true } }) + U.field({ label: 'Position', inp: { ph: 'Any position', select: true } }) +
       '<div style="margin-top:8px">' + U.check(false, 'Missing required fields') + U.check(false, 'Email bounces') + '</div>' +
       '<a href="#" style="display:inline-flex;align-items:center;gap:8px;margin-top:8px" data-act="note:Save this filter">' + I('bookmark', 16) + 'Save this filter</a>';
     if (isD(ctx)) {
@@ -395,7 +395,7 @@ window.SCR = (function () {
       (own ? U.fact('user', esc(mm.fullFirst || mm.first), 'Full first name', { tail: U.lbl('', 'Officers only') }) : '');
     var positions = U.box({ title: 'Positions', body: mm.pos ? U.row({ title: esc(mm.pos), meta: 'Executive board · Spring 2027' }) : U.emptyRow('No positions this term.') });
     var prog = U.box({ title: 'Progress', body: (own ? D.progress : D.progressOther).map(U.progRow).join('') });
-    var about = U.box({ title: 'About', body: '<div class="fact-l"><span class="k">Major</span><span>Mechanical engineering</span></div><div class="fact-l"><span class="k">Pledge class</span><span>' + esc(mm.cls) + '</span></div><div class="fact-l"><span class="k">Big</span><span><a href="#">Priya Raman</a></span></div><div class="fact-l"><span class="k">Hometown</span><span>Chula Vista</span></div>' });
+    var about = U.box({ title: 'About', body: '<div class="fact-l"><span class="k">Major</span><span>Mechanical engineering</span></div><div class="fact-l"><span class="k">PNM class</span><span>' + esc(mm.cls) + '</span></div><div class="fact-l"><span class="k">Big</span><span><a href="#">Priya Raman</a></span></div><div class="fact-l"><span class="k">Hometown</span><span>Chula Vista</span></div>' });
     var body;
     if (isD(ctx)) {
       body = '<div class="detail left"><div>' + U.av(mm, 96) + '<h1 style="font-size:24px;line-height:32px;font-weight:600;margin-top:16px">' + esc(U.name(mm)) + '</h1><div class="t-small muted">' + esc(mm.pronouns) + '</div>' + labels +
@@ -444,7 +444,7 @@ window.SCR = (function () {
     st = st || {};
     var canPost = ctx.role !== 'member'; // "send announcements" (DESIGN.md › Announcements)
     // The form's post (S.announcementForm), by the person posting it.
-    var list = st.posted ? [{ who: D.me, when: 'Just now', aud: 'Actives, Pledges', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } }].concat(D.announcements) : D.announcements;
+    var list = st.posted ? [{ who: D.me, when: 'Just now', aud: 'Actives, PNMs', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } }].concat(D.announcements) : D.announcements;
     var body = pageHead(ctx, 'Announcements', canPost ? { action: { text: 'New announcement', icon: 'plus', go: 'announcement-form' } } : {}) +
       U.box({ body: st.empty ? U.empty({ icon: 'megaphone', title: 'No announcements.', btn: canPost ? U.btn('New announcement', { size: isD(ctx) ? 'md' : 'lg' }) : '' }) : list.map(function (a) { return annRow(a); }).join('') });
     var overlay = st.overlay === 'image' ? (isD(ctx) ? dialog(ctx, { title: 'Spring formal flyer', cls: 'image', body: '<div class="ann-img" style="height:420px;margin:0">' + I('image', 32) + '<span class="t-small">Placeholder image</span></div>' }) : '<div class="backdrop"></div><div class="sheet full open-in" role="dialog" aria-label="Image"><div class="dlg-h"><h2 class="t-section">Spring formal flyer</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'close-overlay' }) + '</div><div class="dlg-b" style="display:grid;place-items:center"><div class="ann-img" style="height:480px;width:100%;margin:0">' + I('image', 32) + '<span class="t-small">Placeholder image</span></div></div></div>') : '';
@@ -460,7 +460,7 @@ window.SCR = (function () {
       '<div class="field"><div class="f-label">Image<span class="opt">Optional</span></div>' + (isD(ctx) ? '' : '<div class="f-hint">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div>') + (st.noFile ? upload : files) + '</div>' +
       U.field({ label: 'Image description', hint: 'For members who use a screen reader.', inp: { value: 'Spring formal flyer with the date and ticket price' } }) +
       '<div class="field"><div class="f-label">Who it’s for</div>' + U.input({ icon: 'search', ph: 'Search people, groups and positions' }) +
-      '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Pledges', meta: 'Account type · 18 members' }) + '</div><div class="t-small muted" style="margin-top:8px">Covers 70 members</div></div>' +
+      '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · 18 members' }) + '</div><div class="t-small muted" style="margin-top:8px">Covers 70 members</div></div>' +
       '<div style="margin-top:8px">' + U.check(false, 'Urgent', 'Pushed to phones once push notifications are on.') + '</div>';
     var buttons = isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + U.btn('Post announcement', { v: 'primary', act: 'toast:Posted.' }) + U.btn('Cancel', { v: 'invisible', go: 'announcements' }) + '</div>' : '';
     return { nav: 'announcements', back: isD(ctx) ? null : 'Announcements', width: 'form', body: pageHead(ctx, 'New announcement') + '<div class="form">' + form + buttons + '</div>',
@@ -619,7 +619,7 @@ window.SCR = (function () {
       var rows = D.importRows.filter(function (r) { return tab === 'all' || (tab === 'ready' ? r[1][0] !== 'danger' : r[1][0] === 'danger'); });
       body = '<p class="measure">Nothing is saved until you import, and HQ doesn’t keep the file.</p><p style="margin-top:12px" class="tnum"><b>197</b> ready · <span class="danger-text strong">3 won’t import</span></p>' +
         '<div class="bleed">' + U.tabs([{ t: 'All', n: 200, cur: tab === 'all', act: 'itab:all' }, { t: 'Ready', n: 197, cur: tab === 'ready', act: 'itab:ready' }, { t: 'Won’t import', n: 3, cur: tab === 'bad', act: 'itab:bad' }]) + '</div><div style="height:16px"></div>' +
-        U.box({ body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Name</th><th>Result</th><th>Email</th><th>Pledge class</th></tr></thead><tbody>' + rows.map(function (r) {
+        U.box({ body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Name</th><th>Result</th><th>Email</th><th>PNM class</th></tr></thead><tbody>' + rows.map(function (r) {
           return '<tr><td class="sticky-col strong nw">' + esc(r[0]) + '</td><td>' + U.lbl(r[1][0], r[1][1]) + '</td><td>' + (r[2] ? esc(r[2]) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(r[3]) + '</td></tr>';
         }).join('') + '</tbody></table>' + (isD(ctx) ? '' : '<span class="fade-edge"></span>') + '</div>' });
       next = U.btn('Import 197 people', { v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', act: 'import-next' });

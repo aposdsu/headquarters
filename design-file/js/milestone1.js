@@ -51,7 +51,7 @@
     o = o || {};
     return '<section class="box">' + (o.head || '') + weekRow({ canvas: !!o.head }) + '<div class="hm">' + grid(o.from || 0, o.to == null ? 31 : o.to, o.sel) + '</div>' + legend() + '</section>';
   }
-  var AUD = [['Actives', 'Account type · 52 members'], ['Pledges', 'Account type · 18 members']];
+  var AUD = [['Actives', 'Account type · 52 members'], ['PNMs', 'Account type · 18 members']];
   function chosenList(list) { return '<div class="box" style="margin-top:8px">' + list.map(function (a) { return U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: a[0], meta: a[1] }); }).join('') + '</div>'; }
   var whoField = function (label) { return U.field({ label: label || 'Who', inp: { icon: 'search', ph: 'Search account types, groups and positions' } }); };
   var coverage = function () { return '<p class="hm-cover">' + I('info', 16) + '<span><b>34 of 70</b> have connected Google Calendar. You see how many are free, never who.</span></p>'; };
@@ -93,7 +93,7 @@
   var STEPS = [
     ['Chapter settings', 'Your chapter’s name, timezone, color and logo.', 'Alpha Phi Omega, San Diego State · Pacific time', 'Open chapter settings'],
     ['Terms', 'Add the current term with its start and end dates.', 'Spring 2027 · current', 'Add a term'],
-    ['Account types', 'The kinds of member you have, such as Pledge, Active and Alumni.', 'Pledge, Active, Alumni', 'Add account types'],
+    ['Account types', 'The kinds of member you have, such as Potential New Member, Active and Alumni.', 'Potential New Member, Active, Alumni', 'Add account types'],
     ['Groups and positions', 'Your executive board, committees and the positions in each.', '6 groups · 24 positions', 'Add groups'],
     ['Executive board and Treasurer', 'Choose which group is your executive board, and which position is the Treasurer.', 'Executive board · Treasurer', 'Choose them', 3],
     ['Roles', 'Look over the starting roles, such as Event organiser, and add your own.', '3 roles', 'Review roles', null, true],

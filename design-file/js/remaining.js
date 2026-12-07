@@ -37,7 +37,7 @@
       '<div style="margin-top:24px">' + U.box({ title: 'Checked in', counter: 6, aside: '14 of 20 signed up', body: rows }) + '</div>';
     var overlay = '';
     if (st.overlay === 'manual') {
-      var waiting = D.members.filter(function (x) { return x.type === 'Active' || x.type === 'Pledge'; }).slice(6, 14);
+      var waiting = D.members.filter(function (x) { return x.type === 'Active' || x.type === 'Potential New Member'; }).slice(6, 14);
       var list = '<div class="f-label" style="margin-top:16px">Signed up, not checked in (' + waiting.length + ')</div>' + waiting.map(function (m, i) { return U.check(i < 2, U.name(m)); }).join('');
       var dlgBody = U.field({ label: 'Find a member', inp: { value: '', ph: 'Name', icon: 'search' } }) + list;
       overlay = SCR.modal(ctx, { title: 'Check someone in', body: dlgBody, foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Check in 2', { v: 'primary', act: 'toast:Checked in 2 people.' }) : U.btn('Check in 2', { v: 'primary', size: 'lg', act: 'toast:Checked in 2 people.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
@@ -390,7 +390,7 @@
     var overlay = '';
     if (st.overlay === 'save') overlay = SCR.modal(ctx, { title: 'Save report', body: U.field({ label: 'Name', inp: { value: 'Credit, Mar 15', state: 'focus' } }), foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save report', { v: 'primary', act: 'toast:Saved.' }) : U.btn('Save report', { v: 'primary', size: 'lg', act: 'toast:Saved.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
     if (st.overlay === 'columns') {
-      var cols = [['Member', true], ['Requirement', true], ['Hours', true], ['Events', true], ['Pledge class', false], ['Position', false]];
+      var cols = [['Member', true], ['Requirement', true], ['Hours', true], ['Events', true], ['PNM class', false], ['Position', false]];
       var list = cols.map(function (c, i) { return '<div class="rp-col">' + U.check(c[1], c[0]) + '<span class="grow"></span>' + U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move ' + c[0] + ' up', size: 'md', disabled: i === 0 }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move ' + c[0] + ' down', size: 'md', disabled: i === cols.length - 1 }) + '</div>'; }).join('') + '<p class="t-small muted" style="margin-top:8px">Only columns you’re allowed to see are listed.</p>';
       overlay = d ? '<div class="popover menu open-in" style="top:312px;left:' + (248 + 42) + 'px;width:360px;padding:12px 16px" role="dialog" aria-label="Columns">' + list + '</div>' : SCR.sheet(ctx, { title: 'Columns', body: list, foot: U.btn('Done', { v: 'primary', size: 'lg', cls: 'grow', act: 'close-overlay', attrs: { style: 'flex:1' } }) });
     }

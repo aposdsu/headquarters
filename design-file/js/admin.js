@@ -76,7 +76,7 @@
   }
 
   /* ================= Chapter settings ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', links: '3 links', terms: 'Spring 2027 is current', types: 'Pledge, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
+  var CH_SUM = { general: 'APO HQ · Pacific time', links: '3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
   S.chapterSettings = function (ctx, st) {
     st = st || {};
     if (isD(ctx)) return S.chGeneral(ctx, st);
@@ -177,19 +177,19 @@
   };
 
   // Account types. st.empty ; st.added (Honorary, just made, at the end)
-  var TYPES0 = [['Pledge', '18 members this term', 'pledge'], ['Associate', 'Builds on Pledge · 0 members this term', 'associate'], ['Active', 'Builds on Pledge · 52 members this term', 'active'], ['Alumni', '531 members this term', 'alumni']];
+  var TYPES0 = [['Potential New Member', '18 members this term', 'pledge'], ['Associate', 'Builds on Potential New Member · 0 members this term', 'associate'], ['Active', 'Builds on Potential New Member · 52 members this term', 'active'], ['Alumni', '531 members this term', 'alumni']];
   S.chTypes = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), TYPES = st.added ? TYPES0.concat([['Honorary', '0 members this term', 'honorary']]) : TYPES0;
     var body = st.empty
-      ? U.box({ body: U.empty({ icon: 'users', title: 'No account types yet', text: 'Add the kinds of member your chapter has, like Pledge, Active and Alumni.', btn: U.btn('New account type', { size: bsz(ctx), icon: 'plus', act: 'rs:ch-type:mode:new' }) }) })
+      ? U.box({ body: U.empty({ icon: 'users', title: 'No account types yet', text: 'Add the kinds of member your chapter has, like Potential New Member, Active and Alumni.', btn: U.btn('New account type', { size: bsz(ctx), icon: 'plus', act: 'rs:ch-type:mode:new' }) }) })
       : U.box({ head: '<h2 class="t-section">Account types</h2>' + U.counter(TYPES.length), aside: d ? addBtnHead('New account type', 'rs:ch-type:mode:new') : '', body: TYPES.map(function (t) {
         return '<div class="row ad-row">' + U.av(null, 32, { icon: 'users' }) + '<a href="#" class="row-main ad-rowlink" data-act="rsm:ch-type:mode=edit|id=' + t[2] + '|err=|overlay="><div class="row-title">' + esc(t[0]) + '</div><div class="row-meta">' + esc(t[1]) + '</div></a>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t[0], size: d ? 'md' : 'lg' }) + '</div>';
       }).join('') }) + addBtnBelow(ctx, 'New account type', 'rs:ch-type:mode:new');
     return frame(ctx, CH, 'types', 'Account types', body, { lead: 'The order here is the order of the roster’s tabs.', toast: st.toast });
   };
   // An account type. st.mode: new | edit ; st.id: active (default) | pledge | associate ; st.err: loop | name ; st.overlay: refuse | builds | delete
-  var TYPE = { active: ['Active', 'Actives', 'Pledge', 'refuse'], pledge: ['Pledge', 'Pledges', 'Nothing', 'builds'], associate: ['Associate', 'Associates', 'Pledge', 'delete'] };
+  var TYPE = { active: ['Active', 'Actives', 'Potential New Member', 'refuse'], pledge: ['Potential New Member', 'PNMs', 'Nothing', 'builds'], associate: ['Associate', 'Associates', 'Potential New Member', 'delete'] };
   S.chType = function (ctx, st) {
     st = st || {};
     var isNew = st.mode === 'new', e = st.err;
@@ -198,13 +198,13 @@
     var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About Builds on', size: 'sm', cls: 'ad-info' }) + (st.tip ? '<span class="tip ad-tip" role="tooltip">Members of this type also get every role given to the type it builds on.</span>' : '') + '</span>';
     var form = U.field({ label: 'Name', inp: { value: isNew ? '' : ty[0], state: e === 'name' ? 'error' : isNew ? 'focus' : '' }, err: e === 'name' ? 'There’s already an account type called Active.' : null }) +
       U.field({ label: 'Name for more than one', hint: 'For the roster’s tabs.', inp: { value: isNew ? '' : ty[1] } }) +
-      U.field({ label: 'Builds on', hint: 'Members of this type also get every role given to the type it builds on.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Pledge already, so Pledge can’t build on Active. Choose another type.' : null }) +
-      (builds === 'Pledge' && !e ? '<p class="t-small muted" style="margin-top:8px">Also gets roles given to Pledge.</p>' : '');
+      U.field({ label: 'Builds on', hint: 'Members of this type also get every role given to the type it builds on.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Potential New Member already, so Potential New Member can’t build on Active. Choose another type.' : null }) +
+      (builds === 'Potential New Member' && !e ? '<p class="t-small muted" style="margin-top:8px">Also gets roles given to Potential New Member.</p>' : '');
     var b = saveBtns(ctx, isNew ? 'Create account type' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-types', isNew ? 'toast:Account type created.' : 'rs:ch-type:err:loop');
     var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + ty[3] }) + '</div>';
     var overlay = '';
     if (st.overlay === 'refuse') overlay = refuse(ctx, 'Active can’t be deleted', '<p>52 members have it this term. Give them another account type first.</p><p style="margin-top:12px"><a href="#" data-go="roster">See them on the roster</a></p>');
-    if (st.overlay === 'builds') overlay = refuse(ctx, 'Pledge can’t be deleted', '<p>Active builds on Pledge. Change Active first.</p>');
+    if (st.overlay === 'builds') overlay = refuse(ctx, 'Potential New Member can’t be deleted', '<p>Active builds on Potential New Member. Change Active first.</p>');
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Associate?', text: 'Members who had it in past terms keep it in those terms’ records.', go: 'Delete account type', act: 'toast:Deleted.' });
     return frame(ctx, CH, 'types', isNew ? 'New account type' : ty[0], '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
   };

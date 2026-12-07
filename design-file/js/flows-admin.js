@@ -82,21 +82,21 @@
           st('ch-types', { added: true, toast: U.toast('Account type created.') }, 'Created', 'Honorary is last in the list.', null, null, D)] },
         { label: 'The name is taken', from: 'tyn', act: 'Taps <b>Create account type</b>', steps: [st('ch-type', { mode: 'new', err: 'name' }, 'Name taken', '“There’s already an account type called Active.”', null, null, D)] },
         { label: 'Editing a type', from: 'tyl', act: 'Taps <b>Active</b>', steps: [
-          st('ch-type', {}, 'Active, building on Pledge', 'The line under Builds on lists the whole chain.', 'Taps <b>Save changes</b>', 'Save changes', d('tye')),
+          st('ch-type', {}, 'Active, building on Potential New Member', 'The line under Builds on lists the whole chain.', 'Taps <b>Save changes</b>', 'Save changes', d('tye')),
           st('ch-types', { toast: U.toast('Saved.') }, 'Saved', '“Saved.”', null, null, D)] },
-        { label: 'A loop', from: 'tyl', act: 'Opens <b>Pledge</b>', steps: [
-          st('ch-type', { id: 'pledge' }, 'Pledge, building on nothing', null, 'Picks Active in Builds on, taps <b>Save changes</b>', 'Save changes', D),
-          st('ch-type', { id: 'pledge', err: 'loop' }, 'A loop is refused', 'Active builds on Pledge already. Choose another type.', null, null, D)] },
+        { label: 'A loop', from: 'tyl', act: 'Opens <b>Potential New Member</b>', steps: [
+          st('ch-type', { id: 'pledge' }, 'Potential New Member, building on nothing', null, 'Picks Active in Builds on, taps <b>Save changes</b>', 'Save changes', D),
+          st('ch-type', { id: 'pledge', err: 'loop' }, 'A loop is refused', 'Active builds on Potential New Member already. Choose another type.', null, null, D)] },
         { label: 'Members have it this term', from: 'tye', act: 'Taps <b>Delete account type…</b>', steps: [
           st('ch-type', { overlay: 'refuse' }, 'Active can’t be deleted', '52 members have it. Give them another account type first.', 'Taps <b>See them on the roster</b>', 'See them on the roster', D),
           st('roster', {}, 'Roster', null, null, null, D)] },
-        { label: 'Another type builds on it', from: 'tyl', act: 'Opens <b>Pledge</b>', steps: [
-          st('ch-type', { id: 'pledge' }, 'Pledge', null, 'Taps <b>Delete account type…</b>', 'Delete account type…', D),
-          st('ch-type', { id: 'pledge', overlay: 'builds' }, 'Pledge can’t be deleted', 'Active builds on Pledge. Change Active first.', null, null, D)] },
+        { label: 'Another type builds on it', from: 'tyl', act: 'Opens <b>Potential New Member</b>', steps: [
+          st('ch-type', { id: 'pledge' }, 'Potential New Member', null, 'Taps <b>Delete account type…</b>', 'Delete account type…', D),
+          st('ch-type', { id: 'pledge', overlay: 'builds' }, 'Potential New Member can’t be deleted', 'Active builds on Potential New Member. Change Active first.', null, null, D)] },
         { label: 'Nobody has it this term', from: 'tyl', act: 'Opens <b>Associate</b>', steps: [
           st('ch-type', { id: 'associate' }, 'Associate', 'No members have it this term.', 'Taps <b>Delete account type…</b>', 'Delete account type…', D),
           st('ch-type', { id: 'associate', overlay: 'delete' }, 'Delete Associate?', 'Members who had it in past terms keep it in those terms’ records.', 'Taps <b>Delete account type</b>', 'Delete account type', DL)] },
-        { label: 'No account types yet', steps: [st('ch-types', { empty: true }, 'No account types yet', 'Like Pledge, Active and Alumni.', 'Taps <b>New account type</b>', 'New account type', D), st('ch-type', { mode: 'new' }, 'New account type', null, null, null, D)] }
+        { label: 'No account types yet', steps: [st('ch-types', { empty: true }, 'No account types yet', 'Like Potential New Member, Active and Alumni.', 'Taps <b>New account type</b>', 'New account type', D), st('ch-type', { mode: 'new' }, 'New account type', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-fields', title: 'Profile fields', who: ['Admin'], ref: 'Members and access › Profile fields',
       intro: 'Profiles show these fields in this order. The first seven are built into HQ and can’t be moved or deleted; the chapter adds its own after them.',

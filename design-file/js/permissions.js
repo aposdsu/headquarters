@@ -46,7 +46,7 @@
   var GROUPS = [
     { id: 'exec', name: 'Executive Board', exec: true, pos: [['President', ['df']], ['VP Service', ['pr']], ['VP Fellowship', ['hp']], ['VP Leadership', ['am']], ['Secretary', ['ak']], ['Treasurer', ['mc', 'en'], true], ['Parliamentarian', ['mb']], ['Historian', ['jl']]] },
     { id: 'fellowship', name: 'Fellowship Committee', pos: [['Fellowship Chair', ['sg']], ['Social Lead', ['nw', 'gl']]] },
-    { id: 'membership', name: 'Membership Committee', pos: [['Pledge Educator', ['en']], ['Recruitment Chair', ['gl']]] },
+    { id: 'membership', name: 'Membership Committee', pos: [['Potential New Member Educator', ['en']], ['Recruitment Chair', ['gl']]] },
     { id: 'leadership', name: 'Leadership Committee', pos: [['Leadership Chair', ['am']], ['Workshop Lead', ['hp']], ['Mentorship Lead', []], ['Retreat Lead', ['mb']]] },
     { id: 'finance', name: 'Finance Committee', pos: [['Fundraising Chair', ['jl']], ['Store Manager', ['nw']], ['Sponsorship Lead', []], ['Budget Lead', ['ak']]] },
     { id: 'service', name: 'Service Committee', pos: [['Service Chair', ['sg']], ['Project Lead', ['nw', 'gl']], ['Publicity', []], ['Campus Liaison', ['ak']]] }
@@ -307,7 +307,7 @@
     var own = st.own !== false, who = own ? 'You' : 'Alex';
     var title = own ? 'Your permissions' : 'Alex Kim’s permissions';
     var sub = (own ? 'What you can do' : 'What they can do') + ' in ' + TERM + ', and where each comes from.';
-    var summary = U.box({ body: U.fact('briefcase', st.empty ? 'Not an officer' : 'Officer · Secretary, Executive Board') + U.fact('shield', 'Not an admin') + U.fact('id-card', 'Account type · ' + (st.empty ? 'Pledge' : 'Active')) });
+    var summary = U.box({ body: U.fact('briefcase', st.empty ? 'Not an officer' : 'Officer · Secretary, Executive Board') + U.fact('shield', 'Not an admin') + U.fact('id-card', 'Account type · ' + (st.empty ? 'Potential New Member' : 'Active')) });
     var search = '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search permissions', value: st.q || '', clear: !!st.q }) + '</div>';
     var content;
     if (st.empty) content = U.box({ body: U.empty({ icon: 'key-round', title: 'Nothing beyond every member', text: (own ? 'You have' : 'Liam has') + ' no permissions beyond what every member can do.' }) });

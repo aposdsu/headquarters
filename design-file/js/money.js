@@ -124,9 +124,9 @@
 
   /* ================= The Money page ================= */
   var OWERS = [
-    ['nw', 'Active', 170, 10, 0, 'Fri, Oct 16, 2026', 'danger'], ['lp', 'Pledge', 120, 40, 0, 'Fri, Mar 19', 'attention'], ['pr', 'Active', 85, 0, 40, 'Fri, Mar 19', 'attention'],
+    ['nw', 'Active', 170, 10, 0, 'Fri, Oct 16, 2026', 'danger'], ['lp', 'Potential New Member', 120, 40, 0, 'Fri, Mar 19', 'attention'], ['pr', 'Active', 85, 0, 40, 'Fri, Mar 19', 'attention'],
     ['jl', 'Active', 55, 40, 28, 'Fri, Mar 19', 'attention'], ['ak', 'Active', 40, 40, 35, 'Fri, Mar 19', 'attention'], ['mb', 'Active', 85, 0, 15, 'Fri, Mar 19', 'attention'],
-    ['ed', 'Pledge', 60, 0, 0, 'Fri, Mar 19', 'attention'], ['en', 'Active', 0, 40, 0, 'Fri, Mar 26', '']
+    ['ed', 'Potential New Member', 60, 0, 0, 'Fri, Mar 19', 'attention'], ['en', 'Active', 0, 40, 0, 'Fri, Mar 26', '']
   ];
   function tabsFor(ctx, cur, role) {
     var all = [['owes', 'Who owes what', 8], ['dues', 'Dues and fees'], ['ledger', 'Ledger'], ['budgets', 'Budgets']];
@@ -169,7 +169,7 @@
     var term = '<div class="mn-term">' + U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) + '</div>';
     var dues = st.none ? U.box({ title: 'Spring 2027 dues', body: U.empty({ icon: 'banknote', title: 'No dues for Spring 2027 yet', text: 'Set what each account type owes and when it’s due.', btn: U.btn('Set dues', { size: bsz(ctx), act: 'rs:money-dues-form:mode:new' }) }) })
       : U.box({ title: 'Spring 2027 dues', aside: '<span class="t-small muted">Due Fri, Mar 19</span>' + U.btn('Edit', { size: 'sm', act: 'rs:money-dues-form:mode:edit' }), body:
-        U.row({ title: 'Actives', meta: st.fresh ? '52 members · 0 paid in full' : '52 members · 38 paid in full · 2 with changed dues', right: '<span class="mn-amt tnum">$85.00</span>' }) + U.row({ title: 'Pledges', meta: st.fresh ? '18 members · 0 paid in full' : '18 members · 9 paid in full', right: '<span class="mn-amt tnum">$120.00</span>' }) + U.row({ title: 'Alumni', meta: '531 members', right: '<span class="muted">No dues</span>' }) });
+        U.row({ title: 'Actives', meta: st.fresh ? '52 members · 0 paid in full' : '52 members · 38 paid in full · 2 with changed dues', right: '<span class="mn-amt tnum">$85.00</span>' }) + U.row({ title: 'PNMs', meta: st.fresh ? '18 members · 0 paid in full' : '18 members · 9 paid in full', right: '<span class="mn-amt tnum">$120.00</span>' }) + U.row({ title: 'Alumni', meta: '531 members', right: '<span class="muted">No dues</span>' }) });
     var late = U.box({ body: U.row({ title: 'Late fees', meta: st.lateOn ? '$10.00, added 7 days after dues are due' : 'Off', link: true, act: 'rs:money-late-fees:on:' + (st.lateOn ? 'true' : 'false') }) });
     // st.noTicket: before the Spring formal ticket is added (DESIGN.md › Add fee); st.fresh: dues just set, nobody has paid yet.
     var feeList = [['Spring formal ticket', '$40.00 each · 23 members · Due Fri, Mar 26'], ['Retreat bus fee', '$10.00 each · 31 members · Due Fri, Apr 2']].slice(st.noTicket ? 1 : 0);
@@ -361,9 +361,9 @@
   S.moneyDuesForm = function (ctx, st) {
     st = st || {};
     var isNew = st.mode === 'new', err = st.errors;
-    var amounts = [['Actives', '52 members', isNew ? '85.00' : '90.00'], ['Pledges', '18 members', '120.00'], ['Alumni', '531 members', '']];
+    var amounts = [['Actives', '52 members', isNew ? '85.00' : '90.00'], ['PNMs', '18 members', '120.00'], ['Alumni', '531 members', '']];
     var rows = amounts.map(function (a, i) { return '<div class="row mn-amtrow"><div class="row-main"><div class="row-title">' + a[0] + '</div><div class="row-meta">' + a[1] + '</div>' + (err && i === 1 ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter dollars and cents, like 85.00.</span></div>' : '') + '</div>' + moneyInp(err && i === 1 ? '12o' : a[2], { row: true, ph: 'No dues', state: err && i === 1 ? 'error' : '' }) + '</div>'; }).join('');
-    var form = (err ? U.flash('danger', 'Fix 2 problems before saving.', null, { extra: '<ul class="t-small"><li><a href="#">Due date</a></li><li><a href="#">Pledges</a></li></ul>' }) + '<div class="mn-gap16"></div>' : '') +
+    var form = (err ? U.flash('danger', 'Fix 2 problems before saving.', null, { extra: '<ul class="t-small"><li><a href="#">Due date</a></li><li><a href="#">PNMs</a></li></ul>' }) + '<div class="mn-gap16"></div>' : '') +
       (isNew ? U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) : '') +
       U.field({ label: 'Due date', hint: 'Members get a notification as it comes due.', inp: { value: err ? '' : '03/19/2027', ph: 'mm/dd/yyyy', state: err ? 'error' : '' }, err: err ? 'Enter a due date.' : null }) +
       '<div class="field"><div class="f-label">Amounts</div><div class="f-hint">Leave an amount empty for account types that don’t pay dues.</div>' + U.box({ body: rows }) + '</div>';
@@ -372,7 +372,7 @@
     var b = bar2(ctx, green, cancel);
     var ov = '';
     if (st.overlay === 'confirm') ov = isNew
-      ? confirm(ctx, { green: true, title: 'Set Spring 2027 dues?', text: 'Members owe these from today, due Fri, Mar 19.', affected: U.box({ body: U.row({ title: '52 actives owe $85.00' }) + U.row({ title: '18 pledges owe $120.00' }) }), btn: 'Set dues', act: 'toast:Saved.' })
+      ? confirm(ctx, { green: true, title: 'Set Spring 2027 dues?', text: 'Members owe these from today, due Fri, Mar 19.', affected: U.box({ body: U.row({ title: '52 actives owe $85.00' }) + U.row({ title: '18 PNMs owe $120.00' }) }), btn: 'Set dues', act: 'toast:Saved.' })
       : confirm(ctx, { green: true, title: 'Change Spring 2027 dues?', text: 'Payments already recorded stay. Members whose dues were changed keep their own amount.', affected: U.box({ body: U.row({ title: '52 actives owe $90.00, not $85.00' }) }), btn: 'Change dues', act: 'toast:Saved.' });
     return { nav: 'money', back: isD(ctx) ? null : 'Money', width: 'form', body: head(ctx, isNew ? 'Set dues' : 'Spring 2027 dues') + '<div class="form">' + form + '</div>' + b.foot, actionBar: b.actionBar, overlay: ov, toast: st.toast };
   };

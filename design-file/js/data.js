@@ -21,12 +21,12 @@ window.DATA = (function () {
     m('gl', 'Grace', 'Liu', 'she/her', 'Active', 'Fall 2025', '', { birthday: 'September 30' }),
     m('mb', 'Marcus', 'Brown', 'he/him', 'Active', 'Spring 2025', 'Parliamentarian', { birthday: 'May 19' }),
     m('sg', 'Sofia', 'Garcia', 'she/her', 'Active', 'Fall 2024', ''), // no birthday: Roster check lists her under Missing fields
-    m('lp', 'Liam', 'Patel', 'he/him', 'Pledge', 'Spring 2027', ''), // no birthday: Roster check lists him under Missing fields
-    m('zm', 'Zoe', 'Martinez', 'she/her', 'Pledge', 'Spring 2027', '', { birthday: 'December 1' }),
-    m('rc', 'Ryan', 'Cooper', 'he/him', 'Pledge', 'Spring 2027', '', { birthday: 'March 3' }),
-    m('ed', 'Emma', 'Davis', 'she/her', 'Pledge', 'Spring 2027', '', { birthday: 'July 8' }),
-    m('kt', 'Kai', 'Tanaka', 'they/them', 'Pledge', 'Spring 2027', '', { birthday: 'January 25' }),
-    m('lr', 'Lucia', 'Romero', 'she/her', 'Pledge', 'Spring 2027', '', { birthday: 'October 17' }),
+    m('lp', 'Liam', 'Patel', 'he/him', 'Potential New Member', 'Spring 2027', ''), // no birthday: Roster check lists him under Missing fields
+    m('zm', 'Zoe', 'Martinez', 'she/her', 'Potential New Member', 'Spring 2027', '', { birthday: 'December 1' }),
+    m('rc', 'Ryan', 'Cooper', 'he/him', 'Potential New Member', 'Spring 2027', '', { birthday: 'March 3' }),
+    m('ed', 'Emma', 'Davis', 'she/her', 'Potential New Member', 'Spring 2027', '', { birthday: 'July 8' }),
+    m('kt', 'Kai', 'Tanaka', 'they/them', 'Potential New Member', 'Spring 2027', '', { birthday: 'January 25' }),
+    m('lr', 'Lucia', 'Romero', 'she/her', 'Potential New Member', 'Spring 2027', '', { birthday: 'October 17' }),
     m('bc', 'Ben', 'Carter', 'he/him', 'Alum', 'Fall 2019', '', { birthday: 'April 29' }),
     m('ns', 'Nina', 'Shah', 'she/her', 'Alum', 'Spring 2020', '', { birthday: 'December 12' }),
     m('oh', 'Omar', 'Haddad', 'he/him', 'Alum', 'Fall 2020', '', { birthday: 'June 30' }),
@@ -41,7 +41,7 @@ window.DATA = (function () {
     me: 'ak',
     members: members,
     member: function (id) { return byId[id]; },
-    counts: { Active: 52, Pledge: 18, Alum: 531 },
+    counts: { Active: 52, 'Potential New Member': 18, Alum: 531 },
 
     // The signed-in member's progress. Statuses follow DESIGN.md's Progress row table.
     progress: [
@@ -87,7 +87,7 @@ window.DATA = (function () {
 
     tasks: [
       { id: 't1', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · $85.00', label: ['attention', 'Due soon'] },
-      { id: 't2', title: 'Fill out the pledge mentor form', meta: 'Was due Fri, Mar 12', label: ['danger', 'Overdue'] },
+      { id: 't2', title: 'Fill out the PNM mentor form', meta: 'Was due Fri, Mar 12', label: ['danger', 'Overdue'] },
       { id: 't3', title: 'Sign the risk waiver', meta: 'Sent Mon, Mar 8', label: ['attention', 'Waiting for approval'] },
       { id: 't4', title: 'Submit your transcript', meta: 'Due Mon, Apr 5', label: null },
       { id: 't5', title: 'Update your contact details', meta: 'Done Tue, Feb 2', label: ['done', 'Done'], done: true }
@@ -122,7 +122,7 @@ window.DATA = (function () {
     ],
 
     announcements: [
-      { who: 'df', when: '2h ago', aud: 'Actives, Pledges', urgent: true, text: 'Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.' },
+      { who: 'df', when: '2h ago', aud: 'Actives, PNMs', urgent: true, text: 'Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.' },
       { who: 'hp', when: 'Yesterday', aud: 'Everyone', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer' } },
       { who: 'mc', when: 'Mon, Mar 8', aud: 'Actives', text: 'Spring dues are $85.00 and due Fri, Mar 19. Talk to me if you need a payment plan.' }
     ],
@@ -141,7 +141,7 @@ window.DATA = (function () {
       { name: 'Bylaws.pdf', kind: 'file-text', meta: 'PDF', updated: 'Updated Jan 18' },
       { name: 'Service hours log.csv', kind: 'file-spreadsheet', meta: 'CSV', updated: 'Updated Mar 12' },
       { name: 'Spring formal flyer.png', kind: 'image', meta: 'PNG', updated: 'Updated Mar 9' },
-      { name: 'Pledge handbook.pdf', kind: 'file-text', meta: 'PDF', updated: 'Updated Jan 21' },
+      { name: 'Potential New Member handbook.pdf', kind: 'file-text', meta: 'PDF', updated: 'Updated Jan 21' },
       { name: 'Meeting minutes, Mar 7.pdf', kind: 'file-text', meta: 'PDF', updated: 'Updated Mar 8' }
     ],
 
@@ -150,17 +150,17 @@ window.DATA = (function () {
     rosterCheck: [
       { id: 'nw', email: 'noah.williams@example.ed', phone: '', type: 'Active', birthday: 'Apr 2', major: '', flag: ['attention', 'Missing fields'], flag2: ['danger', 'Email bounces'] },
       { id: 'gl', email: 'grace.liu@example', phone: '(619) 555-0177', type: 'Active', birthday: 'Sep 30', major: 'Biology', flag: ['danger', 'Email bounces'] },
-      { id: 'lp', email: 'liam.patel@example.edu', phone: '(619) 555-0119', type: 'Pledge', birthday: '', major: '', flag: ['attention', 'Missing fields'] },
+      { id: 'lp', email: 'liam.patel@example.edu', phone: '(619) 555-0119', type: 'Potential New Member', birthday: '', major: '', flag: ['attention', 'Missing fields'] },
       { id: 'mc', email: 'maya.chen@example.edu', phone: '(619) 555-0131', type: 'Active', birthday: 'Jun 11', major: 'Accounting', flag: null },
       { id: 'sg', email: 'sofia.garcia@example.edu', phone: '(619) 555-0154', type: 'Active', birthday: '', major: 'Nursing', flag: ['attention', 'Missing fields'] },
-      { id: 'zm', email: 'zoe.martinez@example.edu', phone: '(619) 555-0162', type: 'Pledge', birthday: 'Dec 1', major: 'Kinesiology', flag: null }
+      { id: 'zm', email: 'zoe.martinez@example.edu', phone: '(619) 555-0162', type: 'Potential New Member', birthday: 'Dec 1', major: 'Kinesiology', flag: null }
     ],
 
     importCols: [
       { col: 'Full name', sample: 'Diego Flores, Maya Chen, Alex Kim', to: 'Name' },
       { col: 'E-mail', sample: 'diego.flores@example.edu, maya.chen@example.edu', to: 'Email' },
       { col: 'Cell', sample: '(619) 555-0148, (619) 555-0131', to: 'Phone' },
-      { col: 'Class', sample: 'Fall 2023, Spring 2025, Fall 2025', to: 'Pledge class' },
+      { col: 'Class', sample: 'Fall 2023, Spring 2025, Fall 2025', to: 'PNM class' },
       { col: 'Status', sample: 'Active, Active, Alumni', to: 'Account type' },
       { col: 'Notes', sample: 'Moved to Austin, (blank)', to: 'Don’t import' }
     ],
@@ -186,10 +186,10 @@ window.DATA = (function () {
 
     // Calendar. Day numbers are March 2027 (Mar 1 is a Monday); 32+ means April.
     // k: 'c' chapter, 's' signed up (or held), 'g' the member's own Google event. s/e: start and end in hours.
-    calendars: ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Pledge program'],
+    calendars: ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Potential New Member program'],
     googleCals: ['Personal', 'CS classes', 'Holidays in United States'],
     // Requirement and calendar colors (DESIGN.md): requirements first (Service, Fellowship, Leadership, Chapter meetings), then other calendars.
-    calColors: { 'Service': 'blue', 'Fellowship': 'green', 'Leadership': 'purple', 'Chapter meetings': 'orange', 'Socials': 'pink', 'Pledge program': 'yellow' },
+    calColors: { 'Service': 'blue', 'Fellowship': 'green', 'Leadership': 'purple', 'Chapter meetings': 'orange', 'Socials': 'pink', 'Potential New Member program': 'yellow' },
     colorOrder: ['gray', 'blue', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'],
     calEvents: [
       { d: 6, s: 9, e: 12, k: 's', t: 'Park cleanup at Balboa', id: 'p3', cal: 'Service', place: 'Balboa Park' },
@@ -198,7 +198,7 @@ window.DATA = (function () {
       { d: 13, s: 9, e: 13, k: 's', t: 'Blood drive volunteers', id: 'p1', cal: 'Service', place: 'Student union' },
       { d: 14, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
       { d: 16, s: 15, e: 17, k: 's', t: 'Library book sale setup', id: 'e7', cal: 'Service', place: 'Love Library, Room 430' },
-      { d: 17, s: 18, e: 19, k: 'c', t: 'Pledge study hall', id: 'e8', cal: 'Pledge program', place: 'Love Library, 2nd floor' },
+      { d: 17, s: 18, e: 19, k: 'c', t: 'Potential New Member study hall', id: 'e8', cal: 'Potential New Member program', place: 'Love Library, 2nd floor' },
       { d: 18, s: 14, e: 17, k: 'c', t: 'Beach cleanup at Mission Bay', id: 'e1', cal: 'Service', place: 'De Anza Cove, Mission Bay', clash: true },
       { d: 18, s: 20, e: 21, k: 'c', t: 'Exec board meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 210' },
       { d: 19, s: 19, e: 20.5, k: 's', t: 'Trivia night', id: 'e3', cal: 'Fellowship', place: 'Student union, Room 220', held: true },
@@ -217,7 +217,7 @@ window.DATA = (function () {
       { days: [13, 27], s: 13, e: 17, t: 'Work shift', cal: 'Personal' },
       { days: [31], allDay: true, t: 'César Chávez Day', cal: 'Holidays in United States' },
       // A copy of a chapter event the member saved to Google themselves. HQ hides it and marks the chapter event instead.
-      { days: [17], s: 18, e: 19, t: 'Pledge study hall', cal: 'Personal', copyOf: 'e8' }
+      { days: [17], s: 18, e: 19, t: 'Potential New Member study hall', cal: 'Personal', copyOf: 'e8' }
     ],
 
     backupCodes: ['4f7k-29qd', 'm3x8-p2vt', 'h6rn-75cw', 'q9bz-k41e', 'w2td-8jxa', 'c5ym-3nfg', 'r8ue-61hs', 'z4pk-9dwb', 'j7ga-2tqm', 'x1vh-5ecr'],

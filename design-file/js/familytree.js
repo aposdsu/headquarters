@@ -1,6 +1,6 @@
 /* The family tree (DESIGN.md › Layout › Family tree, Components › Family tree rows).
    A family holds several lines; a line is a big, their littles, those littles' littles, and so on (decided 2026-12-04).
-   Every name, family, line, pledge class and count is placeholder data. In the demo, rs:<route>:<key>:<value> buttons
+   Every name, family, line, PNM class and count is placeholder data. In the demo, rs:<route>:<key>:<value> buttons
    change the screen's state (demo.js). */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
@@ -57,7 +57,7 @@
     if (view === 'start') return U.box({ title: 'No family', body: U.fact('network', 'Chloe Wright’s line', '2 members · started Spring 2021') + '<div class="row-empty">Put this line in a family with Edit big and family, or in Manage families.</div>' });
     return U.box({ title: 'Phoenix family', body:
       U.fact('network', 'Ben Carter’s line', '14 members · started Fall 2019 · 4 generations') +
-      U.fact('users', '3 lines · 38 members', '29 alumni, 7 actives, 2 pledges') +
+      U.fact('users', '3 lines · 38 members', '29 alumni, 7 actives, 2 PNMs') +
       U.fact('list', 'All lines in the Phoenix family', null, { link: true, act: 'rs:family-tree:view:family' }) +
       U.fact('list', 'Everyone in the Phoenix family', null, { link: true }) });
   }

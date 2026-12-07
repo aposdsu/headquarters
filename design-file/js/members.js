@@ -14,7 +14,7 @@
   var isP = function (ctx) { return ctx.size === 'phone'; };
   var bsz = function (ctx) { return isD(ctx) ? 'md' : 'lg'; };
   // Olivia Wong: someone new, invited in the flows (st.newPerson). Not a member yet, so not in DATA.members.
-  var NEW_PERSON = { id: 'ow', first: 'Olivia', last: 'Wong', pronouns: '', type: 'Pledge', cls: 'Spring 2027', pos: '', email: 'olivia.wong@example.edu' };
+  var NEW_PERSON = { id: 'ow', first: 'Olivia', last: 'Wong', pronouns: '', type: 'Potential New Member', cls: 'Spring 2027', pos: '', email: 'olivia.wong@example.edu' };
   var M = function (id) { return id === 'ow' ? NEW_PERSON : D.member(id); };
   var nm = function (id) { return U.name(M(id)); };
   var R = 'members';
@@ -45,8 +45,8 @@
   /* ---------- Placeholder rows ---------- */
   var MEMBERS = [
     ['df', 'Active', 'President', 'Mar 15'], ['jl', 'Active', 'Historian', 'Mar 14'], ['mc', 'Active', 'Treasurer', 'Mar 15'], ['nw', 'Active', '', 'Mar 9'],
-    ['en', 'Active', '', 'Never'], ['hp', 'Active', 'VP Fellowship', 'Feb 28'], ['lp', 'Pledge', '', 'Not joined yet'], ['zm', 'Pledge', '', 'Not joined yet'],
-    ['ed', 'Pledge', '', 'Mar 12'], ['bc', 'Alumni', '', 'No email'], ['ns', 'Alumni', '', 'Jan 30']
+    ['en', 'Active', '', 'Never'], ['hp', 'Active', 'VP Fellowship', 'Feb 28'], ['lp', 'Potential New Member', '', 'Not joined yet'], ['zm', 'Potential New Member', '', 'Not joined yet'],
+    ['ed', 'Potential New Member', '', 'Mar 12'], ['bc', 'Alumni', '', 'No email'], ['ns', 'Alumni', '', 'Jan 30']
   ];
   var INVITES = [
     { id: 'zm', email: 'zoe.martinez@exmaple.edu', st: 'bounce', when: 'Bounced Mar 13', sent: 'Mar 12', exp: 'Mar 19' },
@@ -176,7 +176,7 @@
       var np = !err && st.newPerson, inv = np ? NEW_PERSON : M('lp');
       var names = '<div class="mb-names">' + U.field({ label: 'First name', inp: { value: err ? 'Jordan' : inv.first, state: err ? '' : 'focus' } }) + U.field({ label: 'Last name', inp: { value: err ? 'Lee' : inv.last } }) + '</div>';
       var body = names + emailField({ value: err ? (ov === 'invite-member' ? 'jordan.lee@example.edu' : 'lucia.romero@example.edu') : inv.email, err: err }) +
-        U.field({ label: 'Account type', hint: 'For Spring 2027.', inp: { value: 'Pledge', select: true } });
+        U.field({ label: 'Account type', hint: 'For Spring 2027.', inp: { value: 'Potential New Member', select: true } });
       return modal(ctx, { title: 'Invite someone', cls: 'wide', body: body, foot: foot(ctx, greenBtn('Send invitation', err ? 'rs:members:overlay:invite' : 'rsx:members:tab,sent:invitations,true:Invitation sent to ' + U.name(inv) + '.')) });
     }
     if (ov === 'fix' || ov === 'add' || ov === 'change') {
@@ -246,19 +246,19 @@
     ['Spring 2026', [['briefcase', 'Fellowship chair', 'Fellowship committee'], ['users', 'Active', 'From Jan 21, 2026']]],
     ['Fall 2025', [['users', 'Active', 'From Aug 25, 2025']]],
     ['Spring 2025', [['users', 'Active', 'From Jan 22, 2025']]],
-    ['Fall 2024', [['users', 'Pledge', 'From Sep 14, 2024'], ['user-plus', 'Joined the chapter', 'Sep 14, 2024 · Fall 2024 pledge class']]]
+    ['Fall 2024', [['users', 'Potential New Member', 'From Sep 14, 2024'], ['user-plus', 'Joined the chapter', 'Sep 14, 2024 · Fall 2024 PNM class']]]
   ];
   // Other account types get a timeline that fits them (placeholder): Jordan's is TIMELINE above.
   var TIMELINES = {
-    Pledge: [['Spring 2027', [['users', 'Pledge', 'From Jan 21, 2027'], ['user-plus', 'Joined the chapter', 'Jan 21, 2027 · Spring 2027 pledge class']]]],
-    Alum: [['Spring 2023', [['users', 'Alumni', 'From May 20, 2023 · Graduated']]], ['Fall 2022', [['briefcase', 'President', 'Executive board'], ['users', 'Active', 'From Aug 22, 2022']]], ['Fall 2019', [['users', 'Pledge', 'From Sep 9, 2019'], ['user-plus', 'Joined the chapter', 'Sep 9, 2019 · Fall 2019 pledge class']]]],
-    Associate: [['Spring 2027', [['users', 'Associate', 'From Jan 21, 2027']]], ['Fall 2025', [['users', 'Associate', 'From Aug 25, 2025'], ['user-plus', 'Joined the chapter', 'Aug 25, 2025 · Fall 2025 pledge class']]]],
-    // Keyed by member id: the viewer's own (Alex Kim: Secretary now, Fall 2025 pledge class)
+    'Potential New Member': [['Spring 2027', [['users', 'Potential New Member', 'From Jan 21, 2027'], ['user-plus', 'Joined the chapter', 'Jan 21, 2027 · Spring 2027 PNM class']]]],
+    Alum: [['Spring 2023', [['users', 'Alumni', 'From May 20, 2023 · Graduated']]], ['Fall 2022', [['briefcase', 'President', 'Executive board'], ['users', 'Active', 'From Aug 22, 2022']]], ['Fall 2019', [['users', 'Potential New Member', 'From Sep 9, 2019'], ['user-plus', 'Joined the chapter', 'Sep 9, 2019 · Fall 2019 PNM class']]]],
+    Associate: [['Spring 2027', [['users', 'Associate', 'From Jan 21, 2027']]], ['Fall 2025', [['users', 'Associate', 'From Aug 25, 2025'], ['user-plus', 'Joined the chapter', 'Aug 25, 2025 · Fall 2025 PNM class']]]],
+    // Keyed by member id: the viewer's own (Alex Kim: Secretary now, Fall 2025 PNM class)
     ak: [['Spring 2027', [['briefcase', 'Secretary', 'Executive board'], ['users', 'Active', 'From Jan 20, 2027']]], ['Fall 2026', [['users', 'Active', 'From Aug 24, 2026']]], ['Spring 2026', [['users', 'Active', 'From Jan 21, 2026']]],
-      ['Fall 2025', [['users', 'Pledge', 'From Sep 13, 2025'], ['user-plus', 'Joined the chapter', 'Sep 13, 2025 · Fall 2025 pledge class']]]],
-    // Grace Liu: an Active with no position, Fall 2025 pledge class
+      ['Fall 2025', [['users', 'Potential New Member', 'From Sep 13, 2025'], ['user-plus', 'Joined the chapter', 'Sep 13, 2025 · Fall 2025 PNM class']]]],
+    // Grace Liu: an Active with no position, Fall 2025 PNM class
     gl: [['Spring 2027', [['users', 'Active', 'From Jan 20, 2027']]], ['Fall 2026', [['users', 'Active', 'From Aug 24, 2026']]], ['Spring 2026', [['users', 'Active', 'From Jan 21, 2026']]],
-      ['Fall 2025', [['users', 'Pledge', 'From Sep 13, 2025'], ['user-plus', 'Joined the chapter', 'Sep 13, 2025 · Fall 2025 pledge class']]]]
+      ['Fall 2025', [['users', 'Potential New Member', 'From Sep 13, 2025'], ['user-plus', 'Joined the chapter', 'Sep 13, 2025 · Fall 2025 PNM class']]]]
   };
   function timelineBox(ctx, o) {
     o = o || {};
@@ -285,9 +285,9 @@
     var contact = U.fact('phone', '<a href="#">' + esc(mm.phone) + '</a>', null, { tail: icoBtn('Copy phone number') }) + U.fact('mail', '<a href="#">' + esc(mm.email) + '</a>', officer && st.emailPending ? 'Changing to jordan.lee@gmail.com, waiting for ' + esc(mm.first) + ' to confirm' : null, { tail: icoBtn('Copy email') }) + U.fact('calendar', mm.birthday ? esc(mm.birthday) : '<span class="muted">Not filled in</span>', 'Birthday');
     var positions = U.box({ title: 'Positions', body: mm.pos ? U.row({ title: esc(mm.pos), meta: 'Executive board · Spring 2027' }) : U.emptyRow('No positions this term.') });
     var stage = mm.type === 'Alum' ? 'Alumni' : mm.type;
-    var stageLine = ['Pledge', 'Active', 'Alumni'].indexOf(stage) < 0 ? 'Not one of the chapter’s stages' : ['Pledge', 'Active', 'Alumni'].map(function (s) { return s === stage ? '<b class="mb-cur">' + s + '</b>' : s; }).join(', then ');
+    var stageLine = ['Potential New Member', 'Active', 'Alumni'].indexOf(stage) < 0 ? 'Not one of the chapter’s stages' : ['Potential New Member', 'Active', 'Alumni'].map(function (s) { return s === stage ? '<b class="mb-cur">' + s + '</b>' : s; }).join(', then ');
     var fl = function (k, v, priv) { return '<div class="fact-l"><span class="k">' + k + '</span><span class="mb-fv"><span>' + v + '</span>' + (priv ? U.lbl('', 'Private') : '') + '</span></div>'; };
-    var about = U.box({ title: 'About', body: (plain ? '' : fl('Stage', stage + '<div class="t-small muted">' + stageLine + '</div>')) + fl('Major', st.missing ? '<span class="muted">Not filled in</span>' : 'Computer science') + fl('Pledge class', esc(mm.cls)) +
+    var about = U.box({ title: 'About', body: (plain ? '' : fl('Stage', stage + '<div class="t-small muted">' + stageLine + '</div>')) + fl('Major', st.missing ? '<span class="muted">Not filled in</span>' : 'Computer science') + fl('PNM class', esc(mm.cls)) +
       ((officer || own) ? fl('Birth year', '2005', true) + fl('Home address', '4512 College Ave, San Diego', true) : '') });
     // What a member owes follows their account type: alumni owe nothing, so their profile has no Progress box; an associate owes only Service here.
     // Your own profile matches your home page; members whose figures show elsewhere have their own; other Actives the sample.
@@ -375,7 +375,7 @@
       U.field({ label: 'Birthday', hint: 'Month and day. Every member sees these.', inp: { value: mm.birthday || '' } }) + U.field({ label: 'Birth year', opt: true, inp: { value: '2005' } }) + U.field({ label: 'Home address', opt: true, inp: { value: '4512 College Ave, San Diego' } }) + '</div>' +
       '<div class="form-section"><h2 class="t-section">Chapter details</h2>' + U.field({ label: 'Major', inp: { value: st.missing ? '' : 'Computer science', state: st.missing ? 'error' : '' }, err: st.missing ? 'Enter your major.' : null }) +
       U.field({ label: 'Hometown', opt: true, inp: { value: 'Chula Vista' } }) +
-      (own ? U.field({ label: 'Pledge class', hint: 'Only officers can change this.', inp: { value: mm.cls, state: 'disabled', select: true } }) : U.field({ label: 'Pledge class', inp: { value: mm.cls, select: true } })) + '</div>';
+      (own ? U.field({ label: 'PNM class', hint: 'Only officers can change this.', inp: { value: mm.cls, state: 'disabled', select: true } }) : U.field({ label: 'PNM class', inp: { value: mm.cls, select: true } })) + '</div>';
     var sb = saveBar(ctx, 'Save changes', 'toast:Saved.', own ? 'profile:' + D.me : 'profile:jl');
     var title = own ? 'Edit profile' : 'Edit ' + U.name(mm) + '’s profile';
     return { nav: own ? 'home' : 'members', back: d ? null : 'Profile', width: 'form', body: head(ctx, title) + '<div class="form">' + form + '</div>' + sb.deskFoot, actionBar: sb.bar };
@@ -402,13 +402,13 @@
   // st.added (Honorary added as a stage) ; st.menu (Add a stage open)
   S.stages = function (ctx, st) {
     st = st || {};
-    var order = ['Pledge', 'Active', 'Alumni'].concat(st.added ? ['Honorary'] : []);
+    var order = ['Potential New Member', 'Active', 'Alumni'].concat(st.added ? ['Honorary'] : []);
     var sz = isD(ctx) ? 'md' : 'lg';
     var rows = order.map(function (t, i) {
       return '<div class="row mb-stage"><span class="muted tnum mb-n">' + (i + 1) + '.</span><span class="row-title" style="flex:1">' + t + '</span>' +
         U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move ' + t + ' up', size: sz, disabled: i === 0 }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move ' + t + ' down', size: sz, disabled: i === order.length - 1 }) + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + t + ' from the stages', size: sz }) + '</div>';
     }).join('');
-    var types = U.box({ title: 'Account types', counter: 4, body: ['Pledge', 'Active', 'Alumni', 'Honorary'].map(function (t) { return U.row({ title: t, meta: { Pledge: '18 members', Active: '52 members', Alumni: '531 members', Honorary: '3 members' }[t], link: true }); }).join('') });
+    var types = U.box({ title: 'Account types', counter: 4, body: ['Potential New Member', 'Active', 'Alumni', 'Honorary'].map(function (t) { return U.row({ title: t, meta: { 'Potential New Member': '18 members', Active: '52 members', Alumni: '531 members', Honorary: '3 members' }[t], link: true }); }).join('') });
     var addBtn = st.added ? '' : '<div class="menu-anchor" style="position:relative;display:inline-block;margin-top:8px">' + U.btn('Add a stage', { icon: 'plus', size: sz, act: 'rs:stages:menu:' + (st.menu ? 'false' : 'true') }) +
       (st.menu ? '<div class="popover menu open-in" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="rs:stages:added:true">Honorary</a></div>' : '') + '</div>';
     var sec = '<div class="form-section"><h2 class="t-section">Membership stages</h2><p class="f-hint" style="margin-top:8px">Members move through these in order. Profiles and Roster check show each member’s stage.</p>' +
@@ -427,7 +427,7 @@
     ['Birth year', 'Short text', 'Private', 'The member and officers edit it', false, true],
     ['Home address', 'Paragraph', 'Private', 'The member and officers edit it', false, true],
     ['Major', 'Short text', 'Every member sees it', 'The member and officers edit it', true, false],
-    ['Pledge class', 'Choice from a list', 'Every member sees it', 'Only officers edit it', false, false],
+    ['PNM class', 'Choice from a list', 'Every member sees it', 'Only officers edit it', false, false],
     ['Hometown', 'Short text', 'Every member sees it', 'The member and officers edit it', false, false]
   ];
   // st.overlay: fieldmenu | delete ; st.loading ; st.added (a new field, T-shirt size, last) ; st.deleted (Major gone)

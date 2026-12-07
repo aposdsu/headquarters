@@ -93,7 +93,7 @@
         { label: 'A member browses', steps: [
           st('leaderboards', {}, 'Service, whole chapter', 'Their own row says You. No credit comes last.', 'Taps <b>Fellowship</b>', 'Fellowship', { role: 'member', id: 'lb' }),
           st('leaderboards', { req: 'Fellowship' }, 'Fellowship', 'Ties share a rank: 1, 2, 2, 4.', null, null, M)] },
-        { label: 'One new member class', from: 'lb', act: 'Chooses <b>Spring 2027 new member class</b>', steps: [st('leaderboards', { cls: 'pledge' }, 'The new member class', 'Only the members who joined that term.', null, null, M)] },
+        { label: 'One PNM class', from: 'lb', act: 'Chooses <b>Spring 2027 PNM class</b>', steps: [st('leaderboards', { cls: 'pledge' }, 'The PNM class', 'Only the members who joined that term.', null, null, M)] },
         { label: 'Nobody has credit yet', from: 'lb', act: 'Opens a requirement with no credit', steps: [st('leaderboards', { empty: true }, 'Empty', '“No Service credit yet this term.”', null, null, M)] },
         { label: 'An officer, from a requirement', steps: [
           st('req', {}, 'Service', 'The Leaderboard link is in the header line.', 'Taps <b>Leaderboard</b>', 'Leaderboard', W({ hitN: 2 })),
@@ -181,7 +181,7 @@
           st('stages', {}, 'Chapter settings › Account types', 'Stage order, and “Graduating makes members”.', 'Taps <b>Add a stage</b>', 'Add a stage', W({ full: true })),
           st('stages', { menu: true }, 'Types not in the order', null, 'Picks one, taps <b>Save changes</b>', null, W({ full: true, next: 'Saved' }))] },
         { label: 'Where stages show: Roster check', steps: [st('roster-check', {}, 'Roster check', 'Account type lists and sorts by stage.', null, null, D)] },
-        { label: 'Where stages show: a profile', steps: [st('mprofile', { id: 'jl' }, 'Stage', '“Pledge, then Active, then Alumni”.', null, null, D)] }
+        { label: 'Where stages show: a profile', steps: [st('mprofile', { id: 'jl' }, 'Stage', '“Potential New Member, then Active, then Alumni”.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-graduate', title: 'Graduating members', who: ['Officer with “manage the roster”'], ref: 'Members and access › Graduate members',
       intro: 'Selected members get the type set in Membership stages for this term or a later one. Earlier terms don’t change.',

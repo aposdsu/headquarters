@@ -5,7 +5,7 @@
   // Options: o({ id: 'x' }, M) merges any number of option objects.
   function o() { var x = {}; for (var i = 0; i < arguments.length; i++) for (var k in arguments[i]) x[k] = arguments[i][k]; return x; }
   var DK = { size: 'desktop' }, DKM = { size: 'desktop', role: 'member' };
-  var ALL_HIDDEN = ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Pledge program', 'Personal', 'CS classes', 'Holidays in United States'];
+  var ALL_HIDDEN = ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Potential New Member program', 'Personal', 'CS classes', 'Holidays in United States'];
   var POP = '18:BeachcleanupatMissionBay';
   // px down the organiser’s phone event page to show the sign-up list’s guest rows (with and without a toast)
   var GUEST_LIST = 1220, GUEST_LIST_T = 1220;

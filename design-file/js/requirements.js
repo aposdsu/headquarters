@@ -43,10 +43,10 @@
 
   /* ================= Placeholder data ================= */
   var REQS = [
-    { k: 'Service', kind: 'Hours', t: 'Pledge 10h, Active 15h', td: 'Pledge 10h · Active 15h', cap: 'Up to 5h from outside events', capD: 'Up to 5h', behind: 6, owe: 52 },
-    { k: 'Fellowship', kind: 'Count', t: 'Pledge 4, Active 6', td: 'Pledge 4 · Active 6', cap: null, capD: 'No cap', behind: 3, owe: 70 },
+    { k: 'Service', kind: 'Hours', t: 'Potential New Member 10h, Active 15h', td: 'Potential New Member 10h · Active 15h', cap: 'Up to 5h from outside events', capD: 'Up to 5h', behind: 6, owe: 52 },
+    { k: 'Fellowship', kind: 'Count', t: 'Potential New Member 4, Active 6', td: 'Potential New Member 4 · Active 6', cap: null, capD: 'No cap', behind: 3, owe: 70 },
     { k: 'Leadership', kind: 'Count', t: 'Active 2', td: 'Active 2', cap: 'Up to 1 from outside events', capD: 'Up to 1', behind: 0, owe: 52 },
-    { k: 'Chapter meetings', kind: 'Percentage of events', t: 'Pledge 75%, Active 75%', td: 'Pledge 75% · Active 75%', blocked: true, behind: 4, owe: 70 },
+    { k: 'Chapter meetings', kind: 'Percentage of events', t: 'Potential New Member 75%, Active 75%', td: 'Potential New Member 75% · Active 75%', blocked: true, behind: 4, owe: 70 },
     { k: 'Interviews', kind: 'Counter only', t: 'Nothing required', td: '–', cap: null, capD: 'No cap', behind: 0, owe: 18 }
   ];
   // Service progress, least done first. [id, done, pct, target, needed by now, status, override]
@@ -90,9 +90,9 @@
       { id: 't-refl', how: 'tick', title: 'Fall service reflection', meta: 'Closed Fri, Dec 18', st: 'closed' }
     ],
     managing: [
-      { id: 'm-waiver', how: 'form', title: 'Sign the risk waiver', meta: 'Was due Fri, Mar 12 · For Actives, Pledges · 43 of 48 done', st: 'waiting', go: 'task-members' },
-      { id: 'm-bylaws', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2 · For Pledges · 6 of 18 done', st: 'none', go: 'task-members' },
-      { id: 'm-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · For Pledges · 14 of 18 done', st: 'overdue', go: 'task-members' }
+      { id: 'm-waiver', how: 'form', title: 'Sign the risk waiver', meta: 'Was due Fri, Mar 12 · For Actives, PNMs · 43 of 48 done', st: 'waiting', go: 'task-members' },
+      { id: 'm-bylaws', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2 · For PNMs · 6 of 18 done', st: 'none', go: 'task-members' },
+      { id: 'm-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · For PNMs · 14 of 18 done', st: 'overdue', go: 'task-members' }
     ]
   };
   var TASK_LBL = { due: ['attention', 'Due soon'], overdue: ['danger', 'Overdue'], waiting: ['attention', 'Waiting for approval'], sentback: ['danger', 'Sent back'], done: ['done', 'Done'], closed: ['done', 'Closed'] };
@@ -153,10 +153,10 @@
 
   /* ================= The requirement form ================= */
   var KINDS = [['hours', 'Hours and minutes', 'Like 15 service hours.'], ['count', 'A count', 'Like 6 interviews.'], ['pct', 'A percentage of events', 'Like attending 75% of chapter meetings. Only events that give this requirement’s credit count.'], ['none', 'Counter only', 'Nothing is required. Nobody is behind on it.']];
-  var TYPES = [['Pledge', null], ['Active', null], ['Associate', 'Active'], ['Alumni', null]];
+  var TYPES = [['Potential New Member', null], ['Active', null], ['Associate', 'Active'], ['Alumni', null]];
   function targetCell(ctx, kind, type, o) {
     o = o || {};
-    var vals = { hours: { Pledge: ['10', '0'], Active: [o.changed ? '18' : '15', '0'] }, count: { Pledge: ['4'], Active: ['6'] }, pct: { Pledge: ['75'], Active: ['75'] } };
+    var vals = { hours: { 'Potential New Member': ['10', '0'], Active: [o.changed ? '18' : '15', '0'] }, count: { 'Potential New Member': ['4'], Active: ['6'] }, pct: { 'Potential New Member': ['75'], Active: ['75'] } };
     var v = (vals[kind] || {})[type];
     var ph = type === 'Associate' ? (kind === 'hours' ? (o.changed ? '18h' : '15h') : kind === 'count' ? '6' : '75%') : '';
     var badM = o.errM && type === 'Active'; // o.errM: Active's minutes are 75
@@ -240,7 +240,7 @@
     var prog = PROG;
     if (jlOff) prog = PROG.map(function (r) { return r[0] === 'jl' ? ['jl', '4h 30m', 30, '15h', '6h 34m', 'behind'] : r; }).sort(function (a, b) { return a[2] - b[2]; });
     // A new requirement: everyone who owes it starts at 0h, behind from day one of its term
-    if (st.name) prog = PROG.map(function (r) { var pl = D.member(r[0]).type === 'Pledge'; return [r[0], '0h', 0, pl ? '10h' : '15h', pl ? '4h 23m' : '6h 34m', 'behind']; });
+    if (st.name) prog = PROG.map(function (r) { var pl = D.member(r[0]).type === 'Potential New Member'; return [r[0], '0h', 0, pl ? '10h' : '15h', pl ? '4h 23m' : '6h 34m', 'behind']; });
     var rows = pct ? PCT : (st.filtered ? prog.filter(function (r) { return r[5] === 'behind'; }) : prog);
     var tr = rows.map(function (r) {
       var m = D.member(r[0]), bad, cells;
@@ -286,7 +286,7 @@
   }
   function targetsTab(ctx, st) {
     var pct = st.kind === 'pct';
-    var by = U.box({ title: 'By account type', aside: '<a href="#" data-go="req-form-edit">Edit amounts</a>', body: [['Pledge', pct ? '75%' : '10h'], ['Active', pct ? '75%' : '15h'], ['Associate', pct ? '75%, from Active' : '15h, from Active'], ['Alumni', null]].map(function (t) {
+    var by = U.box({ title: 'By account type', aside: '<a href="#" data-go="req-form-edit">Edit amounts</a>', body: [['Potential New Member', pct ? '75%' : '10h'], ['Active', pct ? '75%' : '15h'], ['Associate', pct ? '75%, from Active' : '15h, from Active'], ['Alumni', null]].map(function (t) {
       return '<div class="row"><div class="row-main"><div class="row-title">' + t[0] + '</div></div><span class="tnum' + (t[1] ? '' : ' muted') + '">' + (t[1] || 'Doesn’t owe it') + '</span></div>'; }).join('') });
     // st.adjusted: only these member ids are adjusted (['zm'] once Jordan's adjustment is removed)
     var adj = [['jl', '8h', 'Studying abroad until April.', 'Mar 2'], ['zm', '6h', 'Joined three weeks into the term.', 'Feb 9']].filter(function (o) { return !st.adjusted || st.adjusted.indexOf(o[0]) >= 0; });
@@ -308,7 +308,7 @@
       U.field({ label: 'Note', hint: 'Say what it’s for, like “Tutoring at Hoover High, Mar 12”.', inp: { value: cap ? 'Habitat for Humanity build, Mar 13' : st.noteErr ? '' : 'Tutoring at Hoover High, Mar 12', state: st.noteErr ? 'error' : '' }, err: st.noteErr ? 'Add a note.' : null }) +
       (cap ? '<div style="margin-top:16px">' + U.flash('attention', '<b>Only 1h of this counts.</b> Ethan Nguyen has 4h of the 5h cap on outside credit.') + '</div>' : '');
     if (st.picker) {
-      var rows = [['ak', 'You can’t add credit for yourself.', true], ['jl', 'Active · Fall 2024'], ['en', 'Active · Spring 2024'], ['lp', 'Pledge · Spring 2027']].map(function (x) { var mm = D.member(x[0]); return '<div class="pick-row' + (x[2] ? ' rq-dis' : '') + '" role="option"' + (x[2] ? ' aria-disabled="true"' : '') + '>' + U.av(mm, isD(ctx) ? 24 : 32) + (isD(ctx) ? '<div style="min-width:0"><span class="nm">' + esc(U.name(mm)) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span></div>' : '<div style="min-width:0"><div class="nm">' + esc(U.name(mm)) + '</div><div class="t-small muted">' + esc(x[1]) + '</div></div>') + '</div>'; }).join('');
+      var rows = [['ak', 'You can’t add credit for yourself.', true], ['jl', 'Active · Fall 2024'], ['en', 'Active · Spring 2024'], ['lp', 'Potential New Member · Spring 2027']].map(function (x) { var mm = D.member(x[0]); return '<div class="pick-row' + (x[2] ? ' rq-dis' : '') + '" role="option"' + (x[2] ? ' aria-disabled="true"' : '') + '>' + U.av(mm, isD(ctx) ? 24 : 32) + (isD(ctx) ? '<div style="min-width:0"><span class="nm">' + esc(U.name(mm)) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span></div>' : '<div style="min-width:0"><div class="nm">' + esc(U.name(mm)) + '</div><div class="t-small muted">' + esc(x[1]) + '</div></div>') + '</div>'; }).join('');
       body = memberF + '<div class="rq-pickres" role="listbox"><div class="pick-h">Members</div>' + rows + '</div>';
     }
     var toastTxt = cap ? 'Added 3h for Ethan Nguyen. Only 1h counts, because of the 5h cap.' : 'Added 2h for Jordan Lee.';
@@ -459,7 +459,7 @@
     st = st || {};
     var how = st.how || 'tick', edit = !!st.edit, R = edit ? 'task-edit' : 'task-new', errs = !!st.errors;
     var flash = errs ? U.flash('danger', 'Fix 3 problems before saving.', '<a href="#">Give the task a title.</a><br><a href="#">Choose a due date.</a><br><a href="#">Choose who it’s for.</a>') + '<div class="set-gap"></div>' : '';
-    var chosen = errs ? '' : '<div class="box chosen-box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Pledges', meta: 'Account type · 18 members' }) + '</div><p class="t-small muted" style="margin-top:8px">Covers 70 members</p>';
+    var chosen = errs ? '' : '<div class="box chosen-box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · 18 members' }) + '</div><p class="t-small muted" style="margin-top:8px">Covers 70 members</p>';
     var form = U.field({ label: 'Title', inp: { value: errs ? '' : 'Read the chapter bylaws', state: errs ? 'error' : '' }, err: errs ? 'Give the task a title.' : null }) +
       U.field({ label: 'Instructions', opt: true, input: '<div class="ta">' + (errs ? '' : 'Read the chapter bylaws before the pledge retreat. They’re in Shared files, under Chapter documents. Bring one question to the retreat.') + '</div>' }) +
       U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) +
@@ -492,7 +492,7 @@
     var file = 'sign-the-risk-waiver-' + tabSlug + '-2027-03-15.csv';
     var dl = function (full) { return U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + file + '.', full: full }); };
     var edit = function (full) { return U.btn('Edit task', { icon: 'pencil', size: 'lg', go: 'task-edit', full: full }); };
-    var top = head(ctx, 'Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, Pledges · 48 members', d ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (d ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
+    var top = head(ctx, 'Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, PNMs · 48 members', d ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (d ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
       '<div class="bleed">' + U.tabs([['all', 'All', 48], ['done', 'Done', st.none ? 45 : 43], ['waiting', 'Waiting for approval', st.none ? 0 : 2], ['overdue', 'Overdue', 3]].map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members:tab:' + t[0] }; })) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = st.none ? [] : TM.filter(function (r) { return tab === 'all' || r[1] === tab || (tab === 'overdue' && r[1] === 'sentback'); });
@@ -514,7 +514,7 @@
     if (cls) { var last = 0, prev = null; src = src.filter(function (b) { return D.member(b[0]).cls === 'Spring 2027'; }).map(function (b, i) { if (b[2] !== prev) { last = i + 1; prev = b[2]; } return [b[0], last, b[2]]; }); }
     var top = head(ctx, 'Leaderboards', 'This term’s credit, Spring 2027') +
       '<div class="bleed">' + U.tabs(reqs.map(function (r) { return { t: r, cur: r === req, act: 'rs:leaderboards:req:' + r }; })) + '</div>' +
-      '<div class="rq-who" data-act="rs:leaderboards:cls:' + (cls ? '' : 'pledge') + '">' + U.field({ label: 'Who', inp: { value: cls ? 'Spring 2027 new member class' : 'Whole chapter', select: true } }) + '</div>';
+      '<div class="rq-who" data-act="rs:leaderboards:cls:' + (cls ? '' : 'pledge') + '">' + U.field({ label: 'Who', inp: { value: cls ? 'Spring 2027 PNM class' : 'Whole chapter', select: true } }) + '</div>';
     var total = cls ? 18 : 52;
     var mine = src.filter(function (b) { return b[0] === D.me; })[0];
     var aside = mine && !st.empty ? 'You’re ' + ord(mine[1]) + ' of ' + total : '';
@@ -523,7 +523,7 @@
     else if (st.empty) body = U.box({ title: req, body: U.emptyRow('No ' + req + ' credit yet this term.') });
     else if (d) {
       var tr = src.map(function (b) { var m = D.member(b[0]); return '<tr' + (b[0] === D.me ? ' class="rq-me"' : '') + '><td class="r rq-rank">' + b[1] + '</td><td><span class="who">' + U.av(m, 24) + '<span class="strong">' + esc(U.name(m)) + '</span>' + (b[0] === D.me ? U.lbl('accent', 'You') : '') + '</span></td><td class="nw">' + esc(m.cls) + '</td><td class="r ' + (/^0/.test(b[2]) ? 'muted' : 'strong') + '">' + b[2] + '</td></tr>'; }).join('');
-      body = U.box({ title: req, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th><th>Member</th><th>New member class</th><th class="r">Credit</th>', rows: tr }) }) + pager(ctx, cls ? 6 : 16, total).replace('1–' + (cls ? 6 : 16), '1–' + src.length);
+      body = U.box({ title: req, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th><th>Member</th><th>PNM class</th><th class="r">Credit</th>', rows: tr }) }) + pager(ctx, cls ? 6 : 16, total).replace('1–' + (cls ? 6 : 16), '1–' + src.length);
     } else {
       body = U.box({ title: req, aside: aside, body: src.map(function (b) { var m = D.member(b[0]); return '<div class="row rq-lb"><span class="rq-rank tnum">' + b[1] + '</span>' + U.av(m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + (b[0] === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(m.cls) + '</div></div><span class="tnum ' + (/^0/.test(b[2]) ? 'muted' : 'strong') + '" style="align-self:center">' + b[2] + '</span></div>'; }).join('') }) + pager(ctx, src.length, total);
     }

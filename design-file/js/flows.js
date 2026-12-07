@@ -319,7 +319,7 @@
     ['Profiles by account type, and by who is looking', 'Layout › Member profile. What shows follows the account type’s requirements and the viewer’s permissions; the layout is the same.', [
       ['Active, seen by a member with no position: no Progress box, private fields, notes or “…”', [as('gl', rf('Phone', 'phone', 'mprofile', { id: 'jl' }, 'member')), as('gl', rf('Desktop', 'desktop', 'mprofile', { id: 'jl' }, 'member'))]],
       ['Active, seen by an officer who manages the roster: private fields, timeline notes, the “…” menu', [rf('Phone', 'phone', 'mprofile', { id: 'jl' }, 'officer'), rf('Desktop', 'desktop', 'mprofile', { id: 'jl' }, 'officer')]],
-      ['Pledge, seen by an officer: the Progress box shows what a pledge owes', [rf('Phone', 'phone', 'mprofile', { id: 'lp' }, 'officer')]],
+      ['Potential New Member, seen by an officer: the Progress box shows what a pledge owes', [rf('Phone', 'phone', 'mprofile', { id: 'lp' }, 'officer')]],
       ['Alumni, seen by an officer: owes nothing, so no Progress box', [rf('Phone', 'phone', 'mprofile', { id: 'bc' }, 'officer')]],
       ['Associate (an account type the chapter added), seen by an officer: owes only what its type owes', [rf('Phone', 'phone', 'mprofile', { id: 'sr' }, 'officer')]],
       ['Your own profile, as a member with no position: Edit profile, your private fields', [as('gl', rf('Phone', 'phone', 'mprofile', { own: true }, 'member'))]]
