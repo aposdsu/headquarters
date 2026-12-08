@@ -16,6 +16,10 @@ _Avoid_: Nickname, display name
 The chapter-defined kind of member, such as Potential New Member, Active or Alumni, recorded per **Term**. One account type can build on another.
 _Avoid_: Status, membership level
 
+**Graduation order**:
+The order of **Account types** a member moves along when officers use "Graduate members": Potential New Member, then Active, then Alumni. Changing one member's account type is the permission "Change a member's account type".
+_Avoid_: stage, membership stage
+
 **Group**:
 A named part of the chapter that holds **Positions**, such as the Executive Board or the Service Committee. Groups don't sit inside other groups.
 _Avoid_: Committee or team (as the general word)
@@ -54,10 +58,10 @@ A person with an HQ account (any account type, including alumni) who holds the a
 A separate login, outside the chapter's roles, used to set up the app and recover access.
 
 **Big** and **Little**:
-Each **Member** has at most one big, another member recorded by an officer. A member's littles are the members whose big they are. The words stay Big and Little.
+Another **Member** recorded as a member's big by an officer with "Edit the family tree". A member usually has one big but can have more, from the same **Family** or another. Each big is **official** (the member belongs to that big's **Line** and **Family**, drawn with a solid line) or **unofficial** (drawn with a dotted line, and it doesn't change the member's line). A member's littles are the members whose big they are. The words stay Big and Little.
 
 **Line**:
-A big, their littles, those littles' littles, and so on. A line starts with a **Member** who has no big on record and is named after them ("Ben Carter's line"). Each line is in one **Family**, or in no family until an officer puts it in one.
+A big, their littles, those littles' littles, and so on. A line follows official bigs only. It starts with a **Member** who has no official big on record and is named after them ("Ben Carter's line"). Each line is in one **Family**, or in no family until an officer puts it in one.
 _Avoid_: Family (for a line), named line
 
 **Family**:

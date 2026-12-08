@@ -122,6 +122,10 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-06: Client decision: the bell opens the notifications page directly, with no dropdown. Its number counts what's new since the member last opened the page. A notification stays unread until it's opened, and a notification that needs a decision (a held spot) has its buttons right in the list, as on LinkedIn.
 - 2026-12-06: Client decision, from comparing APOonline with HQ: added to Launch, six features APOonline has. (1) An event can give extra credit to its organiser and chairs, and to members who drive in a carpool, on top of its other credit. (2) An event can let any member volunteer to be an event chair. (3) A weekly email each Sunday evening listing the coming week's events a member can sign up for, which they can turn off. (4) Leaderboards can compare PNM classes with each other, as well as list the members in one. (5) One page to assign every position for a term at once, inviting anyone who isn't in HQ yet, and a warning to admins about positions with nobody in them. (6) National ID (APO's member number) and graduation class are built-in profile fields. The other APOonline features stay in "Not in this version" and the Later list.
 - 2026-12-06: Client decision: HQ gets a search, in the sidebar's top row on desktop and the app bar on phones. One box finds members (by name, preferred name or email), groups and positions, events, and HQ's own pages, showing only what that person may see. Pressing / or Ctrl+K opens it. Next to it: the bell, a settings button that opens the member's own settings, and on desktop a button that shrinks the sidebar to icons. This replaces "no global search".
+- 2026-12-08: Client decisions, from reviewing the design file: (1) The event form follows Google Calendar's: an "All day" option, a "Find a time" tab that holds the free-time heat map (no longer shown by default), where the officer picks a time by dragging across it. (2) One "Location" field replaces in person or online: it suggests addresses as the officer types and recognises a pasted meeting link (Zoom, Google Meet, Teams, Discord or another link). An event can have several locations, each with an optional note, so an event can be in person and online at once, or have several drop-off points. (3) The description is rich text, with formatting, images and tables, and the event's files sit right under it. (4) One date of a repeating event can be changed on its own (its requirements, who can see it, its credit or anything else); saving a change to a repeating event asks whether it applies to this event, this and following events, or all of them. (5) Editing an event uses the same form, filled in.
+- 2026-12-08: Client decisions: leaderboards are a table members sort by any column and filter by PNM class, and comparing PNM classes is a grouping option there. The roster has a card view with larger photos. The family tree fills the screen and can expand to fill the whole window; a member can have more than one big, from the same family or another, each marked official (a solid line, and the member appears in that family's tree) or unofficial (a dotted line). Editing the tree and creating families are permissions ("Edit the family tree", "Manage families"), given to the exec board by default.
+- 2026-12-08: Client decisions: the menu has a top group (Home, Events, Tasks and requirements, What I owe) and a Chapter group (Roster, Leaderboards, Shared files, Announcements, Store); Members and invitations and Groups and positions move from Admin to Officer. The Tasks page becomes "Tasks and requirements", listing every requirement and task. The home page's progress block lists every requirement, shows the credit a member is already signed up for next to what they've earned, and can be sorted. Opening the notifications page marks what it shows as read, and announcements there are marked by priority (urgent, important or standard).
+- 2026-12-08: Client decisions: feature switches are for developers only, with no screen in HQ. The word "stage" goes: a member's account type shows under their name, changing it is a permission ("Change a member's account type", exec board by default), and the order "Graduate members" follows is the "graduation order". On a member's own profile, a field only some people can see says who; other members don't see that line. Hours are typed in one field ("1:30", "1h 30m", "1.5"), where a plain number means hours.
 
 ## Assumptions
 
@@ -181,7 +185,7 @@ Everything below is in the Launch release unless it's marked otherwise.
   - For admins and for every member, it's a setting only the system admin can change, separately for admins and for everyone: Off, Optional (each member can turn it on for themselves in Settings) or Required. Admins never get less than everyone. The system admin also picks which kinds are allowed (an authenticator app such as Google Authenticator, a code sent by email, or both). Both settings start Off. Backup codes always come with it.
 - A separate system admin login, plus a recovery command for when nobody can get in.
 - System admin settings, which only the system admin can change: the two-step sign-in rules above, the System page's alerts, and how much uploads are compressed (quality and longest side for photos and for graphics, and the size caps), starting from the defaults in `docs/adr/0002-stack.md`. Changes apply to new uploads only.
-- Feature switches for every feature: off, on for testers, or on for everyone, changed by admins (`docs/adr/0013-feature-switches.md`).
+- Feature switches for every feature: off, on for testers, or on for everyone. They are for developers only, changed with a command, with no screen in HQ (client decision, 2026-12-08; `docs/adr/0013-feature-switches.md`).
 - The audit log, with a screen to read it.
 - A System page, part of the system admin's pages (the client's addition on 2026-12-03). It reads its numbers only when someone opens it, never in the background:
   - Database hours used this month against Neon's free 100, with the date it's on pace to run out and the cost of switching to the paid plan, plus data transfer against the free 5 GB.
@@ -202,7 +206,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - The menu: which pages show and in what order, for everyone, plus links such as the chapter website or Discord. Changing it is a permission, "Change the menu", given to admins by default. On phones, the first three pages after Home are the tabs.
 - Terms with names and dates, one marked current.
 - Account types the chapter defines, where one type can build on another.
-- Member profiles, and a roster grouped by account type. Each member can add a profile photo, optional, cropped to a square when they pick it. The roster and lists show a small copy and the profile page a larger one, both made small on the phone before upload, as social networks do (`docs/adr/0002-stack.md`). Members see everyone's photo, and the member or an officer who manages the roster can remove it.
+- Member profiles, and a roster grouped by account type, as a list or as cards with larger photos. Each member can add a profile photo, optional, cropped to a square when they pick it. The roster and lists show a small copy and the profile page a larger one, both made small on the phone before upload, as social networks do (`docs/adr/0002-stack.md`). Members see everyone's photo, and the member or an officer who manages the roster can remove it.
 - Built-in profile fields include National ID (APO's member number) and graduation class (client decision, 2026-12-06).
 - Profile fields the chapter adds, each with who can see it (every member, some account types, groups or positions, officers, or private), whether the chapter decides that or each member chooses for their own answer, and who can edit it. Built-in fields (phone, email, birthday, address) have the same settings.
   - Visible to every member by default: name (with the preferred first name in place of the first name), pronouns, contact phone, contact email, and birthday month and day.
@@ -216,8 +220,8 @@ Everything below is in the Launch release unless it's marked otherwise.
   - HQ shows the preferred first name everywhere it shows a name: the roster, profiles, sign-up lists, leaderboards, messages and emails. The full first name is seen only by the member and by officers who manage the roster, for records that need it.
   - Pronouns show next to the member's name on their profile and the roster. Members pick he/him, she/her or they/them, or type their own.
 - A page to check and correct the whole roster at once.
-- Membership stages and a "graduate members" action.
-- A family tree of bigs and littles. A family holds several lines. A line is a big, their littles, those littles' littles, and so on, and it's named after its first member ("Ben Carter's line"). Officers put each line in a family. It's drawn as a tree that members drag and zoom, with a list view too.
+- A graduation order of account types (Potential New Member, then Active, then Alumni) and a "graduate members" action that moves members along it. Changing a member's account type is a permission, "Change a member's account type", given to the exec board by default (client decision, 2026-12-08).
+- A family tree of bigs and littles. A family holds several lines. A line is a big, their littles, those littles' littles, and so on, and it's named after its first member ("Ben Carter's line"). Officers put each line in a family. It's drawn as a tree that members drag and zoom, with a list view too, and can expand to fill the window. A member can have more than one big, from the same family or another: an official big puts them in that family's tree too (a solid line), an unofficial one is a dotted line. Editing bigs and littles ("Edit the family tree") and creating families ("Manage families") are permissions, given to the exec board by default (client decision, 2026-12-08).
 - A dated timeline on each member's profile.
 - Removing a member from the chapter.
 - Deleting an account, a permission given to the exec board by default. It removes personal details and keeps the name in the chapter's history.
@@ -252,8 +256,8 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Officers add and delete credit by hand, and can block hand entry on a requirement.
 - A member's progress over this term, this year and all time, plus progress bars.
 - An officer's table of everyone's progress on one requirement.
-- Leaderboards per requirement and per PNM class, and a leaderboard comparing PNM classes with each other (client decision, 2026-12-06). Everyone is listed, members with no credit too.
-- Tasks: the admin work members have to get done, such as paying dues, filling out a form or submitting a transcript. Requirements earn credit; a task is simply done or not done. Each member sees their task list next to their requirements and progress.
+- Leaderboards per requirement: a table members sort by any column and filter by PNM class, with an option to group by PNM class to compare classes with each other (client decisions, 2026-12-06 and 2026-12-08). Everyone is listed, members with no credit too.
+- Tasks: the admin work members have to get done, such as paying dues, filling out a form or submitting a transcript. Requirements earn credit; a task is simply done or not done. Each member sees their tasks and every requirement with their progress on one page, "Tasks and requirements" (client decision, 2026-12-08).
   - Officers create a task with a title, instructions and a due date, and choose who it's for the same way as a requirement: account types, groups, positions or single members, for a term. Creating tasks is a permission, given to the exec board by default.
   - Each task is completed one of three ways:
     - Ticked off by the member.
@@ -275,7 +279,8 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Events with one main requirement (its type and calendar) and any number of extra requirements, each with a credit amount that may be zero.
 - Who can see and who can sign up: any mix of account types, groups and positions, or public.
 - Signing up and cancelling, with sign-ups that open, lock and close, and a note on a sign-up.
-- Repeating events, with the same options as Google Calendar. Every series ends.
+- Repeating events, with the same options as Google Calendar. Every series ends. One date can be changed on its own (its requirements, who can see it, its credit or anything else); saving a change asks whether it applies to this event, this and following events, or all of them (client decision, 2026-12-08).
+- The event form follows Google Calendar's: all-day events, and a "Find a time" tab with the free-time heat map. Its "Location" field suggests addresses and recognises meeting links; an event can have several locations, each with a note. The description is rich text with images and tables (client decision, 2026-12-08).
 - An organiser and event chairs. An event can let any member volunteer to be a chair (client decision, 2026-12-06).
 - Extra credit for the organiser and chairs, and for members who drive in a carpool, set per event on top of its other credit (client decision, 2026-12-06).
 - Attendance limits and a waiting list:
@@ -301,7 +306,7 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Events waiting to be closed sit in a queue.
 - Linked events, where credit counts only once a member has attended all of them. Each part can carry a fraction of the credit.
 - Carpools: who's driving and how many seats they have.
-- Files attached to events.
+- Files attached to events, shown under the description.
 - Cancelling an event keeps it and tells the people signed up. Deleting it says what will change first, and the members who were signed up get a notification.
 - Copying all attendees' emails or phone numbers with one click.
 
@@ -342,11 +347,11 @@ Everything below is in the Launch release unless it's marked otherwise.
 - The chapter store: items with sizes and prices. Members order and pay by Venmo outside the app, and the Treasurer marks the order paid. Pickup only.
 
 ### 8. Telling people things, and documents
-- A home page built from blocks each member can reorder and hide (client decision, 2026-12-06): my progress, announcements, my tasks, what I owe, my upcoming events, events I can sign up for, and recently shared files, in that order to start.
+- A home page built from blocks each member can reorder and hide (client decision, 2026-12-06): my progress (every requirement, with the credit the member is signed up for shown next to what they've earned, sorted the way they choose), announcements, my tasks, what I owe, my upcoming events, events I can sign up for, and recently shared files, in that order to start.
 - Announcements, with images.
 - Notifications:
   - A bell on every page with the number of new notifications. It opens the notifications page (client decision, 2026-12-06).
-  - A notifications page listing all of a member's notifications, newest first. Each one links to the event, minutes or other thing it's about, stays unread until it's opened, and can be marked read one at a time or all at once. One that needs a decision, such as a held spot, has its buttons in the list. It works the same on the web and in the installed phone app.
+  - A notifications page listing all of a member's notifications, newest first. Each one links to the event, minutes or other thing it's about, and opening the page marks what it shows as read (client decision, 2026-12-08). Announcements in it are marked by priority: urgent, important or standard. One that needs a decision, such as a held spot, has its buttons in the list. It works the same on the web and in the installed phone app.
   - What sends one, and who gets it:
 
     | What happened | Who's notified |
@@ -438,13 +443,14 @@ Confirmed in the tech lead's review. Each row links the decision record that exp
 | Store files | Profile photos, announcement images, check-in photos, event files, logo, files uploaded for tasks (kept private) | Cloudflare R2 through `aws4fetch`, in private buckets. Every upload is made small in the browser first (a 20 MB photo becomes about 60 KB as a profile photo), which also strips GPS location from photos; documents are capped at 10 MB ([stack](adr/0002-stack.md)). Members get links that last an hour ([stack](adr/0002-stack.md)) | None needed |
 | Back up the database nightly and keep 30 days | Recovery beyond Neon's 6-hour window | A scheduled GitHub Actions job runs `pg_dump`, encrypts the file and uploads it to a private R2 bucket. Never an Actions artifact ([background jobs](adr/0005-background-jobs.md)) | None needed |
 | Push notifications to phones | Notifications | Standard Web Push with `web-push`. No paid service | None needed |
+| Suggest addresses while typing an event's location | The event form | A places search service, chosen and brought to the client for approval before that ticket starts; until then the field takes any address typed in full | None needed |
 | Check a phone's location at check-in | QR check-in | The browser's location API | None needed |
 | Make QR codes that change | Check-in | `qrcode`, with the changing code computed in HQ | None needed |
 | Draw charts in reports | The report builder | Recharts, through shadcn/ui's chart component, approved by the client on 2026-12-04 ([stack](adr/0002-stack.md)) | None needed |
 | Read uploaded spreadsheets | Imports | CSV, read with `papaparse`. The file is never kept | None needed |
 | File bug reports as GitHub issues | Report a bug | A GitHub App the `aposdsu` organization owns ([security](adr/0012-security-defaults-for-launch.md)) | None needed |
 | Track errors | Operations | PostHog, free plan ([Recording how members use HQ](adr/0015-recording-how-members-use-hq.md)) | None needed |
-| Switch each feature off, on for testers, or on for everyone | Every feature, from milestone 1 | HQ's own switches in the database, no outside service ([Feature switches](adr/0013-feature-switches.md)) | None needed |
+| Switch each feature off, on for testers, or on for everyone | Every feature, from milestone 1, developers only | HQ's own switches in the database, changed with a command, no outside service ([Feature switches](adr/0013-feature-switches.md)) | None needed |
 | Catch bugs and UI problems on every change | Every ticket | Every earlier test rerun on every pull request, accessibility checks, component screenshot tests (full-page ones after launch), review, QA and design checks ([Catching bugs early](adr/0014-catching-bugs-early.md)) | None needed |
 | Record how members use HQ: clicks, recordings, heat maps | Finding problems nobody reports | PostHog, free plan ([Recording how members use HQ](adr/0015-recording-how-members-use-hq.md)) | None needed |
 | Run checks on every PR | Quality | GitHub Actions | None needed |
