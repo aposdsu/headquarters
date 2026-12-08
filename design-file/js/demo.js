@@ -297,12 +297,14 @@ window.DEMO = (function () {
      Every state (feedback 2026-12-08): a link in a "Fix 2 problems" flash moves to its field (Forms); a single choice's x clears it
      (Picker › Choosing one); a segmented control without its own act picks the segment; "Use $95.00" fills its field (Money);
      "Add size" and "Add option" add an empty row; the crop slider's zoom buttons zoom; a failed box's "Try again" loads it. */
+  // An attribute value made safe inside a [aria-label="…"] selector (quotes and backslashes).
+  function dxQ(v) { return window.CSS && CSS.escape ? CSS.escape(v) : String(v).replace(/[\\"]/g, '\\$&'); }
   var DX_OFF = ['roster', 'members', 'roster-check']; // being redesigned separately
   var DX_DROP = '.chosen, .fe-opt, .rq-part, .file-row, .mb-stage, .rp-col, .ev-size, tr, .row';
   var DX_MOVE = '.mb-stage, .rp-col, .chosen, .row, tr, .box';
   function dxState() { var k = key(S.route, S.params); S.dx = S.dx || {}; return S.dx[k] || (S.dx[k] = { drop: [], moves: [], more: false, sort: null, clear: [], segs: {}, fill: [], adds: [], zoom: 0 }); }
-  function dxFind(lab) { var p = lab.split('#'), all = device.querySelectorAll('[aria-label="' + p[0].replace(/"/g, '\\"') + '"]'); return all[+p[1] || 0] || null; }
-  function dxLab(el) { var lab = el.getAttribute('aria-label') || '', all = device.querySelectorAll('[aria-label="' + lab.replace(/"/g, '\\"') + '"]'); return lab + '#' + Array.prototype.indexOf.call(all, el); }
+  function dxFind(lab) { var p = lab.split('#'), all = device.querySelectorAll('[aria-label="' + dxQ(p[0]) + '"]'); return all[+p[1] || 0] || null; }
+  function dxLab(el) { var lab = el.getAttribute('aria-label') || '', all = device.querySelectorAll('[aria-label="' + dxQ(lab) + '"]'); return lab + '#' + Array.prototype.indexOf.call(all, el); }
   function dxFree(el) { return !el.closest('[data-act], [data-go], [data-ft], [data-rte]') && !el.disabled; }
   function dxIcon(b) { var svg = b.querySelector('svg'), t = document.createElement('div'); if (!svg) return ''; t.innerHTML = I('arrow-up', 16); return t.firstChild.innerHTML === svg.innerHTML ? 'arrow-up' : ''; }
   function dxCell(tr, c) { var td = tr.children[c]; return td ? td.textContent.trim() : ''; }
