@@ -122,7 +122,7 @@
         locs: [{ v: 'De Anza Cove, 3000 N Mission Bay Dr, San Diego', note: '' }], credit: [{ r: 'Service', a: '3' }, { r: 'Fellowship', a: '1' }], extra: [], drivers: [],
         limit: '20', dso: null, tso: null, dsl: 17, tsl: 17, opens: 'before', closes: 'half', endsBy: 'on', dend: 70, endsN: '8', organiser: 'pr', chairs: ['jl'] }
       : { ds: TODAY, de: TODAY, s: Math.ceil(NOW), e: Math.ceil(NOW) + 1, allDay: false, rep: 'none', see: 'all', signup: 'all', cal: 'Service', title: '', desc: '',
-        locs: [{ v: '', note: '' }], credit: [], extra: [], drivers: [], limit: '', dso: null, tso: null, dsl: null, tsl: null, opens: 'before', closes: 'half', endsBy: 'on', dend: 70, endsN: '8', organiser: D.me, chairs: [] };
+        locs: [{ v: '', note: '' }], credit: [{ r: '', a: '' }], extra: [], drivers: [], limit: '', dso: null, tso: null, dsl: null, tsl: null, opens: 'before', closes: 'half', endsBy: 'on', dend: 70, endsN: '8', organiser: D.me, chairs: [] };
   }
   var REP_OLD = { weekly: 'week', daily: 'day', monthly: 'month', custom: 'rule' };
   function formState(st) {
@@ -244,7 +244,7 @@
     var body = rows.map(function (r, i) {
       return '<div class="evf-crrow">' + selCtl(ctx, st, 'cr.' + kind + '.' + i, REQS.map(function (q) { return [q, q]; }), r.r, { ph: 'Choose a requirement', aria: 'Requirement', cls: 'grow' }) +
         liveIn('amt-' + kind + '-' + i, r.a, { ph: '0', suffix: r.r ? UNIT[r.r] : '', aria: 'Credit for ' + (r.r || 'this requirement'), cls: 'ev-num evf-amt', num: true }) +
-        U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + (r.r || 'this credit'), act: 'ev:fcrrm:' + kind + ':' + i, size: sz }) + '</div>';
+        (kind === 'credit' && i === 0 ? '<span class="evf-mainreq t-small muted">Main</span>' : U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + (r.r || 'this credit'), act: 'ev:fcrrm:' + kind + ':' + i, size: sz })) + '</div>';
     }).join('');
     return fld(label, (body ? '<div class="evf-crs">' + body + '</div>' : '') + '<div class="evf-add">' + U.btn(add || 'Add credit', { v: 'invisible', icon: 'plus', act: 'ev:fcradd:' + kind, size: sz }) + '</div>', { opt: kind !== 'credit', hint: hint });
   }
@@ -369,7 +369,7 @@
       fld('Check-in closes', selCtl(ctx, st, 'closes', closeItems, closesCur, { aria: 'Check-in closes', err: cerr, act: phone ? 'ev:ov:closes' : null }), { id: 'ev-checkin', err: cerr ? 'Check-in has to be open for at least 30 minutes. Choose a later time.' : null }) +
       (cerr ? '' : '<div class="t-small muted">Members can check in from ' + tLbl(open0) + ' to ' + tLbl(closeAt) + '. You can check people in by hand at any time, even after it closes.</div>');
     var details = locField(ctx, st, f) + rte(ctx, f) + files +
-      sec('Credit', credRows(ctx, st, f, 'credit', 'Credit for attending', 'Credit can be 0, to count the event without giving credit.') +
+      sec('Credit', credRows(ctx, st, f, 'credit', 'Credit for attending', 'The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.') +
         credRows(ctx, st, f, 'extra', 'Extra credit for running it', 'The organiser and chairs get this on top of the event’s credit when it closes.') +
         (st.carpools === 'off' ? '' : credRows(ctx, st, f, 'drivers', 'Credit for drivers', 'Members who drive in a carpool get this on top. Shown only while carpools are on.'))) +
       sec('Check-in', checkin) + sec('Linked events', linked);
@@ -384,7 +384,6 @@
     var org = D.member(f.organiser);
     var side = sec('Who can see and sign up', fld('Who can see it', selCtl(ctx, st, 'see', [['Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? 'Only the account types, groups and positions you choose.' : 'Every member can see it and its details.' })) + (someSee ? picker(AUD, 'Covers 58 members') : '') +
         fld('Who can sign up', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Who can sign up', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers 70 members.' })) + signPick) +
-      sec('Calendar', selCtl(ctx, st, 'cal', calIdx, f.cal, { aria: 'Calendar', help: 'The event shows on this calendar, in its color.' })) +
       sec('Organiser and chairs', fld('Organiser', '<div class="inp ev-one">' + U.av(org, 24) + '<span class="v"><span class="vt">' + esc(U.name(org)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear organiser', size: 'md', cls: 'clear' }) + '</div>') +
         fld('Event chairs', U.input({ icon: 'search', ph: 'Search members' }) + (f.chairs.length ? '<div class="box" style="margin-top:8px">' + f.chairs.map(function (c) { return U.chosen({ lead: U.av(D.member(c), d ? 24 : 32), name: U.name(D.member(c)), meta: 'Member' }); }).join('') + '</div>' : ''), { opt: true, hint: 'Chairs can edit the event, run check-in, add guests and close it.' }) + peopleExtras(ctx, st)) +
       sec('Sign-up limit and lock', fld('Attendance limit', liveIn('limit', f.limit, { ph: 'No limit', suffix: 'people', w: 136, cls: 'ev-num', aria: 'Attendance limit', num: true }), { opt: true, hint: 'Guests count toward it. When it’s full, members join the waiting list.' }) +

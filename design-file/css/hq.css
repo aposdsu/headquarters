@@ -2473,3 +2473,5 @@
 .hq .mb-frow > .mb-eyerow { margin-top: 0; flex: none; }
 .hq.sz-tablet .mb-frow .btn.mb-eye { height: 40px; }
 .hq .mb-frow .mb-eyemenu { left: auto; right: 0; }
+.hq .evf-mainreq { flex: none; width: 40px; text-align: center; }
+.hq.sz-desktop .evf-mainreq { width: 32px; }
