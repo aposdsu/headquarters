@@ -240,16 +240,16 @@
   }
   function progressTab(ctx, st) {
     var pct = st.kind === 'pct', d = isD(ctx), t = ctx.size === 'tablet';
-    var search = '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + (!isP(ctx) ? U.input({ value: st.filtered ? 'Behind' : 'Everyone', select: true, style: 'flex:none;width:160px', aria: 'Status' }) + U.input({ value: 'All account types', select: true, style: 'flex:none;width:160px', aria: 'Account type' })
+    var search = '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + (!isP(ctx) ? U.input({ value: st.filtered ? 'Behind' : 'Everyone', select: true, style: 'flex:none;width:160px', aria: 'Pace' }) + U.input({ value: 'All statuses', select: true, style: 'flex:none;width:160px', aria: 'Status' })
       : '<button type="button" class="btn" data-act="rs:req:filtered:' + (!st.filtered) + '">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered ? U.counter(1) : '') + '</button>') + '</div>' +
       (st.filtered && isP(ctx) ? '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Status Behind" data-act="rs:req:filtered:false">Status <b>Behind</b>' + I('x', 16) + '</button><a href="#" data-act="rs:req:filtered:false">Clear filters</a></div>' : '');
     // st.adjusted without 'jl': Jordan isn't adjusted yet, so owes Active's 15h and is behind
     var jlOff = st.adjusted && st.adjusted.indexOf('jl') < 0;
     var summary = '<p class="t-small muted rq-sum">' + (pct ? '70 members · <span class="danger-text strong">4 behind</span> · 1 can’t meet' : st.name ? '70 members · <span class="danger-text strong">70 behind</span> · 0 met' : '52 members · <span class="danger-text strong">' + (jlOff ? 7 : 6) + ' behind</span> · 3 met') + '</p>';
     // Tablet: the desktop's order, with the account type under the name in place of its own column, so the table fits 648px.
-    var headCells = d ? [sortTh('Member', false, null, 'sticky-col'), '<th>Account type</th>', sortTh('Progress', true, 'arrow-up'), '<th class="r">Required</th>', '<th class="r">Needed by now</th>', sortTh('Status', false)]
-      : t ? [sortTh('Member', false, null, 'sticky-col'), sortTh('Progress', true, 'arrow-up'), '<th class="r">Required</th>', '<th class="r">Needed by now</th>', sortTh('Status', false)]
-      : [sortTh('Member', false, null, 'sticky-col'), sortTh('Progress', true, 'arrow-up'), sortTh('Status', false), '<th class="r">Required</th>', '<th class="r">' + (pct ? 'Needed' : 'Needed by now') + '</th>', '<th>Account type</th>'];
+    var headCells = d ? [sortTh('Member', false, null, 'sticky-col'), '<th>Status</th>', sortTh('Progress', true, 'arrow-up'), '<th class="r">Required</th>', '<th class="r">Needed by now</th>', sortTh('Pace', false)]
+      : t ? [sortTh('Member', false, null, 'sticky-col'), sortTh('Progress', true, 'arrow-up'), '<th class="r">Required</th>', '<th class="r">Needed by now</th>', sortTh('Pace', false)]
+      : [sortTh('Member', false, null, 'sticky-col'), sortTh('Progress', true, 'arrow-up'), sortTh('Pace', false), '<th class="r">Required</th>', '<th class="r">' + (pct ? 'Needed' : 'Needed by now') + '</th>', '<th>Status</th>'];
     if (pct) headCells = headCells.map(function (h) { return h.replace('Needed by now', 'Needed'); });
     if (st.loading) return search + summary.replace(/>[\s\S]*</, '>&nbsp;<') + U.box({ body: tableBox({ head: headCells.join(''), rows: '' }) + U.skelRows(5) });
     if (st.empty) return U.box({ body: U.empty({ icon: 'users', title: 'No one owes Service this term.' }) });
@@ -552,7 +552,7 @@
       '<div class="bleed">' + U.tabs([['all', 'All', 48], ['overdue', 'Overdue', 3], ['waiting', 'Waiting for approval', st.none ? 0 : 2], ['done', 'Done', st.none ? 45 : 43]].map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members:tab:' + t[0] }; })) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = st.none ? [] : TM.filter(function (r) { return tab === 'all' || r[1] === tab || (tab === 'overdue' && r[1] === 'sentback'); });
-    var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Account type</th>';
+    var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Member status</th>';
     if (st.loading) return { nav: 'tasks', back: 'Tasks and requirements', width: d ? 'wide' : '', body: top + U.box({ body: tableBox({ head: head2, rows: '' }) + U.skelRows(5) }) };
     var empties = { overdue: 'No one is overdue.', done: 'No one has done it yet.', waiting: 'Nothing is waiting for approval.' };
     var box;

@@ -84,9 +84,9 @@
 
   function membersTab(ctx, st) {
     var d = isD(ctx), sel = !!st.sel, w = !isP(ctx); // w: the desktop's columns (tablet and desktop)
-    var search = '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members', aria: 'Search members' }) + (d ? U.input({ value: 'All account types', select: true, cls: 'mb-type', aria: 'Account type' }) : '') +
+    var search = '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members', aria: 'Search members' }) + (d ? U.input({ value: 'All statuses', select: true, cls: 'mb-type', aria: 'Status' }) : '') +
       '<button type="button" class="btn" data-act="note:Filter members">' + I('sliders-horizontal', 16) + '<span>Filter</span></button></div>';
-    if (st.loading) return search + U.box({ head: '<h2 class="t-section">Members</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="cbcol"></th><th>Name</th><th>Account type</th><th>Position</th><th>Last signed in</th><th></th></tr></thead></table></div>' + U.skelRows(5) });
+    if (st.loading) return search + U.box({ head: '<h2 class="t-section">Members</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="cbcol"></th><th>Name</th><th>Status</th><th>Position</th><th>Last signed in</th><th></th></tr></thead></table></div>' + U.skelRows(5) });
     var picked = st.overlay === 'graduate-none' ? ['bc', 'ns'] : ['df', 'jl', 'mc', 'bc'];
     // st.graduated: Diego, Jordan and Maya were just graduated, so their account type reads Alumni
     var rows = MEMBERS.map(function (r0, i) {
@@ -96,7 +96,7 @@
       var nameCell = '<span class="who">' + (w ? '' : cbx(on, 'Select ' + U.name(m), 'rs:members:sel:' + !sel)) + U.av(m, 24) + '<span class="mb-nm"><a href="#" class="strong mb-name" data-go="profile:' + r[0] + '">' + esc(U.name(m)) + '</a>' + (d ? ' <span class="muted t-small">' + esc(m.pronouns) + '</span>' : '') + '</span>' + (w ? '' : more(ctx, U.name(m), 'rs:members:overlay:rowmenu')) + '</span>';
       return '<tr' + (on ? ' class="mb-on"' : '') + '>' + (w ? '<td class="cbcol">' + cbx(on, 'Select ' + U.name(m), 'rs:members:sel:' + !sel) + '</td>' : '') + '<td class="sticky-col">' + nameCell + '</td><td class="nw">' + r[1] + '</td><td>' + (r[2] ? U.lbl('', r[2]) : '<span class="muted">—</span>') + '</td><td class="nw">' + last + '</td>' + (w ? '<td class="r">' + more(ctx, U.name(m), 'rs:members:overlay:rowmenu') + '</td>' : '') + '</tr>';
     }).join('');
-    var th = '<thead><tr>' + (w ? '<th class="cbcol">' + cbx(false, 'Select all') + '</th>' : '') + '<th class="sticky-col">' + (w ? '' : '<span class="who">' + cbx(false, 'Select all') + '<span>') + '<button class="sort on" type="button">Name ' + I('arrow-up', 16) + '</button>' + (w ? '' : '</span></span>') + '</th><th><button class="sort" type="button">Account type ' + I('arrow-up-down', 16) + '</button></th><th>Position</th><th>Last signed in</th>' + (w ? '<th><span class="sr-only">Actions</span></th>' : '') + '</tr></thead>';
+    var th = '<thead><tr>' + (w ? '<th class="cbcol">' + cbx(false, 'Select all') + '</th>' : '') + '<th class="sticky-col">' + (w ? '' : '<span class="who">' + cbx(false, 'Select all') + '<span>') + '<button class="sort on" type="button">Name ' + I('arrow-up', 16) + '</button>' + (w ? '' : '</span></span>') + '</th><th><button class="sort" type="button">Status ' + I('arrow-up-down', 16) + '</button></th><th>Position</th><th>Last signed in</th>' + (w ? '<th><span class="sr-only">Actions</span></th>' : '') + '</tr></thead>';
     var table = '<div class="tbl-wrap" style="position:relative"><table class="tbl mb-tbl' + (w && !d ? ' mb-tab' : '') + '">' + th + '<tbody>' + rows + '</tbody></table>' + (w ? '' : '<span class="fade-edge"></span>') + '</div>';
     var box = sel ? '<section class="box"><div class="box-h" style="padding:0"><div class="bulk-bar"><b>' + picked.length + ' selected</b>' + U.btn('Graduate…', { icon: 'graduation-cap', size: 'sm', act: 'rs:members:overlay:graduate' }) + '</div></div>' + table + '</section>'
       : U.box({ head: '<h2 class="t-section">601 members</h2>', body: table });
@@ -180,7 +180,7 @@
       var np = !err && st.newPerson, inv = np ? NEW_PERSON : M('lp');
       var names = '<div class="mb-names">' + U.field({ label: 'First name', inp: { value: err ? 'Jordan' : inv.first, state: err ? '' : 'focus' } }) + U.field({ label: 'Last name', inp: { value: err ? 'Lee' : inv.last } }) + '</div>';
       var body = names + emailField({ value: err ? (ov === 'invite-member' ? 'jordan.lee@example.edu' : 'lucia.romero@example.edu') : inv.email, err: err }) +
-        U.field({ label: 'Account type', hint: 'For Spring 2027.', inp: { value: 'Potential New Member', select: true } });
+        U.field({ label: 'Status', hint: 'For Spring 2027.', inp: { value: 'Potential New Member', select: true } });
       return modal(ctx, { title: 'Invite someone', cls: 'wide', body: body, foot: foot(ctx, greenBtn('Send invitation', err ? 'rs:members:overlay:invite' : 'rsx:members:tab,sent:invitations,true:Invitation sent to ' + U.name(inv) + '.')) });
     }
     if (ov === 'fix' || ov === 'add' || ov === 'change') {
@@ -198,7 +198,7 @@
         return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])), meta: already ? 'Already Alumni' : w[1] + ', then Alumni', right: already ? U.lbl('', 'No change') : '' });
       }).join('');
       var n = none ? 0 : 3;
-      var gbody = U.field({ label: 'Term', hint: 'Their account type for this term becomes Alumni. Earlier terms don’t change.', inp: { value: 'Spring 2027', select: true } }) +
+      var gbody = U.field({ label: 'Term', hint: 'Their status for this term becomes Alumni. Earlier terms don’t change.', inp: { value: 'Spring 2027', select: true } }) +
         '<div style="margin-top:16px">' + U.box({ title: 'Who changes', counter: n, body: who }) + '</div>';
       return modal(ctx, { title: 'Graduate ' + (none ? 2 : 4) + ' members', cls: 'wide tall', body: gbody, foot: foot(ctx, greenBtn('Graduate ' + n + ' members', 'rsx:members:sel:false:Graduated 3 members.', { disabled: none })) });
     }
@@ -521,7 +521,7 @@
     // Graduation order (was "Membership stages"; Kingsley, 2026-12-08): the order "Graduate members" moves people along.
     return '<div class="form-section"><h2 class="t-section">Graduation order</h2><p class="f-hint" style="margin-top:8px">The order Graduate members moves people along, like Potential New Member to Active to Alumni. Roster check lists account types in this order.</p>' +
       '<div class="mb-stage-box" style="margin-top:12px">' + U.box({ title: 'Graduation order', counter: order.length, body: rows }) + '</div>' + addBtn +
-      U.field({ label: 'Graduating makes members', hint: 'The account type members get when you graduate them. Usually the last in the order.', inp: { value: 'Alumni', select: true } }) + '</div>';
+      U.field({ label: 'Graduating makes members', hint: 'The status members get when you graduate them. Usually the last in the order.', inp: { value: 'Alumni', select: true } }) + '</div>';
   }
   window.MB = { stagesSection: stagesSection, saveBar: saveBar };
 

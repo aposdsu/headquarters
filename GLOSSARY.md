@@ -13,11 +13,15 @@ The first name a **Member** wants to be called. HQ shows it everywhere in place 
 _Avoid_: Nickname, display name
 
 **Account type**:
-The chapter-defined kind of member, such as Potential New Member, Active or Alumni, recorded per **Term**. One account type can build on another.
-_Avoid_: Status, membership level
+HQ's record of a **Member**'s **Status**, defined by the chapter (Potential New Member, Active, Associate, Alumni) and recorded per **Term**. One account type can build on another. Use it where HQ is being set up: Chapter settings, required amounts and dues by account type, who can see or sign up, permissions and email pickers.
+_Avoid_: membership level
+
+**Status**:
+A **Member**'s membership in APO: Potential New Member, Active, Associate or Alumni. Their **Account type** follows it. Use it wherever a screen talks about a member: profiles, the roster, Roster check, members lists, money and progress tables, the audit log. Changing it is the permission "Change a member's status".
+_Avoid_: stage, membership stage
 
 **Graduation order**:
-The order of **Account types** a member moves along when officers use "Graduate members": Potential New Member, then Active, then Alumni. Changing one member's account type is the permission "Change a member's account type".
+The order of **Account types** a member moves along when officers use "Graduate members": Potential New Member, then Active, then Alumni. Changing one member's status is the permission "Change a member's status".
 _Avoid_: stage, membership stage
 
 **Group**:

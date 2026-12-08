@@ -1005,7 +1005,7 @@ window.SCR = (function () {
     var unsaved = st.mode === 'unsaved' || st.mode === 'errors', phone = ctx.size === 'phone';
     var bounces = function (r) { return has(r, 'Email bounces'); };
     // Desktop widths (DESIGN.md › Roster check): Email 240, Phone 140, selects 180, dates 120, other fields 160.
-    var KEYS = [['email', 'Email', 'rc-email'], ['phone', 'Phone', 'rc-phone'], ['type', 'Account type, Spring 2027', 'rc-sel'], ['birthday', 'Birthday', 'rc-date'], ['major', 'Major', 'rc-text']];
+    var KEYS = [['email', 'Email', 'rc-email'], ['phone', 'Phone', 'rc-phone'], ['type', 'Status, Spring 2027', 'rc-sel'], ['birthday', 'Birthday', 'rc-date'], ['major', 'Major', 'rc-text']];
     var cell = function (v, key, r, cls) {
       // Phones show values: an empty required cell says "Missing", a bouncing email is red. Tapping the row opens the edit sheet.
       if (phone) return '<td class="nw">' + (v ? '<span' + (key === 'email' && bounces(r) ? ' class="danger-text"' : '') + '>' + esc(v) + '</span>' : '<span class="muted">Missing</span>') + '</td>';

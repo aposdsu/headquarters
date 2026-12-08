@@ -166,13 +166,13 @@
     var tcell = function (v) { return '<td class="r strong">' + (v ? money(v) : DASH) + '</td>'; };
     var showSel = U.input({ value: { owe: 'Owe (' + (st.nobody ? 0 : rows.length) + ')', paid: 'Paid up (62)', all: 'Everyone (70)' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
     var aside = (ctx.size !== 'phone' && !st.nobody ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + rows.length + ' emails.' }) : '') + '<span class="t-small muted">Show</span>' + showSel;
-    var heads = '<th class="r">Owes</th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Account type</th>';
+    var heads = '<th class="r">Owes</th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th>';
     var table;
     if (st.loading) table = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th>' + heads + '</tr></thead></table></div>' + U.skelRows(5);
     else if (st.nobody) table = U.emptyRow('Nobody owes anything.');
     else if (st.nomatch) table = U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx) }) });
     else table = (ctx.size === 'phone' ? '<div class="row mn-copy">' + U.btn('Copy emails', { size: 'lg', icon: 'copy', full: true, act: 'toast:Copied ' + rows.length + ' emails.' }) + '</div>' : '') +
-      '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort on" type="button">Owes ' + I('arrow-down', 16) + '</button></th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Account type</th></tr></thead><tbody>' + tr +
+      '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort on" type="button">Owes ' + I('arrow-down', 16) + '</button></th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th></tr></thead><tbody>' + tr +
       '<tr class="tot"><td class="sticky-col strong">Total</td>' + tcell(total) + '<td></td>' + tcell(sum(2)) + tcell(sum(3)) + tcell(sum(4)) + '<td></td></tr></tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>';
     var title = st.loading ? 'Members who owe' : st.nobody ? 'Nobody owes' : rows.length === 1 ? '1 member owes ' + money(total) : rows.length + ' members owe ' + money(total);
     return searchRow(ctx, 'Search members', st.filtered ? '<button type="button" class="chip" aria-label="Remove filter: Overdue only">Overdue <b>only</b>' + I('x', 16) + '</button>' : '') +
@@ -406,7 +406,7 @@
     if (o === 'change' || o === 'changezero' || o === 'changeerr' || o === 'changemulti') ov = duesDialog(ctx, { zero: o === 'changezero', err: o === 'changeerr', multi: o === 'changemulti' });
     if (o === 'removepay') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $30.00 more. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
     if (o === 'putback') ov = confirm(ctx, { title: 'Put Jordan Lee’s dues back to $85.00?', text: 'Jordan Lee will owe $40.00 more for Spring 2027 dues.', btn: 'Put back', act: 'toast:Saved.' });
-    var facts = U.box({ body: '<div class="fact-l"><span class="k">Owes</span><span><span class="tnum strong">' + total + '</span><div class="t-small muted tnum">' + (paid ? '$0.00' : w === 'done' ? '$55.00' : '$95.00') + ' in dues and fees</div></span></div><div class="fact-l"><span class="k">Account type</span><span>Active</span></div><div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" title="' + esc(m.email) + '">' + esc(m.email) + '</a></span></div>' });
+    var facts = U.box({ body: '<div class="fact-l"><span class="k">Owes</span><span><span class="tnum strong">' + total + '</span><div class="t-small muted tnum">' + (paid ? '$0.00' : w === 'done' ? '$55.00' : '$95.00') + ' in dues and fees</div></span></div><div class="fact-l"><span class="k">Status</span><span>Active</span></div><div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" title="' + esc(m.email) + '">' + esc(m.email) + '</a></span></div>' });
     var bar = U.btn('Record payment', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-member:overlay:pay' });
     // Tablet and desktop: the detail page's two columns. Tablets leave Record payment in the sticky action bar.
     if (ctx.size !== 'phone') {

@@ -356,7 +356,7 @@
   };
 
   /* ================= Audit log ================= */
-  var AUDIT = [['pr', 'changed {r}’s last day from May 15 to May 8.', 'Spring 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s account type to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
+  var AUDIT = [['pr', 'changed {r}’s last day from May 15 to May 8.', 'Spring 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s status to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
     ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Beach cleanup at Mission Bay', 'Event', 'Mar 14, 6:05 PM'], ['hq', 'added a $10.00 late fee for Liam Patel on {r}.', 'Spring dues', 'Dues', 'Mar 14, 12:00 AM'],
     ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'turned on the jobs alert at 80%.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
     ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true]];

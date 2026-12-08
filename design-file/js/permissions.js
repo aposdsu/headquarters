@@ -56,7 +56,7 @@
   var NEW_GROUP = { id: 'alumni', name: 'Alumni Relations Committee', pos: [] };
   function holders(g) { var s = {}; g.pos.forEach(function (p) { p[1].forEach(function (x) { s[x] = 1; }); }); return Object.keys(s).length; }
   var PERMS = [
-    ['Members', ['Invite and import members', 'Edit member details', 'Change a member’s account type', 'Remove members', 'Delete an account', 'Force a password reset', 'Download member details', 'Edit the family tree', 'Manage families']],
+    ['Members', ['Invite and import members', 'Edit member details', 'Change a member’s status', 'Remove members', 'Delete an account', 'Force a password reset', 'Download member details', 'Edit the family tree', 'Manage families']],
     ['Events', ['Create events', 'Close events', 'Share calendars']],
     ['Requirements and credit', ['Set requirements', 'Add credit by hand']],
     ['Tasks', ['Create tasks', 'Approve form answers']],
@@ -65,7 +65,7 @@
     ['Chapter', ['Manage groups and positions', 'Change permissions', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
   ];
   var ROLES = [
-    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download member details', 'Send announcements', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Change a member’s account type', 'Force a password reset'] },
+    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download member details', 'Send announcements', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Change a member’s status', 'Force a password reset'] },
     { id: 'organiser', name: 'Event organiser', n: 2, grants: 3, perms: ['Create events', 'Close events'] },
     { id: 'money', name: 'Treasurer money', n: 3, grants: 1, perms: ['Manage dues and fees', 'Manage the ledger'] },
     { id: 'members', name: 'Members', n: 1, grants: 2, perms: ['Send announcements'] }

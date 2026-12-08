@@ -198,7 +198,7 @@ window.DATA = (function () {
       { col: 'E-mail', sample: 'diego.flores@example.edu, maya.chen@example.edu', to: 'Email' },
       { col: 'Cell', sample: '(619) 555-0148, (619) 555-0131', to: 'Phone' },
       { col: 'Class', sample: 'Fall 2023, Spring 2025, Fall 2025', to: 'PNM class' },
-      { col: 'Status', sample: 'Active, Active, Alumni', to: 'Account type' },
+      { col: 'Status', sample: 'Active, Active, Alumni', to: 'Status' },
       { col: 'Notes', sample: 'Moved to Austin, (blank)', to: 'Don’t import' }
     ],
     importRows: [
