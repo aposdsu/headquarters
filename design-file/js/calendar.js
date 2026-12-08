@@ -1,7 +1,7 @@
 /* Events and the calendar (DESIGN.md › Screens designed so far › Events and the calendar; Components › Calendar entry,
    Calendar month grid, Calendar time grid, Calendar list). One Events page (Kingsley, 2026-12-06: "I don't see a difference
-   between Events and Calendar"): List, Day, 3 days (phones) or Week (tablet and desktop), and Month, showing or hiding
-   calendars, the event popover, and Google Calendar settings. The old calendar route opens this page in a calendar view.
+   between Events and Calendar"): List, Day, 3 days (phones) or Week (tablet and desktop), and Month, the Filter panel (which
+   events show, and which calendars), the event popover, and Google Calendar settings. The old calendar route opens this page in a calendar view.
    Placeholder data is March 2027 (data.js calEvents and googleEvents); today is Mon, Mar 15. */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
@@ -52,6 +52,18 @@
     return v;
   }
   function canCreate(ctx) { return ctx.role !== 'member'; }
+
+  /* ---------- More placeholder events, so Your lists hold 20 sign-ups and 20 that fit and scroll inside their boxes
+     (Kingsley, 2026-12-08). They're from Apr 11 on, after March's month grid ends, so March's views don't change. ---------- */
+  (function () {
+    if (D.calEvents.some(function (e) { return e.d >= 42; })) return;
+    var SIGNED = ['Campus garden workday', 'Senior center bingo', 'Habitat build day', 'Fellowship hike', 'Chapter meeting', 'Tutoring at Hoover High', 'Leadership retreat planning', 'Beach cleanup at Ocean Beach', 'Chapter meeting', 'Food bank sorting shift', 'Big–little dinner', 'Animal shelter walk', 'Chapter meeting', 'Spring formal setup', 'Blood drive volunteers'];
+    var FITS = ['Library book sale teardown', 'Park cleanup at Balboa', 'Study night', 'Coffee with alumni', 'Rescue mission meal service', 'Pickleball social', 'Interview practice', 'Canyon cleanup', 'Movie night', 'Reading buddies', 'Officer Q&A', 'Recycling drive', 'Potluck', 'Soup kitchen shift', 'Board games night', 'Trail restoration, part 2'];
+    var CAL = function (t) { return /meeting|planning|Q&A|Interview/.test(t) ? 'Chapter meetings' : /hike|dinner|social|night|Potluck|Pickleball|Coffee|formal/i.test(t) ? 'Fellowship' : 'Service'; };
+    var IDS = ['e1', 'e6', 'e7', 'e8'];
+    SIGNED.forEach(function (t, i) { D.calEvents.push({ d: 42 + i, s: [9, 13, 18, 10][i % 4], e: [12, 15, 19.5, 12][i % 4], k: 's', t: t, id: IDS[i % 4], cal: CAL(t), place: 'Student union' }); });
+    FITS.forEach(function (t, i) { D.calEvents.push({ d: 42 + i, s: [19, 8, 16, 11][i % 4], e: [21, 11, 18, 13][i % 4], k: 'c', t: t, id: IDS[(i + 1) % 4], cal: CAL(t), place: 'Aztec Student Union' }); });
+  })();
 
   /* ---------- Entries ---------- */
   // Spots for chapter events data.js lists only on the calendar.
@@ -215,8 +227,8 @@
     var head = '<h2 class="t-section">' + (d === TODAY ? 'Today · ' : '') + dayName(d) + '</h2>' + (st.loading ? '' : U.counter(es.length));
     return U.box({ head: head, body: st.loading ? U.skelRows(3) : es.length ? es.map(function (e) { return lrow(e, o); }).join('') : U.emptyRow('Nothing on this day.') });
   }
-  var LAST = 34; // data.js has chapter events up to Apr 3
-  // The chips' counters: upcoming sign-ups, and upcoming events that fit. Neither depends on the period or the calendars shown.
+  var LAST = 61; // chapter events run to Apr 30 (data.js, and the extra April events above)
+  // Show's counters: upcoming sign-ups, and upcoming events that fit. Neither depends on the period or the calendars shown.
   function counts(st) {
     var c = { signed: 0, fits: 0 }, all = mix(st, { show: 'all', hidden: [] });
     for (var d = TODAY; d <= LAST; d++) entries(d, all).forEach(function (e) { if (e.k === 'g') return; if (mine(e)) c.signed++; else if (fits(e, all)) c.fits++; });
@@ -260,19 +272,32 @@
     var labs = e.waiting ? U.lbl('attention', 'Waiting list') : e.held ? U.lbl('attention', 'Spot held') : '';
     return '<a class="cal-lrow ev-srow" href="#" data-go="event:' + e.id + '">' + U.calDot(e.cal) + '<div class="row-main"><div class="row-title">' + esc(e.t) + '</div><div class="row-meta">' + dayName(e.d) + ' · ' + (e.allDay ? 'All day' : fmt(e.s, true)) + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div></a>';
   }
+  // Each box lists every item, not the first few (Kingsley, 2026-12-08): the column fills the height left, the two boxes share it,
+  // and each box's rows scroll inside it between its header and its "Show on calendar" row.
   function sideBoxes(ctx, st, c) {
     var link = function (show) { return '<div class="ev-side-link">' + (st.show === show ? '<a href="#" data-act="calshow:all">Show all events</a>' : '<a href="#" data-act="calshow:' + show + '">Show on calendar</a>') + '</div>'; };
-    var mineRows = upcoming(st, mine, 3);
-    var boxes = [U.box({ head: '<h2 class="t-section">Your sign-ups</h2>' + U.counter(c.signed), body: mineRows.length ? mineRows.map(sideRow).join('') + link('signed') : U.emptyRow('You’re not signed up for anything coming up.') })];
+    var list = function (rows, lead) { return (lead || '') + '<div class="ev-sbody" tabindex="0" role="region" aria-label="' + rows.length + ' events">' + rows.map(sideRow).join('') + '</div>'; };
+    var mineRows = upcoming(st, mine, 999);
+    var boxes = [U.box({ cls: mineRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Your sign-ups</h2>' + U.counter(c.signed), body: mineRows.length ? list(mineRows) + link('signed') : U.emptyRow('You’re not signed up for anything coming up.') })];
     if (st.gc === false) boxes.push(U.box({ title: 'Fits your free time', body: '<div class="row-empty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'md', go: 'gcal' }) + '</div></div>' }));
-    else { var fitRows = upcoming(st, fits, 3); boxes.push(U.box({ head: '<h2 class="t-section">Fits your free time</h2>' + U.counter(c.fits), body: fitRows.length ? '<div class="row t-small muted">' + WHY + '</div>' + fitRows.map(sideRow).join('') + link('fits') : U.emptyRow('No open events fit your free time right now.') })); }
+    else { var fitRows = upcoming(st, fits, 999); boxes.push(U.box({ cls: fitRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Fits your free time</h2>' + U.counter(c.fits), body: fitRows.length ? list(fitRows, '<div class="row t-small muted ev-swhy">' + WHY + '</div>') + link('fits') : U.emptyRow('No open events fit your free time right now.') })); }
     return boxes;
   }
-  // Show: choice chips, one chosen, in every view (DESIGN.md › Components › Choice chips).
-  function chips(ctx, st) {
-    var c = counts(st);
-    var one = function (id, t, n) { var on = st.show === id; return '<button type="button" class="cchip' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-act="calshow:' + id + '">' + t + (n != null ? U.counter(n) : '') + '</button>'; };
-    return '<div class="cchips" role="radiogroup" aria-label="Show">' + one('all', 'All events') + one('signed', 'Signed up', c.signed) + one('fits', 'Fits your free time', st.gc === false ? null : c.fits) + '</div>';
+  // The filters that are on: a Show other than All events counts one, and each hidden calendar one.
+  function filterN(st) { return (st.show && st.show !== 'all' ? 1 : 0) + (st.hidden || []).length; }
+  // Filter (Kingsley, 2026-12-08): one button, which replaced the Calendars button and the Show chips. A default button with the
+  // sliders icon and a counter on tablet and desktop; on phones a 40px icon button on the period line, the counter as a badge.
+  function filterBtn(ctx, st) {
+    var n = filterN(st), sz = ctx.size === 'desktop' ? 'md' : 'lg', open = st.overlay === 'cals';
+    var aria = 'Filter' + (n ? ', ' + n + ' on' : '');
+    if (!big(ctx)) return '<button type="button" class="btn icon lg ev-fbtn" data-act="calcals" aria-label="' + aria + '" aria-haspopup="dialog" aria-expanded="' + open + '">' + I('sliders-horizontal', 16) + (n ? '<span class="ev-fbadge" aria-hidden="true">' + n + '</span>' : '') + '</button>';
+    return '<button type="button" class="btn ' + sz + ' ev-fbtn" data-act="calcals" aria-haspopup="dialog" aria-expanded="' + open + '"' + (n ? ' aria-label="' + aria + '"' : '') + '>' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (n ? U.counter(n) : '') + '</button>';
+  }
+  // A Show other than All events also shows as a filter chip under the toolbar (Components › Filter panel › Filter chips); its x goes back to All events.
+  var SHOW_T = { signed: 'Signed up', fits: 'Fits your free time' };
+  function showChip(st) {
+    if (!SHOW_T[st.show]) return '';
+    return '<div class="chips ev-chips"><button type="button" class="chip" data-act="calshow:all" aria-label="Remove filter: ' + SHOW_T[st.show] + '"><b>' + SHOW_T[st.show] + '</b>' + I('x', 16) + '</button></div>';
   }
 
   /* ---------- Header ---------- */
@@ -280,26 +305,25 @@
     var vs = views(ctx), cur = vs.map(function (v) { return v[1]; }).indexOf(st.view);
     return U.segs(vs.map(function (v) { return [v[0]]; }), cur, { act: 'calview', aria: 'View' });
   }
-  // Phone: pinned under the app bar, three lines in every view: Previous, the period, Next, Today and the two icon buttons;
-  // the view switch; then the Show chips.
+  // Phone: pinned under the app bar: Previous, the period, Next, then Today, Filter and New event; the view switch; and, while a
+  // Show other than All events is on, its filter chip.
   function headPhone(ctx, st, per) {
-    var acts = U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' }) +
-      (canCreate(ctx) ? U.btn('', { v: 'icon', icon: 'plus', aria: 'New event', go: 'event-form', size: 'lg' }) : '');
+    var acts = filterBtn(ctx, st) + (canCreate(ctx) ? U.btn('', { v: 'icon', icon: 'plus', aria: 'New event', act: 'ev:new', size: 'lg' }) : '');
     return '<div class="ev-head lines ev-h2l"><h1 class="sr-only">Events</h1><div class="ev-per ev-per1">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: 'lg' }) +
       '<h2 class="ev-period">' + esc(per.title) + '</h2>' + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: 'lg' }) + '<span class="grow"></span>' +
-      '<span class="ev-acts">' + U.btn('Today', { size: 'sm', act: 'caltoday' }) + acts + '</span></div>' + (st.noMonth ? '' : '<div class="ev-seg">' + segs(ctx, st) + '</div>') +
-      '<div class="ev-show">' + chips(ctx, st) + '</div></div>';
+      '<span class="ev-acts">' + U.btn('Today', { size: 'sm', act: 'caltoday' }) + acts + '</span></div>' + (st.noMonth ? '' : '<div class="ev-seg">' + segs(ctx, st) + '</div>') + showChip(st) + '</div>';
   }
-  // Tablet and desktop: the page header (desktop adds Hide summary), then the toolbar and the Show chips, pinned together.
+  // Tablet and desktop: the page header (desktop adds Hide summary), then the toolbar, one aligned row pinned at the top
+  // (Kingsley, 2026-12-08): Today, Previous, Next and the period on the left; the view switch and Filter on the right. Every
+  // control is 32px on desktop and 40px on tablets (touch sizes). A Show chip, when one is on, sits under the row.
   function headBig(ctx, st, per) {
     var hide = ctx.size === 'desktop' ? SCR.hideSummaryBtn(ctx, !!st.sumHidden, 'calsum') : '';
-    var ph = '<div class="ph c ev-ph"><h1 class="t-page">Events</h1><div class="ph-acts">' + hide + (canCreate(ctx) ? U.btn('New event', { v: 'primary', size: 'lg', go: 'event-form' }) : '') + '</div></div>';
-    // Tablets: touch sizes (40px), and "Calendars" as an icon button so the toolbar fits one 648px line.
-    var tb = ctx.size === 'tablet';
-    var left = U.btn('Today', { size: tb ? 'lg' : 'sm', act: 'caltoday' }) + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: tb ? 'lg' : 'md' }) +
-      U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: tb ? 'lg' : 'md' }) + '<h2 class="t-section ev-period">' + esc(per.title) + '</h2>';
-    var right = (st.noMonth ? '' : segs(ctx, st)) + (tb ? U.btn('', { v: 'icon', icon: 'sliders-horizontal', aria: 'Calendars', act: 'calcals', size: 'lg' }) : U.btn('Calendars', { icon: 'sliders-horizontal', act: 'calcals', size: 'md' }));
-    return { ph: ph, bar: '<div class="ev-bar lines"><div class="ev-bar-row"><div class="ev-bar-l">' + left + '</div><div class="ev-bar-r">' + right + '</div></div><div class="ev-show">' + chips(ctx, st) + '</div></div>' };
+    var ph = '<div class="ph c ev-ph"><h1 class="t-page">Events</h1><div class="ph-acts">' + hide + (canCreate(ctx) ? U.btn('New event', { v: 'primary', size: 'lg', act: 'ev:new' }) : '') + '</div></div>';
+    var sz = ctx.size === 'tablet' ? 'lg' : 'md';
+    var left = U.btn('Today', { size: sz, act: 'caltoday' }) + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: sz }) +
+      U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: sz }) + '<h2 class="t-section ev-period">' + esc(per.title) + '</h2>';
+    var right = (st.noMonth ? '' : segs(ctx, st)) + filterBtn(ctx, st);
+    return { ph: ph, bar: '<div class="ev-bar lines"><div class="ev-bar-row"><div class="ev-bar-l">' + left + '</div><div class="ev-bar-r">' + right + '</div></div>' + showChip(st) + '</div>' };
   }
 
   /* ---------- Overlays ---------- */
@@ -351,9 +375,15 @@
     var field = '<div class="f-label">Color</div>' + U.swatches('Service', { row8: big(ctx) }) + '<p class="t-small muted" style="margin-top:8px">Its calendar and credit labels use this color.</p>';
     return { nav: 'requirements', back: big(ctx) ? null : 'Requirements', body: '<h1 class="t-page">Service</h1><p class="t-small muted" style="margin:4px 0 16px">Only the Color field is drawn here.</p>' + U.box({ body: '<div style="padding:16px">' + field + '</div>' }) };
   };
+  // The filter panel's Show group: three rows, a check on the chosen one and its counter on the right, applied at once.
+  function showList(ctx, st) {
+    var c = counts(st);
+    var one = function (id, t, n) { var on = (st.show || 'all') === id; return '<a href="#" class="menu-item ev-shopt" role="menuitemradio" aria-checked="' + on + '" data-act="calshow:' + id + '"><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t">' + t + '</span>' + (n != null ? U.counter(n) : '') + '</a>'; };
+    return '<div class="cal-grp ev-showgrp" role="group" aria-label="Show"><div class="pick-h">Show</div>' + one('all', 'All events') + one('signed', 'Signed up', c.signed) + one('fits', 'Fits your free time', st.gc === false ? null : c.fits) + '</div>';
+  }
   function calendarsList(ctx, st) {
     var hid = st.hidden || [];
-    var chap = '<div class="cal-grp"><div class="pick-h">Chapter calendars</div>' + D.calendars.map(function (c) {
+    var chap = '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">HQ calendars</div>' + D.calendars.map(function (c) {
       var row = U.check(hid.indexOf(c) < 0, c, null, 'caltoggle:' + c).replace('<span><span>', '<span><span>' + U.calDot(c, true) + ' ');
       // Members get the Share button only (DESIGN.md › Sharing calendars: everyone sees it); color-setters also get the color button, and events.js puts Share before it.
       if (ctx.role === 'member') return row.replace(/<\/label>$/, U.btn('', { v: 'icon', icon: 'share', aria: 'Share ' + c + ' calendar', act: 'ev:go:cal-share', size: 'md', cls: 'cal-share' }) + '</label>');
@@ -365,14 +395,20 @@
         '<p class="t-small muted" style="padding:4px 16px 0">Hidden calendars don’t count toward your free time.</p><div style="padding:8px 16px 0"><a href="#" data-go="gcal">Google Calendar settings</a></div></div>';
     return chap + goog;
   }
+  // The filter panel (Components › Filter panel): Show, then the calendars. A 360px popover under Filter on tablet and desktop, with
+  // "Clear all" as a link at its bottom; a sheet on phones, with "Clear all" and a green button that counts what the filters leave.
   function calendarsOverlay(ctx, st) {
-    if (big(ctx)) return '<div class="popover menu open-in ev-calpop" style="top:136px;right:' + (ctx.size === 'desktop' ? 32 : 24) + 'px" data-anchor="calcals" data-place="below" role="dialog" aria-label="Calendars">' + calendarsList(ctx, st) + '</div>';
-    return SCR.sheet(ctx, { title: 'Calendars', body: calendarsList(ctx, st), foot: U.btn('Done', { v: 'primary', size: 'lg', act: 'close-overlay' }) + U.btn('Show all', { v: 'invisible', size: 'lg', act: 'calshowall' }), stack: true, cls: 'tall' });
+    var body = showList(ctx, st) + calendarsList(ctx, st);
+    if (big(ctx)) return '<div class="popover menu open-in ev-calpop" style="top:136px;right:' + (ctx.size === 'desktop' ? 32 : 24) + 'px" data-anchor="calcals" data-place="below" role="dialog" aria-label="Filter events">' + body +
+      '<div class="ev-clear">' + (filterN(st) ? '<a href="#" data-act="calclear">Clear all</a>' : '<span class="muted">Clear all</span>') + '</div></div>';
+    var per = period(st.view, st.date), n = 0;
+    for (var d = per.from; d <= per.to; d++) n += entries(d, st).filter(function (e) { return e.k !== 'g'; }).length;
+    return SCR.sheet(ctx, { title: 'Filter events', body: body, foot: '<div class="ev-ffoot">' + U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'calclear', disabled: !filterN(st) }) + U.btn('Show ' + n + (n === 1 ? ' event' : ' events'), { v: 'primary', size: 'lg', act: 'close-overlay', cls: 'grow' }) + '</div>', cls: 'tall' });
   }
 
   /* ---------- The page ---------- */
   // st: view list|day|3day|week|month, show all|signed|fits, early (List shows this month's days before today), sumHidden, date (the anchor day), sel (the phone month's chosen day),
-  // hidden (calendars), over (the demo's sign-ups), pop, dayPop, overlay cals|color, colorCal, gc false (not connected), gAuto,
+  // hidden (calendars), over (the demo's sign-ups), pop, dayPop, overlay cals (the filter panel)|color, colorCal, gc false (not connected), gAuto,
   // noMonth (month-calendar off: List only), m1, loading, emptyPeriod, later (an empty July), gfail, gend, failed, tz, scrollPage.
   S.events = function (ctx, st) {
     st = mix(st);
@@ -383,7 +419,9 @@
     st.sel = st.sel == null ? st.date : +st.sel;
     st.show = st.show || 'all';
     st.gShow = st.gc !== false && !st.gfail && !st.gend;
-    var per = period(st.view, st.date), fill = !st.failed && ['day', '3day', 'week', 'month'].indexOf(st.view) >= 0;
+    // Desktop with Your lists beside the view fills the height in List too, so the column can split it (List then scrolls inside its area).
+    var side = ctx.size === 'desktop' && !st.sumHidden && !st.failed;
+    var per = period(st.view, st.date), fill = !st.failed && (['day', '3day', 'week', 'month'].indexOf(st.view) >= 0 || side);
     var hb = big(ctx) ? headBig(ctx, st, per) : null, head = hb ? hb.bar : headPhone(ctx, st, per);
     // Lines under the header: hidden calendars, nothing in the period, the timezone, Google's flashes.
     var hiddenN = (st.hidden || []).length, total = D.calendars.length + D.googleCals.length, notes = '';
@@ -407,7 +445,7 @@
     var overlay = st.overlay === 'color' ? colorMenu(ctx, st) : st.overlay === 'cals' ? calendarsOverlay(ctx, st) : st.pop && big(ctx) ? popover(ctx, st) : st.dayPop && big(ctx) ? dayPopover(ctx, st) : '';
     var inner = head + notes + '<div class="cal-view">' + view + '</div>';
     // Desktop: Your lists beside the view, unless hidden (DESIGN.md › Events and the calendar › Your lists, desktop).
-    if (ctx.size === 'desktop' && !st.sumHidden && !st.failed) inner = '<div class="ev-cols"><div class="ev-main">' + inner + '</div><aside class="ev-side" aria-label="Your lists">' + (st.loading ? '' : sideBoxes(ctx, st, counts(st)).join('')) + '</aside></div>';
+    if (side) inner ='<div class="ev-cols"><div class="ev-main">' + inner + '</div><aside class="ev-side" aria-label="Your lists">' + (st.loading ? '' : sideBoxes(ctx, st, counts(st)).join('')) + '</aside></div>';
     var body = (hb ? hb.ph : '') + '<div class="ev-page v-' + st.view + (fill ? ' fill' : '') + (hb ? '' : '') + '"' + (st.scrollPage ? ' data-pagescroll="' + st.scrollPage + '"' : '') + '>' + inner + '</div>';
     return { nav: 'events', body: body, overlay: overlay, toast: st.toast };
   };
@@ -450,7 +488,15 @@
   function after(root, keep) {
     root = root || document;
     root.querySelectorAll('[data-scroll7]').forEach(function (s) { s.scrollTop = keep != null ? keep : +s.getAttribute('data-scroll7') || 0; });
-    root.querySelectorAll('[data-pagescroll]').forEach(function (el) { var sc = el.classList.contains('fill') ? el.querySelector('.cal-daybox') : el.closest('.main-scroll'); if (sc) sc.scrollTop = +el.getAttribute('data-pagescroll'); });
+    root.querySelectorAll('[data-pagescroll]').forEach(function (el) { var sc = el.classList.contains('fill') ? el.querySelector('.cal-daybox') || (el.classList.contains('v-list') ? el.querySelector('.cal-view') : null) : el.closest('.main-scroll'); if (sc) sc.scrollTop = +el.getAttribute('data-pagescroll'); });
+    // A box that fills the rest of the screen and scrolls inside once it's taller (the event page's sign-up list, tablet and desktop):
+    // its height is what's left from its top to the bottom of the scrolling area, less the page's bottom padding.
+    root.querySelectorAll('[data-fillrest]').forEach(function (bx) {
+      var sc = bx.closest('.main-scroll'); if (!sc || !sc.clientHeight) return;
+      var app = bx.closest('.hq.app'), k = app && app.offsetWidth ? app.getBoundingClientRect().width / app.offsetWidth : 1;
+      var top = (bx.getBoundingClientRect().top - sc.getBoundingClientRect().top) / k + sc.scrollTop;
+      bx.style.maxHeight = Math.max(320, Math.round(sc.clientHeight - top - 24)) + 'px';
+    });
     root.querySelectorAll('[data-anchor]').forEach(function (pop) {
       var app = pop.closest('.hq.app'); if (!app) return;
       var a = app.querySelector('[data-act="' + pop.getAttribute('data-anchor') + '"]'); if (!a) return;

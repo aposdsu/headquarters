@@ -31,21 +31,21 @@ window.DEMO = (function () {
 
   /* ---------- Routes ---------- */
   var JUMPS = [
-    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Events: List', 'calview:list'], ['Events: Day', 'calview:day'], ['Events: Week (3 days on a phone)', 'calview:week'], ['Events: Month', 'calview:month'], ['Your settings', 'settings'], ['Your settings: Account', 'set-account'], ['Your settings: Notifications', 'set-notifications'], ['Your settings: Google Calendar', 'gcal'], ['Your settings: Privacy', 'set-privacy'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Customize home', 'customize'], ['Shared files', 'files']]],
+    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Events: List', 'calview:list'], ['Events: Day', 'calview:day'], ['Events: Week (3 days on a phone)', 'calview:week'], ['Events: Month', 'calview:month'], ['Your settings', 'settings'], ['Your settings: Account', 'set-account'], ['Your settings: Notifications', 'set-notifications'], ['Your settings: Google Calendar', 'gcal'], ['Your settings: Privacy', 'set-privacy'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks and requirements', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Customize home', 'customize'], ['Shared files', 'files']]],
     ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['Chapter settings', 'chapter']]],
     ['Events', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Meeting minutes on an event', 'meeting']]],
     ['Free time, setup', [['Free time', 'free-time'], ['Create event: when they’re free', 'event-heat'], ['Setup checklist', 'setup'], ['Admin home during setup', 'setup-home']]],
-    ['Family tree', [['Family tree', 'family-tree'], ['Manage families', 'families'], ['A family', 'family-form']]],
+    ['Family tree', [['Family tree', 'family-tree'], ['Everyone in a family', 'family-members'], ['Manage families', 'families'], ['A family', 'family-form']]],
     ['Check-in, forms, store, reports', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
     ['Groups, positions, permissions', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Hand-over task', 'handover']]],
     ['Money', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget']]],
-    ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
-    ['Members and access', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Membership stages', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
-    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Google connection', 'ch-google'], ['Feature switches', 'switches'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
+    ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks and requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
+    ['Members and access', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
+    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Google connection', 'ch-google'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
     ['System admin login', [['System page', 'sys:system'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]],
-    ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: compare PNM classes', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
+    ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: grouped by PNM class', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
   ];
   var PLACEHOLDER = {
     link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
@@ -69,7 +69,7 @@ window.DEMO = (function () {
     var id = r, st = {};
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
-      case 'home': st = { order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }; break;
+      case 'home': st = evMerge({ order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }, S.rs.home); break; // + My progress's sort (S.rs.home.psort, pmenu)
       case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
       case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]); break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
@@ -81,10 +81,10 @@ window.DEMO = (function () {
       case 'set-notifications': st = { push: S.set.push, over: S.set.over }; break;
       case 'set-privacy': st = { rec: S.set.rec }; break;
       case 'unsubscribe': st = { state: S.set.unsub, kind: S.set.unsubKind }; break;
-      case 'roster': st = { tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }; break;
+      case 'roster': st = evMerge({ tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }, S.rs.roster); break; // S.rs.roster: the List or Cards view (rs:roster:view)
       case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
       case 'profile-edit': st = evMerge({ overlay: ov === 'crop' ? 'crop' : null }, S.rs['profile-edit']); break; // + who-can-see menus (members.js)
-      case 'notifications': st = { tab: S.ntab, read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.ntab === 'unread' ? S.nt.snap : null }; break;
+      case 'notifications': st = { read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.nt.snap }; break; // snap: new this visit
       case 'files': st = S.rs.files || {}; break; // comms.js draws it
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', extra: true, decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
@@ -116,7 +116,7 @@ window.DEMO = (function () {
     if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
     if ((r === 'home' || r === 'announcements') && !S.urgentOff && S.role !== 'sysadmin') page.banner = page.banner || SCR.urgentBanner(); // until it's dismissed
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
-    if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'notifications', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0) page.back = 'Back';
+    if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0 && !(r === 'profile' && (!p.id || p.id === D.me))) page.back = 'Back'; // top-level pages (Notifications, Your profile) have no way back (Kingsley, 2026-12-08)
     return SCR.shell(ctx, SCR.pageWidth(id, page));
   }
 
@@ -190,6 +190,8 @@ window.DEMO = (function () {
     // The Calendar is part of Events now: old calendar links open Events, calview:<view> in that view.
     if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'events'; id = null; }
     if (r === 'calendar') { if (!S.cal.view || S.cal.view === 'list') S.cal.view = 'month'; r = 'events'; }
+    // The jump list's Edit event (and its address): the event form, filled in.
+    if (r === 'ev' && id === 'edit-form') { S.rs['event-form'] = { mode: 'edit' }; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); r = 'event-form'; id = null; }
     S.cal.pop = S.cal.dayPop = null; // an event or day popover closes when the member goes anywhere
     S.panel = null; // so does the details panel ("Open full page" goes to the row's page)
     var customize = r === 'customize'; if (customize) r = 'home'; // the demo's jump to Customize home: home with the dialog open
@@ -223,11 +225,12 @@ window.DEMO = (function () {
   function ntFind(id) { return D.notifications.filter(function (n) { return n.id === id; })[0]; }
   function ntUnread(n) { return S.nt.done[n.id] ? false : S.nt.read[n.id] != null ? !S.nt.read[n.id] : !!n.unread; }
   function ntUnreadIds() { return D.notifications.filter(ntUnread).map(function (n) { return n.id; }); }
-  // Opening the page clears the badge (what's new), and nothing else. It opens on Unread while anything is unread.
+  // Opening the page clears the badge and marks what it shows as read (Kingsley, 2026-12-08). What was new stays
+  // highlighted until the member leaves the page (S.nt.snap), so they can still see what came in.
   function openNotifications() {
     S.unread = 0; S.nt.menu = null;
     var ids = ntUnreadIds();
-    S.ntab = ids.length ? 'unread' : 'all'; S.nt.snap = ids;
+    S.nt.snap = ids; ids.forEach(function (id) { S.nt.read[id] = true; });
   }
   function ntAct(k, v) {
     var n = ntFind(v);
@@ -389,6 +392,7 @@ window.DEMO = (function () {
       case 'calcals': S.overlay = 'cals'; break;
       case 'caltoggle': var hi = S.cal.hidden.indexOf(v); if (hi >= 0) S.cal.hidden.splice(hi, 1); else S.cal.hidden.push(v); break;
       case 'calshowall': S.cal.hidden = []; break;
+      case 'calclear': S.cal.hidden = []; S.cal.show = 'all'; break; // the filter panel's Clear all
       case 'calsel': S.cal.sel = +v; break;
       case 'calday': S.cal.dayPop = +v; S.cal.pop = null; break;
       case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone') { go('event:' + en.id); return; } S.cal.pop = v; S.cal.dayPop = null; break;
@@ -444,7 +448,7 @@ window.DEMO = (function () {
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
         if (/^decide\d+$/.test(k)) { var i = +k.slice(6), j = +v; S.decisions[i] = ['ok', 'no', 'ex'][j]; break; }
-        if (k === 'jump' && v === 'ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; go('event-form'); return; }
+        if (k === 'jump' && v === 'ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); go('event-form'); return; }
         if (k === 'jump') { go(v); return; } // go() opens calview:<view> as Events in that view
         return;
     }
@@ -546,7 +550,7 @@ window.DEMO = (function () {
       device.addEventListener('dragend', function () { if (dragKey) { dragKey = null; render(true); } });
       // The browser's Back and Forward move between the demo's screens.
       window.addEventListener('popstate', function () { if (/^#demo\//.test(location.hash)) fromHash(); });
-      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; syncHash(false); render(false); return; } if (a === 'jump:ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; document.querySelector('#vw').classList.remove('left-open'); go('event-form'); return; } if (a === 'jump:event-form') S.rs['event-form'] = {}; if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
+      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; syncHash(false); render(false); return; } if (a === 'jump:ev:edit-form' || a === 'jump:event-form') { S.rs['event-form'] = a === 'jump:ev:edit-form' ? { mode: 'edit' } : {}; S.overlay = null; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); } if (a === 'jump:ev:edit-form') { document.querySelector('#vw').classList.remove('left-open'); go('event-form'); return; } if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
       window.addEventListener('resize', fitDevice);
       if (window.ResizeObserver) new ResizeObserver(fitDevice).observe(stage);
       mounted = true;

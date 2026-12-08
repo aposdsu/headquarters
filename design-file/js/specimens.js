@@ -277,11 +277,11 @@ window.SPEC = (function () {
     return '<p class="spec-note">' + (ctx.size === 'tablet' ? 'Tablet: at the bottom of the content column; the label on the left, buttons at their natural width on the right, the primary last.' : 'Phone and tablet. Fixed above the tab bar; the page gets matching bottom padding.') + '</p>' + grid([
       cell('Open', b(U.btn('Sign up', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Add a note', { size: 'bar' })), 360),
       cell('Signing up', b(U.btn('Sign up', { v: 'primary', size: 'bar', cls: 'grow', loading: true, loadingText: 'Signing up…' }) + U.btn('Add a note', { size: 'bar', disabled: true })), 360),
-      cell(ctx.size === 'phone' ? 'Already signed up: Edit note is an icon button, so it fits 320px' : 'Already signed up', b(U.lbl('accent', 'Signed up') + '<span class="grow"></span>' + (ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'sticky-note', aria: 'Edit note', size: 'lg' }) : U.btn('Edit note', { size: 'bar' })) + U.btn('Cancel sign-up', { size: 'bar' })), 360),
+      cell(ctx.size === 'phone' ? 'Already signed up: Edit note is an icon button, so it fits 320px' : 'Already signed up', b(SCR.myStatus('circle-check', 'success', 'You’re signed up') + '<span class="grow"></span>' + (ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'sticky-note', aria: 'Edit note', size: 'lg' }) : U.btn('Edit note', { size: 'bar' })) + U.btn('Cancel sign-up', { size: 'bar' })), 360),
       cell('Full', b(U.btn('Join waiting list', { size: 'bar', cls: 'grow' })), 360),
-      cell('On the waiting list', b(U.lbl('attention', 'Waiting list') + '<span class="note">4th in line</span><span class="grow"></span>' + U.btn('Leave waiting list', { size: 'bar' })), 360),
+      cell('On the waiting list', b(SCR.myStatus('clock', 'attention', 'You’re 4th in line') + '<span class="grow"></span>' + U.btn('Leave waiting list', { size: 'bar' })), 360),
       cell('A spot held for you', b(U.btn('Accept spot', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Decline', { size: 'bar' })), 360),
-      cell('After sign-ups lock', b(U.lbl('', 'Sign-ups locked')), 360)]);
+      cell('After sign-ups lock', b(SCR.myStatus('lock', 'muted', 'Sign-ups are locked')), 360)]);
   };
 
   C.empty = function (ctx) {

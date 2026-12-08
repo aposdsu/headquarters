@@ -4,11 +4,14 @@ window.SCR = (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc;
   var VH = { phone: 844, tablet: 1024, desktop: 800 };
 
-  // The chapter's menu in its starting order (DESIGN.md › The shell; Chapter settings › Menu). Events holds the calendar,
-  // so there's no Calendar item. The phone tab bar is Home, the first three pages after it, then More.
-  var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['roster', 'Roster', 'users'], ['tasks', 'Tasks', 'list-checks'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['owe', 'What I owe', 'wallet'], ['store', 'Store', 'shopping-bag']];
-  var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['freetime', 'Free time', 'calendar-clock'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column']];
-  var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network'], ['permissions', 'Permissions', 'key-round'], ['switches', 'Feature switches', 'toggle-right'], ['audit', 'Audit log', 'scroll-text'], ['system', 'System', 'gauge']]; // Chapter settings is the Chapter group of Settings (Kingsley, 2026-12-07)
+  // The chapter's menu in its starting order (DESIGN.md › The shell; Chapter settings › Menu; Kingsley, 2026-12-08). Events
+  // holds the calendar, so there's no Calendar item. The top group (no heading) is the member's own pages; the phone tab bar
+  // is that group (Home and the three after it), then More. The Chapter group is the chapter's shared pages.
+  var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['tasks', 'Tasks and requirements', 'list-checks'], ['owe', 'What I owe', 'wallet']];
+  var CHAPTER_NAV = [['roster', 'Roster', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['store', 'Store', 'shopping-bag']];
+  var TAB_NAMES = { tasks: 'Tasks' }; // a tab's label when the page's name is too long for a 64px tab
+  var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['freetime', 'Free time', 'calendar-clock'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network']];
+  var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['permissions', 'Permissions', 'key-round'], ['audit', 'Audit log', 'scroll-text'], ['system', 'System', 'gauge']]; // Chapter settings is the Chapter group of Settings (Kingsley, 2026-12-07); feature switches are set in code, with no screen (Kingsley, 2026-12-08)
   // Settings (DESIGN.md › Settings): one page, a You group for the member's own account and, under it, a Chapter group
   // for anyone who can open at least one chapter group. Each entry: [key, name, icon, demo route].
   var YOU_GROUPS = [['account', 'Account', 'shield', 'set-account'], ['notifications', 'Notifications', 'bell', 'set-notifications'], ['gcal', 'Google Calendar', 'calendar', 'gcal'], ['privacy', 'Privacy', 'eye', 'set-privacy']];
@@ -44,7 +47,9 @@ window.SCR = (function () {
   function byOrder(list, order) { if (!order) return list.slice(); var by = {}; list.forEach(function (t) { by[t[0]] = t; }); var out = String(order).split('.').map(function (k) { return by[k]; }).filter(Boolean); list.forEach(function (t) { if (out.indexOf(t) < 0) out.push(t); }); return out; }
   function hiddenKeys(ctx) { return ctx && ctx.menu && ctx.menu.hidden ? String(ctx.menu.hidden).split('.').filter(Boolean) : []; }
   function memberNav(ctx) { var h = hiddenKeys(ctx), m = ctx && ctx.menu; return [MEMBER_NAV[0]].concat(byOrder(MEMBER_NAV.slice(1), m && m.order)).filter(function (t) { return h.indexOf(t[0]) < 0; }); }
-  function tabsFor(ctx) { return memberNav(ctx).slice(0, 4).concat([['more', 'More', 'menu']]); }
+  // The Chapter group: reordered and hidden within itself (ctx.menu.corder).
+  function chapterNav(ctx) { var h = hiddenKeys(ctx), m = ctx && ctx.menu; return byOrder(CHAPTER_NAV, m && m.corder).filter(function (t) { return h.indexOf(t[0]) < 0; }); }
+  function tabsFor(ctx) { return memberNav(ctx).slice(0, 4).map(function (t) { return TAB_NAMES[t[0]] ? [t[0], TAB_NAMES[t[0]], t[2]] : t; }).concat([['more', 'More', 'menu']]); }
   // 'none': a page that isn't in the menu (your own profile, a page you can't open), and the notifications page: nothing is current.
   function tabKey(nav, ctx) { nav = navKey(nav); if (nav === 'none' || nav === 'notifications') return null; return (ctx ? tabsFor(ctx) : TABS).some(function (t) { return t[0] === nav; }) ? nav : 'more'; }
   function tabbar(ctx, p) {
@@ -59,10 +64,10 @@ window.SCR = (function () {
       return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + '>' + I(t[2], 24) + '<span>' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }
-  function showOfficer(ctx) { return ctx.role !== 'member' && ctx.role !== 'admin-only'; }
+  function showOfficer(ctx) { return ctx.role !== 'member'; }
   function showAdmin(ctx) { return ctx.role !== 'member' && ctx.role !== 'officer-only' && ctx.role !== 'money-only'; }
   // Each item shows only with its permission: 'money-only' is a committee chair who has only Money (a budget).
-  function officerNav(ctx) { var h = hiddenKeys(ctx), list = byOrder(OFFICER_NAV, ctx.menu && ctx.menu.oorder).filter(function (t) { return h.indexOf(t[0]) < 0; }); return ctx.role === 'money-only' ? list.filter(function (t) { return t[0] === 'money'; }) : list; }
+  function officerNav(ctx) { var h = hiddenKeys(ctx), list = byOrder(OFFICER_NAV, ctx.menu && ctx.menu.oorder).filter(function (t) { return h.indexOf(t[0]) < 0; }); return ctx.role === 'money-only' ? list.filter(function (t) { return t[0] === 'money'; }) : ctx.role === 'admin-only' ? list.filter(function (t) { return t[0] === 'members' || t[0] === 'groups'; }) : list; }
   // The Setup checklist comes first in the Admin group while setup is going on, and moves to the end once it's finished.
   function adminNav(ctx) { return ctx.inSetup ? ADMIN_NAV : ADMIN_NAV.slice(1).concat([ADMIN_NAV[0]]); }
   function navItem(t, cur) {
@@ -104,7 +109,7 @@ window.SCR = (function () {
     var cur = navKey(p.nav), n = p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread, me = p.me || ME();
     var tools = (ctx.navTouch ? '<button type="button" class="ibtn" aria-label="Pin navigation" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>' : '') + srchBtn('ibtn') + curBell(U.bell(n), p) +
       (p.sys ? '' : '<button type="button" class="ibtn' + (p.yours || p.nav === 'chapter' ? ' cur' : '') + '" aria-label="Settings" data-go="settings">' + I('settings', 16) + '</button>');
-    var groups = p.sys ? [SYS_NAV] : [memberNav(ctx)].concat(showOfficer(ctx) ? [officerNav(ctx)] : []).concat(showAdmin(ctx) ? [adminNav(ctx)] : []).concat([D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; })]);
+    var groups = p.sys ? [SYS_NAV] : [memberNav(ctx), chapterNav(ctx)].concat(showOfficer(ctx) ? [officerNav(ctx)] : []).concat(showAdmin(ctx) ? [adminNav(ctx)] : []).concat([D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; })]);
     var nav = groups.map(function (g) { return g.map(function (t) { return miniItem(t, cur); }).join(''); }).join('<div class="sbm-div" role="separator"></div>');
     var foot = p.sys ? miniItem(['help', 'Help', 'circle-help'], cur) + miniItem(['signout', 'Sign out', 'log-out'], cur)
       : miniItem(['help', 'Help', 'circle-help'], cur) + miniItem(['bug', 'Report a bug', 'bug'], cur) + '<div class="sbm-div" role="separator"></div>' +
@@ -122,6 +127,8 @@ window.SCR = (function () {
       return h;
     }
     h += '<div class="sb-group">' + memberNav(ctx).map(function (t) { return navItem(t, cur); }).join('') + '</div>';
+    var chn = chapterNav(ctx);
+    if (chn.length) h += '<div class="sb-group"><div class="gh">Chapter</div>' + chn.map(function (t) { return navItem(t, cur); }).join('') + '</div>';
     // Roles: member (neither group), officer-only, admin-only, or anything else for an officer who is also an admin.
     if (showOfficer(ctx)) h += '<div class="sb-group"><div class="gh">Officer</div>' + officerNav(ctx).map(function (t) { return navItem(t, cur); }).join('') + '</div>';
     if (showAdmin(ctx)) h += '<div class="sb-group"><div class="gh">Admin</div>' + adminNav(ctx).map(function (t) { return navItem(t, cur); }).join('') + '</div>';
@@ -221,9 +228,9 @@ window.SCR = (function () {
   /* ---------------- Search (DESIGN.md › Components › Search) ---------------- */
   // HQ's pages and settings: [name, icon, where it lives, route, everyday words, who may open it ('' everyone, 'o' officers, 'a' admins)].
   var SRCH_PAGES = [
-    ['Home', 'house', 'Menu', 'home', '', ''], ['Events', 'calendar-days', 'Menu', 'events', 'calendar', ''], ['Roster', 'users', 'Menu', 'roster', 'members directory', ''],
-    ['Tasks', 'list-checks', 'Menu', 'tasks', 'to do', ''], ['Leaderboards', 'list-ordered', 'Menu', 'leaderboards', 'ranking', ''], ['Shared files', 'folder', 'Menu', 'files', 'documents bylaws', ''],
-    ['Announcements', 'megaphone', 'Menu', 'announcements', 'news', ''], ['What I owe', 'wallet', 'Menu', 'owe', 'dues pay payment fees money', ''], ['Store', 'shopping-bag', 'Menu', 'store', 'merch shop', ''],
+    ['Home', 'house', 'Menu', 'home', '', ''], ['Events', 'calendar-days', 'Menu', 'events', 'calendar', ''], ['Tasks and requirements', 'list-checks', 'Menu', 'tasks', 'to do progress hours', ''],
+    ['What I owe', 'wallet', 'Menu', 'owe', 'dues pay payment fees money', ''], ['Roster', 'users', 'Chapter', 'roster', 'members directory', ''], ['Leaderboards', 'list-ordered', 'Chapter', 'leaderboards', 'ranking', ''],
+    ['Shared files', 'folder', 'Chapter', 'files', 'documents bylaws', ''], ['Announcements', 'megaphone', 'Chapter', 'announcements', 'news', ''], ['Store', 'shopping-bag', 'Chapter', 'store', 'merch shop', ''],
     ['Notifications', 'bell', 'Your account', 'notifications', 'alerts', ''], ['Your profile', 'user', 'Your account', 'profile:' + D.me, 'photo', ''],
     ['Settings', 'settings', 'Your account', 'settings', 'preferences account', ''], ['Notification settings', 'bell', 'Settings › You', 'set-notifications', 'email push', ''],
     ['Change password', 'lock', 'Settings › You', 'set-password:change', 'password', ''], ['Two-step verification', 'shield', 'Settings › You', 'set-account', '2fa security authenticator', ''],
@@ -231,8 +238,8 @@ window.SCR = (function () {
     ['Closing queue', 'inbox', 'Officer', 'closing', 'close events', 'o'], ['Free time', 'calendar-clock', 'Officer', 'freetime', 'heat map availability', 'o'],
     ['Requirements', 'clipboard-list', 'Officer', 'requirements', 'credit', 'o'], ['Money', 'banknote', 'Officer', 'money', 'dues budget payments', 'o'],
     ['Reports', 'chart-column', 'Officer', 'reports', 'export', 'o'], ['Group email', 'mail', 'Officer', 'comms', 'email send', 'o'],
-    ['Members and invitations', 'user-plus', 'Admin', 'members', 'invite import', 'a'], ['Groups and positions', 'network', 'Admin', 'groups', 'committees officers', 'a'],
-    ['Permissions', 'key-round', 'Admin', 'permissions', 'roles access', 'a'], ['Feature switches', 'toggle-right', 'Admin', 'switches', 'flags', 'a'],
+    ['Members and invitations', 'user-plus', 'Officer', 'members', 'invite import graduate', 'o'], ['Groups and positions', 'network', 'Officer', 'groups', 'committees officers', 'o'],
+    ['Permissions', 'key-round', 'Admin', 'permissions', 'roles access', 'a'],
     ['Audit log', 'scroll-text', 'Admin', 'audit', 'history', 'a'], ['General', 'settings', 'Settings › Chapter', 'ch-general', 'chapter logo name color time zone', 'a'],
     ['Menu', 'panel-left', 'Settings › Chapter', 'ch-menu', 'navigation order', 'a'], ['Terms', 'calendar-range', 'Settings › Chapter', 'ch-terms', 'semester dates', 'a'],
     ['Help', 'circle-help', 'Help', 'help', 'support', '']
@@ -336,8 +343,31 @@ window.SCR = (function () {
   }
   function hideSummaryBtn(ctx, hidden, act) {
     if (ctx.size === 'phone') return '';
-    // A default 40px square with the icon alone, its name as the aria-label and tooltip, so the header row keeps room for its tabs.
-    return U.btn('', { icon: hidden ? 'panel-right-open' : 'panel-right-close', aria: hidden ? 'Show summary' : 'Hide summary', size: 'lg', cls: 'sq', act: act || 'sum-toggle', attrs: { title: hidden ? 'Show summary' : 'Hide summary' } });
+    // A labelled 40px default button (Kingsley, 2026-12-08: the icon-only square next to New event was unclear).
+    return U.btn(hidden ? 'Show summary' : 'Hide summary', { icon: hidden ? 'panel-right-open' : 'panel-right-close', size: 'lg', act: act || 'sum-toggle' });
+  }
+  // Where the member stands on an event, said in words by the action itself (Kingsley, 2026-12-08: no floating "Signed up" pill).
+  // The status line: a 16px icon in its tone, the words in 600, an optional small muted line. In the desktop action box
+  // (o.box: the buttons under it) or at the start of the sticky bar.
+  function myStatus(icon, tone, text, sub, o) {
+    o = o || {};
+    var line = '<div class="ev-stat"><span class="ev-stat-i ' + tone + '">' + I(icon, 16) + '</span><div class="ev-stat-w"><div class="ev-stat-t">' + esc(text) + '</div>' + (sub ? '<div class="t-small muted">' + esc(sub) + '</div>' : '') + '</div></div>';
+    return o.box != null ? '<div class="ev-act">' + line + (o.box ? '<div class="ev-act-b">' + o.box + '</div>' : '') + '</div>' : line;
+  }
+  // n placeholder people for a sign-up list (not the viewer): the sample members first, then made-up names.
+  var MORE_FIRST = ['Ava', 'Noah', 'Mia', 'Ethan', 'Zoe', 'Lucas', 'Chloe', 'Mateo', 'Ivy', 'Owen', 'Nora', 'Leo', 'Ruby', 'Kai', 'Elena', 'Sam', 'Iris', 'Theo', 'Lena', 'Max'];
+  var MORE_LAST = ['Nguyen', 'Garcia', 'Patel', 'Lopez', 'Wong', 'Rivera', 'Singh', 'Hernandez', 'Tran', 'Morales'];
+  function signupPeople(n) {
+    var out = D.members.filter(function (x) { return x.id !== D.me && x.type !== 'Alum'; });
+    for (var i = 0; out.length < n; i++) out.push({ id: 'x' + i, first: MORE_FIRST[i % 20], last: MORE_LAST[(i * 3) % 10], pronouns: ['she/her', 'he/him', 'they/them'][i % 3], cls: ['Fall 2025', 'Spring 2026', 'Fall 2026', 'Spring 2025'][i % 4], type: 'Active' });
+    return out.slice(0, Math.max(0, n));
+  }
+  // The sign-up list box. Tablet and desktop: it fills the rest of the screen (data-fillrest, sized by CAL.scroll7 after drawing)
+  // and its rows scroll inside it under the header; phones list everyone in the page.
+  function signupList(ctx, o) {
+    var fill = ctx.size !== 'phone';
+    var b = U.box({ title: o.title, counter: o.counter, aside: o.aside, cls: 'ev-lbox' + (o.cls ? ' ' + o.cls : ''), body: fill ? '<div class="ev-lbody" tabindex="0" role="region" aria-label="' + esc(o.title) + '">' + o.body + '</div>' : o.body });
+    return fill ? b.replace('<section class="box ev-lbox', '<section data-fillrest class="box ev-lbox') : b;
   }
   // Details panel (DESIGN.md › Components › Details panel): tablet and desktop, 480px from the right over the dimmed list, with its
   // own address. Its header: Open full page, Up and Down (step through the rows), where it is in the list, and the x.
@@ -383,7 +413,7 @@ window.SCR = (function () {
     var img = a.img && !o.noImg ? '<div class="ann-img" style="height:' + a.img.h + 'px" role="img" aria-label="' + esc(a.img.alt) + ' (placeholder image)">' + I('image', 24) + '<span class="t-small">Placeholder image</span></div>' : '';
     // The avatar sits beside the name line (DESIGN.md › Avatar: in a tall row); on phones the text and image use the full row.
     return '<div class="row ann-row"><div class="ann-h">' + U.av(mm, 32) + '<div class="ann-who"><div class="row-title">' + esc(U.name(mm)) + '</div><div class="row-meta">' + esc(a.when + ' · ' + a.aud) + '</div></div>' +
-      (a.urgent ? U.lbl('danger', 'Urgent') : '') + '</div><div class="ann-b"><p style="margin-top:8px" class="measure">' + esc(a.text) + '</p>' + img + '</div></div>';
+      (a.urgent ? U.lbl('danger', 'Urgent') : a.important ? U.lbl('attention', 'Important') : '') + '</div><div class="ann-b"><p style="margin-top:8px" class="measure">' + esc(a.text) + '</p>' + img + '</div></div>';
   }
   function memberRow(mm) {
     // The name alone on its line; pronouns join the PNM class under it, so a long name beside a position label never wraps.
@@ -425,7 +455,8 @@ window.SCR = (function () {
     var myProg = (D.progressBy || {})[D.me] || D.progress;
     var behind = myProg.filter(function (p) { return p.status === 'behind'; }).length;
     var pace = myProg.length - behind;
-    var progress = st.owesNothing ? U.box({ title: 'My progress', body: U.emptyRow('You don’t owe any requirements this term.') }) : U.box({ title: 'My progress', aside: pace + ' on pace · <span class="danger-text strong">' + behind + ' behind</span>', body: st.loading ? U.skelRows(3) : myProg.map(U.progRow).join('') });
+    // My progress (Kingsley, 2026-12-08): every requirement, no cap, with what's signed up for; sorted from its "…" menu.
+    var progress = st.owesNothing ? U.box({ title: 'My progress', body: U.emptyRow('You don’t owe any requirements this term.') }) : U.box({ title: 'My progress', aside: progAside(ctx, st, pace, behind, 'home'), body: st.loading ? U.skelRows(3) : sortProg(myProg, st.psort).map(U.progRow).join('') + U.row({ title: 'See all in Tasks and requirements', link: true, go: 'tasks', cls: 'pg-all' }) });
     var open = D.tasks.filter(function (t) { return !t.done; });
     var tasks = st.taskFail
       ? U.box({ title: 'My tasks', body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md', act: 'toast:Loaded.' }) + '</div>' }) + '</div>' })
@@ -458,6 +489,26 @@ window.SCR = (function () {
     }
     return { nav: 'home', body: body, toast: st.toast, overlay: st.overlay === 'customize' ? customizeHome(ctx, st) : null };
   };
+  // Sorting the member's progress rows: Most behind first (the starting sort), Most still needed, Name.
+  var PSORTS = [['behind', 'Most behind first'], ['needed', 'Most still needed'], ['name', 'Name']];
+  function sortProg(list, by) {
+    var rank = { cant: 0, behind: 1, pace: 2, met: 3, count: 4 };
+    return list.slice().sort(function (a, b) {
+      if (by === 'name') return a.name < b.name ? -1 : 1;
+      if (by === 'needed') return (100 - (b.pct || 0)) - (100 - (a.pct || 0)) || (a.name < b.name ? -1 : 1);
+      return (rank[a.status] - rank[b.status]) || ((a.pct || 0) - (b.pct || 0));
+    });
+  }
+  // The box header's right side: the summary and the "…" menu with Sort. "See all" is the box's last row, so a 282px tablet column keeps the title on one line.
+  // route: the screen whose state holds the sort (home, or tasks).
+  function progAside(ctx, st, pace, behind, route, noSeeAll) {
+    var cur = st.psort || 'behind';
+    var menu = st.pmenu ? '<div class="popover menu open-in pg-sort-menu" role="menu" aria-label="Sort requirements"><div class="menu-h">Sort</div>' + PSORTS.map(function (s) {
+      return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + (s[0] === cur) + '" data-act="rsm:' + route + ':psort=' + s[0] + '|pmenu=false"><span class="sel-ck">' + (s[0] === cur ? I('check', 16) : '') + '</span><span>' + s[1] + '</span></a>';
+    }).join('') + '</div>' : '';
+    return '<span>' + pace + ' on pace · <span class="danger-text strong">' + behind + ' behind</span></span>' +
+      '<span class="menu-anchor pg-sort">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for My progress', size: 'sm', act: 'rs:' + route + ':pmenu:' + !st.pmenu }) + menu + '</span>';
+  }
   // The home blocks in their starting order, with the icon each shows in Customize home.
   var HOME_BLOCKS = [['progress', 'My progress', 'clipboard-list'], ['announcements', 'Announcements', 'megaphone'], ['tasks', 'My tasks', 'list-checks'], ['owe', 'What I owe', 'wallet'], ['upcoming', 'My upcoming events', 'calendar-check'], ['signup', 'Events you can sign up for', 'calendar-days'], ['files', 'Recently shared files', 'folder']];
   // A page the chapter hides in Chapter settings › Menu takes its home block with it (DESIGN.md › Page patterns › Home).
@@ -513,7 +564,8 @@ window.SCR = (function () {
     var waitN = (e.waiting || 3) + (st.my === 'waiting' && e.my !== 'waiting' ? 1 : 0);
     var spotsV = my === 'held' ? Math.min(e.signed, e.cap - 1) + ' of ' + e.cap + ' signed up' : full ? e.cap + ' of ' + e.cap + ' signed up · ' + waitN + ' waiting' : (my === 'signed' && st.my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed) + ' of ' + e.cap + ' signed up';
     var spots2 = my === 'held' ? 'Held for you until ' + e.heldUntil : my === 'locked' || my === 'closed' || my === 'to-close' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
-    var heldFlash = my === 'held' ? U.flash('attention', '<b>A spot opened for you.</b>', 'Accept it by ' + e.heldUntil + ', or it goes to the next person on the waiting list.', { icon: 'clock' }) : '';
+    // Desktop says it in the action box instead (myStatus); phones and tablets keep the flash, since the bar holds only the buttons.
+    var heldFlash = my === 'held' && !isD(ctx) ? U.flash('attention', '<b>A spot opened for you.</b>', 'Accept it by ' + e.heldUntil + ', or it goes to the next person on the waiting list.', { icon: 'clock' }) : '';
     // No Google Calendar connected (gcal 'none'), no clash: HQ can only see clashes in a connected calendar.
     var clash = e.clash && st.clash !== false && st.gcal !== 'none' && !(my === 'closed' || my === 'to-close') ? U.flash('attention', 'Clashes with ' + e.clash, 'From your Google Calendar') : '';
     var who = '<div class="t-small muted" style="margin-top:4px">Organiser <b style="color:var(--fg-default)">' + esc(U.name(org)) + '</b>, ' + esc(org.pos) + '</div><div class="t-small muted">Event chair <b style="color:var(--fg-default)">' + esc(U.name(chair)) + '</b></div>';
@@ -537,15 +589,17 @@ window.SCR = (function () {
       return '';
     };
     var about = '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about || 'Placeholder description of the event: what to bring, where to meet and who to ask.') + '</p>';
-    var people = D.members.filter(function (x) { return x.type === 'Active' && x.id !== D.me; }).slice(0, 6);
+    // Everyone signed up, with no "Show more" (Kingsley, 2026-12-08): the whole list in the page on phones; on tablet and desktop
+    // the box fills the rest of the screen and scrolls inside once it's taller (signupList, below).
+    var signedN = my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed;
+    var people = signupPeople(signedN - (my === 'signed' ? 1 : 0));
     // The event being closed: its sign-up list is the closing page's attendance list.
-    if (e.id === 'p1' && D.attendance) people = D.attendance.slice(0, 6).map(function (a) { return D.member(a.id); });
-    if (my === 'signed') people = [ME()].concat(people.slice(0, 5));
-    var list = U.box({ title: 'Sign-up list', counter: my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed, body: people.map(function (x) {
+    if (e.id === 'p1' && D.attendance) people = D.attendance.map(function (a) { return D.member(a.id); }).slice(0, signedN);
+    if (my === 'signed') people = [ME()].concat(people);
+    var list = signupList(ctx, { title: 'Sign-up list', counter: signedN, body: people.map(function (x) {
       return U.row({ lead: U.av(x, isD(ctx) ? 32 : 40), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', meta: esc(x.cls), right: x.id === D.me ? U.lbl('accent', 'You') : '' });
     }).join('') });
-    var more = '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: isD(ctx) ? 'md' : 'lg' }) + '</div>';
-    var listBlock = '<div style="margin-top:24px">' + list + more + '</div>';
+    var listBlock = '<div style="margin-top:24px">' + list + '</div>';
     var officerOwned = my === 'to-close' || my === 'closed';
     // Who closed it and when (events.js keeps the placeholder dates), and Reopen event… where Delete goes.
     var closedLine = my === 'closed' ? (window.EVENTS ? window.EVENTS.closedLine(e) : 'Closed by ' + U.name(org)) : '';
@@ -553,18 +607,18 @@ window.SCR = (function () {
     var bar, side;
     var sz = isD(ctx) ? 'lg' : 'bar';
     switch (my) {
-      case 'signed': bar = U.lbl('accent', 'Signed up') + '<span class="grow"></span>' + (ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'sticky-note', aria: 'Edit note', size: 'lg', cls: 'bar-ic', act: 'note:Edit note' }) : U.btn('Edit note', { size: sz, act: 'note:Edit note' })) + U.btn('Cancel sign-up', { size: sz, act: 'cancel-signup' }); break;
+      case 'signed': bar = myStatus('circle-check', 'success', 'You’re signed up') + '<span class="grow"></span>' + (ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'sticky-note', aria: 'Edit note', size: 'lg', cls: 'bar-ic', act: 'note:Edit note' }) : U.btn('Edit note', { size: sz, act: 'note:Edit note' })) + U.btn('Cancel sign-up', { size: sz, act: 'cancel-signup' }); break;
       case 'full': bar = U.btn('Join waiting list', { size: sz, cls: 'grow', act: 'waitsheet' }); break;
-      case 'locked': bar = U.lbl('', 'Sign-ups locked'); break;
-      case 'waiting': bar = U.lbl('attention', 'Waiting list') + '<span class="note">' + esc(e.line || '4th') + ' in line</span><span class="grow"></span>' + U.btn('Leave waiting list', { size: sz, act: 'leave-wait' }); break;
+      case 'locked': bar = myStatus('lock', 'muted', 'Sign-ups are locked'); break;
+      case 'waiting': bar = myStatus('clock', 'attention', 'You’re ' + (e.line || '4th') + ' in line') + '<span class="grow"></span>' + U.btn('Leave waiting list', { size: sz, act: 'leave-wait' }); break;
       case 'held': bar = U.btn('Accept spot', { v: 'primary', size: sz, cls: 'grow', act: 'accept-spot' }) + U.btn('Decline', { size: sz, act: 'decline-spot' }); break;
       case 'loading': bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', loading: true, loadingText: 'Signing up…' }) + U.btn('Add a note', { size: sz, disabled: true }); break;
       case 'to-close': bar = U.btn('Close event', { v: 'primary', size: sz, cls: 'grow', go: 'close:' + e.id }); break;
       // Closed: the bar holds the status; Reopen goes where Delete goes (Sticky action bar › Not for something destructive).
       case 'closed': bar = U.lbl('done', 'Closed') + '<span class="note">' + esc(closedLine) + '</span>'; break;
       // Check-in: while it's open, a signed-up member's action is Check in; the organiser's is Open check-in.
-      case 'checkin': bar = U.lbl('accent', 'Signed up') + '<span class="grow"></span>' + U.btn('Check in', { v: 'primary', size: sz, icon: 'qr-code', act: 'ci-sheet' }); break;
-      case 'checkedin': bar = U.lbl('success', 'Checked in') + '<span class="note">' + esc(e.ciAt || '9:02 AM') + '</span>'; break;
+      case 'checkin': bar = myStatus('circle-check', 'success', 'You’re signed up') + '<span class="grow"></span>' + U.btn('Check in', { v: 'primary', size: sz, icon: 'qr-code', act: 'ci-sheet' }); break;
+      case 'checkedin': bar = myStatus('circle-check', 'success', 'You’re checked in', e.ciAt || '9:02 AM'); break;
       case 'organiser-live': bar = U.btn('Open check-in', { v: 'primary', size: sz, cls: 'grow', icon: 'qr-code', go: 'checkin-screen' }); break;
       default: bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', act: 'signup' }) + U.btn('Add a note', { size: sz, act: 'note:Add a note' });
     }
@@ -593,15 +647,16 @@ window.SCR = (function () {
       var top = {
         none: U.btn('Sign up', o2({ v: 'primary', act: 'signup' })),
         loading: U.btn('Sign up', o2({ v: 'primary', loading: true, loadingText: 'Signing up…' })),
-        signed: '<div>' + U.lbl('accent', 'Signed up') + '</div>' + U.btn('Cancel sign-up', o2({ act: 'cancel-signup' })),
+        // The action box says where the member stands, its button under it (Kingsley, 2026-12-08).
+        signed: myStatus('circle-check', 'success', 'You’re signed up', null, { box: U.btn('Cancel sign-up', o2({ act: 'cancel-signup' })) }),
         full: U.btn('Join waiting list', o2({ act: 'waitsheet' })),
-        locked: '<div>' + U.lbl('', 'Sign-ups locked') + '</div>',
-        waiting: '<div style="display:flex;gap:8px;align-items:center">' + U.lbl('attention', 'Waiting list') + '<span class="t-small muted">' + esc(e.line || '4th') + ' in line</span></div>' + U.btn('Leave waiting list', o2({ act: 'leave-wait' })),
-        held: U.btn('Accept spot', o2({ v: 'primary', act: 'accept-spot' })) + U.btn('Decline', o2({ act: 'decline-spot' })),
+        locked: myStatus('lock', 'muted', 'Sign-ups are locked', null, { box: '' }),
+        waiting: myStatus('clock', 'attention', 'You’re ' + (e.line || '4th') + ' on the waiting list', null, { box: U.btn('Leave waiting list', o2({ act: 'leave-wait' })) }),
+        held: myStatus('clock', 'attention', 'A spot is held for you', 'Accept it by ' + e.heldUntil + ', or it goes to the next person on the waiting list.', { box: U.btn('Accept spot', o2({ v: 'primary', act: 'accept-spot' })) + U.btn('Decline', o2({ act: 'decline-spot' })) }),
         'to-close': U.btn('Close event', o2({ v: 'primary', go: 'close:' + e.id })),
         closed: '<div class="ev-closed">' + U.lbl('done', 'Closed') + '<div class="t-small muted">' + esc(closedLine) + '</div></div>',
-        checkin: '<div>' + U.lbl('accent', 'Signed up') + '</div>' + U.btn('Check in', o2({ v: 'primary', icon: 'qr-code', act: 'ci-sheet' })),
-        checkedin: '<div style="display:flex;gap:8px;align-items:center">' + U.lbl('success', 'Checked in') + '<span class="t-small muted">' + esc(e.ciAt || '9:02 AM') + '</span></div>',
+        checkin: myStatus('circle-check', 'success', 'You’re signed up', null, { box: U.btn('Check in', o2({ v: 'primary', icon: 'qr-code', act: 'ci-sheet' })) }),
+        checkedin: myStatus('circle-check', 'success', 'You’re checked in', e.ciAt || '9:02 AM', { box: '' }),
         'organiser-live': U.btn('Open check-in', o2({ v: 'primary', icon: 'qr-code', go: 'checkin-screen' }))
       }[my] || '';
       var noteBtn = officerOwned || my === 'locked' || !isD(ctx) ? '' : U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'note:' + (my === 'signed' ? 'Edit note' : 'Add a note') });
@@ -624,13 +679,28 @@ window.SCR = (function () {
     if (q) people = people.filter(function (x) { return (U.name(x) + ' ' + x.pos + ' ' + x.cls).toLowerCase().indexOf(q.toLowerCase()) >= 0; });
     if (st.filtered) people = people.slice(0, 5);
     var nFilters = st.filtered ? 2 : 0;
+    // Kingsley, 2026-12-08: the filter panel opens under its button (4px below, right-aligned), and List / Cards switch the view.
+    var fOpen = st.overlay === 'filter', cards = st.view === 'cards' || st.view === '1';
+    var filterBtn = '<button type="button" class="btn' + (fOpen ? ' is-open' : '') + '" aria-haspopup="dialog" aria-expanded="' + fOpen + '" data-act="' + (fOpen ? 'rs:roster:overlay:' : 'filter') + '">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (nFilters ? U.counter(nFilters) : '') + '</button>';
+    // A segmented control switches the view (2 options); phones show it icon only, so the search keeps its width.
+    var viewSw = U.segs([['List', 'list'], ['Cards', 'layout-grid']], cards ? 1 : 0, { icons: true, act: 'rs:roster:view', aria: 'Show members as', style: 'flex:none' }); // icon only, like Shared files' view switch, so the header row keeps its tabs
     var head = pageHead(ctx, 'Roster').replace(/<\/div><\/div>$/, '</div>' + U.btn('Family tree', { icon: 'network', size: 'lg', go: 'family-tree' }) + '</div>') + '<div class="bleed">' + U.tabs([{ t: 'Actives', n: D.counts.Active, cur: tab === 'Active', act: 'rtab:Active' }, { t: 'PNMs', n: D.counts['Potential New Member'], cur: tab === 'Potential New Member', act: 'rtab:Potential New Member' }, { t: 'Alumni', n: D.counts.Alum, cur: tab === 'Alum', act: 'rtab:Alum' }]) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members', value: q, clear: !!q, live: !!ctx.demo, id: 'roster-q', aria: 'Search the roster', state: st.focus ? 'focus' : '' }) +
-      '<button type="button" class="btn" data-act="filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (nFilters ? U.counter(nFilters) : '') + '</button></div>' +
+      '<span class="menu-anchor r ro-fanchor">' + filterBtn + (fOpen && ctx.size !== 'phone' ? filterPanel(ctx) : '') + '</span>' + viewSw + '</div>' +
       (st.filtered ? '<div class="chips">' + '<button type="button" class="chip" aria-label="Remove filter: Behind on Service" data-act="unfilter">Behind on <b>Service</b>' + I('x', 16) + '</button>' + '<button type="button" class="chip" aria-label="Remove filter: PNM class Fall 2025" data-act="unfilter">PNM class <b>Fall 2025</b>' + I('x', 16) + '</button><a href="#" data-act="unfilter">Clear filters</a></div>' : '');
     var body;
     if (!people.length) {
       body = U.box({ body: U.empty({ icon: 'search', title: q ? 'No members match “' + q + '”.' : 'Nothing matches these filters.', btn: U.btn(q ? 'Clear search' : 'Clear filters', { act: q ? 'clear-search' : 'unfilter', size: isD(ctx) ? 'md' : 'lg' }) }) });
+    } else if (cards) {
+      // Cards (Kingsley, 2026-12-08; DESIGN.md › Components › Member cards): a 96px photo, the name, pronouns, PNM class and position.
+      var cardsH = people.map(function (x) {
+        return '<a href="#" class="ro-card" data-go="profile:' + x.id + '">' + U.av(x, 96) + '<span class="ro-cn">' + esc(U.name(x)) + '</span>' +
+          (x.pronouns ? '<span class="ro-cm">' + esc(x.pronouns) + '</span>' : '') + '<span class="ro-cm">' + esc(x.cls) + ' PNM class</span>' +
+          (x.pos ? '<span class="ro-cp">' + U.lbl('', x.pos) + '</span>' : '') + '</a>';
+      }).join('');
+      var cCopy = st.filtered ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) : '';
+      body = '<div class="ro-cards-h"><h2 class="t-section">' + (st.filtered ? people.length : D.counts[tab]) + ' members</h2>' + (cCopy ? '<div class="btn-row">' + cCopy + '</div>' : '') + '</div>' +
+        '<div class="ro-cards">' + cardsH + '</div>' + (st.filtered ? '' : isD(ctx) ? U.pager({ total: D.counts[tab] }) : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>');
     } else if (isD(ctx)) {
       var copyBtns = st.filtered ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) : '';
       var rowsH = people.map(function (x) {
@@ -646,7 +716,7 @@ window.SCR = (function () {
       var copyRow = st.filtered && !tabCopy ? '<div class="row" style="gap:8px">' + U.btn('Copy emails', { full: true, icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { full: true, icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) + '</div>' : '';
       body = U.box({ head: tabCopy ? '<h2 class="t-section">' + people.length + ' members</h2>' : null, aside: tabCopy ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) : '', body: copyRow + people.map(memberRow).join('') }) + (st.filtered ? '' : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>');
     }
-    var overlay = st.overlay === 'filter' ? filterPanel(ctx) : '';
+    var overlay = fOpen && ctx.size === 'phone' ? filterPanel(ctx) : ''; // tablet and desktop: the popover sits under the Filter button
     // Details panel (tablet and desktop): a member's row opens their profile in the panel; "Open full page" opens the profile.
     body = panelRows(ctx, body, 'profile', 'roster', st.panel);
     if (st.panel && ctx.size !== 'phone') overlay = pagePanel(ctx, 'profile:' + st.panel, { title: U.name(D.member(st.panel)), list: people.map(function (x) { return x.id; }), key: st.panel, at: 'roster', total: D.counts[tab] });
@@ -657,9 +727,10 @@ window.SCR = (function () {
       U.field({ label: 'Progress', inp: { value: 'Behind on Service', select: true } }) + U.field({ label: 'PNM class', inp: { value: 'Fall 2025', select: true } }) + U.field({ label: 'Position', inp: { ph: 'Any position', select: true } }) +
       '<div style="margin-top:8px">' + U.check(false, 'Missing required fields') + U.check(false, 'Email bounces') + '</div>' +
       '<a href="#" style="display:inline-flex;align-items:center;gap:8px;margin-top:8px" data-act="note:Save this filter">' + I('bookmark', 16) + 'Save this filter</a>';
-    // Tablet and desktop: a 360px popover under the Filter button; filters apply as they change.
+    // Tablet and desktop: a 360px popover under the Filter button, 4px below it and right-aligned to it, inside the button's
+    // menu-anchor (so it never drifts down the page); filters apply as they change.
     if (ctx.size !== 'phone') {
-      return '<div class="popover menu open-in" style="' + (isD(ctx) ? 'top:172px;right:32px' : 'top:248px;right:24px') + ';width:360px;padding:16px" role="dialog" aria-label="Filter actives">' + inner + '<div style="margin-top:16px"><a href="#" data-act="unfilter">Clear all</a></div></div>';
+      return '<div class="popover menu open-in ro-fpop" role="dialog" aria-label="Filter actives">' + inner + '<div style="margin-top:16px"><a href="#" data-act="unfilter">Clear all</a></div></div>';
     }
     return sheet(ctx, { title: 'Filter actives', body: inner, foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'unfilter' }) + U.btn('Show 14 members', { v: 'primary', size: 'lg', cls: 'grow', act: 'apply-filter', attrs: { style: 'flex:1' } }), cls: 'tall' });
   }
@@ -746,7 +817,8 @@ window.SCR = (function () {
       U.field({ label: 'Image description', hint: 'For members who use a screen reader.', inp: { value: 'Spring formal flyer with the date and ticket price' } }) +
       '<div class="field"><div class="f-label">Who it’s for</div>' + U.input({ icon: 'search', ph: 'Search people, groups and positions' }) +
       '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · 18 members' }) + '</div><div class="t-small muted" style="margin-top:8px">Covers 70 members</div></div>' +
-      '<div style="margin-top:8px">' + U.check(false, 'Urgent', 'Pushed to phones once push notifications are on.') + '</div>';
+      // Priority: a select with the chosen one's description under it (Components › Fields › Which control to use, Kingsley 2026-12-08).
+      U.descSelect({ label: 'Priority', options: [['standard', 'Standard', 'Shows in Announcements and on home, and members are notified as they chose.'], ['important', 'Important', 'Marked Important in Announcements and in members’ notifications.'], ['urgent', 'Urgent', 'A red banner on Home and Announcements until each member dismisses it, and pushed to phones whatever members chose.']], cur: st.prio || 'standard', open: !!st.prioOpen, act: 'rs:announcement-form:prioOpen:' + !st.prioOpen, pick: 'rsm:announcement-form:prioOpen=false|prio=', w: isD(ctx) ? 320 : 0 });
     var buttons = isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + U.btn('Post announcement', { v: 'primary', act: 'toast:Posted.' }) + U.btn('Cancel', { v: 'invisible', go: 'announcements' }) + '</div>' : '';
     return { nav: 'announcements', back: 'Announcements', width: 'form', body: pageHead(ctx, 'New announcement') + '<div class="form">' + form + buttons + '</div>',
       actionBar: U.btn('Post announcement', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Posted.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'announcements' }) };
@@ -789,10 +861,13 @@ window.SCR = (function () {
     if (!n.done && n.action === 'task') btns = U.btn('Mark as done', { size: bs, act: 'nt-done:' + n.id });
     var text = '<span class="sr-only">' + (n.unread ? 'Unread. ' : '') + '</span><span class="nt-text">' + n.html + '</span><span class="row-meta">' + esc(n.when) + '</span>';
     var main = n.nolink ? '<div class="nt-link">' + text + '</div>' : '<a href="#" class="nt-link" data-act="nt-open:' + n.id + '">' + text + '</a>';
+    // Opening the page marks everything read (Kingsley, 2026-12-08), so the menu has nothing to mark.
     var menu = o.menu ? '<div class="popover menu nt-menu open-in' + (o.menuUp ? ' up' : '') + '" role="menu" aria-label="More for this notification">' +
-      '<a href="#" class="menu-item" role="menuitem" data-act="nt-toggle:' + n.id + '">' + (n.unread ? 'Mark as read' : 'Mark as unread') + '</a>' +
       '<a href="#" class="menu-item" role="menuitem" data-act="nt-off:' + n.id + '">Turn off notifications like this</a></div>' : '';
-    return '<div class="nt-row' + (n.unread ? ' unread' : '') + (n.nolink ? '' : ' is-link') + (o.menu ? ' menu-open' : '') + '"><span class="nt-dot" aria-hidden="true"></span>' + I(n.icon, 16) +
+    // An announcement's priority styles its row: Urgent (danger), Important (attention), Standard (nothing).
+    var prio = n.prio === 'urgent' ? ['danger', 'Urgent'] : n.prio === 'important' ? ['attention', 'Important'] : null;
+    if (prio) main = main.replace('<span class="row-meta">' + esc(n.when) + '</span>', '<span class="row-meta nt-prio">' + U.lbl(prio[0], prio[1]) + '<span>' + esc(n.when) + '</span></span>');
+    return '<div class="nt-row' + (n.unread ? ' unread' : '') + (prio ? ' prio-' + n.prio : '') + (n.nolink ? '' : ' is-link') + (o.menu ? ' menu-open' : '') + '"><span class="nt-dot" aria-hidden="true"></span>' + I(n.icon, 16) +
       '<div class="nt-main">' + main + (btns ? '<div class="nt-acts">' + btns + '</div>' : '') + (n.done ? '<div class="nt-did">' + esc(NT_DONE[n.done]) + '</div>' : '') + '</div>' +
       '<span class="menu-anchor nt-more">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for this notification', size: 'md', act: 'nt-menu:' + n.id }) + menu + '</span></div>';
   }
@@ -800,21 +875,19 @@ window.SCR = (function () {
     st = st || {};
     ctx.unread = 0; // opening the page clears the bell's badge
     var d = ctx.size !== 'phone';
-    var list = st.empty ? [] : ntList(st);
-    var unreadN = list.filter(function (n) { return n.unread; }).length;
-    var tab = st.tab || (unreadN ? 'unread' : 'all');
-    // A row acted on this visit keeps its place on Unread (read, with what happened), so nothing jumps under the thumb.
-    var shown = tab === 'all' ? list : list.filter(function (n) { return st.snap ? st.snap.indexOf(n.id) >= 0 : n.unread || n.done; });
+    // Opening the page marks what it shows as read (Kingsley, 2026-12-08): no tabs and no "Mark all as read". What was new
+    // when the page opened (st.snap; without one, what's unread) keeps the new styling until the member leaves the page.
+    var list = (st.empty ? [] : ntList(st)).map(function (n) { if (st.snap) n.unread = st.snap.indexOf(n.id) >= 0 && !n.done; return n; });
+    var shown = list;
     // Only the newest held spot's "Accept spot" is green: it's the page's one green button.
     var green = (list.filter(function (n) { return n.action === 'spot' && !n.done; })[0] || {}).id;
     var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Notifications</h1></div><div class="btn-row nt-head">' +
-      (d ? U.btn('Mark all as read', { icon: 'check-check', size: 'lg', act: 'nt-allread', disabled: !unreadN }) + U.btn('Notification settings', { icon: 'settings', size: 'lg', go: 'set-notifications' })
-        : U.btn('', { v: 'icon', icon: 'check-check', aria: 'Mark all as read', size: 'lg', act: 'nt-allread', disabled: !unreadN }) + U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div></div>';
-    var tabs = '<div class="bleed">' + U.tabs([{ t: 'Unread', n: unreadN, cur: tab === 'unread', act: 'ntab:unread' }, { t: 'All', cur: tab === 'all', act: 'ntab:all' }]) + '</div><div style="height:16px"></div>';
+      (d ? U.btn('Notification settings', { icon: 'settings', size: 'lg', go: 'set-notifications' })
+        : U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div></div>';
+    var tabs = '';
     var body;
     if (!shown.length) {
-      body = tab === 'unread' ? U.box({ body: '<div class="row-empty">You’re all caught up. <a href="#" data-act="ntab:all">See all notifications</a></div>' })
-        : U.box({ body: U.empty({ icon: 'bell', title: 'No notifications yet', text: 'HQ tells you here when an event, task or payment needs you.' }) });
+      body = U.box({ body: U.empty({ icon: 'bell', title: 'No notifications yet', text: 'HQ tells you here when an event, task or payment needs you.' }) });
     } else {
       var rows = '', last = null;
       shown.forEach(function (n, i) {
@@ -828,15 +901,17 @@ window.SCR = (function () {
     var pl = shown.filter(function (n) { return /^(event:|task)/.test(n.go || ''); }), np = null;
     if (d) pl.forEach(function (n) { body = body.replace('data-act="nt-open:' + n.id + '"', 'data-act="panel:notifications:' + n.id + '"' + (n.id === st.panel ? ' data-dp-on=""' : '')); if (n.id === st.panel) np = n; });
     var ntOv = np ? pagePanel(ctx, np.go === 'task' ? 'task' : np.go, { title: np.html.replace(/<[^>]+>/g, ''), list: pl.map(function (n) { return n.id; }), key: np.id, at: 'notifications' }) : '';
-    return { nav: 'notifications', back: 'Home', body: head + tabs + body, toast: st.toast, overlay: ntOv || undefined };
+    // A top-level page: no back link or breadcrumb (Layout › Page patterns › Breadcrumbs and back links).
+    return { nav: 'notifications', back: null, body: head + tabs + body, toast: st.toast, overlay: ntOv || undefined };
   };
   function moreSheet(ctx) {
     if (isD(ctx)) return ''; // desktop shows everything in the sidebar
     var it = function (t) { return '<a href="#" class="menu-item" data-go="' + t[0] + '">' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
-    // DESIGN.md › The shell › More: the rest of the chapter's menu (what the tab bar doesn't hold), Officer, Admin, Links,
+    // DESIGN.md › The shell › More: the rest of the top group (what the tab bar doesn't hold), Chapter, Officer, Admin, Links,
     // then Your settings (user-cog, never the chapter's settings icon), Help, Report a bug and Sign out.
     var tabs = tabsFor(ctx), rest = memberNav(ctx).filter(function (t) { return !tabs.some(function (x) { return x[0] === t[0]; }); });
-    var list = '<div class="more-list">' + rest.map(it).join('') +
+    var chn = chapterNav(ctx);
+    var list = '<div class="more-list">' + rest.map(it).join('') + (chn.length ? '<div class="gh">Chapter</div>' + chn.map(it).join('') : '') +
       (showOfficer(ctx) ? '<div class="gh">Officer</div>' + officerNav(ctx).map(it).join('') : '') + (showAdmin(ctx) ? '<div class="gh">Admin</div>' + adminNav(ctx).map(it).join('') : '') +
       '<div class="gh">Links</div>' + D.links.map(function (l, i) { return it(['link' + i, l, 'external-link']); }).join('') +
       '<div class="menu-div"></div>' + it(['settings', 'Settings', 'settings']) + it(['help', 'Help', 'circle-help']) + it(['bug', 'Report a bug', 'bug']) + it(['signin', 'Sign out', 'log-out']) + '</div>';
@@ -1193,5 +1268,5 @@ window.SCR = (function () {
     var r = fn(ctx, st || {});
     return shell(ctx, pageWidth(id, r));
   }
-  return { render: render, shell: shell, S: S, VH: VH, moreSheet: moreSheet, accountMenu: accountMenu, searchOverlay: searchOverlay, searchCount: searchCount, setSub: setSub, termTitle: termTitle, summaryCols: summaryCols, hideSummaryBtn: hideSummaryBtn, detailsPanel: detailsPanel, pagePanel: pagePanel, panelRows: panelRows, pageWidth: pageWidth, urgentBanner: urgentBanner, canChapter: canChapter, YOU_GROUPS: YOU_GROUPS, ntRow: ntRow, ntList: ntList, sheet: sheet, dialog: dialog, modal: modal, MEMBER_NAV: MEMBER_NAV, OFFICER_NAV: OFFICER_NAV, ADMIN_NAV: ADMIN_NAV, SYS_NAV: SYS_NAV };
+  return { render: render, shell: shell, S: S, VH: VH, moreSheet: moreSheet, accountMenu: accountMenu, searchOverlay: searchOverlay, searchCount: searchCount, setSub: setSub, termTitle: termTitle, summaryCols: summaryCols, hideSummaryBtn: hideSummaryBtn, myStatus: myStatus, signupPeople: signupPeople, signupList: signupList, detailsPanel: detailsPanel, pagePanel: pagePanel, panelRows: panelRows, pageWidth: pageWidth, urgentBanner: urgentBanner, canChapter: canChapter, YOU_GROUPS: YOU_GROUPS, ntRow: ntRow, ntList: ntList, sheet: sheet, dialog: dialog, modal: modal, progAside: progAside, sortProg: sortProg, MEMBER_NAV: MEMBER_NAV, CHAPTER_NAV: CHAPTER_NAV, OFFICER_NAV: OFFICER_NAV, ADMIN_NAV: ADMIN_NAV, SYS_NAV: SYS_NAV };
 })();

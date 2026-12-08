@@ -30,7 +30,7 @@
         { label: 'Nothing in that month', from: 'mo', act: 'Clicks <b>Next</b> to a month with nothing on', steps: [
           st('events', { view: 'month', later: true }, 'No events in July', 'The empty grid stays, with a muted line under the header. Today isn’t in this month, so no day is marked.', null, null, DKM)] },
         { label: 'On a phone', steps: [
-          st('events', { view: 'list' }, 'List first', 'The header stays pinned under the app bar: the period with Today, Calendars and New event, the view switch, then Show.', 'Taps <b>3 days</b>', '3 days', M),
+          st('events', { view: 'list' }, 'List first', 'The header stays pinned under the app bar: the period with Today, Filter and New event, then the view switch.', 'Taps <b>3 days</b>', '3 days', M),
           st('events', { view: '3day' }, '3 days', 'Today and the two days after, filling the screen. Only the hours scroll; the header and the day headers stay put.', 'Taps <b>Next</b>', 'Next', M),
           st('events', { view: '3day', date: 18 }, 'Mar 18 – 20', 'Next moves by three days. Each column has room for a title on two lines and its time.', 'Taps <b>Month</b>', 'Month', M),
           st('events', { view: 'month', date: 18, sel: 18 }, 'Month, a day chosen', 'Dots only say something is on. The box under the grid lists the chosen day, and the page scrolls under the pinned header.', 'Taps an event in the day box', 'Beach cleanup at Mission Bay', M),
@@ -38,21 +38,21 @@
       ] },
 
     /* ---------- Showing or hiding calendars, and a calendar's color ---------- */
-    { page: 'Calendar and Google', id: 'cal-show', title: 'Showing or hiding calendars, and a calendar’s color', who: ['Every member', 'Officer who sets requirements or manages calendars'], ref: 'Events and the calendar › Calendars (show or hide); Components › Calendar color menu',
-      intro: 'Members show or hide calendars. Nobody follows or unfollows one. Each change saves at once, with no toast. People who can set a calendar’s color change it here too, for everyone.',
+    { page: 'Calendar and Google', id: 'cal-show', title: 'Filtering events and calendars, and a calendar’s color', who: ['Every member', 'Officer who sets requirements or manages calendars'], ref: 'Events and the calendar › Filter; Components › Filter panel, Calendar color menu',
+      intro: 'One Filter button chooses which events show (All events, Signed up, Fits your free time) and which calendars. Nobody follows or unfollows a calendar. Each change applies at once, with no toast. People who can set a calendar’s color change it here too, for everyone.',
       lanes: [
         { label: 'Hiding calendars', steps: [
-          st('events', { view: 'month', sel: 18 }, 'Month', null, 'Clicks <b>Calendars</b>', 'Calendars', DKM),
-          st('events', { view: 'month', overlay: 'cals', hidden: ['Socials'] }, 'The Calendars popover', 'Unticking Socials hides it at once. Hidden Google calendars don’t count toward their free time.', 'Unticks a Google calendar too, closes it', null, DKM),
+          st('events', { view: 'month', sel: 18 }, 'Month', null, 'Clicks <b>Filter</b>', 'Filter', DKM),
+          st('events', { view: 'month', overlay: 'cals', hidden: ['Socials'] }, 'The Filter panel', 'Show first, then the calendars. Unticking Socials hides it at once, and Filter counts 1. Hidden Google calendars don’t count toward their free time.', 'Unticks a Google calendar too, closes it', null, DKM),
           st('events', { view: 'month', hidden: ['Socials', 'Holidays in United States'] }, 'Two calendars hidden', 'A line under the header says how many show.', 'Clicks <b>Show all</b>', 'Show all', o({ id: 'hd' }, DKM)),
           st('events', { view: 'month', sel: 18 }, 'Everything shows again', null, null, null, DKM)] },
         { label: 'Every calendar hidden', from: 'hd', act: 'Hides the rest, opens List', steps: [
           st('events', { view: 'list', hidden: ALL_HIDDEN }, 'Nothing in the calendars shown', null, 'Taps <b>Show all calendars</b>', 'Show all calendars', DKM)] },
         { label: 'On a phone', steps: [
-          st('events', { view: 'list' }, 'List', null, 'Taps the Calendars button', 'Calendars', M),
-          st('events', { view: 'list', overlay: 'cals' }, 'The Calendars sheet', 'The whole row is the tap target. The footer holds Show all and Done.', 'Taps <b>Done</b>', 'Done', M)] },
+          st('events', { view: 'list' }, 'List', null, 'Taps the Filter button', 'Filter', M),
+          st('events', { view: 'list', overlay: 'cals' }, 'The Filter sheet', 'The whole row is the tap target. The footer holds Clear all and a green button counting the events left.', 'Taps <b>Show 23 events</b>', null, M)] },
         { label: 'Changing a calendar’s color', steps: [
-          st('events', { view: 'month', overlay: 'cals' }, 'The Calendars popover', 'A color button on each chapter calendar, only for people who can set it.', 'Clicks the color button on Socials', null, DK),
+          st('events', { view: 'month', overlay: 'cals' }, 'The Filter panel', 'A color button on each HQ calendar, only for people who can set it.', 'Clicks the color button on Socials', null, DK),
           st('events', { view: 'month', overlay: 'color', colorCal: 'Socials' }, 'Color for Socials', 'Eight swatches. A click saves for everyone, with the toast “Saved.” For a requirement’s calendar it changes the requirement’s color.', null, null, DK)] }
       ] },
 
@@ -131,21 +131,21 @@
         { label: 'Loading, or it fails', from: 'fn', act: 'Picks who', steps: [
           st('free-time', { state: 'loading' }, 'Loading', 'Skeleton cells in the grid’s shape.', 'It fails', null, DK),
           st('free-time', { state: 'error' }, 'Couldn’t load free time', null, 'Clicks <b>Try again</b>', 'Try again', DK)] },
-        { label: 'The same map on the create-event form', steps: [
-          st('event-heat', {}, 'When they’re free', 'For whoever can sign up. The event’s time is outlined. The cells aren’t buttons: officers read the map, then type the time.', null, null, DK)] }
+        { label: 'The same map on the event form’s Find a time tab', steps: [
+          st('event-heat', {}, 'Find a time', 'For whoever can sign up. The event’s time is outlined. Click or drag across it to pick the time; the outlined block moves, and its top and bottom edges resize it. The time line above changes with it.', null, null, DK)] }
       ] },
 
     /* ---------- Sharing a calendar ---------- */
     { page: 'Calendar and Google', id: 'cal-share', title: 'Sharing a calendar', who: ['Officer with “share calendars”', 'Every member'], ref: 'Layout › Sharing calendars and events',
-      intro: 'Each chapter calendar has a Share button in the Calendars sheet. People with “share calendars” share it with specific addresses. Everyone can subscribe to it from their own calendar app. Behind the calendar-sharing switch.',
+      intro: 'Each HQ calendar has a Share button in the Filter panel. People with “share calendars” share it with specific addresses. Everyone can subscribe to it from their own calendar app. Behind the calendar-sharing switch.',
       lanes: [
         { label: 'Sharing with specific people', steps: [
-          st('events', { view: 'month', overlay: 'cals' }, 'The Calendars sheet', 'A Share button on each chapter calendar, before its color button.', 'Taps the Share button on Service', 'Share Service calendar', { id: 'cs' }),
+          st('events', { view: 'month', overlay: 'cals' }, 'The Filter panel', 'A Share button on each HQ calendar, before its color button.', 'Taps the Share button on Service', 'Share Service calendar', { id: 'cs' }),
           st('cal-share', { typed: true }, 'Share Service calendar', 'Two addresses typed. “Shared with” lists who has it; the x stops sharing at once.', 'Taps <b>Share with 2 people</b>', 'Share with 2 people', { id: 'sh', next: 'Toast “Shared with 2 people.”' })] },
         { label: 'Google fails', from: 'sh', act: 'Taps <b>Share with 2 people</b>', steps: [
           st('cal-share', { failed: true, typed: true }, 'Google didn’t share it', 'The addresses stay, to try again.', null, null)] },
         { label: 'Every member: subscribing', steps: [
-          st('events', { view: 'month', overlay: 'cals' }, 'The Calendars sheet, as a member', 'A Share button on each chapter calendar, and no color button.', 'Taps the Share button on Service', 'Share Service calendar', M),
+          st('events', { view: 'month', overlay: 'cals' }, 'The Filter panel, as a member', 'A Share button on each HQ calendar, and no color button.', 'Taps the Share button on Service', 'Share Service calendar', M),
           st('cal-share', { canShare: false }, 'Subscribe only', 'They already add sign-ups to Google Calendar, so a flash warns that subscribing shows them twice.', 'Taps <b>Turn off adding</b>', 'Turn off adding', M),
           st('cal-share', { canShare: false, adding: false }, 'No warning', 'Toast “Saved. HQ no longer adds the events you sign up for.” Members who don’t add sign-ups see this from the start.', 'Taps <b>Add to Google Calendar</b>', 'Add to Google Calendar', o({ next: 'Google Calendar’s own subscribe step' }, M))] }
       ] },

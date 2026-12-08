@@ -15,7 +15,7 @@
   };
   for (var ic in ADD) if (!window.ICONS[ic]) window.ICONS[ic] = ADD[ic];
 
-  if (!SCR.OFFICER_NAV.some(function (t) { return t[0] === 'group-email'; })) SCR.OFFICER_NAV.push(['group-email', 'Group email', 'mail']);
+  if (!SCR.OFFICER_NAV.some(function (t) { return t[0] === 'group-email'; })) SCR.OFFICER_NAV.splice(SCR.OFFICER_NAV.map(function (t) { return t[0]; }).indexOf('reports') + 1, 0, ['group-email', 'Group email', 'mail']); // after Reports, before the people pages
   var isD = function (ctx) { return ctx.size === 'desktop'; };
   var bsz = function (ctx) { return isD(ctx) ? 'md' : 'lg'; };
   var ME = function () { return D.member(D.me); };

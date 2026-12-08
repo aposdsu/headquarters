@@ -221,9 +221,9 @@
     else body = answers() + '<p class="t-small muted" style="margin-top:8px">This task closed on Fri, May 14, so the answers can’t change.</p>';
     if (isD(ctx)) {
       var side = green ? U.btn(green, { v: 'primary', size: 'lg', full: true, go: 'form-answer' }) : act;
-      return { nav: 'tasks', back: 'Tasks', body: side ? '<div class="detail"><div>' + top + body + '</div><div class="side">' + side + '</div></div>' : top + body, toast: st.toast };
+      return { nav: 'tasks', back: 'Tasks and requirements', body: side ? '<div class="detail"><div>' + top + body + '</div><div class="side">' + side + '</div></div>' : top + body, toast: st.toast };
     }
-    return { nav: 'tasks', back: 'Tasks', width: 'form', body: top + body + (act ? '<div style="margin-top:16px">' + act + '</div>' : ''), actionBar: green ? U.btn(green, { v: 'primary', size: 'bar', cls: 'grow', go: 'form-answer' }) : null, toast: st.toast };
+    return { nav: 'tasks', back: 'Tasks and requirements', width: 'form', body: top + body + (act ? '<div style="margin-top:16px">' + act + '</div>' : ''), actionBar: green ? U.btn(green, { v: 'primary', size: 'bar', cls: 'grow', go: 'form-answer' }) : null, toast: st.toast };
   };
 
   // Approving a submission. st.overlay: sendback ; st.toast

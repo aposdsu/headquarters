@@ -1,4 +1,4 @@
-/* Flows: chapter settings, groups and positions, permissions, feature switches, the audit log and the system admin's
+/* Flows: chapter settings, groups and positions, permissions, what testers see, the audit log and the system admin's
    pages, drawn from the real screens (DESIGN.md › Layout). The setup checklist and granting a role are in flows.js.
    Every name, number and date is placeholder data. */
 (function () {
@@ -29,15 +29,15 @@
         { label: 'Removing the logo', from: 'up', act: 'Taps <b>Remove logo</b>', steps: [st('ch-general', { logo: 'uploaded', overlay: 'rmlogo' }, 'Remove the logo?', 'HQ shows the placeholder mark until another is uploaded.', 'Taps <b>Remove logo</b>', 'Remove logo', DL), st('ch-general', {}, 'The placeholder mark', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-links', title: 'Changing the menu', who: ['Admin'], ref: 'Chapter settings › Menu',
-      intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06). Home is always first; on phones the next three pages are the tabs. Each change saves on its own.',
+      intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06; groups, Kingsley 2026-12-08). Pages move and hide within their group: Your pages, Chapter, Officer. Home is always first; on phones it and the next three of its group are the tabs. Each change saves on its own.',
       lanes: [
         { label: 'Hiding a page', steps: [
-          st('ch-menu', {}, 'Menu', 'Pages, then Officer pages, then Links.', 'Turns off <b>Show</b> for Leaderboards', 'Show', d('mn')),
+          st('ch-menu', {}, 'Menu', 'Your pages, Chapter, Officer, then Links.', 'Turns off <b>Show</b> for Leaderboards', 'Show', d('mn')),
           st('ch-menu', { hidden: 'leaderboards', toast: U.toast('Hidden from the menu.') }, 'Hidden', 'Gone from every menu. Its page still opens from a link or a notification.', null, null, D)] },
-        { label: 'Moving a page', from: 'mn', act: 'Taps <b>…</b> on Tasks', steps: [
-          st('ch-menu', { menu: 'tasks' }, 'A page’s menu', 'Dragging the handle moves it too.', 'Taps <b>Move up</b>', 'Move up', D),
-          st('ch-menu', { order: 'events.tasks.roster.leaderboards.files.announcements.owe.store', toast: U.toast('Moved.') }, 'Moved', 'Tasks is a phone tab now, and Roster moves to More.', null, null, D)] },
-        { label: 'On a phone', steps: [st('ch-menu', {}, 'Menu', '“Phone tab” marks the three pages after Home. Store’s switch is off: it’s switched off in Feature switches.', null, null, null)] },
+        { label: 'Moving a page', from: 'mn', act: 'Taps <b>…</b> on What I owe', steps: [
+          st('ch-menu', { menu: 'owe' }, 'A page’s menu', 'Dragging the handle moves it too.', 'Taps <b>Move up</b>', 'Move up', D),
+          st('ch-menu', { order: 'events.owe.tasks', toast: U.toast('Moved.') }, 'Moved', 'What I owe is the second phone tab now.', null, null, D)] },
+        { label: 'On a phone', steps: [st('ch-menu', {}, 'Menu', '“Phone tab” marks the three pages after Home. Members and invitations and Groups and positions can move but not hide.', null, null, null)] },
         { label: 'Adding a link', steps: [
           st('ch-menu', {}, 'The Links box', 'Under the pages. Links open in a new tab.', 'Taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'ln', scroll: 860 }),
           st('ch-menu', { overlay: 'add' }, 'Add a link', 'A name as it shows in the menu, and an address.', 'Types Instagram and its address, taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'add', hitLast: true }),
@@ -84,7 +84,7 @@
       intro: 'A type that builds on another also gets every role given to that type. The order of the list is the order of the roster’s tabs.',
       lanes: [
         { label: 'Adding a type', steps: [
-          st('ch-types', {}, 'Account types', 'A table: what each builds on, its membership stage and its members this term. Membership stages sit under it.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
+          st('ch-types', {}, 'Account types', 'A table: what each builds on, its place in the graduation order and its members this term. Graduation order sits under it.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
           st('ch-type', { mode: 'new' }, 'New account type', 'Name, name for more than one, and Builds on.', 'Names it Honorary, taps <b>Create account type</b>', 'Create account type', d('tyn')),
           st('ch-types', { added: true, toast: U.toast('Account type created.') }, 'Created', 'Honorary is last in the list.', null, null, D)] },
         { label: 'The name is taken', from: 'tyn', act: 'Taps <b>Create account type</b>', steps: [st('ch-type', { mode: 'new', err: 'name' }, 'Name taken', '“There’s already an account type called Active.”', null, null, D)] },
@@ -272,20 +272,11 @@
         { label: 'The only admin', steps: [st('permissions', { tab: 'admins', only: true }, 'No Remove button', '“Add another admin before removing them.”', null, null, D)] }
       ] },
 
-    /* ---------- Feature switches and the audit log ---------- */
-    { page: 'Chapter and system admin', id: 'adm-switches', title: 'Turning a feature on', who: ['Admin'], ref: 'Feature switches and the Testers group',
-      intro: 'Each feature is Off, on for Testers, or on for Everyone. Changes reach everyone within a minute, and every change goes in the audit log.',
+    /* ---------- Feature switches (set in code, no screen; Kingsley, 2026-12-08) and the audit log ---------- */
+    { page: 'Chapter and system admin', id: 'adm-switches', title: 'A feature on for testers', who: ['Tester'], ref: 'Feature switches and testers',
+      intro: 'HQ’s developers set each feature Off, Testers or Everyone in code. There’s no screen for it and nothing in the menu.',
       lanes: [
-        { label: 'Testers first, then everyone', steps: [
-          st('switches', {}, 'Feature switches', 'Three choices on every row.', 'Taps <b>Testers</b> on Reports', 'Testers', { size: 'desktop', hitLast: true, id: 'sw' }),
-          st('switches', { over: { 7: 1 }, toast: U.toast('Reports is on for testers.', 'ok', 'Undo') }, 'On for testers', 'Saves at once, with Undo.', 'Taps <b>Everyone</b> on Reports', 'Everyone', DL),
-          st('switches', { over: { 7: 1 }, overlay: 'row7:2' }, 'Turn on Reports for everyone?', 'Every member sees it within a minute.', 'Taps <b>Turn on for everyone</b>', 'Turn on for everyone', D)] },
-        { label: 'Turning a feature off', from: 'sw', act: 'Taps <b>Off</b> on Chapter setup', steps: [st('switches', { overlay: 'off' }, 'Turn off Chapter setup?', 'Nothing in it is deleted.', 'Taps <b>Turn off</b>', 'Turn off', D)] },
-        { label: 'It couldn’t change', from: 'sw', act: 'Taps a state', steps: [st('switches', { toast: U.toast('Couldn’t change Reports. Try again.', 'error') }, 'Couldn’t change', 'The control changes back.', null, null, D)] },
-        { label: 'Choosing testers', steps: [
-          st('switches', { tab: 'testers', emptyTesters: true }, 'No testers yet', 'Officers who’ll try features and report bugs.', 'Picks people in <b>Add testers</b>', null, D),
-          st('switches', { tab: 'testers' }, 'Testers', 'Adding and removing save at once.', null, null, D)] },
-        { label: 'What testers see', steps: [st('reports-testers', {}, 'A Testers label', 'Reports, on for testers since step 2, has it after its title. Nav items get no label.', null, null, D)] }
+        { label: 'What testers see', steps: [st('reports-testers', {}, 'A Testers label', 'Reports, on for testers only, has it after its title. Nav items get no label.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-audit', title: 'Reading the audit log', who: ['Admin'], ref: 'Audit log',
       intro: 'Every change in HQ, newest first, in the chapter’s time zone. The log only reads: the record link opens the record.',
@@ -353,7 +344,7 @@
         { label: 'Required for admins only', from: 'ts', act: 'Picks Required for admins', steps: [st('ss-twostep', { admins: 'required', everyone: 'optional' }, 'Required for admins, optional for members', null, null, null, SA)] },
         { label: 'No kind allowed', from: 'ts', act: 'Unticks both kinds, saves', steps: [st('ss-twostep', { noKind: true }, 'Refused', '“Choose at least one kind.”', null, null, SA)] },
         { label: 'Turning it off while people use it', steps: [st('ss-twostep', { overlay: 'turnoff' }, 'Turn off two-step sign-in for everyone?', 'Their authenticator app and backup codes stop working.', 'Taps <b>Turn it off</b>', 'Turn it off', SA)] },
-        { label: 'Its feature switch is off', steps: [st('ss-twostep', { switchOff: true }, 'Waiting for its feature switch', 'The fields are disabled until an admin turns it on in Feature switches.', null, null, SA)] }
+        { label: 'Its feature switch is off', steps: [st('ss-twostep', { switchOff: true }, 'Waiting for its feature switch', 'The fields are disabled until HQ’s developers switch it on.', null, null, SA)] }
       ] },
 
     /* ---------- Help, and a bug report that goes wrong ---------- */

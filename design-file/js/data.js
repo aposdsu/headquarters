@@ -73,10 +73,11 @@ window.DATA = (function () {
 
     // The signed-in member's progress. Statuses follow DESIGN.md's Progress row table.
     progress: [
-      { name: 'Service', status: 'pace', pct: 63, done: '9h 30m of 15h', need: '6h 34m needed by now', aria: '63%, on pace' },
-      { name: 'Fellowship', status: 'pace', pct: 50, done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace' },
-      { name: 'Leadership', status: 'pace', pct: 50, done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
-      { name: 'Chapter meetings', status: 'behind', pct: 22, done: '2 of 12 attended', need: 'Needs 7 of the 8 left', aria: '22%, behind, needs 7 of the 8 left' }
+      // signed: the signed-up segment's width in %; signedTxt and more: the member's own view (Kingsley, 2026-12-08).
+      { name: 'Service', status: 'pace', pct: 63, done: '9h 30m of 15h', need: '6h 34m needed by now', aria: '63%, on pace', signed: 37, signedTxt: '6h', more: '34m more to sign up for', still: 334 },
+      { name: 'Fellowship', status: 'pace', pct: 50, done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace', signed: 17, signedTxt: '1', more: '2 more to sign up for', still: 2 },
+      { name: 'Leadership', status: 'pace', pct: 50, done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace', signed: 50, signedTxt: '1', more: 'Signed up for enough', still: 0 },
+      { name: 'Chapter meetings', status: 'behind', pct: 22, done: '2 of 12 attended', need: 'Needs 7 of the 8 left', aria: '22%, behind, needs 7 of the 8 left', signed: 11, signedTxt: '1', more: '6 more to sign up for', still: 6 }
     ],
     // Another member's progress, one row per kind of status (week 7 of 16: 4 of the 12 chapter meetings held, 8 left).
     progressOther: [
@@ -160,9 +161,12 @@ window.DATA = (function () {
       // go: what the row opens; action: 'spot' (Accept spot, Decline) or 'task' (Mark as done, for a task the member ticks off); task: its id.
       { id: 'n-behind', icon: 'circle-alert', html: 'You’re behind on <b>Chapter meetings</b>: 2 of the 3 needed by now.', when: '20m ago', day: 'Today', unread: true, go: 'home' },
       { id: 'n-spot', icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>. Accept it by 10:00 AM Thu, Mar 18.', when: '1h ago', day: 'Today', unread: true, go: 'event:e3', action: 'spot', event: 'e3' },
-      { id: 'n-ann', icon: 'megaphone', html: '<b>Diego Flores</b> posted an announcement.', when: '2h ago', day: 'Today', unread: true, go: 'announcements' },
+      // prio: an announcement's priority, which styles its row (Kingsley, 2026-12-08): urgent (danger), important (attention), standard (none).
+      { id: 'n-ann', icon: 'megaphone', html: '<b>Diego Flores</b> posted an urgent announcement: Sunday’s chapter meeting moves to Room 220.', when: '2h ago', day: 'Today', unread: true, go: 'announcements', prio: 'urgent' },
       { id: 'n-task', icon: 'list-checks', html: 'New task: <b>Read the chapter bylaws</b>, due Fri, Apr 2.', when: '5h ago', day: 'Today', unread: true, go: 'task', action: 'task', task: 't-bylaws' },
       { id: 'n-close', icon: 'inbox', html: '<b>Blood drive volunteers</b> is waiting for you to close it.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'closing' },
+      { id: 'n-ann2', icon: 'megaphone', html: '<b>Hannah Park</b> posted an important announcement: Spring formal tickets go on sale Monday.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', prio: 'important' },
+      { id: 'n-ann3', icon: 'megaphone', html: '<b>Priya Raman</b> posted an announcement.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements' },
       { id: 'n-signed', icon: 'circle-check', html: 'You’re signed up for <b>Chapter meeting</b> on Sun, Mar 21.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'event:e4' },
       { id: 'n-overdue', icon: 'circle-alert', html: '<b>Sign up for a spring interview slot</b> was due Fri, Mar 12.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'tasks', action: 'task', task: 't-int' },
       { id: 'n-dues', icon: 'wallet', html: '<b>Spring 2027 dues</b> of $85.00 are due Fri, Mar 19.', when: 'Fri, Mar 12', day: 'Older', unread: false, go: 'owe' },

@@ -86,17 +86,10 @@
     return { nav: 'freetime', body: '<div class="detail"><div>' + head + '<div style="max-width:480px">' + who + '</div><div style="margin-top:16px">' + box + '</div>' + note + '</div><div>' + (s === 'map' ? side : '') + '</div></div>' };
   };
 
-  // The create-event form's "Who can sign up" section with the map. The event is Thu, Mar 25, 7:00–9:00 PM.
-  S.eventHeat = function (ctx) {
-    var d = isD(ctx), sel = [4, 24, 27];
-    var head = '<div class="box-h"><h3 class="t-section">When they’re free</h3><div class="aside">34 of 70 connected' + (d ? ' · counts only' : '') + '</div></div>';
-    var body = '<h1 class="t-page" style="margin-bottom:8px">New event</h1>' + U.field({ label: 'Name', inp: { value: 'Food bank shift' } }) +
-      '<h2 class="t-section" style="margin-top:32px">Who can sign up</h2>' + whoField('Members') + chosenList(AUD) + '<p class="t-small muted" style="margin-top:8px">Covers 70 members</p>' +
-      '<div style="margin-top:16px">' + mapBox({ head: head, from: d ? 0 : 20, to: 31, sel: sel, more: d ? '' : '<div class="hm-more">' + U.btn('Show all hours', { size: 'lg' }) + '</div>' }) + '</div><p class="t-small muted" style="margin-top:8px">The outlined cells are the date and time below.</p>' +
-      '<h2 class="t-section" style="margin-top:32px">Date and time</h2><div class="hm-dt">' + U.field({ label: 'Date', inp: { value: 'Thu, Mar 25' } }) + U.field({ label: 'Starts', inp: { value: '7:00 PM' } }) + U.field({ label: 'Ends', inp: { value: '9:00 PM' } }) + '</div>';
-    return { nav: 'events', back: 'Events', width: 'form', body: body + (d ? '<div class="btn-row" style="margin-top:24px">' + U.btn('Create event', { v: 'primary' }) + U.btn('Cancel', { v: 'invisible' }) + '</div>' : ''),
-      actionBar: d ? null : U.btn('Create event', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Cancel', { v: 'invisible', size: 'bar' }) };
-  };
+  // The create-event form's map is its "Find a time" tab now (Kingsley, 2026-12-08), drawn by events.js (S.eventHeat): the
+  // event is Thu, Mar 25, 7:00–9:00 PM.
+  var formHeat = S.eventHeat;
+  S.eventHeat = function (ctx, st) { var o = { title: 'Food bank shift', ds: 25, de: 25, s: 19, e: 21 }; for (var k in st || {}) o[k] = st[k]; return formHeat(ctx, o); };
 
   /* ================= Setup checklist ================= */
   var STEPS = [
@@ -119,7 +112,7 @@
       return (isNext || waiting) ? '<div class="row su-row">' + inner + '</div>' : '<a class="row row-link su-row" href="#">' + inner + I('chevron-right', 16, 'chev') + '</a>';
     }).join('') });
   }
-  var GRANTS = [['Executive board', 'Group', 'Delete an account, set requirements, create tasks, create events, manage shared files, download member details'], ['Event organiser', 'Starting role', 'Create events'], ['Treasurer', 'Position', 'Manage dues and fees (setting dues and fees, recording payments, changing one member’s dues)'], ['Admins', 'Everyone with the admin role', 'Feature switches, share calendars, add menu links']];
+  var GRANTS = [['Executive board', 'Group', 'Delete an account, set requirements, create tasks, create events, manage shared files, download member details'], ['Event organiser', 'Starting role', 'Create events'], ['Treasurer', 'Position', 'Manage dues and fees (setting dues and fees, recording payments, changing one member’s dues)'], ['Admins', 'Everyone with the admin role', 'Share calendars, add menu links']];
   var grantRows = function () { return GRANTS.map(function (g) { return '<div class="row"><div class="row-main"><div class="row-title">' + esc(g[0]) + ' <span class="t-small muted" style="font-weight:400">' + esc(g[1]) + '</span></div><div class="row-meta">' + esc(g[2]) + '</div></div></div>'; }).join(''); };
   function progress(n) { return '<p class="t-small muted su-prog"><b>' + n + ' of 5</b> required steps done</p><div class="pbar meter" role="progressbar" aria-label="' + n + ' of 5 required steps done"><i style="width:' + n * 20 + '%"></i></div>'; }
 

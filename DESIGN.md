@@ -394,7 +394,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
   | Pink | `#CE2C85` / `#D34591` | `#FFE5F1` / `#2D1524` | `#B12F79` / `#E57BB2` |
   | Purple | `#894CEB` / `#975BF1` | `#F1E5FF` / `#211047` | `#783AE4` / `#B687F7` |
 
-- **Who sets it:** a requirement's color is a "Color" field on the requirement's form, set by people who can set requirements (the executive board by default). Another calendar's color is set by people with the "Manage calendars" permission (also the executive board by default). Both can also change it from the Calendars sheet (see Calendar color menu); for a requirement's calendar that changes the requirement's color.
+- **Who sets it:** a requirement's color is a "Color" field on the requirement's form, set by people who can set requirements (the executive board by default). Another calendar's color is set by people with the "Manage calendars" permission (also the executive board by default). Both can also change it from the Events page's Filter panel (see Calendar color menu); for a requirement's calendar that changes the requirement's color.
 - **The "Color" field** on the requirement form: the eight swatches as a radio group (as in the Calendar color menu, in one row of eight on tablet and desktop and two rows of four on phones), with the hint "Its calendar and credit labels use this color." On phones and tablets each swatch is a 32px circle, 12px apart, with a 44px tap area (one row of eight is 340px, so it fits a tablet); on desktop, 24px circles 8px apart.
 - **New ones:** a new requirement or calendar takes the first of Blue, Green, Purple, Orange, Pink, Yellow, Red and Gray that nothing else uses, so they differ without anyone choosing. Two can share a color once all eight are used.
 - The color only says which requirement or calendar. The name is always beside it. Text on a muted fill is `fg-default` or `fg-muted`, except a requirement label's own words, which use the color's text value.
@@ -418,7 +418,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 
 **The Word Beside the Color Rule.** Status color always comes with the word: "Behind" in a red label, never only a red bar. A progress bar's figures are always printed beside it.
 
-**The Requirement Color Rule.** Requirement and calendar colors appear only on calendar entries, requirement labels, the Calendars sheet, the color menu and field, and the dot beside a calendar's name. Never on buttons, links, status labels or body text.
+**The Requirement Color Rule.** Requirement and calendar colors appear only on calendar entries, requirement labels, the Events page's Filter panel, the color menu and field, and the dot beside a calendar's name. Never on buttons, links, status labels or body text.
 
 **The Chapter Color Stays in the Logo Rule.** The chapter's color never tints buttons, links, headers or text. That keeps every chapter's HQ readable, whatever color they pick.
 
@@ -604,29 +604,37 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - Left: the logo mark (28px) and the app name ("APO HQ", from settings), 16/24 600, linking home. On a detail page the left side is a back button instead: chevron-left plus the parent's name ("Events"), in link blue, with a 44px tap area.
   - Right, 8px apart, in this order: **Search**, a default-style bordered 32px square button with a 16px `search` icon in `fg-muted` and a 44px tap area (`aria-label` "Search"; it opens Search, see Components), the bell (see Components; it opens the notifications page) and the member's avatar (32px, opens the account menu: Your profile, Settings and Sign out; see Settings). Settings stays in the account menu here; the app bar has no settings button. Lists keep their own search fields, which narrow the list in front of the member; Search finds things anywhere in HQ.
 - **Bottom tab bar:** 64px plus the phone's safe-area inset, `canvas` with a top border.
-  - Five equal tabs, each an icon (24px) over a label (label type). Home (`house`) is always first and More (`menu`) always last. The three between are the first three pages of the chapter's menu after Home (see Chapter settings › Menu): to start, Events (`calendar-days`), Roster (`users`) and Tasks (`list-checks`). The desktop sidebar and tablet rail use the same icons.
+  - Five equal tabs, each an icon (24px) over a label (label type). Home (`house`) is always first and More (`menu`) always last. The three between are the rest of the menu's top group, the member's own pages (Kingsley, 2026-12-08; see Chapter settings › Menu): to start, Events (`calendar-days`), Tasks (`list-checks`) and What I owe (`wallet`). The tab says "Tasks"; the page is "Tasks and requirements" everywhere else, because 64px can't hold the full name. The desktop sidebar and tablet rail use the same icons.
   - Events holds the calendar (see Events and the calendar), so there's no separate Calendar tab.
-  - With fewer than three pages shown in the menu, the bar has fewer tabs, all equal.
+  - With fewer than three pages shown in the top group, the bar has fewer tabs, all equal. Pages from the Chapter group never fill a tab.
   - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
-  - On a page reached from More (Announcements, the Officer and Admin pages, Settings), More is the current tab. On that page's own detail pages too.
+  - On a page reached from More (Roster, Announcements, the Officer and Admin pages, Settings), More is the current tab. On that page's own detail pages too.
+- **The menu's groups** (Kingsley, 2026-12-08), the same on every size:
+  1. **The top group, no heading:** the member's own pages. Home, Events, Tasks and requirements, What I owe.
+  2. **Chapter:** what the chapter shares. Roster, Leaderboards, Shared files, Announcements, Store.
+  3. **Officer:** Closing queue, Free time, Requirements, Money, Reports, Group email, Members and invitations, Groups and positions. Each item shows only with its permission.
+  4. **Admin:** Permissions, Audit log, System (for anyone given "see the System page") and the Setup checklist. Shown only with permission. This group can't be hidden or reordered.
+  5. **Links:** the chapter's own links from settings.
+  The chapter reorders and hides pages within groups 1 to 3 (see Chapter settings › Menu); a page never moves to another group.
 - **More** opens a bottom sheet with every other destination as a list, in this order:
-  1. The rest of the chapter's menu, in its order, leaving out the pages already in the tab bar. To start: Leaderboards, Shared files, Announcements, What I owe, Store. Leaderboards uses the `list-ordered` icon and shows only while leaderboards are on; Store only while the store is on. A page the chapter hides isn't here.
-  2. **Officer:** Closing queue, Requirements, Money, Reports, Group email, in the chapter's order. Shown only with permission.
-  3. **Admin:** Members and invitations, Groups and positions, Permissions, Feature switches, Audit log, and System for anyone given "see the System page". Shown only with permission. This group can't be hidden or reordered. The chapter's settings are in Settings, under Chapter, which is always in group 5 and the account menu, so the way back to them never disappears.
-  4. **Links:** the chapter's own links from settings.
-  5. Settings, Help, Report a bug, Sign out.
+  1. Anything in the top group the tab bar doesn't hold (nothing, to start).
+  2. **Chapter**, in the chapter's order. Leaderboards uses the `list-ordered` icon and shows only while leaderboards are on; Store only while the store is on. A page the chapter hides isn't here.
+  3. **Officer**, in the chapter's order, each only with permission.
+  4. **Admin**, only with permission. The chapter's settings are in Settings, under Chapter, which is always in group 6 and the account menu, so the way back to them never disappears.
+  5. **Links.**
+  6. Settings, Help, Report a bug, Sign out.
 - **Sticky action bar:** a detail page's primary action sits in a bar fixed above the tab bar (see Components).
 - **Page content:** scrolls between the app bar and the tab bar, with 16px side padding.
 - **The More list:** items are menu items (see Menu and popover), 44px tall, with a 16px `fg-muted` icon 8px from the name.
-  - Group headings ("Officer", "Admin", "Links"), here and in the desktop sidebar: small type, 600, `fg-muted`, 16px above and 4px below, inset 8px so they line up with the items' icons. The first group has no heading. A 1px `border-muted` divider (8px around it) comes before group 5.
+  - Group headings ("Chapter", "Officer", "Admin", "Links"), here and in the desktop sidebar: small type, 600, `fg-muted`, 16px above and 4px below, inset 8px so they line up with the items' icons. The top group has no heading. In More, "Chapter" is the first heading, since the top group is all in the tab bar. A 1px `border-muted` divider (8px around it) comes before group 6.
 - **Icons for every destination** (lucide names, used in the More list, the sidebar and the rail):
 
 | Destination | Icon | Destination | Icon |
 |---|---|---|---|
-| Tasks | `list-checks` | Members and invitations | `user-plus` |
+| Tasks and requirements | `list-checks` | Members and invitations | `user-plus` |
 | What I owe | `wallet` | Groups and positions | `network` |
 | Shared files | `folder` | Permissions | `key-round` |
-| Announcements | `megaphone` | Feature switches | `toggle-right` |
+| Announcements | `megaphone` | Roster | `users` |
 | Closing queue | `inbox` | Audit log | `scroll-text` |
 | Requirements | `clipboard-list` | Hide summary | `panel-right-close` |
 | Money | `banknote` | Settings | `settings` |
@@ -665,12 +673,12 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
     - A touch screen 1024px or wider has no pointer to rest, so there the strip shows Pin navigation as its first button under the logo mark, and the sidebar never slides out.
   - **Remembered:** whether the sidebar is collapsed is saved to the member's account, so it stays that way on their next visit and on any computer. Everyone starts with it open. Phones and tablets are never affected.
   - **Nav items:** 32px tall, a 16px icon and body text, 8px between them, 6px radius.
-  - **Groups** in this order: the chapter's menu (to start: Home, Events, Roster, Tasks, Leaderboards, Shared files, Announcements, What I owe, and Store while it's switched on; see Chapter settings › Menu); **Officer** and **Admin** (each only with permission); **Links** (the chapter's own links).
+  - **Groups** in this order (Kingsley, 2026-12-08; see The menu's groups above): the top group with no heading (Home, Events, Tasks and requirements, What I owe); **Chapter** (Roster, Leaderboards, Shared files, Announcements, and Store while it's on); **Officer** and **Admin** (each item only with permission); **Links** (the chapter's own links).
   - Group headings are small type, 600, `fg-muted`, 16px above the group.
   - **Bottom,** pinned: Help and Report a bug as nav items, a 1px `border-muted` divider 8px around it, then the **account button**: a 40px row, full width, 6px radius, 8px side padding: the member's 24px avatar, their preferred name in body type 600 (cut short with an ellipsis), and a 16px `chevrons-up-down` in `fg-muted` at the right end. Hover `control-hover`. It opens the account menu upward (see Member settings), 4px above it, left-aligned with it. 16px under it to the window's edge.
   - The current item gets a `control-hover` background and 600 weight. No stripe down its side.
 - **No top bar.** The content area starts with the page's own header row (see Page patterns › Page header): 48px tall and 4px from the top of the window, so its middle lines up with the middle of the sidebar's 56px top row. The title, the page's tabs, its search and filters and its actions all sit in that row.
-- **The way back.** A page that has a back button in the phone and tablet app bar ("Money", "Groups and positions", an event's name) shows the same way back on desktop, where there's no app bar: a link at the start of the header row, before the title and separated from it by a `fg-muted` "/" 8px either side ("‹ Requirements / Service"), `chevron-left` (16px) and the parent's name in small type, `link` color, going back to the same tab the member came from.
+- **The way back.** Which pages have one is in Page patterns › Breadcrumbs and back links. A page that has a back button in the phone and tablet app bar ("Money", "Groups and positions", an event's name) shows the same way back on desktop, where there's no app bar: a link at the start of the header row, before the title and separated from it by a `fg-muted` "/" 8px either side ("‹ Requirements / Service"), `chevron-left` (16px) and the parent's name in small type, `link` color, going back to the same tab the member came from.
 - **Page width** (Kingsley, 2026-12-07, modelled on Monarch), replacing the one page width of 2026-12-06. Every page starts at the same left edge, 16px right of the sidebar, so the header never moves between pages. How far it goes depends on what the page holds:
   - **The whole width** right of the sidebar, less 16px each side: tables (the roster, Shared files, an officer's progress table, the ledger, Who owes what, the closing list, Reports, the audit log), the calendar's Month, Week and Day views, and the home page's blocks. Wider windows show more columns and days.
   - **Up to 1280px**, on the left edge: lists of rows (Events in its List view, Notifications, Tasks, Announcements), detail pages and Settings.
@@ -695,6 +703,11 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 - **Phone:** the title and the actions on one line; the tabs on the next.
 - **A sub line** (small `fg-muted`, such as a requirement's "Hours · Spring 2027") sits 4px under the row, never in it.
 - **A banner** (Components › Banner) comes straight under the header, before the sub line's content and the tabs on phones and tablets.
+
+**Breadcrumbs and back links** (Kingsley, 2026-12-08). Whether a page has a way back depends only on where it sits, never on how the member got there:
+- **Top-level pages have none:** no back button in the app bar (the logo and app name stay), and no "‹ Parent /" link in the desktop header row. These are every page in the menu (Home, Events, Tasks and requirements, What I owe, the Chapter, Officer and Admin pages), plus Notifications, Search, Your profile and Settings. Notifications is its own page: never "Home / Notifications".
+- **Pages below a top-level page show the path to their parent:** a detail page (an event, a task, someone else's profile from Roster), a form (New requirement, Edit profile), and a sub-page (the family tree under Roster, one requirement under Requirements, a Settings group's form page). On phones and tablets it's the app bar's back button with the parent's name; on desktop the "‹ Requirements /" link at the start of the header row (see The shell › The way back). Two levels down, it names the nearest parent ("‹ Service /" on one member's page for Service).
+- The browser's own back button still goes wherever the member came from.
 
 **The period in the title** (Kingsley, 2026-12-07, modelled on Monarch). Pages that show one term at a time (Money and Leaderboards) put the term in the title, replacing their Term select: the page's name, then "‹ Spring 2027 ›": the term in page title type in `fg-muted`, between two invisible icon buttons (`chevron-left`, `chevron-right`; 32px on desktop, 40px on phones and tablets), whose `aria-label`s name the term they go to ("Previous term, Fall 2026"). With no later term, › is disabled ("No later term"). The term is part of the address (`?term=fall-2026`), so the back button and shared links keep it. On phones it stays on the title line; the page's name never wraps.
 
@@ -771,7 +784,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   - Dues and fees: "Spring 2027" (Dues billed, Fees billed, Paid in full), "Due dates".
   - One requirement (Progress and Credit tabs): "Spring 2027" (Members, Behind in `danger-fg`, On pace, Met) with Download CSV, then "Dates" (Term ends, Week, Credit this week).
   - A report: "Totals" (Members, Credit, Average, Highest) with Download CSV.
-- **Hide summary:** a default 40px square button with `panel-right-close` in the header row, before the page's other actions, with "Hide summary" as its `aria-label` and tooltip. Hiding gives the main column the whole width, and the button becomes "Show summary" (`panel-right-open`). The choice is saved to the member's account, for each page.
+- **Hide summary:** a default 40px button with the `panel-right-close` icon and the words "Hide summary", in the header row before the page's other actions, 8px from the next one (Kingsley, 2026-12-08: an icon-only square next to "New event" was unclear). Hiding gives the main column the whole width, and the button becomes "Show summary" (`panel-right-open`). The choice is saved to the member's account, for each page.
 - **Tablet:** the summary boxes sit above the main column, two across (16px apart), and Hide summary works the same. A 256px column would squeeze the tables.
 - **Phone:** the summary boxes come first, stacked, above the list. No Hide summary.
 
@@ -786,7 +799,10 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 **Member home (phone)**, in the starting order (see Page patterns › Home):
 - **App bar.**
 - **Term line,** with the "Customize home" icon button on its right.
-- **My progress box.** Header: "My progress" plus an aside in small `fg-muted`: "3 on pace · **1 behind**", with "1 behind" in `danger-fg` 600. One progress row per requirement (see Components). A member who owes nothing this term (alumni, usually) keeps the box, with one muted row and no aside: "You don't owe any requirements this term."
+- **My progress box** (Kingsley, 2026-12-08). Header: "My progress", then on the right, 8px apart: the summary in small `fg-muted`, "3 on pace · **1 behind**" ("1 behind" in `danger-fg` 600), and a small "…" icon button (`ellipsis`, `aria-label` "More for My progress"). The box's last row is a link row, "See all in Tasks and requirements" in `link` body type with the chevron, 10px 16px padding: in the header it would push "My progress" onto two lines in a 282px tablet column.
+  - **Every requirement the member owes**, one progress row each, with no cap and no "Show more": a chapter has a handful, and the member should never have to wonder which one is missing. Each row shows what's done and what they've signed up for (Components › Progress row).
+  - **The "…" menu**, under its button, 4px below, right-aligned (a sheet on phones isn't needed for three items): a "Sort" heading (small 600 `fg-muted`), then three radio items with a check on the current one: **Most behind first** (to start: Behind and Can't meet first, then the least done), **Most still needed** (the biggest share of the required amount still to do), **Name**. The choice is saved to the member's account and also sorts Tasks and requirements.
+  - A member who owes nothing this term (alumni, usually) keeps the box, with one muted row and no aside: "You don't owe any requirements this term."
 - **Announcements box.** The latest three, newest first, with "See all announcements".
 - **My tasks box.** Counter in the header. Rows are task items.
 - **What I owe box.**
@@ -809,27 +825,40 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   - Carpools (a link row with a chevron);
   - the calendar, with an 8px dot in its color before the name.
 - **About:** a section title, then text.
-- **Sign-up list box.**
+- **Sign-up list box:** everyone signed up, in the page, with no "Show more" (Kingsley, 2026-12-08). The member's own row has an accent "You" label.
 - **Sticky action bar:** green "Sign up" plus default "Add a note".
-- **Already signed up:** the bar shows a "Signed up" accent label, then default "Edit note" and default "Cancel sign-up".
+- **Where the member stands is said by the action itself, never by a floating label** (Kingsley, 2026-12-08). The bar starts with a status line: a 16px icon in its tone, then the words in body type, 600, 8px after it, cut short with an ellipsis before the buttons give way.
+- **Already signed up:** the bar shows the `circle-check` icon in `success-fg` and "You're signed up", then the `sticky-note` icon button ("Edit note"; on tablets a default "Edit note") and default "Cancel sign-up".
 - **Full:** the bar shows "Join waiting list" (default) and the spots fact reads "20 of 20 signed up · 3 waiting".
-- **After sign-ups lock:** the bar shows a default label "Sign-ups locked" and no buttons.
+- **After sign-ups lock:** the bar shows the `lock` icon in `fg-muted` and "Sign-ups are locked", and no buttons.
+- **Checked in:** `circle-check` in `success-fg`, "You're checked in", and the time in small `fg-muted` after it ("9:02 AM").
 - **Joining the waiting list:** "Join waiting list" opens a sheet: "You'd be 4th in line.", then a "When a spot opens" radio group:
   - "Move me in automatically" (chosen to start), with "You'll get a notification." under it;
   - "Ask me first", with "HQ holds the spot for 3 hours, counting only 8 AM to 10 PM." under it (the hours come from app settings).
   Then a green "Join waiting list" and a default "Cancel".
-- **On the waiting list:** the bar shows an attention "Waiting list" label, "4th in line" in small `fg-muted`, and a default "Leave waiting list".
-- **A spot held for the member:** an attention flash with a clock icon at the top: "**A spot opened for you.**", and on its second line "Accept it by 10:00 AM Thu, Mar 18, or it goes to the next person on the waiting list." The spots fact gets a second line, "Held for you until 10:00 AM Thu, Mar 18". The bar shows a green "Accept spot" and a default "Decline".
+- **On the waiting list:** the bar shows the `clock` icon in `attention-fg` and "You're 4th in line", then a default "Leave waiting list".
+- **A spot held for the member:** an attention flash with a clock icon at the top: "**A spot opened for you.**", and on its second line "Accept it by 10:00 AM Thu, Mar 18, or it goes to the next person on the waiting list." The spots fact gets a second line, "Held for you until 10:00 AM Thu, Mar 18". The bar shows a green "Accept spot" and a default "Decline" (the flash says the rest, since the bar has no room for it).
 - **A linked event:** a facts row with the `link-2` icon: "Part 1 of 3 linked events", with "Credit comes after you attend all 3" under it. It opens a sheet listing the parts with their dates, each a link row to that part's event page, with a done "Attended" label once the member has attended it.
 
 **Event page (desktop)**
 - Main column: title, labels, flash, About, sign-up list.
 - Right column: "Sign up" (green, full width), the facts box, then "Share" and "Add a note" as invisible buttons with icons.
+- **The action box** (Kingsley, 2026-12-08: no floating "Signed up" pill above the button). Once the member has a place, the top of the right column is one box (1px `border-default`, 6px radius, `canvas`, 16px padding): the status line (a 16px icon in its tone, 4px from the top so it sits level with the first line, then the words in body type, 600, 8px after it, and an optional small `fg-muted` line under them), then 12px below, the action as a full-width 40px button (two buttons stack 8px apart):
+  - signed up: `circle-check` in `success-fg`, "You're signed up", then default "Cancel sign-up";
+  - on the waiting list: `clock` in `attention-fg`, "You're 4th on the waiting list", then default "Leave waiting list";
+  - a spot held: `clock` in `attention-fg`, "A spot is held for you", with "Accept it by 10:00 AM Thu, Mar 18, or it goes to the next person on the waiting list." under it, then green "Accept spot" and default "Decline". The flash at the top of the page isn't shown on desktop, since the box says it;
+  - check-in open: `circle-check`, "You're signed up", then green "Check in"; checked in: `circle-check`, "You're checked in" with the time under it, and no button;
+  - sign-ups locked: `lock` in `fg-muted`, "Sign-ups are locked", and no button;
+  - attendance sent: `clock` in `attention-fg`, "Attendance sent", "Waiting for approval" under it, then default "Edit attendance".
+  Before signing up there's no box: just the green "Sign up". Tablets keep the action in the sticky bar, with the same status line.
+- **The sign-up list on tablet and desktop** (Kingsley, 2026-12-08): everyone signed up, never "Show more". The box fills the rest of the screen from its top to 24px above the bottom (at least 320px), its header stays, and its rows scroll inside it once there are more than fit. On a shorter list the box is its own height. The rows' scrolling area is focusable (`tabindex="0"`, `role="region"` named "Sign-up list") so it scrolls with the keyboard.
 
 **Roster (phone)**
 - **Page title** "Roster".
 - **Underline tabs** for account types with counters: "Actives 52", "PNMs 18", "Alumni 531".
-- **Search** ("Search members", short enough to show whole in a 320px phone's field; it still finds names, positions and classes) and Filter.
+- **Search** ("Search members", short enough to show whole in a 320px phone's field; it still finds names, positions and classes), Filter, then the view switch.
+- **Filter** opens the filter panel (Components › Filter panel): a sheet on phones; on tablet and desktop a popover directly under the Filter button, 4px below it and right-aligned to it, never anywhere else on the page (Kingsley, 2026-12-08). Pressing Filter again closes it.
+- **List and Cards** (Kingsley, 2026-12-08): an icon-only segmented control after Filter, `list` ("List") and `layout-grid` ("Cards"), 44px segments on phones and tablets and 36px on desktop. List to start; HQ remembers each member's choice. Cards shows the tab's members as member cards (Components › Member cards): two columns on phones, as many 184px-or-wider columns as fit on tablet and desktop, 12px apart on phones and 16px elsewhere. Above the grid, "52 members" in section title type (the filtered count when filters are on, with "Copy emails" and "Copy phones" as small buttons on its right). Show more (phones and tablets) and pagination (desktop) work as in the list. On tablet and desktop a card opens the details panel, as a row does.
 - **One box of member rows:**
   - avatar (40px);
   - name in item title type, alone on its line, so a long name with a position label beside it never wraps the pronouns onto their own line;
@@ -838,7 +867,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 - The member's own row isn't marked or pinned. Their profile is reached from the avatar menu.
 
 **Roster (desktop)**
-- The same header, tabs and search.
+- The same header, tabs, search, Filter and view switch (in the header row, beside the title and tabs).
 - A table in a box:
   - **Name:** avatar 24px, name, pronouns muted.
   - **Position.**
@@ -900,7 +929,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
 - **Footer:** "About · Privacy notice" in small `fg-muted`, 48px below the text.
 - **The text itself:** from `content/about-page.md` and `content/privacy-notice.md`. Their facts stay as written, because Google's branding check reads these pages.
 
-**Events and the calendar** (the four views decided 2026-12-04; Events and Calendar made one page on 2026-12-06, Kingsley: "I don't see a difference between Events and Calendar"). One page for every chapter event, as a list or on a calendar, so members never wonder which of two places to look. It uses four parts from Components: the segmented control, choice chips, the picker's group headings and the clash mark.
+**Events and the calendar** (the four views decided 2026-12-04; Events and Calendar made one page on 2026-12-06, Kingsley: "I don't see a difference between Events and Calendar"). One page for every chapter event, as a list or on a calendar, so members never wonder which of two places to look. It uses four parts from Components: the segmented control, the filter panel and its chips, the picker's group headings and the clash mark.
 - **Two separate choices** (Kingsley, 2026-12-07: "List, Day, Week, Month are all just calendar views, not different sections of Events"). The **view** says how events are laid out: List, Day, Week (3 days on phones) or Month. **Show** says which events: All events, Signed up, or Fits your free time. Every Show works in every view, so a member can see only their sign-ups on the month, or what fits their free time this week. Past isn't a choice: Previous goes back in time in every view, List included.
 
 - **Where:** the Events tab (`calendar-days`), at `/events`. The view and period are in the address (`/events?view=week&date=2027-03-14`), so the back button returns to the same view and the same week. `/calendar` opens `/events` in the member's last calendar view. Every chapter calendar the member can see is on it. A calendar can be a requirement's calendar, a meetings calendar, or any other kind the chapter sets up.
@@ -909,34 +938,37 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - **Tablet and desktop:** List, Day, Week, Month.
   - HQ remembers the member's last view on each kind of screen. The first time, phones open on List, and tablets and desktops on Month. Week chosen on a computer opens as 3 days on the member's phone.
 - **Header, phone,** pinned under the app bar on `canvas`, with a 1px `border-muted` line under it once the view scrolls beneath it:
-  - **Three lines in every view,** List included. First: "Previous" (`chevron-left`, a 40px icon button), the period in section title type ("March 2027", "Mar 14 – 16", "Thu, Mar 18"), "Next" (`chevron-right`), then on the right, 8px apart, "Today" (a small default button), "Calendars" (a 40px icon button, `sliders-horizontal`, `aria-label` "Calendars") and, for anyone who may create events, "New event" (a 40px icon button, `plus`, `aria-label` "New event"). The period is the line's `h2`; the `h1` "Events" is still there for screen readers, visually hidden, since the Events tab already says where the member is. On a phone narrower than 360px the period is cut short with an ellipsis before anything else gives way. Second, 12px below: the segmented control (List, Day, 3 days, Month) filling the row. Third, 8px below: the Show chips (see Show), in one row that scrolls sideways when it doesn't fit, never wrapping. The chips are 32px tall, so the header stays about 150px (2026-12-06: the old three-line List header took about a third of an 844px phone with 40px tabs).
-  - The header never scrolls away, so the period, Previous, Next, Today and Show are always in reach.
-- **Header, tablet and desktop:** the page header, "Events" on the left and, for anyone who may create events, "New event" (green) on the right. 16px under it, one toolbar line, pinned at the top of the content area while the view scrolls:
-  - Left: "Today" (a small default button), Previous and Next (32px invisible icon buttons), and the period as an `h2` in section title type, in every view (List's period is a month).
-  - Right: the segmented control (List, Day, Week, Month; 32px tall) and a "Calendars" default button with the `sliders-horizontal` icon.
-  - **Under it, 12px below:** the Show chips on the left, in one row. They're pinned with the toolbar.
-  - **Desktop's page header** also has "Hide summary" (see Your lists, desktop) before "New event".
-  - **Tablets** are touch screens, so the toolbar's controls are touch-sized: "Today" a 40px default button, Previous and Next 40px icon buttons, the segmented control 40px tall, and "Calendars" a 40px icon button (`sliders-horizontal`, `aria-label` "Calendars"), which lets the whole line fit 648px. The Show chips keep their 32px look, with the 44px tap area every chip has on tablets.
+  - **Two lines in every view,** List included. First: "Previous" (`chevron-left`, a 40px icon button), the period in section title type ("March 2027", "Mar 14 – 16", "Thu, Mar 18"), "Next" (`chevron-right`), then on the right, 8px apart, "Today" (a small default button), "Filter" (a 40px icon button, `sliders-horizontal`, `aria-label` "Filter", or "Filter, 2 on" with filters on; see Filter) and, for anyone who may create events, "New event" (a 40px icon button, `plus`, `aria-label` "New event"). While filters are on, Filter carries their count as a badge over its top right corner, 4px in: 16px tall, at least 16px wide, 4px side padding, `accent-emphasis` with white 12px 600 numbers and a 2px `canvas` ring (the sidebar bell's badge). The period is the line's `h2`; the `h1` "Events" is still there for screen readers, visually hidden, since the Events tab already says where the member is. On a phone narrower than 360px the period is cut short with an ellipsis before anything else gives way. Second, 12px below: the segmented control (List, Day, 3 days, Month) filling the row. While a Show other than All events is on, its filter chip follows 8px below (see Filter).
+  - The header never scrolls away, so the period, Previous, Next, Today and Filter are always in reach.
+- **Header, tablet and desktop:** the page header, "Events" on the left and, for anyone who may create events, "New event" (green) on the right. 16px under it, the toolbar, one aligned row pinned at the top of the content area while the view scrolls (Kingsley, 2026-12-08). Every control in it is the same height, 32px on desktop and 40px on tablets (touch sizes), centred on one line:
+  - Left: "Today" (a default button), Previous and Next (invisible icon buttons), and the period as an `h2` in section title type, in every view (List's period is a month).
+  - Right, 8px apart: the segmented control (List, Day, Week, Month) and "Filter", a default button with the `sliders-horizontal` icon and a counter after the word while filters are on ("Filter 2"). On tablets this fits 648px with "Filter" in words.
+  - **While a Show other than All events is on,** its filter chip sits 8px under the row, on the left, pinned with it (see Filter). Otherwise nothing sits under the toolbar.
+  - **Desktop's page header** also has "Hide summary" (see Your lists, desktop) before "New event", 8px from it.
 - **The calendar views fill the screen.** Day, 3 days and Week take all the height left under the header (above the tab bar on phones). Their hours scroll inside the box, never the page, so the header and the day headers stay put. **Month on tablet and desktop fills the height too** (Kingsley, 2026-12-07): its weeks share the height left, each at least 96px, and when they don't fit the grid scrolls inside its box. Month on phones keeps the grid pinned under the header, since it's the view's day picker, and only the day box under it scrolls.
-- **Show** (choice chips, one chosen, decided 2026-12-07): "All events" (to start), "Signed up" with a counter, and "Fits your free time" with a counter. It filters whichever view is showing, and stays chosen as the member changes view or period. It's in the address with the view (`/events?view=month&date=2027-03-01&show=signed`) and remembered with it.
+- **Show** (decided 2026-12-07; in the Filter panel since 2026-12-08): "All events" (to start), "Signed up" with a counter, and "Fits your free time" with a counter. It filters whichever view is showing, and stays chosen as the member changes view or period. It's in the address with the view (`/events?view=month&date=2027-03-01&show=signed`) and remembered with it.
   - **All events:** every chapter event in the calendars shown.
   - **Signed up:** only events the member is signed up for or on the waiting list for. Its counter is their upcoming ones. In the past, the same events carry "Attended" (success) or "Didn't attend" (default).
-  - **Fits your free time:** only open events the member can sign up for that don't clash with their Google Calendar, from today on. Its counter is how many there are. Only while `calendar-reading` is on. A member who hasn't connected Google Calendar sees the chip without a counter, and choosing it shows the empty state "Connect Google Calendar to see events that fit your free time." with "Connect Google Calendar". In List, the first row under the header, in small `fg-muted`, says why the order: "You're behind on Service, so Service events come first."
+  - **Fits your free time:** only open events the member can sign up for that don't clash with their Google Calendar, from today on. Its counter is how many there are. Only while `calendar-reading` is on. A member who hasn't connected Google Calendar sees the row without a counter, and choosing it shows the empty state "Connect Google Calendar to see events that fit your free time." with "Connect Google Calendar". In List, the first row under the header, in small `fg-muted`, says why the order: "You're behind on Service, so Service events come first."
   - The member's own Google events stay in every Show, as muted entries, since they're the member's own time and explain what fits.
   - **Nothing to show in the period:** the view keeps its grid, with a muted line under the header: "You're not signed up for anything in March." or "Nothing fits your free time in March.", followed by a "Show all events" link. In List, the same words in the list's empty state.
-- **Your lists, desktop** (the Summary column page pattern, decided 2026-12-07: "users would want to see those lists, but also what's in the calendar"): beside the view in every view, a 296px column with two boxes, 16px apart, starting level with the toolbar. It scrolls on its own, so it never pushes the calendar down.
-  - **"Your sign-ups"** with a counter: the next three sign-ups and waiting-list places as Calendar list rows with the date first ("Thu, Mar 18 · 2:00 PM") and only the Waiting list or Spot held label, so both boxes fit beside the view, then a last row with the link "Show on calendar", which chooses Signed up. Nothing coming up: one muted row, "You're not signed up for anything coming up."
-  - **"Fits your free time"** with a counter: the why line, then the first three as rows, and the same last row, "Show on calendar" (choosing Fits your free time). Not connected: the empty state with "Connect Google Calendar". Hidden while `calendar-reading` is off.
+- **Your lists, desktop** (the Summary column page pattern, decided 2026-12-07: "users would want to see those lists, but also what's in the calendar"): beside the view in every view, a 296px column with two boxes, 16px apart, starting level with the toolbar.
+  - **The column fills the screen's height** (Kingsley, 2026-12-08), from level with the toolbar to the bottom of the content area, in every view, List included (List's days then scroll inside their own area beside it, under the pinned toolbar). The two boxes share the height equally. Each keeps its header (title and counter) at its top and its "Show on calendar" row at its bottom, and lists **every** item between them, scrolling inside the box once there are more than fit. The counters stay. A box with nothing in it is only as tall as its one muted row, and the other box takes the rest. Each scrolling list is focusable (`tabindex="0"`, `role="region"` with its count as its name) so it scrolls with the keyboard.
+  - **"Your sign-ups"** with a counter: every upcoming sign-up and waiting-list place as Calendar list rows with the date first ("Thu, Mar 18 · 2:00 PM") and only the Waiting list or Spot held label, then a last row with the link "Show on calendar", which chooses Signed up. Nothing coming up: one muted row, "You're not signed up for anything coming up."
+  - **"Fits your free time"** with a counter: the why line (pinned under the header, with a `border-muted` line under it), then every one as rows, and the same last row, "Show on calendar" (choosing Fits your free time). Not connected: the empty state with "Connect Google Calendar". Hidden while `calendar-reading` is off.
   - While its own Show is chosen, a box's link reads "Show all events" instead.
-  - "Hide summary" hides the column and gives the view the whole width, as on every summary page. Tablets and phones have no column: the time views fill the screen, so the Show chips do the work there.
+  - "Hide summary" hides the column and gives the view the whole width, as on every summary page (List then scrolls with the page again). Tablets and phones have no column: the time views fill the screen, so Filter's Show does the work there.
+  - The design file's placeholder data has 20 of each, so both boxes scroll.
 - **List** (the Calendar list component): the period's events, one box per day, by month. This month starts at today, with an invisible "Show earlier days" button above the first box that adds the days before it. Previous goes to last month, where events the member signed up for carry "Attended" or "Didn't attend"; Next goes to next month.
 - **When calendars are hidden:** a small `fg-muted` line 8px under the header: "Showing 4 of 6 calendars." followed by a "Show all" link.
 - **Opening an event:** in List, a row opens the event page, at every width. In Day, 3 days, Week and Month, a chapter entry opens the event popover on tablet and desktop (see Calendar entry) and the event page on phones. The views themselves are in Components (Calendar month grid, Calendar time grid, Calendar list).
 - **Times** are in the chapter's timezone. When the device's zone differs, "Times are Pacific" sits in small `fg-muted` after the header.
-- **Calendars (show or hide):** a sheet titled "Calendars" on phones; a 360px popover under the "Calendars" button on tablet and desktop. It saves each change at once, with no toast, and the view behind it updates.
-  - **Chapter calendars:** a group heading (picker heading style), then one checkbox row per calendar: a 10px dot in its color, then its name ("Service", "Fellowship", "Chapter meetings"). The whole row is the tap target, 44px tall on phones. For people who can set that calendar's color (see Requirement and calendar colors), each row also has a 32px invisible icon button on the right (`palette`, `aria-label` "Color for Service") that opens the Calendar color menu.
+- **Filter** (Kingsley, 2026-12-08: the "Calendars" button and the Show chips became one Filter button; the chip row is gone). The Components › Filter panel: a sheet titled "Filter events" on phones; a 360px popover 4px under the Filter button, right-aligned with it, on tablet and desktop. Each change applies at once, with no toast, and the view behind it updates. Its filters, counted on the Filter button: a Show other than All events counts one, and each hidden calendar one.
+  - **Show:** a group heading (picker heading style), then three rows, one chosen: "All events", "Signed up" and "Fits your free time", each a 32px row (44px on phones and tablets) with a 16px check before the chosen one and the counter at the row's right end (none on All events). They're menu radio items (`role="menuitemradio"`), so arrow keys move between them. The words are what Show means; see Show.
+  - **The Show chip:** while Signed up or Fits your free time is chosen, a filter chip with its name in 600 ("**Signed up**", then the x) sits under the toolbar (8px below it on tablet and desktop, 8px under the view switch on phones), pinned with it. Its x goes back to All events (`aria-label` "Remove filter: Signed up"). Hidden calendars get no chip: the "Showing 4 of 6 calendars." line already says so.
+  - **HQ calendars:** a group heading (picker heading style), then one checkbox row per calendar: a 10px dot in its color, then its name ("Service", "Fellowship", "Chapter meetings"). The whole row is the tap target, 44px tall on phones. For people who can set that calendar's color (see Requirement and calendar colors), each row also has a 32px invisible icon button on the right (`palette`, `aria-label` "Color for Service") that opens the Calendar color menu.
   - **Your Google calendars** (only while `calendar-reading` is on): connected, one checkbox row per Google calendar ("Personal", "CS classes"), then the hint "Hidden calendars don't count toward your free time." and a "Google Calendar settings" link. Not connected: one muted line, "See your own events next to the chapter's.", and a default "Connect Google Calendar" button.
-  - **Phone footer:** stacked full width, as every phone sheet's: a green "Done" on top, then an invisible "Show all" under it.
+  - **Clear all:** on tablet and desktop a link at the popover's bottom, under a `border-muted` line, which sets All events and shows every calendar (`fg-muted` text, not a link, while nothing is on). On phones the filter panel's footer: an invisible "Clear all" at its natural width beside a green "Show 23 events" (the chapter events the filters leave in the period) filling the rest.
 - **States:**
   - **Loading:** the header shows; the view is its skeleton (the month grid's weekday row and empty cells with one skeleton bar each, the time grid's hours, or 3 skeleton rows in two day boxes for List).
   - **Nothing in the period:** Day, 3 days, Week and Month show their empty grid with a muted line under the header: "No events in March.", "No events this week.", or the period itself for any other week or three days ("No events in Mar 21 – 27.") (or "this week", "on Thu, Mar 18"). List shows its empty state (see Empty state).
@@ -947,11 +979,11 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - **Offline:** the offline flash under the app bar, and the last view stays.
 - **Switches:** the Events page and its List view are always there. Day, 3 days, Week and Month exist only while `month-calendar` is on; without it there's no segmented control and no period line. While `calendar-reading` is on, a connected member's own Google events show in every view, List included, as muted rows (see Calendar entry).
 - **Adding events** (`calendar-adding`, on once Google approves its second review): while it's off, Google Calendar settings have no "Events you sign up for" box and no catch-up flash, and the event page shows "Add to calendar" after signing up whether or not the member has connected.
-- **Before the month calendar is built (milestone 1):** with only `calendar-reading` on, Events is the List view. A connected member's own Google events show in it beside the chapter's. The header has the period line and the Show chips, but no segmented control. Not connected, "Fits your free time" shows its empty state, which offers "Connect Google Calendar".
+- **Before the month calendar is built (milestone 1):** with only `calendar-reading` on, Events is the List view. A connected member's own Google events show in it beside the chapter's. The header has the period line with Filter, but no segmented control. Not connected, "Fits your free time" shows its empty state, which offers "Connect Google Calendar".
 
 **Google Calendar settings**
 
-- **Where:** "Google Calendar" in the member's own settings, next to their notification settings (the settings pattern: a row on phones, a sub-navigation item on desktop). It's also reached from the Calendars sheet's "Google Calendar settings" link and the Events page's "Connect Google Calendar". Only while `calendar-reading` is on.
+- **Where:** "Google Calendar" in the member's own settings, next to their notification settings (the settings pattern: a row on phones, a sub-navigation item on desktop). It's also reached from the Filter panel's "Google Calendar settings" link and the Events page's "Connect Google Calendar". Only while `calendar-reading` is on.
 - **Not connected:** an empty state in a box: `calendar` icon, "Google Calendar isn't connected", "Connect it to see your own events next to the chapter's and add events you sign up for to your calendar. Officers only ever see how many people are free, never who or why.", and a green "Connect Google Calendar". It opens Google's permission screen.
 - **Coming back from Google:**
   - Connected: the connected page, a "Connected." toast, and, if the member is signed up for events this term, the catch-up flash below.
@@ -983,64 +1015,80 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
 
 **Family tree**
 
-How the chapter is organised (decided 2026-12-04): a **family** holds several **lines**, and a **line** is a big, their littles, those littles' littles, and so on. A line starts with a member who has no big on record, and it's named after them ("Ben Carter's line"). Each line is in one family, or in "No family" until an officer puts it in one, and a member's family is the family of their line. Big and Little keep those names. HQ uses APO SDSU's own words for all of this, so nothing here is renamed in settings.
+How the chapter is organised (decided 2026-12-04): a **family** holds several **lines**, and a **line** is a big, their littles, those littles' littles, and so on. A line starts with a member who has no big on record, and it's named after them ("Ben Carter's line"). Each line is in one family, or in "No family" until an officer puts it in one, and a member's family is the family of their line. Big and Little keep those names.
+
+**More than one big** (Kingsley, 2026-12-08): a member can have several bigs, from the same family or another. Each link between a big and a little is **official** or **unofficial**. An official link is drawn as a solid line, and the little shows in that big's family tree too (under the big, in the big's line), so they can belong to two families. An unofficial link is a dotted line and changes nothing else: the little's family and line stay as they were. A member's own line is the line of their first official big. HQ uses APO SDSU's own words for all of this, so nothing here is renamed in settings.
 
 The tree is drawn as a tree (Kingsley, 2026-12-06: "Family Trees should be in a tree, not a list"): each line hangs from the member it starts with, bigs above their littles, joined by lines, the way the chapter has always drawn it. It's a diagram you drag and zoom, on every screen size (see Components › Family tree diagram). A **List** view keeps the earlier way of browsing, one member's big and littles at a time with a path of who's above, for screen readers, keyboards and anyone who prefers it. Both use a family picker like GitHub's branch picker, and neither needs a diagram package.
 
-- **Where it lives:** a default button "Family tree" with the `network` icon, right-aligned in the Roster page header, on phone and desktop. On a member's profile, a link facts row with the `network` icon reads "Phoenix family · Ben Carter's line", with "Big: Priya Raman" under it, and opens the tree on that member. A line's first member shows "No big on record" on the second line, and a line that isn't in a family shows "No family · Chloe Wright's line". With the `family-tree` switch off, the button, the profile row and the page don't exist.
-- **It opens on:** the member who opened it (or the member whose profile it came from), with the family picker set to their family, in the Tree view, centred on that member at 100%.
+- **Where it lives:** a default button "Family tree" with the `network` icon, right-aligned in the Roster page header, on phone and desktop. On a member's profile, a link facts row with the `network` icon reads "Phoenix family · Ben Carter's line", with "Big: Priya Raman" under it ("Bigs: Priya Raman, Hannah Park" with more than one), and opens the tree on that member. A line's first member shows "No big on record" on the second line, and a line that isn't in a family shows "No family · Chloe Wright's line". With the `family-tree` switch off, the button, the profile row and the page don't exist.
+- **Where it sits:** under Roster, so it shows the path to it: "‹ Roster / Family tree" (Layout › The shell; Kingsley, 2026-12-08: pages below a top-level page show the path to their parent). Families and Everyone in a family add their own step.
+- **It opens on:** the member who opened it (or the member whose profile it came from), with the family picker set to their family, in the Tree view, centred on that member at 100%. Nobody is chosen yet, so the details panel is closed and the whole width is tree.
 - **Tree and List:** a segmented control switches views and keeps the same member chosen. HQ remembers the member's choice.
   - **Phone:** an icon segmented control in the title row, before "Manage families": two segments with the `network` and `list` icons, `aria-label`s "Tree" and "List" (40px tall, 44px wide). The diagram gets the row a text control would take.
-  - **Tablet:** at the end of the toolbar row, 200px wide ("Tree", "List"), after the family picker and the search field, which fills the rest.
-  - **Desktop:** under the toolbar row, 200px wide.
-- **The Tree view:**
-  - **Phone:** under the title and toolbar row, the diagram fills the rest of the screen above the tab bar, edge to edge with no box, so there's room to drag. Tapping a person chooses them (accent ring) and opens a sheet: their 40px avatar, name, "Active · Fall 2025 PNM class", "Big: Priya Raman", "2 littles: Liam Patel, Noah Kim", then "View profile" (default) and, with "manage the roster", "Edit big". The family box isn't on the phone's Tree view; "Family" in the sheet's "…" menu opens it.
-  - **Tablet:** the diagram fills the screen right of the rail, as on phones (a 368px main column is too narrow to drag around in). Tapping a person opens the same content as a 480px dialog, never a sheet across the rail: the person in its header row, then "View profile" and "Edit big" as default buttons at their natural width, right-aligned in its footer. "Family" in its "…" menu opens the family box as a 480px dialog.
-  - **Desktop:** the detail page layout, and there's no sheet: the family box is already in the right column. The main column is the diagram in a box filling the height left on screen (at least 480px). The right column is the chosen member's box and the family box, as in the List view below. Clicking a person chooses them and fills the right column.
-  - **What it shows:** the chosen family's lines side by side, oldest line first, each under its name ("Ben Carter's line") in label type 600 `fg-muted`. On "All families", every family's lines, each family under its name in section title type, the families stacked top to bottom in name order, "No family" last.
+  - **Tablet and desktop:** in the toolbar row, 200px wide ("Tree", "List"), after the family picker and the search field.
+- **The toolbar row** (Kingsley, 2026-12-08): the family picker, the search field (320px on desktop, filling the row on tablets and phones), Tree and List, then at the row's right end, in the Tree view only, a default "Expand" button with the `maximize` icon (32px on desktop, 40px on tablets). On phones Expand is a 40px icon button (`aria-label` "Expand") at the end of the row.
+- **The Tree view** (Kingsley, 2026-12-08: the tree fills the screen, and a person's details open over it):
+  - **Desktop:** the page header row, the toolbar row, then the diagram in a box filling the height left on screen down to 16px from the bottom (at least 480px), across the page's full width. There's no right column.
+  - **Tablet:** the diagram fills the screen right of the rail and under the toolbar, edge to edge with no box, as on phones.
+  - **Phone:** under the title and toolbar row, the diagram fills the rest of the screen above the tab bar, edge to edge with no box, so there's room to drag.
+  - **Choosing a person, tablet and desktop:** clicking a card chooses it (the accent border) and opens the **details panel** over the right side of the tree (see below). The zoom buttons move left to stay clear of it.
+  - **Choosing a person, phone:** tapping a card chooses it and opens a sheet with the same person card (View profile inside it), the bigs and littles facts box, then "Edit bigs" and "Edit littles" sharing the width (with "Edit the family tree"). The family box isn't on the phone's Tree view; "Family" in the person card's "…" menu opens it as a sheet.
+  - **The details panel** (tablet and desktop): 320px wide, the diagram's full height, `canvas`, a 1px `border-default` left edge, inside the diagram's box so it never covers the toolbar. It doesn't dim the tree: the rest of the tree still drags, zooms and takes clicks, and clicking another person changes the panel. Its body scrolls on its own.
+    - **Header**, 48px (56px on tablets), a bottom border: "Details" in small type 600 `fg-muted`, then a default "Hide details" button with the `panel-right-close` icon on the right. Hiding it leaves a default "Show details" button (`panel-right-open`) 12px in from the tree's top right corner, which brings it back. The labelled buttons follow Events' "Hide summary" and "Show summary".
+    - **The person card**, 16px in: a box (12px padding) with the 40px photo, the name and pronouns (an accent "You" label for the viewer), "Active · Fall 2025 PNM class" in small `fg-muted`, and under them, 12px down, "View profile" as a full-width default button with the `user` icon. View profile lives in this card, never in a row below it.
+    - **Bigs and littles**, a facts box 12px below: `user` "Big" (or "2 bigs"), the names under it one per line, an unofficial one followed by " · Unofficial" in `fg-muted`; `users` "2 littles" the same way. "No big on record" and "No littles yet" when there are none.
+    - **With "Edit the family tree":** "Edit bigs" and "Edit littles" as invisible buttons with the `pencil` icon, stacked, 8px below. On a line's first member the first reads "Edit bigs and family". Without the permission they don't show.
+    - **The family**, 24px below: the family's name in body type 600 ("Phoenix family"), then the family box's facts (as in the List view). On a family's own tree, a member who is in it through a second official big shows that family and the line they're drawn in.
+  - **Expand** (Kingsley, 2026-12-08): the tree fills the browser window over the whole app (sidebar, rail, app bar and tab bar), not the browser's own full screen. A 48px bar (56px on phones and tablets), `canvas-subtle` with a bottom border, runs across the top: the family's name in section title type ("Phoenix family", or "All families"), on desktop "Esc to exit" in small `fg-muted`, then a default "Exit" button with the `minimize` icon. The diagram fills the rest, with its zoom buttons and, on tablet and desktop, the details panel working as on the page. Exit or Esc returns to the page with the same view and person; Esc first closes any dialog or sheet open over it. Focus moves to Exit on opening and back to Expand on leaving.
+  - **What it shows:** the chosen family's lines side by side, oldest line first, each under its name ("Ben Carter's line") in label type 600 `fg-muted`. On "All families", every family's lines, each family under its name in section title type, the families stacked top to bottom in name order, "No family" last. A little with a second, official big from another family is drawn under that big too (in the example, Liam Patel under Hana Sato in the Redwood family); an unofficial big is joined to the little by a dotted line (Alex Kim and Hannah Park in the example; see Components › Family tree diagram).
   - **Search** works as in the List view, then pans to the member found, at 100%, and chooses them.
 - **The List view, phone** (and the title and toolbar row both views share):
-  - App bar with "Roster" as the back button. Page title "Family tree". With "manage the roster", a 40px `settings` icon button "Manage families" sits at the title row's right end (on tablets, a default "Manage families" button with the icon).
+  - App bar with "Roster" as the back button. Page title "Family tree". With "Manage families", a 40px `settings` icon button "Manage families" sits at the title row's right end (on tablets, a default "Manage families" button with the icon).
   - A toolbar row, 12px under the title: the family picker (see Picker button) and, filling the rest of the row 8px away, a search field "Find a member".
   - The path (see Breadcrumb path), 12px below. It starts with the family's name, then the line's first member, then everyone down to the member.
   - The tree box "Big and littles" (see Family tree rows), with the line's name as its aside ("Ben Carter's line"): the big, then every one of the big's littles with the member among them, and the member's own littles nested under the member.
-  - Under the box, 12px away: "View profile" (`user` icon) as a full-width default button. With "manage the roster", "Edit big" (`pencil` icon) joins it and the two share the width. On a line's first member the button reads "Edit big and family".
+  - A second big, if any, as a muted row at the box's end: "Also unofficially a little of Hannah Park (Phoenix family)."
+  - Under the box, 12px away: the person card (as in the details panel, with "View profile" inside it), then the bigs and littles facts box, then, with "Edit the family tree", "Edit bigs" and "Edit littles" (`pencil` icon) as default buttons sharing the width. On a line's first member the first reads "Edit bigs and family".
   - The family box, 16px below: header "Phoenix family". A facts list:
     - `network` icon: "Ben Carter's line", with "14 members · started Fall 2019 · 8 generations" under it;
     - `users` icon: "3 lines · 38 members", with "29 alumni, 7 actives, 2 PNMs";
     - a link row "All lines in the Phoenix family", which shows the family's lines (below);
-    - a link row "Everyone in the Phoenix family", which opens a list page of the family's members grouped by line, then by PNM class, newest first.
-  - For a line in No family, the box is headed "No family" and its last row says, in `fg-muted`, "Put this line in a family with Edit big and family, or in Manage families."
+    - a link row "Everyone in the Phoenix family" (`users` icon), which opens Everyone in a family (below).
+  - For a line in No family, the box is headed "No family" and its last row says, in `fg-muted`, "Put this line in a family with Edit bigs and family, or in Manage families."
 - **The List view, tablet and desktop:** the detail page layout (on tablets the 256px right column, its buttons 40px).
-  - Page header: title "Family tree", and on the right a default "Manage families" button (`settings` icon, Large, only with "manage the roster").
-  - Main column: the toolbar row (the family picker, then a 320px search field), the path (never shortened, wrapping if it must), and the tree box, which adds one more generation (the littles of the member's littles).
-  - Right column: a box with the member in its header row (32px avatar, name, pronouns, "Active · Fall 2025" in small `fg-muted`) and facts rows "Big" (`user` icon, the name under it) and "2 littles" (`users` icon, their names under it). Then "View profile" and (with "manage the roster") "Edit big" as invisible buttons with icons, then the family box 24px below.
+  - Page header: title "Family tree", and on the right a default "Manage families" button (`settings` icon, Large, only with "Manage families").
+  - Main column: the toolbar row (the family picker, a 320px search field, Tree and List), the path (never shortened, wrapping if it must), and the tree box, which adds one more generation (the littles of the member's littles).
+  - Right column: the details panel's content without its header: the person card with "View profile" inside it, the bigs and littles facts box, "Edit bigs" and "Edit littles" (with "Edit the family tree"), then the family's name and facts 24px below.
 - **The family picker's menu,** like GitHub's branch picker: a popover 296px wide under the picker button on tablet and desktop (44px rows on tablets) and a sheet titled "Choose a family" on phones.
   - A search field "Find a family" at the top, once there are more than 6 families.
   - Rows, 40px on phones and 32px on desktop: "All families" first, then each family by name, then "No family". Each has its member count as a counter on the right, and the chosen one has a 16px check on the left (the others keep that space empty).
-  - With "manage the roster", a footer row under a divider: "Manage families" with the `settings` icon.
+  - With "Manage families", a footer row under a divider: "Manage families" with the `settings` icon.
 - **A family's lines** (choosing a family, or "All lines in the Phoenix family"): the path is just the family's name, then a box "Lines in the Phoenix family" with a counter. One row per line: the first member's 40px avatar, "Ben Carter's line", and "Starts with Ben Carter, Fall 2019 · 14 members" in small `fg-muted`. A row opens the tree on that first member. Under the box in small `fg-muted`: "A line is a big, their littles, those littles' littles, and so on."
 - **All families:** the path is "All families", then a box "Families" with a counter. One row per family: a 40px square with the `network` icon, "Phoenix family", and "3 lines · 38 members". "No family" is the last row. A row shows that family's lines.
 - **Search** looks in the chosen family (everyone on "All families"). Results open under the field as a menu (a sheet on phones): a 24px avatar, the name, and "Fall 2025 · Ben Carter's line" in small `fg-muted`. Choosing one opens the tree on them. No match: "No members match "{search}"."
-- **Edit big** (with "manage the roster"): a sheet on phones and a 480px dialog on desktop, titled "Alex Kim's big".
-  - "Big": a picker that chooses one member (see Picker in Components; until that's on `main`, a select of members works the same way), with an x to clear it.
-  - "Family", read only: "Phoenix family, with Ben Carter's line", with the hint "A member's family comes from their line. Clear the big to start a new line."
-  - When the big is cleared, the member starts their own line, and a "Family" select appears in place of the read-only text, with the hint "Alex and everyone below him move into the new line."
+- **Edit bigs** (with "Edit the family tree"; Kingsley, 2026-12-08): a sheet on phones and a 640px dialog on tablet and desktop, titled "Alex Kim's bigs".
+  - One bordered block per big, 12px apart: the big as a chosen-list row (32px avatar, name, "Phoenix family · Ben Carter's line" in small `fg-muted`, an x "Remove Priya Raman"), then under a `border-muted` line, indented to the name, a radio group "How Priya Raman is linked": "Official", described "Solid line. Alex shows in Priya's family tree too.", and "Unofficial", "Dotted line. Alex's family doesn't change." Two choices with consequences, each worth reading, in a dialog: the one place a radio group is right (Kingsley, 2026-12-08: which control to use). New links start Official.
+  - "Add a big": a picker that chooses one member (see Picker), placeholder "Search members". A chosen member joins the list above as Official.
+  - "Family", read only: "Phoenix family, with Ben Carter's line" (both families, separated by a semicolon, when an official big brings the member into a second one), with the hint "A member's family comes from their official bigs. Remove every big to start a new line."
+  - When every big is removed, the member starts their own line, and a "Family" select appears in place of the read-only text, with the hint "Alex and everyone below him move into the new line."
   - Buttons: green "Save" and "Cancel". On phones they stack full width, "Save" on top, as in every phone sheet; on tablet and desktop, right-aligned, "Cancel" then "Save".
-  - Errors under the Big field: "Liam Patel can't be Alex's big, because Liam is already below Alex in the tree." and "A member can't be their own big." Saved: the toast "Saved." and the tree redraws around the same member.
-- **Edit big and family,** for a line's first member: titled "Chloe Wright's big and family". "Big" is empty (placeholder "Search members"), with the hint "Chloe has no big on record, so her line starts with her." "Family" is a select of the families plus "No family", with the hint "Chloe and everyone below her move with the line." Choosing a big joins her line to the big's line, and the Family field goes back to read only.
-- **Manage families** (with "manage the roster"): the list page pattern.
+  - Errors under Add a big: "Liam Patel can't be Alex's big, because Liam is already below Alex in the tree." and "A member can't be their own big." Saved: the toast "Saved." and the tree redraws around the same member.
+- **Edit littles** (with "Edit the family tree"; added 2026-12-08, it was missing): the same dialog from the other end, titled "Alex Kim's littles". One block per little with the same Official and Unofficial radio group ("Solid line. Liam shows in Alex's family tree too." / "Dotted line. Liam's family doesn't change."), then "Add a little" (Picker, "Search members"), hinted "A little can have more than one big." With no littles, "Alex has no littles yet." in `fg-muted` above the field. Same buttons, errors and toast.
+- **Edit bigs and family,** for a line's first member: titled "Chloe Wright's bigs and family". "Add a big" is empty (placeholder "Search members"), with the hint "Chloe has no big on record, so her line starts with her." "Family" is a select of the families plus "No family", with the hint "Chloe and everyone below her move with the line." Choosing an official big joins her line to the big's line, and the Family field goes back to read only.
+- **Everyone in a family** (the family facts' "Everyone in the Phoenix family" row; Kingsley, 2026-12-08: it did nothing): a list page under Family tree ("‹ Family tree" on desktop, the back button on phones). Title "Everyone in the Phoenix family", sub line "38 members in 3 lines". One box per line, oldest line first, headed "Ben Carter's line" with a counter. Inside, the members grouped by PNM class, newest first, each group under a heading row ("Spring 2027 PNM class", label type 600 `fg-muted` on `canvas-subtle`); within a class, by first name. Each row: the avatar (32px on desktop, 40px elsewhere), the name and pronouns, and in small `fg-muted` "Active · Big: Aisha Mohammed" ("Bigs:" with more than one official big, "Starts the line" for the first member; " · Also in the Redwood family" for someone drawn here through a second big). A row opens the profile (the details panel on tablet and desktop).
+- **Manage families** (with "Manage families"): the list page pattern.
   - Title "Families", primary "New family". It's a list, so on desktop it takes the page's full width with "New family" at the right edge, like every other page; only the family's own form stops at 640px.
   - One box of rows: the family's name, and "3 lines · 38 members" in small `fg-muted`. A last row "No family" says "2 lines · 6 members. Lines go here until they're put in a family."
   - A row opens the family's form: "Name", then "Lines": a picker choosing several, placeholder "Search members who start a line", hint "Search for the member each line starts with. A line moved here leaves its old family." Its chosen list rows read "Ben Carter's line" with "14 members · starts Fall 2019". Under the list in small `fg-muted`: "38 members in 3 lines".
-  - "Delete family…" is a danger outline button that confirms: "Delete the Phoenix family?", "Its 3 lines move to No family. Nobody's big or littles change.", red "Delete family".
+  - "Delete family…" is a danger outline button that confirms: "Delete the Phoenix family?", "Its 3 lines move to No family. Nobody's bigs or littles change.", red "Delete family".
 - **States:**
   - Loading: the title, family picker and search show at once. The path is one skeleton bar, and the tree box shows its header with 3 skeleton rows (a 32px skeleton circle and two text bars each).
   - A line's first member: the box's first row is "No big on record." in `fg-muted`, and the member's row has no guide line. With no littles, a row "No littles yet." in `fg-muted`, indented to the littles' level, follows the member.
   - Nobody has a big recorded yet: the title, picker and search, then an empty state in a box: the `network` icon, "No family tree yet", and for officers "Find a member above, then add their big. Bigs can also be added from a member's profile." Members see "Officers haven't added any bigs yet." There's no button, because the search field above is the way in.
   - A family with no lines: one muted row "No lines in the Phoenix family yet."
   - Failed to load: the box error flash "Couldn't load the family tree." with "Try again".
-- **Words:** family, line, big, little and PNM class (what was called pledge class or new member class), as APO SDSU says them. They aren't renamed in settings.
+- **Words:** family, line, big, little, official, unofficial and PNM class (what was called pledge class or new member class), as APO SDSU says them. They aren't renamed in settings.
 
 **Free time and the create-event form**
 
@@ -1059,16 +1107,17 @@ An officer picks who they're planning for and sees, for every half hour of a wee
     - `users` icon: "**34 of 70** have connected Google Calendar", with "Counts come only from them." under it;
     - `lock` icon: "How many are free, never who", with "Names and event details never show here.";
     - `calendar` icon: "Busy times only", with "From the calendars each member chose to show, for the next 8 weeks."
-- **On the create-event form:** the form page pattern. In the "Who can sign up" section, under the audience picker, its chosen list and "Covers 70 members", a box 16px below:
-  - The header row "When they're free", with the aside "34 of 70 connected" (desktop adds " · counts only").
-  - Then the heat map's week row on `canvas` (not `canvas-subtle`, since it sits under a header), the grid and the legend.
-  - The map opens on the week of the event's date once the date field has one, otherwise this week. Changing the date moves the map to that week.
-  - Once the date, start and end are filled in, the event's time is outlined on the map: a 2px `accent-emphasis` border with a 5px radius drawn 3px outside the cells it covers (one per day it touches). Under the box, in small `fg-muted`: "The outlined cells are the date and time below."
-  - **Phones and tablets show a window of 12 rows** (6 hours), so the form doesn't grow by 32 rows: centred on the event's time once the date, start and end are filled in (an event from 7:00 to 9:00 PM shows 5:00 to 11:00 PM), and 5:00 to 11:00 PM before that. A default "Show all hours" button sits under the grid, 8px 16px inside the box, above the legend, and shows every row in place (it then reads "Show fewer hours"). The grid never scrolls inside the form. Desktop shows all 32 rows.
-  - The cells aren't buttons: tapping one doesn't fill in the date or time. Officers read the map, then type the time.
-  - Changing the audience refreshes the map in place. The old counts stay at 50% opacity with `aria-busy="true"` until the new ones arrive, with no spinner.
-  - The "Date and time" section follows the box. On phones the sticky save bar ("Create event", "Cancel") stays.
-  - With calendar reading switched off, the box isn't there and nothing else on the form changes.
+- **On the event form: the "Find a time" tab** (Kingsley, 2026-12-08: the map isn't shown by default any more). The form's second underline tab (see The event form) holds:
+  - a small `fg-muted` line naming whose free time it is: "Who can sign up: **Everyone who can see it** · 70 members" (the name `fg-default` 600), 8px above the box;
+  - the box: the header row "When they're free", with the aside "34 of 70 connected" (desktop adds " · counts only"), then the heat map's week row on `canvas` (not `canvas-subtle`, since it sits under a header), the grid and the legend;
+  - under it, in small `fg-muted`: "Click or drag across the map to pick the time. Drag the outlined time to move it, or its top or bottom edge to change how long it is. The date and time above change with it."
+  - The map opens on the week of the event's start date. Changing the date moves the map to that week; the week row's Previous, Next and "This week" move it without changing the event (Previous stops at this week).
+  - **The event's time is outlined** on the map: a 2px `accent-emphasis` border with a 5px radius drawn 3px outside the cells it covers. Its top and bottom edges carry a 16 × 4px `accent-emphasis` grip, centred, with a 10px-tall resize area (`ns-resize`). An all-day or multi-day event isn't outlined.
+  - **Picking a time, like a spreadsheet selection:** pressing on a cell and dragging up or down that day picks that stretch, half an hour per cell (a click alone picks 30 minutes). Dragging inside the outline moves the event to any day and time of the week, keeping its length; dragging its top or bottom edge changes its start or end. The outline follows the pointer as it moves, and letting go sets the start date, start time and end time in the time line above. Cells show `crosshair`, the outline `grab`. Past half hours can't be picked. On touch screens a drag on the map picks rather than scrolls the page. The keyboard way is the time line's own fields.
+  - **Phones and tablets show a window of 12 rows** (6 hours), so the tab doesn't grow by 32 rows: centred on the event's time (an event from 7:00 to 9:00 PM shows 5:00 to 11:00 PM), or 5:00 to 11:00 PM when the event isn't in the week shown. A default "Show all hours" button sits under the grid, 8px 16px inside the box, above the legend, and shows every row in place (it then reads "Show fewer hours"). The grid never scrolls inside the form. Desktop shows all 32 rows.
+  - Changing who can sign up refreshes the map in place. The old counts stay at 50% opacity with `aria-busy="true"` until the new ones arrive, with no spinner.
+  - On phones the sticky save bar ("Create event", "Cancel") stays.
+  - With calendar reading switched off, there's no "Find a time" tab and no tab row: the details show alone, and nothing else on the form changes.
 - **States** (the same on the page and the form):
   - Nobody chosen yet: the box shows its week row and one muted row: "Choose who to see when they're free." On the form: "Choose who can sign up to see when they're free."
   - Nobody in the audience has connected: the box's empty state with the `calendar-x` icon, "No calendars connected", and "None of these 18 members have connected Google Calendar. The map shows as soon as one does." The coverage line doesn't show.
@@ -1121,7 +1170,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
     - "**Executive board** Group": "Delete an account, set requirements, create tasks, create events, manage shared files, download member details".
     - "**Event organiser** Starting role": "Create events".
     - "**Treasurer** Position": "Manage dues and fees (setting dues and fees, recording payments, changing one member's dues)".
-    - "**Admins** Everyone with the admin role": "Feature switches, share calendars, change the menu".
+    - "**Admins** Everyone with the admin role": "Share calendars, change the menu".
   - The group and position names are the ones chosen in step 5.
   - Buttons: green "Finish setup" and default "Cancel". On phones they're stacked full width with the green one on top. On desktop they're right-aligned, Cancel then Finish setup.
   - While saving: "Finishing…". Failed: the error toast "Couldn't finish setup. Nothing was changed. Try again." Done: the toast "Setup finished."
@@ -1222,8 +1271,8 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 - "Add an event" (a default button with the plus icon) opens the event picker, choosing one.
 
 **Announcements**
-- The list page pattern. Each row: the poster's avatar (32px), name and a small muted line with when and who it's for ("2h ago · Actives, PNMs"), an "Urgent" label when marked, the text, then the image (see Images in announcements).
-- **The form:** the text, the image as a one-file upload field, its description, the audience as a picker, and an "Urgent" checkbox with the hint "Pushed to phones once push notifications are on."
+- The list page pattern. Each row: the poster's avatar (32px), name and a small muted line with when and who it's for ("2h ago · Actives, PNMs"), a danger "Urgent" or attention "Important" label for those priorities, the text, then the image (see Images in announcements).
+- **The form:** the text, the image as a one-file upload field, its description, the audience as a picker, and **Priority** (Kingsley, 2026-12-08), a select with the chosen one's description under it (Fields › Which control to use): "Standard" (to start; "Shows in Announcements and on home, and members are notified as they chose."), "Important" ("Marked Important in Announcements and in members' notifications.") and "Urgent" ("A red banner on Home and Announcements until each member dismisses it, and pushed to phones whatever members chose.").
 
 ### Not designed yet
 
@@ -1248,7 +1297,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
 - **More (phone and tablet):** the last group is "Settings, Help, Report a bug, Sign out", Settings with the `settings` icon.
 - **The desktop sidebar** has the gear in its top row and the account button at its bottom (see The shell). Settings is in the account menu too, never in the Admin group.
 - **One page, two groups** (Kingsley, 2026-12-07, replacing the separate Your settings and Chapter settings of 2026-12-06): the member's own groups and the chapter's share one page and one sub-navigation, under "You" and "Chapter" headings, so nobody has to know which settings page holds what.
-- **Other ways in:** the notifications page (see Bell and notifications) opens Notifications. The Calendars sheet's "Google Calendar settings" link and "Connect Google Calendar" open Google Calendar. An email's "Turn off these emails" link opens the unsubscribe page (below).
+- **Other ways in:** the notifications page (see Bell and notifications) opens Notifications. The Events Filter panel's "Google Calendar settings" link and "Connect Google Calendar" open Google Calendar. An email's "Turn off these emails" link opens the unsubscribe page (below).
 
 **Addresses:** `/settings` (the list of groups on phones and tablets; on desktop it opens Account), `/settings/account`, `/settings/account/password`, `/settings/account/email`, `/settings/notifications`, `/settings/google-calendar` and `/settings/privacy`. Each has its own address, so the back button works.
 
@@ -1547,7 +1596,7 @@ Designed 2026-12-04. A report is a table of one kind of thing (members, credit, 
 
 ### Groups, positions and permissions
 
-Designed 2026-12-04. Who can do what is set on two admin pages, **Groups and positions** and **Permissions**, both already in the Admin nav group. Pickers and chosen lists are the ones in Components (Picker, Chosen list); confirmations follow Page patterns › Confirmation. Each page sits behind its own feature switch: with the switch off, its nav item, links and buttons don't exist.
+Designed 2026-12-04. Who can do what is set on two pages, **Groups and positions** (in the Officer group since Kingsley, 2026-12-08) and **Permissions** (in the Admin group). Pickers and chosen lists are the ones in Components (Picker, Chosen list); confirmations follow Page patterns › Confirmation. Each page sits behind its own feature switch: with the switch off, its nav item, links and buttons don't exist.
 
 **No requests or approvals inside HQ** (Kingsley, 2026-12-04). Someone who needs a permission asks the President outside HQ, and whoever can change permissions grants it. Grants are always direct: there's no "with approval" grant, no proposals and no Approvals page. Proposals move to a later backlog. Form answers are still approved by the responsible exec member (Forms for tasks), which is separate.
 
@@ -1566,13 +1615,15 @@ Designed 2026-12-04. Who can do what is set on two admin pages, **Groups and pos
 
 | Heading | Permissions |
 |---|---|
-| Members | Invite and import members, Edit member details, Remove members, Delete an account, Force a password reset, Download member details |
+| Members | Invite and import members, Edit member details, Change a member's account type (the executive board, to start; Kingsley, 2026-12-08), Remove members, Delete an account, Force a password reset, Download member details, Edit the family tree (Edit bigs and Edit littles), Manage families (Manage families and New family) |
+
+The family tree's two permissions (Kingsley, 2026-12-08): "Edit the family tree" lets an officer change who is whose big and little; "Manage families" lets them create, rename and delete families and move lines between them, which is rare, so it starts with fewer people. Without one, its buttons and menu rows don't show at all.
 | Events | Create events, Close events, Share calendars |
 | Requirements and credit | Set requirements, Add credit by hand |
 | Tasks | Create tasks, Approve form answers |
 | Money | Manage dues and fees (setting dues and fees, recording payments, changing one member's dues), Manage the ledger (and budgets) |
 | Telling people things | Send announcements, Email a group, Manage shared files |
-| Chapter | Manage groups and positions, Change permissions, Manage feature switches, See the audit log, Change chapter settings, Change term dates, Change the menu (which pages show, their order, and the chapter's links), Manage HQ's Google connection |
+| Chapter | Manage groups and positions, Change permissions, See the audit log, Change chapter settings, Change term dates, Change the menu (which pages show, their order, and the chapter's links), Manage HQ's Google connection |
 
 **Last-admin protection, everywhere.** Whatever the action (removing someone's admin role, an override, removing them from the chapter, deleting their account, forcing a reset or turning off their sign-in), when it would leave nobody who can change permissions, HQ refuses with the same copy. In a dialog or sheet, a danger flash above the buttons; after a button on a page, an error toast with the same words:
 - "HQ can't do this. {Name} is the only person who can change permissions."
@@ -1932,7 +1983,7 @@ Designed 2026-12-04: the admins' settings for the chapter, with its real groups.
 | Group | Icon | Address | Summary line (phone and tablet list) | Permission (default holders) |
 |---|---|---|---|---|
 | General | `settings` | `/chapter/general` | "APO HQ · Pacific time" | Change chapter settings (admins) |
-| Menu | `panel-left` | `/chapter/menu` | "9 pages · 3 links", or "7 pages shown · 2 hidden" | Change the menu (admins) |
+| Menu | `panel-left` | `/chapter/menu` | "17 pages · 3 links", or "15 pages shown · 2 hidden" | Change the menu (admins) |
 | Terms | `calendar-range` | `/chapter/terms` | "Spring 2027 is current" or "No current term" | Change chapter settings; "Change term dates" for the dates (admins) |
 | Account types | `users` | `/chapter/account-types` | "Potential New Member, Active, Alumni" | Change chapter settings (admins) |
 | Profile fields | `id-card` | `/chapter/profile-fields` | "10 fields" | Designed with the member pages (see Members and access › Profile fields) |
@@ -1959,13 +2010,15 @@ A group added later goes before Google connection. There is no group for renamin
 - **Saving** a new name or logo changes the app bar at once, behind the toast.
 
 **Menu** (decided 2026-12-06, Kingsley: "we should be able to hide or show certain parts of the nav if we're not using that part of the site, and reorganize the menu, as a permission"). What everyone's menu holds and in what order: the sidebar on desktop, the rail and tab bar on tablets and phones, and More. Anyone with "Change the menu" (admins, to start) can change it. It changes the menu for the whole chapter; each member's own home page order is theirs (see Page patterns › Home).
-- **Above the boxes,** in small `fg-muted`: "Home is always first. On phones, the next three pages are the tabs at the bottom, and the rest are in More."
-- **"Pages" box,** with a counter: one row per member page, in menu order: Home, Events, Roster, Tasks, Leaderboards, Shared files, Announcements, What I owe, Store. Each row, 48px: a drag handle (`grip-vertical`, a 32px button), the page's 16px icon in `fg-muted` and its name in item title type, a small `fg-muted` line for the first three after Home ("Phone tab"), a "Show" switch, and a "…" icon button with "Move up" and "Move down". Home's row has no handle, switch or menu, and a small `fg-muted` line "Always first". A page whose feature is switched off (Store, Leaderboards) shows its row with the switch disabled and "Switched off in Feature switches" under its name.
-- **"Officer pages" box:** the same rows for Closing queue, Requirements, Money, Reports and Group email. Officers still see only the ones their permissions allow; hiding one hides it from everyone.
+- **The menu's groups** (Kingsley, 2026-12-08; The shell › The menu's groups): one box per group, and each page moves and hides **within its group** only. Nothing moves a page to another group.
+- **Above the boxes,** in small `fg-muted`: "Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and the rest are in More."
+- **"Your pages" box,** with a counter: the top group, in menu order: Home, Events, Tasks and requirements, What I owe. Each row, 48px: a drag handle (`grip-vertical`, a 32px button), the page's 16px icon in `fg-muted` and its name in item title type, a small `fg-muted` "Phone tab" line on the three after Home, a "Show" switch, and a "…" icon button with "Move up" and "Move down". Home's row has no handle, switch or menu, and a small `fg-muted` line "Always first".
+- **"Chapter" box:** the same rows for Roster, Leaderboards, Shared files, Announcements and Store. A page whose feature isn't switched on yet (Feature switches and testers) isn't listed.
+- **"Officer" box:** the same rows for Closing queue, Free time, Requirements, Money, Reports, Group email, Members and invitations, and Groups and positions. Officers still see only the ones their permissions allow; hiding one hides it from everyone. Members and invitations and Groups and positions move but can't be hidden, because they're how people get their permissions: their switch is on and disabled, with "Always shown, to people with its permission" under the name.
 - **The Admin group isn't here.** It can't be hidden or reordered, so the way back to these settings never disappears.
 - **Hiding a page** takes it out of every menu and takes its home block off every member's home page (What I owe, Announcements, Shared files). Its pages still open from a link, a notification or an email, so nothing breaks. The toast: "Hidden from the menu."
 - **Moving** (dragging, the keyboard on the handle, or Move up and Move down) saves at once, keeps keyboard focus on what was moved, and says "Moved." Showing a page again says "Shown in the menu."
-- **"Links" box**, under the other two: links the chapter adds to everyone's menu, under Links.
+- **"Links" box**, under the others: links the chapter adds to everyone's menu, under Links.
 - **The Links box:** "Links" with a counter. Each row: a square avatar with the `external-link` icon, the link's name in item title type, its address in small `fg-muted` (cut short with an ellipsis), and a "…" icon button (`aria-label` "More for Discord") opening a menu: "Edit", "Move up", "Move down", a divider, "Remove…" (`danger-fg`). The first row has no "Move up" and the last no "Move down".
 - **Adding:** tablet and desktop, a small default "Add link" button (`plus` icon) on the right of the box header (Layout › Tablets: buttons keep their natural width). Phones, a full-width large default button under the box.
 - **The link form:** a sheet on phones, a 480px dialog on tablet and desktop, titled "Add a link" or "Edit link":
@@ -1999,7 +2052,7 @@ A group added later goes before Google connection. There is no group for renamin
 **Account types** (drawn in full in the design file on 2026-12-06, after Kingsley couldn't find how to add, change or delete one)
 - **Where:** Settings › Chapter › Account types, for anyone with "Change chapter settings". The chapter's types are its own: APO SDSU starts with Potential New Member (PNMs for more than one), Active, Associate and Alumni.
 - **The box:** "Account types" with a counter, in the order the roster's tabs use. Each row is a link to the type: a square avatar with the `users` icon, the name in item title type, and a small `fg-muted` line: "Builds on Potential New Member · 52 members this term" (or "18 members this term"). A "…" icon button opens "Move up", "Move down", a divider and "Delete…". The order sets the roster's tabs.
-- **Desktop:** the same box holds a table: **Account type** (the name, a link to its form), **Builds on**, **Membership stage** (its place in the stages, "1st", or "Not a stage" in `fg-muted`), **Members this term** (right-aligned, tabular; a link to the roster's tab) and the "…" button. Every action is on the "…" menu: "Edit", "Move up", "Move down", a divider, "Delete…" in `danger-fg` (see Deleting below).
+- **Desktop:** the same box holds a table: **Account type** (the name, a link to its form), **Builds on**, **Graduation order** (its place in Members and access › Graduation order, "1st", or "Not in it" in `fg-muted`), **Members this term** (right-aligned, tabular; a link to the roster's tab) and the "…" button. Every action is on the "…" menu: "Edit", "Move up", "Move down", a divider, "Delete…" in `danger-fg` (see Deleting below).
 - **Adding:** "New account type", placed as the Menu group's "Add link".
 - **Empty:** `users` icon, "No account types yet", "Add the kinds of member your chapter has, like Potential New Member, Active and Alumni.", and a default "New account type" button.
 - **The form** (form page):
@@ -2017,55 +2070,36 @@ A group added later goes before Google connection. There is no group for renamin
 **States on every group's page:** as Member settings: skeleton rows while loading, the page failed flash with "Try again", the offline flash with every saving control disabled, and "Saved." toasts. A group the person can't open, reached by its address: the no-permission empty state.
 
 **Don't**
-- Don't put feature switches, the audit log or the System page in Settings. They're their own pages in the Admin group.
+- Don't put the audit log or the System page in Settings. They're their own pages in the Admin group. Feature switches have no page anywhere (Feature switches and testers).
 - Don't save a list group's rows with a Save button. Each add, edit, move or remove saves on its own.
 - Don't show a group to someone who can't change anything in it.
 
-### Feature switches and the Testers group
+### Feature switches and testers
 
-Designed 2026-12-04, following ADR 0013. "Feature switches" (`toggle-right`) in the Admin group, for people with "Manage feature switches" (admins). Address `/admin/switches`, with `?tab=testers`.
+Kingsley, 2026-12-08: feature switches are for developers only. **There's no Feature switches screen, no nav item, no permission for them and no link to them anywhere in HQ.** This replaces the admin page designed on 2026-12-04.
 
-- **Header:** the page title "Feature switches", then a small `fg-muted` line: "Changes reach everyone within a minute."
-- **Underline tabs:** "Switches" and "Testers", each with a counter (8, 6).
-
-**Switches tab**
-- **Desktop:** a table in a box, one row per switch, in the code's order:
-  - **Feature:** the name in 600 ("Chapter setup") and what it covers in small `fg-muted` under it ("The chapter's settings, terms and account types");
-  - **State:** a segmented control, 32px, 264px wide: "Off", "Testers", "Everyone", neutral selected style;
-  - **Last changed:** small `fg-muted`, "Mar 12 by Priya Raman", or "Never changed". Not sortable.
-- **Tablets:** one box of rows. Each row has the name (item title type), what it covers and "Changed Mar 12 by Priya Raman" (small `fg-muted`) on the left, and the segmented control on the right, 264px wide and 40px tall for touch, centred on the row's height, 16px from the text.
-- **Phones:** one box of rows: the name (item title type) and what it covers, then 8px below the segmented control at full width (40px), then 8px below "Changed Mar 12 by Priya Raman" in small `fg-muted`.
-- **Changing a state** saves at once, like a switch:
-  - Off to Testers, or Everyone to Testers: the toast "Chapter setup is on for testers." with Undo.
-  - To Everyone: the confirmation pattern first, "Turn on Chapter setup for everyone?", "Every member sees it within a minute.", green "Turn on for everyone".
-  - To Off from Testers or Everyone: "Turn off Chapter setup?", "Members stop seeing its pages within a minute. Nothing in it is deleted.", danger "Turn off".
-  - Failed: the control changes back and the error toast says "Couldn't change Chapter setup. Try again."
-  - Every change goes in the audit log, and the row's last-changed line updates.
-- **Loading:** the header row and 5 skeleton rows (phones: 3 skeleton rows).
-
-**Testers tab**
-- A line in small `fg-muted`: "Testers see features that are on for testers, before everyone else. Choose officers who'll try them and report bugs."
-- The picker (members only, choosing several), placeholder "Add testers". Choosing saves at once: "Added 2 testers."
-- The chosen list under it: avatar, name, a small muted line with the position ("VP Service") or the account type, and the x button (`aria-label` "Remove Jordan Lee from testers"). Removing saves at once, with "Removed Jordan Lee from testers." and Undo.
-- **Empty:** no box, and under the picker a small `fg-muted` line: "No testers yet."
-
-**What testers see:** a page whose feature is on for testers only has a default "Testers" label after its page title, so testers know it isn't out for everyone yet. Nav items get no label.
+- **Where they're set:** in HQ's database, changed by a developer with a command (see the feature switches decision record), never on a screen. Each feature is **Off**, **Testers** or **Everyone**, and a change takes effect at once, so a broken feature can be turned off without waiting for a deploy.
+- **Testers** is an ordinary group in Groups and positions (officers Kingsley chooses, who try a feature on the live site and report bugs). Adding or removing a tester is done there like any group.
+- **What testers see:** a page whose feature is on for testers only has a default "Testers" label after its page title, so testers know it isn't out for everyone yet. Nav items get no label.
+- **A switched-off feature** has no nav item, no home block, no links and no notifications, and its pages answer not found (as before). A setting that waits for a switch says so without pointing at a screen: "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready."
+- **Anything a chapter should turn on or off for good** (the store, leaderboards) is a chapter setting or the Menu's Show switch, never a feature switch.
+- **The audit log** records each switch change as "Changed by a developer".
 
 **Don't**
-- Don't use a switch (two states) for a feature switch. It has three.
-- Don't hide which state a feature is in behind a menu. All three choices are shown.
+- Don't draw a screen, a menu item, a settings group or a permission for feature switches.
+- Don't tell members or officers to "turn it on in Feature switches". Say it isn't switched on yet.
 
 ### Audit log
 
 Designed 2026-12-04: the list page pattern, with a table on desktop. "Audit log" (`scroll-text`) in the Admin group, for people with "See the audit log" (admins). Address `/admin/audit`, with the filters in the query string so a filtered view can be shared.
 
 - **Header:** the page title "Audit log", then a small `fg-muted` line: "Every change in HQ, newest first. Times are Pacific time." (the chapter's time zone).
-- **Filters:** three: **Person** (the picker, choosing one member, with "System admin" and "HQ" as choices too), **Kind of change** (a select: All changes, Sign-ups and attendance, Credit, Events, Members and profiles, Permissions and positions, Money, Settings and switches, Sign-in and security), and **Dates** (a select: Any time, Today, Last 7 days, Last 30 days, This term, "Choose dates…" which opens a dialog with "From" and "To" date fields and a green "Show changes").
+- **Filters:** three: **Person** (the picker, choosing one member, with "System admin" and "HQ" as choices too), **Kind of change** (a select: All changes, Sign-ups and attendance, Credit, Events, Members and profiles, Permissions and positions, Money, Settings, Sign-in and security), and **Dates** (a select: Any time, Today, Last 7 days, Last 30 days, This term, "Choose dates…" which opens a dialog with "From" and "To" date fields and a green "Show changes").
   - **Desktop:** the three inline in one row, 32px: Person 240px, Kind 200px, Dates 160px, 8px apart. A "Clear filters" link follows them while any is set.
   - **Phones and tablets:** a "Filter" button (with its counter) opening the filter panel, titled "Filter the audit log": a sheet on phones, with "Clear all" and a green "Show 38 changes" filling the rest of the footer; a 480px dialog on tablets, with the two buttons right-aligned at their own width, "Clear all" first. Filter chips under it: "Person **Priya Raman**", "Kind **Credit**", "Dates **Last 7 days**".
 - **Desktop table** in a box: **When** ("Mar 15, 9:41 AM", tabular, never wraps), **Who** (24px avatar and name), **What** (a sentence, wrapping), **Record** (the record's name as a link, and its kind under it in small `fg-muted`: "Spring 2027" / "Term").
 - **Phone and tablet rows:** a 32px avatar, then the sentence with the person's name in 600 ("**Priya Raman** changed Spring 2027's last day from May 15 to May 8."), the record's name in it as plain 600 text, and a small `fg-muted` line: "Mar 15, 9:41 AM · Term". The whole row is a link row to the record, with a chevron, so the tap target is the 44px row rather than a word inside a sentence. A deleted record's row isn't a link and has no chevron.
-- **The sentences** name the change and, for settings and dates, the old and new values: "approved Jordan Lee's attendance at Beach cleanup", "turned on Chapter setup for testers", "gave Hana Park the admin role". They never show passwords, codes, or the values of private profile fields: "changed Jordan Lee's home address".
+- **The sentences** name the change and, for settings and dates, the old and new values: "approved Jordan Lee's attendance at Beach cleanup", "changed Maya Chen's account type to Active", "gave Hana Park the admin role". They never show passwords, codes, or the values of private profile fields: "changed Jordan Lee's home address".
 - **Who isn't a member:** the system admin shows as "System admin" with the `shield` square, and changes HQ made itself (late fees, sweeps, closing a transition) as "HQ" with the `cog` square.
 - **A deleted record:** its name without a link, and "Deleted" in small `fg-muted` under it.
 - **More entries:** desktop, pagination under the box ("1–50 of 2,184"). Phones and tablets, "Show more" under the box, loading 50 more.
@@ -2163,14 +2197,14 @@ Designed 2026-12-04: the system admin login's other two pages (The shell › The
 - Under the sections, a small `fg-muted` line: "Changes apply to new uploads. Files already stored don't change." and a "Put back the defaults" link, which fills in the starting values (still saved with the button).
 
 **Two-step sign-in**. A form. Each of the two settings has three values (Kingsley, 2026-12-04): Off (no one is asked), Optional (each person can turn it on for themselves in Settings › Account) and Required. Both start Off.
-- **"For everyone"** comes first, because it limits the other: a radio group, "Off", "Optional" (hint "Each member can turn it on in their own Settings."), "Required" (hint "Every member sets it up the next time they sign in.").
-- **"For admins"**, second, so a change to everyone's setting visibly limits what comes after it: the same radio group, with the hints "Each admin can turn it on in their own Settings." and "Admins set it up the next time they sign in."
-- **Admins never get less than everyone.** With "For everyone" on Required, "For admins" shows Required and is disabled, with the hint "Included in Everyone." With "For everyone" on Optional, "For admins" offers only Optional and Required ("Off" disabled), with the hint "Can't be lower than Everyone's setting."
+- **"For everyone"** comes first, because it limits the other: a select (320px on desktop and tablet, full width on phones; Fields › Which control to use, Kingsley 2026-12-08) of "Off", "Optional" and "Required", with the chosen one's description under it: "Nobody is asked for a code, except the system admin.", "Each member can turn it on in their own Settings.", "Every member sets it up the next time they sign in."
+- **"For admins"**, second, so a change to everyone's setting visibly limits what comes after it: the same select, with the descriptions "Admins aren't asked for a code.", "Each admin can turn it on in their own Settings." and "Admins set it up the next time they sign in."
+- **Admins never get less than everyone.** With "For everyone" on Required, "For admins" offers only Required, with the hint "Included in Everyone." With "For everyone" on Optional, "For admins" offers only Optional and Required, with the hint "Can't be lower than Everyone's setting."
 - **"Kinds allowed"**, checkboxes: "An authenticator app (like Google Authenticator)" and "A code sent by email" (hint "Less safe: anyone who can read the member's email can sign in."). Neither: "Choose at least one kind." Under them: "Backup codes always come with it."
 - **Saving Required** confirms first: "Require two-step sign-in for everyone?" (or "for admins?"), "71 members haven't set it up. They'll set it up the next time they sign in.", green "Require it".
 - **Saving Off** while people have it set up confirms too: "Turn off two-step sign-in for everyone?" (or "for admins?"), "12 members set it up. HQ stops asking them for a code, and their authenticator app and backup codes stop working.", danger "Turn it off". Moving from Required to Optional needs no confirmation: everyone who set it up keeps it.
 - Members' setup and sign-in screens: Two-step sign-in setup and Backup codes (Screens designed so far), and Member settings › Account.
-- **While the `two-step-sign-in` switch is off:** an info flash above the form, "Two-step sign-in for members waits for its feature switch. An admin turns it on in Feature switches.", and the fields disabled. The system admin's own two-step sign-in is always on.
+- **While the `two-step-sign-in` switch is off:** an info flash above the form, "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready.", and the fields disabled. The system admin's own two-step sign-in is always on.
 
 **Don't**
 - Don't give the system admin chapter pages. Its login has only System, Admins and Settings.
@@ -2197,7 +2231,7 @@ Designed 2026-12-04.
 | Progress rows, the "needed by now" figure | needed by now | Where you'd be if you spread this term's required amount evenly over the term. |
 | Event page, "Excused" | Excused | Excused events don't count for or against you. |
 | Status label "Waiting for approval" in the events list | Waiting for approval | The organiser hasn't closed this event yet, so its credit isn't counted. |
-| Feature switches, the "Testers" segment | Testers | Only people in the Testers group see the feature. |
+| The "Testers" label after a page title | Testers | Only testers see this page for now. It isn't out for everyone yet. |
 | System page, "Runs out early" | Runs out early | At this month's pace, the free limit runs out before it resets. |
 | Alerts, "First alert at" | Alert levels | HQ checks once a day and emails the people chosen when a meter passes a level. |
 | Closing an event, "Excused" segment | Excused | No credit, and it doesn't count against them. |
@@ -2227,7 +2261,7 @@ Designed 2026-12-04, following ADR 0012 and ADR 0015. "Report a bug" (`bug`) is 
 
 ### Requirements, credit and tasks
 
-Designed 2026-12-04. Built from the page patterns and from Components (picker, chosen list, filters, segmented control), Colors › Requirement and calendar colors (requirement colors, the filled requirement label, the Color field) and Forms for tasks. Officers find requirements under **Requirements** in the Officer group. Members find their tasks under **Tasks** and leaderboards under **Leaderboards** (see The shell). Everything here is behind the `requirements`, `tasks` or `leaderboards` feature switch: with a switch off, its nav item, links and home rows are gone and its pages answer not found.
+Designed 2026-12-04. Built from the page patterns and from Components (picker, chosen list, filters, segmented control), Colors › Requirement and calendar colors (requirement colors, the filled requirement label, the Color field) and Forms for tasks. Officers find requirements under **Requirements** in the Officer group. Members find their requirements and tasks under **Tasks and requirements** and leaderboards under **Leaderboards** (see The shell). Everything here is behind the `requirements`, `tasks` or `leaderboards` feature switch: with a switch off, its nav item, links and home rows are gone and its pages answer not found.
 
 **Words on screen** (decided 2026-12-04): HQ says "required amount" or "requirement for this term", never "target", and a member whose requirement an officer lowered for the term is "adjusted", never "override". A pledge class or new member class is a "PNM class". `GLOSSARY.md`'s Target and Override are the same things under their domain names.
 
@@ -2256,23 +2290,23 @@ The form page pattern, max 640px. Title "New requirement" or "Edit Service".
 1. **Name:** a text field. "Give the requirement a name." when empty.
 2. **Color:** the Color field from Colors › Requirement and calendar colors (eight swatches as a radio group, one row of eight on tablet and desktop, two rows of four on phones), with its hint "Its calendar and credit labels use this color." A new requirement starts on the first color nothing else uses. Under the swatches, 8px below, a small `fg-muted` "Preview" and the filled label as it will look, "Service 3h", updating as the name, color and kind change.
 3. **Required amount** (a section title, 32px above):
-   - **How it's counted:** a radio group, each with a hint:
-     - "Hours and minutes", hint "Like 15 service hours.";
-     - "A count", hint "Like 6 interviews.";
-     - "A percentage of events", hint "Like attending 75% of chapter meetings. Only events that give this requirement's credit count.";
-     - "Counter only", hint "Nothing is required. Nobody is behind on it."
+   - **How it's counted:** a select (Fields › Which control to use, Kingsley 2026-12-08; 320px on tablet and desktop, full width on phones), with the chosen option's description under it, and each option's description under its name in the open list:
+     - "Hours and minutes", "Like 15 service hours." (to start);
+     - "A count", "Like 6 interviews.";
+     - "A percentage of events", "Like attending 75% of chapter meetings. Only events that give this requirement's credit count.";
+     - "Counter only", "Nothing is required. Nobody is behind on it."
    - **Required amount by account type:** label, then the hint "Leave one empty to use the account type it builds on. An account type with nothing required doesn't owe this requirement." Then a box with one row per account type, in the chapter's order:
      - left: the account type in item title type, and under it, for one that builds on another, "Builds on Active" in small `fg-muted`;
-     - right: the amount field. Hours are two fields side by side, 72px each, with "h" and "m" suffixes. A count is one 72px field. A percentage is one 72px field with a "%" suffix. Fields are 40px on phones and 32px on desktop, as everywhere.
-     - an empty field for a type that builds on another shows that type's amount as its placeholder ("15" and "0"). A type with nothing required and nothing to build on has empty fields and "Doesn't owe it" under its name in small `fg-muted`.
+     - right: the amount field. Hours are one duration field, 120px (Components › Duration field, Kingsley 2026-12-08), with its reading under it ("15 hours 30 minutes"). A count is one 72px field. A percentage is one 72px field with a "%" suffix. Fields are 40px on phones and 32px on desktop, as everywhere.
+     - an empty field for a type that builds on another shows that type's amount as its placeholder ("15h 30m"), with "Same as Active" as its reading. A type with nothing required and nothing to build on has empty fields and "Doesn't owe it" under its name in small `fg-muted`.
      - "Counter only" hides the box.
    - Under the box, a small `fg-muted` line: "Required amounts come only from account types and adjustments for one member. Groups and positions don't add requirements."
    - **Adjusting one member** isn't on this form: it's done per member (below).
 4. **Parts** (Optional): hint "Split it into named parts, like Chapter, Campus and Community. Each credit goes to one part." One row per part: a text field and an x icon button (`aria-label` "Remove part Campus"). An "Add a part" default button with the `plus` icon under them, 8px below.
 5. **Credit from outside chapter events:**
    - a checkbox, "Block credit added by hand", hint "Credit for it then comes only from events.";
-   - unless it's ticked, "Cap on outside credit" (Optional): one field in the requirement's unit (hours as h and m, or a count), hint "Credit added by hand counts up to this much a term. Leave it empty for no cap." A percentage requirement has no cap field.
-6. **Errors** (forms rules): a count that isn't whole, "Enter a whole number, like 6."; minutes over 59, "Enter minutes from 0 to 59."; a percentage outside 1 to 100, "Enter a percentage from 1 to 100."
+   - unless it's ticked, "Cap on outside credit" (Optional): one field in the requirement's unit (a duration field for hours, or a count), hint "Credit added by hand counts up to this much a term. Leave it empty for no cap." A percentage requirement has no cap field.
+6. **Errors** (forms rules): a count that isn't whole, "Enter a whole number, like 6."; hours the duration field can't read, "Enter a length of time, like 1:30 or 1h 30m." (in the flash: "Enter a length of time for Active, like 1:30 or 1h 30m."); a percentage outside 1 to 100, "Enter a percentage from 1 to 100."
 7. **Saving:** green "Create requirement" or "Save changes" ("Saving…"), then an invisible "Cancel". The toast is "Saved." and the page goes to the requirement.
 8. **A change to required amounts that changes what members owe** opens the confirmation pattern before it saves, with a green button, because nothing is destroyed:
    - title "Save new required amounts?";
@@ -2333,7 +2367,7 @@ The detail page pattern.
 - **Member:** the picker, choosing one ("Search members"). Opened from a member's page, it shows that member, fixed. The officer's own row is in the results but disabled, with "You can't add credit for yourself." as its second line.
 - **Requirement:** fixed to the one it was opened from, shown as its filled label under a "Requirement" label.
 - **Part:** a select of the requirement's parts, when it has them.
-- **Amount:** hours as two 72px fields, "h" and "m"; a count as one 72px field.
+- **Amount:** hours as one duration field (120px, Components › Duration field); a count as one 72px field.
 - **Note:** a textarea, required: hint "Say what it's for, like "Tutoring at Hoover High, Mar 12"." Empty: "Add a note."
 - **Over the cap, as it's typed:** an attention flash above the buttons, "**Only 1h of this counts.** Jordan Lee has 4h of the 5h cap on outside credit." The officer can still save it.
 - **Buttons:** green "Add credit" ("Adding…") and default "Cancel".
@@ -2344,7 +2378,7 @@ The detail page pattern.
 
 **Adjusting one member** (called an override in `GLOSSARY.md`): a sheet on phones, a 480px dialog on tablet and desktop, titled "Adjust Jordan Lee's requirement" (or "Adjust a member", with the member picker first, when opened from the Required amounts tab).
 - A small `fg-muted` line: "Required now: 15h, from Active."
-- **Required this term:** the amount field in the requirement's unit.
+- **Required this term:** the amount field in the requirement's unit (the duration field for hours, with the current amount, "15h", as its placeholder).
 - **Reason:** a textarea, required, hint "Officers with permission for Service see this. Jordan doesn't." Empty: "Say why, like "Studying abroad until April"."
 - **Buttons:** green "Save adjustment" and default "Cancel". Changing an existing one adds a danger outline "Remove adjustment" at the left edge of the footer (tablet and desktop, with "Cancel" and "Save adjustment" right-aligned) or under the buttons (phone).
 - **Toasts:** "Saved. Jordan Lee owes 8h." and "Adjustment removed. Jordan Lee owes 15h again."
@@ -2361,10 +2395,12 @@ The progress row (Components) already holds every state. For a percentage target
 - **The bar** fills by attended ÷ needed for the term (3 of 9 is 33%), in both views. Its accessible name says it: "33%, needs 6 of the 8 left".
 - **The chapter setting** sits in Settings, under Chapter, in a "Requirements" group (settings pattern): "How percentage requirements show", a radio group with "Over the whole term" (hint "Attended 3 of 12, needs 6 of the 8 left.") and "So far" (hint "3 of 4 so far (75%)."), saved with "Save changes".
 
-**The Tasks page** (`/tasks`)
-- **Page header:** "Tasks". With "create tasks", "New task" is the primary action (green on desktop, the `plus` icon button on phones).
-- **Underline tabs:** "To do", "Done" and "Closed", each with a counter. With "create tasks", or as the person who approves a task, a fourth tab, "Managing", lists the tasks they set or approve.
-- **The list:** one box of task rows (below). Tablet and desktop keep rows: a task has only a due date and a status, so it never becomes a table. On desktop the list spans the page width.
+**Tasks and requirements** (`/tasks`; Kingsley, 2026-12-08: "Tasks" becomes "Tasks and requirements", the one place a member sees everything they owe the chapter this term)
+- **Page header:** "Tasks and requirements" (the phone tab says "Tasks"). With "create tasks", "New task" is the primary action (green on desktop, the `plus` icon button on phones).
+- **Two sections,** each a section title (`h2`, section type) with 8px under it: **Requirements**, then **Tasks**.
+  - **Desktop:** side by side, two equal columns 24px apart, both starting at the top, so neither pushes the other down. **Tablet and phone:** stacked, Requirements first, 24px apart.
+- **Requirements:** on the right of its title, the summary in small `fg-muted` ("3 on pace · **1 behind**") and the "…" menu with Sort, as on home's My progress (both share the member's sort). Under it one box with a progress row for **every** requirement the member owes this term, signed-up segment included, and under each row its "what counts" line (Components › Progress row). A row isn't a link: the requirement's own page is for officers. Owes nothing: one muted row, "You don't owe any requirements this term."
+- **Tasks:** under its title, the underline tabs "To do", "Done" and "Closed", each with a counter. With "create tasks", or as the person who approves a task, a fourth tab, "Managing", lists the tasks they set or approve. 16px under the tabs, one box of task rows (below). Tablet and desktop keep rows: a task has only a due date and a status, so it never becomes a table.
 - **Order:** To do puts overdue first, then by due date, soonest first. Done and Closed are newest first.
 - **Empty:** To do: "No tasks right now." Done: "Nothing done yet this term." Closed: "No closed tasks." Managing: "You haven't set any tasks." with "New task".
 - **Loading:** 3 skeleton rows. **Failed:** "Couldn't load your tasks." with "Try again" (the one-box error).
@@ -2380,7 +2416,7 @@ The progress row (Components) already holds every state. For a percentage target
 - **Title** in item title type, wrapping. Done tasks keep `fg-default`; they're never struck through.
 - **Metadata line,** small `fg-muted`, saying when and how: "Due Fri, Mar 19", "Was due Fri, Mar 12 · Closes Fri, May 14", "Ticks off when your dues are paid", "Done Tue, Feb 2", "Closed Fri, May 14".
 - **Status label,** at most one: on the right on tablet and desktop; on phones, on its own line under the metadata (8px above it), so long titles keep the row's width. The words: attention "Due soon", danger "Overdue", attention "Waiting for approval", danger "Sent back", done "Done", done "Closed". Nothing for a task not yet due soon.
-- **Home's My tasks box:** open tasks only, at most 5, overdue first, with "See all" as the box's aside, linking to Tasks.
+- **Home's My tasks box:** open tasks only, at most 5, overdue first, with "See all" as the box's aside, linking to Tasks and requirements.
 
 **Tasks HQ adds**: ordinary task rows with the `zap` lead, in To do and then Done.
 - **Titles:** "Submit attendance for Beach cleanup at Mission Bay", "Approve Priya Raman's proposal: Add Jordan Lee as event chair", "Close Blood drive volunteers".
@@ -2403,10 +2439,10 @@ The form page pattern, max 640px. Title "New task" or "Edit Pay spring dues".
 3. **Term:** a select, starting on the current term (200px on tablet and desktop, full width on phones).
 4. **Due date:** the date field (200px on tablet and desktop, full width on phones). Under it, a small `fg-muted` line that updates: "It closes Fri, May 14, at the end of Spring 2027." or, when it's due after the term ends, "It closes on its due date, Fri, May 28." Empty: "Choose a due date."
 5. **Who it's for:** the audience picker ("Search account types, groups, positions and members") and its chosen list, with the audience count under it, "Covers 48 members". Hint: "People who join a group or position later get the task too." None chosen: "Choose who it's for."
-6. **How it's done:** a radio group:
-   - "They tick it off", hint "Each member marks it done." (chosen to start);
-   - "A form", hint "Members fill in a form you build next, and someone approves it." (while the form builder is on);
-   - "When their dues are paid", hint "Ticks itself off when the Treasurer records their dues in full or changes them to $0.00." (while dues are on).
+6. **How it's done:** a select (Fields › Which control to use, Kingsley 2026-12-08; 320px on tablet and desktop, full width on phones), with the chosen option's description under it:
+   - "They tick it off", "Each member marks it done." (chosen to start);
+   - "A form", "Members fill in a form you build next, and someone approves it." (while the form builder is on);
+   - "When their dues are paid", "Ticks itself off when the Treasurer records their dues in full or changes them to $0.00." (while dues are on).
 7. **Who approves** (only for "A form"): the picker, choosing one, starting on the person making the task. Hint "They're notified of each submission."
 8. **Saving:** green "Create task", or "Next: build the form" for "A form" (it opens the form editor in Forms for tasks), then invisible "Cancel". Edit: "Save changes".
 9. **Changing who it's for** on a saved task opens the confirmation pattern with a green button: "Save who it's for?", "12 members get this task and 3 lose it.", the affected box listing them, "Save changes" and "Cancel".
@@ -2425,8 +2461,13 @@ The table page pattern.
 **Leaderboards** (`/leaderboards`)
 - **Page header:** "Leaderboards ‹ Spring 2027 ›", the term in the title (Page patterns › The period in the title, Kingsley 2026-12-07); past terms' boards are read only.
 - **Underline tabs:** one per requirement that earns credit, by name, without counters, scrolling sideways on phones. Percentage requirements count events attended. On phones and tablets the tab row sticks under the app bar, so changing board never means scrolling back up 50 rows.
-- **Classes** (decided 2026-12-06): the select's last choice is "Compare PNM classes". It swaps the list for one row per PNM class: the class ("Spring 2027 PNM class"), its members' combined credit and, in small `fg-muted`, "Average 6h 30m · 18 members"; ranked by average, so big and small classes compare fairly. A row opens that class's list. Desktop: a table with **Rank**, **PNM class**, **Members**, **Average**, **Total**.
-- **Who:** a select under the tabs (tablet and desktop 240px, phones full width). It opens its list of choices, like every select; it never steps to the next choice on a click: "Whole chapter" (to start), then each PNM class, newest first ("Spring 2027 PNM class", "Fall 2026 PNM class"). A PNM class (what was called a pledge class or new member class) is the members who joined in the same term.
+- **No Who select** (Kingsley, 2026-12-08). The board starts on the whole chapter. A "Filter" button (`sliders-horizontal`, with a counter for the filters that are on) narrows it: on desktop it sits at the right end of the page header row, beside the title and tabs; on tablets it's on its own row under the tabs, right-aligned at its natural width; on phones it fills that row (40px).
+- **The filter panel** (Components › Filter panel), a 360px popover under the button on tablet and desktop, 4px below it and right-aligned to it, and a sheet titled "Filter the leaderboard" on phones (footer "Clear all" and a green "Show 18 members", or "Show 8 classes" when grouped):
+  - **"PNM class":** a combobox with search, placeholder "Any PNM class", because the list grows every term (Components › Filter panel › Which control). Its list opens under the field inside the panel: "Any PNM class", then each class, newest first ("Spring 2027", "Fall 2026"), the chosen one with a check. A chosen class shows only its members, ranked among themselves. A PNM class (what was called a pledge class or new member class) is the members who joined in the same term.
+  - **"Group by PNM class":** a checkbox, described "One row per class, ranked by its members' average." (it replaces "Compare PNM classes", decided 2026-12-06). While it's on, the PNM class field is disabled, with the hint "Grouped by PNM class shows every class."
+  - Filter chips under the row as on member lists: "PNM class **Fall 2025**", "Grouped by **PNM class**", then "Clear filters".
+- **Grouped by PNM class:** one row per PNM class: the class ("Spring 2027 PNM class"), its members' combined credit and, in small `fg-muted`, "Average 6h 30m · 18 members"; ranked by average, so big and small classes compare fairly. A row shows that class's list (it sets the PNM class filter and turns grouping off). Tablet and desktop: a table with **Rank**, **PNM class**, **Members**, **Average**, **Total**; every header but Rank sorts, Average (highest first) to start.
+- **Sorting** (Kingsley, 2026-12-08), tablet and desktop: the table's headers sort (Components › Table › Sortable headers). **Credit** starts sorted, most first, which is rank order. **Member** sorts A to Z on its first press, **PNM class** newest first, **Credit** most first; pressing the sorted header again reverses it. **Rank** doesn't sort: it always says where each member stands on credit, whatever the order. Phones list in rank order (their rows have no headers).
 - **The box:** header "Service" with, as its aside, "You're 5th of 52" in small `fg-muted`.
 - **Phone rows:** the rank (32px wide, right-aligned, `fg-muted` 600, tabular), the avatar (32px), the name (the preferred first name and last name, as everywhere), their PNM class under it in small `fg-muted`, and the credit on the right ("18h 30m", tabular, 600). The member's own row has an accent "You" label after the name.
 - **Tablet and desktop:** a table across the page's width: **Rank** (right), **Member**, **PNM class**, **Credit** (right). On tablets it fits the 648px, with touch sizes, and "Show more" under it as on phones.
@@ -2448,68 +2489,74 @@ The table page pattern.
 
 ### The event form
 
-Designed 2026-12-04. "New event" (from the Events page header) and "Edit event" (from the event page) are the same form: the form page pattern, one column, max 640px. It uses parts from Components (picker, chosen list, file upload field, segmented control) and the heat map from Free time and the create-event form. Only people with "create events" see "New event"; the organiser, the event's chairs and admins see "Edit event".
+Designed 2026-12-04; rebuilt after Google Calendar's own form on 2026-12-08 (Kingsley). "New event" (from the Events page header) and "Edit event" (from the event page) are the same form. It uses parts from Components (Select, Date picker, Time picker, Location field, Rich-text editor, picker, chosen list, file upload field, underline tabs) and the heat map from Free time and the create-event form. Only people with "create events" see "New event"; the organiser, the event's chairs and admins see "Edit event". Every control follows the rule for which control to use (Components › Fields).
 
-- **Title:** "New event" or "Edit event". Editing adds a small `fg-muted` line under it naming the event ("Beach cleanup at Mission Bay").
-- **Sections, in this order,** each under a section title with 32px above it:
-  1. **Details**
-     - "Title" (text field).
-     - "Description" (Optional, textarea), hint "What to bring, where to meet, who to ask."
-     - "Where", a radio group: "In person" (chosen to start) and "Online".
-       - In person: "Place" (Optional, "De Anza Cove, Mission Bay") and "Address" (Optional), hint "Members get a link to maps."
-       - Online: "Call link" (Optional), hint "Members who can see the event see this link." Check-in at an online event uses the typed code (see Check-in).
-  2. **Who can see and sign up**
-     - "Who can see it", a radio group: "Everyone in the chapter" (chosen to start) and "Only some people".
-     - "Only some people" shows a picker choosing several account types, groups and positions (no single members, no saved filters), placeholder "Search account types, groups and positions", its chosen list, and "Covers 46 members" 8px under the list.
-     - "Who can sign up", the same radio group with "Everyone who can see it" (chosen to start) and "Only some people", hint "Others can see the event but can't sign up." Its picker offers only what "Who can see it" covers. Choosing someone outside it is a form error: the picker gets the error border, and the chosen row gets a `danger-muted` square holding a `danger-fg` circle-alert icon, with "PNMs can't see this event. Add them to who can see it first." under its name in small `danger-fg` (the several-addresses error, applied to the chosen list).
-     - The "When they're free" heat map box from Free time and the create-event form follows, while calendar reading is on.
-  3. **Date and time**
-     - "Date", then "Starts" and "Ends" side by side (two equal columns, 12px apart, on every size). "Times are Pacific" under the date when the device's zone differs.
-     - "Repeat", a select with Google Calendar's own list, its labels built from the date: "Doesn't repeat" (to start), "Daily", "Weekly on Thursday", "Monthly on the third Thursday", "Every weekday (Monday to Friday)", "Custom…".
-     - Choosing any repeat shows **"Ends"** under it, because every series ends: a radio group "On" with a date field (starting on the last day of the term, "Sun, May 9") and "After" with a 72px number field and "events". There's no "Never".
-     - Under "Ends", in small `fg-muted`, the series in words: "Every Thursday, 8 events, until Thu, May 6."
-     - **Custom…** opens a sheet (phone) or 480px dialog, "Custom repeat":
-       - "Repeat every": a 72px number field and a select (day, week, month), side by side;
-       - for weeks, "On": the day buttons (below), starting with the event's day;
-       - for months, a radio group "On day 18" and "On the third Thursday";
-       - "Ends", as on the form;
-       - a green "Done" and a default "Cancel". The select then shows the rule in words ("Every 2 weeks on Tuesday and Thursday").
-     - **Day buttons:** seven full-radius toggle buttons in a row, 40px on phones and 32px on desktop, 8px apart, each a day's first letter ("S", "M", "T" …) with the full name as its `aria-label` and `aria-pressed`. Off: the default button. On: `accent-emphasis` fill, white 600 text and no border (5.19 / 4.63, measured as the bell badge). At least one stays on.
-     - Errors: "Enter an end time after the start time." under the Starts and Ends pair, spanning both columns, with the error border on Ends (an error under one half-width field wraps, and the two columns end at different heights). The same goes for every side-by-side pair (Sign-ups open and lock, Arrived and Left); "Choose an end date after the event's date." or "A series needs at least 2 events." under the "Ends" row it belongs to, indented to line up with the field, in place of the series line.
-  4. **Credit**
-     - "Main requirement": a select of the chapter's requirements, placeholder "Choose a requirement", hint "The event shows on its calendar." Then "Credit" for it, a number field with the requirement's unit as its suffix ("hours" or "events"). **Number fields:** 72px for a bare number (the series count, seats, a linked part's share with its "%"), 136px with a unit word as the suffix, both with 8px side padding.
-     - "Other requirements" (Optional): a box with one row per requirement, the requirement label (filled in its color), a 136px number field with its unit, and an x icon button (`aria-label` "Remove Fellowship"). Under the box, "Add a requirement" (a default button with the plus icon) opens a menu of the requirements not used yet. Hint: "Credit can be 0, to count the event without giving credit."
-     - Errors: "Choose a main requirement.", "Enter the credit, or 0."
-  5. **People**
+- **Width:** desktop has two columns, so the form uses the page's width (up to 1280px), not the 640px form column: the main column and a 320px right column, 32px apart. Tablets and phones have one column, at the form column's width on tablets.
+- **Header row:** the path to the page above it, then the title: "Events / New event", or, editing, the event's name as the way back ("Beach cleanup at Mission Bay / Edit event"). Desktop puts an invisible "Cancel" and the green "Create event" or "Save changes" (40px, 8px apart) at the header row's right end, as Google Calendar puts Save; phones and tablets keep them in the sticky bar.
+- **New event opens empty** (Kingsley, 2026-12-08): placeholders only, except these sensible defaults: today, the next whole hour, one hour long ("Mon, Mar 15, 11:00 AM to 12:00 PM" at 10:30 AM), "Does not repeat", "Everyone in the chapter" and "Everyone who can see it", the calendar the organiser created their last event on, the person creating it as organiser, sign-ups locking the day before at 5:00 PM (or at the start, when that has already passed), and check-in opening 30 minutes before and closing halfway.
+- **Edit event** is the same form filled in, titled "Edit event", with "Save changes". At the bottom of the main column (after the right column's sections on phones and tablets), under a `border-muted` line with 24px above it, danger outline "Cancel event…" (`calendar-x`) and "Delete event…" (`trash-2`), 8px apart, open the confirmations from The event page for organisers.
+
+- **The top, full width:**
+  - **Title:** a 48px text field with no visible label (`aria-label` "Title"), its text in page title type at 400 ("Add title" placeholder). Error: "Add a title."
+  - **The time line,** 16px under it: the start date (a 136px date field), the start time (a 112px time field), "to" in `fg-muted`, the end time (112px), and the end date (136px), 8px apart in one row on tablet and desktop. Phones: two rows, "Starts" and "Ends" (small `fg-muted`, 44px wide), each with the date field filling the row and the 112px time field after it. "Times are Pacific" under it when the device's zone differs.
+  - Changing the start date moves the end date with it; changing the start time keeps the event's length. The end time's list starts 15 minutes after the start and says each length ("12:30 PM (1.5 hrs)").
+  - **Under it, 12px below:** an "All day" checkbox and, 24px after it, the "Repeat" select (300px; full width on phones, on its own line). All day hides the two time fields; the dates stay.
+  - **Repeat**, Google Calendar's list, its words built from the start date: "Does not repeat" (to start), "Every day", "Every week on Tuesday", "Every month on the third Tuesday", "Custom…". A custom rule, once made, joins the list as its own choice ("Every 2 weeks on Tuesday and Thursday").
+  - Choosing any repeat shows **"Ends"** under it, 16px below, because every series ends: a radio group "On" with a date field (starting on the last day of the term, "Sun, May 9") and "After" with a 72px number field and "events". There's no "Never".
+  - Under "Ends", in small `fg-muted`, the series in words: "Every Thursday, 8 events, until Thu, May 6."
+  - **Custom…** opens a sheet (phone) or 480px dialog, "Custom repeat":
+    - "Repeat every": a 72px number field and a select (day, week, month), side by side;
+    - for weeks, "On": the day buttons (below), starting with the event's day;
+    - for months, a select "On day 18" or "On the third Thursday";
+    - "Ends", as on the form;
+    - a green "Done" and a default "Cancel". The select then shows the rule in words ("Every 2 weeks on Tuesday and Thursday").
+  - **Day buttons:** seven full-radius toggle buttons in a row, 40px on phones and 32px on desktop, 8px apart, each a day's first letter ("S", "M", "T" …) with the full name as its `aria-label` and `aria-pressed`. Off: the default button. On: `accent-emphasis` fill, white 600 text and no border (5.19 / 4.63, measured as the bell badge). At least one stays on.
+  - Errors: "Enter an end time after the start time." under the whole time line, with the error border on the end time; "Choose an end date on or after the start date." with the border on the end date; "Enter a time like 2:30 PM." for a typed time HQ can't read. An error under a row of fields always spans the row (an error under one field of a pair wraps, and the fields end at different heights). The same goes for every side-by-side pair (Sign-ups open and lock, Arrived and Left); "Choose an end date after the event's date." or "A series needs at least 2 events." under the "Ends" row it belongs to, indented to line up with the field, in place of the series line.
+- **Tabs,** 24px under the top: underline tabs "Event details" (to start) and "Find a time", across the main column. "Find a time" holds the free-time map, which isn't shown by default any more (see Free time and the create-event form › On the event form). Without calendar reading there's no tab row.
+- **Event details,** in this order, 16px under the tabs:
+  1. **Location** (Optional): the Location field (Components › Location field). One field for a place, an address or a call link; "Add another location" adds more, each with its own note. In person and online at once is simply an address and a link. It replaces the old Where, Place, Address and Call link. Check-in at an event whose only location is a link uses the typed code (see Check-in).
+  2. **Description** (Optional): the Rich-text editor (Components › Rich-text editor), placeholder "What to bring, where to meet, who to ask."
+  3. **Files** (Optional), straight under the description: the file upload field, choosing several, hint "Flyers, documents and photos: images (PNG or JPG) or PDFs up to 10 MB. Members who can see the event can open them." Photos taken at the event are added later from the event page's "Add files". Images are made small in the browser before they upload, so the row's size is the small one.
+  4. **Credit** (a section title), three lists of rows, each under its label:
+     - "Credit for attending", hint "Credit can be 0, to count the event without giving credit.";
+     - "Extra credit for running it" (Optional, decided 2026-12-06), hint "The organiser and chairs get this on top of the event's credit when it closes.";
+     - "Credit for drivers" (Optional), hint "Members who drive in a carpool get this on top. Shown only while carpools are on." On the closing list, a person who gets extra credit has a small `fg-muted` line under their name: "Chair · +1h" or "Drove · +1h".
+     - **Each row** (Kingsley, 2026-12-08): a requirement select filling the row (placeholder "Choose a requirement"), a 136px number field with the requirement's unit as its suffix ("hours", "events"), and an x icon button that removes the row (`aria-label` "Remove Service"), 8px apart; rows 8px apart. Under each list, an invisible "Add credit" button with the plus icon adds an empty row. A new event starts with no rows. **Number fields:** 72px for a bare number (the series count, seats, a linked part's share with its "%"), 136px with a unit word as the suffix, both with 8px side padding.
+     - Which calendar the event shows on is its own field now (Calendar, below), so there's no "main requirement".
+     - Errors: "Choose a requirement.", "Enter the credit, or 0."
+  5. **Check-in**, below.
+  6. **Linked events**: as drawn in Linked events on the event form.
+- **The right column** (desktop; on phones and tablets these sections come after the tab's content, in this order), its first section level with the tab row:
+  1. **Who can see and sign up**
+     - "Who can see it", a select: "Everyone in the chapter" (to start) and "Only some people", with the chosen option described under it in small `fg-muted`, 4px below: "Every member can see it and its details." or "Only the account types, groups and positions you choose." "Only some people" shows a picker choosing several account types, groups and positions (no single members, no saved filters), placeholder "Search account types, groups and positions", its chosen list, and "Covers 46 members" 8px under the list.
+     - "Who can sign up", a select: "Everyone who can see it" (to start), described "Anyone who can see it can sign up. Covers 70 members.", and "Only some people", described "Others can see the event but can't sign up." Its picker offers only what "Who can see it" covers. Choosing someone outside it is a form error: the picker gets the error border, and the chosen row gets a `danger-muted` square holding a `danger-fg` circle-alert icon, with "PNMs can't see this event. Add them to who can see it first." under its name in small `danger-fg` (the several-addresses error, applied to the chosen list).
+  2. **Calendar:** a select of the calendars the person may add events to, starting on the one they used last, described "The event shows on this calendar, in its color."
+  3. **Organiser and chairs**
      - "Organiser": a picker choosing one member, starting on the person creating the event.
      - "Event chairs" (Optional): a picker choosing several members, with its chosen list. Hint: "Chairs can edit the event, run check-in, add guests and close it."
      - A checkbox under it, "Let members volunteer to chair" (decided 2026-12-06), with "Members who can sign up see a Volunteer to chair button." under it; while it's ticked, a line "Up to", a 64px number field ("2") and "chairs." follows. On the event page, a member who can sign up sees a "Volunteer to chair" button: a default button next to Share (phone), an invisible one with the `hand` icon under Share in the right column (tablet, where the page's secondary actions sit), or a default button in the right column (desktop) while there's room. It signs them up too and adds them as a chair, with the toast "You're a chair for Beach cleanup." The organiser can remove a volunteer from the chairs like any chair.
-     - "Extra credit for running it" (Optional, decided 2026-12-06): a row with the main requirement's label and a 136px number field with its unit, hint "The organiser and chairs get this on top of the event's credit when it closes." A second row, "For drivers", the same field, hint "Members who drive in a carpool get this on top. Shown only while carpools are on." Empty means none. On the closing list, a person who gets extra credit has a small `fg-muted` line under their name: "Chair · +1h" or "Drove · +1h".
-  6. **Sign-ups**
-     - "Attendance limit" (Optional): a 136px number field with "people", hint "Guests count toward it. Leave it empty for no limit." When full, members join the waiting list.
-     - "Sign-ups open" (Optional): date and time fields side by side, hint "Leave it empty to open them as soon as you save."
-     - "Sign-ups lock": date and time, starting on the day before the event at 5:00 PM, hint "After this, members can't sign up or cancel. You can still change the list."
-  7. **Check-in** (the check-in screens are in Check-in)
+  4. **Sign-up limit and lock**
+     - "Attendance limit" (Optional): a 136px number field with "people", placeholder "No limit", hint "Guests count toward it. When it's full, members join the waiting list."
+     - "Sign-ups open" (Optional): a date field filling the row and a 112px time field, 8px apart, hint "Leave it empty to open them as soon as you save."
+     - "Sign-ups lock": the same pair, starting on the day before the event at 5:00 PM (or at the start, when that has already passed), hint "After this, members can't sign up or cancel. You can still change the list."
+- **Check-in** (in Event details, after Credit; the check-in screens are in Check-in)
      - "Check-in opens", a select: "30 minutes before the start (1:30 PM)" (to start) and "At the start (2:00 PM)".
      - "Check-in closes", a select. To start: "Halfway through (3:30 PM)", so a 2-hour event closes an hour before its end and a 30-minute one 15 minutes before. The other choices, in time order with halfway among them: "At the start", "10 minutes after the start", "20 minutes after the start", "30 minutes after the start", "1 hour after the start", "1 hour before the end", "30 minutes before the end", "10 minutes before the end", "At the end". Each option ends with its clock time in brackets, as above. With up to ten choices, on phones it opens as a sheet titled "Check-in closes", one 44px row per choice with a check on the chosen one (Menu and popover: a list of more than 6 is a sheet on phones), never a list inside the page. Tablets and desktop open it as a menu under the field.
      - **Only choices inside the event, and at least 30 minutes open:** the list leaves out any choice outside the event's times, any that would close check-in less than 30 minutes after it opens, and any that lands on the same time as one before it. Opening "At the start" of a 3-hour event leaves "30 minutes after the start (2:30 PM)" as the first choice. When the event is under 30 minutes, "At the start" isn't offered for opening. When halfway is too soon, the starting choice is the first one that keeps check-in open 30 minutes.
      - Under the two selects, in small `fg-muted`: "Members can check in from 1:30 PM to 3:30 PM. You can check people in by hand at any time, even after it closes."
      - Error: when a later change (the times, or opening "At the start") leaves the chosen close outside the list, the select keeps it and gets the error border, with "Check-in has to be open for at least 30 minutes. Choose a later time." under it, or "Choose a time during the event." when it now falls outside the event. It never changes on its own.
-  8. **Linked events**: as drawn in Linked events on the event form.
-  9. **Files**
-     - "Flyers and documents" (Optional): the file upload field, choosing several, hint "Images (PNG or JPG) or PDFs up to 10 MB. Members who can see the event can open them."
-     - "Photos from the event" (Optional): the same field for images only, hint "PNG or JPG. Often added after the event."
-     - Images are made small in the browser before they upload (flyers as graphics, photos at the event photo size), so the row's size is the small one.
-- **Buttons:** the form pattern's. The green button is "Create event" ("Creating…") on a new event and "Save changes" ("Saving…") when editing, with an invisible "Cancel". While a file uploads it reads "Uploading…" and is disabled.
+- **Buttons:** the green button is "Create event" ("Creating…") on a new event and "Save changes" ("Saving…") when editing, with an invisible "Cancel": in the header row on desktop, in the sticky bar on phones and tablets. While a file uploads it reads "Uploading…" and is disabled.
 - **Saved:** a new event opens its event page with the toast "Event created." An edited one goes back to its page with "Saved." When the date, time or place changed and people are signed up: "Saved. Everyone signed up was told."
 - **Leaving with changes:** the confirmation from Roster check: "Leave without saving?", "Your changes will be lost.", a danger "Leave" and a default "Stay".
-- **Editing one event of a series:** "Save changes" first opens a sheet (phone) or 480px dialog, "Change repeating event", with Google Calendar's radio group: "This event" (chosen to start), "This and following events", "All events". Then a green "Save changes" and a default "Cancel".
+- **Repeating events** (Kingsley, 2026-12-08): any field (the time, the location, the credit, who can see it or sign up, the requirements it counts for, the files) can be changed for one date of a series. Saving a change to a repeating event first opens a sheet (phone) or 480px dialog, "Change which events?", a radio group (the rule's case for one: three choices, each with consequences worth reading): "This event" (chosen to start), described "Only Thu, Mar 18 changes."; "This and following events", described "Thu, Mar 18 and every date after it."; "All events", described "Every date in the series." Then a green "Save changes" and a default "Cancel".
+  - **A date that differs from its series** says so: a default "Changed for this date only" label under the event page's title (with the other status labels) and under the form's title when editing it.
 - **Changing who can sign up when people already have**: "Save changes" opens the confirmation pattern: "Save these changes?", "3 people on the list aren't in the new audience. They keep their spot unless you take them off the list.", the box listing them (avatar, name, account type), a green "Save changes" and a default "Cancel".
 - **Loading (editing):** the title, then skeleton fields: a 12px label bar over a 40px (desktop 32px) `canvas-subtle` block, for the first two sections.
 - **Couldn't save:** the error toast "Couldn't save the event. Try again." Everything typed stays. A server refusal names the field like any form error.
-- **Phone:** sections stack at full width; pickers open their sheet; the sticky save bar holds "Create event" and "Cancel".
-- **Tablet:** the phone's fields in the form's column (it stops at 640px), with the sticky bar at the bottom. Buttons in the form keep their natural width: "Choose files" sits left-aligned under its hint, as "Add a requirement" does.
-- **Desktop:** the 640px column; the buttons sit 32px under the Files section.
+- **Two or more problems:** the form pattern's danger flash above the title ("Fix 2 problems before saving."), each problem a link to its field.
+- **Phone:** one column at full width: the top, the tabs, the tab's content, then the right column's sections; pickers open their sheet; the sticky save bar holds "Create event" and "Cancel".
+- **Tablet:** the phone's order in the form's column (it stops at 640px), with the sticky bar at the bottom. Buttons in the form keep their natural width: "Choose files" sits left-aligned under its hint, as "Add credit" does.
+- **Desktop:** the two columns under the full-width top; the buttons are in the header row.
 
 ### The event page for organisers (and where Close event sits)
 
@@ -2524,7 +2571,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
   - after closing: no button. The bar holds the done "Closed" label with who closed it and when, and "Reopen event…" sits where Delete goes, as in Closing an event.
 - **Facts box additions:**
   - **Repeating:** a row with the `repeat` icon, "Repeats every Thursday", with "Until Thu, May 6 · 8 events" under it. Members see it too.
-  - **Online:** the place row becomes the `video` icon, "Online", with the call link under it as a link. Members see the link only once they can see the event.
+  - **Locations** (Components › Location field): one row per location, in the form's order. A place: the `map-pin` row (name, address under it, opening maps). A link: its kind's icon (`video` or `link`), the kind ("Google Meet"), with the link under it as a link. A location's note is one more small `fg-muted` line under it ("For people joining online"). Members see a link only once they can see the event.
   - **Guests:** the spots row gets a third line when guests are on the list: "Includes 2 guests". Members see it too.
 - **Files box**, under the sign-up list, 24px below it, then the Photos box 24px under that, at every width (2026-12-06: the order is About, the sign-up list, Files, Photos, so who's coming isn't pushed down by photos added after the event):
   - **"Files"** with a counter. One row per flyer or PDF, as the file upload field's saved rows: the 40px preview, the name and "PDF · 1.2 MB". The whole row opens the file (the trash button keeps its own target on the right), in a new tab, through a link that lasts an hour, so a reload always gets a fresh one. Organisers also get the trash icon button, which confirms ("Remove Flyer.png?", "It's deleted for everyone.", danger "Remove file").
@@ -2532,7 +2579,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
   - Organisers add more with "Add files" (default, upload icon): the last row of the Files box on phones (full width), and a button in its header on tablets (40px) and desktop (small). It opens the device's file chooser and the rows upload in place.
   - Members see a box only when it has something. Organisers with nothing yet see the Files box with "No files yet." and "Add files".
 - **Guests on the sign-up list**:
-  - The list box's header aside: "14 members · 2 guests". The counter counts everyone who takes a spot.
+  - The list box's header aside: "14 members · 2 guests". The counter counts everyone who takes a spot. Guests come first, under the header, so the organiser finds them without scrolling the list (it shows everyone and scrolls inside its box; see Event page (desktop) › The sign-up list).
   - A guest's row: a `mail` square (an email guest) or initials (a guest added by name), the name, a default "Guest" label on the right, and a small muted line with their answer: "Going", "Maybe", "Hasn't answered", or "Not going · doesn't take a spot". Organisers also see the email address before the answer ("sam.rivera@gmail.com · Going"). Members see "Guest" in place of a name when Google gives only an email.
   - Organisers get a "…" icon button on each guest row: radio items "Going", "Maybe", "Not going" under a heading "Answer", a divider, then "Remove guest…" in `danger-fg`. Changing the answer saves at once with the toast "Saved. Google Calendar was updated." Removing confirms: "Remove Sam Rivera?", "Google tells them they're no longer invited.", a danger "Remove guest" and a default "Cancel".
 - **Add guests**: a sheet (phone) or 480px dialog, "Add guests".
@@ -2630,7 +2677,7 @@ Behind the `calendar-sharing` switch. With the same steps and wording as Google 
   - On phones that can share, a full-width default "Share with another app" (`share`) under them, opening the phone's own share sheet with the HQ link.
   - Copying shows the "Copied." toast. No footer: the x closes it.
 - **Sharing a calendar:**
-  - **Where:** in the Calendars sheet or popover (see Calendar), each chapter calendar's row gets a 32px invisible `share` icon button (`aria-label` "Share Service calendar") before its color button. Everyone sees it; what opens depends on permission.
+  - **Where:** in the Events page's Filter panel (see Events and the calendar › Filter), each HQ calendar's row gets a 32px invisible `share` icon button (`aria-label` "Share Service calendar") before its color button. Everyone sees it; what opens depends on permission.
   - **The screen:** a sheet (phone, 90% tall) or a 640px dialog, "Share Service calendar", in two sections under section titles:
     1. **"Share with specific people"** (people with "share calendars" only):
        - the several email addresses field, hint "They can see all event details. Google emails them a link.";
@@ -2658,14 +2705,15 @@ Behind the `calendar-sharing` switch. With the same steps and wording as Google 
 
 Designed 2026-12-04. The admin's page for the people in the chapter, built the way GitHub builds an organisation's People page: one page with Members, Invitations and Removed tabs, where inviting, importing, checking the roster, graduating and removing all start. It uses parts from Components and Screens designed so far (Picker, Table with selected rows and editable cells, Filter panel, Steps, Import a spreadsheet, Roster check, Member profile). Every name and date in the examples is placeholder.
 
-**Who sees it.** "Members and invitations" (`user-plus`) in the Admin group (More on phones and tablets, the sidebar on desktop), for anyone with "invite members", "manage the roster", "remove members" or "delete an account". Each tab, button and menu item shows only with its permission and while its feature switch is on:
+**Who sees it.** "Members and invitations" (`user-plus`) in the Officer group (Kingsley, 2026-12-08; More on phones and tablets, the sidebar on desktop), for anyone with "invite members", "manage the roster", "remove members" or "delete an account". Each tab, button and menu item shows only with its permission and while its feature switch is on:
 
 | Part | Permission | Switch |
 |---|---|---|
 | Members tab | any of the four | `roster` |
 | Invitations tab, Invite someone, Cancel invitation, Import | invite members | `invitations` |
 | Roster check | manage the roster | `roster` |
-| Graduate (bulk action), the Stage fact, Membership stages | manage the roster (stages: admins) | `membership-stages` |
+| Graduate (bulk action), Graduation order | manage the roster (Graduation order: admins) | `graduation` |
+| Changing one member's account type (Roster check's Account type column) | Change a member's account type (the executive board, to start) | `roster` |
 | Timeline box, Add note, Delete note | everyone who can open the profile (notes: manage the roster; Delete note: only the officer who wrote it) | `member-timeline` |
 | Remove from chapter, Restore, Removed tab | remove members | `remove-members` |
 | Delete account | delete an account (the executive board by default) | `remove-members` |
@@ -2685,7 +2733,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - **Search row:** "Search members" and "Filter" (the filter panel: "Account type" select, checkboxes "Never signed in" and "Two-step sign-in off"). Desktop shows "Account type" as an inline select, "All account types" to start, between the search and Filter.
 - **The table,** in a box whose header reads "601 members":
   - **Columns:** the checkbox; Name (24px avatar, the name in 600, pronouns in small `fg-muted`; links to the profile); Account type for this term ("Active"); Position (default labels, or `fg-muted` "—"); Last signed in ("Mar 14"; "Never" in `fg-muted`; "Not joined yet" for an invitation not accepted; "No email" for a record without one); and a "…" icon button.
-  - **Sorting:** Name to start. Account type sorts by stage order (see Membership stages).
+  - **Sorting:** Name to start. Account type sorts in the graduation order (see Graduation order).
   - **Tablet:** the desktop's columns (checkbox, Name, Account type, Position, Last signed in, "…"), which fit 648px without the pronouns, at touch sizes: 44px tap areas on the checkboxes, the name link filling its cell's height, 40px "…" buttons. Wider than its box, it scrolls sideways as below.
   - **Phone:** it scrolls sideways. The sticky Name cell, 240px wide, holds the checkbox (12px before the avatar, with a 44px tap area around it), the avatar and name (no pronouns at these widths; a name longer than the cell is cut short with an ellipsis, and the profile shows it whole), and the row's "…" icon button at its right end, so the checkbox and the actions never scroll out of view. There's no actions column at these widths.
   - **Desktop:** pagination, 50 a page.
@@ -2697,7 +2745,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - "Invite someone" opens a dialog (a sheet on phones), titled "Invite someone":
   - "First name" and "Last name", side by side on tablet and desktop (8px apart), stacked on phones;
   - "Email" (`type="email"`);
-  - "Account type", a select of the account types in stage order, starting on the first stage ("Potential New Member"), with the hint "For Spring 2027." (the current term).
+  - "Account type", a select of the account types in the graduation order, starting on the first ("Potential New Member"), with the hint "For Spring 2027." (the current term).
   - A green "Send invitation" ("Sending…") and a default "Cancel".
 - **Errors,** under their fields: "Enter a first name.", "Enter a last name.", "Enter an email address, like name@example.com.". An email that already belongs to a member: "This email belongs to Jordan Lee." followed by a "View profile" link. One that already has an invitation waiting: "This email already has an invitation. Resend it from the invitation list.", the last three words a link to that row.
 - **Sent:** the dialog closes, the toast says "Invitation sent to Liam Patel.", and the Invitations tab opens on "Not accepted" with Liam's new row listed first. It stays first until the page is reloaded, then takes its place in the usual order.
@@ -2726,7 +2774,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 
 **On a member's profile** (adds to Member profile)
 - **The "…" button:** for an officer with any of the actions above, viewing someone else's profile, a square default button holding the `ellipsis` icon (40px on phones and tablets, 32px on desktop, `aria-label` "More for Jordan Lee") sits 8px right of "Edit profile", which fills the rest of the row. It opens the row menu above, without "View profile".
-- **Stage** (while stages are set): the first labelled fact in the About box: "Stage", then the account type ("Active"), with "Potential New Member, then **Active**, then Alumni" under it in small `fg-muted`, the member's stage in 600.
+- **No Stage fact** (Kingsley, 2026-12-08). The member's account type is the default label under their name ("Active"), next to their position; the About box doesn't repeat it, and the word "stage" isn't on any member's screen. Only people with "Change a member's account type" (the executive board, to start) can change it, in Roster check's Account type column or by graduating; without it the column is read only.
 - **Required fields missing** (own profile only): an attention flash above the boxes: "Add your major. Your chapter asks every member for it." and an "Edit profile" link. Two or more: "Add 2 details your chapter asks for: major and hometown."
 - **A removed member** (seen by officers who manage the roster or remove members): a default "Removed" label first in the label line, and an info flash under the header: "Removed from the chapter Mar 15 by Diego Flores.", with a small default "Restore…" (with permission). "Edit profile" and the "…" button are hidden until they're restored. Other members can't open the profile; their links to it are plain text.
 - **A deleted account:** the initials avatar, the name, a default "Account deleted" label, and one muted line: "This account was deleted Mar 2. Its name stays on past events and credit." Nothing else. Past sign-up lists, credit and payments still show the name, as plain text.
@@ -2775,13 +2823,14 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
   - An expired or used link: "This link has expired", "You still sign in with jordan.lee@example.edu. To try again, ask an officer to send a new link." and a "Back to sign in" link.
 - The audit log records who asked for the change and when it was confirmed.
 
-**Membership stages**. In Settings › Chapter, at the bottom of the Account types group, a form section "Membership stages" (32px above it, as form sections have; the rest of the group is under Account types above):
-- The hint: "Members move through these in order. Profiles and Roster check show each member's stage."
-- **A box,** "Stage order" with a counter, and one row per stage: "1." in `fg-muted` tabular, the account type in item title type, then on the right a "Move up" and a "Move down" icon button (`arrow-up`, `arrow-down`, `aria-label` "Move Active up") and an x icon button ("Remove Active from the stages"). The first row's up and the last row's down are disabled.
-- Under the box, 8px: "Add a stage" (a default button with the plus icon), which opens a menu of the account types not in the order. With none left, it's hidden.
-- **"Graduating makes members"**, a select of the account types, with the hint "The account type members get when you graduate them. Usually the last stage." It starts on the last stage.
-- Saved with the group's green "Save changes", like any field. Types not in the order still exist; they just have no stage.
-- **Roster check** shows the stage through its Account type column: the select lists account types in stage order, and the column sorts by stage.
+**Graduation order** (called Membership stages until Kingsley, 2026-12-08). In Settings › Chapter, at the bottom of the Account types group, a form section "Graduation order" (32px above it, as form sections have; the rest of the group is under Account types above). It's the order Graduate members moves people along: Potential New Member, then Active, then Alumni.
+- The hint: "The order Graduate members moves people along, like Potential New Member to Active to Alumni. Roster check lists account types in this order."
+- **A box,** "Graduation order" with a counter, and one row per account type in it: "1." in `fg-muted` tabular, the account type in item title type, then on the right a "Move up" and a "Move down" icon button (`arrow-up`, `arrow-down`, `aria-label` "Move Active up") and an x icon button ("Remove Active from the graduation order"). The first row's up and the last row's down are disabled.
+- Under the box, 8px: "Add an account type" (a default button with the plus icon), which opens a menu of the account types not in the order. With none left, it's hidden.
+- **"Graduating makes members"**, a select of the account types, with the hint "The account type members get when you graduate them. Usually the last in the order." It starts on the last one.
+- Saved with the group's green "Save changes", like any field. Types not in the order still exist; they're just not in it.
+- **Roster check** uses the order in its Account type column: the select lists account types in the graduation order, and the column sorts by it.
+- **The Account types table's column** is "Graduation order" too: "1st", "2nd", or "Not in it" in `fg-muted`.
 
 **Graduate members**
 - From the Members tab's bulk bar, "Graduate…" opens a dialog (a sheet on phones, 90% tall). Its title counts everyone selected ("Graduate 4 members"):
@@ -2828,9 +2877,9 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
   - a green "Save field" (or "Add field") and an invisible "Cancel". A chapter field has a danger outline "Delete field…" at the bottom.
   - **Starting values** for the built-ins: Name: every member, and the chapter decides; it can't be changed, since nothing in HQ works without names (its controls are read only, with the hint "Every member always sees names."). Contact phone and Contact email: every member, and the chapter decides, so the roster is the chapter's directory. Pronouns and Birthday: every member, and each member chooses. Birth year and Home address: private, and each member chooses. National ID: officers, and the chapter decides. Graduation class: every member, and each member chooses. All: the member and officers edit them.
 - **Delete field?** The confirmation pattern: "Delete the Major field?", "It comes off every profile, and the answers 48 members gave are deleted.", a danger "Delete field" ("Deleting…") and a default "Cancel". Then the toast "Field deleted."
-- **On profiles:** the chapter's fields show in the About box in this order. Each field shows only to the people its setting (or the member's choice) allows, plus the member and officers who manage the roster. To anyone else it's left out, never sent to their browser, and never shown locked or blurred. The member and roster officers see a field others can't with a small `fg-muted` line under its value naming who sees it ("Only you and roster officers", "Officers"). A field with no value is left out, except on the member's own profile, where a required one shows "Not filled in" in `fg-muted`. The Full first name fact in Member profile follows the same rule.
+- **On profiles:** the chapter's fields show in the About box in this order. Each field shows only to the people its setting (or the member's choice) allows, plus the member and officers who manage the roster. To anyone else it's left out, never sent to their browser, and never shown locked or blurred. **On your own profile only** (Kingsley, 2026-12-08), a field not everyone can see has a 12px `eye` icon in `fg-muted`, 6px after its value, with a tooltip saying who can ("Only officers can see this", "Only you and roster officers can see this", "Only Actives and PNMs can see this"); it takes keyboard focus and the same words are its accessible name. Nobody else sees any line or icon about it, officers included: there's no "Officers" line under Birthday. A field with no value is left out, except on the member's own profile, where a required one shows "Not filled in" in `fg-muted`. The Full first name fact in Member profile follows the same rule.
 - **On Edit profile:** the built-in Birthday ("Birthday", a date field with the hint "Month and day."), Birth year (Optional) and Home address (Optional) join the Contact section, after Email. A form section "Chapter details" after Contact holds the chapter's own fields. Every profile field is on this form.
-  - **Fields each member chooses for:** 8px under the field (and its hint), a 32px default select button with the `eye` icon and the current choice, "Every member" (`aria-label` "Who can see your major"). It opens a menu: "Every member", "Officers" and "Only me" (when an officer edits someone else's profile, "Only Jordan", since "Only me" would read as the officer), with a check on the current one, and, when the chapter's starting choice is "Only some people", that audience first by its names ("Actives and PNMs"). Under the menu in small `fg-muted`: "Officers who manage the roster always see it." It saves with the form.
+  - **Fields each member chooses for:** on tablet and desktop, to the right of the field, 8px from it and as tall as the field (32px on desktop, 40px on tablets), the field taking the rest of the row (Kingsley, 2026-12-08, as APOonline does); on phones, 8px under the field (and its hint). It's a default select button with the `eye` icon and the current choice, "Every member" (`aria-label` "Who can see your major"). It opens a menu: "Every member", "Officers" and "Only me" (when an officer edits someone else's profile, "Only Jordan", since "Only me" would read as the officer), with a check on the current one, and, when the chapter's starting choice is "Only some people", that audience first by its names ("Actives and PNMs"). Under the menu in small `fg-muted`: "Officers who manage the roster always see it." It saves with the form.
   - **Fields the chapter decides:** the same place holds a small `fg-muted` line with a 12px `eye` icon: "Every member sees this. Set by the chapter." A field the member can't edit shows as a disabled field with the hint "Only officers can change this." Officers editing someone else's profile use the same form, titled "Edit Jordan Lee's profile". The Email field is read only on both, because it's also the sign-in email (see Change sign-in email).
 
 **Don't**
@@ -3122,11 +3171,13 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 ### Progress row (requirements, the member's home page and profile)
 - **Top line:** the requirement name (item title type) on the left, its status label on the right.
 - **Bar:** 8px, full radius, `progress-track`, filled from the left with `progress-fill`. Behind uses `progress-fill-danger`. Margins 10px above, 8px below.
+- **Signed up** (Kingsley, 2026-12-08), on the member's own rows (home, Tasks and requirements, their own profile): straight after the done part, a hatched segment for what they've signed up for and not attended yet. Its stripes are `fg-muted` at 60% opacity, 2px wide every 5px at 135°, over the `progress-track`, so it reads as "coming, not counted" next to the solid green. The done part keeps its rounded left end and the segment gets the rounded right end; together they never pass the bar's end. Officers' views of other members don't show it.
 - **Bottom line:** small type, two parts.
-  - Left, `fg-default`: what's done ("12h 30m of 25h", "3 of 6 events", "3 of 12 attended"; see Percentage targets in Layout).
-  - Right, `fg-muted`, right-aligned: what's needed ("10h 56m needed by now"). When behind it's `danger-fg` 600: "Needs 7 of the 8 left".
+  - Left, `fg-default`: what's done ("12h 30m of 25h", "3 of 6 events", "3 of 12 attended"; see Percentage targets in Layout). On the member's own rows it reads "9h 30m of 15h done", then, in `fg-muted`, " · 6h signed up" ("3 of 6 events done · 1 signed up"; a percentage requirement keeps "2 of 12 attended · 1 signed up"). Nothing signed up: no " · 0 signed up".
+  - Right, `fg-muted`, right-aligned: what's needed ("10h 56m needed by now"). When behind it's `danger-fg` 600: "Needs 7 of the 8 left". On the member's own rows it says what's left to sign up for to be on pace: "34m more to sign up for", "2 more to sign up for" (`danger-fg` 600 when behind), or "Signed up for enough" once what's signed up covers it. Met: "Done for this term", as before.
+- **What counts** (Tasks and requirements only): a small `fg-muted` line under the bottom line, 4px below, saying which credit counts: "Counts: events that give Service credit, and up to 5h an officer adds for service outside the chapter." or "Counts: chapter meetings you attend. Excused meetings are left out."
   - When both parts don't fit on one line (a 320px phone, or figures followed by " · Adjusted"), the right part moves whole to its own line under the left, still right-aligned. Neither part ever breaks mid-phrase.
-- **The bar's accessible name** says it in words ("50%, on pace").
+- **The bar's accessible name** says it in words ("50%, on pace"), and on the member's own rows what's signed up too ("63%, on pace, 6h signed up").
 - **Statuses:**
 
 | Status | Label | Bar | Needs line |
@@ -3169,7 +3220,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 |---|---|
 | success | On pace, Approved, Paid, Sent, Accepted, Connected, On, Within budget, Checked in, On (two-step sign-in), Ready, Within limit |
 | danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Urgent |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending, Expired, Near the limit, Not paid, To review, Clash, Missing fields |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending, Expired, Near the limit, Not paid, To review, Clash, Missing fields, Important (an announcement) |
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You, Current |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
@@ -3234,7 +3285,57 @@ Every button has at least a 44×44px tap area on phones and tablets, even when i
 - **Radio:** 16px circle with the same colors. In a vertical list, 12px apart.
 - **Switch:** 32×20px track, full radius. Off: `border-field` border and `canvas-subtle` fill. On: `button-primary` fill. A white 16px knob, 1px in from the track's edge, with a 1px `border-field` edge while off (none while on). The label sits left, the switch right, 16px apart at least, and the row is the tap target.
 - **Check and dot:** a checked box holds a white 12px check (stroke 2.5) and sits 8px from its label. A chosen radio is a 5px `accent-emphasis` ring around a 6px white centre, 8px from its label.
-- **Date and time:** the device's own pickers (`type="date"`, `type="time"`), styled as text fields. Shown in the chapter's timezone, with the zone named under the field when the device's zone differs ("Times are Pacific").
+- **Date and time:** HQ's own Date picker and Time picker (below; Kingsley, 2026-12-08: every control in the event form works the same on every device), styled as text fields. Shown in the chapter's timezone, with the zone named under the field when the device's zone differs ("Times are Pacific").
+
+#### Which control to use (Kingsley, 2026-12-08)
+One rule for every form, so a member never scrolls past a list of radios to reach the next field:
+- **Select (dropdown)** is the default for choosing one of three or more options. When the options need explaining, each option's description sits under its name in the open list (small `fg-muted`), and **under the closed select, 4px below, a small `fg-muted` line describes the chosen option**: the words a radio would have shown under it. It updates as the choice changes. On tablet and desktop the select is 320px unless the field says otherwise; on phones it's full width. Examples: How it's counted, How it's done, an announcement's Priority, two-step sign-in's For everyone and For admins.
+- **Combobox with search** (Components › Picker) when the list is long (more than about 10) or grows: members, PNM classes, places.
+- **Radio group** only for two or three choices where reading every option is the point and the choice has consequences, mostly in dialogs ("Change which events?": This event, This and following events, All events). Not for ordinary form fields.
+- **Segmented control** for switching a view (List / Cards, a calendar's view), 2 to 4 options.
+- **Switch** for a setting that takes effect at once (Page patterns › Settings); **checkbox** for independent yes/no options in a form that saves with its button ("All day").
+- **Duration field** (below) wherever a form asks for a length of time. Never an hours box and a minutes box.
+
+### Duration field (Kingsley, 2026-12-08)
+One text field for a length of time: a requirement's required amount, a cap on outside credit, the amount of credit added by hand, an adjustment for one member.
+- **Shape:** a text field (Fields), 120px wide on tablet and desktop and in a box row; full width only where the form's other fields are. `inputmode="decimal"`, no suffix inside it.
+- **What it reads:** `1:30`, `1h 30m`, `1.5h`, `90m` and `1.5` all mean 1 hour 30 minutes. A bare number is hours. Spaces and "hrs", "hours", "min" are fine. Minutes after a colon must be 00 to 59.
+- **Under it, 4px below:** a small `fg-muted` line saying what it read, in words: "1 hour 30 minutes", "15 hours", "45 minutes". It updates as the member types. Empty: nothing, or a line the form gives it ("Same as Active" for an account type that builds on another, whose placeholder shows the inherited amount, "15h 30m").
+- **Can't read it** ("15 hrs and a half", "1:75"): the field's error state, with "Enter a length of time, like 1:30 or 1h 30m." under it in place of the reading. Checked as the member leaves the field and on save (Forms).
+- **Saved and shown** in HQ's own way of writing hours ("1h 30m", Requirements › How figures are written). Opening the form again shows the saved amount that way.
+- In a table row (Required amount by account type) the field sits on the right, its reading under it, left-aligned with the field.
+
+### Date picker (Kingsley, 2026-12-08)
+A date field that opens a month calendar. Used on the event form (start and end dates, sign-ups open and lock, the series' last date).
+- **The field:** a text-field-shaped button (Fields), 136px on the event form's time line, holding the date as HQ writes it ("Thu, Mar 18"), or a `fg-muted` placeholder ("Date"). Its `aria-label` names the field and the date ("Start date, Thu, Mar 18"). Typing isn't needed: the calendar is a click or a tap away.
+- **The month calendar:** a popover (Menu and popover) 4px under the field, from its left edge (its right edge for a field at the right of a row), 280px wide, 12px padding. On phones too, since it's small enough to sit under the field.
+  - **Top line:** the month and year, 600, then Previous month and Next month (32px invisible icon buttons, `chevron-left` and `chevron-right`), 8px above the grid.
+  - **Grid:** seven equal columns, 2px apart. The weekday row is single letters ("S", "M" …) in label type, 600, `fg-muted`, 28px tall, each with its day's name as a title. Days are 32px tall (40px on phones and tablets), full radius, small type, tabular figures: other months' days in `fg-muted`, today ringed with a 1px `accent-emphasis` line and its number in `link` 600, the chosen day `accent-emphasis` with white 600 (as the day buttons). `control-hover` on hover. Each day is a button named by its date ("Thu, Mar 18"), the chosen one `aria-pressed="true"`.
+  - Choosing a day closes it and fills the field. Escape or a click outside closes it unchanged. Arrow keys move a day or a week, Page Up and Page Down a month.
+- **Not shadcn's `Calendar`:** it needs `react-day-picker`, which isn't approved. The grid is HQ's own, written to the WAI-ARIA date picker dialog pattern.
+
+### Time picker (Kingsley, 2026-12-08)
+A time field that takes typing or a choice from a list, as Google Calendar's does.
+- **The field:** a text field (Fields), 112px on the event form, holding "2:00 PM" (`fg-muted` placeholder "Time"). A combobox (`role="combobox"`, `aria-expanded`, `aria-controls` the list).
+- **The list:** clicking or focusing the field opens a popover 4px under it, 200px wide and up to 264px tall, scrolling inside, with the field's time scrolled into view and marked with `control-hover` and `aria-selected`. One row per 15 minutes, as menu items in tabular figures: from 12:00 AM to 11:45 PM for a start; for an end, from 15 minutes after the start, each with the length after it in `fg-muted` ("3:30 PM (1.5 hrs)"; "15 mins", "1 hr", "1.25 hrs"). Choosing one fills the field and closes the list.
+- **Typing:** "2", "2pm", "2:30 PM", "14:30" and "230p" all work; a bare 1 to 6 means the afternoon. Enter or leaving the field reads it. Anything it can't read keeps the field as typed with the error border, and "Enter a time like 2:30 PM." under the row.
+- Escape or a click outside closes the list.
+
+### Location field (Kingsley, 2026-12-08)
+One field for where an event happens: a place, an address or a call link. It replaces Where (In person or Online), Place, Address and Call link.
+- **The field:** a text field (Fields) with a 16px `map-pin` icon inside on the left and the placeholder "Add a place, address or call link".
+- **A place or address:** typing (2 characters or more) opens suggestions in a popover under the field, as wide as the field (at least 280px): one row each, a `map-pin` icon, the place's name in 600 and its address under it in small `fg-muted` ("De Anza Cove", "3000 N Mission Bay Dr, San Diego"). Choosing one fills the field with "De Anza Cove, 3000 N Mission Bay Dr, San Diego". The suggestions come from a places service, which the engineers choose (see the brief and Services); typed text that matches nothing is kept as typed. On the event page the whole place row opens the address in maps, as before.
+- **A link:** a pasted or typed link is recognised and named by its kind in a default label at the field's right end, and the field's icon becomes the kind's: "Zoom", "Google Meet" and "Microsoft Teams" (`video`), "Discord" (`message-square`), or "Link" (`link`) for anything else. HQ never shows a service's own logo. On the event page a link location is the `video` (or `link`) row with the link under it, shown once the member can see the event.
+- **A note:** once a location has something in it, a second text field under it, 8px below, holds an optional note ("Meet at Drop-off 2", "For people joining online"), shown under that location on the event page in small `fg-muted`.
+- **More than one:** an invisible "Add another location" button with the plus icon, 8px under the last one, adds another location (16px apart). With two or more, each gets an x icon button after its field (`aria-label` "Remove location 2"). In person and online at once is just an address and a link.
+
+### Rich-text editor (Kingsley, 2026-12-08)
+For an event's description; the same editor anywhere HQ later needs formatted text.
+- **Shape:** one bordered box (Fields' border, 6px radius, the field's focus ring around the whole box): a toolbar on `canvas-subtle` with a 1px `border-muted` line under it, then the text area on `canvas`.
+- **Toolbar,** 4px padding, buttons 2px apart, 32px invisible icon buttons on desktop (40px on phones and tablets), each with its name as `aria-label` and tooltip, in groups split by a 1px × 20px `border-default` line with 4px either side: Bold (`bold`), Italic (`italic`), Underline (`underline`) | Heading (`heading`), Bulleted list (`list`), Numbered list (`list-ordered`) | Link (`link`), Image (`image`), Table (`table`) | Clear formatting (`remove-formatting`). On phones the toolbar scrolls sideways when it doesn't fit, never wrapping. `role="toolbar"`, arrow keys moving between its buttons. Ctrl+B, Ctrl+I, Ctrl+U and Ctrl+K (⌘ on a Mac) work too.
+- **Text area:** 8px 12px padding, input type, at least 5 lines tall and growing to 16, then scrolling inside. Placeholder in `fg-muted`. Paragraphs and list items 8px apart; lists indented 24px; a heading is section title type (16/24, 600); links `link`, underlined; a table has 1px `border-default` cells with 4px 8px padding and a `canvas-subtle` header row; an image fills the width up to its own, 6px radius.
+- **Link** asks for the address in a small popover under the button (a text field and an "Add link" button). **Image** opens the device's file chooser (images only, made small in the browser as uploads are). **Table** adds a two-column table with a header row.
+- **Saved as** sanitised HTML (only these elements), and shown on the event page in the same styles under About.
 
 ### Forms
 - Validate on submit, then on each change for fields already shown as wrong.
@@ -3316,7 +3417,7 @@ Used wherever a form picks people or events: position holders, grants, admins, e
 - **Buttons:** the green button names the next step ("Preview import"), with a default "Back" (on step 1, an invisible "Cancel" instead; see Steps). On phones and tablets they're in the sticky bar. On desktop they're at the bottom of the form.
 
 ### Segmented control (one choice from 2 to 4, all shown at once)
-Used for the decision on each person when closing an event, and for the list or large-icon view switch.
+Used for the decision on each person when closing an event, and for view switches: Shared files' List and Large icons, the roster's List and Cards, the family tree's Tree and List.
 - **Built from:** shadcn `ToggleGroup` with one choice, or `RadioGroup` restyled. Either way it's announced as a radio group.
 - **Shape:** a `control-hover` track, 6px radius, no border. Segments share the width equally: 40px tall on phones and tablets and 32px on desktop, each with a 44px tap area on phones and tablets, body text in `fg-default`, icons in `fg-muted`, 4px before the word. 8px side padding inside each segment.
 - **Selected:** a 1px border, the segment's own background, and 600 weight.
@@ -3325,7 +3426,7 @@ Used for the decision on each person when closing an event, and for the list or 
   - **Rejected:** `danger-muted` background, with a `danger-fg` border, text and x icon.
 - **Nothing chosen yet:** every segment unselected.
 - **Width:** full width is a phone rule. On tablet and desktop a segmented control is at most 320px wide, unless its screen gives it a width of its own (Closing an event's 300px decision).
-- **Icon only** (the view switch): 36px-wide segments (44px on phones and tablets) with `aria-label`s: "List", "Large icons".
+- **Icon only** (the view switch): 36px-wide segments (44px on phones and tablets) with `aria-label`s: "List", "Large icons" (Shared files); "List", "Cards" (Roster, `list` and `layout-grid`).
 
 ### Codes (the authenticator key, backup codes)
 - **Type:** mono, 13/20, tabular.
@@ -3337,7 +3438,7 @@ Used for the decision on each person when closing an event, and for the list or 
 - **Header cells:** label type, 600, `fg-muted`, 36px tall, sticky on scroll.
 - **Body rows:** 44px tall, 8px 16px padding, `border-muted` between rows, `control-hover` on hover when the row opens something.
 - **Alignment:** numbers right-aligned in tabular figures, everything else left-aligned.
-- **Sortable headers:** a button with an arrow-up-down icon. The sorted column shows arrow-up or arrow-down and `fg-default`. On phones and tablets the button keeps a 44px tap area, and so does a header row's "Select all" checkbox.
+- **Sortable headers:** a button with an arrow-up-down icon. The sorted column shows arrow-up or arrow-down and `fg-default`. Each column's first press sorts the way people read it first (names A to Z, dates and PNM classes newest first, numbers largest first); pressing the sorted header again reverses it. The header cell carries `aria-sort`. In a right-aligned column the button sits at the cell's right edge. A rank column (Leaderboards) never sorts: it states standing, whatever the order (Kingsley, 2026-12-08). On phones and tablets the button keeps a 44px tap area, and so does a header row's "Select all" checkbox.
 - **Selected rows** (bulk actions): a checkbox column on the left. While anything is selected, a bar replaces the box header: "3 selected", then the actions. On phones and tablets each row's checkbox has a 44×44px tap area, and a name that links to a profile fills its cell's height, so neither is a 20px strip.
 - **Phone:** see the table page pattern. Sideways scroll, sticky first column, and the right-edge fade. Every table specimen and screen draws this, not only wide ones: a table wider than its box scrolls sideways this way at any width.
 - **Pagination (desktop and tablet):** under the box, 16px below. On the left, "Rows per page" in small `fg-muted` and a select (32px on desktop, 40px on tablets): 25, 50 (to start) or 100. On the right, "1–50 of 212" in small `fg-muted`, then "Previous" and "Next" default buttons, 8px apart. HQ remembers each member's choice for each table. Every paginated table has it, so a member can see a long list in fewer pages.
@@ -3359,6 +3460,14 @@ Used for the decision on each person when closing an event, and for the list or 
   - **Preview:** a 4:3 area, `canvas-subtle`, with a 1px `border-muted` line under it. Drive's thumbnail when Drive has one (cropped to fill), otherwise a 32px file-type icon in `fg-muted`, centred.
   - **Under it:** the name in small type, 600, at most 2 lines, then "Updated Mar 2" in small `fg-muted`, with a 32px "…" icon button on the right for Rename and Remove (with permission). This part has 8px padding (4px on the right, beside the button) and 4px between the text and the button.
 - **Sorting:** a "Sort" default button (arrow-up-down icon) beside the search opens a menu with Name, Date added and Last updated as radio items. The box header shows the current sort in small `fg-muted`.
+
+### Member cards (the roster's Cards view)
+Added 2026-12-08 (Kingsley: the roster gets a Cards view with large photos). A face-first way to browse members, for putting names to faces.
+- **Grid:** two columns on phones, 12px apart; on tablet and desktop as many columns as fit at 184px or wider, 16px apart. Cards in a row share its height.
+- **A card:** `canvas`, 1px `border-default`, 6px radius, padding 20px 12px 16px (16px 8px 12px on phones), everything centred. The 96px photo (Avatar), 12px gap, then the preferred first name and last name in body type 600 (wrapping, never cut), the pronouns in small `fg-muted`, the PNM class in small `fg-muted` ("Fall 2025 PNM class"), and the position as a default label 8px below ("Secretary"), left out when they hold none. Pronouns and class lines are cut short with "…" if they can't fit.
+- **States:** hover `control-hover`; the card whose details panel is open keeps `control-hover`; focus ring 2px `focus-ring` 2px outside the card.
+- **Behaviour:** the whole card is one link, named by the member's name. On tablet and desktop it opens the details panel (Components › Details panel); on phones, the profile. Phone and email aren't on cards; they stay in the List view and the profile.
+- **Loading:** as many skeleton cards as fill two rows: a 96px skeleton circle and two skeleton bars.
 
 ### Calendar entry (an event on the calendar)
 Three kinds, told apart by fill, border and weight, never by color alone and never by an icon squeezed into a title. Every chapter entry also carries its calendar's color (see Requirement and calendar colors). Kingsley, 2026-12-06: the icons in the week view had no clear purpose, so the tight views lost them.
@@ -3412,7 +3521,7 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
 - **Empty:** the empty state, "No events in March." with "Show all calendars" when calendars are hidden, or the Show's own words (see Events and the calendar › Show).
 
 ### Calendar color menu
-- **Who:** for a requirement's calendar, people who can set requirements; for another calendar, people with "Manage calendars". They open it from the `palette` button on the calendar's row in the Calendars sheet or popover.
+- **Who:** for a requirement's calendar, people who can set requirements; for another calendar, people with "Manage calendars". They open it from the `palette` button on the calendar's row in the Events page's Filter panel.
 - **Tablet and desktop:** a popover under the button, the popover shape with 12px padding: the calendar's name in label type, 600, then the eight swatches in a 4 by 2 grid, 8px apart.
 - **Phone:** a sheet titled "Color for Service" with the same grid, centred.
 - **Swatches:** 24px circles in each color's strong value on desktop; 32px on phones and tablets, each with a 44px tap area (12px apart, so the areas meet without overlapping). They're a radio group, each named for its color ("Blue"). The chosen one has a 12px white `check` inside and a 2px `fg-default` ring 2px outside it. Arrow keys move between them.
@@ -3459,7 +3568,7 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
 - **Which overlay a tablet uses** (2026-12-06): anything opened from a control (a picker, a filter, a menu, a date choice) is a popover under that control, with touch-sized rows (44px menu items, the picker's 56px rows), so the list or field it changes stays in view. Everything else (a confirmation, a form, a preview) is the tablet dialog. Never a dialog on top of a dialog: a choice made inside a dialog opens inline in it (a date choice shows its From and To fields under the select) or as a popover from its control.
 - **Phone sheet:** from the bottom, full width, 12px top corners, a 4px × 32px `border-default` grab handle centred 8px from the top, max 90% of the screen tall, scrolling inside.
   - **Header:** the dialog's: 16px padding, the title in section title type, and an x icon button (40px, `aria-label` "Close") on the right, under the handle. No border under it. A sheet without a title (a picker's search) has the handle only.
-  - **Body and footer:** as in the dialog. A footer's buttons stack full width, the main action on top. Every phone sheet does this, Edit big's included. The one exception is the filter panel (see Filter panel): an invisible "Clear all" at its natural width beside a green "Show 14 members" filling the rest, because the live count on the green button is what the member reads.
+  - **Body and footer:** as in the dialog. A footer's buttons stack full width, the main action on top. Every phone sheet does this, Edit bigs' included. The one exception is the filter panel (see Filter panel): an invisible "Clear all" at its natural width beside a green "Show 14 members" filling the rest, because the live count on the green button is what the member reads.
   - **With the keyboard up:** a sheet with fields fits the visible area above the on-screen keyboard. Its footer stays pinned just above the keyboard, the focused field scrolls into view inside the body, and while the body scrolls, the footer's top border shows.
 - **Both:** behind them a `rgba(31,35,40,0.5)` backdrop (dark `rgba(1,4,9,0.8)`). Escape, the backdrop and the x close them, except while saving. Focus starts on the first field, or on Cancel in a confirmation.
 
@@ -3498,17 +3607,14 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
 - **Error:** "Couldn't search right now." in `fg-muted`, with a default "Try again" button under it. Offline: "You're offline. Search needs a connection."
 - **Accessibility:** the field is a combobox (`role="combobox"`, `aria-expanded`, `aria-controls` the results list, `aria-activedescendant` the selected row). The results are a listbox with each group as a `group` labelled by its heading. A live region says the count after a pause ("8 results"), or "No results".
 
-### Choice chips (one choice that filters a view)
-- **Use:** to choose which items a view shows when the choices are few and always the same, so they're all shown at once (Events › Show). Unlike the segmented control, which switches how something is laid out, choice chips narrow what's in it.
-- **Look:** 32px tall, full radius, small type, 12px side padding, 8px apart in one row. Not chosen: `button-default` background, 1px `border-default`, `fg-default` text. Chosen: `accent-muted` background, 1px `accent-emphasis` border, `accent-fg` text in 600. A counter follows the words, 4px after them.
-- **Behaviour:** a radio group (`role="radiogroup"`, each chip `role="radio"`), arrow keys move between them, and choosing one applies it at once, with no toast. On phones and tablets each chip has a 44px tap area. When the row is wider than the screen it scrolls sideways, and the chosen chip is scrolled into view.
-
 ### Filter panel, filter chips and saved filters
 - **The Filter button:** in the list page's search row, with a counter for the filters that are on ("Filter 2").
-- **The panel:** a sheet on phones, titled after the tab ("Filter actives"), and a 360px popover under the button on tablet and desktop (on a tablet with 40px fields, and "Clear all" keeps a 44px tap area). On tablet and desktop the popover stays tied to the button that opened it, and the list behind it changes as filters change.
+- **The panel:** a sheet on phones, titled after the tab ("Filter actives"), and a 360px popover under the button on tablet and desktop (on a tablet with 40px fields, and "Clear all" keeps a 44px tap area). On tablet and desktop the popover opens directly under the Filter button, 4px below it and right-aligned to its right edge, wherever the button is (the page header row on desktop, the search row elsewhere), and stays tied to it as the page scrolls (Kingsley, 2026-12-08: the roster's opened far down the page). Pressing Filter again, Escape or a click outside closes it. The list behind it changes as filters change.
+  - **Which control** (Kingsley, 2026-12-08, the rule for every form): a select for one of three or more fixed choices; a combobox with search for a long or growing list (PNM classes, members, positions once there are more than about 10); a checkbox for each yes-or-no filter or option ("Group by PNM class" on Leaderboards).
   - At the top, a "Saved filters" select, shown only when there are any. Choosing one sets the filters below it.
   - Then one field per filter, each with its label above: selects for choices ("Progress", "PNM class", "Position") and checkboxes for yes-or-no filters ("Missing required fields", "Email bounces"). Only fields the viewer may see are offered.
   - "Save this filter" (a link with the bookmark icon) opens a dialog with a Name field and a green "Save filter".
+  - **On a page with a toolbar instead of a search row** (Events, Kingsley, 2026-12-08), Filter sits at the toolbar's right end, at the toolbar's height. A choice of which items a view shows, where each choice carries its own count ("Signed up 20"), is a group of three menu radio rows (a check on the chosen one, the counter at the right end) at the panel's top instead of a select, so the counts stay visible. The panel there has no Saved filters. See Events and the calendar › Filter.
   - **Phone footer:** an invisible "Clear all" button and a green "Show 14 members" with the live count, side by side (the one sheet footer that doesn't stack; see Dialog and sheet). On tablet and desktop the filters apply as they change, and "Clear all" is a link at the bottom of the popover.
 - **Filter chips:** under the search row, one for each filter that's on. 32px tall, full radius, `button-default` background, 1px `border-default`, small type: the filter in `fg-muted` and its value in `fg-default` 600 ("Behind on **Service**"), then an x icon. The whole chip is a button that removes the filter (`aria-label` "Remove filter: Behind on Service"). Chips wrap 8px apart across and 12px between lines. On phones and tablets each chip's own tap area is 44px tall (6px beyond it above and below), so it never depends on the gaps. Inside a chip, the x sits 4px after the words, with 12px padding on the left and 10px on the right. The chip rows start 12px under the search row and leave 16px before the list. A "Clear filters" link follows the last chip.
 - **Copying contacts:** in a filtered member list on phones, the box's first row holds two default buttons sharing the width, "Copy emails" and "Copy phones". On tablet and desktop they're small buttons on the right of the box header, which reads "14 members". The toast says how many: "Copied 14 emails." A field the viewer may not see gets no button.
@@ -3522,20 +3628,21 @@ Decided 2026-12-06 (Kingsley: "the notifications button should just lead to the 
 - **The bell (app bar):** a default-style bordered button, 32px tall with a 44px tap area, holding a 16px bell icon in `fg-muted`. Its `aria-label` says the count ("Notifications, 3 new").
 - **The badge:** inside the button, 4px right of the icon, with 7px padding on the button's sides. A full-radius badge, 20px tall, at least 20px wide, `accent-emphasis` with white label text. More than 99 shows "99+". Nothing new: no badge, and the button is a 32px square.
 - **What the bell does:** opens the notifications page. No menu, no popover, no sheet.
-- **On the notifications page** the bell shows as current (`control-hover` background) at every width, and no tab, rail item or sidebar item is current, since the page isn't one of them. Its back button and way back read "Home".
-- **New and unread are different** (the standard way, as on LinkedIn and Facebook):
-  - The badge counts notifications that came in since the member last opened the notifications page. Opening the page clears the badge, and nothing else.
-  - Each notification stays unread until the member opens it (the row or its button), marks it read from its "…" menu, or uses "Mark all as read". Seeing it in the list doesn't count. Opening a push notification or an email's link marks that one read too.
+- **On the notifications page** the bell shows as current (`control-hover` background) at every width, and no tab, rail item or sidebar item is current, since the page isn't one of them. It's a top-level page: no back button and no way back in the header (Page patterns › Breadcrumbs and back links).
+- **Opening the page marks what it shows as read** (Kingsley, 2026-12-08). There's nothing to mark by hand:
+  - The badge counts notifications that came in since the member last opened the notifications page. Opening the page clears the badge and marks every notification on it read.
+  - What was new when the page opened keeps the new styling (the dot and the `accent-muted` background) until the member leaves the page, so they can still see what came in. Next visit it's read.
+  - Opening a push notification or an email's link marks that one read too.
 - **The notifications page** (`/notifications`): the list page pattern, one box, full page width.
-  - **Header:** "Notifications". On the right: desktop and tablet, "Mark all as read" (default, `check-check` icon) and "Notification settings" (default, `settings` icon, since it opens the member's own settings), 8px apart; phones, the same two as 40px icon buttons. "Mark all as read" is disabled with nothing unread.
-  - **Underline tabs:** "Unread" with a counter, and "All". It opens on Unread when anything is unread, otherwise on All.
+  - **Header:** "Notifications". On the right: "Notification settings" (default, `settings` icon, since it opens the member's own settings) on desktop and tablet; a 40px icon button on phones. No "Mark all as read" and no Unread and All tabs: everything is in one list.
   - **Rows,** newest first, grouped in the box under headings "Today", "Yesterday", "Earlier this week" and "Older": each heading is a row of its own, `canvas-subtle`, 8px 16px padding, small type `fg-muted`, with the box's divider lines above and below. Rows under Today say "2h ago"; older ones give the day ("Sun, Mar 14"):
-    - the whole row is a link to what it's about: the event, task, announcement, payment, member or setting. Hover `control-hover`. Opening it marks it read;
-    - left to right: an 8px `accent-emphasis` dot when unread (in a 24px column that every row keeps, so icons line up), a 16px `fg-muted` icon for the kind, then the text in body type with the subject in 600 ("A spot opened for you at **Trivia night**."), and the time under it in small `fg-muted` ("2h ago");
-    - unread rows have `accent-muted` as their background; read rows are `canvas`;
-    - a 32px invisible "…" icon button on the right (`aria-label` "More for this notification") opens "Mark as read" (or "Mark as unread") and "Turn off notifications like this", which opens Notification settings at that kind.
-  - **An action, when there's something to do there and then:** a row whose notification asks for a decision gets one or two small buttons under its text, 8px below, like LinkedIn's: "Accept spot" (green; it's the only green on the page, so when two held spots show, only the newest is green and the others are default) and "Decline" (default) for a held spot (A spot opens); "Mark as done" (default) on Task added, Task coming due and Task overdue, for a task the member ticks off themselves. The Opens column in Notification wording says where each row goes. Doing it marks the notification read and swaps the buttons for a small `fg-muted` line saying what happened ("You accepted the spot.", "You declined the spot.", "Marked as done."). The row keeps its place, even on the Unread tab, in read styling with that line, until the member leaves the page or switches tabs, so nothing moves under the thumb and the line confirms it worked. Rows with nothing to decide (announcements, credit added, reminders) have no button: the row itself is the way in.
-  - **Empty:** Unread, "You're all caught up." with a link "See all notifications". All, the empty state "No notifications yet" with "HQ tells you here when an event, task or payment needs you.".
+    - the whole row is a link to what it's about: the event, task, announcement, payment, member or setting. Hover `control-hover`;
+    - left to right: an 8px `accent-emphasis` dot when new (in a 24px column that every row keeps, so icons line up), a 16px `fg-muted` icon for the kind, then the text in body type with the subject in 600 ("A spot opened for you at **Trivia night**."), and the time under it in small `fg-muted` ("2h ago");
+    - new rows have `accent-muted` as their background; the rest are `canvas`;
+    - **an announcement's priority** (Kingsley, 2026-12-08) styles its row: **Urgent**, the `megaphone` icon in `danger-fg` and a danger "Urgent" label before the time, on the same line, 8px apart; **Important**, the icon in `attention-fg` and an attention "Important" label; **Standard**, nothing extra. The background still says only whether the row is new;
+    - a 32px invisible "…" icon button on the right (`aria-label` "More for this notification") opens "Turn off notifications like this", which opens Notification settings at that kind.
+  - **An action, when there's something to do there and then:** a row whose notification asks for a decision gets one or two small buttons under its text, 8px below, like LinkedIn's: "Accept spot" (green; it's the only green on the page, so when two held spots show, only the newest is green and the others are default) and "Decline" (default) for a held spot (A spot opens); "Mark as done" (default) on Task added, Task coming due and Task overdue, for a task the member ticks off themselves. The Opens column in Notification wording says where each row goes. Doing it swaps the buttons for a small `fg-muted` line saying what happened ("You accepted the spot.", "You declined the spot.", "Marked as done."), in read styling. The row keeps its place, so nothing moves under the thumb and the line confirms it worked. Rows with nothing to decide (announcements, credit added, reminders) have no button: the row itself is the way in.
+  - **Empty:** the empty state "No notifications yet" with "HQ tells you here when an event, task or payment needs you.".
   - **Long lists:** "Show more" under the box, 50 at a time.
 
 ### Notification wording
@@ -3568,7 +3675,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Dues or late fee | Dues coming due, 7 days before | `wallet` | **Spring 2027 dues** of $85.00 are due Fri, Mar 19. | Spring 2027 dues are due Fri, Mar 19 | What I owe |
 | Dues or late fee | A late fee is added | `wallet` | A **$10.00 late fee** was added to Spring 2027 dues. | A late fee was added | What I owe |
 | Store order paid | | `shopping-bag` | Your order of **Chapter hoodie** ($35.00) is marked paid. | Your store order is paid | The order |
-| Announcement | Posted | `megaphone` | **Diego Flores** posted an announcement. An urgent one reads "**Diego Flores** posted an urgent announcement: {its first line}". | New announcement from Diego Flores. An urgent one: "Urgent: {its first line}" | Announcements, at that one |
+| Announcement | Posted | `megaphone` | **Diego Flores** posted an announcement. An urgent one reads "**Diego Flores** posted an urgent announcement: {its first line}", and an important one "**Diego Flores** posted an important announcement: {its first line}"; their rows are styled by priority (Bell and notifications). | New announcement from Diego Flores. An urgent one: "Urgent: {its first line}" | Announcements, at that one |
 | Meeting minutes, shared files | | | As Shared files and Meeting minutes say. | | |
 | Event to close (officers) | The day after the event, then again on day 5 if still open | `inbox` | **Beach cleanup at Mission Bay** is waiting for you to close it. | Close Beach cleanup at Mission Bay | The closing list |
 | Form to approve (officers) | | `clipboard-list` | **Jordan Lee** sent **Risk waiver** for your approval. | Risk waiver from Jordan Lee is waiting for you | The submission |
@@ -3590,7 +3697,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **Initials size**, at every width: 12px in a 24px avatar, 13px in 32px, 14px in 40px, 20px in 64px, 32px in 96px and 40px in 128px.
 - **Photo:** the member's photo, cropped square.
 - **No photo:** their initials (first letters of the preferred first name and last name) in `fg-muted` 600 on `avatar-bg`.
-- **Sizes:** 24px (tables, desktop pickers), 32px (app bar, lists on desktop, phone pickers), 40px (lists on phones), 96px (the profile on phones, and editing a profile), 128px (the profile's left column on desktop). 64px is no longer used for profiles. Tablets use the phone sizes, except in a desktop arrangement they share (the profile's left column takes 96px).
+- **Sizes:** 24px (tables, desktop pickers), 32px (app bar, lists on desktop, phone pickers), 40px (lists on phones, family tree cards and the tree's person card), 96px (the profile on phones, editing a profile, and member cards), 128px (the profile's left column on desktop). 64px is no longer used for profiles. Tablets use the phone sizes, except in a desktop arrangement they share (the profile's left column takes 96px).
 - **In a tall row** (more than two lines, such as an announcement), the avatar sits at the top, beside the name's line, never centred on the whole row.
 - **Loading:** shows the initials until the photo loads; a failed photo stays as initials.
 - **Not a person:** account types, groups and positions get a square with a 6px radius instead of a circle, as GitHub draws teams: `avatar-bg` with the same inner outline and a 16px `fg-muted` icon. `users` for account types and groups, `briefcase` for positions, `mail` for an email address.
@@ -3611,10 +3718,11 @@ What each notification says, wherever it arrives. Every kind is in the table und
 ### Sticky action bar (phone and tablet)
 - **Position:** fixed above the tab bar, `canvas`, 1px top border, 12px 16px padding. On tablet it sits at the bottom of the content column, right of the rail, with 24px side padding so its buttons line up with the page.
 - **Buttons:** on phones the primary button fills the remaining width; on tablets every button keeps its natural width. Secondary buttons sit at their natural width, 8px apart. All 44px tall.
-- **Fits a 320px phone:** a phone bar holds a status label and at most one secondary text button beside the primary (or two text buttons and no label). A second secondary action becomes an icon button with its `aria-label` ("Edit note" as `sticky-note`), so nothing runs off the screen.
-- **Order on tablets:** a status label ("Signed up", "Waiting list") on the left; the buttons at the bar's right end, secondary first and the primary last, as in a tablet dialog. Every state of a page keeps that order, so the buttons never jump from one end to the other.
+- **The status:** where the member stands is a status line at the bar's start, never a floating label (Kingsley, 2026-12-08): a 16px icon in its tone and the words in 600 ("You're signed up", "You're 4th in line", "Sign-ups are locked"; see Event page). A page's own status ("Closed") keeps its label.
+- **Fits a 320px phone:** a phone bar holds a status line and at most one secondary text button beside the primary (or two text buttons and no label). A second secondary action becomes an icon button with its `aria-label` ("Edit note" as `sticky-note`), so nothing runs off the screen.
+- **Order on tablets:** the status line ("You're signed up", "You're 4th in line") on the left; the buttons at the bar's right end, secondary first and the primary last, as in a tablet dialog. Every state of a page keeps that order, so the buttons never jump from one end to the other.
 - **Not for something destructive.** A danger action ("Reopen event…", "Delete…") never sits in the bar or the right column's primary slot. When a page's only action is destructive, the bar holds the page's status ("Closed", with who and when) and the destructive button sits with the secondary actions.
-- **Height:** 69px even when it holds only a label ("Sign-ups locked"), so the page doesn't jump between states.
+- **Height:** 69px even when it holds only a status ("Sign-ups are locked"), so the page doesn't jump between states.
 - **Scrolling:** the page gets bottom padding equal to the bar's height, so nothing hides behind it.
 
 ### Toast (`sonner`, already approved)
@@ -3687,14 +3795,16 @@ What each notification says, wherever it arrives. Every kind is in the table und
 
 ### Family tree diagram
 The family tree's Tree view (see Screens designed so far › Family tree). Laid out the way family trees are drawn on paper and on APOonline: top to bottom, one generation per level.
-- **A person:** a 152px card, 72px tall (80px when the name takes two lines, so every card in a level is the same height), `canvas`, 1px `border-default`, 6px radius, 8px 10px padding: the 24px avatar, then the preferred first name and last name in small type 600 (two lines at most, ending with "…"), and their PNM class in label type `fg-muted` ("Fall 2025"). Alumni and actives look the same; the class says when.
-  - **The chosen person:** a 2px `accent-emphasis` border (the card keeps its size).
+- **A person** (upright, Kingsley, 2026-12-08): a 136px card, 120px tall on desktop and 128px on phones and tablets (every card the same height), `canvas`, 1px `border-default`, 6px radius, 10px 8px padding, its content centred: the 40px photo on top, 6px gap, then the preferred first name and last name in small type 600, centred (two lines at most, ending with "…"), then their PNM class in label type `fg-muted` ("Fall 2025"). Alumni and actives look the same; the class says when.
+  - **The chosen person:** a 2px `accent-emphasis` border (the card keeps its size), and on tablet and desktop the details panel open (see Layout › Family tree › The details panel).
   - **The member themselves:** an accent "You" label after their name.
-  - Hover `control-hover`. Each card is a button named "Alex Kim, Fall 2025 PNM class, big Priya Raman, 2 littles".
-- **Lines between them:** 1px `border-default`. From the middle of a big's card, down 16px, across to above each little, then down 16px to the little's card. Levels are 32px apart, brothers and sisters 16px apart, lines 48px apart. Littles sit in PNM class order, oldest first, then by first name, under their big.
-- **Moving around:** drag (or two fingers on a trackpad) to pan; pinch, Ctrl or ⌘ + scroll, or the buttons to zoom, from 25% to 200%. The buttons sit in a column at the bottom right, 12px in, as a group of 32px default icon buttons: "Zoom in" (`zoom-in`), "Zoom out" (`zoom-out`), "Fit the family" (`scan`) and "Find me" (`locate-fixed`). On phones and tablets they're 40px. "Fit the family" fits the cards and the line and family names over them, 16px in from the edges, so no name is cut off.
+  - Hover `control-hover`. Each card is a button named "Alex Kim, Fall 2025 PNM class, bigs Priya Raman and Hannah Park (unofficial), 2 littles".
+- **Lines between them:** 1px `border-default`. From the middle of a big's card, down 20px, across to above each little, then down 20px to the little's card. Levels are 40px apart, brothers and sisters 16px apart, lines 48px apart.
+- **More than one big** (Kingsley, 2026-12-08): an **official** second big draws the little under that big too, joined by the same solid line, so the member appears in both families' trees. An **unofficial** big is joined by a dotted line (1px `border-default`, 4px dashes 4px apart): from the big's card bottom, 24px left of its middle (clear of the big's own solid line), down into the gap above the little's level, 8px below the solid lines, across, then down to the little's card 24px right of its middle. When the two aren't on neighbouring levels, the dotted line is a smooth curve between the same two points. The words say it too: the card's name, the details panel ("Hannah Park · Unofficial") and the List view. Littles sit in PNM class order, oldest first, then by first name, under their big.
+- **Moving around:** drag (or two fingers on a trackpad) to pan; pinch, Ctrl or ⌘ + scroll, or the buttons to zoom, from 25% to 200%. The buttons sit in a column at the bottom right, 12px in, as a group of 32px default icon buttons: "Zoom in" (`zoom-in`), "Zoom out" (`zoom-out`), "Fit the family" (`scan`) and "Find me" (`locate-fixed`). On phones and tablets they're 40px. "Fit the family" fits the cards and the line and family names over them, 16px in from the edges, so no name is cut off. While the details panel is open, the buttons sit 12px left of it (332px from the right), and fitting and "Find me" use the part of the tree the panel leaves.
 - **Keyboard:** Tab moves into the diagram onto the chosen person. Up goes to their big, Down to their first little, Left and Right to the people beside them; the diagram pans to follow. Enter opens the person, as a click does. The List view says the same in rows, for anyone who'd rather read it.
 - **Large chapters:** nothing is cut off or collapsed: a family of 200 is a wide drawing you pan across, and "Fit the family" shows all of it. Fitting never goes below 25%; past that the member pans.
+- **Expand:** see Layout › Family tree › Expand. The diagram, its zoom buttons and the details panel are the same inside it.
 - **Loading:** the diagram's box shows three skeleton cards joined by skeleton lines, centred.
 - **Built without a package:** HQ works out each card's place (a tidy tree layout, a few dozen lines of code) and draws the cards as HTML and the lines as one SVG behind them.
 
@@ -3714,7 +3824,7 @@ The family tree's Tree view (see Screens designed so far › Family tree). Laid 
   - A 32px avatar, then the name in item title type with the pronouns 4px after it in small `fg-muted`.
   - Under it, in small `fg-muted`: the relation in label weight ("Big", "Little", "Same big"), then " · " and the PNM class, then " · 2 littles" when they have any.
   - A `chevron-right` in `fg-muted` on the right.
-- **Levels:** the big is level 0. The big's littles, the member among them, are level 1. The member's littles are level 2, and on desktop their littles are level 3. Within a level, the oldest PNM class comes first, then by preferred first name. The littles of the member's "same big" siblings aren't drawn; their count is in the row.
+- **Levels:** the big is level 0. The big's littles, the member among them, are level 1. The member's littles are level 2, and on desktop their littles are level 3. Within a level, the oldest PNM class comes first, then by preferred first name. The littles of the member's "same big" siblings aren't drawn; their count is in the row. The rows follow the member's first big; a second big is named in a muted row at the box's end ("Also unofficially a little of Hannah Park (Phoenix family).").
 - **The current member's row:** `control-hover` background, `aria-current="true"`, no chevron, and an accent "You" label on the right when it's the person looking.
 - **Guide lines:** 1px `border-default`, the way GitHub's file tree draws them.
   - A row at level n has a line on its parent's avatar centre (32px + 28px × (n − 1) from the box's left edge). It runs from the row's top to its middle, then turns right in a 10px arm towards the avatar.
@@ -3749,7 +3859,8 @@ The family tree's Tree view (see Screens designed so far › Family tree). Laid 
 
 - **Legend row:** under the grid, with a `border-muted` top border, 8px 16px 10px padding, small `fg-muted`. "Fewer free", the five steps as 12px squares (3px radius, with the inner outline), "More free", and at the right end the chapter's timezone ("Pacific time").
 - **Accessible text** for each cell: "Thursday, March 25, 7:00 PM: 28 of 34 free".
-- **The cells aren't interactive:** no hover, no tooltip, nothing to tap. Everything the map says is printed.
+- **The cells aren't interactive on the Free time page:** no hover, no tooltip, nothing to tap. Everything the map says is printed.
+- **Picking a time** (the event form's Find a time tab only, Kingsley, 2026-12-08): the map takes a click or a drag to pick the event's time, and the event's outline can be moved and resized like a spreadsheet selection. The grid is then `role="grid"` with each cell a `gridcell`; see Free time and the create-event form › On the event form.
 - **Scrolled, at every width:** the week row and day headers stick on `canvas`, with a bottom border: under the app bar on phones and tablets, at the top of the window on desktop (where 32 rows run past a laptop's height). "Previous week", "Next week" and the days never scroll away.
 - **Changing week** swaps the grid at once, with no slide.
 
@@ -3848,7 +3959,10 @@ The family tree's Tree view (see Screens designed so far › Family tree). Laid 
 - **Don't** move a page's left edge. Every page starts 16px right of the sidebar; tables, the calendar's grids and home use the whole width, everything else stops at 1280px, form fields at 640px and reading text at 720px (Page width).
 - **Don't** put a top bar on desktop, or the bell and the avatar anywhere but the sidebar there.
 - **Don't** open a menu or popover from the bell. It opens the notifications page.
-- **Don't** mark a notification read because it was seen. Opening it, its "…" menu or "Mark all as read" does that.
+- **Don't** ask members to mark notifications read. Opening the notifications page does it (Kingsley, 2026-12-08); what was new stays highlighted until they leave the page.
+- **Don't** put a radio group in an ordinary form field with three or more choices. It's a select with the chosen option's description under it (Fields › Which control to use).
+- **Don't** ask for hours and minutes in two boxes. It's one duration field.
+- **Don't** give a top-level page (anything in the menu, Notifications, Search, Your profile, Settings) a back link or breadcrumb.
 - **Don't** split Settings into two pages or put the chapter's settings in the Admin group. One Settings page holds You and, under it, Chapter.
 - **Don't** let a page's tools (title, view switch, Previous, Next, Today) scroll out of reach. Pin them and scroll the view under them.
 - **Don't** offer a Week view on phones. 3 days takes its place.

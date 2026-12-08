@@ -77,9 +77,15 @@ window.U = (function () {
     var top = '<div class="prog-top"><span class="row-title">' + esc(p.name) + '</span>' + (st ? lbl(st[0], st[1], p.status === 'met' ? 'check' : null) : '') + '</div>';
     if (p.status === 'count') return '<div class="row" style="display:block">' + top + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(p.done) + '</span></div></div>';
     var bad = p.status === 'behind' || p.status === 'cant';
-    return '<div class="row" style="display:block">' + top +
-      '<div class="pbar' + (bad ? ' behind' : '') + '" role="progressbar" aria-valuenow="' + p.pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(p.name + ', ' + p.aria) + '"><i style="width:' + p.pct + '%"></i></div>' +
-      '<div class="prog-bot"><span>' + esc(p.done) + (p.excused ? ' <span class="muted">· ' + esc(p.excused) + '</span>' : '') + '</span><span class="need' + (bad ? ' bad' : '') + '">' + esc(p.need) + '</span></div></div>';
+    // The member's own progress also shows what they've signed up for (Kingsley, 2026-12-08): a hatched segment after the
+    // done part, and "9h 30m of 15h done · 6h signed up" with what's left to sign up for on the right. p.signed: its width in %.
+    var sg = p.signed != null && p.status !== 'met' && p.status !== 'count';
+    var seg = sg && p.signed > 0 ? '<s class="pb-s" style="width:' + Math.min(p.signed, 100 - p.pct) + '%"></s>' : '';
+    var left = sg ? esc(p.done) + (/attended$/.test(p.done) ? '' : ' done') + (p.signedTxt ? ' <span class="muted">· ' + esc(p.signedTxt) + ' signed up</span>' : '') : esc(p.done);
+    return '<div class="row' + (p.counts ? ' prog-row-c' : '') + '" style="display:block">' + top +
+      '<div class="pbar' + (bad ? ' behind' : '') + (seg ? ' has-s' : '') + '" role="progressbar" aria-valuenow="' + p.pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(p.name + ', ' + p.aria + (sg && p.signedTxt ? ', ' + p.signedTxt + ' signed up' : '')) + '"><i style="width:' + p.pct + '%"></i>' + seg + '</div>' +
+      '<div class="prog-bot"><span>' + left + (p.excused ? ' <span class="muted">· ' + esc(p.excused) + '</span>' : '') + '</span><span class="need' + (bad ? ' bad' : '') + '">' + esc(sg && p.more ? p.more : p.need) + '</span></div>' +
+      (p.counts ? '<div class="prog-counts">' + p.counts + '</div>' : '') + '</div>';
   }
   function meterRow(mt, loading) {
     if (loading) return '<div class="skel-row"><span class="skel" style="width:40%"></span><span class="skel" style="height:8px"></span></div>';
@@ -213,6 +219,43 @@ window.U = (function () {
     return '<span class="sel-anchor"' + (o.wrapStyle ? ' style="' + o.wrapStyle + '"' : '') + '>' + b + menu + '</span>';
   }
 
+  // A select whose options each have a description (DESIGN.md › Components › Fields › Which control to use, Kingsley
+  // 2026-12-08): the chosen option's description sits under the select. o = { label, hint, opt, options: [[key, name, description]],
+  // cur (key), open, act (opens and closes it), pick (an action prefix; the option's key is added), id, w (the select's width) }
+  function descSelect(o) {
+    var cur = (o.options || []).filter(function (x) { return x[0] === o.cur; })[0] || o.options[0];
+    var items = o.options.map(function (x) {
+      var on = x[0] === cur[0];
+      return '<a href="#" class="menu-item sel-opt ds-opt" role="option" aria-selected="' + on + '"' + (o.pick ? ' data-act="' + o.pick + x[0] + '"' : '') + '><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t"><span>' + esc(x[1]) + '</span>' + (x[2] ? '<span class="ds-d">' + esc(x[2]) + '</span>' : '') + '</span></a>';
+    }).join('');
+    var b = '<span class="sel-anchor ds-anchor"' + (o.w ? ' style="max-width:' + o.w + 'px"' : '') + '><button type="button" class="inp select selbtn' + (o.open ? ' focus' : '') + '" aria-haspopup="listbox" aria-expanded="' + !!o.open + '" aria-label="' + esc(o.label) + ', ' + esc(cur[1]) + '"' + (o.act ? ' data-act="' + o.act + '"' : '') + '><span class="v"><span class="vt">' + esc(cur[1]) + '</span></span>' + I('chevron-down', 16) + '</button>' +
+      (o.open ? '<div class="popover menu open-in sel-menu ds-menu" role="listbox" aria-label="' + esc(o.label) + '">' + items + '</div>' : '') + '</span>';
+    return '<div class="field"' + (o.id ? ' id="' + o.id + '"' : '') + '><div class="f-label"><span>' + esc(o.label) + '</span>' + (o.opt ? '<span class="opt">Optional</span>' : '') + '</div>' + (o.hint ? '<div class="f-hint">' + o.hint + '</div>' : '') + b +
+      (cur[2] ? '<div class="ds-help">' + esc(cur[2]) + '</div>' : '') + '</div>';
+  }
+  // The duration field (DESIGN.md › Components › Duration field, Kingsley 2026-12-08): one box that reads 1:30, 1h 30m, 1.5h,
+  // 90m or 1.5 (a bare number is hours). Under it, what it read; input it can't read is an error.
+  function readDuration(text) {
+    var t = String(text || '').trim().toLowerCase().replace(/\s+/g, ' '), m, mins = null;
+    if (!t) return { empty: true };
+    if ((m = /^(\d+):([0-5]\d)$/.exec(t))) mins = +m[1] * 60 + +m[2];
+    else if ((m = /^(\d+(?:\.\d+)?) ?h(?:ours?|rs?)?(?: ?(\d+) ?m(?:in(?:ute)?s?)?)?$/.exec(t))) mins = Math.round(parseFloat(m[1]) * 60) + (m[2] ? +m[2] : 0);
+    else if ((m = /^(\d+) ?m(?:in(?:ute)?s?)?$/.exec(t))) mins = +m[1];
+    else if ((m = /^(\d+(?:\.\d+)?)$/.exec(t))) mins = Math.round(parseFloat(m[1]) * 60);
+    if (mins === null) return { bad: true };
+    var h = Math.floor(mins / 60), mi = mins % 60;
+    var words = (h ? h + (h === 1 ? ' hour' : ' hours') : '') + (h && mi ? ' ' : '') + (mi || !h ? mi + (mi === 1 ? ' minute' : ' minutes') : '');
+    return { mins: mins, words: words, short: (h ? h + 'h' : '') + (h && mi ? ' ' : '') + (mi || !h ? mi + 'm' : '') };
+  }
+  function duration(o) {
+    o = o || {};
+    var r = readDuration(o.value), bad = o.err || r.bad;
+    var inp = '<span class="inp dur' + (bad ? ' error' : '') + '"' + (o.w ? ' style="width:' + o.w + 'px"' : '') + '><input type="text" inputmode="decimal" autocomplete="off" class="dur-in" value="' + esc(o.value || '') + '" placeholder="' + esc(o.ph || '1:30') + '"' + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + '></span>';
+    var under = bad ? '<div class="f-err dur-msg" role="alert">' + I('circle-alert', 16) + '<span>' + esc(o.err || 'Enter a length of time, like 1:30 or 1h 30m.') + '</span></div>'
+      : '<div class="dur-read dur-msg">' + (r.empty ? esc(o.emptyNote || '') : esc(r.words)) + '</div>';
+    return '<span class="dur-wrap">' + inp + under + '</span>';
+  }
+
   /* Pagination (DESIGN.md › Components › Table › Pagination), desktop only; phones use "Show more".
      pager({ from, to, total, per (25 | 50 | 100), open (Rows per page list open), openAct, pickAct, prevAct, nextAct, prevDisabled, nextDisabled }) */
   // With no o.to, the page holds `per` rows. In the demo, window.HQ_PG ({ open, per }) is the current page's own choice (demo.js), so
@@ -273,5 +316,5 @@ window.U = (function () {
   return { esc: esc, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
     progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, banner: banner, toast: toast,
     fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
-    selectBtn: selectBtn, selectItems: selectItems, pager: pager };
+    selectBtn: selectBtn, selectItems: selectItems, pager: pager, descSelect: descSelect, duration: duration, readDuration: readDuration };
 })();
