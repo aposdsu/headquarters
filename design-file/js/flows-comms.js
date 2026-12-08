@@ -431,7 +431,7 @@
           st('offline', {}, 'You’re offline', 'A flash under the app bar. Changes won’t save.', 'Opens a page that isn’t loaded', null, M),
           st('offline', { page: true }, 'The offline page', 'HQ needs a connection to load it.', 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'A page fails to load', steps: [
-          st('errors', { kind: 'failed', title: 'Roster', nav: 'roster' }, 'HQ couldn’t load this page', null, 'Taps <b>Try again</b>', 'Try again', M)] },
+          st('errors', { kind: 'failed', title: 'Members', nav: 'roster' }, 'HQ couldn’t load this page', null, 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'One box fails', steps: [
           st('home', { taskFail: true }, 'Couldn’t load your tasks', 'The rest of the page works.', 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'An action fails', steps: [

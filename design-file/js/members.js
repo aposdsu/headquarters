@@ -370,7 +370,7 @@
     } else {
       body = header + (edit ? '<div class="mb-editwrap">' + edit + '</div>' : '') + '<div class="stack" style="margin-top:16px">' + flash + about + U.box({ title: 'Contact', body: contact }) + positions + prog + tl + '</div>';
     }
-    return { nav: own ? 'none' : officer ? 'members' : 'roster', back: own ? null : officer ? 'Members and invitations' : 'Roster', body: body, overlay: profileOverlay(ctx, st, mm), toast: st.toast ? U.toast(st.toast) : null };
+    return { nav: own ? 'none' : officer ? 'members' : 'roster', back: own ? null : officer ? 'Members and invitations' : 'Members', body: body, overlay: profileOverlay(ctx, st, mm), toast: st.toast ? U.toast(st.toast) : null };
   };
   // Your own profile and anyone's from the roster draw the same page (screens.js's first version is replaced here).
   S.profile = function (ctx, st) {

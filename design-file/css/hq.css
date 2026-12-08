@@ -2475,3 +2475,8 @@
 .hq .mb-frow .mb-eyemenu { left: auto; right: 0; }
 .hq .evf-mainreq { flex: none; width: 40px; text-align: center; }
 .hq.sz-desktop .evf-mainreq { width: 32px; }
+/* Members (Kingsley, 2026-12-08): the picked member in the summary column, just their name and a way to their profile */
+.hq .ro-pick-b { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px 16px 16px; }
+.hq .ro-pick-n { margin-top: 12px; font-size: 16px; line-height: 24px; font-weight: 600; }
+.hq .ro-pick-a { align-self: stretch; margin-top: 16px; }
+.hq .ro-pick-x { position: absolute; top: 8px; right: 8px; }

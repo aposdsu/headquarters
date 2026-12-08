@@ -544,7 +544,7 @@ Phone sizes apply below 1024px, desktop sizes from 1024px up. Tokens are in the 
 
 | Role | Phone | Desktop | Where |
 |---|---|---|---|
-| Page title | 20/28, 600 | 24/32, 600 | One `h1` per page: "Roster", an event's name |
+| Page title | 20/28, 600 | 24/32, 600 | One `h1` per page: "Members", an event's name |
 | Section title | 16/24, 600 | 16/24, 600 | Box header titles, form section headings (`h2`) |
 | Item title | 15/22, 600 | 14/20, 600 | The first line of a row: a member's name, an event, a task |
 | Body | 15/22, 400 | 14/20, 400 | Running text, values in fact lists |
@@ -608,10 +608,10 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - Events holds the calendar (see Events and the calendar), so there's no separate Calendar tab.
   - With fewer than three pages shown in the top group, the bar has fewer tabs, all equal. Pages from the Chapter group never fill a tab.
   - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
-  - On a page reached from More (Roster, Announcements, the Officer and Admin pages, Settings), More is the current tab. On that page's own detail pages too.
+  - On a page reached from More (Members, Announcements, the Officer and Admin pages, Settings), More is the current tab. On that page's own detail pages too.
 - **The menu's groups** (Kingsley, 2026-12-08), the same on every size:
   1. **The top group, no heading:** the member's own pages. Home, Events, Tasks and requirements, What I owe.
-  2. **Chapter:** what the chapter shares. Roster, Leaderboards, Shared files, Announcements, Store.
+  2. **Chapter:** what the chapter shares. Members, Leaderboards, Shared files, Announcements, Store.
   3. **Officer:** Closing queue, Free time, Requirements, Money, Reports, Group email, Members and invitations, Groups and positions. Each item shows only with its permission.
   4. **Admin:** Permissions, Audit log, System (for anyone given "see the System page") and the Setup checklist. Shown only with permission. This group can't be hidden or reordered.
   5. **Links:** the chapter's own links from settings.
@@ -634,7 +634,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 | Tasks and requirements | `list-checks` | Members and invitations | `user-plus` |
 | What I owe | `wallet` | Groups and positions | `network` |
 | Shared files | `folder` | Permissions | `key-round` |
-| Announcements | `megaphone` | Roster | `users` |
+| Announcements | `megaphone` | Members | `users` |
 | Closing queue | `inbox` | Audit log | `scroll-text` |
 | Requirements | `clipboard-list` | Hide summary | `panel-right-close` |
 | Money | `banknote` | Settings | `settings` |
@@ -673,7 +673,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
     - A touch screen 1024px or wider has no pointer to rest, so there the strip shows Pin navigation as its first button under the logo mark, and the sidebar never slides out.
   - **Remembered:** whether the sidebar is collapsed is saved to the member's account, so it stays that way on their next visit and on any computer. Everyone starts with it open. Phones and tablets are never affected.
   - **Nav items:** 32px tall, a 16px icon and body text, 8px between them, 6px radius.
-  - **Groups** in this order (Kingsley, 2026-12-08; see The menu's groups above): the top group with no heading (Home, Events, Tasks and requirements, What I owe); **Chapter** (Roster, Leaderboards, Shared files, Announcements, and Store while it's on); **Officer** and **Admin** (each item only with permission); **Links** (the chapter's own links).
+  - **Groups** in this order (Kingsley, 2026-12-08; see The menu's groups above): the top group with no heading (Home, Events, Tasks and requirements, What I owe); **Chapter** (Members, Leaderboards, Shared files, Announcements, and Store while it's on); **Officer** and **Admin** (each item only with permission); **Links** (the chapter's own links).
   - Group headings are small type, 600, `fg-muted`, 16px above the group.
   - **Bottom,** pinned: Help and Report a bug as nav items, a 1px `border-muted` divider 8px around it, then the **account button**: a 40px row, full width, 6px radius, 8px side padding: the member's 24px avatar, their preferred name in body type 600 (cut short with an ellipsis), and a 16px `chevrons-up-down` in `fg-muted` at the right end. Hover `control-hover`. It opens the account menu upward (see Member settings), 4px above it, left-aligned with it. 16px under it to the window's edge.
   - The current item gets a `control-hover` background and 600 weight. No stripe down its side.
@@ -706,7 +706,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 
 **Breadcrumbs and back links** (Kingsley, 2026-12-08). Whether a page has a way back depends only on where it sits, never on how the member got there:
 - **Top-level pages have none:** no back button in the app bar (the logo and app name stay), and no "‹ Parent /" link in the desktop header row. These are every page in the menu (Home, Events, Tasks and requirements, What I owe, the Chapter, Officer and Admin pages), plus Notifications, Search, Your profile and Settings. Notifications is its own page: never "Home / Notifications".
-- **Pages below a top-level page show the path to their parent:** a detail page (an event, a task, someone else's profile from Roster), a form (New requirement, Edit profile), and a sub-page (the family tree under Roster, one requirement under Requirements, a Settings group's form page). On phones and tablets it's the app bar's back button with the parent's name; on desktop the "‹ Requirements /" link at the start of the header row (see The shell › The way back). Two levels down, it names the nearest parent ("‹ Service /" on one member's page for Service).
+- **Pages below a top-level page show the path to their parent:** a detail page (an event, a task, someone else's profile from Members), a form (New requirement, Edit profile), and a sub-page (the family tree under Members, one requirement under Requirements, a Settings group's form page). On phones and tablets it's the app bar's back button with the parent's name; on desktop the "‹ Requirements /" link at the start of the header row (see The shell › The way back). Two levels down, it names the nearest parent ("‹ Service /" on one member's page for Service).
 - The browser's own back button still goes wherever the member came from.
 
 **The period in the title** (Kingsley, 2026-12-07, modelled on Monarch). Pages that show one term at a time (Money and Leaderboards) put the term in the title, replacing their Term select: the page's name, then "‹ Spring 2027 ›": the term in page title type in `fg-muted`, between two invisible icon buttons (`chevron-left`, `chevron-right`; 32px on desktop, 40px on phones and tablets), whose `aria-label`s name the term they go to ("Previous term, Fall 2026"). With no later term, › is disabled ("No later term"). The term is part of the address (`?term=fall-2026`), so the back button and shared links keep it. On phones it stays on the title line; the page's name never wraps.
@@ -721,11 +721,11 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   - The last block that's shown can't be hidden: its switch is disabled, with the hint "Keep at least one block on your home page."
   - A page the chapter hides from its menu (see Chapter settings › Menu) takes its block with it: it isn't on home or in this list.
 
-**2. List page** (Events, Roster, Shared files, Audit log, Invitations, Notifications).
+**2. List page** (Events, Members, Shared files, Audit log, Invitations, Notifications).
 - **Page header** (see Page header above): the title, then (tablet and desktop) the primary action, right-aligned on the title line, such as "New event": a green large button on both (40px). On phones the primary action is an icon button in the page header's top right, or a full-width default button under the title when it's text. A page that exists for its one action (Group email's "New email") puts it on phones in the sticky action bar instead, green, with no header button. The header action stays in every state of the page (empty, failed), so the title never moves. Other header buttons ("Family tree") are default buttons beside it on tablet and desktop; on a tablet, where the title and every button don't fit one line, the green one stays on the title line and the others sit at their own width in a row under it. A sub line under the title (small `fg-muted`) sits 4px below it. 16px separates the header from what follows (tabs, the search row or the first box).
 - **Underline tabs** when the list has kinds (Actives, PNMs, Alumni), each with a counter.
 - **Search and filter row:** a search field filling the row and a "Filter" default button with the sliders icon. Phone and tablet: both 40px tall and 8px apart (on tablets the search field is as wide as the row allows, as on phones). Desktop: 32px tall, with filter dropdowns inline when there are 3 or fewer. 16px above and below the row.
-- **The list:** one box of rows. On desktop, a list whose rows have 3 or more attributes becomes a table inside the box (Roster, Audit log). On phones and tablets the same rows stay rows, with attributes in the metadata line and a status or position label on the right.
+- **The list:** one box of rows. On desktop, a list whose rows have 3 or more attributes becomes a table inside the box (Members, Audit log). On phones and tablets the same rows stay rows, with attributes in the metadata line and a status or position label on the right.
 - **Long lists:** a "Show more" default button centred 16px under the box, loading 50 more, on phones and tablets. Tables on desktop use pagination instead (see Components), 16px under the box, with 16px between its buttons and the count.
 - **Lists that stay rows on desktop:** Events (in its List view) and Notifications keep their rows at every width, across the page's full width, because their rows read as sentences rather than columns. Desktop Events is in Events and the calendar. Desktop Notifications is in Bell and notifications.
 
@@ -853,12 +853,12 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   Before signing up there's no box: just the green "Sign up". Tablets keep the action in the sticky bar, with the same status line.
 - **The sign-up list on tablet and desktop** (Kingsley, 2026-12-08): everyone signed up, never "Show more". The box fills the rest of the screen from its top to 24px above the bottom (at least 320px), its header stays, and its rows scroll inside it once there are more than fit. On a shorter list the box is its own height. The rows' scrolling area is focusable (`tabindex="0"`, `role="region"` named "Sign-up list") so it scrolls with the keyboard.
 
-**Roster (phone)**
-- **Page title** "Roster".
-- **Underline tabs** for account types with counters: "Actives 52", "PNMs 18", "Alumni 531".
+**Members (phone)**
+- **Page title** "Members" (called Roster until Kingsley, 2026-12-08).
+- **Underline tabs** for statuses with counters: "Actives 52", "PNMs 18", "Alumni 531".
 - **Search** ("Search members", short enough to show whole in a 320px phone's field; it still finds names, positions and classes), Filter, then the view switch.
 - **Filter** opens the filter panel (Components › Filter panel): a sheet on phones; on tablet and desktop a popover directly under the Filter button, 4px below it and right-aligned to it, never anywhere else on the page (Kingsley, 2026-12-08). Pressing Filter again closes it.
-- **List and Cards** (Kingsley, 2026-12-08): an icon-only segmented control after Filter, `list` ("List") and `layout-grid` ("Cards"), 44px segments on phones and tablets and 36px on desktop. List to start; HQ remembers each member's choice. Cards shows the tab's members as member cards (Components › Member cards): two columns on phones, as many 184px-or-wider columns as fit on tablet and desktop, 12px apart on phones and 16px elsewhere. Above the grid, "52 members" in section title type (the filtered count when filters are on, with "Copy emails" and "Copy phones" as small buttons on its right). Show more (phones and tablets) and pagination (desktop) work as in the list. On tablet and desktop a card opens the details panel, as a row does.
+- **List and Cards** (Kingsley, 2026-12-08): an icon-only segmented control after Filter, `list` ("List") and `layout-grid` ("Cards"), 44px segments on phones and tablets and 36px on desktop. List to start; HQ remembers each member's choice. Cards shows the tab's members as member cards (Components › Member cards): two columns on phones, as many 184px-or-wider columns as fit on tablet and desktop, 12px apart on phones and 16px elsewhere. Above the grid, "52 members" in section title type (the filtered count when filters are on, with "Copy emails" and "Copy phones" as small buttons on its right). Show more (phones and tablets) and pagination (desktop) work as in the list. On desktop a card picks the member, as a row does (see Members (desktop) › Picking a member); on tablets and phones it opens the profile.
 - **One box of member rows:**
   - avatar (40px);
   - name in item title type, alone on its line, so a long name with a position label beside it never wraps the pronouns onto their own line;
@@ -866,13 +866,15 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   - position as a default label on the right ("Secretary").
 - The member's own row isn't marked or pinned. Their profile is reached from the avatar menu.
 
-**Roster (desktop)**
+**Members (desktop)**
 - The same header, tabs, search, Filter and view switch (in the header row, beside the title and tabs).
 - A table in a box:
   - **Name:** avatar 24px, name, pronouns muted.
   - **Position.**
   - **PNM class.**
   - **Phone** and **Email**, only when the viewer may see those fields. They're copyable: clicking copies the value and shows a "Copied" toast.
+- **Under the table:** pagination (Components › Table › Pagination), with "All" among the rows per page.
+- **Picking a member** (Kingsley, 2026-12-08: no drawer, and no full profile beside the list): clicking a row (or a card) marks it as the open row and opens the summary column (Page patterns › Summary column) with one box: the member's 64px photo, their name in 16/24 600 and their pronouns in small `fg-muted`, all centred, then a full-width default "View profile" button with the `user` icon, and an x icon button ("Close") in the box's top right. Nothing else: their contact details, positions and progress are on their profile. Clicking another row changes the box; the x closes the column. Tablets and phones have no column: a row opens the profile.
 
 **Sign-in page (`/`)** (decided 2026-12-03: as simple as possible, no explanation of HQ)
 - **Layout:** a single centred column 340px wide (phone: full width minus 32px), starting 48px from the top, on `canvas`.
@@ -1021,8 +1023,8 @@ How the chapter is organised (decided 2026-12-04): a **family** holds several **
 
 The tree is drawn as a tree (Kingsley, 2026-12-06: "Family Trees should be in a tree, not a list"): each line hangs from the member it starts with, bigs above their littles, joined by lines, the way the chapter has always drawn it. It's a diagram you drag and zoom, on every screen size (see Components › Family tree diagram). A **List** view keeps the earlier way of browsing, one member's big and littles at a time with a path of who's above, for screen readers, keyboards and anyone who prefers it. Both use a family picker like GitHub's branch picker, and neither needs a diagram package.
 
-- **Where it lives:** a default button "Family tree" with the `network` icon, right-aligned in the Roster page header, on phone and desktop. On a member's profile, a link facts row with the `network` icon reads "Phoenix family · Ben Carter's line", with "Big: Priya Raman" under it ("Bigs: Priya Raman, Hannah Park" with more than one), and opens the tree on that member. A line's first member shows "No big on record" on the second line, and a line that isn't in a family shows "No family · Chloe Wright's line". With the `family-tree` switch off, the button, the profile row and the page don't exist.
-- **Where it sits:** under Roster, so it shows the path to it: "‹ Roster / Family tree" (Layout › The shell; Kingsley, 2026-12-08: pages below a top-level page show the path to their parent). Families and Everyone in a family add their own step.
+- **Where it lives:** a default button "Family tree" with the `network` icon, right-aligned in the Members page header, on phone and desktop. On a member's profile, a link facts row with the `network` icon reads "Phoenix family · Ben Carter's line", with "Big: Priya Raman" under it ("Bigs: Priya Raman, Hannah Park" with more than one), and opens the tree on that member. A line's first member shows "No big on record" on the second line, and a line that isn't in a family shows "No family · Chloe Wright's line". With the `family-tree` switch off, the button, the profile row and the page don't exist.
+- **Where it sits:** under Members, so it shows the path to it: "‹ Members / Family tree" (Layout › The shell; Kingsley, 2026-12-08: pages below a top-level page show the path to their parent). Families and Everyone in a family add their own step.
 - **It opens on:** the member who opened it (or the member whose profile it came from), with the family picker set to their family, in the Tree view, centred on that member at 100%. Nobody is chosen yet, so the details panel is closed and the whole width is tree.
 - **Tree and List:** a segmented control switches views and keeps the same member chosen. HQ remembers the member's choice.
   - **Phone:** an icon segmented control in the title row, before "Manage families": two segments with the `network` and `list` icons, `aria-label`s "Tree" and "List" (40px tall, 44px wide). The diagram gets the row a text control would take.
@@ -1044,7 +1046,7 @@ The tree is drawn as a tree (Kingsley, 2026-12-06: "Family Trees should be in a 
   - **What it shows:** the chosen family's lines side by side, oldest line first, each under its name ("Ben Carter's line") in label type 600 `fg-muted`. On "All families", every family's lines, each family under its name in section title type, the families stacked top to bottom in name order, "No family" last. A little with a second, official big from another family is drawn under that big too (in the example, Liam Patel under Hana Sato in the Redwood family); an unofficial big is joined to the little by a dotted line (Alex Kim and Hannah Park in the example; see Components › Family tree diagram).
   - **Search** works as in the List view, then pans to the member found, at 100%, and chooses them.
 - **The List view, phone** (and the title and toolbar row both views share):
-  - App bar with "Roster" as the back button. Page title "Family tree". With "Manage families", a 40px `settings` icon button "Manage families" sits at the title row's right end (on tablets, a default "Manage families" button with the icon).
+  - App bar with "Members" as the back button. Page title "Family tree". With "Manage families", a 40px `settings` icon button "Manage families" sits at the title row's right end (on tablets, a default "Manage families" button with the icon).
   - A toolbar row, 12px under the title: the family picker (see Picker button) and, filling the rest of the row 8px away, a search field "Find a member".
   - The path (see Breadcrumb path), 12px below. It starts with the family's name, then the line's first member, then everyone down to the member.
   - The tree box "Big and littles" (see Family tree rows), with the line's name as its aside ("Ben Carter's line"): the big, then every one of the big's littles with the member among them, and the member's own littles nested under the member.
@@ -1230,7 +1232,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
   - **Positions box:** one row per position: "VP Service", then "Executive board · Spring 2027".
   - **Progress box:** progress rows, shown to the member and to officers allowed to see progress. A member whose account type owes nothing this term (alumni, usually) has no Progress box, rather than an empty one.
 - **Tablet:** the desktop's two columns, with a 256px left column (the 96px avatar, the name in page title type, a full-width 40px "Edit profile" and "…", then the contact facts) and the main column (368px at 768) holding About, Positions, Progress and the timeline.
-- **Which item is current:** on someone else's profile, Roster (or Members and invitations, for an officer who came from there); on the member's own profile, reached from the account menu, nothing is.
+- **Which item is current:** on someone else's profile, Members (or Members and invitations, for an officer who came from there); on the member's own profile, reached from the account menu, nothing is.
 - **Desktop:** laid out the way GitHub lays out a profile, with a 296px column on the left and the main column filling the rest of the page width, 24px apart. This is the one detail page whose side column is on the left.
   - **Left column:** the header centred in the column: the 128px avatar, the name (24/32, 600), the pronouns, the labels (centred, wrapping); then a full-width "Edit profile", 16px below; then the contact facts without a box, left-aligned, 16px below, since their icons line up on the left.
   - **Main column:** About first, then Positions and Progress.
@@ -2013,7 +2015,7 @@ A group added later goes before Google connection. There is no group for renamin
 - **The menu's groups** (Kingsley, 2026-12-08; The shell › The menu's groups): one box per group, and each page moves and hides **within its group** only. Nothing moves a page to another group.
 - **Above the boxes,** in small `fg-muted`: "Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and the rest are in More."
 - **"Your pages" box,** with a counter: the top group, in menu order: Home, Events, Tasks and requirements, What I owe. Each row, 48px: a drag handle (`grip-vertical`, a 32px button), the page's 16px icon in `fg-muted` and its name in item title type, a small `fg-muted` "Phone tab" line on the three after Home, a "Show" switch, and a "…" icon button with "Move up" and "Move down". Home's row has no handle, switch or menu, and a small `fg-muted` line "Always first".
-- **"Chapter" box:** the same rows for Roster, Leaderboards, Shared files, Announcements and Store. A page whose feature isn't switched on yet (Feature switches and testers) isn't listed.
+- **"Chapter" box:** the same rows for Members, Leaderboards, Shared files, Announcements and Store. A page whose feature isn't switched on yet (Feature switches and testers) isn't listed.
 - **"Officer" box:** the same rows for Closing queue, Free time, Requirements, Money, Reports, Group email, Members and invitations, and Groups and positions. Officers still see only the ones their permissions allow; hiding one hides it from everyone. Members and invitations and Groups and positions move but can't be hidden, because they're how people get their permissions: their switch is on and disabled, with "Always shown, to people with its permission" under the name.
 - **The Admin group isn't here.** It can't be hidden or reordered, so the way back to these settings never disappears.
 - **Hiding a page** takes it out of every menu and takes its home block off every member's home page (What I owe, Announcements, Shared files). Its pages still open from a link, a notification or an email, so nothing breaks. The toast: "Hidden from the menu."
@@ -3426,7 +3428,7 @@ Used for the decision on each person when closing an event, and for view switche
   - **Rejected:** `danger-muted` background, with a `danger-fg` border, text and x icon.
 - **Nothing chosen yet:** every segment unselected.
 - **Width:** full width is a phone rule. On tablet and desktop a segmented control is at most 320px wide, unless its screen gives it a width of its own (Closing an event's 300px decision).
-- **Icon only** (the view switch): 36px-wide segments (44px on phones and tablets) with `aria-label`s: "List", "Large icons" (Shared files); "List", "Cards" (Roster, `list` and `layout-grid`).
+- **Icon only** (the view switch): 36px-wide segments (44px on phones and tablets) with `aria-label`s: "List", "Large icons" (Shared files); "List", "Cards" (Members, `list` and `layout-grid`).
 
 ### Codes (the authenticator key, backup codes)
 - **Type:** mono, 13/20, tabular.
@@ -3441,7 +3443,7 @@ Used for the decision on each person when closing an event, and for view switche
 - **Sortable headers:** a button with an arrow-up-down icon. The sorted column shows arrow-up or arrow-down and `fg-default`. Each column's first press sorts the way people read it first (names A to Z, dates and PNM classes newest first, numbers largest first); pressing the sorted header again reverses it. The header cell carries `aria-sort`. In a right-aligned column the button sits at the cell's right edge. A rank column (Leaderboards) never sorts: it states standing, whatever the order (Kingsley, 2026-12-08). On phones and tablets the button keeps a 44px tap area, and so does a header row's "Select all" checkbox.
 - **Selected rows** (bulk actions): a checkbox column on the left. While anything is selected, a bar replaces the box header: "3 selected", then the actions. On phones and tablets each row's checkbox has a 44×44px tap area, and a name that links to a profile fills its cell's height, so neither is a 20px strip.
 - **Phone:** see the table page pattern. Sideways scroll, sticky first column, and the right-edge fade. Every table specimen and screen draws this, not only wide ones: a table wider than its box scrolls sideways this way at any width.
-- **Pagination (desktop and tablet):** under the box, 16px below. On the left, "Rows per page" in small `fg-muted` and a select (32px on desktop, 40px on tablets): 25, 50 (to start) or 100. On the right, "1–50 of 212" in small `fg-muted`, then "Previous" and "Next" default buttons, 8px apart. HQ remembers each member's choice for each table. Every paginated table has it, so a member can see a long list in fewer pages.
+- **Pagination (desktop and tablet):** under the box, 16px below. On the left, "Rows per page" in small `fg-muted` and a select (32px on desktop, 40px on tablets): 25, 50 (to start), 100 or All (Kingsley, 2026-12-08: the whole list on one page; the count reads "1–212 of 212" and Previous and Next are disabled). On the right, "1–50 of 212" in small `fg-muted`, then "Previous" and "Next" default buttons, 8px apart. HQ remembers each member's choice for each table. Every paginated table has it, so a member can see a long list in fewer pages.
   - **Phone** (a paginated table that phones show, such as Leaderboards): two lines, so nothing wraps or runs off a 320px screen. The first line has "1–50 of 212" in small `fg-muted` on the left and "Rows per page" with its 40px select on the right. Under it, 8px down, "Previous" and "Next" (40px) share the row's width, 8px apart.
 - **Editable cells** (the roster check):
   - Each editable cell holds a field: 40px on tablets, 28px on desktop, with 6px 8px cell padding. Choices are selects. The name column isn't editable: the whole cell links to the profile.
@@ -3466,7 +3468,7 @@ Added 2026-12-08 (Kingsley: the roster gets a Cards view with large photos). A f
 - **Grid:** two columns on phones, 12px apart; on tablet and desktop as many columns as fit at 184px or wider, 16px apart. Cards in a row share its height.
 - **A card:** `canvas`, 1px `border-default`, 6px radius, padding 20px 12px 16px (16px 8px 12px on phones), everything centred. The 96px photo (Avatar), 12px gap, then the preferred first name and last name in body type 600 (wrapping, never cut), the pronouns in small `fg-muted`, the PNM class in small `fg-muted` ("Fall 2025 PNM class"), and the position as a default label 8px below ("Secretary"), left out when they hold none. Pronouns and class lines are cut short with "…" if they can't fit.
 - **States:** hover `control-hover`; the card whose details panel is open keeps `control-hover`; focus ring 2px `focus-ring` 2px outside the card.
-- **Behaviour:** the whole card is one link, named by the member's name. On tablet and desktop it opens the details panel (Components › Details panel); on phones, the profile. Phone and email aren't on cards; they stay in the List view and the profile.
+- **Behaviour:** the whole card is one link, named by the member's name. On desktop it picks the member, as a row does (Members › Picking a member); on tablets and phones it opens the profile. Phone and email aren't on cards; they stay in the List view and the profile.
 - **Loading:** as many skeleton cards as fill two rows: a 96px skeleton circle and two skeleton bars.
 
 ### Calendar entry (an event on the calendar)
@@ -3551,12 +3553,12 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
 - **Never more than one:** an admin warning takes the place of an urgent announcement while both apply.
 
 ### Details panel
-(Kingsley, 2026-12-07, modelled on Monarch). On tablet and desktop, a row on the roster, the ledger, the closing queue, Tasks or Notifications opens the row's page in a panel from the right, so the list stays in place behind it. Phones open the full page, as before. The event page and the profile stay full pages: the panel shows the same content, and "Open full page" goes there.
+(Kingsley, 2026-12-07, modelled on Monarch). On tablet and desktop, a row on the ledger, the closing queue, Tasks or Notifications opens the row's page in a panel from the right, so the list stays in place behind it. Phones open the full page, as before. The event page and the profile stay full pages: the panel shows the same content, and "Open full page" goes there. Members doesn't use it (Kingsley, 2026-12-08): a member's row only picks them, with their name and "View profile" in the summary column.
 - **Shape:** 480px wide (the screen's width if narrower), the content area's full height, `canvas`, a 1px `border-default` left edge and the overlay shadow, over the list dimmed by the backdrop. It slides in from the right over 200ms (ease-out); with reduce motion on, it appears at once.
 - **Header:** 56px, a bottom border: "Open full page" (invisible, `maximize-2`) on the left; on the right where the row is in the list ("2 of 52", small `fg-muted`), Up and Down (invisible icon buttons, `chevron-up` and `chevron-down`, `aria-label`s "Previous" and "Next", disabled at the ends) and the x (`aria-label` "Close"). 32px buttons on desktop, 40px on tablets.
 - **Body:** the row's page, arranged as on phones (the panel is phone-narrow), scrolling on its own, 16px padding. The page's primary action, which phones put in the sticky action bar, sits in a footer pinned to the panel's bottom (12px 16px padding, a top border).
 - **The open row** keeps a `control-hover` background while its panel is open, so it's clear what's open. Up and Down move it.
-- **Its own address:** the panel adds the row to the list's address (`/roster?member=pr`), so the back button closes it and a shared link opens it.
+- **Its own address:** the panel adds the row to the list's address (`/members?member=pr`), so the back button closes it and a shared link opens it.
 - **Closing:** Escape, the x, the backdrop or the back button. Focus goes back to the row that opened it. Up and Down keep focus on the button pressed.
 
 ### Dialog and sheet (shadcn `Dialog` and `Sheet`)
@@ -3751,7 +3753,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | My tasks | No tasks right now. | none |
 | My upcoming events | You're not signed up for anything. | Browse events |
 | Events you can sign up for | No events open for sign-up. | none |
-| Roster search | No members match "{search}". | Clear search |
+| Members search | No members match "{search}". | Clear search |
 | Filters with no results | Nothing matches these filters. | Clear filters |
 | Notifications | No notifications. | none |
 | Shared files | No shared files yet. | none (the header's Add from Google Drive, with permission) |

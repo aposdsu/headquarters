@@ -8,7 +8,7 @@ window.SCR = (function () {
   // holds the calendar, so there's no Calendar item. The top group (no heading) is the member's own pages; the phone tab bar
   // is that group (Home and the three after it), then More. The Chapter group is the chapter's shared pages.
   var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['tasks', 'Tasks and requirements', 'list-checks'], ['owe', 'What I owe', 'wallet']];
-  var CHAPTER_NAV = [['roster', 'Roster', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['store', 'Store', 'shopping-bag']];
+  var CHAPTER_NAV = [['roster', 'Members', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['store', 'Store', 'shopping-bag']];
   var TAB_NAMES = { tasks: 'Tasks' }; // a tab's label when the page's name is too long for a 64px tab
   var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['freetime', 'Free time', 'calendar-clock'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network']];
   var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['permissions', 'Permissions', 'key-round'], ['audit', 'Audit log', 'scroll-text'], ['system', 'System', 'gauge']]; // Chapter settings is the Chapter group of Settings (Kingsley, 2026-12-07); feature switches are set in code, with no screen (Kingsley, 2026-12-08)
@@ -229,7 +229,7 @@ window.SCR = (function () {
   // HQ's pages and settings: [name, icon, where it lives, route, everyday words, who may open it ('' everyone, 'o' officers, 'a' admins)].
   var SRCH_PAGES = [
     ['Home', 'house', 'Menu', 'home', '', ''], ['Events', 'calendar-days', 'Menu', 'events', 'calendar', ''], ['Tasks and requirements', 'list-checks', 'Menu', 'tasks', 'to do progress hours', ''],
-    ['What I owe', 'wallet', 'Menu', 'owe', 'dues pay payment fees money', ''], ['Roster', 'users', 'Chapter', 'roster', 'members directory', ''], ['Leaderboards', 'list-ordered', 'Chapter', 'leaderboards', 'ranking', ''],
+    ['What I owe', 'wallet', 'Menu', 'owe', 'dues pay payment fees money', ''], ['Members', 'users', 'Chapter', 'roster', 'members directory', ''], ['Leaderboards', 'list-ordered', 'Chapter', 'leaderboards', 'ranking', ''],
     ['Shared files', 'folder', 'Chapter', 'files', 'documents bylaws', ''], ['Announcements', 'megaphone', 'Chapter', 'announcements', 'news', ''], ['Store', 'shopping-bag', 'Chapter', 'store', 'merch shop', ''],
     ['Notifications', 'bell', 'Your account', 'notifications', 'alerts', ''], ['Your profile', 'user', 'Your account', 'profile:' + D.me, 'photo', ''],
     ['Settings', 'settings', 'Your account', 'settings', 'preferences account', ''], ['Notification settings', 'bell', 'Settings › You', 'set-notifications', 'email push', ''],
@@ -684,8 +684,8 @@ window.SCR = (function () {
     var filterBtn = '<button type="button" class="btn' + (fOpen ? ' is-open' : '') + '" aria-haspopup="dialog" aria-expanded="' + fOpen + '" data-act="' + (fOpen ? 'rs:roster:overlay:' : 'filter') + '">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (nFilters ? U.counter(nFilters) : '') + '</button>';
     // A segmented control switches the view (2 options); phones show it icon only, so the search keeps its width.
     var viewSw = U.segs([['List', 'list'], ['Cards', 'layout-grid']], cards ? 1 : 0, { icons: true, act: 'rs:roster:view', aria: 'Show members as', style: 'flex:none' }); // icon only, like Shared files' view switch, so the header row keeps its tabs
-    var head = pageHead(ctx, 'Roster').replace(/<\/div><\/div>$/, '</div>' + U.btn('Family tree', { icon: 'network', size: 'lg', go: 'family-tree' }) + '</div>') + '<div class="bleed">' + U.tabs([{ t: 'Actives', n: D.counts.Active, cur: tab === 'Active', act: 'rtab:Active' }, { t: 'PNMs', n: D.counts['Potential New Member'], cur: tab === 'Potential New Member', act: 'rtab:Potential New Member' }, { t: 'Alumni', n: D.counts.Alum, cur: tab === 'Alum', act: 'rtab:Alum' }]) + '</div>' +
-      '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members', value: q, clear: !!q, live: !!ctx.demo, id: 'roster-q', aria: 'Search the roster', state: st.focus ? 'focus' : '' }) +
+    var head = pageHead(ctx, 'Members').replace(/<\/div><\/div>$/, '</div>' + U.btn('Family tree', { icon: 'network', size: 'lg', go: 'family-tree' }) + '</div>') + '<div class="bleed">' + U.tabs([{ t: 'Actives', n: D.counts.Active, cur: tab === 'Active', act: 'rtab:Active' }, { t: 'PNMs', n: D.counts['Potential New Member'], cur: tab === 'Potential New Member', act: 'rtab:Potential New Member' }, { t: 'Alumni', n: D.counts.Alum, cur: tab === 'Alum', act: 'rtab:Alum' }]) + '</div>' +
+      '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members', value: q, clear: !!q, live: !!ctx.demo, id: 'roster-q', aria: 'Search members', state: st.focus ? 'focus' : '' }) +
       '<span class="menu-anchor r ro-fanchor">' + filterBtn + (fOpen && ctx.size !== 'phone' ? filterPanel(ctx) : '') + '</span>' + viewSw + '</div>' +
       (st.filtered ? '<div class="chips">' + '<button type="button" class="chip" aria-label="Remove filter: Behind on Service" data-act="unfilter">Behind on <b>Service</b>' + I('x', 16) + '</button>' + '<button type="button" class="chip" aria-label="Remove filter: PNM class Fall 2025" data-act="unfilter">PNM class <b>Fall 2025</b>' + I('x', 16) + '</button><a href="#" data-act="unfilter">Clear filters</a></div>' : '');
     var body;
@@ -717,9 +717,16 @@ window.SCR = (function () {
       body = U.box({ head: tabCopy ? '<h2 class="t-section">' + people.length + ' members</h2>' : null, aside: tabCopy ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) : '', body: copyRow + people.map(memberRow).join('') }) + (st.filtered ? '' : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>');
     }
     var overlay = fOpen && ctx.size === 'phone' ? filterPanel(ctx) : ''; // tablet and desktop: the popover sits under the Filter button
-    // Details panel (tablet and desktop): a member's row opens their profile in the panel; "Open full page" opens the profile.
-    body = panelRows(ctx, body, 'profile', 'roster', st.panel);
-    if (st.panel && ctx.size !== 'phone') overlay = pagePanel(ctx, 'profile:' + st.panel, { title: U.name(D.member(st.panel)), list: people.map(function (x) { return x.id; }), key: st.panel, at: 'roster', total: D.counts[tab] });
+    // Kingsley, 2026-12-08: no drawer and no full profile beside the list. On desktop a row (or card) picks the member and the
+    // summary column shows just them: photo, name, pronouns and "View profile"; everything else is on their profile. Tablets and
+    // phones open the profile itself.
+    var sel = isD(ctx) && st.panel ? D.member(st.panel) : null;
+    if (isD(ctx)) body = body.replace(/data-go="profile:([\w-]+)"/g, function (m, id) { return 'data-act="rs:roster:panel:' + id + '"' + (sel && id === sel.id ? ' data-dp-on="" aria-current="true"' : ''); });
+    if (sel) {
+      var card = U.box({ cls: 'ro-pick', body: '<div class="ro-pick-b">' + U.av(sel, 64) + '<div class="ro-pick-n">' + esc(U.name(sel)) + '</div>' + (sel.pronouns ? '<div class="t-small muted">' + esc(sel.pronouns) + '</div>' : '') +
+        '<div class="ro-pick-a">' + U.btn('View profile', { icon: 'user', full: true, go: 'profile:' + sel.id }) + '</div>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'rs:roster:panel:', cls: 'ro-pick-x' }) + '</div>' });
+      body = summaryCols(ctx, body, [card]);
+    }
     return { nav: 'roster', body: head + body, overlay: overlay, toast: st.toast, width: isD(ctx) ? 'wide' : '' };
   };
   function filterPanel(ctx) {
@@ -756,7 +763,7 @@ window.SCR = (function () {
         (edit ? '<div style="margin-top:16px">' + edit + '</div>' : '') + '<div class="stack" style="margin-top:16px">' + U.box({ title: 'Contact', body: contact }) + positions + prog + about + '</div>';
     }
     var overlay = st.overlay === 'account' ? accountMenu(ctx) : '';
-    return { nav: own ? 'home' : 'roster', back: own ? null : 'Roster', body: body, toast: st.toast, overlay: overlay };
+    return { nav: own ? 'home' : 'roster', back: own ? null : 'Members', body: body, toast: st.toast, overlay: overlay };
   };
   function accountMenu(ctx) {
     // DESIGN.md › Member settings › Getting there: the name and sign-in email (not a button), then Your profile and

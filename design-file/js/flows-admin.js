@@ -96,7 +96,7 @@
           st('ch-type', { id: 'pledge', err: 'loop' }, 'A loop is refused', 'Active builds on Potential New Member already. Choose another type.', null, null, D)] },
         { label: 'Members have it this term', from: 'tye', act: 'Taps <b>Delete account type…</b>', steps: [
           st('ch-type', { overlay: 'refuse' }, 'Active can’t be deleted', '52 members have it. Give them another account type first.', 'Taps <b>See them on the roster</b>', 'See them on the roster', D),
-          st('roster', {}, 'Roster', null, null, null, D)] },
+          st('roster', {}, 'Members', null, null, null, D)] },
         { label: 'Another type builds on it', from: 'tyl', act: 'Opens <b>Potential New Member</b>', steps: [
           st('ch-type', { id: 'pledge' }, 'Potential New Member', null, 'Taps <b>Delete account type…</b>', 'Delete account type…', D),
           st('ch-type', { id: 'pledge', overlay: 'builds' }, 'Potential New Member can’t be deleted', 'Active builds on Potential New Member. Change Active first.', null, null, D)] },
