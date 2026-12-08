@@ -100,12 +100,12 @@
     var logoCtl;
     if (logo === 'uploading') logoCtl = U.box({ body: U.fileRow({ name: 'apo-logo.png', uploading: '0.4 of 1.1 MB', pct: 36 }) });
     else if (logo === 'small' || logo === 'notpng') logoCtl = U.box({ body: U.fileRow({ name: logo === 'small' ? 'apo-logo-small.png' : 'apo-logo.jpg', bad: logo === 'small' ? 'This logo is 300 × 300 pixels. Choose one at least 512 × 512.' : 'Choose a PNG file. PNGs keep the logo’s transparent background.' }) });
-    else logoCtl = '<div style="display:flex;gap:16px;align-items:center">' + prev + '<div><div class="btn-row">' + U.btn('Upload logo', { icon: 'upload', size: bsz(ctx) }) + (logo === 'uploaded' || logo === 'notsquare' ? U.btn('Remove logo', { v: 'danger-outline', size: d ? 'sm' : 'md', act: 'rs:ch-general:overlay:rmlogo' }) : '') + '</div><div class="t-small muted" style="margin-top:8px">' + esc(under) + '</div></div></div>' +
+    else logoCtl = '<div style="display:flex;gap:16px;align-items:center">' + prev + '<div><div class="btn-row">' + U.btn('Upload logo', { icon: 'upload', size: bsz(ctx), act: 'seq:rs:ch-general:logo:uploading~1200~rs:ch-general:logo:uploaded' }) + (logo === 'uploaded' || logo === 'notsquare' ? U.btn('Remove logo', { v: 'danger-outline', size: d ? 'sm' : 'md', act: 'rs:ch-general:overlay:rmlogo' }) : '') + '</div><div class="t-small muted" style="margin-top:8px">' + esc(under) + '</div></div></div>' +
       (logo === 'notsquare' ? '<div class="t-small muted" style="margin-top:8px">Your logo isn’t square, so HQ fits it inside the square.</div>' : '');
     var logoF = '<div class="field"><div class="f-label">Logo</div><div class="f-hint">A PNG with a transparent background, at least 512 × 512 pixels.</div>' + logoCtl + '</div>';
-    var color = '<div class="field"><div class="f-label">Chapter color</div><div class="f-hint">Used only for the logo mark, the app icon and the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="swatch" style="background:#003087" aria-label="Choose a color"></button>' + U.input({ value: st.badColor ? '#00308' : '#003087', state: st.badColor ? 'error' : '', style: 'width:136px' }) + '</div>' +
+    var color = '<div class="field"><div class="f-label">Chapter color</div><div class="f-hint">Used only for the logo mark, the app icon and the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><label class="swatch ad-swatch" style="background:' + esc(st.color || '#003087') + '"><input type="color" class="sr-only" value="' + esc(st.color || '#003087') + '" aria-label="Choose a color" data-chcolor></label>' + U.input({ value: st.badColor ? '#00308' : st.color || '#003087', state: st.badColor ? 'error' : '', style: 'width:136px' }) + '</div>' +
       (st.badColor ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter a color like #003087.</span></div>' : '') +
-      '<div class="strip" style="margin-top:12px">' + U.mark(28) + '<span class="appname">APO HQ</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">HQ puts white or dark letters on the color, whichever is easier to read.</div></div>';
+      '<div class="strip" style="margin-top:12px">' + (st.color ? U.mark(28).replace('class="mark"', 'class="mark" style="background:' + esc(st.color) + '"') : U.mark(28)) + '<span class="appname">APO HQ</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">HQ puts white or dark letters on the color, whichever is easier to read.</div></div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', st.saving || logo === 'uploading', 'chapter');
     if (logo === 'uploading') { b = saveBtns(ctx, 'Uploading…', 'Uploading…', false, 'chapter'); b.bar = b.bar.replace('class="btn primary', 'disabled class="btn primary'); b.deskFoot = b.deskFoot.replace('class="btn primary', 'disabled class="btn primary'); }
     var overlay = st.overlay === 'rmlogo' ? confirmIt(ctx, { title: 'Remove the logo?', text: 'HQ shows the placeholder mark until you upload another.', go: 'Remove logo', act: 'rs:ch-general:logo:placeholder' }) : '';
@@ -151,7 +151,11 @@
       var open = st.menu === k;
       var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + p[1], size: d ? 'md' : 'lg', act: 'rs:ch-menu:menu:' + (open ? '' : k) });
       var sw = '<label class="ad-show' + (off ? ' is-off' : '') + '"' + (off ? '' : ' data-act="rsm:ch-menu:hidden=' + hiddenWith(k, shown) + '|toast=' + (shown ? 'Hidden from the menu.' : 'Shown in the menu.') + '"') + '><span>Show</span><span class="sw' + (shown ? ' on' : '') + '" role="switch" aria-checked="' + shown + '" aria-label="Show ' + esc(p[1]) + '"' + (off ? ' aria-disabled="true"' : '') + '></span></label>';
-      return '<div class="row ad-mrow">' + U.btn('', { v: 'icon', icon: 'grip-vertical', aria: 'Move ' + p[1] + '. Space picks it up, the arrow keys move it.', size: 'md', cls: 'ad-grip' }) +
+      // The handle: pressing it (Space, or a click) picks the page up; the arrow keys move it, and pressing again puts it down.
+      var picked = st.picked === k;
+      var grip = U.btn('', { v: 'icon', icon: 'grip-vertical', aria: 'Move ' + p[1] + '. Space picks it up, the arrow keys move it.', size: 'md', cls: 'ad-grip' + (picked ? ' is-picked' : ''), act: 'rs:ch-menu:picked:' + (picked ? '' : k),
+        attrs: { id: 'grip-' + k, 'aria-pressed': String(picked), 'data-up': i > 0 ? 'rsm:ch-menu:' + key + '=' + moved(keys, i, -1) + '|menu=|toast=Moved.' : null, 'data-down': i < list.length - 1 ? 'rsm:ch-menu:' + key + '=' + moved(keys, i, 1) + '|menu=|toast=Moved.' : null } });
+      return '<div class="row ad-mrow' + (picked ? ' is-picked' : '') + '">' + grip +
         '<span class="ad-mic">' + I(p[2], 16) + '</span><div class="row-main"><div class="row-title">' + esc(p[1]) + '</div>' + (note ? '<div class="row-meta">' + note + '</div>' : '') + '</div>' + sw + anchoredMenu(more, 'More for ' + p[1], items, open) + '</div>';
     }
     var home = '<div class="row ad-mrow"><span class="ad-grip-gap"></span><span class="ad-mic">' + I('house', 16) + '</span><div class="row-main"><div class="row-title">Home</div><div class="row-meta">Always first</div></div></div>';
@@ -161,11 +165,16 @@
     var chapterBox = U.box({ title: 'Chapter', counter: chapterPages.filter(function (p) { return !isHidden(p[0]); }).length, body: chapterPages.map(function (p, i) { return pageRow(p, i, chapterPages, 'corder'); }).join(''), cls: chapterPages.some(function (p) { return p[0] === st.menu; }) ? 'ad-open' : '' });
     var officerBox = U.box({ title: 'Officer', counter: officerPages.filter(function (p) { return !isHidden(p[0]); }).length, body: officerPages.map(function (p, i) { return pageRow(p, i, officerPages, 'oorder'); }).join(''), cls: officerPages.some(function (p) { return p[0] === st.menu; }) ? 'ad-open' : '' });
     // The Links box (what was Menu links).
-    var LINKS = LINKS0.filter(function (l) { return !(st.removed && l[0] === 'Discord'); }).concat(st.added ? [['Instagram', 'https://instagram.com/aposdsu']] : []);
+    // st.removed: removed links' names ('|'-separated; true is Discord) ; st.lorder: the links' order by name ; st.link: whose menu or form is open
+    var gone = st.removed === true || st.removed === 'true' ? ['Discord'] : String(st.removed || '').split('|');
+    var LINKS = LINKS0.filter(function (l) { return gone.indexOf(l[0]) < 0; }).concat(st.added ? [['Instagram', 'https://instagram.com/aposdsu']] : []);
+    if (st.lorder) { var lo = String(st.lorder).split('|'); LINKS.sort(function (a, b) { return (lo.indexOf(a[0]) + 1 || 99) - (lo.indexOf(b[0]) + 1 || 99); }); }
+    var lnames = LINKS.map(function (l) { return l[0]; }), lmove = function (i, step) { var c = lnames.slice(); c.splice(i + step, 0, c.splice(i, 1)[0]); return c.join('|'); };
+    var linkWho = st.link || 'Discord';
     var linkRows = st.empty ? U.emptyRow('No links yet. Links show in every member’s menu, under Links.') : LINKS.map(function (l, i) {
-      var lopen = st.overlay === 'menu' && l[0] === 'Discord';
-      var items = [['Edit', 'rs:ch-menu:overlay:edit']].concat(i > 0 ? [['Move up', 'rsx:ch-menu:overlay::Moved.']] : []).concat(i < LINKS.length - 1 ? [['Move down', 'rsx:ch-menu:overlay::Moved.']] : []).concat(['-', ['Remove…', 'rs:ch-menu:overlay:remove', true]]);
-      var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: lopen ? 'rs:ch-menu:overlay:' : l[0] === 'Discord' ? 'rs:ch-menu:overlay:menu' : null });
+      var lopen = st.overlay === 'menu' && l[0] === linkWho;
+      var items = [['Edit', 'rs:ch-menu:overlay:edit']].concat(i > 0 ? [['Move up', 'rsm:ch-menu:overlay=|lorder=' + lmove(i, -1) + '|toast=Moved.']] : []).concat(i < LINKS.length - 1 ? [['Move down', 'rsm:ch-menu:overlay=|lorder=' + lmove(i, 1) + '|toast=Moved.']] : []).concat(['-', ['Remove…', 'rs:ch-menu:overlay:remove', true]]);
+      var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: lopen ? 'rs:ch-menu:overlay:' : 'rsm:ch-menu:overlay=menu|link=' + l[0] });
       return '<div class="row ad-row">' + U.av(null, 32, { icon: 'external-link' }) + '<div class="row-main"><div class="row-title">' + esc(l[0]) + '</div><div class="row-meta ad-ell">' + esc(l[1]) + '</div></div>' + anchoredMenu(more, 'More for ' + l[0], items, lopen) + '</div>';
     }).join('');
     var linksBox = U.box({ head: '<h2 class="t-section">Links</h2>' + (st.empty ? '' : U.counter(LINKS.length)), aside: !isP(ctx) ? addBtnHead('Add link', 'rs:ch-menu:overlay:add') : '', body: linkRows, cls: 'ad-relbox' + (st.overlay === 'menu' ? ' ad-open' : '') });
@@ -179,7 +188,7 @@
       var cancel = U.btn('Cancel', { act: 'close-overlay', size: isP(ctx) || ctx.size === 'tablet' ? 'lg' : 'md' });
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: st.overlay === 'edit' ? 'Edit link' : 'Add a link', body: '<div class="ad-dlgform">' + form + '</div>', foot: green + cancel, stack: true }) : SCR.dialog(ctx, { title: st.overlay === 'edit' ? 'Edit link' : 'Add a link', body: '<div class="ad-dlgform">' + form + '</div>', foot: cancel + green });
     }
-    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove Discord from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=true|toast=Removed.' });
+    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + esc(linkWho) + ' from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=' + gone.concat([linkWho]).filter(Boolean).join('|') + '|toast=Removed.' });
     var body = pagesBox + chapterBox + officerBox + linksBox + addBtnBelow(ctx, 'Add link', 'rs:ch-menu:overlay:add');
     return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and the rest are in More.', overlay: overlay, toast: st.toast });
   };
@@ -365,6 +374,7 @@
     ['pr', 'granted Event organiser to {r} for Spring 2027.', 'Service Chair', 'Position', 'Mar 14, 11:48 AM'], ['pr', 'added the account type {r}.', 'Honorary', 'Account type', 'Mar 13, 4:40 PM'], AUDIT[4],
     ['pr', 'changed the time zone in {r}.', 'Settings › General', 'Chapter setting', 'Mar 12, 2:05 PM'], ['pr', 'renamed the position {r}.', 'Publicity', 'Position', 'Mar 11, 10:17 AM'],
     ['pr', 'added the profile field {r}.', 'Hometown', 'Profile field', 'Mar 10, 7:55 PM'], ['pr', 'made {r} the executive board.', 'Executive Board', 'Group', 'Mar 9, 1:22 PM']];
+  var AUDIT_GO = { Term: 'ch-terms', Event: 'event:p1', Dues: 'money-dues-form', 'System setting': 'system', 'Menu link': 'ch-menu', Position: 'position', 'Account type': 'ch-types', 'Chapter setting': 'ch-general', 'Profile field': 'profile-fields', Group: 'groups' };
   function auditWho(id, size) {
     if (id === 'hq') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
     if (id === 'sys') return [U.av(null, size, { icon: 'shield' }), 'System admin'];
@@ -383,7 +393,9 @@
       filters = '<div class="ad-filters">' + '<button type="button" class="btn lg" data-act="rs:audit:overlay:filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered ? U.counter(2) : '') + '</button></div>' +
         (st.filtered ? '<div class="chips"><button type="button" class="chip">Person <b>Priya Raman</b>' + I('x', 16) + '</button><button type="button" class="chip">Dates <b>Last 7 days</b>' + I('x', 16) + '</button><a href="#" data-act="rs:audit:filtered:false">Clear filters</a></div>' : '');
     }
-    var linkR = function (a) { return a[6] ? '<span>' + esc(a[2]) + '</span>' : '<a href="#">' + esc(a[2]) + '</a>'; };
+    // A record opens its own page (a member's profile, the event, the term…).
+    var recGo = function (a) { var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[3]] || 'home'; };
+    var linkR = function (a) { return a[6] ? '<span>' + esc(a[2]) + '</span>' : '<a href="#" data-go="' + recGo(a) + '">' + esc(a[2]) + '</a>'; };
     var body;
     if (st.failed) body = failFlash(ctx);
     else if (st.empty || st.nomatch) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: '<a href="#" data-act="rs:audit:nomatch:false">Clear filters</a>' }) });
@@ -396,14 +408,14 @@
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
         // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
         var w = auditWho(a[0], 32), tag = a[6] ? 'div' : 'a';
-        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b> ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
+        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#" data-go="' + recGo(a) + '"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b> ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
       }).join('') }) + (st.loading ? '' : '<div class="ad-more">' + U.btn('Show more', { size: 'lg' }) + '</div>');
     }
     var overlay = '';
     if (st.overlay === 'filter' && !d) {
       var inner = U.field({ label: 'Person', input: '<div class="inp"><span class="v" style="gap:8px">' + U.av(who('pr'), 24) + '<span>Priya Raman</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear person', size: 'md' }) + '</div>' }) +
         U.field({ label: 'Kind of change', inp: { value: 'All changes', select: true } }) + U.field({ label: 'Dates', inp: { value: 'Last 7 days', select: true } });
-      var showB = U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: isP(ctx) ? 'grow' : '', act: 'rs:audit:filtered:true', attrs: isP(ctx) ? { style: 'flex:1' } : null }), clearB = U.btn('Clear all', { v: 'invisible', size: 'lg' });
+      var showB = U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: isP(ctx) ? 'grow' : '', act: 'rs:audit:filtered:true', attrs: isP(ctx) ? { style: 'flex:1' } : null }), clearB = U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:audit:filtered=false|overlay=' });
       // Tablet shows the sheet as a dialog whose footer runs right to left (from-sheet), so the green button goes first there to land on the right.
       overlay = SCR.sheet(ctx, { title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: isP(ctx) ? clearB + showB : showB + clearB });
     }
@@ -439,17 +451,18 @@
     var waiting = '<div class="row">' + ic('inbox') + '<div class="row-main"><div class="row-title">Waiting to go out</div><div class="row-meta">' + (gb ? '37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM' : 'Nothing waiting') + '</div></div></div>';
     boxes.push(U.box({ title: 'Google connection', aside: sysadmin ? '' : '<a href="#" data-go="ch-google">Google connection</a>', body: gAccount(ctx, 'send', gb ? 'broken' : 'connected', true) + gAccount(ctx, 'cal', 'connected', true) + waiting + (sysadmin ? '<div class="row t-small muted">An admin reconnects it in Chapter settings.</div>' : '') }));
     boxes.push(U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Tue, Mar 16, 3:12 AM' : 'Thu, Mar 18, 3:12 AM'), st.overdue ? '52 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) }));
-    var ext = function (t, s) { return '<a href="#" class="row row-link">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
+    var ext = function (t, s) { return '<a href="#" class="row row-link" data-act="toast:Opens ' + t + ' in a new tab.">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
     boxes.push(U.box({ title: 'Usage elsewhere', body: ext('PostHog', 'Errors and recordings') + ext('Vercel', 'Hosting') }));
     // What needs a look, at the top (DESIGN.md › System page: email, jobs, storage and Google): each problem a link to its row.
     var look = [], danger = false;
+    var LOOK_TO = { 'Compute hours run out Mar 24': 'Compute hours', 'Emails run out around 8 PM': 'Emails sent today', 'Emails sent today couldn’t be read': 'Emails sent today', 'File storage is 86% used': 'Files stored', 'Sending account disconnected': 'Google connection', 'Backup overdue': 'Backups' };
     if (!st.ok && dbItems.some(function (mt) { return mt.state === 'out'; })) { look.push('Compute hours run out Mar 24'); danger = true; }
     if (st.emailOut) { look.push('Emails run out around 8 PM'); danger = true; }
     if (st.fail) look.push('Emails sent today couldn’t be read');
     if (st.near) look.push('File storage is 86% used');
     if (gb) { look.push('Sending account disconnected'); danger = true; }
     if (st.overdue) { look.push('Backup overdue'); danger = true; }
-    var summary = st.loading ? '' : look.length ? U.flash(danger ? 'danger' : 'attention', look.length === 1 ? '1 thing needs a look' : look.length + ' things need a look', null, { extra: '<ul class="ad-look">' + look.map(function (t) { return '<li><a href="#">' + esc(t) + '</a></li>'; }).join('') + '</ul>' }) : '<p class="t-small muted">Everything is within its limit.</p>';
+    var summary = st.loading ? '' : look.length ? U.flash(danger ? 'danger' : 'attention', look.length === 1 ? '1 thing needs a look' : look.length + ' things need a look', null, { extra: '<ul class="ad-look">' + look.map(function (t) { return '<li><a href="#" data-act="dx-jump" data-to="' + esc(LOOK_TO[t] || '') + '">' + esc(t) + '</a></li>'; }).join('') + '</ul>' }) : '<p class="t-small muted">Everything is within its limit.</p>';
     // Desktop: the service boxes in two alternating columns, as Home's blocks; Usage elsewhere full width under both.
     var grid = isD(ctx) ? '<div class="ad-syscols"><div class="stack">' + [boxes[0], boxes[2], boxes[4]].join('') + '</div><div class="stack">' + [boxes[1], boxes[3], boxes[5]].join('') + '</div></div>' + boxes[6] : '<div class="stack">' + boxes.join('') + '</div>';
     return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + grid, banner: !sysadmin && gb ? gWarn('send') : '', toast: st.toast };
@@ -465,19 +478,21 @@
     var act = !isP(ctx) ? U.btn('Add an admin', { v: 'primary', size: 'lg', act: 'rs:admins:overlay:add' }) : U.btn('', { v: 'icon', icon: 'plus', aria: 'Add an admin', size: 'lg', act: 'rs:admins:overlay:add' });
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Admins</h1><div class="ph-sub">Admins can change every permission in HQ. They don’t need a position, and their role has no term.</div></div>' + act + '</div>';
     var box1 = st.empty ? U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'Add the first admin. They set up the chapter from there.' }) })
-      : U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox', body: list.map(function (a, i) {
-        return '<div class="row ad-row">' + U.av(who(a[0]), d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(nm(a[0])) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(a[0]), size: d ? 'md' : 'lg', act: i === 0 ? 'rs:admins:overlay:menu' : null }) + '</div>';
+      : U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (st.overlay === 'menu' ? ' ad-open' : ''), body: list.map(function (a, i) {
+        return '<div class="row ad-row">' + U.av(who(a[0]), d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(nm(a[0])) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' + anchoredMenu(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(a[0]), size: d ? 'md' : 'lg', act: st.overlay === 'menu' && (st.who || 'pr') === a[0] ? 'rs:admins:overlay:' : 'rsm:admins:overlay=menu|who=' + a[0] }), 'More for ' + nm(a[0]), [['Remove admin role…', st.one ? 'rs:admins:overlay:last' : 'rs:admins:overlay:remove', true]], st.overlay === 'menu' && (st.who || 'pr') === a[0]) + '</div>';
       }).join('') });
     var box2 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can see the System page', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find System in their Admin menu. They see the numbers but can’t change these settings.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div></div>' +
-      (st.one ? U.emptyRow('Only you can see the System page.') : U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' })) }) + '</div>';
+      // Its x takes them off at once (adding and removing save at once), with "Saved."
+      (st.one || st.seeOff ? U.emptyRow('Only you can see the System page.') : U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' }).replace('aria-label="Remove ' + nm('pr') + '"', 'aria-label="Remove ' + nm('pr') + '" data-act="rsm:admins:seeOff=true|toast=Saved."')) }) + '</div>';
     var overlay = '';
-    if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>' + rowMenu('More for Priya Raman', [['Remove admin role…', st.one ? 'rs:admins:overlay:last' : 'rs:admins:overlay:remove', true]], d ? 'top:194px;right:52px' : isP(ctx) ? 'top:276px;right:32px' : 'top:272px;right:48px');
+    if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>'; // the menu sits under its "…" (anchoredMenu)
     if (st.overlay === 'add') {
       var body = '<div class="field" style="margin-top:0"><div class="f-label">Person</div><div class="inp"><span class="v" style="gap:8px">' + U.av(who('jl'), 24) + '<span>Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md' }) + '</div></div><p class="t-small muted" style="margin-top:12px">They can change every permission until an admin or you remove it.</p>';
       var green = U.btn('Add admin', { v: 'primary', size: d ? 'md' : 'lg', act: 'toast:Jordan Lee is an admin.' }), cancel = U.btn('Cancel', { act: 'close-overlay', size: d ? 'md' : 'lg' });
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Add an admin', body: body, foot: green + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Add an admin', body: body, foot: cancel + green });
     }
-    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove Priya Raman’s admin role?', text: 'Priya Raman can no longer change permissions. Roles that come from positions stay.', go: 'Remove admin role', act: 'toast:Removed.' });
+    var wn = nm(st.who || 'pr');
+    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + wn + '’s admin role?', text: wn + ' can no longer change permissions. Roles that come from positions stay.', go: 'Remove admin role', act: 'toast:Removed.' });
     if (st.overlay === 'last') overlay = refuse(ctx, 'Priya Raman is the only admin', '<p>HQ needs someone who can change permissions. Add another admin first.</p>');
     return { sys: true, nav: 'admins', body: head + box1 + box2, overlay: overlay, toast: st.toast };
   };
@@ -500,7 +515,7 @@
     var off = !!st.off, e = st.err, dis = off ? 'disabled' : '';
     var name = off ? 'Jobs run today' : 'Database hours';
     var lv1 = e === 'level' ? '120' : off ? '80' : '50', lv2 = e === 'order' ? '40' : off ? '' : '80';
-    var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About alert levels', size: 'sm', cls: 'ad-info' }) + (st.tip === 'pop' ? '<span class="menu open-in ad-pop ad-popu" role="dialog" aria-label="About alert levels">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : st.tip ? '<span class="tip ad-tip" role="tooltip">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : '') + '</span>';
+    var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About alert levels', size: 'sm', cls: 'ad-info', act: 'rs:ss-alert:tip:' + (st.tip ? '' : 'pop') }) + (st.tip === 'pop' ? '<span class="menu open-in ad-pop ad-popu" role="dialog" aria-label="About alert levels">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : st.tip ? '<span class="tip ad-tip" role="tooltip">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : '') + '</span>';
     var form = '<div class="field" style="margin-top:0">' + U.check(!off, 'Send this alert', null, off ? 'rs:ss-alert-off:off:false' : null) + '</div>' +
       '<div class="ad-levels">' + U.field({ label: 'First alert at', right: tip, inp: { value: lv1, suffix: '%', state: e === 'level' ? 'error' : dis, cls: 'ad-num' } }) + U.field({ label: 'Second alert at', opt: true, inp: { value: lv2, suffix: '%', state: e === 'order' ? 'error' : dis, cls: 'ad-num' } }) + '</div>' +
       '<div class="f-hint" style="margin-top:8px">Of the limit.</div>' +
@@ -538,7 +553,7 @@
     // Settings below Everyone's aren't offered for admins.
     var radios = function (label, val, act, hints, min, hint) {
       var key = act.split(':').pop(), opts = [['off', 'Off', hints[2]], ['optional', 'Optional', hints[0]], ['required', 'Required', hints[1]]].filter(function (o) { return RANK[o[0]] >= min; });
-      var h = U.descSelect({ label: label, hint: hint, options: opts, cur: val, open: !off && st.open === key, act: off ? null : 'rs:ss-twostep:open:' + (st.open === key ? '' : key), pick: act.replace(/^rs:ss-twostep:(\w+)$/, 'rsm:ss-twostep:open=|$1='), w: isP(ctx) ? 0 : 320 });
+      var h = U.descSelect({ label: label, hint: hint, options: opts, cur: val, open: !off && st.open === key, act: off ? null : 'rs:ss-twostep:open:' + (st.open === key ? '' : key), disabled: off, pick: act.replace(/^rs:ss-twostep:(\w+)$/, 'rsm:ss-twostep:open=|$1='), w: isP(ctx) ? 0 : 320 });
       return off ? h.replace('<div class="field"', '<div class="field ad-dis"') : h;
     };
     // For everyone first: it limits For admins, so a change shows its effect below it.
@@ -562,7 +577,7 @@
     if (!st.out) {
       var html = U.md(md);
       if (isP(ctx)) html = html.replace(/<ul>([\s\S]*?)<\/ul>/, function (m, inner) {
-        var rows = inner.replace(/<li>\s*<a href="([^"]*)">([\s\S]*?)<\/a>\s*<\/li>/g, function (x, href, t) { return '<a class="row row-link ad-toc" href="' + href + '"><div class="row-main"><div class="row-title">' + t + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>'; });
+        var rows = inner.replace(/<li>\s*<a ([^>]*)>([\s\S]*?)<\/a>\s*<\/li>/g, function (x, at, t) { return '<a class="row row-link ad-toc" ' + at + '><div class="row-main"><div class="row-title">' + t + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>'; });
         return '<section class="box ad-tocbox">' + rows + '</section>';
       });
       return { nav: 'help', body: '<article class="reading ad-help">' + html + '</article>' };
@@ -599,12 +614,25 @@
     // Phones: the reason sits centred directly above the stacked buttons, next to the disabled one.
     return isP(ctx) ? SCR.sheet(ctx, { title: 'Report a bug', body: body, foot: off + send + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Report a bug', body: body, foot: off + cancel + send });
   }
+  // The demo's Menu handle and color field: a picked-up handle moves with the arrow keys (Escape puts it down), and the
+  // color input is the device's own color picker. A change reaches the demo as a click on a hidden button carrying its action.
+  if (typeof document !== 'undefined' && !window.__AD_WIRED) {
+    window.__AD_WIRED = true;
+    var fire = function (from, a) { var root = from.closest('.hq.app'); if (!root) return; var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', a); root.appendChild(b); b.click(); b.remove(); };
+    document.addEventListener('keydown', function (e) {
+      var g = e.target && e.target.closest && e.target.closest('.ad-grip.is-picked'); if (!g) return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); var a = g.getAttribute(e.key === 'ArrowUp' ? 'data-up' : 'data-down'); if (a) fire(g, a); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fire(g, 'rs:ch-menu:picked:'); }
+    }, true);
+    document.addEventListener('input', function (e) { var t = e.target; if (t && t.hasAttribute && t.hasAttribute('data-chcolor')) t.parentElement.style.background = t.value; });
+    document.addEventListener('change', function (e) { var t = e.target; if (t && t.hasAttribute && t.hasAttribute('data-chcolor')) fire(t, 'rs:ch-general:color:' + t.value); });
+  }
   window.ADMIN = { bugDialog: bugDialog, gWarn: gWarn };
   S.bug = function (ctx, st) {
     st = st || {};
     var r = S.home(ctx, {});
     r.overlay = bugDialog(ctx, st);
-    if (st.sent) { r.overlay = ''; r.toast = '<div class="toast" role="status">' + I('check', 16, 'ok') + '<span>Report sent. Thanks.</span><a class="act" href="#">View it</a></div>'; }
+    if (st.sent) { r.overlay = ''; r.toast = '<div class="toast" role="status">' + I('check', 16, 'ok') + '<span>Report sent. Thanks.</span><a class="act" href="#" data-act="toast:Opens in a new tab.">View it</a></div>'; }
     return r;
   };
 

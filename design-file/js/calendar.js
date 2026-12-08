@@ -464,7 +464,7 @@
       body = '<div class="stack">' + U.box({ body: U.skelRows(1) }) + U.box({ title: 'Show in HQ', body: U.skelRows(3) }) + U.box({ title: 'Events you sign up for', body: U.skelRows(1) }) + '</div>';
     } else if (state === 'none' || state === 'cancelled' || state === 'failed') {
       var fl = state === 'cancelled' ? U.flash('attention', 'Google Calendar wasn’t connected. Connect it when you’re ready.') + '<div style="height:16px"></div>'
-        : state === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
+        : state === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg', act: 'calconnect' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
       body = fl + U.box({ body: U.empty({ icon: 'calendar', title: 'Google Calendar isn’t connected', text: 'Connect it to see your own events next to the chapter’s and add events you sign up for to your calendar. Officers only ever see how many people are free, never who or why.', btn: U.btn('Connect Google Calendar', { v: 'primary', size: d ? 'md' : 'lg', act: 'calconnect' }) }) });
     } else {
       var catchup = state === 'catchup' || state === 'adding' ? U.flash('info', 'You’re signed up for 6 events this term that aren’t in your Google Calendar.', null, { extra: '<div style="margin-top:8px">' + U.btn(state === 'adding' ? 'Adding…' : 'Add 6 events to Personal', { size: 'sm', loading: state === 'adding', loadingText: 'Adding…', act: 'caladd6' }) + '</div>' }) + '<div style="height:16px"></div>' : '';

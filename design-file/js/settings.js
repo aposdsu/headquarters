@@ -140,7 +140,7 @@
       : n >= 2 ? U.flash('danger', 'Fix ' + n + ' problems before saving.', null, { extra: '<ul class="t-small">' + keys.map(function (k) { return '<li><a href="#">' + labels[k] + ': ' + esc(e[k].charAt(0).toLowerCase() + e[k].slice(1)) + '</a></li>'; }).join('') + '</ul>' }) : '';
     var val = function (k, dots) { return e[k] ? '' : st.filled || n ? dots : ''; };
     var form = '<p class="set-lead">' + (set ? 'Then you can sign in with your email and this password, as well as with Google.' : 'Changing it signs you out of HQ on your other devices.') + '</p>' + (top ? top + '<div class="set-gap"></div>' : '') +
-      (set ? '' : U.field({ label: 'Current password', right: '<a href="#" data-act="note:Forgot password">Forgot password?</a>', inp: { value: val('cur', '••••••••••'), state: e.cur ? 'error' : '' }, err: e.cur })) +
+      (set ? '' : U.field({ label: 'Current password', right: '<a href="#" data-act="rsm:forgot:state=ask">Forgot password?</a>', inp: { value: val('cur', '••••••••••'), state: e.cur ? 'error' : '' }, err: e.cur })) +
       U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: val('neu', '••••••••••••'), state: e.neu ? 'error' : '' }, err: e.neu }) +
       U.field({ label: 'Confirm new password', inp: { value: val('conf', '••••••••••••'), state: e.conf ? 'error' : '' }, err: e.conf });
     var label = set ? 'Set password' : 'Change password', busy = set ? 'Setting…' : 'Changing…';

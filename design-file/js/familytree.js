@@ -172,7 +172,7 @@
     var cards = lay.cards.map(function (c) { return cardHtml(ctx, c, { sel: o.sel, phone: phone }); }).join('');
     var zs = isD(ctx) ? 'md' : 'lg';
     var zoom = '<div class="ft-zoom" role="group" aria-label="Zoom">' + [['zoom-in', 'Zoom in', 'in'], ['zoom-out', 'Zoom out', 'out'], ['scan', 'Fit the family', 'fit'], ['locate-fixed', 'Find me', 'me']].map(function (b) {
-      return U.btn('', { icon: b[0], aria: b[1], size: zs, cls: 'sq', attrs: { 'data-ft': b[2], title: b[1] } });
+      return U.btn('', { icon: b[0], aria: b[1], size: zs, cls: 'sq', attrs: { 'data-ft': b[2], 'data-act': 'ft:' + b[2], title: b[1] } });
     }).join('') + '</div>';
     return '<div class="ft-dia' + (o.box ? ' box' : '') + (o.panel && o.shift ? ' has-panel' : '') + '" role="group" aria-label="Family tree diagram. Drag to move around." data-ftkey="' + esc(o.key) + '" data-w="' + lay.w + '" data-h="' + lay.h + '"' +
       (me ? ' data-mex="' + (me.x + CW / 2) + '" data-mey="' + (me.y + ch / 2) + '"' : '') + '>' +

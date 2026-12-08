@@ -79,7 +79,7 @@ The order inside the milestone, so that each step stands on the one before:
    - Onboarding.
    - Members changing their own sign-in email (after disconnecting Google sign-in), and officers changing it for them.
 6. **Roster tools:**
-   - The roster check page, the graduation order and changing a member's status (a permission).
+   - The officer table in Members and invitations (choose columns, filter and sort by any column, edit in place and in bulk; it replaces the roster check page), the graduation order and changing a member's status (a permission).
    - The family tree: families, each holding several lines, drawn as a tree members drag, zoom and expand to the whole window, with a list view too. Several bigs per member, official or unofficial, and the "Edit the family tree" and "Manage families" permissions (client decision, 2026-12-08).
    - The member timeline.
    - Removing and deleting members.

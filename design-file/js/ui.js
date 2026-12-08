@@ -22,7 +22,7 @@ window.U = (function () {
   function reqLbl(text) { var c = colorOf(text); return c ? '<span class="lbl req c-' + c + '"><span class="lt">' + esc(text) + '</span></span>' : lbl('', text); }
   function calDot(name, big) { var c = colorOf(name); return c ? '<i class="cdot c-' + c + (big ? ' d10' : '') + '" aria-hidden="true"></i>' : ''; }
   function swatches(name, o) {
-    o = o || {}; var cur = colorOf(name);
+    o = o || {}; var cur = o.cur || colorOf(name); // o.cur: a color just chosen
     return '<div class="csws' + (o.row8 ? ' row8' : '') + '" role="radiogroup" aria-label="Color for ' + esc(name) + '">' + window.DATA.colorOrder.map(function (k) {
       var on = k === cur;
       return '<button type="button" role="radio" aria-checked="' + on + '" aria-label="' + k[0].toUpperCase() + k.slice(1) + '" class="csw c-' + k + (on ? ' on' : '') + '"' + (o.act ? ' data-act="' + o.act + ':' + k + '"' : '') + '>' + (on ? I('check', 16) : '') + '</button>';
@@ -188,8 +188,8 @@ window.U = (function () {
     var meta = o.uploading ? '<div class="row-meta tnum">' + esc(o.uploading) + '</div><div class="pbar thin" role="progressbar" aria-label="Uploading ' + esc(o.name) + '"><i style="width:' + o.pct + '%"></i></div>' :
       o.bad ? '<div class="f-err" style="margin-top:0">' + o.bad + '</div>' : '<div class="row-meta">' + esc(o.meta) + '</div>';
     var tail = o.uploading || o.bad ? btn('', { v: 'icon', icon: 'x', aria: (o.uploading ? 'Cancel ' : 'Dismiss ') + o.name }) :
-      (o.one ? btn('Replace', { size: 'sm' }) : '') + btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + o.name });
-    return '<div class="file-row">' + thumb + '<div class="row-main"><div class="fn">' + (o.saved ? '<a href="#">' + esc(o.name) + '</a>' : esc(o.name)) + '</div>' + meta + '</div><div style="display:flex;gap:8px;align-items:center">' + tail + '</div></div>';
+      (o.one ? btn('Replace', { size: 'sm', act: o.replaceAct || 'toast:Opens the file chooser.' }) : '') + btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + o.name });
+    return '<div class="file-row">' + thumb + '<div class="row-main"><div class="fn">' + (o.saved ? '<a href="#" data-act="toast:Opens in a new tab.">' + esc(o.name) + '</a>' : esc(o.name)) + '</div>' + meta + '</div><div style="display:flex;gap:8px;align-items:center">' + tail + '</div></div>';
   }
   function qr() {
     // A placeholder pattern drawn like a QR code (finder squares and modules). It is not scannable.
@@ -228,7 +228,7 @@ window.U = (function () {
       var on = x[0] === cur[0];
       return '<a href="#" class="menu-item sel-opt ds-opt" role="option" aria-selected="' + on + '"' + (o.pick ? ' data-act="' + o.pick + x[0] + '"' : '') + '><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t"><span>' + esc(x[1]) + '</span>' + (x[2] ? '<span class="ds-d">' + esc(x[2]) + '</span>' : '') + '</span></a>';
     }).join('');
-    var b = '<span class="sel-anchor ds-anchor"' + (o.w ? ' style="max-width:' + o.w + 'px"' : '') + '><button type="button" class="inp select selbtn' + (o.open ? ' focus' : '') + '" aria-haspopup="listbox" aria-expanded="' + !!o.open + '" aria-label="' + esc(o.label) + ', ' + esc(cur[1]) + '"' + (o.act ? ' data-act="' + o.act + '"' : '') + '><span class="v"><span class="vt">' + esc(cur[1]) + '</span></span>' + I('chevron-down', 16) + '</button>' +
+    var b = '<span class="sel-anchor ds-anchor"' + (o.w ? ' style="max-width:' + o.w + 'px"' : '') + '><button type="button" class="inp select selbtn' + (o.open ? ' focus' : '') + '" aria-haspopup="listbox" aria-expanded="' + !!o.open + '" aria-label="' + esc(o.label) + ', ' + esc(cur[1]) + '"' + (o.act ? ' data-act="' + o.act + '"' : '') + (o.disabled ? ' disabled' : '') + '><span class="v"><span class="vt">' + esc(cur[1]) + '</span></span>' + I('chevron-down', 16) + '</button>' +
       (o.open ? '<div class="popover menu open-in sel-menu ds-menu" role="listbox" aria-label="' + esc(o.label) + '">' + items + '</div>' : '') + '</span>';
     return '<div class="field"' + (o.id ? ' id="' + o.id + '"' : '') + '><div class="f-label"><span>' + esc(o.label) + '</span>' + (o.opt ? '<span class="opt">Optional</span>' : '') + '</div>' + (o.hint ? '<div class="f-hint">' + o.hint + '</div>' : '') + b +
       (cur[2] ? '<div class="ds-help">' + esc(cur[2]) + '</div>' : '') + '</div>';
@@ -277,7 +277,12 @@ window.U = (function () {
   // Minimal Markdown for the reading pages: headings, paragraphs, lists, tables, links, bold, HTML comments.
   function md(src) {
     var inline = function (t) {
-      return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="#" title="$2">$1</a>').replace(/`([^`]+)`/g, '<code>$1</code>');
+      // In the demo a link goes where it points: HQ's own pages open in the demo, anything else says it opens in a new tab.
+      var link = function (all, txt, href) {
+        var to = href.charAt(0) === '#' ? 'data-act="dx-jump"' : href === '/' ? 'data-go="signin"' : /^\/privacy/.test(href) ? 'data-go="privacy"' : /^\/about/.test(href) ? 'data-go="about"' : 'data-act="toast:Opens in a new tab."';
+        return '<a href="#" title="' + href + '" ' + to + '>' + txt + '</a>';
+      };
+      return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, link).replace(/`([^`]+)`/g, '<code>$1</code>');
     };
     // Drop HTML comments, repeating until none are left (every line is escaped below as well).
     var text = String(src), prev;

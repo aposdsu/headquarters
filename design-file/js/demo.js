@@ -32,7 +32,7 @@ window.DEMO = (function () {
   /* ---------- Routes ---------- */
   var JUMPS = [
     ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Events: List', 'calview:list'], ['Events: Day', 'calview:day'], ['Events: Week (3 days on a phone)', 'calview:week'], ['Events: Month', 'calview:month'], ['Your settings', 'settings'], ['Your settings: Account', 'set-account'], ['Your settings: Notifications', 'set-notifications'], ['Your settings: Google Calendar', 'gcal'], ['Your settings: Privacy', 'set-privacy'], ['Members', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks and requirements', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Customize home', 'customize'], ['Shared files', 'files']]],
-    ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['Chapter settings', 'chapter']]],
+    ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Import a spreadsheet', 'import'], ['Chapter settings', 'chapter']]],
     ['Events', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Meeting minutes on an event', 'meeting']]],
@@ -88,7 +88,6 @@ window.DEMO = (function () {
       case 'files': st = S.rs.files || {}; break; // comms.js draws it
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', extra: true, decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
-      case 'roster-check': st = { mode: S.check.mode, tab: S.check.tab, overlay: ov === 'leave' ? 'leave' : null, emptyTab: S.check.tab === 'bounce' && S.check.saves > 1 }; break;
       case 'import': st = { step: S.imp.step, file: S.imp.file, tab: S.imp.tab }; break;
       case 'event-form': st = evMerge({}, S.rs['event-form']); break;
       case 'chapter': st = {}; break;
@@ -114,6 +113,7 @@ window.DEMO = (function () {
     if (ov === 'account') page.overlay = SCR.accountMenu(ctx); // the bell has no menu: it opens the notifications page
     if (ov === 'search') page.overlay = SCR.searchOverlay(ctx, S.srch); // Components › Search
     if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
+    if (ov === 'ask' && S.ask) page.overlay = askDialog(ctx); // a control's confirmation (ask: acts)
     if ((r === 'home' || r === 'announcements') && !S.urgentOff && S.role !== 'sysadmin') page.banner = page.banner || SCR.urgentBanner(); // until it's dismissed
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
     if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0 && !(r === 'profile' && (!p.id || p.id === D.me))) page.back = 'Back'; // top-level pages (Notifications, Your profile) have no way back (Kingsley, 2026-12-08)
@@ -132,6 +132,7 @@ window.DEMO = (function () {
     var hours = device.querySelector('.cal-scroll'), hoursTop = keepScroll && hours ? hours.scrollTop : null; // a time grid keeps the hour it showed
     var active = document.activeElement, activeId = active && active.id, caret = active && active.selectionStart;
     device.innerHTML = screen();
+    wire(); // controls the screen left unwired get their standard behaviour
     fitDevice();
     var sc2 = device.querySelector('.main-scroll'); if (sc2) sc2.scrollTop = top;
     if (activeId) { var el = device.querySelector('#' + activeId); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) { /* not a text input */ } } }
@@ -163,6 +164,7 @@ window.DEMO = (function () {
   function knowTarget(t) { if (KNOWN.indexOf(t) < 0) KNOWN.push(t); }
   function knownTarget(t) { var i = KNOWN.indexOf(t); return i >= 0 ? KNOWN[i] : null; }
   JUMPS.forEach(function (g) { g[1].forEach(function (j) { knowTarget(j[1]); }); });
+  knowTarget('roster-check'); // the old Roster check address: the officer table, Missing required fields
   function syncHash(replace) {
     var h = hashOf();
     knowTarget(h.slice(6));
@@ -184,8 +186,11 @@ window.DEMO = (function () {
   }
   function go(target, opt) {
     opt = opt || {};
-    if (S.route === 'roster-check' && (S.check.mode === 'unsaved') && target !== 'roster-check' && !opt.force) { S.pending = target; S.overlay = 'leave'; if (opt.fromHash) syncHash(true); render(true); return; }
+    // The officer table with unsaved cells asks first (Members and access › The officer table › Editing; Table › Editable cells).
+    if (S.route === 'members' && S.rs.members && S.rs.members.chg && String(target).split(':')[0] !== 'members' && !opt.force) { S.pending = target; S.rs.members.overlay = 'leave'; if (opt.fromHash) syncHash(true); render(true); return; }
     var parts = String(target).split(':'), r = parts[0], id = parts[1];
+    // Roster check is part of the officer table now (Kingsley, 2026-12-08): its old address opens the Members tab filtered to Missing required fields.
+    if (r === 'roster-check') { S.rs.members = { tab: 'members', qMissing: true }; r = 'members'; id = null; }
     if (r === 'bug') { S.overlay = 'bug'; S.rs.bug = S.rs.bug || {}; render(true); return; } // Report a bug opens over the page
     // The Calendar is part of Events now: old calendar links open Events, calview:<view> in that view.
     if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'events'; id = null; }
@@ -283,7 +288,148 @@ window.DEMO = (function () {
     S.toast = { text: text, kind: kind || 'ok', undo: undo || null };
     if (kind !== 'error') timer = setTimeout(function () { S.toast = null; render(true); }, undo ? 8000 : 4000);
   }
-  function note(label) { S.note = { html: '“' + esc(label) + '” isn’t designed yet. It’s listed on the Gaps page.' }; renderNote(); }
+
+  /* ---------- Controls a screen draws without wiring them (feedback 2026-12-08: nothing in the demo may do nothing) ----------
+     After each render, wire() gives each such control its standard behaviour by kind (DESIGN.md › Components):
+     a sortable header sorts its table (Table › Sortable headers); "Show more" adds the next rows (Page patterns › Long lists);
+     a chosen row's x, an option's or a part's x takes it out of the form (Chosen list); Move up and Move down reorder a list;
+     a phone number or email beside a Copy button copies it. What a control did is kept per screen in S.dx and replayed.
+     Every state (feedback 2026-12-08): a link in a "Fix 2 problems" flash moves to its field (Forms); a single choice's x clears it
+     (Picker › Choosing one); a segmented control without its own act picks the segment; "Use $95.00" fills its field (Money);
+     "Add size" and "Add option" add an empty row; the crop slider's zoom buttons zoom; a failed box's "Try again" loads it. */
+  var DX_OFF = ['roster', 'members', 'roster-check']; // being redesigned separately
+  var DX_DROP = '.chosen, .fe-opt, .rq-part, .file-row, .mb-stage, .rp-col, .ev-size, tr, .row';
+  var DX_MOVE = '.mb-stage, .rp-col, .chosen, .row, tr, .box';
+  function dxState() { var k = key(S.route, S.params); S.dx = S.dx || {}; return S.dx[k] || (S.dx[k] = { drop: [], moves: [], more: false, sort: null, clear: [], segs: {}, fill: [], adds: [], zoom: 0 }); }
+  function dxFind(lab) { var p = lab.split('#'), all = device.querySelectorAll('[aria-label="' + p[0].replace(/"/g, '\\"') + '"]'); return all[+p[1] || 0] || null; }
+  function dxLab(el) { var lab = el.getAttribute('aria-label') || '', all = device.querySelectorAll('[aria-label="' + lab.replace(/"/g, '\\"') + '"]'); return lab + '#' + Array.prototype.indexOf.call(all, el); }
+  function dxFree(el) { return !el.closest('[data-act], [data-go], [data-ft], [data-rte]') && !el.disabled; }
+  function dxIcon(b) { var svg = b.querySelector('svg'), t = document.createElement('div'); if (!svg) return ''; t.innerHTML = I('arrow-up', 16); return t.firstChild.innerHTML === svg.innerHTML ? 'arrow-up' : ''; }
+  function dxCell(tr, c) { var td = tr.children[c]; return td ? td.textContent.trim() : ''; }
+  function dxVal(t) { var n = t.replace(/[$,%\s]|hours?|h\b/gi, ''); if (n !== '' && !isNaN(+n)) return +n; var dt = Date.parse(t.replace(/ at /, ' ') + (/\d{4}/.test(t) ? '' : ' 2027')); return isNaN(dt) || !/\d/.test(t) ? null : dt; }
+  // Gives each control a screen drew without an act its standard one, by kind. The demo runs it after each render, and the
+  // design file's canvas runs it on every frame, so a frame shows the same wiring the demo uses.
+  function tag(root) {
+    var tables = root.querySelectorAll('table');
+    root.querySelectorAll('button, a, [role=button]').forEach(function (el) {
+      if (!dxFree(el)) return;
+      var lab = el.getAttribute('aria-label') || '', txt = el.textContent.trim().replace(/\s+/g, ' ');
+      if (el.matches('button.sort') && el.closest('table')) {
+        var tbl = el.closest('table'), ti = Array.prototype.indexOf.call(tables, tbl), ci = Array.prototype.indexOf.call(el.closest('tr').children, el.closest('th'));
+        el.setAttribute('data-act', 'dx-sort:' + ti + ':' + ci);
+      } else if (/^Show (\d+ )?more$/.test(txt)) el.setAttribute('data-act', 'dx-more');
+      // An x in a form's list (a chosen row, an option, a part, a size, a file being added) takes it out; nothing saves until the form does.
+      else if (/^(Remove|Cancel|Dismiss) /.test(lab) && (el.closest('.chosen, .fe-opt, .rq-part, .mb-stage, .file-row, .chip') || (el.closest('.field, .form-section') && el.closest('.row')))) el.setAttribute('data-act', 'dx-drop');
+      else if (el.matches('.chip')) el.setAttribute('data-act', 'dx-drop'); // a filter chip's x takes that filter off
+      else if (/^Move (.* )?(up|down)$/.test(lab) && el.closest('.mb-stage, .rp-col, .box-h')) el.setAttribute('data-act', 'dx-move');
+      else if (el.tagName === 'A' && el.closest('.fact') && el.closest('.fact').querySelector('[aria-label^="Copy"]')) el.setAttribute('data-act', 'toast:Copied.');
+      else if (el.tagName === 'A' && el.closest('.flash.danger')) el.setAttribute('data-act', 'dx-field');
+      else if (/^Clear( |$)/.test(lab) && el.closest('.inp')) el.setAttribute('data-act', 'dx-clear');
+      else if (el.matches('.seg') && el.closest('.segs')) el.setAttribute('data-act', 'dx-seg');
+      else if (el.tagName === 'A' && /^Use \$[\d,.]+$/.test(txt)) el.setAttribute('data-act', 'dx-fill');
+      else if (/^Add (size|option)$/.test(txt) && el.closest('.field')) el.setAttribute('data-act', 'dx-addrow');
+      else if (/^Zoom (in|out)$/.test(lab) && el.closest('.slider')) el.setAttribute('data-act', 'dx-zoom:' + (lab === 'Zoom in' ? 1 : -1));
+      else if (txt === 'Try again' && el.closest('.flash')) el.setAttribute('data-act', 'toast:Loaded.');
+    });
+  }
+  function wire() {
+    if (DX_OFF.indexOf(S.route) >= 0) return;
+    var x = dxState();
+    x.drop.forEach(function (lab) { var b = dxFind(lab), r = b && b.closest(DX_DROP); if (r) r.remove(); });
+    x.moves.forEach(function (lab) {
+      var b = dxFind(lab), r = b && b.parentElement && b.closest(DX_MOVE); if (!r) return;
+      var up = /up(#\d+)?$/.test(lab), sib = up ? r.previousElementSibling : r.nextElementSibling;
+      if (sib && sib.tagName === r.tagName) r.parentNode.insertBefore(up ? r : sib, up ? sib : r);
+    });
+    // After moves: the first row's Move up and the last row's Move down are disabled again, and numbered rows renumber.
+    device.querySelectorAll('.mb-stage-box .box').forEach(function (bx) {
+      var rows = bx.querySelectorAll('.mb-stage');
+      rows.forEach(function (r, i) { var u = r.querySelector('[aria-label$=" up"]'), dn = r.querySelector('[aria-label$=" down"]'), n = r.querySelector('.mb-n'); if (u) u.disabled = i === 0; if (dn) dn.disabled = i === rows.length - 1; if (n) n.textContent = (i + 1) + '.'; });
+    });
+    x.clear.forEach(function (lab) {
+      var b = dxFind(lab), inp = b && b.closest('.inp'); if (!inp) return;
+      inp.classList.remove('error');
+      inp.innerHTML = I('search', 16) + '<span class="v"><span class="ph-text">' + (inp.querySelector('.av.sq') ? 'Search people, groups and positions' : 'Search members') + '</span></span>';
+    });
+    var segs = device.querySelectorAll('.segs .seg');
+    Object.keys(x.segs).forEach(function (i) { var b = segs[+i]; if (!b) return; b.parentElement.querySelectorAll('.seg').forEach(function (o) { var on = o === b; o.classList.toggle('sel', on); o.setAttribute('aria-checked', String(on)); }); });
+    var uses = Array.prototype.filter.call(device.querySelectorAll('a'), function (a) { return /^Use \$/.test(a.textContent.trim()); });
+    x.fill.forEach(function (i) { var a = uses[i], f = a && a.closest('.field'), v = f && f.querySelector('.inp .v'); if (v) { v.innerHTML = '<span class="vt tnum">' + esc(a.textContent.trim().replace(/^Use \$/, '')) + '</span>'; f.querySelectorAll('.inp').forEach(function (n) { n.classList.remove('error'); }); } });
+    x.adds.forEach(function (lab) {
+      var b = Array.prototype.filter.call(device.querySelectorAll('button'), function (n) { return n.textContent.trim() === lab; })[0], f = b && b.closest('.field'); if (!f) return;
+      var rows = f.querySelectorAll('.fe-opt, .box > .row'), last = rows[rows.length - 1]; if (!last) return;
+      var c = last.cloneNode(true); c.querySelectorAll('.vt').forEach(function (t) { t.outerHTML = '<span class="ph-text">' + (lab === 'Add option' ? 'Option ' + (rows.length + 1) : '') + '</span>'; });
+      c.querySelectorAll('[aria-label^="Remove "]').forEach(function (n) { n.setAttribute('aria-label', n.getAttribute('aria-label').replace(/^(Remove \w+).*$/, '$1') + ' ' + (rows.length + 1)); });
+      last.parentNode.insertBefore(c, last.nextSibling);
+    });
+    if (x.zoom) device.querySelectorAll('.slider').forEach(function (sl) { var z = Math.max(0, Math.min(100, 40 + 20 * x.zoom)), fill = sl.querySelector('.trk i'), knob = sl.querySelector('.knob'); if (fill) fill.style.width = z + '%'; if (knob) { knob.style.left = z + '%'; knob.setAttribute('aria-valuenow', z); } });
+    tag(device);
+    if (x.sort) {
+      var tbl = device.querySelectorAll('table')[x.sort.t], body = tbl && tbl.tBodies[0];
+      if (body) {
+        var rows = Array.prototype.slice.call(body.rows).filter(function (r) { return !/total/i.test(r.className + ' ' + dxCell(r, 0)); }), fixed = Array.prototype.slice.call(body.rows).filter(function (r) { return rows.indexOf(r) < 0; });
+        var sgn = x.sort.dir === 'asc' ? 1 : -1;
+        rows.sort(function (a, b) { var ta = dxCell(a, x.sort.c), tb = dxCell(b, x.sort.c), va = dxVal(ta), vb = dxVal(tb); return sgn * (va != null && vb != null ? va - vb : ta.localeCompare(tb)); });
+        rows.concat(fixed).forEach(function (r) { body.appendChild(r); });
+        tbl.querySelectorAll('thead th').forEach(function (th, ci) {
+          var b = th.querySelector('button.sort'); if (!b) return;
+          var on = ci === x.sort.c, svg = b.querySelector('svg');
+          b.classList.toggle('on', on); th.setAttribute('aria-sort', on ? (x.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+          if (svg) svg.outerHTML = I(on ? (x.sort.dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16);
+        });
+      }
+    }
+    if (x.more) device.querySelectorAll('[data-act="dx-more"]').forEach(function (b) {
+      var mr = b.classList.contains('row') ? b : b.closest('.box .row');
+      if (mr) { Array.prototype.slice.call(mr.parentElement.children).forEach(function (r) { if (r !== mr && r.classList.contains('row')) { var c = r.cloneNode(true); c.removeAttribute('id'); mr.parentElement.insertBefore(c, mr); } }); mr.remove(); return; } // a "Show 12 more" row at a list's end
+      var wrap = b.parentElement, box = wrap.previousElementSibling; while (box && !box.querySelector('.row, tbody tr')) box = box.previousElementSibling;
+      var list = box && (box.querySelector('tbody') || box.querySelector('.row').parentElement);
+      if (list) Array.prototype.slice.call(list.children).forEach(function (r) { var c = r.cloneNode(true); c.removeAttribute('id'); list.appendChild(c); });
+      wrap.remove();
+    });
+  }
+  function dxAct(k, v, el) {
+    var x = dxState();
+    switch (k) {
+      case 'dx-sort': {
+        var p = v.split(':'), t = +p[0], c = +p[1], th = el.closest('th'), was = x.sort && x.sort.t === t && x.sort.c === c ? x.sort.dir : el.classList.contains('on') ? (th.getAttribute('aria-sort') === 'ascending' || dxIcon(el) === 'arrow-up' ? 'asc' : 'desc') : null;
+        // A column's first press sorts the way people read it first: names A to Z, numbers and dates largest and newest first.
+        var tbl = el.closest('table'), sample = tbl.tBodies[0] && tbl.tBodies[0].rows[0] ? dxCell(tbl.tBodies[0].rows[0], c) : '';
+        x.sort = { t: t, c: c, dir: was ? (was === 'asc' ? 'desc' : 'asc') : dxVal(sample) != null ? 'desc' : 'asc' };
+        return;
+      }
+      case 'dx-more': x.more = true; return;
+      case 'dx-clear': x.clear.push(dxLab(el)); return;
+      case 'dx-seg': x.segs[Array.prototype.indexOf.call(device.querySelectorAll('.segs .seg'), el)] = 1; return;
+      case 'dx-fill': x.fill.push(Array.prototype.filter.call(device.querySelectorAll('a'), function (a) { return /^Use \$/.test(a.textContent.trim()); }).indexOf(el)); return;
+      case 'dx-addrow': x.adds.push(el.textContent.trim()); return;
+      case 'dx-zoom': x.zoom = Math.max(-2, Math.min(3, x.zoom + (+v))); return;
+      // A link in a "Fix 2 problems" flash moves to its field (Components › Forms): the field its href names, or the one whose
+      // label or error the link's words start with. It scrolls into view and takes focus.
+      case 'dx-field': {
+        var want = (el.textContent || '').trim(), href = el.getAttribute('href') || '', head = want.split(':')[0].trim().toLowerCase(), msg = want.replace(/^[^:]*:\s*/, '').replace(/\.$/, '').toLowerCase();
+        var hit = href.length > 1 && /^#[\w-]+$/.test(href) ? device.querySelector(href) : null;
+        if (hit && !hit.closest('.field')) hit = hit.closest('[id]') || hit; else if (hit) hit = hit.closest('.field');
+        if (!hit) Array.prototype.some.call(device.querySelectorAll('.field'), function (f) {
+          var l = f.querySelector('.f-label'), e = f.querySelector('.f-err'), lt = l ? l.textContent.trim().toLowerCase() : '', et = e ? e.textContent.trim().replace(/\.$/, '').toLowerCase() : '';
+          if ((et && (et === msg || msg.indexOf(et) === 0 || et.indexOf(msg) === 0)) || (lt && head && lt.indexOf(head) === 0)) { hit = f; return true; } return false;
+        });
+        // A row inside a field (one amount per account type): the row whose title the link names.
+        if (!hit) Array.prototype.some.call(device.querySelectorAll('.row'), function (r) { var t = r.querySelector('.row-title'); if (t && t.textContent.trim().toLowerCase() === head && r.querySelector('.f-err, .error')) { hit = r; return true; } return false; });
+        if (hit) { hit.scrollIntoView({ block: 'center' }); var fc = hit.querySelector('input, textarea, [contenteditable], .inp.error, .inp, .ta') || hit; if (!/^(INPUT|TEXTAREA|BUTTON|A)$/.test(fc.tagName) && !fc.isContentEditable) fc.setAttribute('tabindex', '-1'); fc.focus(); }
+        return;
+      }
+      // Form edits: they're kept until the form's Save (the graduation order saves with its group's "Save changes").
+      case 'dx-drop': x.drop.push(dxLab(el)); return;
+      case 'dx-move': x.moves.push(dxLab(el)); return;
+    }
+  }
+  // A confirmation (the confirmation pattern) for a control whose screen has none of its own: ask:<title>~<text>~<button>~<act after>
+  function askDialog(ctx) {
+    var a = S.ask, d = ctx.size !== 'phone';
+    var main = U.btn(a.btn, { v: a.green ? 'primary' : 'danger', size: d && ctx.size === 'desktop' ? 'md' : 'lg', act: 'ask-yes' }), cancel = U.btn('Cancel', { act: 'close-overlay', size: d && ctx.size === 'desktop' ? 'md' : 'lg', attrs: { 'data-autofocus': '' } });
+    return d ? SCR.dialog(ctx, { title: a.title, body: '<p>' + esc(a.text) + '</p>', foot: cancel + main }) : SCR.sheet(ctx, { title: a.title, body: '<p>' + esc(a.text) + '</p>', foot: main + cancel, stack: true });
+  }
 
   /* ---------- Actions inside the app ---------- */
   function act(a, el) {
@@ -313,14 +459,24 @@ window.DEMO = (function () {
         hcAct(k, v); break;
       case 'close-overlay': S.panel = null; S.hc.menu = null; S.hc.picked = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
         if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
+      case 'leave-go': { if (S.rs[S.route]) { S.rs[S.route].chg = ''; S.rs[S.route].failed = ''; S.rs[S.route].overlay = null; } var lg = S.pending; S.pending = null; go(lg || 'home', { force: true }); return; } // Leave without saving? › Leave
       case 'toast': toast(v); if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; break;
+      case 'dx-sort': case 'dx-more': case 'dx-drop': case 'dx-move': case 'dx-clear': case 'dx-seg': case 'dx-fill': case 'dx-addrow': case 'dx-zoom': dxAct(k, v, el); break;
+      case 'dx-field': dxAct(k, v, el); return; // moves focus; nothing to draw
+      // A link to a section of the same page (Help's "On this page"): scrolls to the heading with the link's words.
+      // A problem in the System page's summary scrolls to its row the same way (data-to names the row).
+      case 'dx-jump': { var want = (el && (el.getAttribute('data-to') || el.textContent) || '').trim(), same = function (h) { return h.textContent.trim() === want && !el.contains(h); }, hd = Array.prototype.filter.call(device.querySelectorAll('h1, h2, h3'), same)[0] || Array.prototype.filter.call(device.querySelectorAll('.row-title'), same)[0]; if (hd) hd.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+      // seq:<act>~<ms>~<act>: one act now, the next after a pause (an upload that finishes).
+      case 'seq': { var sq2 = v.split('~'); act(sq2[0], el); setTimeout(function () { act(sq2[2], el); }, +sq2[1] || 800); return; }
+      // ask:<title>~<text>~<button>~<act after>~green: the confirmation pattern, then the act (an rs, rsm or toast act).
+      case 'ask': { var aq = v.split('~'); S.ask = { title: aq[0], text: aq[1], btn: aq[2], then: aq[3] || '', green: aq[4] === 'green' }; S.overlay = 'ask'; break; }
+      case 'ask-yes': { var then = S.ask && S.ask.then; S.ask = null; S.overlay = null; if (then) { act(then, el); return; } break; }
       case 'bugsent': S.overlay = null; S.rs.bug = {}; toast('Report sent. Thanks.'); break;
       case 'addcal': S.overlay = S.overlay === 'addcal' ? null : 'addcal'; break;
       case 'calcolor': S.cal.colorCal = v; S.overlay = 'color'; break;
       case 'calsetcolor': var cc = v.split(':'); window.DATA.calColors[cc[0]] = cc[1]; S.overlay = 'cals'; toast('Saved.'); break;
       case 'addcal-done': S.overlay = null; break;
       case 'gadd': S.gAdded = S.gAdded || {}; S.gAdded[id] = true; toast('Added to Google Calendar.'); break;
-      case 'note': if (v === 'Carpools') { go('carpools'); return; } if (v === 'Add a note' || v === 'Edit note') { S.overlay = 'ev-note'; break; } note(v); return;
       case 'ev': if (window.EVENTS && window.EVENTS.act(S, v, { go: go, toast: toast, render: function () { render(true); }, act: act })) return; return;
       case 'dismiss-toast': S.toast = null; break;
       case 'tab': S.eventsTab = v; break;
@@ -362,7 +518,7 @@ window.DEMO = (function () {
       case 'import-back': if (S.imp.step > 1) S.imp.step--; break;
       case 'event-picker': S.overlay = 'picker'; break;
       case 'crop': S.overlay = 'crop'; break;
-      case 'save-photo': S.overlay = null; toast('Saved.'); break;
+      case 'save-photo': S.overlay = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; toast('Saved.'); break;
       case 'signin': {
         var pw = device.querySelector('input[type=password]');
         if (pw && !pw.value) { S.signinError = true; break; }
@@ -450,7 +606,7 @@ window.DEMO = (function () {
         if (/^decide\d+$/.test(k)) { var i = +k.slice(6), j = +v; S.decisions[i] = ['ok', 'no', 'ex'][j]; break; }
         if (k === 'jump' && v === 'ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); go('event-form'); return; }
         if (k === 'jump') { go(v); return; } // go() opens calview:<view> as Events in that view
-        return;
+        return; // rte:<command> and ft:<zoom>: the rich-text toolbar (events.js) and the family tree's zoom (familytree.js) handle their own
     }
     render(true);
   }
@@ -466,7 +622,7 @@ window.DEMO = (function () {
     e.preventDefault();
     if (t.hasAttribute('data-act')) {
       var a = t.getAttribute('data-act');
-      if (a === 'jump:roster-check' || a === 'jump:import') { go(a.split(':')[1]); return; }
+      if (a === 'jump:import') { go(a.split(':')[1]); return; }
       if (a === 'demo-note-close') { S.note = null; renderNote(); return; }
       if (t.disabled) return;
       act(a, t); return;
@@ -564,5 +720,5 @@ window.DEMO = (function () {
   function chromeAct(a) {
     if (a.indexOf('demo-size:') === 0) { S.size = ['phone', 'tablet', 'desktop'][+a.split(':')[1]]; S.overlay = null; remember(); render(true); window.VIEWER.topBar('demo'); }
   }
-  return { show: show, toolbar: toolbar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
+  return { show: show, tag: tag, toolbar: toolbar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
 })();

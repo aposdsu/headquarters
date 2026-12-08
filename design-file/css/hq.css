@@ -2480,3 +2480,64 @@
 .hq .ro-pick-n { margin-top: 12px; font-size: 16px; line-height: 24px; font-weight: 600; }
 .hq .ro-pick-a { align-self: stretch; margin-top: 16px; }
 .hq .ro-pick-x { position: absolute; top: 8px; right: 8px; }
+/* Notifications (Kingsley, 2026-12-08): one endless list, and the pill for ones that arrive while scrolled down */
+.hq .nt-end { padding: 12px 16px; font-size: 12px; line-height: 20px; color: var(--fg-muted); text-align: center; border-top: 1px solid var(--border-default); }
+.hq .nt-more { border-top: 1px solid var(--border-default); }
+.hq .nt-pillwrap { position: sticky; top: 16px; z-index: 5; display: flex; justify-content: center; height: 0; overflow: visible; }
+.hq .nt-pill { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--accent-emphasis); color: #fff; font-size: 12px; font-weight: 600; box-shadow: var(--shadow-overlay, 0 4px 12px rgba(0,0,0,.2)); cursor: pointer; }
+
+/* Feedback 2026-12-08: officer table (Members and access › The officer table), the directory's and Money's Filter panels, the form Preview */
+.hq .ot-search .ro-fanchor { flex: none; }
+.hq .ot-search .inp input { min-width: 0; }
+.hq .ro-fpop .pick-h.ot-ch { background: none; padding: 12px 0 4px; }
+.hq .ro-fpop .ot-cols > .pick-h.ot-ch:first-child { padding-top: 0; }
+.hq.sz-phone .sheet .ot-ch { background: none; padding: 16px 0 4px; }
+.hq .ot-cpop { width: 320px; max-height: 480px; overflow-y: auto; }
+.hq .ot-crow { display: flex; align-items: center; gap: 8px; border-radius: 6px; }
+.hq .ot-crow > .check-row { flex: 1; min-width: 0; }
+.hq .ot-crow.picked { background: var(--control-hover); }
+.hq .ot-crow.drop-above { box-shadow: inset 0 2px 0 var(--accent-emphasis); }
+.hq .ot-crow.drop-below { box-shadow: inset 0 -2px 0 var(--accent-emphasis); }
+.hq .ot-grip { flex: none; cursor: grab; color: var(--fg-muted); }
+.hq .ot-grip.is-picked { color: var(--fg-default); background: var(--control-hover); }
+.hq .ot-pop-end { margin-top: 16px; }
+.hq .ot-quick { margin-top: 12px; }
+.hq .ot-frows { margin-top: 12px; display: grid; gap: 12px; }
+.hq .ot-frow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.hq .ot-fval { grid-column: 1 / -1; }
+.hq .ot-frow .sel-anchor, .hq .ot-fval .inp { min-width: 0; }
+.hq .ot-frow .selbtn { width: 100%; }
+.hq .ot-list { z-index: 45; }
+.hq .ot-add { margin-top: 8px; }
+.hq .ot-save { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; }
+.hq .ot-tbl .mb-nm { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.hq .ot-tbl .ot-nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hq .ot-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.hq .ot-tbl td.ot-more { width: 44px; }
+.hq.sz-desktop .ot-tbl .ot-e-email .inp { width: 240px; }
+.hq.sz-desktop .ot-tbl .ot-e-phone .inp { width: 140px; }
+.hq.sz-desktop .ot-tbl .ot-e-sel .inp { width: 180px; }
+.hq.sz-desktop .ot-tbl .ot-e-bday .inp { width: 120px; }
+.hq.sz-desktop .ot-tbl :is(.ot-e-major, .ot-e-hometown, .ot-e-full, .ot-e-natid) .inp { width: 160px; }
+.hq .ot-bulk { flex-wrap: wrap; row-gap: 8px; }
+.hq .ot-bulk-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.hq .ot-rowpop { min-width: 220px; }
+.hq .fe-prev .field:first-child { margin-top: 0; }
+.hq .fe-prev { pointer-events: none; } /* the Preview is read only */
+
+/* Feedback 2026-12-08: inert controls */
+/* Settings › Menu: a page picked up by its handle, ready for the arrow keys */
+.hq .ad-mrow.is-picked { background: var(--control-hover); }
+.hq .ad-grip.is-picked { color: var(--fg-default); background: var(--control-hover); }
+/* Settings › General: the swatch is the device's own color picker */
+.hq .ad-swatch { display: inline-block; position: relative; }
+/* The organiser's Photos: the "…" and its menu sit on the tile, and the open menu isn't clipped */
+.hq .ev-tile > .menu-anchor { position: absolute; top: 4px; right: 4px; }
+.hq .ev-tile > .menu-anchor > .ev-tilemenu { position: static; }
+.hq .ev-pmenu-open, .hq .ev-pmenu-open .ev-tile { overflow: visible; }
+/* Shared files: a tile's menu, and desktop's Kind, Added by and Status menus in the search row */
+.hq .cm-open .tile { overflow: visible; }
+.hq .cm-sr .sel-anchor { display: inline-flex; flex: none; }
+.hq .cm-sr .sel-menu { min-width: 192px; }
+/* The form editor: the open question's More menu */
+.hq .fe-menu-open { overflow: visible; position: relative; z-index: 2; }

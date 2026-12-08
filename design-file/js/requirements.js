@@ -185,8 +185,8 @@
     // An hours form with errors: no name, and 75 minutes for Active (DESIGN.md › The requirement form › Errors)
     var hoursErr = errs && kind === 'hours';
     var nameF = U.field({ label: 'Name', inp: { value: errs ? '' : name, state: errs ? 'error' : '' }, err: errs ? 'Give the requirement a name.' : null, id: 'f-name' });
-    var color = '<div class="field"><div class="f-label">Color</div><div class="f-hint">Its calendar and credit labels use this color.</div>' + U.swatches(st.name || 'Service', { row8: !isP(ctx) }) +
-      '<div class="rq-prev"><span class="t-small muted">Preview</span>' + (st.fresh ? '<span class="lbl req c-red"><span class="lt">Interviews 1</span></span>' : U.reqLbl(preview)) + '</div></div>';
+    var color = '<div class="field"><div class="f-label">Color</div><div class="f-hint">Its calendar and credit labels use this color.</div>' + U.swatches(st.name || 'Service', { row8: !isP(ctx), act: 'rs:' + R + ':color', cur: st.color || (st.fresh ? 'red' : null) }) +
+      '<div class="rq-prev"><span class="t-small muted">Preview</span>' + (st.fresh || st.color ? '<span class="lbl req c-' + esc(st.color || 'red') + '"><span class="lt">' + esc(st.fresh ? 'Interviews 1' : preview) + '</span></span>' : U.reqLbl(preview)) + '</div></div>';
     // A select with the chosen kind's description under it (Components › Fields › Which control to use, Kingsley 2026-12-08).
     var kindF = U.descSelect({ label: 'How it’s counted', options: KINDS, cur: kind, open: !!st.kindOpen, act: 'rs:' + R + ':kindOpen:' + !st.kindOpen, pick: 'rsm:' + R + ':kindOpen=false|kind=', w: isP(ctx) ? 0 : 320 });
     var targets = '';
@@ -197,7 +197,8 @@
         '<p class="t-small muted" style="margin-top:8px">Required amounts come only from account types and adjustments for one member. Groups and positions don’t add requirements.</p></div>';
     }
     var parts = '<div class="form-section"><h2 class="t-section">Parts <span class="opt-inline">Optional</span></h2><p class="f-hint">Split it into named parts, like Chapter, Campus and Community. Each credit goes to one part.</p>' +
-      ['Chapter', 'Campus', 'Community'].map(function (p) { return '<div class="rq-part">' + U.input({ value: p, cls: 'grow' }) + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove part ' + p, size: bsz(ctx) }) + '</div>'; }).join('') + '<div class="fe-addb">' + U.btn('Add a part', { icon: 'plus', size: bsz(ctx) }) + '</div></div>';
+      // Add a part adds an empty part, ready to name; x takes one out (the form saves with Save).
+      ['Chapter', 'Campus', 'Community'].concat(Array.apply(null, Array(+st.parts || 0)).map(function (x, i) { return 'Part ' + (4 + i); })).map(function (p, i) { return '<div class="rq-part">' + U.input({ value: i < 3 ? p : '', ph: i < 3 ? '' : 'Part name', cls: 'grow', state: i >= 3 && i === 2 + (+st.parts || 0) ? 'focus' : '' }) + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove part ' + p, size: bsz(ctx) }) + '</div>'; }).join('') + '<div class="fe-addb">' + U.btn('Add a part', { icon: 'plus', size: bsz(ctx), act: 'rs:' + R + ':parts:' + ((+st.parts || 0) + 1) }) + '</div></div>';
     var outside = '<div class="form-section"><h2 class="t-section">Credit from outside chapter events</h2>' + U.check(!!st.blocked, 'Block credit added by hand', 'Credit for it then comes only from events.', 'rs:' + R + ':blocked:' + (!st.blocked)) +
       (!st.blocked && kind !== 'pct' ? '<div style="margin-top:16px">' + U.field({ label: 'Cap on outside credit', opt: true, hint: 'Credit added by hand counts up to this much a term. Leave it empty for no cap.', input: kind === 'hours' ? amountFields(ctx, '5h', { aria: 'Cap on outside credit' }) : U.input({ value: '1', style: 'width:72px' }) }) + '</div>' : '') + '</div>';
     var del = edit ? '<div class="form-section"><h2 class="t-section">Delete requirement</h2><p class="f-hint">Its credit and required amounts are deleted for every term.</p>' + U.btn('Delete requirement…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:delete' }) + '</div>' : '';
@@ -440,7 +441,7 @@
     var sofar = st.view === 'sofar';
     var form = '<div class="field"><div class="f-label">How percentage requirements show</div><div class="radios">' + U.radio(!sofar, 'Over the whole term', 'Attended 3 of 12, needs 6 of the 8 left.', 'rs:req-settings:view:whole') + U.radio(sofar, 'So far', '3 of 4 so far (75%).', 'rs:req-settings:view:sofar') + '</div></div>';
     var green = function (size, cls) { return U.btn('Save changes', { v: 'primary', size: size, cls: cls, act: 'toast:Saved.' }); };
-    var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size }); };
+    var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'chapter' }); };
     var b = bar2(ctx, green, cancel);
     if (!isP(ctx)) {
       var sub = SCR.setSub(ctx, 'requirements', chGroups());

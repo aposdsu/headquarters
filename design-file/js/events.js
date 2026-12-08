@@ -41,16 +41,23 @@
   function ta(text, ph, state) { return '<div class="ta' + (state ? ' ' + state : '') + '">' + (text ? esc(text) : '<span class="ph-text">' + esc(ph || '') + '</span>') + '</div>'; }
   function filesField(ctx, label, hint, opt) {
     // Phones: full width. Tablets: the button keeps its natural width, left-aligned (Layout › Tablets).
-    var ctl = isD(ctx) ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag files here or <a href="#">choose files</a></div><div class="t-small">' + esc(hint) + '</div></div>'
-      : '<div>' + U.btn('Choose files', { icon: 'upload', full: ctx.size === 'phone', size: 'lg' }) + '</div>';
+    // Choosing opens the device's file chooser; the demo uploads a placeholder file in place (ev:fupload).
+    var ctl = isD(ctx) ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag files here or <a href="#" data-act="ev:fupload">choose files</a></div><div class="t-small">' + esc(hint) + '</div></div>'
+      : '<div>' + U.btn('Choose files', { icon: 'upload', full: ctx.size === 'phone', size: 'lg', act: 'ev:fupload' }) + '</div>';
     return '<div class="field"><div class="f-label"><span>' + esc(label) + '</span>' + (opt ? '<span class="opt">Optional</span>' : '') + '</div>' + (isD(ctx) ? '' : '<div class="f-hint">' + esc(hint) + '</div>') + ctl + '</div>';
   }
   // The place row (DESIGN.md › Facts list › Links): the whole row opens maps, with an external-link icon where a chevron goes.
   function placeFact(place, address) { return U.fact('map-pin', esc(place), esc(address), { link: true, act: 'toast:Opens in maps.' }).replace(I('chevron-right', 16, 'chev'), I('external-link', 16, 'chev')); }
   // A saved file's row: the whole row opens the file; the trash button keeps its own target on the right.
   function fileLink(name, meta, icon, trash) {
-    return '<div class="file-row ev-frow"><a href="#" class="ev-fopen" aria-label="Open ' + esc(name) + '"></a><span class="thumb">' + I(icon, 16) + '</span><div class="row-main"><div class="fn">' + esc(name) + '</div><div class="row-meta">' + esc(meta) + '</div></div>' + (trash || '') + '</div>';
+    return '<div class="file-row ev-frow"><a href="#" class="ev-fopen" aria-label="Open ' + esc(name) + '" data-act="toast:Opens in a new tab."></a><span class="thumb">' + I(icon, 16) + '</span><div class="row-main"><div class="fn">' + esc(name) + '</div><div class="row-meta">' + esc(meta) + '</div></div>' + (trash || '') + '</div>';
   }
+  // Uploads in the demo (ev:fupload): each choice uploads the next placeholder file in place; st.up counts them, st.gone lists removed names.
+  var UPLOADS = [['Parking map.pdf', 'PDF · 3.4 MB', 'file-text'], ['Supply list.pdf', 'PDF · 220 KB', 'file-text'], ['Cove map.png', 'PNG · 640 KB', 'image']];
+  function fileGone(st, name) { return String(st.gone || '').split('|').indexOf(name) >= 0; }
+  function upCount(st) { var n = 0; for (var i = 0; i < (+st.up || 0); i++) if (!fileGone(st, UPLOADS[i % UPLOADS.length][0])) n++; return n; }
+  function upRows(st, trash) { var h = ''; for (var i = 0; i < Math.min(+st.up || 0, UPLOADS.length); i++) { var u = UPLOADS[i]; if (!fileGone(st, u[0])) h += fileLink(u[0], u[1], u[2], trash ? trash(u[0]) : ''); } return h; }
+  function upping(st) { return st.uploading === true ? U.fileRow({ name: UPLOADS[(+st.up || 0) % UPLOADS.length][0], uploading: '1.2 of 3.4 MB', pct: 35 }) : ''; }
   // A side-by-side pair's error sits under the pair, spanning both columns (DESIGN.md › The event form › Date and time).
   function pairErr(text) { return '<div class="f-err">' + I('circle-alert', 16) + '<span>' + esc(text) + '</span></div>'; }
   function code(v, what) { return '<div class="codebox"><span class="t-mono">' + esc(v) + '</span>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy ' + what, act: 'toast:Copied.', size: 'lg' }) + '</div>'; }
@@ -232,7 +239,7 @@
     ['link', 'Link', 'link'], ['image', 'Image', 'image'], ['table', 'Table', 'table'], '|', ['remove-formatting', 'Clear formatting', 'clear']];
   function rte(ctx, f) {
     var bar = '<div class="rte-bar" role="toolbar" aria-label="Formatting">' + TOOLS.map(function (t) {
-      return t === '|' ? '<span class="rte-sep" aria-hidden="true"></span>' : '<button type="button" class="btn icon ' + (isD(ctx) ? 'md' : 'lg') + ' rte-btn" data-rte="' + t[2] + '" aria-label="' + t[1] + '" title="' + t[1] + '">' + I(t[0], 16) + '</button>';
+      return t === '|' ? '<span class="rte-sep" aria-hidden="true"></span>' : '<button type="button" class="btn icon ' + (isD(ctx) ? 'md' : 'lg') + ' rte-btn" data-rte="' + t[2] + '" data-act="rte:' + t[2] + '" aria-label="' + t[1] + '" title="' + t[1] + '">' + I(t[0], 16) + '</button>';
     }).join('') + '</div>';
     return fld('Description', '<div class="rte">' + bar + '<div class="rte-b" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Description" id="evf-desc" data-evf="desc" data-ph="What to bring, where to meet, who to ask.">' + typed('desc', f.desc) + '</div></div>', { opt: true });
   }
@@ -354,9 +361,11 @@
     }
 
     // Event details
-    var trash = function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n }); };
-    var fileRows = (edit ? fileLink('Beach cleanup flyer.png', 'PNG · 184 KB', 'image', trash('Beach cleanup flyer.png')) + fileLink('Conservancy waiver.pdf', 'PDF · 1.2 MB', 'file-text', trash('Conservancy waiver.pdf')) : '') +
-      (st.uploading ? U.fileRow({ name: 'Parking map.pdf', uploading: '1.2 of 3.4 MB', pct: 35 }) : '');
+    // A saved file is deleted, so removing it confirms first; a file uploaded since the form opened just goes (File upload field).
+    var trash = function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n, act: 'ask:Remove ' + n + '?~It’s deleted for everyone.~Remove file~ev:frm:' + n }); };
+    var trashNew = function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n, act: 'ev:frm:' + n + ':quiet' }); };
+    var fileRows = (edit ? [['Beach cleanup flyer.png', 'PNG · 184 KB', 'image'], ['Conservancy waiver.pdf', 'PDF · 1.2 MB', 'file-text']].filter(function (x) { return !fileGone(st, x[0]); }).map(function (x) { return fileLink(x[0], x[1], x[2], trash(x[0])); }).join('') : '') +
+      upRows(st, trashNew) + (st.uploading === true || st.uploading === 'true' ? U.fileRow({ name: UPLOADS[(+st.up || 0) % UPLOADS.length][0], uploading: '1.2 of 3.4 MB', pct: 35 }) : '');
     var files = filesField(ctx, 'Files', 'Flyers, documents and photos: images (PNG or JPG) or PDFs up to 10 MB. Members who can see the event can open them.', true) + (fileRows ? '<div class="box" style="margin-top:8px">' + fileRows + '</div>' : '');
     // Check-in (Kingsley, 2026-12-04): opens 30 minutes before or at the start; closes halfway by default; only times inside the event; at least 30 minutes open.
     var cerr = !!st.checkErr, open0 = f.opens === 'start' || cerr ? f.s : f.s - 0.5;
@@ -384,7 +393,7 @@
     var org = D.member(f.organiser);
     var side = sec('Who can see and sign up', fld('Who can see it', selCtl(ctx, st, 'see', [['Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? 'Only the account types, groups and positions you choose.' : 'Every member can see it and its details.' })) + (someSee ? picker(AUD, 'Covers 58 members') : '') +
         fld('Who can sign up', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Who can sign up', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers 70 members.' })) + signPick) +
-      sec('Organiser and chairs', fld('Organiser', '<div class="inp ev-one">' + U.av(org, 24) + '<span class="v"><span class="vt">' + esc(U.name(org)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear organiser', size: 'md', cls: 'clear' }) + '</div>') +
+      sec('Organiser and chairs', fld('Organiser', st.orgClear ? U.input({ icon: 'search', ph: 'Search members' }) : '<div class="inp ev-one">' + U.av(org, 24) + '<span class="v"><span class="vt">' + esc(U.name(org)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear organiser', size: 'md', cls: 'clear', act: 'ev:set:orgClear:true' }) + '</div>') +
         fld('Event chairs', U.input({ icon: 'search', ph: 'Search members' }) + (f.chairs.length ? '<div class="box" style="margin-top:8px">' + f.chairs.map(function (c) { return U.chosen({ lead: U.av(D.member(c), d ? 24 : 32), name: U.name(D.member(c)), meta: 'Member' }); }).join('') + '</div>' : ''), { opt: true, hint: 'Chairs can edit the event, run check-in, add guests and close it.' }) + peopleExtras(ctx, st)) +
       sec('Sign-up limit and lock', fld('Attendance limit', liveIn('limit', f.limit, { ph: 'No limit', suffix: 'people', w: 136, cls: 'ev-num', aria: 'Attendance limit', num: true }), { opt: true, hint: 'Guests count toward it. When it’s full, members join the waiting list.' }) +
         fld('Sign-ups open', '<div class="evf-dt">' + dateCtl(ctx, st, 'dso', f.dso, { aria: 'Sign-ups open, date' }) + timeCtl(ctx, st, 'tso', f.tso, { aria: 'Sign-ups open, time', r: true }) + '</div>', { opt: true, hint: 'Leave it empty to open them as soon as you save.' }) +
@@ -537,16 +546,22 @@
     // Files
     var fileBoxes = '';
     if (st.files === 'some') {
-      var add = org && big ? U.btn('Add files', { icon: 'upload', size: d ? 'sm' : 'lg' }) : '';
-      var frows = [['Beach cleanup flyer.png', 'PNG · 184 KB', 'image'], ['Conservancy waiver.pdf', 'PDF · 1.2 MB', 'file-text']].map(function (f) {
-        return fileLink(f[0], f[1], f[2], org ? U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + f[0], act: 'ev:ov:fileremove', size: d ? 'md' : 'lg' }) : '');
-      }).join('') + (org && !big ? '<div class="row">' + U.btn('Add files', { icon: 'upload', full: true, size: 'lg' }) + '</div>' : '');
-      var tiles = '<div class="grid-tiles">' + ['Group photo at the cove', 'Sorting the bags', 'Before', 'After'].map(function (t) {
-        return '<div class="tile ev-tile" tabindex="0" role="img" aria-label="' + esc(t) + ' (placeholder photo)"><div class="tile-prev">' + I('image', 24) + '</div>' + (org ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t, size: 'md', cls: 'ev-tilemenu' }) : '') + '</div>';
+      var add = org && big ? U.btn('Add files', { icon: 'upload', size: d ? 'sm' : 'lg', act: 'ev:fupload' }) : '';
+      var saved = [['Beach cleanup flyer.png', 'PNG · 184 KB', 'image'], ['Conservancy waiver.pdf', 'PDF · 1.2 MB', 'file-text']].filter(function (f) { return !fileGone(st, f[0]); });
+      var frows = saved.map(function (f) {
+        return fileLink(f[0], f[1], f[2], org ? U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + f[0], act: 'ask:Remove ' + f[0] + '?~It’s deleted for everyone.~Remove file~ev:frm:' + f[0], size: d ? 'md' : 'lg' }) : '');
+      }).join('') + upRows(st, org ? function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n, act: 'ask:Remove ' + n + '?~It’s deleted for everyone.~Remove file~ev:frm:' + n, size: d ? 'md' : 'lg' }); } : null) + upping(st) +
+        (org && !big ? '<div class="row">' + U.btn('Add files', { icon: 'upload', full: true, size: 'lg', act: 'ev:fupload' }) + '</div>' : '');
+      // A tile opens the photo full size; an organiser's "…" has Remove photo… (The event page for organisers › Photos).
+      var photos = ['Group photo at the cove', 'Sorting the bags', 'Before', 'After'].filter(function (t) { return !fileGone(st, t); });
+      var tiles = '<div class="grid-tiles">' + photos.map(function (t) {
+        var mb = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t, size: 'md', cls: 'ev-tilemenu', act: 'ev:set:pmenu:' + (st.pmenu === t ? '' : t) });
+        return '<div class="tile ev-tile" tabindex="0" role="button" aria-label="' + esc(t) + ' (placeholder photo)" data-act="ev:pview:' + esc(t) + '"><div class="tile-prev">' + I('image', 24) + '</div>' + (org ? anchor(mb, st.pmenu === t, [{ t: 'Remove photo…', icon: 'trash-2', danger: true, act: 'ask:Remove this photo?~It’s deleted for everyone.~Remove photo~ev:frm:' + t }], true) : '') + '</div>';
       }).join('') + '</div>';
-      fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', counter: 2, aside: add, body: frows }) + '</div><div style="margin-top:24px">' + U.box({ title: 'Photos', counter: 4, cls: 'ev-photos', body: tiles }) + '</div>';
+      fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', counter: saved.length + upCount(st), aside: add, body: frows || U.emptyRow('No files yet.') }) + '</div>' + (photos.length ? '<div style="margin-top:24px">' + U.box({ title: 'Photos', counter: photos.length, cls: 'ev-photos' + (st.pmenu ? ' ev-pmenu-open' : ''), body: tiles }) + '</div>' : '');
     } else if (st.files === 'none' && org) {
-      fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', aside: big ? U.btn('Add files', { icon: 'upload', size: d ? 'sm' : 'lg' }) : '', body: U.emptyRow('No files yet.') + (big ? '' : '<div class="row">' + U.btn('Add files', { icon: 'upload', full: true, size: 'lg' }) + '</div>') }) + '</div>';
+      var ups = upRows(st, function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n, act: 'ask:Remove ' + n + '?~It’s deleted for everyone.~Remove file~ev:frm:' + n, size: d ? 'md' : 'lg' }); }) + upping(st);
+      fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', counter: upCount(st) || null, aside: big ? U.btn('Add files', { icon: 'upload', size: d ? 'sm' : 'lg', act: 'ev:fupload' }) : '', body: (ups || U.emptyRow('No files yet.')) + (big ? '' : '<div class="row">' + U.btn('Add files', { icon: 'upload', full: true, size: 'lg', act: 'ev:fupload' }) + '</div>') }) + '</div>';
     }
     // Sign-up list, with notes for the organiser and the member's own note
     // Everyone on the list, never "Show more" (Kingsley, 2026-12-08): see SCR.signupList.
@@ -631,6 +646,12 @@
     var green = function (t, act, o) { return function (s) { return U.btn(t, mix({ v: 'primary', size: s, act: act }, o)); }; };
     var dangerB = function (t, act) { return function (s) { return U.btn(t, { v: 'danger', size: s, act: act }); }; };
     switch (ov) {
+      // A photo full size, as an announcement's image opens: a full-screen sheet on phones, a dialog with an x elsewhere.
+      case 'photo': {
+        var pt = st.photo || 'Photo', img = function (h) { return '<div class="ann-img" style="height:' + h + ';width:100%;margin:0">' + I('image', 32) + '<span class="t-small">Placeholder photo</span></div>'; };
+        return ctx.size !== 'phone' ? SCR.dialog(ctx, { title: pt, cls: 'image', body: img(d ? '420px' : '360px') })
+          : '<div class="backdrop"></div><div class="sheet full open-in" role="dialog" aria-label="' + esc(pt) + '"><div class="dlg-h"><h2 class="t-section">' + esc(pt) + '</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'close-overlay' }) + '</div><div class="dlg-b" style="display:grid;place-items:center">' + img('480px') + '</div></div>';
+      }
       case 'note': {
         var edit = my === 'signed', over = !!st.noteOver, text = over ? 'I’ll be about 15 minutes late because my lab runs until 1:45 and the 2:00 bus from campus usually gets to the cove around 2:20. I can stay until the end to help carry the bags back to the van, and I’ll bring my own gloves.' : edit ? (st.note || 'I’ll be 15 minutes late.') : '';
         var all = st.noteWho === 'all';
@@ -649,7 +670,7 @@
       case 'share': {
         var b2 = U.field({ label: 'Link for members', hint: 'Opens the event in HQ, for members who can see it.', input: code('hq.aposdsu.org/events/beach-cleanup-mar-18', 'link for members') }) +
           (st.org ? U.field({ label: 'Public link', hint: 'Anyone with this link can see the title, time, place and description, and save it to their own calendar.', input: code('calendar.google.com/calendar/event?eid=YmVhY2gtY2xlYW51cA', 'public link') }) : '') +
-          (ctx.size === 'phone' ? '<div style="margin-top:16px">' + U.btn('Share with another app', { icon: 'share', full: true, size: 'lg' }) + '</div>' : '');
+          (ctx.size === 'phone' ? '<div style="margin-top:16px">' + U.btn('Share with another app', { icon: 'share', full: true, size: 'lg', act: 'toast:Opens the phone’s share sheet.' }) + '</div>' : '');
         return SCR.modal(ctx, { title: 'Share event', body: b2 });
       }
       case 'cancel': {
@@ -675,9 +696,10 @@
       }
       case 'guests': {
         var byName = st.guestMode === 'name', isFull = !!st.guestsFull;
-        var fld = byName ? '<div class="field"><div class="f-label"><span>Name</span></div><div class="f-hint">They’re on the list, but nobody contacts them.</div><div class="ev-add">' + U.input({ value: 'Dana Ortiz', state: isFull ? 'disabled' : 'focus', cls: 'grow' }) + U.btn('Add', { size: d ? 'md' : 'lg', disabled: isFull }) + '</div></div>'
-          : '<div class="field"><div class="f-label"><span>Email addresses</span></div><div class="f-hint">Google emails each one an invitation from the Service calendar. They answer in Google.</div><div class="ev-add">' + U.input({ ph: 'name@example.com', state: isFull ? 'disabled' : 'focus', cls: 'grow' }) + U.btn('Add', { size: d ? 'md' : 'lg', disabled: isFull }) + '</div></div>';
-        var chosenL = isFull ? '' : '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'sam.rivera@gmail.com', meta: 'Email' }) + U.chosen({ lead: '<span class="av s32" aria-hidden="true"><span class="lt">DO</span></span>', name: 'Dana Ortiz', meta: 'Name only' }) + '</div>' + (st.guestsOver ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Only 1 spot is left. Remove a guest or raise the attendance limit.</span></div>' : '<div class="t-small muted" style="margin-top:8px">6 spots left.</div>');
+        var fld = byName ? '<div class="field"><div class="f-label"><span>Name</span></div><div class="f-hint">They’re on the list, but nobody contacts them.</div><div class="ev-add">' + U.input({ value: 'Dana Ortiz', state: isFull ? 'disabled' : 'focus', cls: 'grow' }) + U.btn('Add', { size: d ? 'md' : 'lg', disabled: isFull, act: 'ev:set:gAdded:1' }) + '</div></div>'
+          : '<div class="field"><div class="f-label"><span>Email addresses</span></div><div class="f-hint">Google emails each one an invitation from the Service calendar. They answer in Google.</div><div class="ev-add">' + U.input({ ph: 'name@example.com', state: isFull ? 'disabled' : 'focus', cls: 'grow' }) + U.btn('Add', { size: d ? 'md' : 'lg', disabled: isFull, act: 'ev:set:gAdded:1' }) + '</div></div>';
+        var chosenL = isFull ? '' : '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'sam.rivera@gmail.com', meta: 'Email' }) + U.chosen({ lead: '<span class="av s32" aria-hidden="true"><span class="lt">DO</span></span>', name: 'Dana Ortiz', meta: 'Name only' }) +
+          (st.gAdded ? (byName ? U.chosen({ lead: '<span class="av s32" aria-hidden="true"><span class="lt">RN</span></span>', name: 'Riley Nguyen', meta: 'Name only' }) : U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'riley.nguyen@gmail.com', meta: 'Email' })) : '') + '</div>' + (st.guestsOver ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Only 1 spot is left. Remove a guest or raise the attendance limit.</span></div>' : '<div class="t-small muted" style="margin-top:8px">6 spots left.</div>');
         var b3 = (isFull ? U.flash('attention', 'The event is full. Raise the attendance limit to add guests.', '<a href="#" class="ul" data-act="ev:edit">Edit event</a>') + '<div style="height:16px"></div>' : '') +
           U.segs([['By email', null, ''], ['By name only', null, '']], byName ? 1 : 0, { aria: 'How to add them', act: 'ev:guestmode' }) + '<div style="margin-top:16px">' + fld + '</div>' + chosenL;
         return SCR.modal(ctx, { title: 'Add guests', body: b3, foot: foot(ctx, green(isFull ? 'Add guests' : 'Add 2 guests', 'ev:guestsadded', { disabled: isFull }), cancelBtn()), stack: true });
@@ -738,7 +760,7 @@
   }
   // The Carpools row by where the member stands, as four facts boxes.
   S.evCarRows = function (ctx) {
-    var box = function (v) { return U.box({ body: U.fact('car', 'Carpools', v, { link: true }) }); };
+    var box = function (v) { return U.box({ body: U.fact('car', 'Carpools', v, { link: true, act: 'go:carpools' }) }); };
     var body = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Beach cleanup at Mission Bay</h1><div class="ph-sub">The Carpools row in the facts box, by where the member stands</div></div></div><div class="stack">' +
       ['3 cars · 4 seats left', CAR_ROW.none, CAR_ROW.riding, CAR_ROW.driving, CAR_ROW.stopped].map(box).join('') + '</div>';
     return { nav: 'events', back: 'Events', width: 'form', body: body };
@@ -856,7 +878,7 @@
   function calShare(ctx, st) {
     var d = isD(ctx), can = st.canShare !== false;
     var people = '<div class="form-section" style="margin-top:0"><h2 class="t-section">Share with specific people</h2>' +
-      '<div class="field"><div class="f-hint">They can see all event details. Google emails them a link.</div><div class="ev-add">' + U.input({ ph: 'name@example.com', cls: 'grow', state: 'focus' }) + U.btn('Add', { size: d ? 'md' : 'lg' }) + '</div></div>' +
+      '<div class="field"><div class="f-hint">They can see all event details. Google emails them a link.</div><div class="ev-add">' + U.input({ ph: 'name@example.com', cls: 'grow', state: 'focus' }) + U.btn('Add', { size: d ? 'md' : 'lg', act: 'rs:cal-share:typed:true' }) + '</div></div>' +
       (st.typed ? '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'service.chair@apo-ucsd.org', meta: 'Email' }) + U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'advisor@sdsu.edu', meta: 'Email' }) + '</div>' : '') +
       '<div style="margin-top:16px">' + U.box({ title: 'Shared with', counter: 2, body: ['ic.service@apo-region.org', 'kappa.chapter@gmail.com'].map(function (a) { return '<div class="chosen">' + U.av(null, 32, { icon: 'mail' }) + '<div class="row-main"><div class="row-title">' + esc(a) + '</div><div class="row-meta">Can see all event details</div></div>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Stop sharing with ' + a, act: 'ev:toast:Stopped sharing with ' + a + '.' }) + '</div>'; }).join('') }) + '</div></div>';
     var sub = '<div class="form-section"' + (can ? '' : ' style="margin-top:0"') + '><h2 class="t-section">Subscribe</h2>' +
@@ -864,7 +886,7 @@
       U.field({ label: 'Public URL to this calendar', input: code('calendar.google.com/calendar/embed?src=service%40hq.aposdsu.org', 'public URL') }) +
       U.field({ label: 'Public address in iCal format', input: code('calendar.google.com/calendar/ical/service%40hq.aposdsu.org/public/basic.ics', 'iCal address') }) +
       '<p class="t-small muted" style="margin-top:12px">In Google Calendar, choose Other calendars, then From URL, and paste the iCal address. In Apple Calendar, choose File, then New Calendar Subscription.</p>' +
-      (ctx.size === 'phone' ? '<div class="ev-2" style="margin-top:16px">' + U.btn('Add to Google Calendar', { size: 'lg', full: true }) + U.btn('Add to Apple Calendar', { size: 'lg', full: true }) + '</div>' : '') + '</div>';
+      (ctx.size === 'phone' ? '<div class="ev-2" style="margin-top:16px">' + U.btn('Add to Google Calendar', { size: 'lg', full: true, act: 'toast:Opens in Google Calendar.' }) + U.btn('Add to Apple Calendar', { size: 'lg', full: true, act: 'toast:Opens in Apple Calendar.' }) + '</div>' : '') + '</div>';
     var n = st.typed ? 2 : 0;
     var f = can ? foot(ctx, function (s) { return U.btn(n ? 'Share with ' + n + ' people' : 'Share', { v: 'primary', size: s, disabled: !n, act: 'ev:toast:Shared with 2 people.' }); }, function (s) { return U.btn('Close', { size: s, act: 'close-overlay' }); }) : null;
     return SCR.modal(ctx, { title: 'Share Service calendar', body: (st.failed ? U.flash('danger', 'Google didn’t share the calendar. Try again.') + '<div style="height:16px"></div>' : '') + (can ? people : '') + sub, foot: f, stack: true, cls: ctx.size === 'phone' ? (can ? 'tall' : '') : 'ev-wide' });
@@ -940,6 +962,9 @@
       case 'fcradd': { var rc = routeSt(); ensure(rc); syncAmts(rc, a); rc[a].push({ r: null, a: '' }); break; }
       case 'fcrrm': { var rx = routeSt(); ensure(rx); syncAmts(rx, a); rx[a].splice(+b, 1); break; }
       case 'fpick': { var rp = routeSt(), pq = b.split(':'); ensure(rp); rp.ds = rp.de = +a; rp.s = 7 + pq[0] / 2; rp.e = 7 + pq[1] / 2; rp.allDay = false; rp.terr = null; rp.open = null; break; }
+      case 'pview': routeSt().photo = a; routeSt().pmenu = ''; Sd.overlay = 'ev-photo'; break;
+      case 'fupload': { var ru = routeSt(); if (ru.uploading === true) return true; ru.uploading = true; api.render(); setTimeout(function () { ru.uploading = false; ru.up = (+ru.up || 0) + 1; api.render(); }, 1200); return true; }
+      case 'frm': { var rm = routeSt(); rm.gone = (rm.gone ? rm.gone + '|' : '') + a; rm.pmenu = ''; Sd.overlay = null; if (b !== 'quiet') api.toast('Removed.'); break; }
       case 'fweek': routeSt().hw = a === '0' ? 0 : (+routeSt().hw || 0) + (+a); break;
       case 'fsave': {
         var rf = routeSt(), fe = rf.mode === 'edit'; ensure(rf);

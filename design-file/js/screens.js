@@ -577,7 +577,7 @@ window.SCR = (function () {
       (e.place ? U.fact('map-pin', esc(e.place), esc(e.address), { link: true, act: 'toast:Opens in maps.' }).replace(I('chevron-right', 16, 'chev'), I('external-link', 16, 'chev')) : '') +
       U.fact('users', '<span class="num">' + spotsV + '</span>', spots2) +
       (e.linked ? U.fact('link-2', 'Part ' + e.linked.part + ' of ' + e.linked.of + ' linked events', 'Credit comes after you attend all ' + e.linked.of, { link: true, act: 'linked' }) : '') +
-      (e.carpools ? U.fact('car', 'Carpools', e.carpools, { link: true, act: 'note:Carpools' }) : '') +
+      (e.carpools ? U.fact('car', 'Carpools', e.carpools, { link: true, act: 'go:carpools' }) : '') +
       (e.cal ? U.fact('calendar-days', U.calDot(e.cal) + ' ' + esc(e.cal), st.calPR && ((my === 'signed' && st.gcal === 'auto') || st.gAdded) ? 'In your Google Calendar (Personal)' : null) : '') });
     // Connected with adding off: "Add to Google Calendar". Not connected: "Add to calendar", a menu the member uses themselves.
     var addG = st.calPR && my === 'signed' && st.gcal === 'manual' && !st.gAdded;
@@ -607,7 +607,7 @@ window.SCR = (function () {
     var bar, side;
     var sz = isD(ctx) ? 'lg' : 'bar';
     switch (my) {
-      case 'signed': bar = myStatus('circle-check', 'success', 'You’re signed up') + '<span class="grow"></span>' + (ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'sticky-note', aria: 'Edit note', size: 'lg', cls: 'bar-ic', act: 'note:Edit note' }) : U.btn('Edit note', { size: sz, act: 'note:Edit note' })) + U.btn('Cancel sign-up', { size: sz, act: 'cancel-signup' }); break;
+      case 'signed': bar = myStatus('circle-check', 'success', 'You’re signed up') + '<span class="grow"></span>' + (ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'sticky-note', aria: 'Edit note', size: 'lg', cls: 'bar-ic', act: 'ev:ov:note' }) : U.btn('Edit note', { size: sz, act: 'ev:ov:note' })) + U.btn('Cancel sign-up', { size: sz, act: 'cancel-signup' }); break;
       case 'full': bar = U.btn('Join waiting list', { size: sz, cls: 'grow', act: 'waitsheet' }); break;
       case 'locked': bar = myStatus('lock', 'muted', 'Sign-ups are locked'); break;
       case 'waiting': bar = myStatus('clock', 'attention', 'You’re ' + (e.line || '4th') + ' in line') + '<span class="grow"></span>' + U.btn('Leave waiting list', { size: sz, act: 'leave-wait' }); break;
@@ -620,7 +620,7 @@ window.SCR = (function () {
       case 'checkin': bar = myStatus('circle-check', 'success', 'You’re signed up') + '<span class="grow"></span>' + U.btn('Check in', { v: 'primary', size: sz, icon: 'qr-code', act: 'ci-sheet' }); break;
       case 'checkedin': bar = myStatus('circle-check', 'success', 'You’re checked in', e.ciAt || '9:02 AM'); break;
       case 'organiser-live': bar = U.btn('Open check-in', { v: 'primary', size: sz, cls: 'grow', icon: 'qr-code', go: 'checkin-screen' }); break;
-      default: bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', act: 'signup' }) + U.btn('Add a note', { size: sz, act: 'note:Add a note' });
+      default: bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', act: 'signup' }) + U.btn('Add a note', { size: sz, act: 'ev:ov:note' });
     }
     var overlay = '';
     if (st.overlay === 'waitsheet') {
@@ -659,7 +659,7 @@ window.SCR = (function () {
         checkedin: myStatus('circle-check', 'success', 'You’re checked in', e.ciAt || '9:02 AM', { box: '' }),
         'organiser-live': U.btn('Open check-in', o2({ v: 'primary', icon: 'qr-code', go: 'checkin-screen' }))
       }[my] || '';
-      var noteBtn = officerOwned || my === 'locked' || !isD(ctx) ? '' : U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'note:' + (my === 'signed' ? 'Edit note' : 'Add a note') });
+      var noteBtn = officerOwned || my === 'locked' || !isD(ctx) ? '' : U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'ev:ov:note' });
       side = '<div class="side">' + (isD(ctx) ? '<div style="display:flex;flex-direction:column;gap:8px">' + top + '</div>' : '') + facts +
         '<div>' + (st.calPR ? calBtn({ v: 'invisible' }) : U.btn('Add to my calendar', { v: 'invisible', icon: 'calendar' })) + U.btn('Share', { v: 'invisible', icon: 'share' }) + noteBtn + (reopen && isD(ctx) ? '<div style="margin-top:8px">' + reopen + '</div>' : '') + '</div></div>';
       body = '<div class="detail"><div>' + (heldFlash ? heldFlash + '<div style="height:16px"></div>' : '') + '<h1 class="t-page">' + esc(e.title) + '</h1>' + who + statusLbl + credit + (clash ? '<div style="margin-top:16px">' + clash + '</div>' : '') + about + listBlock + (reopen && !isD(ctx) ? '<div style="margin-top:24px">' + reopen + '</div>' : '') + '</div>' + side + '</div>';
@@ -677,8 +677,22 @@ window.SCR = (function () {
     var q = st.q || '';
     var people = D.members.filter(function (x) { return x.type === tab; });
     if (q) people = people.filter(function (x) { return (U.name(x) + ' ' + x.pos + ' ' + x.cls).toLowerCase().indexOf(q.toLowerCase()) >= 0; });
-    if (st.filtered) people = people.slice(0, 5);
-    var nFilters = st.filtered ? 2 : 0;
+    // A directory, not an audit (Kingsley, 2026-12-08): the only filters are PNM class, Position and Family (S.rs.roster fCls, fPos, fFam).
+    // st.filtered (older frames): PNM class Fall 2025.
+    var fCls = st.fCls || (st.filtered && st.fCls == null ? 'Fall 2025' : ''), fPos = st.fPos || '', fFam = st.fFam || '';
+    var famOf = function (x) { return window.FAMTREE && window.FAMTREE.famOf ? window.FAMTREE.famOf(x.id) : 'No family'; };
+    if (fCls) people = people.filter(function (x) { return x.cls === fCls; });
+    if (fPos) people = people.filter(function (x) { return x.pos === fPos; });
+    if (fFam) people = people.filter(function (x) { return famOf(x) === fFam; });
+    var nFilters = (fCls ? 1 : 0) + (fPos ? 1 : 0) + (fFam ? 1 : 0);
+    st.filtered = nFilters > 0;
+    // Sorting (desktop): Name A to Z to start; PNM class newest first on its first press; pressing again reverses (st.sort, st.dir).
+    var rSort = st.sort === 'cls' ? 'cls' : 'name', rDir = st.dir || (rSort === 'cls' ? 'desc' : 'asc');
+    var rTerm = function (c) { var p = String(c).split(' '); return +p[1] * 2 + (p[0] === 'Fall' ? 1 : 0); };
+    people = people.slice().sort(function (a, b) { var s = rDir === 'desc' ? -1 : 1; return s * (rSort === 'cls' ? rTerm(a.cls) - rTerm(b.cls) : U.name(a).localeCompare(U.name(b))) || U.name(a).localeCompare(U.name(b)); });
+    var roSort = function (k, label) { var on = rSort === k, next = on ? (rDir === 'asc' ? 'desc' : 'asc') : (k === 'cls' ? 'desc' : 'asc'); return '<button class="sort' + (on ? ' on' : '') + '" type="button" data-act="rsm:roster:sort=' + k + '|dir=' + next + '">' + label + ' ' + I(on ? (rDir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button>'; };
+    var roMore = '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:roster:more:true' }) + '</div>';
+    var fs = { cls: fCls, pos: fPos, fam: fFam, list: st.fl || '', tab: tab, n: nFilters || q ? people.length : D.counts[tab] };
     // Kingsley, 2026-12-08: the filter panel opens under its button (4px below, right-aligned), and List / Cards switch the view.
     var fOpen = st.overlay === 'filter', cards = st.view === 'cards' || st.view === '1';
     var filterBtn = '<button type="button" class="btn' + (fOpen ? ' is-open' : '') + '" aria-haspopup="dialog" aria-expanded="' + fOpen + '" data-act="' + (fOpen ? 'rs:roster:overlay:' : 'filter') + '">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (nFilters ? U.counter(nFilters) : '') + '</button>';
@@ -686,11 +700,11 @@ window.SCR = (function () {
     var viewSw = U.segs([['List', 'list'], ['Cards', 'layout-grid']], cards ? 1 : 0, { icons: true, act: 'rs:roster:view', aria: 'Show members as', style: 'flex:none' }); // icon only, like Shared files' view switch, so the header row keeps its tabs
     var head = pageHead(ctx, 'Members').replace(/<\/div><\/div>$/, '</div>' + U.btn('Family tree', { icon: 'network', size: 'lg', go: 'family-tree' }) + '</div>') + '<div class="bleed">' + U.tabs([{ t: 'Actives', n: D.counts.Active, cur: tab === 'Active', act: 'rtab:Active' }, { t: 'PNMs', n: D.counts['Potential New Member'], cur: tab === 'Potential New Member', act: 'rtab:Potential New Member' }, { t: 'Alumni', n: D.counts.Alum, cur: tab === 'Alum', act: 'rtab:Alum' }]) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members', value: q, clear: !!q, live: !!ctx.demo, id: 'roster-q', aria: 'Search members', state: st.focus ? 'focus' : '' }) +
-      '<span class="menu-anchor r ro-fanchor">' + filterBtn + (fOpen && ctx.size !== 'phone' ? filterPanel(ctx) : '') + '</span>' + viewSw + '</div>' +
-      (st.filtered ? '<div class="chips">' + '<button type="button" class="chip" aria-label="Remove filter: Behind on Service" data-act="unfilter">Behind on <b>Service</b>' + I('x', 16) + '</button>' + '<button type="button" class="chip" aria-label="Remove filter: PNM class Fall 2025" data-act="unfilter">PNM class <b>Fall 2025</b>' + I('x', 16) + '</button><a href="#" data-act="unfilter">Clear filters</a></div>' : '');
+      '<span class="menu-anchor r ro-fanchor">' + filterBtn + (fOpen && ctx.size !== 'phone' ? filterPanel(ctx, fs) : '') + '</span>' + viewSw + '</div>' +
+      (st.filtered ? '<div class="chips">' + roChip('PNM class', fCls, 'fCls') + roChip('Position', fPos, 'fPos') + roChip('Family', fFam, 'fFam') + '<a href="#" data-act="' + RO_CLEAR + '">Clear filters</a></div>' : '');
     var body;
     if (!people.length) {
-      body = U.box({ body: U.empty({ icon: 'search', title: q ? 'No members match “' + q + '”.' : 'Nothing matches these filters.', btn: U.btn(q ? 'Clear search' : 'Clear filters', { act: q ? 'clear-search' : 'unfilter', size: isD(ctx) ? 'md' : 'lg' }) }) });
+      body = U.box({ body: U.empty({ icon: 'search', title: q ? 'No members match “' + q + '”.' : 'Nothing matches these filters.', btn: U.btn(q ? 'Clear search' : 'Clear filters', { act: q ? 'clear-search' : RO_CLEAR, size: isD(ctx) ? 'md' : 'lg' }) }) });
     } else if (cards) {
       // Cards (Kingsley, 2026-12-08; DESIGN.md › Components › Member cards): a 96px photo, the name, pronouns, PNM class and position.
       var cardsH = people.map(function (x) {
@@ -698,25 +712,22 @@ window.SCR = (function () {
           (x.pronouns ? '<span class="ro-cm">' + esc(x.pronouns) + '</span>' : '') + '<span class="ro-cm">' + esc(x.cls) + ' PNM class</span>' +
           (x.pos ? '<span class="ro-cp">' + U.lbl('', x.pos) + '</span>' : '') + '</a>';
       }).join('');
-      var cCopy = st.filtered ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) : '';
-      body = '<div class="ro-cards-h"><h2 class="t-section">' + (st.filtered ? people.length : D.counts[tab]) + ' members</h2>' + (cCopy ? '<div class="btn-row">' + cCopy + '</div>' : '') + '</div>' +
-        '<div class="ro-cards">' + cardsH + '</div>' + (st.filtered ? '' : isD(ctx) ? U.pager({ total: D.counts[tab] }) : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>');
+      // No Copy emails or Copy phones here (Kingsley, 2026-12-08: a directory); officers copy from the officer table.
+      body = '<div class="ro-cards-h"><h2 class="t-section">' + (st.filtered ? people.length : D.counts[tab]) + ' members</h2></div>' +
+        '<div class="ro-cards">' + cardsH + '</div>' + (st.filtered ? '' : isD(ctx) ? U.pager({ total: D.counts[tab] }) : roMore);
     } else if (isD(ctx)) {
-      var copyBtns = st.filtered ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) : '';
       var rowsH = people.map(function (x) {
         return '<tr class="link" data-go="profile:' + x.id + '"><td><span class="who">' + U.av(x, 24) + '<span><span class="strong">' + esc(U.name(x)) + '</span> <span class="muted t-small">' + esc(x.pronouns) + '</span></span></span></td><td>' + (x.pos ? U.lbl('', x.pos) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(x.cls) + '</td>' +
           '<td class="nw"><a href="#" data-act="toast:Copied." title="Copy">' + esc(x.phone) + '</a></td><td><a href="#" data-act="toast:Copied." title="Copy">' + esc(x.email) + '</a></td></tr>';
       }).join('');
-      body = U.box({ head: '<h2 class="t-section">' + (st.filtered ? people.length + ' members' : D.counts[tab] + ' members') + '</h2>', aside: copyBtns,
-        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th><button class="sort on" type="button">Name ' + I('arrow-up', 16) + '</button></th><th>Position</th><th><button class="sort" type="button">PNM class ' + I('arrow-up-down', 16) + '</button></th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' }) +
+      body = U.box({ head: '<h2 class="t-section">' + (st.filtered ? people.length + ' members' : D.counts[tab] + ' members') + '</h2>',
+        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + roSort('name', 'Name') + '</th><th>Position</th><th>' + roSort('cls', 'PNM class') + '</th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' }) +
         U.pager({ total: D.counts[tab] });
     } else {
-      // Tablet: the copy buttons are small buttons in the box header, as on desktop; the rows stay rows.
-      var tabCopy = st.filtered && ctx.size === 'tablet';
-      var copyRow = st.filtered && !tabCopy ? '<div class="row" style="gap:8px">' + U.btn('Copy emails', { full: true, icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { full: true, icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) + '</div>' : '';
-      body = U.box({ head: tabCopy ? '<h2 class="t-section">' + people.length + ' members</h2>' : null, aside: tabCopy ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' emails.' }) + U.btn('Copy phones', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + people.length + ' phone numbers.' }) : '', body: copyRow + people.map(memberRow).join('') }) + (st.filtered ? '' : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>');
+      // Phones and tablets: rows (no copy buttons: the directory doesn't copy contacts).
+      body = U.box({ body: people.map(memberRow).join('') }) + (st.filtered ? '' : roMore);
     }
-    var overlay = fOpen && ctx.size === 'phone' ? filterPanel(ctx) : ''; // tablet and desktop: the popover sits under the Filter button
+    var overlay = fOpen && ctx.size === 'phone' ? filterPanel(ctx, fs) : ''; // tablet and desktop: the popover sits under the Filter button
     // Kingsley, 2026-12-08: no drawer and no full profile beside the list. On desktop a row (or card) picks the member and the
     // summary column shows just them: photo, name, pronouns and "View profile"; everything else is on their profile. Tablets and
     // phones open the profile itself.
@@ -729,17 +740,36 @@ window.SCR = (function () {
     }
     return { nav: 'roster', body: head + body, overlay: overlay, toast: st.toast, width: isD(ctx) ? 'wide' : '' };
   };
-  function filterPanel(ctx) {
-    var inner = '<div class="field">' + '<div class="f-label">Saved filters</div>' + U.input({ value: 'Behind on service', select: true }) + '</div>' +
-      U.field({ label: 'Progress', inp: { value: 'Behind on Service', select: true } }) + U.field({ label: 'PNM class', inp: { value: 'Fall 2025', select: true } }) + U.field({ label: 'Position', inp: { ph: 'Any position', select: true } }) +
-      '<div style="margin-top:8px">' + U.check(false, 'Missing required fields') + U.check(false, 'Email bounces') + '</div>' +
-      '<a href="#" style="display:inline-flex;align-items:center;gap:8px;margin-top:8px" data-act="note:Save this filter">' + I('bookmark', 16) + 'Save this filter</a>';
+  // The directory's filters (DESIGN.md › Members (phone) › A directory, not an audit): PNM class and Position are comboboxes with
+  // search (long or growing lists), Family a select. No saved filters, progress, missing fields or bounces, for anyone.
+  var RO_CLEAR = 'rsm:roster:fCls=|fPos=|fFam=|fl=|filtered=false';
+  function roChip(k, v, key) { return v ? '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="rsm:roster:' + key + '=|filtered=false">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>' : ''; }
+  function roCombo(label, ph, key, list, cur, opts, select) {
+    var open = list === key, chosen = cur || '';
+    var clear = chosen && !select ? U.btn('', { v: 'icon', icon: 'x', aria: 'Clear ' + label, size: 'md', cls: 'clear', act: 'rsm:roster:' + key + '=|fl=|filtered=false' }) : '';
+    var box = '<div class="inp rq-combo' + (select ? ' select' : '') + (open ? ' focus' : '') + '" role="' + (select ? 'button' : 'combobox') + '" aria-haspopup="listbox" aria-expanded="' + open + '" aria-label="' + esc(label) + '" data-act="rsm:roster:fl=' + (open ? '' : key) + '" tabindex="0">' +
+      (select ? '' : I('search', 16)) + '<span class="v">' + (chosen ? '<span class="vt">' + esc(chosen) + '</span>' : '<span class="ph-text">' + esc(ph) + '</span>') + '</span>' + clear + I('chevron-down', 16) + '</div>';
+    var items = open ? '<div class="rq-combo-list" role="listbox" aria-label="' + esc(label) + '">' + [[ph, '']].concat(opts.map(function (o) { return [o, o]; })).map(function (o) {
+      var on = o[1] === chosen;
+      return '<a href="#" class="menu-item sel-opt" role="option" aria-selected="' + on + '" data-act="rsm:roster:' + key + '=' + o[1] + '|fl=|filtered=false"><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t">' + esc(o[0]) + '</span></a>';
+    }).join('') + '</div>' : '';
+    return U.field({ label: label, input: box + items });
+  }
+  function filterPanel(ctx, fs) {
+    fs = fs || { list: '', tab: 'Active', n: 0 };
+    var classes = [], positions = [];
+    D.members.forEach(function (x) { if (classes.indexOf(x.cls) < 0) classes.push(x.cls); if (x.pos && positions.indexOf(x.pos) < 0) positions.push(x.pos); });
+    var termN = function (c) { var p = String(c).split(' '); return +p[1] * 2 + (p[0] === 'Fall' ? 1 : 0); };
+    classes.sort(function (a, b) { return termN(b) - termN(a); }); positions.sort();
+    var inner = roCombo('PNM class', 'Any PNM class', 'fCls', fs.list, fs.cls, classes) + roCombo('Position', 'Any position', 'fPos', fs.list, fs.pos, positions) +
+      roCombo('Family', 'Any family', 'fFam', fs.list, fs.fam, ['Phoenix', 'Redwood', 'Tidepool', 'No family'], true);
+    var title = 'Filter ' + ({ Active: 'actives', 'Potential New Member': 'PNMs', Alum: 'alumni' }[fs.tab] || 'members');
     // Tablet and desktop: a 360px popover under the Filter button, 4px below it and right-aligned to it, inside the button's
     // menu-anchor (so it never drifts down the page); filters apply as they change.
     if (ctx.size !== 'phone') {
-      return '<div class="popover menu open-in ro-fpop" role="dialog" aria-label="Filter actives">' + inner + '<div style="margin-top:16px"><a href="#" data-act="unfilter">Clear all</a></div></div>';
+      return '<div class="popover menu open-in ro-fpop" role="dialog" aria-label="' + title + '">' + inner + '<div style="margin-top:16px"><a href="#" data-act="' + RO_CLEAR + '">Clear all</a></div></div>';
     }
-    return sheet(ctx, { title: 'Filter actives', body: inner, foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'unfilter' }) + U.btn('Show 14 members', { v: 'primary', size: 'lg', cls: 'grow', act: 'apply-filter', attrs: { style: 'flex:1' } }), cls: 'tall' });
+    return sheet(ctx, { title: title, body: inner, foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: RO_CLEAR }) + U.btn('Show ' + fs.n + (fs.n === 1 ? ' member' : ' members'), { v: 'primary', size: 'lg', cls: 'grow', act: 'rs:roster:overlay:', attrs: { style: 'flex:1' } }), cls: 'tall' });
   }
 
   S.profile = function (ctx, st) {
@@ -816,8 +846,8 @@ window.SCR = (function () {
   S.announcementForm = function (ctx, st) {
     st = st || {};
     var upload = isD(ctx)
-      ? '<div class="drop' + (st.over ? ' over' : '') + '">' + I('upload', 24) + (st.over ? '<div class="lead">Drop to upload</div>' : '<div class="lead">Drag files here or <a href="#">choose files</a></div><div class="t-small">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div>') + '</div>'
-      : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg' });
+      ? '<div class="drop' + (st.over ? ' over' : '') + '">' + I('upload', 24) + (st.over ? '<div class="lead">Drop to upload</div>' : '<div class="lead">Drag files here or <a href="#" data-act="rs:announcement-form:noFile:">choose files</a></div><div class="t-small">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div>') + '</div>'
+      : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg', act: 'rs:announcement-form:noFile:' });
     var files = U.box({ cls: '', body: U.fileRow({ name: 'Spring formal flyer.png', meta: 'PNG · 820 KB', icon: 'image', one: true, saved: true }) });
     var form = U.field({ label: 'Text', input: '<div class="ta">Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.</div>' }) +
       '<div class="field"><div class="f-label">Image<span class="opt">Optional</span></div>' + (isD(ctx) ? '' : '<div class="f-hint">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div>') + (st.noFile ? upload : files) + '</div>' +
@@ -902,7 +932,12 @@ window.SCR = (function () {
         if (day !== last) { rows += '<div class="nt-day">' + day + '</div>'; last = day; }
         rows += ntRow(n, { green: n.id === green, menu: st.menu === n.id, menuUp: i >= shown.length - 2 && i > 1, touch: !isD(ctx) });
       });
-      body = U.box({ cls: 'nt-box', body: rows });
+      // One endless list (Kingsley, 2026-12-08): older ones load as the member nears the bottom (skeleton rows while they come),
+      // newest far above are let go and come back on scrolling up; at the very end, one muted row.
+      var tail = st.end ? '<div class="nt-end">That’s everything from the last 12 months.</div>' : st.more ? '<div class="nt-more" aria-hidden="true">' + U.skelRows(3) + '</div>' : '';
+      body = U.box({ cls: 'nt-box', body: rows + tail, attrs: st.more ? { 'aria-busy': 'true' } : null });
+      // A new one while scrolled down: the pill under the header counts it and jumps to the top.
+      if (st.incoming) body = '<div class="nt-pillwrap"><button type="button" class="nt-pill" data-act="rs:notifications:incoming:">' + I('arrow-up', 16) + st.incoming + (st.incoming === 1 ? ' new notification' : ' new notifications') + '</button></div>' + body;
     }
     // Details panel (tablet and desktop): a notification about an event or a task opens it in the panel.
     var pl = shown.filter(function (n) { return /^(event:|task)/.test(n.go || ''); }), np = null;
@@ -1001,54 +1036,10 @@ window.SCR = (function () {
     return { nav: 'closing', back: e.title, body: body, actionBar: U.btn('Close event', { v: 'primary', size: 'bar', cls: 'grow', act: 'confirm-close' }), overlay: overlay, toast: st.toast };
   };
 
-  // Roster check. st.tab, st.mode: '' | 'unsaved' | 'errors' ; st.overlay: 'leave'
+  // Roster check is part of the officer table now (Kingsley, 2026-12-08): members.js draws it (S.rosterCheck opens the Members tab
+  // filtered to Missing required fields).
   S.rosterCheck = function (ctx, st) {
-    st = st || {};
-    var tab = st.tab || 'all';
-    // A row can carry two flags (r.flag, r.flag2): Noah Williams is missing fields and his email bounces.
-    var has = function (r, f) { return [r.flag, r.flag2].some(function (x) { return x && x[1] === f; }); };
-    var rows = D.rosterCheck.filter(function (r) { return tab === 'all' || (tab === 'missing' && has(r, 'Missing fields')) || (tab === 'bounce' && has(r, 'Email bounces')); });
-    if (st.emptyTab) rows = [];
-    var unsaved = st.mode === 'unsaved' || st.mode === 'errors', phone = ctx.size === 'phone';
-    var bounces = function (r) { return has(r, 'Email bounces'); };
-    // Desktop widths (DESIGN.md › Roster check): Email 240, Phone 140, selects 180, dates 120, other fields 160.
-    var KEYS = [['email', 'Email', 'rc-email'], ['phone', 'Phone', 'rc-phone'], ['type', 'Status, Spring 2027', 'rc-sel'], ['birthday', 'Birthday', 'rc-date'], ['major', 'Major', 'rc-text']];
-    var cell = function (v, key, r, cls) {
-      // Phones show values: an empty required cell says "Missing", a bouncing email is red. Tapping the row opens the edit sheet.
-      if (phone) return '<td class="nw">' + (v ? '<span' + (key === 'email' && bounces(r) ? ' class="danger-text"' : '') + '>' + esc(v) + '</span>' : '<span class="muted">Missing</span>') + '</td>';
-      var changed = unsaved && ((r.id === 'nw' && key === 'phone') || (r.id === 'gl' && key === 'email'));
-      var bad = st.mode === 'errors' && r.id === 'gl' && key === 'email';
-      var val = changed && key === 'phone' ? '(619) 555-0186' : changed && key === 'email' ? 'grace.liu@example' : v;
-      var sel = key === 'type';
-      return '<td class="edit ' + cls + '" data-act="edit-cell">' + U.input({ value: val, ph: sel ? '' : 'Add', select: sel, state: bad ? 'error changed' : changed ? 'changed' : '' }) + (bad ? '<div class="f-err" style="white-space:normal">' + I('circle-alert', 16) + '<span>Enter an email address, like name@example.com.</span></div>' : '') + '</td>';
-    };
-    var table = rows.length ? '<div class="tbl-wrap" style="position:relative"><table class="tbl rc-tbl"><thead><tr><th class="sticky-col">Name</th>' + KEYS.map(function (k) { return '<th>' + k[1] + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function (r) {
-      var mm = D.member(r.id);
-      // The whole Name cell is the link to the profile (its tap area is the row's height).
-      return '<tr' + (phone ? ' class="link" data-act="rs:roster-check:overlay:edit"' : '') + '><td class="sticky-col"><a href="#" class="strong rc-name" data-go="profile:' + r.id + '">' + esc(U.name(mm)) + '</a>' + (r.flag ? '<div class="labels" style="margin-top:4px">' + U.lbl(r.flag[0], r.flag[1]) + (r.flag2 ? U.lbl(r.flag2[0], r.flag2[1]) : '') + '</div>' : '') + '</td>' +
-        KEYS.map(function (k) { return cell(r[k[0]], k[0], r, k[2]); }).join('') + '</tr>';
-    }).join('') + '</tbody></table>' + '<span class="fade-edge"></span>' + '</div>'
-      : U.empty({ icon: 'check', title: tab === 'bounce' ? 'No emails are bouncing.' : 'No one is missing required fields.' });
-    var head = unsaved && isD(ctx) ? '<h2 class="t-section">2 unsaved changes</h2>' : '<h2 class="t-section">' + rows.length + (rows.length === 1 ? ' member' : ' members') + '</h2>';
-    var aside = unsaved && isD(ctx) ? U.btn('Discard', { size: 'md', act: 'discard' }) + U.btn('Save changes', { v: 'primary', size: 'md', act: 'save-check' }) : '';
-    var flash = st.mode === 'errors' && !phone ? U.flash('danger', '1 row wasn’t saved. Your other changes are still here.', '<a href="#">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '';
-    // Phones: one member's fields in a sheet (st.overlay 'edit'), missing and bouncing ones first. With st.mode 'unsaved' it holds
-    // Noah's new phone number; with 'errors', Grace's email refused by the server. Phones have no unsaved-changes bar.
-    var editSheet = '';
-    if (phone && st.overlay === 'edit') {
-      var er = D.member(st.mode === 'errors' ? 'gl' : 'nw'), rr = D.rosterCheck.filter(function (x) { return x.id === er.id; })[0];
-      var first = KEYS.filter(function (k) { return !rr[k[0]] || (k[0] === 'email' && bounces(rr)); }), rest = KEYS.filter(function (k) { return first.indexOf(k) < 0; });
-      var sheetBody = first.concat(rest).map(function (k) {
-        var v = rr[k[0]], changed = st.mode === 'unsaved' && rr.id === 'nw' && k[0] === 'phone', bad = st.mode === 'errors' && k[0] === 'email';
-        var hint = k[0] === 'email' && bounces(rr) ? 'Emails to this address bounce. Check it with ' + er.first + '.' : null;
-        return U.field({ label: k[1].replace(', Spring 2027', ' for Spring 2027'), hint: hint, inp: { value: changed ? '(619) 555-0186' : v, ph: k[0] === 'type' ? '' : 'Add', select: k[0] === 'type', state: bad ? 'error' : changed ? 'changed' : '' }, err: bad ? 'Enter an email address, like name@example.com.' : null });
-      }).join('');
-      editSheet = sheet(ctx, { title: 'Edit ' + U.name(er), body: sheetBody, foot: U.btn('Save changes', { v: 'primary', size: 'lg', act: 'toast:Saved.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
-    }
-    var body = pageHead(ctx, 'Roster check') + '<div class="bleed">' + U.tabs([{ t: 'All', n: D.rosterCheck.length, cur: tab === 'all', act: 'ctab:all' }, { t: 'Missing fields', n: D.rosterCheck.filter(function (r) { return has(r, 'Missing fields'); }).length, cur: tab === 'missing', act: 'ctab:missing' }, { t: 'Email bounces', n: D.rosterCheck.filter(function (r) { return has(r, 'Email bounces'); }).length, cur: tab === 'bounce', act: 'ctab:bounce' }]) + '</div><div style="height:16px"></div>' +
-      flash + U.box({ head: head, aside: aside, body: table });
-    var overlay = st.overlay === 'leave' && !phone ? confirmBox(ctx, { title: 'Leave without saving?', text: '2 changes will be lost.', cancel: 'Stay', danger: U.btn('Leave', { v: 'danger', size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay' }) }) : editSheet;
-    return { nav: 'members', back: 'Members and invitations', width: 'wide', body: body, actionBar: unsaved && !phone ? U.btn('Save 2 changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'save-check' }) + U.btn('Discard', { size: 'bar', act: 'discard' }) : null, overlay: overlay, toast: st.toast };
+    return S.members(ctx, { tab: 'members', qMissing: true });
   };
 
   // Import a spreadsheet. st.step 1-4; st.file: none|chosen|uploading|wrong|over; st.err (step 2)
@@ -1121,7 +1112,7 @@ window.SCR = (function () {
     var ev = findEvent('e1');
     var base = S.event(ctx, { id: 'e1', my: 'none' });
     var affected = U.box({ title: '14 members lose their sign-up', body: D.members.slice(1, 5).map(function (x) { return U.row({ lead: U.av(x, 32), title: esc(U.name(x)) }); }).join('') + U.row({ title: '<a href="#">Show 10 more</a>' }) });
-    base.overlay = confirmBox(ctx, { title: 'Delete this event?', text: 'Everyone signed up loses their spot, and ' + esc(ev.title) + ' comes off the Service calendar.', affected: affected, danger: U.btn('Delete event', { v: 'danger', size: isD(ctx) ? 'md' : 'lg' }) });
+    base.overlay = confirmBox(ctx, { title: 'Delete this event?', text: 'Everyone signed up loses their spot, and ' + esc(ev.title) + ' comes off the Service calendar.', affected: affected, danger: U.btn('Delete event', { v: 'danger', size: isD(ctx) ? 'md' : 'lg', act: 'ev:deleted' }) });
     return base;
   };
 
@@ -1170,7 +1161,7 @@ window.SCR = (function () {
     st = st || {};
     if (st.email) {
       return auth(ctx, U.mark(48) + '<h1>Set up two-step sign-in</h1><div class="sub">Your account needs it before you continue.</div><div class="panel"><p style="margin-bottom:16px">Enter the 6-digit code we emailed to p•••••@example.edu.</p>' +
-        U.field({ label: 'Code', inp: { mono: true } }) + U.btn('Verify', { v: 'primary', full: true, size: 'lg' }) + '<div style="margin-top:12px;text-align:center" class="t-small muted">Send a new code in 0:45</div></div><div class="auth-foot"><a href="#">Sign out</a></div>');
+        U.field({ label: 'Code', inp: { mono: true } }) + U.btn('Verify', { v: 'primary', full: true, size: 'lg', act: 'verify' }) + '<div style="margin-top:12px;text-align:center" class="t-small muted">Send a new code in 0:45</div></div><div class="auth-foot"><a href="#" data-go="signin">Sign out</a></div>');
     }
     return auth(ctx, U.mark(48) + '<h1>Set up two-step sign-in</h1><div class="sub">Your account needs it before you continue.</div><div class="panel">' + tfStep1(ctx, st) +
       '<div style="height:1px;background:var(--border-default);margin:16px 0"></div>' +
@@ -1230,7 +1221,7 @@ window.SCR = (function () {
   S.privacy = function (ctx) { return reading(ctx, 'privacy'); };
   S.offline = function (ctx, st) {
     st = st || {};
-    if (st.page) return { nav: 'home', body: U.box({ body: U.empty({ icon: 'wifi-off', title: 'You’re offline', text: 'HQ needs a connection to load this page.', btn: U.btn('Try again', { size: isD(ctx) ? 'md' : 'lg' }) }) }) };
+    if (st.page) return { nav: 'home', body: U.box({ body: U.empty({ icon: 'wifi-off', title: 'You’re offline', text: 'HQ needs a connection to load this page.', btn: U.btn('Try again', { size: isD(ctx) ? 'md' : 'lg', go: 'home' }) }) }) }; // back online, the page loads
     var r = S.home(ctx, {});
     r.gflash = U.flash('attention', 'You’re offline. Changes won’t save until you reconnect.', null, { cls: 'global-flash' });
     return r;

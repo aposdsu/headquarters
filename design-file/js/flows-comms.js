@@ -4,7 +4,7 @@
 (function () {
   var st = window.FLOWS.st, M = window.FLOWS.M, U = window.U;
   var P = 'Messages, files, settings and money';
-  var SKIPPED = 270; // px down the phone email page to the Skipped box and its roster check link
+  var SKIPPED = 270; // px down the phone email page to the Skipped box and its Members and invitations link
   var DK = { size: 'desktop' };
   var MD = { role: 'member', size: 'desktop' };
   function o(base, more) { var x = {}, k; for (k in base) x[k] = base[k]; for (k in more || {}) x[k] = more[k]; return x; }
@@ -152,8 +152,8 @@
       lanes: [
         { label: 'The usual way', steps: [
           st('email-sent', { state: 'sending', toast: 'sending' }, 'Still sending', '40 of 68 sent, with a bar.', 'The copies finish going out', null, { id: 'es' }),
-          st('email-sent', {}, 'Sent, 2 skipped', 'Their email bounces, so HQ didn’t send to them.', 'Taps <b>Correct them on the roster check</b>', 'Correct them on the roster check', { scroll: SKIPPED }),
-          st('roster-check', { tab: 'bounce' }, 'Roster check: Email bounces', 'The link opens the Email bounces tab, with Noah and Grace, the two skipped. Their addresses are corrected here.', null, null, { next: 'Then the officer emails them directly.' })] },
+          st('email-sent', {}, 'Sent, 2 skipped', 'Their email bounces, so HQ didn’t send to them.', 'Taps <b>Correct them in Members and invitations</b>', 'Correct them in Members and invitations', { scroll: SKIPPED }),
+          st('members', { qBounce: true }, 'The officer table: Email bounces', 'The link opens the officer table filtered to Email bounces, with Noah and Grace, the two skipped. Their addresses are corrected in its cells.', null, null, { next: 'Then the officer emails them directly.' })] },
         { label: 'Nobody skipped', steps: [st('email-sent', { noskip: true }, 'Sent to everyone')] },
         { label: 'Gmail’s daily limit is reached', from: 'es', act: 'Gmail stops for the day', steps: [
           st('email-sent', { state: 'limit' }, 'Daily limit reached', 'HQ sends the other 28 tomorrow from 8:00 AM. Nobody gets a second copy.')] },

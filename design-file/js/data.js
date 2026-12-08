@@ -20,8 +20,8 @@ window.DATA = (function () {
     m('en', 'Ethan', 'Nguyen', 'he/him', 'Active', 'Spring 2024', '', { birthday: 'February 27' }),
     m('gl', 'Grace', 'Liu', 'she/her', 'Active', 'Fall 2025', '', { birthday: 'September 30' }),
     m('mb', 'Marcus', 'Brown', 'he/him', 'Active', 'Spring 2025', 'Parliamentarian', { birthday: 'May 19' }),
-    m('sg', 'Sofia', 'Garcia', 'she/her', 'Active', 'Fall 2024', ''), // no birthday: Roster check lists her under Missing fields
-    m('lp', 'Liam', 'Patel', 'he/him', 'Potential New Member', 'Spring 2027', ''), // no birthday: Roster check lists him under Missing fields
+    m('sg', 'Sofia', 'Garcia', 'she/her', 'Active', 'Fall 2024', ''), // no birthday: the officer table marks her Missing fields
+    m('lp', 'Liam', 'Patel', 'he/him', 'Potential New Member', 'Spring 2027', ''), // no birthday: the officer table marks him Missing fields
     m('zm', 'Zoe', 'Martinez', 'she/her', 'Potential New Member', 'Spring 2027', '', { birthday: 'December 1' }),
     m('rc', 'Ryan', 'Cooper', 'he/him', 'Potential New Member', 'Spring 2027', '', { birthday: 'March 3' }),
     m('ed', 'Emma', 'Davis', 'she/her', 'Potential New Member', 'Spring 2027', '', { birthday: 'July 8' }),

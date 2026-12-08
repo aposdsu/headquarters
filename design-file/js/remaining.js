@@ -131,24 +131,33 @@
       { t: 'Anything you’d like explained?', type: 'Paragraph', req: false }
     ]
   };
-  function closedQ(n, q, section) { return U.box({ body: U.row({ title: n + '. ' + esc(q.t || 'Untitled question'), meta: q.type, right: q.req ? U.lbl('', 'Required') : '', link: true }) }); }
+  function closedQ(n, q, section, key, act) { return U.box({ body: U.row({ title: n + '. ' + esc(q.t || 'Untitled question'), meta: q.type, right: q.req ? U.lbl('', 'Required') : '', link: true, act: act || (key != null ? 'rsm:form-editor:open=' + key + '|qmenu=' : null) }) }); }
   function openQ(ctx, n, q, o) {
     o = o || {};
     var opt = function (text, go) {
       return '<div class="fe-opt"><span class="' + (q.type === 'Checkboxes' ? 'cb' : 'rb') + ' fe-glyph" aria-hidden="true"></span>' + U.input({ value: text, cls: 'grow' }) +
         (go ? U.input({ value: go, select: true, cls: 'fe-go' }) : '') + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove option ' + text, size: bsz(ctx) }) + '</div>';
     };
-    var body = U.field({ label: 'Question', inp: { value: o.noTitle ? '' : q.t, state: o.noTitle ? 'error' : '' }, err: o.noTitle ? 'Give question ' + n + ' a title.' : null }) +
+    var opts = q.opts ? q.opts.concat(o.more ? Array.apply(null, Array(o.more)).map(function (x, i) { return 'Option ' + (q.opts.length + i + 1); }) : []) : null;
+    var body = U.field({ label: 'Question', inp: { value: o.noTitle ? '' : q.t, ph: q.t ? '' : 'Question', state: o.noTitle ? 'error' : q.t ? '' : 'focus' }, err: o.noTitle ? 'Give question ' + n + ' a title.' : null }) +
       U.field({ label: 'Help text', opt: true, inp: { value: q.type === 'File upload' ? 'A PDF or a clear photo of the whole page.' : '' } }) +
       U.field({ label: 'Type', inp: { value: q.type, select: true } });
-    if (q.opts) body += '<div class="field"><div class="f-label">Options</div>' + q.opts.map(function (x, i) { return opt(x, o.branch ? (i === 0 ? 'Next section' : 'Section 3: Spring paperwork') : null); }).join('') + '<div class="fe-addb">' + U.btn('Add option', { icon: 'plus', size: bsz(ctx) }) + '</div></div>';
+    if (opts) body += '<div class="field"><div class="f-label">Options</div>' + opts.map(function (x, i) { return opt(x, o.branch ? (i === 0 ? 'Next section' : 'Section 3: Spring paperwork') : null); }).join('') + '<div class="fe-addb">' + U.btn('Add option', { icon: 'plus', size: bsz(ctx), act: o.key != null ? 'rs:form-editor:more' + o.key + ':' + ((o.more || 0) + 1) : null }) + '</div></div>';
     if (q.type === 'File upload') body += '<p class="t-small muted" style="margin-top:12px">Members can upload one image or PDF up to 10 MB. Only they and the people who approve this task can see it.</p>';
     body += '<div class="set-div"></div>' + U.switchRow('Required', q.req) + (q.opts && o.sections ? U.switchRow('Go to a section based on the answer', !!o.branch) : '');
-    var tools = U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move up', size: 'md' }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move down', size: 'md' }) + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for question ' + n, size: 'md' });
-    return U.box({ head: '<h2 class="t-section">Question ' + n + '</h2>', aside: tools, body: '<div class="set-pad">' + body + '</div>' });
+    // Move up and Move down move the open question; More has Duplicate and Delete (Forms for tasks › An open question).
+    var k = o.key, mv = function (dir) { return o[dir] || null; }, mopen = o.menu;
+    var moreB = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for question ' + n, size: 'md', act: k != null || o.sections ? 'rs:form-editor:qmenu:' + (mopen ? '' : 'open') : null, attrs: { 'aria-haspopup': 'menu', 'aria-expanded': String(!!mopen) } });
+    var qmenu = mopen ? '<div class="popover menu open-in" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="' + o.dup + '">' + I('copy', 16) + 'Duplicate</a><div class="menu-div"></div><a href="#" class="menu-item danger" role="menuitem" data-act="' + o.del + '">' + I('trash-2', 16) + 'Delete</a></div>' : '';
+    var tools = U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move up', size: 'md', disabled: o.first, act: mv('up') }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move down', size: 'md', disabled: o.last, act: mv('down') }) + '<span class="menu-anchor r">' + moreB + qmenu + '</span>';
+    return U.box({ cls: mopen ? 'fe-menu-open' : '', head: '<h2 class="t-section">Question ' + n + '</h2>', aside: tools, body: '<div class="set-pad">' + body + '</div>' });
   }
-  function sectionBox(n, of, title, after, err) {
-    return U.box({ cls: 'fe-sec', head: '<h2 class="t-section">Section ' + n + ' of ' + of + '</h2>', aside: U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for section ' + n, size: 'md' }),
+  // A section's More: Delete section, which keeps its questions in the section before (so section 1 has nothing before it to keep them).
+  function sectionBox(n, of, title, after, err, o) {
+    o = o || {};
+    var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for section ' + n, size: 'md', act: 'rs:form-editor:smenu:' + (o.menu ? '' : o.id), attrs: { 'aria-haspopup': 'menu', 'aria-expanded': String(!!o.menu) } });
+    var menu = o.menu ? '<div class="popover menu open-in" role="menu">' + (n === 1 ? '<div class="menu-item mb-dis" role="menuitem" aria-disabled="true">' + I('trash-2', 16) + '<span><span class="mb-dis-t">Delete section</span><span class="row-meta">The form starts here</span></span></div>' : '<a href="#" class="menu-item danger" role="menuitem" data-act="rsm:form-editor:smenu=|sdel=' + o.id + '">' + I('trash-2', 16) + 'Delete section</a>') + '</div>' : '';
+    return U.box({ cls: 'fe-sec' + (o.menu ? ' fe-menu-open' : ''), head: '<h2 class="t-section">Section ' + n + ' of ' + of + '</h2>', aside: '<span class="menu-anchor r">' + more + menu + '</span>',
       body: '<div class="set-pad">' + U.field({ label: 'Section title', inp: { value: title } }) + U.field({ label: 'Description', opt: true, inp: {} }) + U.field({ label: 'After this section', inp: { value: after, select: true, state: err ? 'error' : '' }, err: err ? 'Choose a later section or Submit form.' : null }) + '</div>' });
   }
   // st.mode: default | file | sections | errors | answered ; st.title: the task's title (default Spring transcript)
@@ -156,11 +165,37 @@
     st = st || {};
     var m = st.mode || 'default', boxes, qs = FORM_QS[st.title] || QS;
     if (m === 'sections' || m === 'loop') {
-      boxes = [sectionBox(1, 3, 'Term and ID', 'Go to the next section'), openQ(ctx, 1, QS[0], { sections: true, branch: true }), sectionBox(2, 3, 'Fall paperwork', 'Submit form'), closedQ(2, { t: 'Your fall advisor’s name', type: 'Short answer', req: true }), sectionBox(3, 3, 'Spring paperwork', m === 'loop' ? 'Go to section 1: Term and ID' : 'Submit form', m === 'loop'), closedQ(3, QS[2])];
+      // The demo's edits: sopen (the open question, 1 to 3), qmenu, sdup (a copy after the open one), sqdel (it's deleted), smenu and sdel (a section's menu, a deleted section).
+      var sq = [QS[0], { t: 'Your fall advisor’s name', type: 'Short answer', req: true }, QS[2]], so = +st.sopen || 1;
+      var secs = [['1', 'Term and ID', 'Go to the next section', false], ['2', 'Fall paperwork', 'Submit form', false], ['3', 'Spring paperwork', m === 'loop' ? 'Go to section 1: Term and ID' : 'Submit form', m === 'loop']].filter(function (x) { return x[0] !== String(st.sdel); });
+      var qBox = function (i) {
+        var n = i + 1;
+        if (n !== so) return [closedQ(n, sq[i], null, null, 'rsm:form-editor:sopen=' + n + '|qmenu=|sdup=|sqdel=')];
+        if (st.sqdel) return [];
+        var open = openQ(ctx, n, sq[i], { sections: true, branch: i === 0, menu: st.qmenu === 'open', first: n === 1, last: n === 3, dup: 'rsm:form-editor:qmenu=|sdup=true', del: 'rsm:form-editor:qmenu=|sqdel=true' });
+        return st.sdup ? [open, closedQ(n, sq[i], null, null, 'rsm:form-editor:sdup=|qmenu=')] : [open];
+      };
+      boxes = [];
+      ['1', '2', '3'].forEach(function (id, i) {
+        var at = -1; secs.forEach(function (x, j) { if (x[0] === id) at = j; });
+        if (at >= 0) { var sc = secs[at]; boxes.push(sectionBox(at + 1, secs.length, sc[1], sc[2], sc[3], { id: id, menu: st.smenu === id })); }
+        boxes = boxes.concat(qBox(i));
+      });
     } else {
-      boxes = qs.map(function (q, i) {
-        var open = (m === 'file' && i === 2) || ((m === 'default' || m === 'answered') && i === 0) || (m === 'errors' && i === 1);
-        return open ? openQ(ctx, i + 1, q, { noTitle: m === 'errors' }) : closedQ(i + 1, q);
+      // The demo's edits (S.rs['form-editor']): order (question keys, '.'-separated), open (the open key), added questions (addq),
+      // duplicates (dups), deleted questions (dels), options added (more<key>). A key is the question's place in qs, n<i> for a new one.
+      var keys = qs.map(function (q, i) { return String(i); }).concat(Array.apply(null, Array(+st.addq || 0)).map(function (x, i) { return 'n' + i; }));
+      var dups = String(st.dups || '').split('.').filter(Boolean), dels = String(st.dels || '').split('.').filter(Boolean);
+      dups.forEach(function (dk, i) { var at = keys.indexOf(dk); if (at >= 0) keys.splice(at + 1, 0, 'd' + i + '-' + dk); });
+      keys = keys.filter(function (kk) { return dels.indexOf(kk) < 0; });
+      if (st.order) { var ord = String(st.order).split('.').filter(function (kk) { return keys.indexOf(kk) >= 0; }); keys = ord.concat(keys.filter(function (kk) { return ord.indexOf(kk) < 0; })); }
+      var qOf = function (kk) { var b = /^d\d+-(.+)$/.exec(kk); if (b) return qOf(b[1]); return kk.charAt(0) === 'n' ? { t: '', type: 'Short answer', req: false } : qs[+kk]; };
+      var def = m === 'file' ? '2' : m === 'errors' ? '1' : '0', openK = st.open != null && st.open !== '' ? String(st.open) : def;
+      var moved = function (i, step) { var c = keys.slice(); c.splice(i + step, 0, c.splice(i, 1)[0]); return c.join('.'); };
+      boxes = keys.map(function (kk, i) {
+        return kk === openK ? openQ(ctx, i + 1, qOf(kk), { noTitle: m === 'errors' && kk === '1', key: kk, first: i === 0, last: i === keys.length - 1, menu: st.qmenu === 'open', more: +st['more' + kk] || 0,
+          up: i > 0 ? 'rsm:form-editor:qmenu=|order=' + moved(i, -1) : null, down: i < keys.length - 1 ? 'rsm:form-editor:qmenu=|order=' + moved(i, 1) : null,
+          dup: 'rsm:form-editor:qmenu=|dups=' + dups.concat([kk]).join('.') + '|open=d' + dups.length + '-' + kk, del: 'rsm:form-editor:qmenu=|open=' + (keys[i + 1] || keys[i - 1] || '') + '|dels=' + dels.concat([kk]).join('.') }) : closedQ(i + 1, qOf(kk), null, kk);
       });
     }
     var flash = m === 'loop' ? U.flash('danger', 'Section 3 can’t go back to section 1. Choose a later section or Submit form.')
@@ -169,10 +204,29 @@
     var green = function (size, cls) { return U.btn('Save form', { v: 'primary', size: size, cls: cls, act: 'toast:Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'task-form' }); };
     var b = bar2(ctx, green, cancel);
-    var body = head(ctx, 'Form for ' + (st.title || 'Spring transcript'), 'Members fill this in from the task. <a href="#" data-act="note:Preview">Preview</a>' + (isD(ctx) ? ' · <a href="#" data-go="task-form">Back to the task</a>' : '')) + (flash ? flash + '<div class="set-gap"></div>' : '') +
-      '<div class="stack fe-stack">' + boxes.join('') + '</div><div class="btn-row" style="margin-top:16px">' + U.btn('Add question', { icon: 'plus', size: bsz(ctx) }) + U.btn('Add section', { icon: 'plus', size: bsz(ctx) }) + '</div>' + del + b.foot;
-    return { nav: 'tasks', back: 'Task', width: 'form', body: body, actionBar: b.actionBar, toast: st.toast };
+    var body = head(ctx, 'Form for ' + (st.title || 'Spring transcript'), 'Members fill this in from the task. <a href="#" data-act="rs:form-editor:overlay:preview">Preview</a>' + (isD(ctx) ? ' · <a href="#" data-go="task-form">Back to the task</a>' : '')) + (flash ? flash + '<div class="set-gap"></div>' : '') +
+      '<div class="stack fe-stack">' + boxes.join('') + '</div><div class="btn-row" style="margin-top:16px">' + U.btn('Add question', { icon: 'plus', size: bsz(ctx), act: 'rsm:form-editor:addq=' + ((+st.addq || 0) + 1) + '|open=n' + (+st.addq || 0) + '|qmenu=' }) + U.btn('Add section', { icon: 'plus', size: bsz(ctx), act: 'rsm:form-editor:mode=sections|qmenu=' }) + '</div>' + del + b.foot;
+    var ov = st.overlay === 'preview' ? fePreview(ctx, qs, m === 'sections' || m === 'loop') : '';
+    return { nav: 'tasks', back: 'Task', width: 'form', body: body, actionBar: b.actionBar, overlay: ov, toast: st.toast };
   };
+  // Preview (DESIGN.md › Forms for tasks › The form editor › Header): the member's view, read only, in a sheet on phones and a
+  // 640px dialog on tablet and desktop. Questions are fields: the question as the label, the help text as the hint, "Optional"
+  // on optional ones. With sections it shows section 1, with the step indicator worded "Section 1 of 3".
+  function fePreview(ctx, qs, sections) {
+    var q1 = sections ? [QS[0], { t: 'Your student ID', type: 'Short answer', req: true }] : qs;
+    var fieldOf = function (q) {
+      var hint = q.type === 'File upload' ? 'A PDF or a clear photo of the whole page.' : null;
+      if (q.type === 'Multiple choice' || q.type === 'Checkboxes') return '<div class="field"><div class="f-label"><span>' + esc(q.t) + '</span>' + (q.req ? '' : '<span class="opt">Optional</span>') + '</div><div class="radios">' + (q.opts || []).map(function (o) { return q.type === 'Checkboxes' ? U.check(false, o) : U.radio(false, o); }).join('') + '</div></div>';
+      if (q.type === 'Paragraph') return U.field({ label: q.t, opt: !q.req, input: '<div class="ta"><span class="ph-text">Type here</span></div>' });
+      if (q.type === 'File upload') return U.field({ label: q.t, opt: !q.req, hint: hint, input: isP(ctx) ? '<div class="btn-row fa-up">' + U.btn('Take a photo', { icon: 'camera', size: 'lg', disabled: true }) + U.btn('Choose file', { icon: 'upload', size: 'lg', disabled: true }) + '</div>' : '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag a file here or choose a file</div><div class="t-small">An image or a PDF up to 10 MB.</div></div>' });
+      return U.field({ label: q.t, opt: !q.req, inp: { ph: '' } });
+    };
+    // Read only: the preview shows the controls a member gets, but they don't take answers here (aria-disabled, no pointer).
+    var body = '<p class="t-small muted" style="margin-bottom:16px">This is what members see. Answers can’t be entered here.</p>' + (sections ? U.steps(1, 3).replace('Step 1 of 3', 'Section 1 of 3') + '<h2 class="t-section" style="margin-bottom:8px">Term and ID</h2>' : '') +
+      '<div class="form fe-prev" aria-disabled="true">' + q1.map(fieldOf).join('') + '</div>';
+    var close = U.btn('Close', { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay', attrs: { 'data-autofocus': '' } });
+    return isP(ctx) ? SCR.sheet(ctx, { title: 'Preview', body: body, foot: close, stack: true, cls: 'tall' }) : SCR.dialog(ctx, { title: 'Preview', body: body, foot: close, cls: 'wide tall' });
+  }
 
   // The member fills it in. st.section 1-3, st.errors
   S.formAnswer = function (ctx, st) {
@@ -183,7 +237,7 @@
         U.field({ label: 'Your student ID', inp: { value: st.errors ? '' : '825 123 456', state: st.errors ? 'error' : '' }, err: st.errors ? 'Answer this question.' : null });
     } else if (sec === 2) {
       // Phones: Take a photo (opens the camera) and Choose file, sharing the width. Tablet and desktop: the drop area.
-      var up = !isP(ctx) ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag a file here or <a href="#">choose a file</a></div><div class="t-small">An image or a PDF up to 10 MB.</div></div>' : '<div class="btn-row fa-up">' + U.btn('Take a photo', { icon: 'camera', size: 'lg' }) + U.btn('Choose file', { icon: 'upload', size: 'lg' }) + '</div>';
+      var up = !isP(ctx) ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag a file here or <a href="#" data-act="rs:form-answer:file:true">choose a file</a></div><div class="t-small">An image or a PDF up to 10 MB.</div></div>' : '<div class="btn-row fa-up">' + U.btn('Take a photo', { icon: 'camera', size: 'lg', act: 'rs:form-answer:file:true' }) + U.btn('Choose file', { icon: 'upload', size: 'lg', act: 'rs:form-answer:file:true' }) + '</div>';
       body = '<div class="field"><div class="f-label">Transcript</div><div class="f-hint">A PDF or a clear photo of the whole page. Only you and the people who approve this task can see it, and it’s deleted once it’s approved.</div>' + (st.file ? U.box({ body: U.fileRow({ name: 'transcript-spring-2027.pdf', meta: 'PDF · 412 KB', icon: 'file-text', one: true }) }) : up) + '</div>';
     } else {
       body = U.field({ label: 'Anything the exec board should know?', opt: true, input: '<div class="ta"><span class="ph-text">Type here</span></div>' });
@@ -202,7 +256,7 @@
   function ans(q, a) { return '<div class="row fa-row"><div class="row-meta">' + esc(q) + '</div><div>' + a + '</div></div>'; }
   function answers(fileDeleted, title, file) {
     return U.box({ title: title === false ? null : 'Your answers', body: ans('Which term is this transcript for?', 'Spring 2027') + ans('Your student ID', '<span class="tnum">825 123 456</span>') +
-      ans('Transcript', file || (fileDeleted ? '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Deleted Mar 18, after approval</div>' : '<a href="#">transcript-spring-2027.pdf</a>')) + ans('Anything the exec board should know?', '<span class="muted">No answer</span>') });
+      ans('Transcript', file || (fileDeleted ? '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Deleted Mar 18, after approval</div>' : '<a href="#" data-act="toast:Opens in a new tab.">transcript-spring-2027.pdf</a>')) + ans('Anything the exec board should know?', '<span class="muted">No answer</span>') });
   }
   S.taskForm = function (ctx, st) {
     st = st || {};
@@ -231,7 +285,7 @@
     st = st || {};
     if (st.waiver) return waiverSubmission(ctx, st);
     var m = D.member('jl') || people(2)[1];
-    var fileH = '<div class="fa-file"><span class="thumb">' + I('file-text', 16) + '</span><div class="row-main"><div class="fn"><a href="#">transcript-spring-2027.pdf</a></div><div class="row-meta">PDF · 412 KB</div></div></div>';
+    var fileH = '<div class="fa-file"><span class="thumb">' + I('file-text', 16) + '</span><div class="row-main"><div class="fn"><a href="#" data-act="toast:Opens in a new tab.">transcript-spring-2027.pdf</a></div><div class="row-meta">PDF · 412 KB</div></div></div>';
     var ansBox = answers(false, false, fileH);
     var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1><div class="t-small muted" style="margin:4px 0 16px"><a href="#" data-go="task-form">Spring transcript</a> · Sent Thu, Mar 18, 9:14 PM</div>';
     var overlay = st.overlay === 'sendback' ? SCR.modal(ctx, { title: 'Send back to ' + U.name(m) + '?', body: U.field({ label: 'What needs to change?', input: '<div class="ta">The transcript is from last term.</div>' }),
@@ -248,7 +302,7 @@
   function waiverSubmission(ctx, st) {
     var m = D.member('rc'), ok = !!st.approved;
     var file = ok ? '<span class="muted">risk-waiver-ryan-cooper.pdf</span><div class="t-small muted">Deleted Mar 15, after approval</div>'
-      : '<div class="fa-file"><span class="thumb">' + I('file-text', 16) + '</span><div class="row-main"><div class="fn"><a href="#">risk-waiver-ryan-cooper.pdf</a></div><div class="row-meta">PDF · 238 KB</div></div></div>';
+      : '<div class="fa-file"><span class="thumb">' + I('file-text', 16) + '</span><div class="row-main"><div class="fn"><a href="#" data-act="toast:Opens in a new tab.">risk-waiver-ryan-cooper.pdf</a></div><div class="row-meta">PDF · 238 KB</div></div></div>';
     var ansBox = U.box({ body: ans('Your full name', 'Ryan Cooper') + ans('Emergency contact', 'Laura Cooper, <span class="tnum">(619) 555-0142</span>') + ans('The signed waiver', file) + ans('Anything the exec board should know?', '<span class="muted">No answer</span>') });
     var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1><div class="t-small muted" style="margin:4px 0 ' + (ok ? 8 : 16) + 'px"><a href="#" data-go="task-members">Sign the risk waiver</a> · Sent Sun, Mar 14, 8:02 PM</div>' +
       (ok ? '<div class="labels" style="margin-bottom:16px">' + U.lbl('success', 'Approved') + '<span class="t-small muted">by you, Mon, Mar 15</span></div>' : '');
@@ -275,7 +329,7 @@
   S.store = function (ctx, st) {
     st = st || {};
     var t = st.role === 'treasurer';
-    var tabs = t ? '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, cur: true }, { t: 'Orders', n: 4, act: 'go:store-orders' }]) + '</div><div style="height:16px"></div>' : '';
+    var tabs = t ? '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, cur: true, act: 'rs:store:tab:items' }, { t: 'Orders', n: 4, act: 'go:store-orders' }]) + '</div><div style="height:16px"></div>' : '';
     var orders = t || st.noOrders || st.empty ? '' : U.box({ title: 'Your orders', body: U.row({ title: 'Chapter hoodie, M', meta: 'Order 1042 · $35.00', right: U.lbl('attention', 'Not paid'), link: true, go: 'store-order' }) + U.row({ title: 'Sticker pack', meta: 'Order 1017 · $5.00', right: U.lbl('success', 'Paid') }) }) + '<div style="height:' + (isD(ctx) ? 24 : 16) + 'px"></div>';
     var items = st.empty ? U.box({ body: U.empty({ icon: 'shopping-bag', title: 'Nothing in the store yet.', btn: t ? U.btn('New item', { size: bsz(ctx), go: 'store-item-form' }) : '' }) })
       : U.box({ title: 'Items', counter: t ? null : 5, body: '<div class="grid-tiles">' + ITEMS.filter(function (x) { return t || !x.hidden; }).map(function (x) { return tile(x, t); }).join('') + '</div>' });
@@ -309,7 +363,7 @@
         (st.noVenmo ? '' : U.box({ body: '<div class="fact-l"><span class="k">Pay</span><span class="tnum">$35.00</span></div><div class="fact-l"><span class="k">To</span><span>' + code('@apo-sdsu') + '</span></div><div class="fact-l"><span class="k">Note</span><span>' + code('Order 1042') + '<div class="t-small muted" style="margin-top:4px">So the Treasurer can match your payment.</div></span></div>' }));
       // Paying is the next step: Open Venmo in the sticky bar on phones and tablets, the right column on desktop.
       if (!st.noVenmo) {
-        var venmo = function (size, cls, full) { return U.btn('Open Venmo', { icon: 'external-link', size: size, cls: cls, full: full }); };
+        var venmo = function (size, cls, full) { return U.btn('Open Venmo', { icon: 'external-link', size: size, cls: cls, full: full, act: 'toast:Opens in a new tab.' }); };
         var backLink = '<a href="#" data-go="store">Back to the store</a>';
         if (isD(ctx)) return { nav: 'store', back: 'Store', body: '<div class="detail"><div>' + body + '</div><div class="side">' + venmo('lg', '', true) + '<div>' + backLink + '</div></div></div>', toast: st.toast };
         return { nav: 'store', back: 'Store', width: 'form', body: body + '<div style="margin-top:16px">' + backLink + '</div>', actionBar: venmo('bar', 'grow'), toast: st.toast };
@@ -338,11 +392,11 @@
       return '<tr>' + (d ? '<td class="cbcol">' + cb + '</td>' : '') + cols.map(function (k) { return c[k]; }).join('') + '</tr>';
     }).join('');
     var show = { unpaid: mp ? 'Not paid (3)' : 'Not paid (4)', paid: mp ? 'Paid (2)' : 'Paid (1)', picked: 'Picked up (1)', all: 'All (6)' }[tab];
-    var headRow = sel ? '<div class="bulk-bar"><b>3 selected</b>' + U.btn('Mark paid', { size: 'sm', act: 'toast:Marked 3 orders paid.' }) + U.btn('Mark picked up', { size: 'sm' }) + '</div>' : '<h2 class="t-section">Orders</h2>';
+    var headRow = sel ? '<div class="bulk-bar"><b>3 selected</b>' + U.btn('Mark paid', { size: 'sm', act: 'toast:Marked 3 orders paid.' }) + U.btn('Mark picked up', { size: 'sm', act: 'toast:Marked 3 orders picked up.' }) + '</div>' : '<h2 class="t-section">Orders</h2>';
     var aside = sel ? '' : '<span class="t-small muted">Show</span>' + U.input({ value: show, select: true, cls: 'rs-show', aria: 'Show' });
     var table = rows.length ? '<div class="tbl-wrap" style="position:relative"><table class="tbl rs-orders"><thead><tr>' + (d ? '<th class="cbcol"><span class="sr-only">Select</span></th>' : '') + cols.map(function (k) { return TH[k]; }).join('') + '</tr></thead><tbody>' + tr + '</tbody></table>' + (isP(ctx) ? '<span class="fade-edge"></span>' : '') + '</div>'
       : U.emptyRow('No orders waiting to be paid.');
-    var body = head(ctx, 'Store', null, headAction(ctx, 'New item', 'plus', 'store-item-form')) + '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, act: 'go:store' }, { t: 'Orders', n: mp ? 3 : 4, cur: true }]) + '</div><div style="height:16px"></div>' +
+    var body = head(ctx, 'Store', null, headAction(ctx, 'New item', 'plus', 'store-item-form')) + '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, act: 'go:store' }, { t: 'Orders', n: mp ? 3 : 4, cur: true, act: 'rs:store-orders:tab:orders' }]) + '</div><div style="height:16px"></div>' +
       (sel ? '<section class="box"><div class="box-h" style="padding:0">' + headRow + '</div>' + table + '</section>' : U.box({ head: headRow, aside: aside, body: table }));
     return { nav: 'store', width: isD(ctx) ? 'wide' : '', body: body, toast: toast };
   };
@@ -353,7 +407,7 @@
     var sizes = isNew ? [['', '']] : [['S', '35.00'], ['M', '35.00'], ['L', '35.00'], ['XL', '40.00']];
     var rows = sizes.map(function (s) { return '<div class="row" style="align-items:flex-start;gap:8px">' + U.input({ value: s[0], style: 'width:120px;flex:none', aria: 'Size' }) + '<div class="inp rs-money" style="width:120px;flex:none"><span class="pre">$</span><span class="v">' + (s[1] ? '<span class="vt tnum">' + s[1] + '</span>' : '<span class="ph-text"></span>') + '</span></div><span class="grow"></span>' + U.btn('', { v: 'icon', icon: 'x', aria: s[0] ? 'Remove size ' + s[0] : 'Remove size', size: bsz(ctx) }) + '</div>'; }).join('');
     var form = U.field({ label: 'Name', inp: { value: isNew ? '' : 'Chapter hoodie', state: isNew ? 'focus' : '' } }) +
-      '<div class="field"><div class="f-label">Photo<span class="opt">Optional</span></div>' + (isNew ? (!isP(ctx) ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag a file here or <a href="#">choose a file</a></div><div class="t-small">A PNG or JPG photo.</div></div>' : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg' })) : U.box({ body: U.fileRow({ name: 'hoodie-front.jpg', meta: 'JPG · 96 KB', icon: 'image', one: true, saved: true }) })) + '</div>' +
+      '<div class="field"><div class="f-label">Photo<span class="opt">Optional</span></div>' + (isNew ? (!isP(ctx) ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag a file here or <a href="#" data-act="toast:Opens the file chooser.">choose a file</a></div><div class="t-small">A PNG or JPG photo.</div></div>' : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg', act: 'toast:Opens the file chooser.' })) : U.box({ body: U.fileRow({ name: 'hoodie-front.jpg', meta: 'JPG · 96 KB', icon: 'image', one: true, saved: true }) })) + '</div>' +
       U.field({ label: 'Description', opt: true, input: isNew ? '<div class="ta"><span class="ph-text"></span></div>' : '<div class="ta">Heavyweight navy hoodie with the chapter letters on the front. Pick it up from the Treasurer at a chapter meeting.</div>' }) +
       '<div class="field"><div class="f-label">Sizes and prices</div>' + U.box({ body: rows }) + '<div class="fe-addb">' + U.btn('Add size', { icon: 'plus', size: bsz(ctx) }) + '</div><div style="margin-top:4px">' + U.check(false, 'One size only') + '</div></div>' +
       '<div style="margin-top:8px">' + U.switchRow('Show in the store', true) + '</div>' +
@@ -411,19 +465,21 @@
     // Tablet and desktop: Columns opens a 360px popover under its button, with no Done (changes apply as they're made).
     var colsBtn = '<span class="sel-anchor"><button type="button" class="btn' + (d ? '' : ' lg') + '" aria-expanded="' + colsOpen + '" data-act="rs:report:overlay:' + (colsOpen ? '' : 'columns') + '">' + I('list-checks', 16) + '<span>Columns</span>' + U.counter(4) + '</button>' +
       (colsOpen ? '<div class="popover menu open-in rp-colpop" role="dialog" aria-label="Columns">' + colList + '</div>' : '') + '</span>';
-    var filterBtn = '<button type="button" class="btn' + (d ? '' : ' lg') + '" data-act="filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + U.counter(1) + '</button>';
-    var chips = '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Requirement is ' + (att ? 'Chapter meetings' : 'Service') + '">Requirement <b>' + (att ? 'Chapter meetings' : 'Service') + '</b>' + I('x', 16) + '</button><a href="#">Clear filters</a></div>';
+    var filterBtn = '<button type="button" class="btn' + (d ? '' : ' lg') + '" data-act="filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.nofilter ? '' : U.counter(1)) + '</button>';
+    // The chip's x and "Clear filters" take the filter off (Filter panel, filter chips and saved filters).
+    var nf = !!st.nofilter;
+    var chips = nf ? '' : '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Requirement is ' + (att ? 'Chapter meetings' : 'Service') + '" data-act="rs:report:nofilter:true">Requirement <b>' + (att ? 'Chapter meetings' : 'Service') + '</b>' + I('x', 16) + '</button><a href="#" data-act="rs:report:nofilter:true">Clear filters</a></div>';
     var nonum = st.nonum ? '<p class="t-small muted" style="margin-top:8px">Add a number column, like Hours, to see a chart.</p>' : '';
     var tools;
     if (isP(ctx)) {
       // Phones: the settings, Columns and Filter collapse into one summary row; Edit opens Report settings. The view switch stays pinned.
-      tools = '<div class="rp-sum"><p class="t-small muted"><b>' + (att ? 'Attendance' : 'Credit') + '</b> · Spring 2027 · 4 columns · 1 filter</p>' + U.btn('Edit', { size: 'lg', act: 'rs:report:overlay:settings' }) + '</div>' + chips +
+      tools = '<div class="rp-sum"><p class="t-small muted"><b>' + (att ? 'Attendance' : 'Credit') + '</b> · Spring 2027 · 4 columns' + (st.nofilter ? '' : ' · 1 filter') + '</p>' + U.btn('Edit', { size: 'lg', act: 'rs:report:overlay:settings' }) + '</div>' + chips +
         '<div class="rp-pin">' + viewSeg + nonum + '</div>';
       selects = '';
     } else tools = '<div class="rp-tools">' + colsBtn + filterBtn + '<span class="grow"></span>' + viewSeg + '</div>' + nonum + chips;
     var ms = people(8), box;
     if (st.loading) box = U.box({ head: '<h2 class="t-section">Rows</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>Requirement</th><th class="r">Hours</th><th class="r">Events</th></tr></thead></table></div>' + U.skelRows(5) });
-    else if (st.empty) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx) }) }) });
+    else if (st.empty) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:report:empty=false|nofilter=true' }) }) });
     else if (view === 'bar') box = U.box({ head: '<h2 class="t-section">Hours by member</h2>', aside: '52 rows', body: '<div class="rp-pick">' + U.field({ label: 'Bars show', inp: { value: 'Hours', select: true } }) + U.field({ label: 'For each', inp: { value: 'Member', select: true } }) + '</div>' + barChart(ctx) });
     else if (view === 'line') box = U.box({ head: '<h2 class="t-section">Members at chapter meetings</h2>', aside: '8 weeks', body: '<div class="rp-pick">' + U.field({ label: 'The line shows', inp: { value: 'Members attended', select: true } }) + U.field({ label: 'For each', inp: { value: 'Week', select: true } }) + '</div>' + lineChart(ctx, st.tip == null ? null : +st.tip) });
     else {
