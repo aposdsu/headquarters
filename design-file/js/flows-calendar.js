@@ -19,7 +19,7 @@
           st('events', { view: 'month', sel: 18 }, 'Month', 'Up to three lines a day: signed-up events first, in their calendar’s muted fill, then other chapter events, then their own Google events.', 'Clicks <b>Week</b>', 'Week', o({ id: 'mo' }, DKM)),
           st('events', { view: 'week', date: 18 }, 'Week', 'Fills the screen, and only the hours scroll, opening at 7 AM. Blocks carry no icons: the fill says signed up, the overlap says clash.', 'Clicks <b>Day</b>', 'Day', o({ id: 'wk' }, DKM)),
           st('events', { view: 'day', date: 18 }, 'Day', 'Blocks show the full time and the place. CS 210 lab overlaps the beach cleanup it clashes with.', 'Clicks <b>List</b>', 'List', DKM),
-          st('events', { view: 'list' }, 'List', 'Upcoming, Signed up and Past take the toolbar’s left side. One box per day from today. Google rows are muted and don’t open.', null, null, DKM)] },
+          st('events', { view: 'list' }, 'List', 'The same period line as every view: March, from today. One box per day. Google rows are muted and don’t open. Your lists stay beside it.', null, null, DKM)] },
         { label: 'A day has more than three entries', from: 'mo', act: 'Clicks <b>1 more</b>', steps: [
           st('events', { view: 'month', dayPop: 18 }, 'The day popover', 'Every entry for the day.', null, null, DKM)] },
         { label: 'Clicking a chapter event', from: 'wk', act: 'Clicks an event', steps: [
@@ -30,7 +30,7 @@
         { label: 'Nothing in that month', from: 'mo', act: 'Clicks <b>Next</b> to a month with nothing on', steps: [
           st('events', { view: 'month', later: true }, 'No events in July', 'The empty grid stays, with a muted line under the header. Today isn’t in this month, so no day is marked.', null, null, DKM)] },
         { label: 'On a phone', steps: [
-          st('events', { view: 'list' }, 'List first', 'The header stays pinned under the app bar: the title with Calendars and New event, the view switch, then the tabs.', 'Taps <b>3 days</b>', '3 days', M),
+          st('events', { view: 'list' }, 'List first', 'The header stays pinned under the app bar: the period with Today, Calendars and New event, the view switch, then Show.', 'Taps <b>3 days</b>', '3 days', M),
           st('events', { view: '3day' }, '3 days', 'Today and the two days after, filling the screen. Only the hours scroll; the header and the day headers stay put.', 'Taps <b>Next</b>', 'Next', M),
           st('events', { view: '3day', date: 18 }, 'Mar 18 – 20', 'Next moves by three days. Each column has room for a title on two lines and its time.', 'Taps <b>Month</b>', 'Month', M),
           st('events', { view: 'month', date: 18, sel: 18 }, 'Month, a day chosen', 'Dots only say something is on. The box under the grid lists the chosen day, and the page scrolls under the pinned header.', 'Taps an event in the day box', 'Beach cleanup at Mission Bay', M),

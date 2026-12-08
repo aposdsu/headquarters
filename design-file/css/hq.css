@@ -2173,3 +2173,42 @@
   .hq .ph.row1 > .searchrow.in-ph > .inp:first-child { flex: 1; width: auto; min-width: 0; }
 }
 
+
+/* Feedback 2026-12-07: Events separates the view from Show; Your lists on desktop; Month fills the screen too */
+/* Choice chips (DESIGN.md › Components › Choice chips): one chosen, filtering the view */
+.hq .cchips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.hq .cchips::-webkit-scrollbar { display: none; }
+.hq .cchip { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border-radius: 9999px; border: 1px solid var(--border-default); background: var(--button-default); color: var(--fg-default); font: inherit; font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; cursor: pointer; position: relative; }
+.hq .cchip:hover { background: var(--button-default-hover, var(--canvas-subtle)); }
+.hq .cchip.on { background: var(--accent-muted); border-color: var(--accent-emphasis); color: var(--link); font-weight: 600; }
+.hq .cchip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.hq.sz-phone .cchip::after, .hq.sz-tablet .cchip::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; } /* a 44px tap area */
+.hq .ev-head .ev-show { margin: 8px calc(var(--page-pad) * -1) 0; padding: 0 var(--page-pad); }
+.hq .ev-head .cchips { margin: 0 calc(var(--page-pad) * -1); padding: 0 var(--page-pad); }
+/* Tablet and desktop: the toolbar row, then the chips, pinned together */
+.hq .ev-bar.lines { display: block; }
+.hq .ev-bar-row { display: flex; align-items: center; gap: 8px; }
+.hq .ev-bar .ev-show { margin-top: 12px; }
+.hq .ev-earlier { margin-bottom: 8px; }
+.hq .ev-why { margin: 0 0 8px; }
+/* Desktop: the view and Your lists side by side; the column scrolls on its own */
+.hq .ev-cols { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: 24px; align-items: start; }
+.hq .ev-main { min-width: 0; }
+.hq .ev-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 0; }
+.hq .ev-side > .box + .box { margin-top: 0; }
+.hq .ev-side .row.t-small { padding: 8px 16px 0; }
+.hq .ev-page.fill > .ev-cols { flex: 1; min-height: 0; align-items: stretch; }
+.hq .ev-page.fill .ev-main { min-height: 0; display: flex; flex-direction: column; }
+.hq .ev-page.fill .ev-main > * { flex: none; }
+.hq .ev-page.fill .ev-main > .cal-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hq .ev-page.fill .ev-side { position: static; min-height: 0; overflow-y: auto; }
+/* Month on tablet and desktop fills the height left: the weeks share it, each at least 96px, and the grid scrolls inside its box when they don't fit */
+.hq.sz-tablet .ev-page.fill .cal-month , .hq.sz-desktop .ev-page.fill .cal-month { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.hq.sz-tablet .ev-page.fill .cal-month > .cal-wd , .hq.sz-desktop .ev-page.fill .cal-month > .cal-wd { flex: none; }
+.hq.sz-tablet .ev-page.fill .cal-month > .cal-week , .hq.sz-desktop .ev-page.fill .cal-month > .cal-week { flex: 1 0 96px; }
+.hq.sz-tablet .ev-page.fill .cal-month .cal-day , .hq.sz-desktop .ev-page.fill .cal-month .cal-day { min-height: 0; }
+/* The page header row wraps a page with its own header in .no-ph: keep the height chain, so the hours scroll inside their box */
+.hq .content > .no-ph:has(.ev-page.fill) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hq .ev-side > .box { flex: none; }
+.hq .ev-side-link { padding: 10px 16px; border-top: 1px solid var(--border-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+.hq.sz-phone .ev-page.fill .cal-month { flex: none; } /* phone Month: the grid keeps its height; the day box under it scrolls */

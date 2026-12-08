@@ -20,7 +20,7 @@ window.DEMO = (function () {
       // hc: the home page's blocks (order, hidden) and Customize home (the open "…" menu, the block picked up with the keyboard).
       hc: { order: null, hidden: [], menu: null, picked: null },
       // Events: view null opens List on phones and Month on tablet and desktop; date is the period's anchor day (day numbers of March 2027).
-      cal: { view: null, date: 15, sel: 15, hidden: [], pop: null, dayPop: null, over: {} }, gc: 'connected', gcAuto: true, gcState: 'connected',
+      cal: { view: null, date: 15, sel: 15, hidden: [], pop: null, dayPop: null, over: {}, show: 'all', early: false, sumHidden: false }, gc: 'connected', gcAuto: true, gcState: 'connected',
       rs: {},
       set: { google: 'connected', tf: 'optional', rec: true, push: 'off', over: {}, flash: null, ticked: false, unsub: 'off' }
     };
@@ -70,7 +70,7 @@ window.DEMO = (function () {
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
       case 'home': st = { order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }; break;
-      case 'events': st = { view: S.cal.view, tab: S.eventsTab, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
+      case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
       case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]); break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
       case 'settings': st = { tf: S.set.tf, push: S.set.push, gc: S.gc !== 'none', rec: S.set.rec, google: S.set.google, flash: S.set.flash }; break;
@@ -379,9 +379,12 @@ window.DEMO = (function () {
       case 'calprev': case 'calnext': {
         var cv = S.cal.view || (S.size === 'phone' ? 'list' : 'month'); if (cv === 'week' && S.size === 'phone') cv = '3day'; if (cv === '3day' && S.size !== 'phone') cv = 'week';
         S.cal.date = window.CAL.step(cv, S.cal.date, k === 'calnext' ? 1 : -1); if (cv === 'month') S.cal.sel = window.CAL.selFor(S.cal.date);
-        S.cal.pop = S.cal.dayPop = null; break;
+        S.cal.early = false; S.cal.pop = S.cal.dayPop = null; break;
       }
-      case 'caltoday': S.cal.date = window.CAL.TODAY; S.cal.sel = window.CAL.TODAY; S.cal.pop = S.cal.dayPop = null; break;
+      case 'calshow': S.cal.show = v; S.cal.pop = S.cal.dayPop = null; break;
+      case 'calearly': S.cal.early = true; break;
+      case 'calsum': S.cal.sumHidden = !S.cal.sumHidden; break;
+      case 'caltoday': S.cal.early = false; S.cal.date = window.CAL.TODAY; S.cal.sel = window.CAL.TODAY; S.cal.pop = S.cal.dayPop = null; break;
       case 'calpopclose': S.cal.pop = S.cal.dayPop = null; break;
       case 'calcals': S.overlay = 'cals'; break;
       case 'caltoggle': var hi = S.cal.hidden.indexOf(v); if (hi >= 0) S.cal.hidden.splice(hi, 1); else S.cal.hidden.push(v); break;
