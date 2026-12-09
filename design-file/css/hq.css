@@ -87,8 +87,20 @@
   --menu-item-h: 44px;               /* Layout › Touch targets: menu items are 44px on phones and tablets */
   --page-pad: 16px; --box-gap: 16px;
   --chosen-h: 56px; --seg-h: 40px; --cell-field-h: 40px;
+  --row-py: 12px; --boxh-min: 48px;
 }
 .sz-tablet { --page-pad: 24px; }
+/* Phones (Kingsley, 2026-12-09: "does we have different styling sizes for mobile"): a denser scale than tablets, as Apple's and
+   Google's phone apps use. Body, item titles and typed text stay 15 and 16 so reading and typing don't get harder; metadata and
+   labels drop to the desktop's sizes, controls are drawn 36px with their 44px tap areas kept, and rows lose 2px top and bottom. */
+.sz-phone {
+  --lh-item: 20px;
+  --fs-small: 13px; --lh-small: 18px;
+  --fs-label: 12px; --lh-label: 18px;
+  --ctl-h: 36px; --btn-pad: 12px;
+  --seg-h: 36px; --cell-field-h: 36px; --chosen-h: 52px;
+  --row-py: 10px; --boxh-min: 44px;
+}
 .sz-desktop {
   --fs-title: 24px; --lh-title: 32px;
   --fs-item: 14px; --lh-item: 20px;
@@ -101,6 +113,7 @@
   --menu-item-h: 32px;
   --page-pad: 16px; --box-gap: 24px; /* 16px gutters on desktop (Kingsley, 2026-12-07) */
   --chosen-h: 44px; --seg-h: 32px; --cell-field-h: 28px;
+  --row-py: 12px; --boxh-min: 48px;
 }
 
 /* ---------- Base ---------- */
@@ -256,13 +269,13 @@
 .hq .box { background: var(--canvas); border: 1px solid var(--border-default); border-radius: 6px; overflow: hidden; }
 .hq .box + .box, .hq .stack > * + * { margin-top: var(--box-gap); }
 .hq .box-h {
-  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 12px 16px;
+  display: flex; align-items: center; gap: 8px; min-height: var(--boxh-min); padding: var(--row-py) 16px;
   background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default);
 }
 .hq .box-h:last-child { border-bottom: 0; }
 .hq .box-h .t-section { margin: 0; }
 .hq .box-h .aside { margin-left: auto; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); text-align: right; display: flex; align-items: center; gap: 8px; }
-.hq .row { padding: 12px 16px; border-top: 1px solid var(--border-muted); display: flex; gap: 12px; align-items: flex-start; }
+.hq .row { padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); display: flex; gap: 12px; align-items: flex-start; }
 .hq .box-h + .row, .hq .box > .row:first-child, .hq .rows > .row:first-child { border-top: 0; }
 .hq .row-main { flex: 1; min-width: 0; }
 .hq .row-title { font-size: var(--fs-item); line-height: var(--lh-item); font-weight: 600; color: var(--fg-default); }
@@ -270,7 +283,7 @@
 .hq .row-link { cursor: pointer; color: inherit; text-decoration: none; }
 .hq .row-link:hover, .hq .row-link.is-hover { background: var(--control-hover); text-decoration: none; }
 .hq .row-link > .chev { color: var(--fg-muted); align-self: center; }
-.hq .row-empty { padding: 12px 16px; color: var(--fg-muted); }
+.hq .row-empty { padding: var(--row-py) 16px; color: var(--fg-muted); }
 .hq .row-labels { margin-top: 8px; } /* Status label › A label line: 8px above */
 
 /* ---------- Progress row and meter ---------- */
@@ -417,7 +430,7 @@
 .hq .badge { display: inline-grid; place-items: center; height: 20px; min-width: 20px; padding: 0 6px; border-radius: 9999px; background: var(--accent-emphasis); color: var(--on-emphasis); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* ---------- Facts list ---------- */
-.hq .fact { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-top: 1px solid var(--border-muted); } /* Facts list › Rows: icon 12px from the value */
+.hq .fact { display: flex; gap: 12px; align-items: flex-start; padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); } /* Facts list › Rows: icon 12px from the value */
 .hq .fact:first-child { border-top: 0; }
 .hq .fact > .i { color: var(--fg-muted); margin-top: calc((var(--lh-body) - 16px) / 2); }
 .hq .fact .fv { flex: 1; min-width: 0; }
@@ -425,7 +438,7 @@
 .hq .fact .f2.danger { color: var(--danger-fg); font-weight: 600; }
 .hq .fact.row-link .chev { color: var(--fg-muted); align-self: center; }
 .hq .fact .tail { margin-left: auto; align-self: center; display: flex; gap: 8px; align-items: center; }
-.hq .fact-l { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border-muted); }
+.hq .fact-l { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); }
 .hq .fact-l:first-child { border-top: 0; }
 .hq .fact-l > .k { color: var(--fg-muted); }
 
@@ -460,7 +473,7 @@
 .hq .skel { display: block; height: 12px; border-radius: 9999px; background: var(--skeleton); animation: hq-pulse 1.5s ease-in-out infinite; }
 .hq .skel.blk { border-radius: 6px; }
 @keyframes hq-pulse { 50% { opacity: 0.5; } }
-.hq .skel-row { padding: 12px 16px; border-top: 1px solid var(--border-muted); display: grid; gap: 8px; }
+.hq .skel-row { padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); display: grid; gap: 8px; }
 .hq .box-h + .skel-row { border-top: 0; }
 
 /* ---------- Shell ---------- */
@@ -563,7 +576,7 @@
 .hq .drop { border: 1px dashed var(--border-field); border-radius: 6px; background: var(--canvas-subtle); padding: 24px; text-align: center; color: var(--fg-muted); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .hq .drop .lead { color: var(--fg-default); }
 .hq .drop.over { background: var(--accent-muted); border: 1px solid var(--accent-emphasis); }
-.hq .file-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border-muted); }
+.hq .file-row { display: flex; align-items: center; gap: 12px; padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); }
 .hq .file-row:first-child { border-top: 0; }
 .hq .thumb { width: 40px; height: 40px; flex: none; border-radius: 6px; background: var(--canvas-subtle); box-shadow: inset 0 0 0 1px var(--border-muted); display: grid; place-items: center; color: var(--fg-muted); }
 .hq .thumb.bad { background: var(--danger-muted); color: var(--danger-fg); }
@@ -743,7 +756,7 @@
 .hq .cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent-emphasis); z-index: 2; pointer-events: none; }
 .hq .cal-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 9999px; background: var(--accent-emphasis); }
 /* list */
-.hq .cal-lrow { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-top: 1px solid var(--border-muted); color: inherit; text-decoration: none; }
+.hq .cal-lrow { display: flex; gap: 12px; align-items: flex-start; padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); color: inherit; text-decoration: none; }
 .hq .box-h + .cal-lrow { border-top: 0; }
 .hq a.cal-lrow:hover { background: var(--control-hover); text-decoration: none; }
 .hq .cal-lrow .when { width: 72px; flex: none; font-size: var(--fs-small); line-height: var(--lh-item); color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1070,7 +1083,7 @@
 .hq .pm-720 { max-width: none; } /* one page width (DESIGN.md › The shell): no 720px column */
 .hq .pm-was { font-size: var(--fs-small); line-height: var(--lh-small); margin-top: 4px; }
 .hq .pm-was .muted { display: inline-block; width: 72px; }
-.hq .pm-kv-row { display: flex; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border-muted); }
+.hq .pm-kv-row { display: flex; gap: 12px; padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); }
 .hq .pm-kv-row:first-child { border-top: 0; }
 .hq .pm-kv-row > .muted { width: 96px; flex: none; }
 .hq .pm-step { display: flex; gap: 12px; align-items: flex-start; padding: 12px 12px 12px 16px; border-top: 1px solid var(--border-muted); }
@@ -1153,7 +1166,7 @@
 .hq .tk-lead.tk-ic.done { color: var(--done-fg); }
 .hq .tk-box { margin: calc((var(--lh-item) - 16px) / 2 - 14px) -14px -14px -14px; padding: 14px; background: none; border: 0; cursor: pointer; display: grid; place-items: center; border-radius: 6px; } /* a 44px tap area around the 16px box */
 .hq .tk-box:disabled { cursor: not-allowed; opacity: .5; }
-.hq .tk-link { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px 12px 12px; }
+.hq .tk-link { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: flex-start; padding: var(--row-py) 16px var(--row-py) 12px; }
 /* Progress figures in tables: a small bar, then the figure. */
 .hq .rq-pc { display: inline-flex; align-items: center; gap: 8px; }
 .hq .rq-pc > span:last-child { min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; } /* the figure sits in its own right-aligned slot after the bar */
@@ -1936,7 +1949,7 @@
 .hq .rq-ty { margin: 2px 0 0 32px; }
 /* Required amounts: the two boxes side by side on desktop; the phone's Adjust a member row */
 .hq .rq-tg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.hq .rq-adjrow { padding: 12px 16px; border-top: 1px solid var(--border-muted); }
+.hq .rq-adjrow { padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); }
 /* The Adjusted marker sits on the top line now, mid-screen on a phone, so its popover centres on the button and stays inside the page */
 .hq.sz-phone .rq-tip { left: 50%; transform: translateX(-50%); }
 /* Leaderboards: the tab row sticks under the app bar on phones and tablets */
@@ -2182,6 +2195,11 @@
 .hq tr[data-dp-on] > td, .hq .row-link[data-dp-on], .hq .nt-link[data-dp-on] { background: var(--control-hover); }
 .hq .btn.sq { width: var(--ctl-h); padding: 0; } /* a default button with only an icon (Hide summary) */
 .hq .btn.sq.lg { width: 40px; }
+/* ---------- Phone scale (Typography › Hierarchy, Buttons › Sizes): phone buttons and fields are drawn 36px, 12px padding, each
+   keeping its 44px tap area (the ::after above), so a row of controls takes less room than on a tablet. Action bar buttons stay 44px. ---------- */
+.hq.sz-phone .btn.lg, .hq.sz-phone .btn.md { height: 36px; padding: 0 12px; }
+.hq.sz-phone :is(.btn.icon.lg, .btn.icon.md, .btn.sq.lg, .btn.sq.md) { width: 36px; padding: 0; }
+.hq.sz-phone .box-h .btn.lg, .hq.sz-phone .box-h .btn.md { margin-block: -6px; }
 @supports (animation-timeline: scroll()) { .hq .ph.row1 > .ph-tabs { animation: tabs-more linear both; animation-timeline: scroll(self inline); } }
 /* A page with no header row of its own (home): the banner sits at the top edge of the content */
 .hq .content > .bn-top > .banner { margin-top: calc(var(--page-pad) * -1); border-top: 0; }
