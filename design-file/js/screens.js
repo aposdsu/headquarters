@@ -10,7 +10,7 @@ window.SCR = (function () {
   var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['tasks', 'Tasks and requirements', 'list-checks'], ['owe', 'What I owe', 'wallet']];
   var CHAPTER_NAV = [['roster', 'Members', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['blog', 'Blog', 'newspaper'], ['store', 'Store', 'shopping-bag']]; // Blog: built in Spring (The chapter blog)
   var TAB_NAMES = { tasks: 'Tasks' }; // a tab's label when the page's name is too long for a 64px tab
-  var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['freetime', 'Free time', 'calendar-clock'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network']];
+  var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['free-time', 'Free time', 'calendar-clock'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network']];
   var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['permissions', 'Permissions', 'key-round'], ['audit', 'Audit log', 'scroll-text'], ['system', 'System', 'gauge']]; // Chapter settings is the Chapter group of Settings (Kingsley, 2026-12-07); feature switches are set in code, with no screen (Kingsley, 2026-12-08)
   // Settings (DESIGN.md › Settings): one page, a You group for the member's own account and, under it, a Chapter group
   // for anyone who can open at least one chapter group. Each entry: [key, name, icon, demo route].
@@ -236,7 +236,7 @@ window.SCR = (function () {
     ['Settings', 'settings', 'Your account', 'settings', 'preferences account', ''], ['Notification settings', 'bell', 'Settings › You', 'set-notifications', 'email push', ''],
     ['Change password', 'lock', 'Settings › You', 'set-password:change', 'password', ''], ['Two-step verification', 'shield', 'Settings › You', 'set-account', '2fa security authenticator', ''],
     ['Google Calendar', 'calendar', 'Settings › You', 'gcal', 'sync', ''], ['Privacy', 'eye', 'Settings › You', 'set-privacy', 'recording', ''],
-    ['Closing queue', 'inbox', 'Officer', 'closing', 'close events', 'o'], ['Free time', 'calendar-clock', 'Officer', 'freetime', 'heat map availability', 'o'],
+    ['Closing queue', 'inbox', 'Officer', 'closing', 'close events', 'o'], ['Free time', 'calendar-clock', 'Officer', 'free-time', 'heat map availability', 'o'],
     ['Requirements', 'clipboard-list', 'Officer', 'requirements', 'credit', 'o'], ['Money', 'banknote', 'Officer', 'money', 'dues budget payments', 'o'],
     ['Reports', 'chart-column', 'Officer', 'reports', 'export', 'o'], ['Group email', 'mail', 'Officer', 'comms', 'email send', 'o'],
     ['Members and invitations', 'user-plus', 'Officer', 'members', 'invite import graduate', 'o'], ['Groups and positions', 'network', 'Officer', 'groups', 'committees officers', 'o'],
