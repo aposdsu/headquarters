@@ -36,6 +36,7 @@ window.DEMO = (function () {
     ['Events', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Meeting minutes on an event', 'meeting']]],
+    ['Announcements and the blog', [['Announcements', 'announcements'], ['New announcement', 'announcement-form'], ['Announcements: scheduled', 'ann-scheduled'], ['Pop-ups on opening HQ', 'mustread'], ['Search results page', 'search'], ['Blog: an author’s page', 'blog-author:jl'], ['Blog (built in Spring)', 'blog'], ['A blog post', 'blog-post:b1'], ['Write a post', 'blog-editor'], ['A post waiting for approval', 'blog-post:b7'], ['A post sent back', 'blog-editor:b9'], ['Chapter settings: Blog', 'ch-blog']]],
     ['Free time, setup', [['Free time', 'free-time'], ['Create event: when they’re free', 'event-heat'], ['Setup checklist', 'setup'], ['Admin home during setup', 'setup-home']]],
     ['Family tree', [['Family tree', 'family-tree'], ['Everyone in a family', 'family-members'], ['Manage families', 'families'], ['A family', 'family-form']]],
     ['Check-in, forms, store, reports', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
@@ -84,8 +85,11 @@ window.DEMO = (function () {
       case 'roster': st = evMerge({ tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }, S.rs.roster); break; // S.rs.roster: the List or Cards view (rs:roster:view)
       case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
       case 'profile-edit': st = evMerge({ overlay: ov === 'crop' ? 'crop' : null }, S.rs['profile-edit']); break; // + who-can-see menus (members.js)
-      case 'notifications': st = { read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.nt.snap }; break; // snap: new this visit
+      case 'notifications': st = evMerge({ read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.nt.snap }, S.rs.notifications); break; // snap: new this visit; S.rs: the filter (this visit only)
       case 'files': st = S.rs.files || {}; break; // comms.js draws it
+      case 'blog-post': st = evMerge({}, S.rs['blog-post'], true); st.id = p.id; break; // blog.js: one post (go() resets its state for another post)
+      case 'blog-editor': st = evMerge({}, S.rs['blog-editor'], true); st.id = p.id || ''; break;
+      case 'blog-author': st = evMerge({}, S.rs['blog-author'], true); st.id = p.id; break; // an author's page // a new post, or blog-editor:<id> to edit one
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', extra: true, decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
       case 'import': st = { step: S.imp.step, file: S.imp.file, tab: S.imp.tab }; break;
@@ -114,9 +118,12 @@ window.DEMO = (function () {
     if (ov === 'search') page.overlay = SCR.searchOverlay(ctx, S.srch); // Components › Search
     if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
     if (ov === 'ask' && S.ask) page.overlay = askDialog(ctx); // a control's confirmation (ask: acts)
-    if ((r === 'home' || r === 'announcements') && !S.urgentOff && S.role !== 'sysadmin') page.banner = page.banner || SCR.urgentBanner(); // until it's dismissed
+    // An urgent announcement's banner on every page (Kingsley, 2026-12-08), one at a time, until each is dismissed; never on bare pages.
+    if (S.role !== 'sysadmin' && !page.bare && !page.sys) page.urgent = SCR.urgentBanner(S.urgentOff || [], ctx, S.bnAt || 0);
+    // Pop-ups open in one window when HQ is opened (Components › Announcement pop-ups): S.mr.i, the one showing; Close, the x or Escape closes it.
+    if (S.mr && window.BLOG && !page.bare) page.overlay = BLOG.mustRead(ctx, S.mr.i);
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
-    if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0 && !(r === 'profile' && (!p.id || p.id === D.me))) page.back = 'Back'; // top-level pages (Notifications, Your profile) have no way back (Kingsley, 2026-12-08)
+    if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member', 'blog-post', 'blog-editor', 'blog-author'].indexOf(r) >= 0 && !(r === 'profile' && (!p.id || p.id === D.me))) page.back = 'Back'; // top-level pages (Notifications, Your profile) have no way back (Kingsley, 2026-12-08)
     return SCR.shell(ctx, SCR.pageWidth(id, page));
   }
 
@@ -201,6 +208,10 @@ window.DEMO = (function () {
     S.cal.pop = S.cal.dayPop = null; // an event or day popover closes when the member goes anywhere
     S.panel = null; // so does the details panel ("Open full page" goes to the row's page)
     var customize = r === 'customize'; if (customize) r = 'home'; // the demo's jump to Customize home: home with the dialog open
+    if (r === 'mustread') { S.mr = { i: 0 }; r = 'home'; } // the demo's "Pop-ups on opening HQ": home, with the pop-up window over it
+    if (r === 'ann-scheduled') { S.rs.announcements = { tab: 'scheduled' }; r = 'announcements'; } // Announcements on its Scheduled tab
+    if (r === 'search' && !S.rs.search) S.rs.search = { q: 'an' }; // the jump list's Search results page: a search to start from
+    if ((r === 'blog-post' || r === 'blog-editor') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a post's own state (an open menu, a dialog, the editor's fields)
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
     if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
     else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
@@ -236,7 +247,7 @@ window.DEMO = (function () {
   // Opening the page clears the badge and marks what it shows as read (Kingsley, 2026-12-08). What was new stays
   // highlighted until the member leaves the page (S.nt.snap), so they can still see what came in.
   function openNotifications() {
-    S.unread = 0; S.nt.menu = null;
+    S.unread = 0; S.nt.menu = null; S.rs.notifications = {}; // the filter resets on each visit
     var ids = ntUnreadIds();
     S.nt.snap = ids; ids.forEach(function (id) { S.nt.read[id] = true; });
   }
@@ -370,6 +381,7 @@ window.DEMO = (function () {
     if (x.zoom) device.querySelectorAll('.slider').forEach(function (sl) { var z = Math.max(0, Math.min(100, 40 + 20 * x.zoom)), fill = sl.querySelector('.trk i'), knob = sl.querySelector('.knob'); if (fill) fill.style.width = z + '%'; if (knob) { knob.style.left = z + '%'; knob.setAttribute('aria-valuenow', z); } });
     tag(device);
     if (window.CROP) window.CROP.init(device); // Crop your photo, when it's open
+    if (window.BLOG) window.BLOG.init(device, function (a) { act(a); }); // the Blog's endless feed loads more as it scrolls
     if (x.sort) {
       var tbl = device.querySelectorAll('table')[x.sort.t], body = tbl && tbl.tBodies[0];
       if (body) {
@@ -446,7 +458,10 @@ window.DEMO = (function () {
       case 'more': S.overlay = 'more'; break;
       case 'account': S.overlay = S.overlay === 'account' ? null : 'account'; break;
       // Search (Components › Search): open it, type to filter, open a result; recent searches; Show all.
-      case 'search': S.overlay = 'search'; S.navPeek = false; S.srch.q = ''; S.srch.sel = 0; S.srch.all = null; break;
+      case 'search': S.overlay = 'search'; S.navPeek = false; S.srch.q = ''; S.srch.sel = 0; S.srch.all = null; S.srch.types = null; break; // what to search resets each time
+      // What to search (Kingsley, 2026-12-08): toggle a type; "See all results" opens the Search results page with the query and the choices.
+      case 'srch-type': { var ty = (S.srch.types || SCR.SRCH_ON).slice(), ti = ty.indexOf(v); if (ti >= 0) ty.splice(ti, 1); else ty.push(v); S.srch.types = ty; S.srch.sel = 0; break; }
+      case 'srch-page': { var sq3 = S.srch.q.trim(); if (sq3) S.srch.recent = [sq3].concat(S.srch.recent.filter(function (x) { return x.toLowerCase() !== sq3.toLowerCase(); })).slice(0, 5); S.rs.search = { q: S.srch.q, types: (S.srch.types || SCR.SRCH_ON).join(',') }; S.overlay = null; go('search'); return; }
       case 'srch-go': { var sq = S.srch.q.trim(); if (sq) { S.srch.recent = [sq].concat(S.srch.recent.filter(function (x) { return x.toLowerCase() !== sq.toLowerCase(); })).slice(0, 5); }
         S.overlay = null; S.navPeek = false; if (v.indexOf('rs|') === 0) { act('rs:' + v.slice(3)); return; } go(v); return; }
       case 'srch-recent': S.srch.q = v; S.srch.sel = 0; S.srch.all = null; break;
@@ -456,7 +471,14 @@ window.DEMO = (function () {
       // The desktop sidebar (The shell › Desktop › Collapsed, Sliding out): collapse to the strip, pin it back.
       case 'nav-collapse': S.navMini = true; S.navPeek = false; break;
       case 'nav-pin': S.navMini = false; S.navPeek = false; break;
-      case 'urgent-off': S.urgentOff = true; break; // the urgent announcement's banner, dismissed for this member
+      case 'urgent-off': S.urgentOff = (S.urgentOff || []).concat([v]); break; // an announcement's banner, closed for this member for good: the next one shows
+      case 'bn-page': S.bnAt = Math.max(0, +v || 0); break; // the banner area's Previous and Next
+      case 'pop-page': if (S.mr) S.mr.i = Math.max(0, +v || 0); break; // the pop-up window's Previous and Next
+      case 'pop-close': S.mr = null; break; // Close: every pop-up in the window is seen
+      case 'pop-stay': return; // a click on the backdrop doesn't close the pop-up window
+      case 'mr-got': S.mr = null; break;
+      // The chapter blog (blog.js): blog:<command>[:<value>]
+      case 'blog': if (window.BLOG && window.BLOG.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; break;
       // A row opens the details panel (tablet and desktop): panel:<page>:<row id>; Up and Down send the next row's.
       case 'panel': { var pi = v.indexOf(':'); S.panel = { route: v.slice(0, pi), id: v.slice(pi + 1) }; if (S.panel.route === 'notifications') S.nt.read[S.panel.id] = true; break; }
       case 'nt-open': case 'nt-accept': case 'nt-decline': case 'nt-done': case 'nt-menu': case 'nt-toggle': case 'nt-off': case 'nt-allread':
@@ -484,6 +506,8 @@ window.DEMO = (function () {
       case 'addcal-done': S.overlay = null; break;
       case 'gadd': S.gAdded = S.gAdded || {}; S.gAdded[id] = true; toast('Added to Google Calendar.'); break;
       case 'ev': if (window.EVENTS && window.EVENTS.act(S, v, { go: go, toast: toast, render: function () { render(true); }, act: act })) return; return;
+      // The Add file dialog (comms.js, Components › File upload field › The Add file dialog): af:<command>:<route>[:<value>]
+      case 'af': if (window.ADDFILE && window.ADDFILE.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; return;
       case 'dismiss-toast': S.toast = null; break;
       case 'tab': S.eventsTab = v; break;
       case 'rtab': S.rosterTab = v; S.q = ''; break;
@@ -519,7 +543,7 @@ window.DEMO = (function () {
       case 'edit-cell': if (!S.check.mode) S.check.mode = 'unsaved'; break;
       case 'save-check': S.check.saves++; if (S.check.mode === 'unsaved' && S.check.saves === 1) { S.check.mode = 'errors'; } else { S.check.mode = ''; toast('Saved.'); } break;
       case 'discard': S.check.mode = ''; break;
-      // Shared files › Uploading a file: the device's file chooser is skipped; the dialog opens and the bar runs to 100% over 1.5s
+      // Shared files › Adding a file › Upload › A new version: the device's file chooser is skipped; the dialog opens and the bar runs to 100% over 1.5s
       // (reduce motion: it jumps). fup: | fup:ver (a new version) | fup:resume (Try again picks up where it stopped).
       case 'fup': {
         var fr = S.rs.files = S.rs.files || {}, from = v === 'resume' ? (+fr.pct || 0) : 0;
@@ -670,7 +694,9 @@ window.DEMO = (function () {
   // Search with the keyboard: the arrow keys move the selection, Enter opens it (Components › Search).
   function srchKey(e) {
     var rows = device.querySelectorAll('.srch-b .sr-row'); if (!rows.length) return false;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.srch.sel = (S.srch.sel + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length; render(true); var s = device.querySelector('.sr-row.sel'); if (s) s.scrollIntoView({ block: 'nearest' }); return true; }
+    if (e.key === 'Enter' && S.srch.sel < 0 && S.srch.q.trim()) { e.preventDefault(); act('srch-page'); return true; } // no row selected: the Search results page
+    if (e.key === 'ArrowUp' && S.srch.sel === 0 && S.srch.q.trim()) { e.preventDefault(); S.srch.sel = -1; render(true); return true; } // ↑ off the first row: nothing selected
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.srch.sel = (Math.max(-1, S.srch.sel) + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length; render(true); var s = device.querySelector('.sr-row.sel'); if (s) s.scrollIntoView({ block: 'nearest' }); return true; }
     if (e.key === 'Enter') { e.preventDefault(); var t = rows[S.srch.sel] || rows[0]; if (t) act(t.getAttribute('data-act'), t); return true; }
     return false;
   }
@@ -692,6 +718,10 @@ window.DEMO = (function () {
   function onKey(e) {
     if (S.overlay === 'search' && e.target.id === 'srch-q' && srchKey(e)) return;
     if (e.key === 'Escape' && S.navPeek) { S.navPeek = false; render(true); return; }
+    if (S.mr && (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { // the pop-up window: Escape closes it, the arrows page
+      if (e.key === 'Escape') S.mr = null; else S.mr.i = Math.max(0, Math.min(BLOG.mustCount() - 1, S.mr.i + (e.key === 'ArrowLeft' ? -1 : 1)));
+      render(true); return;
+    }
     // Customize home with the keyboard: Space on a row's handle picks the block up, the arrow keys move it, Space puts it down.
     if (S.hc.picked && S.overlay === 'customize') {
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); hcMove(S.hc.picked, e.key === 'ArrowUp' ? -1 : 1); render(true); return; }

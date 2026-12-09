@@ -61,14 +61,14 @@
     ['Requirements and credit', ['Set requirements', 'Add credit by hand']],
     ['Tasks', ['Create tasks', 'Approve form answers']],
     ['Money', ['Manage dues and fees', 'Manage the ledger']],
-    ['Telling people things', ['Send announcements', 'Email a group', 'Manage shared files']],
+    ['Telling people things', ['Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files']], // 2026-12-08: Post announcements (was Send); Publish blog posts (built in Spring)
     ['Chapter', ['Manage groups and positions', 'Change permissions', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
   ];
   var ROLES = [
-    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download member details', 'Send announcements', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Change a member’s status', 'Force a password reset'] },
+    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download member details', 'Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Change a member’s status', 'Force a password reset'] },
     { id: 'organiser', name: 'Event organiser', n: 2, grants: 3, perms: ['Create events', 'Close events'] },
     { id: 'money', name: 'Treasurer money', n: 3, grants: 1, perms: ['Manage dues and fees', 'Manage the ledger'] },
-    { id: 'members', name: 'Members', n: 1, grants: 2, perms: ['Send announcements'] }
+    { id: 'members', name: 'Announcements', n: 1, grants: 3, perms: ['Post announcements'] } // the starter role for the exec board and the chair positions (2026-12-08)
   ];
   // [role, kind, to, term, (unused), lead]
   var GRANTS = [
@@ -361,7 +361,7 @@
     ['Members', [['Edit member details', [['group', 'Executive board · Group: Executive Board · ' + TERM]]], ['Delete an account', [['group', 'Executive board · Group: Executive Board · ' + TERM]]]]],
     ['Events', [['Close events', [['group', 'Event organiser · Group: Executive Board · ' + TERM], ['member', 'Event organiser · Given to Alex Kim · ' + TERM]]], ['Share calendars', [['override', 'Override on Secretary · added by Diego Flores, Mar 2']]]]],
     ['Requirements and credit', [['Set requirements', [['group', 'Executive board · Group: Executive Board · ' + TERM]]], ['Add credit by hand', [['group', 'Executive board · Group: Executive Board · ' + TERM]]]]],
-    ['Telling people things', [['Send announcements', [['group', 'Executive board · Group: Executive Board · ' + TERM], ['type', 'Members · Account type: Active · ' + TERM]]], ['Email a group', [['position', 'Secretary email · Position: Secretary · ' + TERM]]]]]
+    ['Telling people things', [['Post announcements', [['group', 'Executive board · Group: Executive Board · ' + TERM], ['group', 'Announcements · Group: Executive Board · ' + TERM]]], ['Email a group', [['position', 'Secretary email · Position: Secretary · ' + TERM]]]]]
   ];
   S.pmMine = function (ctx, st) {
     st = st || {};

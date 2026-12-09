@@ -337,7 +337,7 @@
     ['requirements', 'Requirements, tasks and reports', ['progress', 'off-req-pct', 'off-leaderboards', 'task', 'off-req-new', 'off-req-edit', 'off-req-adjust', 'off-credit', 'off-task-new', 'off-task-form', 'off-task-manage', 'off-reports']],
     ['members', 'Members and members', ['family', 'invite', 'off-roster-check', 'off-stages', 'off-graduate', 'off-remove', 'off-delete', 'off-reset', 'off-signin-email']],
     ['money', 'Money and the store', ['money', 'store', 'com-dues', 'com-fees', 'com-member-money', 'com-ledger', 'com-budgets', 'com-store']],
-    ['messages', 'Messages, files and settings', ['com-announce', 'com-bell', 'email', 'com-email-sent', 'com-unsub', 'com-notif', 'com-minutes', 'com-files-add', 'com-files-upload', 'com-files-manage', 'com-settings', 'settings', 'com-google', 'com-twostep', 'com-password', 'bug', 'com-errors']],
+    ['messages', 'Messages, files and settings', ['com-announce', 'com-bell', 'email', 'com-email-sent', 'com-unsub', 'com-notif', 'com-minutes', 'com-files-upload', 'com-files-add', 'com-files-preview', 'com-files-manage', 'com-settings', 'settings', 'com-google', 'com-twostep', 'com-password', 'bug', 'com-errors']],
     ['admin', 'Chapter and system admin', ['setup', 'adm-general', 'adm-links', 'adm-term-new', 'adm-term-edit', 'adm-types', 'adm-fields', 'adm-checkin-money', 'adm-google', 'adm-groups', 'adm-position', 'adm-handover', 'perm', 'adm-where', 'adm-roles', 'adm-grants', 'adm-chapter-admins', 'adm-switches', 'adm-audit', 'adm-help-bug', 'adm-system', 'adm-sys-files', 'adm-sys-admins', 'adm-sys-alerts', 'adm-sys-twostep']]
   ];
 

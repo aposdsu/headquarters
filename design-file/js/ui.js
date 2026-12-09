@@ -233,7 +233,7 @@ window.U = (function () {
     var b = '<span class="sel-anchor ds-anchor"' + (o.w ? ' style="max-width:' + o.w + 'px"' : '') + '><button type="button" class="inp select selbtn' + (o.open ? ' focus' : '') + '" aria-haspopup="listbox" aria-expanded="' + !!o.open + '" aria-label="' + esc(o.label) + ', ' + esc(cur[1]) + '"' + (o.act ? ' data-act="' + o.act + '"' : '') + (o.disabled ? ' disabled' : '') + '><span class="v"><span class="vt">' + esc(cur[1]) + '</span></span>' + I('chevron-down', 16) + '</button>' +
       (o.open ? '<div class="popover menu open-in sel-menu ds-menu" role="listbox" aria-label="' + esc(o.label) + '">' + items + '</div>' : '') + '</span>';
     return '<div class="field"' + (o.id ? ' id="' + o.id + '"' : '') + '><div class="f-label"><span>' + esc(o.label) + '</span>' + (o.opt ? '<span class="opt">Optional</span>' : '') + '</div>' + (o.hint ? '<div class="f-hint">' + o.hint + '</div>' : '') + b +
-      (cur[2] ? '<div class="ds-help">' + esc(cur[2]) + '</div>' : '') + '</div>';
+      (cur[2] ? '<div class="ds-help">' + esc(cur[2]) + '</div>' : '') + (o.after || '') + '</div>'; // o.after: what the choice shows under it (an announcement's account types)
   }
   // The duration field (DESIGN.md › Components › Duration field, Kingsley 2026-12-08): one box that reads 1:30, 1h 30m, 1.5h,
   // 90m or 1.5 (a bare number is hours). Under it, what it read; input it can't read is an error.
@@ -320,8 +320,194 @@ window.U = (function () {
     return out.join('');
   }
 
+  /* ---------- Link preview card (DESIGN.md › Components › Link preview card, Kingsley 2026-12-08) ----------
+     U.linkMeta(url): the placeholder preview HQ would read for a link, by its site; null when there's none (a plain link).
+     U.linkCard(meta, o): the card. o.edit: in an editor (an x "Remove preview", not a link); o.loading: its skeleton;
+     o.id: data-lp, so the demo can find it again. A reader's card is one link that opens the page in a new tab.
+     Shared files' preview of a web link uses the same card. */
+  function lpHost(url) { var m = /^(?:https?:\/\/)?([^\/?#]+)/i.exec(String(url || '').trim()); return m ? m[1].toLowerCase().replace(/^www\./, '').replace(/:\d+$/, '') : ''; }
+  function lpIsUrl(t) { t = String(t || '').trim(); return !/\s/.test(t) && /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?([\/?#]\S*)?$/i.test(t); }
+  function linkMetaOf(u, h) {
+    if (!h || /(^|\.)example\.(com|org)$/.test(h) || /nopreview/.test(u)) return null; // a page with no preview: the link stays plain
+    if (h === 'drive.google.com') return /private/.test(u)
+      ? { kind: 'drive', min: true, site: 'Google Drive', fav: 'D', title: 'Pledge retreat photos' } // a private file: the minimal card
+      : { kind: 'drive', site: 'Google Drive', fav: 'D', title: /waiver/.test(u) ? 'Conservancy waiver.pdf' : 'Spring 2027 service log.pdf', desc: 'PDF', img: 'right', alt: 'The PDF’s first page' };
+    if (h === 'docs.google.com') {
+      if (/\/forms\//.test(u)) return { kind: 'drive', site: 'Google Forms', fav: 'F', title: 'Dues payment plan request', desc: 'Google Form', img: 'right', alt: 'The form’s header' };
+      var sh = /spreadsheets/.test(u), sl = /presentation/.test(u);
+      return { kind: 'drive', site: sh ? 'Google Sheets' : sl ? 'Google Slides' : 'Google Docs', fav: sh || sl ? 'S' : 'D', title: sh ? 'Carpool sign-up sheet' : sl ? 'Rush week slides' : 'Spring formal planning', desc: sh ? 'Google Sheet' : sl ? 'Google Slides' : 'Google Doc', img: 'right', alt: 'The file’s first page' };
+    }
+    if (h === 'x.com' || h === 'twitter.com' || h === 'mobile.twitter.com') return { kind: 'x', site: 'X', fav: 'X', author: 'SDSU Volunteer Center', handle: '@sdsuvolunteer', title: 'SDSU Volunteer Center on X', text: 'Thank you to everyone who came out to Mission Bay on Saturday. 412 pounds of litter off the shore, and the next cleanup is already on the calendar.', img: 'post', alt: 'Volunteers holding full bags on the beach' };
+    if (h === 'youtube.com' || h === 'm.youtube.com' || h === 'youtu.be') return { kind: 'video', site: 'YouTube', fav: 'Y', title: 'How to sort donations at a food bank', desc: 'San Diego Food Bank · 4:12', img: 'top', alt: 'The video’s thumbnail' };
+    if (h === 'missionbayconservancy.org') return { kind: 'web', site: 'Mission Bay Conservancy', fav: 'M', title: 'Volunteer at a Mission Bay cleanup', desc: 'Gloves, bags and grabbers are provided. Groups of 10 or more, tell us you’re coming so we bring enough.', img: 'right', alt: 'The shore at De Anza Cove' };
+    // Any other page: its title from the address (the real card shows the page's own title, description and image).
+    var seg = u.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').slice(3).pop() || '', words = seg.replace(/\.[a-z0-9]+$/i, '').replace(/[-_+]+/g, ' ').trim();
+    return { kind: 'web', site: h, fav: h.charAt(0).toUpperCase(), title: (words ? words.charAt(0).toUpperCase() + words.slice(1) + ' | ' : '') + h, desc: 'The page’s own summary, as it gives it for sharing (placeholder).', img: 'right', alt: 'The page’s preview image' };
+  }
+  function linkMeta(url) {
+    var u = /^https?:\/\//i.test(String(url || '')) ? String(url) : 'https://' + url, m = linkMetaOf(u, lpHost(u));
+    if (m) m.url = u;
+    return m;
+  }
+  function linkCard(m, o) {
+    o = o || {};
+    var x = o.edit ? btn('', { v: 'icon', icon: 'x', aria: 'Remove preview', act: 'rte:lp-rm', size: 'md', cls: 'lp-close', attrs: { title: 'Remove preview', 'data-lp-rm': '' } }) : '';
+    var a = ' contenteditable="false" data-lp="' + esc(o.id || '') + '" data-lp-url="' + esc((m && m.url) || o.url || '') + '"';
+    if (o.loading || !m) return '<div class="lp is-loading' + (o.edit ? ' lp-edit' : '') + '"' + a + ' role="status" aria-label="Loading the link’s preview"><div class="lp-in"><div class="lp-txt"><div class="lp-site"><span class="skel sk16"></span><span class="skel" style="width:30%"></span></div><span class="skel lp-sk" style="width:70%"></span><span class="skel lp-sk" style="width:90%"></span></div><span class="skel blk lp-im right"></span></div>' + x + '</div>';
+    var fav = m.fav ? '<span class="lp-fav" aria-hidden="true">' + esc(m.fav) + '</span>' : I('link-2', 16, 'lp-nofav');
+    var site = '<div class="lp-site">' + fav + '<span class="lp-sn">' + esc(m.site) + '</span></div>';
+    var pos = m.min ? '' : m.img || '';
+    var im = function (p) { return '<span class="lp-im ' + p + '" role="img" aria-label="' + esc((m.alt || 'Preview image') + ' (placeholder image)') + '">' + (m.kind === 'video' ? '<span class="lp-play" aria-hidden="true">' + I('play', 24) + '</span>' : I('image', 24)) + '</span>'; };
+    var body = m.kind === 'x'
+      ? site + '<div class="lp-auth"><span class="lp-an">' + esc(m.author) + '</span> <span class="lp-ah">' + esc(m.handle) + '</span></div><div class="lp-post">' + esc(m.text) + '</div>'
+      : site + '<div class="lp-title">' + esc(m.title) + '</div>' + (m.desc && !m.min ? '<div class="lp-desc">' + esc(m.desc) + '</div>' : '');
+    var inner = (pos === 'top' ? im('top') : '') + '<div class="lp-txt">' + body + (pos === 'post' ? im('post') : '') + '</div>' + (pos === 'right' ? im('right') : '');
+    var cls = 'lp lp-' + (m.kind || 'web') + (pos ? ' lp-i' + pos : '') + (m.min ? ' lp-min' : '') + (o.edit ? ' lp-edit' : '');
+    var label = (m.kind === 'x' ? m.author + ', ' + m.handle : m.title) + ', ' + m.site + ', opens in a new tab';
+    return '<div class="' + cls + '"' + a + '>' + (o.edit ? '<div class="lp-in">' + inner + '</div>'
+      : '<a class="lp-in" href="' + esc(m.url) + '" target="_blank" rel="noopener" data-act="toast:Opens in a new tab." aria-label="' + esc(label) + '">' + inner + '</a>') + x + '</div>';
+  }
+  // A text with its links and their cards, for readers (an announcement, an event's About): parts are strings
+  // (paragraphs) or { url, card: false } (a link on its own line, plain when card is false or it has no preview).
+  function linkText(parts) {
+    return parts.map(function (p) {
+      if (typeof p === 'string') return '<p class="measure">' + esc(p) + '</p>';
+      var m = p.card === false ? null : linkMeta(p.url);
+      return '<p class="measure lp-p"><a class="ul" href="' + esc(/^https?:/.test(p.url) ? p.url : 'https://' + p.url) + '" target="_blank" rel="noopener" data-act="toast:Opens in a new tab.">' + esc(p.url.replace(/^https?:\/\//, '')) + '</a></p>' + (m ? linkCard(m) : '');
+    }).join('');
+  }
+
+  /* The demo's pasting (DESIGN.md › Link preview card): in the rich-text editor (.rte-b) and in a textarea marked
+     data-lp-ta (an announcement's text, its cards drawn from window.HQ_ANN into the .lp-list beside it). A link pasted
+     alone gets a skeleton, then its card (or nothing: a plain link) after a moment; Backspace straight after, or the x,
+     removes the card and leaves the link; Ctrl+Z (⌘Z) straight after brings it back. Shift-paste and a link inside a
+     sentence never get one; a fourth stays plain. */
+  var LP = { shift: 0, fresh: null, undo: null, n: 0 };
+  function lpField(el) { return el && el.closest && el.closest('#device') ? el.closest('.rte-b, textarea[data-lp-ta]') : null; }
+  function lpSave(f) { if (f && f.isContentEditable) f.dispatchEvent(new Event('input', { bubbles: true })); } // the event form keeps its text (events.js FT)
+  function lpAnn(f) { if (!window.HQ_ANN) window.HQ_ANN = { text: f ? f.value : '', cards: [], limit: false }; return window.HQ_ANN; }
+  function lpCount(f) { return f.isContentEditable ? f.querySelectorAll('.lp').length : lpAnn(f).cards.length; }
+  function lpNote(f) {
+    var fl = f.closest('.field'); if (!f.isContentEditable) lpAnn(f).limit = true;
+    if (fl && !fl.querySelector('.lp-note')) fl.insertAdjacentHTML('beforeend', '<div class="lp-note">Only the first 3 links get a preview.</div>');
+  }
+  // The announcement's cards, in the order their links appear in the text.
+  function annCards(A, edit) {
+    return A.cards.slice().sort(function (p, q) { return A.text.indexOf(p.text) - A.text.indexOf(q.text); }).map(function (c) {
+      return c.loading ? linkCard(null, { edit: edit, loading: true, id: c.id, url: c.url }) : linkCard(linkMeta(c.url), { edit: edit, id: c.id });
+    }).join('');
+  }
+  function lpDraw(f) { var fl = f.closest('.field'), l = fl && fl.querySelector('.lp-list'); if (l) l.innerHTML = annCards(lpAnn(f), true); }
+  function lpBlock(f, n) { while (n && n.parentNode !== f) n = n.parentNode; return n; }
+  function lpCaret(node, atEnd) { var r = document.createRange(), s = window.getSelection(); r.selectNodeContents(node); r.collapse(!atEnd); s.removeAllRanges(); s.addRange(r); }
+  function lpFill(id, url) {
+    var el = document.querySelector('#device [data-lp="' + id + '"]'), ta = document.querySelector('#device textarea[data-lp-ta]'), m = linkMeta(url);
+    if (window.HQ_ANN) window.HQ_ANN.cards.forEach(function (c, i, all) { if (c.id === id) { if (m) c.loading = false; else all.splice(i, 1); } });
+    if (!el) return;
+    var f = el.closest('.rte-b');
+    if (f) { if (m) el.outerHTML = linkCard(m, { edit: true, id: id }); else el.remove(); lpSave(f); }
+    else if (ta) lpDraw(ta);
+    if (!m && LP.fresh && LP.fresh.id === id) LP.fresh = null; // no preview: the skeleton goes and the link stays plain
+  }
+  function lpRemove(id, f) {
+    LP.fresh = null;
+    if (f.isContentEditable) {
+      var card = f.querySelector('[data-lp="' + id + '"]'); if (!card) return;
+      var prev = card.previousElementSibling, next = card.nextElementSibling;
+      var dropNext = !!next && next.tagName === 'P' && !next.textContent.trim() && !next.querySelector('img, .lp'); // the empty paragraph the caret moved to
+      LP.undo = { f: f, id: id, html: card.outerHTML, prev: prev, next: dropNext, url: card.getAttribute('data-lp-url'), loading: card.classList.contains('is-loading') };
+      if (dropNext) next.remove();
+      card.remove();
+      f.focus(); if (prev) lpCaret(prev, true);
+      lpSave(f);
+    } else {
+      var A = lpAnn(f), i = -1; A.cards.forEach(function (c, j) { if (c.id === id) i = j; }); if (i < 0) return;
+      LP.undo = { f: f, id: id, card: A.cards[i], i: i };
+      A.cards.splice(i, 1); lpDraw(f); f.focus();
+    }
+  }
+  function lpRestore() {
+    var u = LP.undo; LP.undo = null; if (!u) return;
+    var f = u.f;
+    if (f.isContentEditable) {
+      if (u.prev && u.prev.parentNode === f) u.prev.insertAdjacentHTML('afterend', u.html); else f.insertAdjacentHTML('beforeend', u.html);
+      var card = f.querySelector('[data-lp="' + u.id + '"]');
+      if (card && u.next) { var np = document.createElement('p'); np.innerHTML = '<br>'; card.parentNode.insertBefore(np, card.nextSibling); lpCaret(np, false); }
+      if (u.loading) lpFill(u.id, u.url); // it was still loading: show what it read
+      lpSave(f);
+    } else { var A = lpAnn(f); A.cards.splice(u.i, 0, u.card); lpDraw(f); if (u.card.loading) setTimeout(function () { lpFill(u.id, u.card.url); }, 300); }
+    LP.fresh = { f: f, id: u.id };
+  }
+  function lpPasteRich(f, text, url, shift) {
+    var sel = window.getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null, sc = r && r.startContainer;
+    var blk = !r ? null : sc === f ? (f.childNodes[r.startOffset] || f.childNodes[r.startOffset - 1] || null) : lpBlock(f, sc);
+    var alone = !blk || !String(blk.textContent || '').trim();
+    document.execCommand('insertHTML', false, '<a href="' + esc(url) + '" data-act="rte:link" data-lp-new="1">' + esc(text) + '</a>');
+    var a = f.querySelector('a[data-lp-new]'); if (!a) { lpSave(f); return; }
+    a.removeAttribute('data-lp-new');
+    var b = lpBlock(f, a);
+    if (b === a) { var p = document.createElement('p'); f.insertBefore(p, a); p.appendChild(a); b = p; } // a link straight in an empty editor gets its own paragraph
+    if (!alone || shift || !b) { lpSave(f); return; } // inside a sentence, or Shift held: a plain link
+    if (lpCount(f) >= 3) { lpNote(f); lpSave(f); return; } // a fourth stays plain
+    var id = 'lp' + (++LP.n);
+    b.insertAdjacentHTML('afterend', linkCard(null, { edit: true, loading: true, id: id, url: url }));
+    var card = b.nextElementSibling, np = document.createElement('p'); np.innerHTML = '<br>';
+    card.parentNode.insertBefore(np, card.nextSibling); lpCaret(np, false); // writing carries on under the card
+    LP.fresh = { f: f, id: id }; lpSave(f);
+    setTimeout(function () { lpFill(id, url); }, 900);
+  }
+  function lpPastePlain(f, text, url, shift) {
+    var v = f.value, s = f.selectionStart, en = f.selectionEnd, ls = v.lastIndexOf('\n', s - 1) + 1, le = v.indexOf('\n', en); if (le < 0) le = v.length;
+    var alone = !v.slice(ls, s).trim() && !v.slice(en, le).trim();
+    f.setRangeText(text, s, en, 'end');
+    var A = lpAnn(f); A.text = f.value;
+    if (!alone || shift) return;
+    if (A.cards.length >= 3) { lpNote(f); return; }
+    var id = 'lp' + (++LP.n);
+    A.cards.push({ id: id, url: url, text: text, loading: true }); lpDraw(f);
+    LP.fresh = { f: f, id: id };
+    setTimeout(function () { lpFill(id, url); }, 900);
+  }
+  if (typeof document !== 'undefined' && !window.__LP_WIRED) {
+    window.__LP_WIRED = true;
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'v' || e.key === 'V')) { LP.shift = Date.now(); return; } // paste as plain text
+      var f = lpField(e.target); if (!f) return;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z') && LP.undo && LP.undo.f === f) { e.preventDefault(); lpRestore(); return; }
+      if (e.key === 'Backspace' && LP.fresh && LP.fresh.f === f && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); lpRemove(LP.fresh.id, f); return; }
+      if (['Shift', 'Control', 'Meta', 'Alt', 'CapsLock'].indexOf(e.key) < 0) { LP.fresh = null; if (!e.ctrlKey && !e.metaKey) LP.undo = null; }
+    }, true);
+    document.addEventListener('paste', function (e) {
+      var f = lpField(e.target); if (!f) return;
+      var cd = e.clipboardData || window.clipboardData, text = cd ? String(cd.getData('text/plain') || cd.getData('text') || '').trim() : '';
+      var shift = Date.now() - LP.shift < 1500; LP.shift = 0; LP.fresh = null; LP.undo = null;
+      if (!lpIsUrl(text)) return; // not a link: the browser pastes as usual
+      e.preventDefault();
+      var url = /^https?:\/\//i.test(text) ? text : 'https://' + text;
+      if (f.isContentEditable) lpPasteRich(f, text, url, shift); else lpPastePlain(f, text, url, shift);
+    }, true);
+    // The x: keeps the caret in the editor, and removes the card.
+    document.addEventListener('mousedown', function (e) {
+      var x = e.target.closest && e.target.closest('#device [data-lp-rm]');
+      if (x) { e.preventDefault(); return; }
+      if (LP.fresh && !(e.target.closest && e.target.closest('#device .lp'))) LP.fresh = null; // a click elsewhere: Backspace deletes again
+    }, true);
+    document.addEventListener('click', function (e) {
+      var x = e.target.closest && e.target.closest('#device [data-lp-rm]'); if (!x) return;
+      var card = x.closest('.lp'), fl = card && card.closest('.field'), f = card && (card.closest('.rte-b') || (fl && fl.querySelector('textarea[data-lp-ta]')));
+      if (card && f) lpRemove(card.getAttribute('data-lp'), f);
+    }, true);
+    // Deleting a link's text from the announcement's text takes its card too.
+    document.addEventListener('input', function (e) {
+      var f = e.target; if (!f || !f.matches || !f.matches('#device textarea[data-lp-ta]')) return;
+      var A = lpAnn(f), n = A.cards.length; A.text = f.value;
+      A.cards = A.cards.filter(function (c) { return A.text.indexOf(c.text) >= 0; });
+      if (A.cards.length !== n) lpDraw(f);
+    });
+  }
+
   return { esc: esc, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
     progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, banner: banner, toast: toast,
     fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
-    selectBtn: selectBtn, selectItems: selectItems, pager: pager, descSelect: descSelect, duration: duration, readDuration: readDuration };
+    selectBtn: selectBtn, selectItems: selectItems, pager: pager, descSelect: descSelect, duration: duration, readDuration: readDuration, linkMeta: linkMeta, linkCard: linkCard, linkText: linkText, annCards: annCards, isUrl: lpIsUrl };
 })();

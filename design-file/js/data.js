@@ -125,7 +125,8 @@ window.DATA = (function () {
     events: [
       { id: 'e7', title: 'Library book sale setup', date: 'Tue, Mar 16', time: '3:00–5:00 PM', week: 'This week', credit: ['Service 2h'], signed: 8, cap: 10, lock: 'Mon, Mar 15 at 12:00 PM', locked: true, my: 'signed', org: 'pr', chair: 'jl', place: 'Love Library, Room 430', address: '5500 Campanile Dr, San Diego', cal: 'Service calendar' },
       { id: 'e1', title: 'Beach cleanup at Mission Bay', date: 'Thu, Mar 18', time: '2:00–5:00 PM', week: 'This week', credit: ['Service 3h', 'Fellowship 1'], signed: 14, cap: 20, lock: 'Wed, Mar 17 at 5:00 PM', my: 'none', org: 'pr', chair: 'jl', place: 'De Anza Cove, Mission Bay', address: '3000 N Mission Bay Dr, San Diego', cal: 'Service calendar', clash: 'CS 210 lab, 4:00–5:50 PM', carpools: '3 carpools · 9 seats free', ciAt: '1:58 PM',
-        about: 'We’ll pick up litter along the shore with the Mission Bay conservancy. Gloves, bags and grabbers are provided. Wear closed-toe shoes and bring water and sunscreen.' },
+        about: 'We’ll pick up litter along the shore with the Mission Bay conservancy. Gloves, bags and grabbers are provided. Wear closed-toe shoes and bring water and sunscreen.',
+        aboutLinks: [{ url: 'https://missionbayconservancy.org/volunteer' }, 'Sign the waiver before you come:', { url: 'https://drive.google.com/file/d/waiver/view' }] }, // link preview cards (Components › Link preview card)
       { id: 'e3', title: 'Trivia night', date: 'Fri, Mar 19', time: '7:00–8:30 PM', week: 'This week', credit: ['Fellowship 1'], signed: 11, cap: 12, lock: 'Fri, Mar 19 at 12:00 PM', my: 'held', heldUntil: '10:00 AM Thu, Mar 18', org: 'hp', chair: 'gl', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Fellowship calendar' },
       { id: 'e2', title: 'Food bank sorting shift', date: 'Sat, Mar 20', time: '9:00 AM–12:00 PM', week: 'This week', credit: ['Service 3h'], signed: 20, cap: 20, waiting: 3, heldUntil: '10:00 AM Thu, Mar 18', lock: 'Thu, Mar 18 at 5:00 PM', my: 'none', org: 'pr', chair: 'nw', place: 'San Diego Food Bank', address: '9850 Distribution Ave, San Diego', cal: 'Service calendar' },
       { id: 'e4', title: 'Chapter meeting', date: 'Sun, Mar 21', time: '6:00–7:30 PM', week: 'This week', credit: ['Chapter meetings 1'], signed: 41, cap: 80, lock: 'Sun, Mar 21 at 12:00 PM', my: 'signed', org: 'df', chair: 'ak', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar' },
@@ -153,7 +154,9 @@ window.DATA = (function () {
     announcements: [
       { who: 'df', when: '2h ago', aud: 'Actives, PNMs', urgent: true, text: 'Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.' },
       { who: 'hp', when: 'Yesterday', aud: 'Everyone', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer' } },
-      { who: 'mc', when: 'Mon, Mar 8', aud: 'Actives', text: 'Spring dues are $85.00 and due Fri, Mar 19. Talk to me if you need a payment plan.' }
+      { who: 'mc', when: 'Mon, Mar 8', aud: 'Actives', text: 'Spring dues are $85.00 and due Fri, Mar 19. Need a payment plan? Fill this in and I’ll get back to you:', links: [{ url: 'https://docs.google.com/forms/d/payment-plan' }] },
+      // Link preview cards for readers (DESIGN.md › Components › Link preview card): an X post, and a page with no preview (a plain link).
+      { who: 'jl', when: 'Sun, Mar 7', aud: 'Everyone', text: 'Great work at the beach cleanup, everyone. The Volunteer Center shared this:', links: [{ url: 'https://x.com/sdsuvolunteer/status/1897' }, 'Photos from the day are up too:', { url: 'https://example.org/cleanup-photos' }] }
     ],
 
     notifications: [
@@ -167,6 +170,12 @@ window.DATA = (function () {
       { id: 'n-close', icon: 'inbox', html: '<b>Blood drive volunteers</b> is waiting for you to close it.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'closing' },
       { id: 'n-ann2', icon: 'megaphone', html: '<b>Hannah Park</b> posted an important announcement: Spring formal tickets go on sale Monday.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', prio: 'important' },
       { id: 'n-ann3', icon: 'megaphone', html: '<b>Priya Raman</b> posted an announcement.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements' },
+      // 2026-12-08: one with a pop-up ("Pop-up" label), and one for the executive board only with a Warning banner (styled by its tone).
+      { id: 'n-must', icon: 'megaphone', html: '<b>Diego Flores</b> posted an announcement: Everyone driving to a service event needs their license on file by Fri, Mar 19.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', popup: true },
+      { id: 'n-exec', icon: 'megaphone', html: '<b>Priya Raman</b> posted an announcement: Tonight’s exec meeting moves to 8:00 PM, on Zoom.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', tone: 'warning', exec: true },
+      // The chapter blog (built in Spring): a new post, and one waiting for this officer's approval.
+      { id: 'n-blog', icon: 'newspaper', html: 'New blog post: <b>Beach cleanup recap</b> by Jordan Lee.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'blog-post:b1' },
+      { id: 'n-blog2', icon: 'newspaper', html: '<b>Zoe Martinez</b> submitted <b>My first service project</b> for approval.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'blog-post:b7' },
       { id: 'n-signed', icon: 'circle-check', html: 'You’re signed up for <b>Chapter meeting</b> on Sun, Mar 21.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'event:e4' },
       { id: 'n-overdue', icon: 'circle-alert', html: '<b>Sign up for a spring interview slot</b> was due Fri, Mar 12.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'tasks', action: 'task', task: 't-int' },
       { id: 'n-dues', icon: 'wallet', html: '<b>Spring 2027 dues</b> of $85.00 are due Fri, Mar 19.', when: 'Fri, Mar 12', day: 'Older', unread: false, go: 'owe' },
@@ -255,6 +264,43 @@ window.DATA = (function () {
       { days: [31], allDay: true, t: 'César Chávez Day', cal: 'Holidays in United States' },
       // A copy of a chapter event the member saved to Google themselves. HQ hides it and marks the chapter event instead.
       { days: [17], s: 18, e: 19, t: 'Potential New Member study hall', cal: 'Personal', copyOf: 'e8' }
+    ],
+
+    // 2026-12-08: announcement channels (refined the same day). More announcements, shown in date order among the ones above
+    // (screens.js › annAll): banner: a banner's tone (urgent | warning | notice; the first announcement's urgent: true is an urgent banner),
+    // popup: the pop-up's title (shown in one window on opening HQ). Live banners page "1 of 3", latest first.
+    annMore: [
+      { key: 'exec', who: 'pr', when: '5h ago', aud: 'Executive board', exec: true, banner: 'warning', after: 0, text: 'Tonight’s exec meeting moves to 8:00 PM, on Zoom. The link is in the exec chat.' },
+      { key: 'pop2', who: 'pr', when: 'Mon, Mar 15, 9:41 AM', aud: 'Everyone', important: true, popup: 'Only pay dues on What I owe', after: 0, text: 'The chapter’s bank card was reported lost. Don’t pay anyone who asks for dues outside HQ: dues are only paid on What I owe.' },
+      { key: 'notice', who: 'am', when: 'Sun, Mar 14, 8:45 PM', aud: 'Actives, PNMs', banner: 'notice', after: 1, text: 'Leadership workshop sign-ups close Thursday. Six spots left.' },
+      { key: 'pop1', who: 'df', when: 'Sun, Mar 14, 8:30 PM', aud: 'Everyone', popup: 'License and insurance by Fri, Mar 19', after: 1, text: 'Everyone driving to a service event needs their license and insurance on file by Fri, Mar 19. Add them on your profile, or you can’t drive in a carpool after that.', img: { h: 180, alt: 'A driver’s license and an insurance card on a table' } }
+    ],
+    // Scheduled announcements (the Scheduled tab, for people with Post announcements).
+    annScheduled: [
+      { who: 'ak', when: 'Posts Fri, Mar 19, 9:00 AM', aud: 'Everyone', banner: 'notice', text: 'Spring formal tickets go on sale today at noon. Pay for yours on What I owe.' }
+    ],
+
+    // The chapter blog (built in Spring; DESIGN.md › The chapter blog). Newest first. cats: category keys; pub: Public; reads: members
+    // who opened it (Most read); st: published | waiting | draft | sent (sent back) ; cover: a placeholder picture's tone, or none.
+    blogCats: [['recap', 'Recap', 12], ['service', 'Service', 9], ['fellowship', 'Fellowship', 6], ['spotlight', 'Spotlight', 4]],
+    blog: [
+      { id: 'b1', title: 'Beach cleanup recap: 412 pounds off Mission Bay', by: 'jl', date: 'Mar 12', full: 'Fri, Mar 12, 2027', min: 4, cats: ['recap', 'service'], pub: true, reads: 48, cover: 'sea', st: 'published',
+        excerpt: 'Thirty-one of us met at De Anza Cove at 8 AM with gloves, buckets and far too much coffee. By noon we’d filled 26 bags, and the conservancy weighed them on the spot.' },
+      { id: 'b2', title: 'Spotlight: Maya Chen keeps the chapter’s books', by: 'hp', date: 'Mar 9', full: 'Tue, Mar 9, 2027', min: 3, cats: ['spotlight'], pub: false, reads: 61, cover: 'warm', st: 'published',
+        excerpt: 'Our treasurer has run dues, the store and three budgets this year. We asked her how she does it, and what she wants every new member to know about money in the chapter.' },
+      { id: 'b3', title: 'What we learned at the leadership retreat', by: 'am', date: 'Mar 4', full: 'Thu, Mar 4, 2027', min: 6, cats: ['fellowship'], pub: true, reads: 37, cover: 'forest', st: 'published',
+        excerpt: 'Two days in Julian, six workshops and one very competitive game of charades. Here are the five ideas we’re bringing back to chapter meetings this term.' },
+      { id: 'b4', title: 'Food bank shifts: how to sign up and what to bring', by: 'pr', date: 'Feb 26', full: 'Fri, Feb 26, 2027', min: 2, cats: ['service'], pub: false, reads: 29, cover: null, st: 'published',
+        excerpt: 'The San Diego Food Bank has Saturday morning shifts all term. Closed-toe shoes, a water bottle and your HQ sign-up are all you need.' },
+      { id: 'b5', title: 'Winter social recap', by: 'en', date: 'Feb 19', full: 'Fri, Feb 19, 2027', min: 3, cats: ['recap', 'fellowship'], pub: true, reads: 55, cover: 'night', st: 'published',
+        excerpt: 'Ice skating at the Kroc Center, hot chocolate after, and a surprise visit from three alumni. Photos are in shared files.' },
+      { id: 'b6', title: 'Spotlight: our Spring 2027 PNM class', by: 'df', date: 'Feb 12', full: 'Fri, Feb 12, 2027', min: 5, cats: ['spotlight'], pub: true, reads: 70, cover: 'warm', st: 'published',
+        excerpt: 'Eighteen potential new members joined this term. Meet them, find out where they’re from and what got them into service.' },
+      // Waiting for approval (Zoe isn't a publisher), and the demo member's own drafts.
+      { id: 'b7', title: 'My first service project', by: 'zm', date: 'Mar 13', full: 'Sat, Mar 13, 2027', min: 2, cats: ['service'], pub: false, reads: 0, cover: 'sea', st: 'waiting',
+        excerpt: 'I was nervous walking into the food bank on Saturday. Three hours later I’d packed 140 boxes and made four friends.' },
+      { id: 'b8', title: 'Chapter meeting notes, explained', by: 'ak', date: 'Mar 14', min: 1, cats: [], pub: false, reads: 0, cover: null, st: 'draft', edited: 'Edited 2h ago', excerpt: '' },
+      { id: 'b9', title: 'Carpool recap from the trail restoration', by: 'ak', date: 'Mar 11', min: 2, cats: ['recap'], pub: true, reads: 0, cover: 'forest', st: 'sent', edited: 'Sent back by Diego Flores · Mon, Mar 15', note: 'Add who drove and the total hours.', excerpt: '' }
     ],
 
     backupCodes: ['4f7k-29qd', 'm3x8-p2vt', 'h6rn-75cw', 'q9bz-k41e', 'w2td-8jxa', 'c5ym-3nfg', 'r8ue-61hs', 'z4pk-9dwb', 'j7ga-2tqm', 'x1vh-5ecr'],

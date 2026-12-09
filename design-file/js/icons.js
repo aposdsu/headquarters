@@ -115,6 +115,8 @@ window.ICONS = {
 };
 
 /* I('house', 16) -> inline SVG string. Stroke width 1.75 per DESIGN.md. */
+// The chapter blog's menu icon (lucide newspaper.svg, 2026-12-08).
+window.ICONS['newspaper'] = '<path d="M15 18h-5" /><path d="M18 14h-8" /><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2" /><rect width="8" height="4" x="10" y="6" rx="1" />';
 window.I = function (name, size, extra) {
   var inner = window.ICONS[name];
   if (!inner) { console.warn('missing icon', name); inner = ''; }

@@ -39,24 +39,37 @@
   function two(a, b) { return '<div class="ev-2">' + a + b + '</div>'; }
   function num(v, suffix, o) { o = o || {}; return U.input({ value: v, suffix: suffix, state: o.state, cls: 'ev-num' + (o.w ? ' w' + o.w : '') }); }
   function ta(text, ph, state) { return '<div class="ta' + (state ? ' ' + state : '') + '">' + (text ? esc(text) : '<span class="ph-text">' + esc(ph || '') + '</span>') + '</div>'; }
-  function filesField(ctx, label, hint, opt) {
-    // Phones: full width. Tablets: the button keeps its natural width, left-aligned (Layout › Tablets).
-    // Choosing opens the device's file chooser; the demo uploads a placeholder file in place (ev:fupload).
-    var ctl = isD(ctx) ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag files here or <a href="#" data-act="ev:fupload">choose files</a></div><div class="t-small">' + esc(hint) + '</div></div>'
-      : '<div>' + U.btn('Choose files', { icon: 'upload', full: ctx.size === 'phone', size: 'lg', act: 'ev:fupload' }) + '</div>';
-    return '<div class="field"><div class="f-label"><span>' + esc(label) + '</span>' + (opt ? '<span class="opt">Optional</span>' : '') + '</div>' + (isD(ctx) ? '' : '<div class="f-hint">' + esc(hint) + '</div>') + ctl + '</div>';
+  // The event form's Files (Kingsley, 2026-12-08): the label and hint, the files so far, then "Add file", which opens the Add file
+  // dialog (comms.js, Components › File upload field › The Add file dialog). Phones: full width; tablet and desktop: natural width, left-aligned.
+  function filesField(ctx, label, hint, opt, rows) {
+    return '<div class="field"><div class="f-label"><span>' + esc(label) + '</span>' + (opt ? '<span class="opt">Optional</span>' : '') + '</div><div class="f-hint">' + esc(hint) + '</div>' +
+      (rows ? '<div class="box ev-fbox">' + rows + '</div>' : '') + '<div class="ev-fadd">' + U.btn('Add file', { icon: 'plus', full: ctx.size === 'phone', size: isD(ctx) ? 'md' : 'lg', act: 'af:open:event-form' }) + '</div></div>';
+  }
+  // The Add file dialog with an event's rules: HQ's own storage, images or PDFs up to 10 MB, several files, no name field for uploads.
+  function addFile(ctx, st, r) {
+    var u = UPLOADS[(+st.up || 0) % UPLOADS.length];
+    return window.ADDFILE ? window.ADDFILE.dialog(ctx, st, { r: r, ev: true, drive: true, file: [u[2] === 'image' ? 'image' : 'pdf', u[0], u[1]], big: [['pdf', 'Parking map.pdf', 'PDF · 14 MB'], 'Parking map.pdf is 14 MB. Files can be up to 10 MB.'], kind: [['other', 'Parking map.heic', 'File · 2.1 MB'], 'HQ takes images (PNG or JPG) and PDFs.'] }) : '';
   }
   // The place row (DESIGN.md › Facts list › Links): the whole row opens maps, with an external-link icon where a chevron goes.
   function placeFact(place, address) { return U.fact('map-pin', esc(place), esc(address), { link: true, act: 'toast:Opens in maps.' }).replace(I('chevron-right', 16, 'chev'), I('external-link', 16, 'chev')); }
   // A saved file's row: the whole row opens the file; the trash button keeps its own target on the right.
-  function fileLink(name, meta, icon, trash) {
+  // th: a linked file's thumbnail (Components › File preview › Thumbnails); without one, the kind's icon.
+  function fileLink(name, meta, icon, trash, th) {
+    if (th && window.ADDFILE && window.ADDFILE.thumb[th]) return fileLink(name, meta, icon, trash).replace('<span class="thumb">' + I(icon, 16) + '</span>', '<span class="thumb fp-th"><img src="' + window.ADDFILE.thumb[th] + '" alt=""></span>');
     return '<div class="file-row ev-frow"><a href="#" class="ev-fopen" aria-label="Open ' + esc(name) + '" data-act="toast:Opens in a new tab."></a><span class="thumb">' + I(icon, 16) + '</span><div class="row-main"><div class="fn">' + esc(name) + '</div><div class="row-meta">' + esc(meta) + '</div></div>' + (trash || '') + '</div>';
   }
   // Uploads in the demo (ev:fupload): each choice uploads the next placeholder file in place; st.up counts them, st.gone lists removed names.
   var UPLOADS = [['Parking map.pdf', 'PDF · 3.4 MB', 'file-text'], ['Supply list.pdf', 'PDF · 220 KB', 'file-text'], ['Cove map.png', 'PNG · 640 KB', 'image']];
   function fileGone(st, name) { return String(st.gone || '').split('|').indexOf(name) >= 0; }
-  function upCount(st) { var n = 0; for (var i = 0; i < (+st.up || 0); i++) if (!fileGone(st, UPLOADS[i % UPLOADS.length][0])) n++; return n; }
-  function upRows(st, trash) { var h = ''; for (var i = 0; i < Math.min(+st.up || 0, UPLOADS.length); i++) { var u = UPLOADS[i]; if (!fileGone(st, u[0])) h += fileLink(u[0], u[1], u[2], trash ? trash(u[0]) : ''); } return h; }
+  function upCount(st) { var n = 0, i; for (i = 0; i < (+st.up || 0); i++) if (!fileGone(st, UPLOADS[i % UPLOADS.length][0])) n++; for (i = 0; i < Math.min(+st.links || 0, 2); i++) if (!fileGone(st, ['Formal ticket design', 'Spring retreat packing list'][i])) n++; return n; }
+  // Links added through the Add file dialog's Link side (st.links counts them): a row with the kind and the site.
+  var LINKS = [['Formal ticket design', 'Web page · canva.com', 'link', 'web'], ['Spring retreat packing list', 'Google Doc · docs.google.com', 'file-text', 'doc']];
+  function upRows(st, trash) {
+    var h = '', i;
+    for (i = 0; i < Math.min(+st.up || 0, UPLOADS.length); i++) { var u = UPLOADS[i]; if (!fileGone(st, u[0])) h += fileLink(u[0], u[1], u[2], trash ? trash(u[0]) : ''); }
+    for (i = 0; i < Math.min(+st.links || 0, LINKS.length); i++) { var k = LINKS[i]; if (!fileGone(st, k[0])) h += fileLink(k[0], k[1], k[2], trash ? trash(k[0]) : '', k[3]); }
+    return h;
+  }
   function upping(st) { return st.uploading === true ? U.fileRow({ name: UPLOADS[(+st.up || 0) % UPLOADS.length][0], uploading: '1.2 of 3.4 MB', pct: 35 }) : ''; }
   // A side-by-side pair's error sits under the pair, spanning both columns (DESIGN.md › The event form › Date and time).
   function pairErr(text) { return '<div class="f-err">' + I('circle-alert', 16) + '<span>' + esc(text) + '</span></div>'; }
@@ -120,7 +133,9 @@
   // Text typed into the demo's fields (title, description, locations, amounts), kept between redraws. Jumping to the form clears it.
   var FT = {};
   var SUG = [['De Anza Cove', '3000 N Mission Bay Dr, San Diego'], ['Mission Bay Park', '2688 E Mission Bay Dr, San Diego'], ['Mission Trails Regional Park', '1 Father Junipero Serra Trail, San Diego']];
-  var DESC = '<p>We’ll pick up litter along the shore with the Mission Bay conservancy. Gloves, bags and grabbers are provided.</p><ul><li>Wear closed-toe shoes.</li><li>Bring water and sunscreen.</li></ul>';
+  var DESC = '<p>We’ll pick up litter along the shore with the Mission Bay conservancy. Gloves, bags and grabbers are provided.</p><ul><li>Wear closed-toe shoes.</li><li>Bring water and sunscreen.</li></ul>' +
+    // A link pasted on its own, with its preview card under it (Components › Rich-text editor; Link preview card)
+    '<p><a href="https://missionbayconservancy.org/volunteer" data-act="rte:link">https://missionbayconservancy.org/volunteer</a></p>' + U.linkCard(U.linkMeta('https://missionbayconservancy.org/volunteer'), { edit: true, id: 'desc1' });
   // New event opens empty, with only sensible defaults: today, the next whole hour, one hour long, everyone, the calendar the
   // organiser used last. Edit event is the same form filled in.
   function formDefaults(edit) {
@@ -366,7 +381,7 @@
     var trashNew = function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n, act: 'ev:frm:' + n + ':quiet' }); };
     var fileRows = (edit ? [['Beach cleanup flyer.png', 'PNG · 184 KB', 'image'], ['Conservancy waiver.pdf', 'PDF · 1.2 MB', 'file-text']].filter(function (x) { return !fileGone(st, x[0]); }).map(function (x) { return fileLink(x[0], x[1], x[2], trash(x[0])); }).join('') : '') +
       upRows(st, trashNew) + (st.uploading === true || st.uploading === 'true' ? U.fileRow({ name: UPLOADS[(+st.up || 0) % UPLOADS.length][0], uploading: '1.2 of 3.4 MB', pct: 35 }) : '');
-    var files = filesField(ctx, 'Files', 'Flyers, documents and photos: images (PNG or JPG) or PDFs up to 10 MB. Members who can see the event can open them.', true) + (fileRows ? '<div class="box" style="margin-top:8px">' + fileRows + '</div>' : '');
+    var files = filesField(ctx, 'Files', 'Flyers, documents, photos or links. Members who can see the event can open them.', true, fileRows);
     // Check-in (Kingsley, 2026-12-04): opens 30 minutes before or at the start; closes halfway by default; only times inside the event; at least 30 minutes open.
     var cerr = !!st.checkErr, open0 = f.opens === 'start' || cerr ? f.s : f.s - 0.5;
     var CLOSE = [['start', 'At the start', f.s], ['10a', '10 minutes after the start', f.s + 1 / 6], ['20a', '20 minutes after the start', f.s + 1 / 3], ['30a', '30 minutes after the start', f.s + 0.5], ['60a', '1 hour after the start', f.s + 1], ['half', 'Halfway through', (f.s + f.e) / 2], ['60b', '1 hour before the end', f.e - 1], ['30b', '30 minutes before the end', f.e - 0.5], ['10b', '10 minutes before the end', f.e - 1 / 6], ['end', 'At the end', f.e]];
@@ -410,7 +425,8 @@
 
     var overlay = pickerSheet;
     if (st.overlay === 'closes' && phone) overlay = SCR.sheet(ctx, { title: 'Check-in closes', body: '<div class="sel-sheet" role="listbox" aria-label="Check-in closes">' + closeItems.map(function (x) { var on = x[1] === closesCur; return '<a href="#" class="menu-item sel-opt" role="option" aria-selected="' + on + '" data-act="ev:fv:closes:' + x[1] + '"><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t">' + esc(x[0]) + '</span></a>'; }).join('') + '</div>' });
-    if (st.overlay === 'custom') {
+    if (st.overlay === 'addfile') overlay = addFile(ctx, st, 'event-form');
+    else if (st.overlay === 'custom') {
       var days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(function (n, i) { var on = i === 2 || i === 4; return '<button type="button" class="ev-day' + (on ? ' on' : '') + '" aria-pressed="' + on + '" aria-label="' + n + '">' + n[0] + '</button>'; }).join('');
       overlay = SCR.modal(ctx, { title: 'Custom repeat', body: '<div class="field"><div class="f-label"><span>Repeat every</span></div><div class="ev-every">' + num('2', null, { w: 72 }) + U.input({ value: 'weeks', select: true, cls: 'grow' }) + '</div></div>' +
         '<div class="field"><div class="f-label"><span>On</span></div><div class="ev-days" role="group" aria-label="On">' + days + '</div></div>' + ends(true),
@@ -542,11 +558,11 @@
       U.fact('users', '<span class="num">' + (signedN + guests.length) + ' of ' + e.cap + ' signed up</span>', lock, guests.length ? { second2: 'Includes ' + guests.length + ' guests' } : {}) +
       (e.carpools && !past && my !== 'cancelled' ? U.fact('car', 'Carpools', CAR_ROW[st.carState] || e.carpools, { link: true, act: 'ev:go:carpools' }) : '') +
       (e.cal ? U.fact('calendar-days', U.calDot(e.cal) + ' ' + esc(e.cal)) : '') });
-    var about = '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about || 'Placeholder description of the event: what to bring, where to meet and who to ask.') + '</p>';
+    var about = '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about || 'Placeholder description of the event: what to bring, where to meet and who to ask.') + '</p>' + (e.aboutLinks ? '<div class="lp-read">' + U.linkText(e.aboutLinks) + '</div>' : ''); // its links' preview cards (Components › Link preview card)
     // Files
     var fileBoxes = '';
     if (st.files === 'some') {
-      var add = org && big ? U.btn('Add files', { icon: 'upload', size: d ? 'sm' : 'lg', act: 'ev:fupload' }) : '';
+      var add = org && big ? U.btn('Add file', { icon: 'plus', size: d ? 'sm' : 'lg', act: 'af:open:ev-org' }) : ''; // the Add file dialog (Kingsley, 2026-12-08)
       var saved = [['Beach cleanup flyer.png', 'PNG · 184 KB', 'image'], ['Conservancy waiver.pdf', 'PDF · 1.2 MB', 'file-text']].filter(function (f) { return !fileGone(st, f[0]); });
       // A file the system admin deleted to save space leaves a line in its place (Stored files (system admin)); st.freed names it,
       // and in the demo, so does a deletion on Stored files (window.HQ_SF).
@@ -556,7 +572,7 @@
         if (freed(f[0])) return '<div class="file-row ev-freed"><span class="t-small muted">Removed to save space Mar 15</span></div>';
         return fileLink(f[0], f[1], f[2], org ? U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + f[0], act: 'ask:Remove ' + f[0] + '?~It’s deleted for everyone.~Remove file~ev:frm:' + f[0], size: d ? 'md' : 'lg' }) : '');
       }).join('') + upRows(st, org ? function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n, act: 'ask:Remove ' + n + '?~It’s deleted for everyone.~Remove file~ev:frm:' + n, size: d ? 'md' : 'lg' }); } : null) + upping(st) +
-        (org && !big ? '<div class="row">' + U.btn('Add files', { icon: 'upload', full: true, size: 'lg', act: 'ev:fupload' }) + '</div>' : '');
+        (org && !big ? '<div class="row">' + U.btn('Add file', { icon: 'plus', full: true, size: 'lg', act: 'af:open:ev-org' }) + '</div>' : '');
       // A tile opens the photo full size; an organiser's "…" has Remove photo… (The event page for organisers › Photos).
       var photos = ['Group photo at the cove', 'Sorting the bags', 'Before', 'After'].filter(function (t) { return !fileGone(st, t); });
       var tiles = '<div class="grid-tiles">' + photos.map(function (t) {
@@ -566,7 +582,7 @@
       fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', counter: saved.length - nFreed + upCount(st), aside: add, body: frows || U.emptyRow('No files yet.') }) + '</div>' + (photos.length ? '<div style="margin-top:24px">' + U.box({ title: 'Photos', counter: photos.length, cls: 'ev-photos' + (st.pmenu ? ' ev-pmenu-open' : ''), body: tiles }) + '</div>' : '');
     } else if (st.files === 'none' && org) {
       var ups = upRows(st, function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n, act: 'ask:Remove ' + n + '?~It’s deleted for everyone.~Remove file~ev:frm:' + n, size: d ? 'md' : 'lg' }); }) + upping(st);
-      fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', counter: upCount(st) || null, aside: big ? U.btn('Add files', { icon: 'upload', size: d ? 'sm' : 'lg', act: 'ev:fupload' }) : '', body: (ups || U.emptyRow('No files yet.')) + (big ? '' : '<div class="row">' + U.btn('Add files', { icon: 'upload', full: true, size: 'lg', act: 'ev:fupload' }) + '</div>') }) + '</div>';
+      fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', counter: upCount(st) || null, aside: big ? U.btn('Add file', { icon: 'plus', size: d ? 'sm' : 'lg', act: 'af:open:ev-org' }) : '', body: (ups || U.emptyRow('No files yet.')) + (big ? '' : '<div class="row">' + U.btn('Add file', { icon: 'plus', full: true, size: 'lg', act: 'af:open:ev-org' }) + '</div>') }) + '</div>';
     }
     // Sign-up list, with notes for the organiser and the member's own note
     // Everyone on the list, never "Show more" (Kingsley, 2026-12-08): see SCR.signupList.
@@ -652,6 +668,7 @@
     var dangerB = function (t, act) { return function (s) { return U.btn(t, { v: 'danger', size: s, act: act }); }; };
     switch (ov) {
       // A photo full size, as an announcement's image opens: a full-screen sheet on phones, a dialog with an x elsewhere.
+      case 'addfile': return addFile(ctx, st, 'ev-org'); // the organiser's Add file (The event page for organisers › Files box)
       case 'photo': {
         var pt = st.photo || 'Photo', img = function (h) { return '<div class="ann-img" style="height:' + h + ';width:100%;margin:0">' + I('image', 32) + '<span class="t-small">Placeholder photo</span></div>'; };
         return ctx.size !== 'phone' ? SCR.dialog(ctx, { title: pt, cls: 'image', body: img(d ? '420px' : '360px') })

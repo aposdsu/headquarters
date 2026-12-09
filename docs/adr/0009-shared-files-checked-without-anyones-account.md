@@ -75,3 +75,13 @@ The client decided that officers can upload a shared file straight from HQ, for 
 - **Picking a file still works** as above, and when its link sharing is off HQ offers to turn it on with the officer's short-lived permission instead of sending them to Drive. Google refuses when that officer may not change the file's sharing; then HQ asks them to have the owner do it.
 - **Needs:** the chapter's Workspace must allow link sharing outside the domain (shared files already relies on this). The daily check is unchanged.
 - **What stays in Cloudflare R2:** profile photos, check-in photos, event files and task uploads, because each is seen only by some members and "anyone with the link" can't promise that.
+
+## Update, 2026-12-08: adding by link
+
+The client decided that adding a file opens one "Add file" dialog: upload (the default) or attach a link, one or the other. This changes "Adding a file" above:
+
+- **Any public link is allowed,** from the chapter's Drive or anywhere else (Dropbox, Canva, OneDrive, a website). Before "Add file" turns on, HQ checks the link opens for anyone without signing in, using the safe link reader (the link previews ticket: http and https only, no private addresses, 5 seconds, no cookies).
+- **The owner check becomes a warning.** A Drive file outside the chapter's Drive is accepted with "This file isn't in the chapter's Drive. If its owner deletes it or stops sharing it, it stops opening." The account check (picked as a position account you hold) applies only to "Choose from Google Drive", which still needs a position account.
+- **Link sharing:** for a Drive file the officer picked, HQ still offers "Turn on link sharing".
+- **The daily check** covers linked files too: a link that stops opening is marked "No longer available", as for picked files.
+- **Previews:** Shared files shows thumbnails and an in-app preview (Google's viewer for Drive files and PDFs, the image for images, the link card for web pages), read the same way members' browsers would.
