@@ -776,6 +776,8 @@ window.DEMO = (function () {
   // / or Ctrl+K (⌘K) opens Search anywhere outside a text field.
   function globalKey(e) {
     if (!/^#demo/.test(location.hash) || S.overlay === 'search') return;
+    // Escape still closes a dialog, sheet or popover when the control that opened it was redrawn and focus fell back to the page.
+    if (e.key === 'Escape' && device && !device.contains(e.target)) { onKey(e); return; }
     var el = e.target, typing = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
     if ((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey) || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K'))) { e.preventDefault(); act('search'); render(true); }
   }
