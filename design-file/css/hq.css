@@ -3185,17 +3185,13 @@
 .hq .lbl.req { max-width: 100%; min-width: 0; }
 .hq .lbl.req .lt { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
 
-/* The phone tab bar floats (Kingsley, 2026-12-09: "the modern bottom menu design from Apple, floating and rounded"). A pill 12px in from
-   the sides and 8px above the bottom (plus the safe area), translucent over the page with a blur, the overlay shadow. Icons only, the names
-   kept for screen readers, until the bar is wide enough for every name ("Requirements" needs ~88px a tab). The page scrolls under it. */
-.hq.sz-phone > .tabbar { position: absolute; z-index: 30; left: 12px; right: 12px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); height: 56px; padding: 4px; gap: 4px; border: 1px solid var(--border-default); border-radius: 999px; background: color-mix(in srgb, var(--canvas) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); box-shadow: var(--overlay-shadow); container-type: inline-size; }
-.hq.sz-phone > .tabbar .tb-item { height: 46px; border-radius: 999px; gap: 2px; }
-.hq.sz-phone > .tabbar .tb-item.cur { background: var(--control-hover); }
-.hq.sz-phone > .tabbar .tb-item.cur::before { content: none; }
+/* The phone tab bar is flat again (Kingsley, 2026-12-09: the floating pill took space and covered the calendar). Edge to edge at the bottom,
+   in the layout, so nothing on a page ever sits under it: 48px plus the phone's safe area, canvas with a top border. Icons only, the names
+   kept for screen readers, until the bar is wide enough for every name ("Requirements" needs ~88px a tab); then 56px with the names. */
+.hq.sz-phone > .tabbar { height: auto; padding-bottom: env(safe-area-inset-bottom, 0px); container-type: inline-size; }
+.hq.sz-phone > .tabbar .tb-item { height: 48px; gap: 2px; }
 .hq.sz-phone > .tabbar .tb-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@container (min-width: 456px) { .hq.sz-phone > .tabbar .tb-lbl { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--fs-label); line-height: 1; } .hq.sz-phone > .tabbar .tb-item svg { width: 20px; height: 20px; } }
-.hq.sz-phone > .main-scroll:has(+ .tabbar) { padding-bottom: 72px; } /* the last row clears the bar: 56px + 8px above it + 8px gap */
-.hq.sz-phone > .actionbar:has(+ .tabbar) { margin-bottom: 72px; } /* a sticky action bar sits above the floating bar */
+@container (min-width: 456px) { .hq.sz-phone > .tabbar .tb-item { height: 56px; } .hq.sz-phone > .tabbar .tb-lbl { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--fs-label); line-height: 1; } .hq.sz-phone > .tabbar .tb-item svg { width: 20px; height: 20px; } }
 /* The tablet rail is 96px so every name fits on one line, "Requirements" and "What I owe" included (Kingsley, 2026-12-09). */
 .hq .rail { width: 96px; }
 .hq .rail-item { white-space: nowrap; }
@@ -3227,5 +3223,51 @@
 .hq .more-row { text-align: center; margin-top: 16px; }
 .hq .more-row > p { margin: 0 0 8px; }
 .hq .more-end { text-align: center; margin: 16px 0 0; }
-/* The floating tab bar turns solid when the phone asks for less transparency or more contrast (Do's and Don'ts). */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .hq.sz-phone > .tabbar { background: var(--canvas); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* ---------- The phone calendar (Kingsley, 2026-12-09: "the main thing people look at is the calendar itself, less its controls") ----------
+   One 44px row of controls, Day's week strip, grids edge to edge, smaller type in the grids (Apple Calendar's sizes), 48px hours. */
+.hq.sz-phone .ev-head.ev-hp { padding-top: 4px; padding-bottom: 4px; }
+.hq.sz-phone .ev-hp .ev-per1 { height: 44px; }
+.hq.sz-phone .ev-page.fill .ev-head.ev-hp ~ .cal-view { margin-top: 0; }
+.hq.sz-phone .ev-page.fill .cal-view > .box { margin: 0 calc(var(--page-pad) * -1) calc(var(--page-pad) * -1); border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; }
+/* Day's week strip: the weekday's letter over the date, a dot under days with events; the shown day filled, today blue */
+.hq .ev-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0 calc(var(--page-pad) * -1); padding: 0 4px; }
+.hq .ev-sd { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 2px 0; border: 0; background: none; color: var(--fg-default); font: inherit; cursor: pointer; }
+.hq .ev-sd .w { font-size: 11px; line-height: 14px; color: var(--fg-muted); }
+.hq .ev-sd b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; font-size: 15px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hq .ev-sd.today b { color: var(--link); }
+.hq .ev-sd.sel b { background: var(--fg-default); color: var(--canvas); }
+.hq .ev-sd.today.sel b { background: var(--accent-emphasis); color: var(--on-emphasis); }
+.hq .ev-sd i { width: 4px; height: 4px; border-radius: 9999px; background: var(--fg-muted); }
+.hq .ev-sd i.none { visibility: hidden; }
+.hq .ev-sd:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: 6px; }
+/* Day: smaller type, a 36px hour gutter */
+.hq.sz-phone .cal-tg { --gut: 36px; --hr: 48px; }
+.hq.sz-phone .cal-gut span { right: 4px; font-size: 11px; line-height: 14px; }
+.hq.sz-phone .cal-blk { padding: 2px 4px 2px 6px; font-size: 12px; line-height: 15px; }
+.hq.sz-phone .cal-blk .tm, .hq.sz-phone .cal-blk .tm-in { font-size: 11px; line-height: 14px; }
+.hq.sz-phone .cal-allday { font-size: 12px; }
+/* Every size: a chapter event's block carries its calendar's color as a 3px bar on its left (as Apple's and Google's do), so the color
+   reads at a glance even on a sliver, and the fill still says whether the member is signed up. Day headers are straight-edged cells. */
+.hq .cal-blk.cc { border-left: 3px solid var(--cc); padding-left: 5px; }
+.hq .cal-blk.cc.p { border-left-style: dashed; }
+.hq .cal-blk.thin { padding: 0; }
+.hq .cal-tg-head > div.go { border-radius: 0; }
+/* Month: it fills the screen; each day shows up to three titles, cut at the cell's edge */
+.hq.sz-phone .ev-page.fill .cal-month { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hq.sz-phone .ev-page.fill .cal-month > .cal-wd { flex: none; height: 24px; font-size: 11px; }
+.hq.sz-phone .ev-page.fill .cal-month > .cal-week { flex: 1 1 0; min-height: 0; }
+.hq.sz-phone .cal-day { min-height: 0; padding: 2px 1px 0; align-items: stretch; gap: 1px; overflow: hidden; cursor: pointer; }
+.hq.sz-phone .cal-day .cal-num { align-self: center; min-width: 22px; height: 22px; margin: 0 0 1px; font-size: 12px; }
+.hq.sz-phone .cal-day:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.hq .cal-chips { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.hq .cal-chip { display: block; height: 14px; padding: 0 2px 0 3px; border-left: 2px solid var(--border-field); border-radius: 2px; background: var(--canvas-subtle); color: var(--fg-default); font-size: 10px; line-height: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.hq .cal-chip.cc { border-left-color: var(--cc); background: color-mix(in srgb, var(--cc) 12%, var(--canvas)); }
+.hq .cal-chip.cc.s { background: var(--cm); }
+.hq .cal-chip.cc.p { border-left-style: dashed; background: var(--canvas); font-weight: 400; }
+.hq .cal-chip.g { color: var(--fg-muted); font-weight: 400; }
+.hq .cal-chip.x { color: var(--fg-muted); text-decoration: line-through; }
+.hq .cal-chip.more { border-left: 0; background: none; color: var(--fg-muted); padding-left: 3px; }
+/* The banner folds up once the calendar scrolls (phones, Events' Day and Month) */
+.hq .bn-urgent.bn-fold { overflow: hidden; transition: height 0.2s ease; }
+.hq .cal-chip[hidden] { display: none; }

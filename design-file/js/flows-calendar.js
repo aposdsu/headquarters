@@ -13,7 +13,7 @@
   window.FLOWS.add([
     /* ---------- Events and its calendar views ---------- */
     { page: 'Calendar and Google', id: 'cal-views', title: 'Moving around Events and its calendar', who: ['Every member'], ref: 'Screens designed so far › Events and the calendar; Components › Calendar entry, month grid, time grid, list',
-      intro: 'Events is one page for every chapter calendar the member can see, as a list or on a calendar, with their own Google events once they connect. Phones have List, Day, 3 days and Month; laptops have List, Day, Week and Month. The first time, phones open on List and laptops on Month; after that, HQ remembers the last view. The title, the view switch, Previous, Next and Today never scroll away.',
+      intro: 'Events is one page for every chapter calendar the member can see, as a list or on a calendar, with their own Google events once they connect. Phones have List, Day and Month; laptops have List, Day, Week and Month. The first time, phones open on List and laptops on Month; after that, HQ remembers the last view. The title, the view switch, Previous, Next and Today never scroll away.',
       lanes: [
         { label: 'On a laptop: the four views', steps: [
           st('events', { view: 'month', sel: 18 }, 'Month', 'Up to three lines a day: signed-up events first, in their calendar’s muted fill, then other chapter events, then their own Google events.', 'Clicks <b>Week</b>', 'Week', o({ id: 'mo' }, DKM)),
@@ -30,10 +30,10 @@
         { label: 'Nothing in that month', from: 'mo', act: 'Clicks <b>Next</b> to a month with nothing on', steps: [
           st('events', { view: 'month', later: true }, 'No events in July', 'The empty grid stays, with a muted line under the header. Today isn’t in this month, so no day is marked.', null, null, DKM)] },
         { label: 'On a phone', steps: [
-          st('events', { view: 'list' }, 'List first', 'The header stays pinned under the app bar: the period with Today, Filter and New event, then the view switch.', 'Taps <b>3 days</b>', '3 days', M),
-          st('events', { view: '3day' }, '3 days', 'Today and the two days after, filling the screen. Only the hours scroll; the header and the day headers stay put.', 'Taps <b>Next</b>', 'Next', M),
-          st('events', { view: '3day', date: 18 }, 'Mar 18 – 20', 'Next moves by three days. Each column has room for a title on two lines and its time.', 'Taps <b>Month</b>', 'Month', M),
-          st('events', { view: 'month', date: 18, sel: 18 }, 'Month, a day chosen', 'Dots only say something is on. The box under the grid lists the chosen day, and the page scrolls under the pinned header.', 'Taps an event in the day box', 'Beach cleanup at Mission Bay', M),
+          st('events', { view: 'list' }, 'List first', 'One row stays pinned under the app bar: the period, Today, View and filter, and New event.', 'Taps <b>View and filter</b>', 'View and filter', M),
+          st('events', { view: 'list', overlay: 'cals' }, 'View and filter', 'View (List, Day, Month), Show (All events, Your sign-ups, Fits your free time) and the calendars. Choosing a view closes it.', 'Taps <b>Month</b>', 'Month', M),
+          st('events', { view: 'month' }, 'Month', 'Each day shows the titles that fit, then “+N”. The grid fills the screen.', 'Taps Thu 18', 'Thu 18', M),
+          st('events', { view: 'day', date: 18 }, 'Day, Thu, Mar 18', 'The week strip above the grid: one tap to any day of the week. Only the hours scroll.', 'Taps an event', 'Beach cleanup at Mission Bay', M),
           st('event', { id: 'e1', my: 'none', calPR: true }, 'The event page', 'Phones skip the popover and open the event.', null, null, M)] }
       ] },
 
