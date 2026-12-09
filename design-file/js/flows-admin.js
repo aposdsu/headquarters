@@ -1,4 +1,4 @@
-/* Flows: chapter settings, groups and positions, permissions, feature switches, the audit log and the system admin's
+/* Flows: chapter settings, groups and positions, permissions, what testers see, the audit log and the system admin's
    pages, drawn from the real screens (DESIGN.md › Layout). The setup checklist and granting a role are in flows.js.
    Every name, number and date is placeholder data. */
 (function () {
@@ -29,15 +29,15 @@
         { label: 'Removing the logo', from: 'up', act: 'Taps <b>Remove logo</b>', steps: [st('ch-general', { logo: 'uploaded', overlay: 'rmlogo' }, 'Remove the logo?', 'HQ shows the placeholder mark until another is uploaded.', 'Taps <b>Remove logo</b>', 'Remove logo', DL), st('ch-general', {}, 'The placeholder mark', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-links', title: 'Changing the menu', who: ['Admin'], ref: 'Chapter settings › Menu',
-      intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06). Home is always first; on phones the next three pages are the tabs. Each change saves on its own.',
+      intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06; groups, Kingsley 2026-12-08). Pages move and hide within their group: Your pages, Chapter, Officer. Home is always first; on phones it and the next three of its group are the tabs. Each change saves on its own.',
       lanes: [
         { label: 'Hiding a page', steps: [
-          st('ch-menu', {}, 'Menu', 'Pages, then Officer pages, then Links.', 'Turns off <b>Show</b> for Leaderboards', 'Show', d('mn')),
+          st('ch-menu', {}, 'Menu', 'Your pages, Chapter, Officer, then Links.', 'Turns off <b>Show</b> for Leaderboards', 'Show', d('mn')),
           st('ch-menu', { hidden: 'leaderboards', toast: U.toast('Hidden from the menu.') }, 'Hidden', 'Gone from every menu. Its page still opens from a link or a notification.', null, null, D)] },
-        { label: 'Moving a page', from: 'mn', act: 'Taps <b>…</b> on Tasks', steps: [
-          st('ch-menu', { menu: 'tasks' }, 'A page’s menu', 'Dragging the handle moves it too.', 'Taps <b>Move up</b>', 'Move up', D),
-          st('ch-menu', { order: 'events.tasks.roster.leaderboards.files.announcements.owe.store', toast: U.toast('Moved.') }, 'Moved', 'Tasks is a phone tab now, and Roster moves to More.', null, null, D)] },
-        { label: 'On a phone', steps: [st('ch-menu', {}, 'Menu', '“Phone tab” marks the three pages after Home. Store’s switch is off: it’s switched off in Feature switches.', null, null, null)] },
+        { label: 'Moving a page', from: 'mn', act: 'Taps <b>…</b> on What I owe', steps: [
+          st('ch-menu', { menu: 'owe' }, 'A page’s menu', 'Dragging the handle moves it too.', 'Taps <b>Move up</b>', 'Move up', D),
+          st('ch-menu', { order: 'events.owe.tasks', toast: U.toast('Moved.') }, 'Moved', 'What I owe is the second phone tab now.', null, null, D)] },
+        { label: 'On a phone', steps: [st('ch-menu', {}, 'Menu', '“Phone tab” marks the three pages after Home. Members and invitations and Groups and positions can move but not hide.', null, null, null)] },
         { label: 'Adding a link', steps: [
           st('ch-menu', {}, 'The Links box', 'Under the pages. Links open in a new tab.', 'Taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'ln', scroll: 860 }),
           st('ch-menu', { overlay: 'add' }, 'Add a link', 'A name as it shows in the menu, and an address.', 'Types Instagram and its address, taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'add', hitLast: true }),
@@ -84,7 +84,7 @@
       intro: 'A type that builds on another also gets every role given to that type. The order of the list is the order of the roster’s tabs.',
       lanes: [
         { label: 'Adding a type', steps: [
-          st('ch-types', {}, 'Account types', 'A table: what each builds on, its membership stage and its members this term. Membership stages sit under it.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
+          st('ch-types', {}, 'Account types', 'A table: what each builds on, its place in the graduation order and its members this term. Graduation order sits under it.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
           st('ch-type', { mode: 'new' }, 'New account type', 'Name, name for more than one, and Builds on.', 'Names it Honorary, taps <b>Create account type</b>', 'Create account type', d('tyn')),
           st('ch-types', { added: true, toast: U.toast('Account type created.') }, 'Created', 'Honorary is last in the list.', null, null, D)] },
         { label: 'The name is taken', from: 'tyn', act: 'Taps <b>Create account type</b>', steps: [st('ch-type', { mode: 'new', err: 'name' }, 'Name taken', '“There’s already an account type called Active.”', null, null, D)] },
@@ -96,7 +96,7 @@
           st('ch-type', { id: 'pledge', err: 'loop' }, 'A loop is refused', 'Active builds on Potential New Member already. Choose another type.', null, null, D)] },
         { label: 'Members have it this term', from: 'tye', act: 'Taps <b>Delete account type…</b>', steps: [
           st('ch-type', { overlay: 'refuse' }, 'Active can’t be deleted', '52 members have it. Give them another account type first.', 'Taps <b>See them on the roster</b>', 'See them on the roster', D),
-          st('roster', {}, 'Roster', null, null, null, D)] },
+          st('roster', {}, 'Members', null, null, null, D)] },
         { label: 'Another type builds on it', from: 'tyl', act: 'Opens <b>Potential New Member</b>', steps: [
           st('ch-type', { id: 'pledge' }, 'Potential New Member', null, 'Taps <b>Delete account type…</b>', 'Delete account type…', D),
           st('ch-type', { id: 'pledge', overlay: 'builds' }, 'Potential New Member can’t be deleted', 'Active builds on Potential New Member. Change Active first.', null, null, D)] },
@@ -272,20 +272,11 @@
         { label: 'The only admin', steps: [st('permissions', { tab: 'admins', only: true }, 'No Remove button', '“Add another admin before removing them.”', null, null, D)] }
       ] },
 
-    /* ---------- Feature switches and the audit log ---------- */
-    { page: 'Chapter and system admin', id: 'adm-switches', title: 'Turning a feature on', who: ['Admin'], ref: 'Feature switches and the Testers group',
-      intro: 'Each feature is Off, on for Testers, or on for Everyone. Changes reach everyone within a minute, and every change goes in the audit log.',
+    /* ---------- Feature switches (set in code, no screen; Kingsley, 2026-12-08) and the audit log ---------- */
+    { page: 'Chapter and system admin', id: 'adm-switches', title: 'A feature on for testers', who: ['Tester'], ref: 'Feature switches and testers',
+      intro: 'HQ’s developers set each feature Off, Testers or Everyone in code. There’s no screen for it and nothing in the menu.',
       lanes: [
-        { label: 'Testers first, then everyone', steps: [
-          st('switches', {}, 'Feature switches', 'Three choices on every row.', 'Taps <b>Testers</b> on Reports', 'Testers', { size: 'desktop', hitLast: true, id: 'sw' }),
-          st('switches', { over: { 7: 1 }, toast: U.toast('Reports is on for testers.', 'ok', 'Undo') }, 'On for testers', 'Saves at once, with Undo.', 'Taps <b>Everyone</b> on Reports', 'Everyone', DL),
-          st('switches', { over: { 7: 1 }, overlay: 'row7:2' }, 'Turn on Reports for everyone?', 'Every member sees it within a minute.', 'Taps <b>Turn on for everyone</b>', 'Turn on for everyone', D)] },
-        { label: 'Turning a feature off', from: 'sw', act: 'Taps <b>Off</b> on Chapter setup', steps: [st('switches', { overlay: 'off' }, 'Turn off Chapter setup?', 'Nothing in it is deleted.', 'Taps <b>Turn off</b>', 'Turn off', D)] },
-        { label: 'It couldn’t change', from: 'sw', act: 'Taps a state', steps: [st('switches', { toast: U.toast('Couldn’t change Reports. Try again.', 'error') }, 'Couldn’t change', 'The control changes back.', null, null, D)] },
-        { label: 'Choosing testers', steps: [
-          st('switches', { tab: 'testers', emptyTesters: true }, 'No testers yet', 'Officers who’ll try features and report bugs.', 'Picks people in <b>Add testers</b>', null, D),
-          st('switches', { tab: 'testers' }, 'Testers', 'Adding and removing save at once.', null, null, D)] },
-        { label: 'What testers see', steps: [st('reports-testers', {}, 'A Testers label', 'Reports, on for testers since step 2, has it after its title. Nav items get no label.', null, null, D)] }
+        { label: 'What testers see', steps: [st('reports-testers', {}, 'A Testers label', 'Reports, on for testers only, has it after its title. Nav items get no label.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-audit', title: 'Reading the audit log', who: ['Admin'], ref: 'Audit log',
       intro: 'Every change in HQ, newest first, in the chapter’s time zone. The log only reads: the record link opens the record.',
@@ -312,6 +303,29 @@
         { label: 'A service didn’t answer', from: 'sy', act: 'Opens the page', steps: [st('system', { fail: true }, 'Gmail didn’t answer', 'The other meters still show.', 'Taps <b>Try again</b>', 'Try again', SA)] },
         { label: 'No backup for 48 hours', from: 'sy', act: 'Opens the page', steps: [st('system', { overdue: true }, 'Backup overdue', 'The Backups box: the last backup was 52 hours ago.', null, null, at(SA, 950))] },
         { label: 'An admin given the System page', steps: [st('system', { member: true, gbroken: true }, 'System, in the Admin group', 'They see the numbers but can’t change the system admin’s settings.', null, null, D)] }
+      ] },
+    { page: 'Chapter and system admin', id: 'adm-sys-files', title: 'Freeing up storage', who: ['System admin'], ref: 'Stored files (system admin); System page: email, jobs, storage and Google',
+      intro: 'Every file HQ keeps in R2 has a record, so the system admin sees what each file belongs to before deleting it. Current profile photos, the logo and backups can’t be deleted here.',
+      lanes: [
+        { label: 'Clearing old event files', steps: [
+          st('system', {}, 'System', 'The File storage box has a Stored files link.', 'Taps <b>Stored files</b>', 'Stored files', at(sa('sf'), 300)),
+          st('stored-files', {}, 'Stored files', 'Biggest first. By kind shows where the space goes.', 'Ticks the old event files and what’s not in use', null, SA),
+          st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob' }, '12 selected', 'The bulk bar replaces the box header.', 'Taps <b>Delete 12 files…</b>', 'Delete 12 files…', SA),
+          st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN' }, 'Delete 12 files?', 'What changes: 8 from 3 past events, 4 not in use.', 'Taps <b>Delete 12 files</b>', 'Delete 12 files', SAL),
+          st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN', busy: true }, 'Deleting…', null, null, null, SA),
+          st('stored-files', { gone: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', toast: U.toast('Deleted 12 files. 38 MB freed.') }, 'Deleted', '“Deleted 12 files. 38 MB freed.” The meter and By kind shrink; each deletion is in the audit log.', null, null, SA)] },
+        { label: 'One file still in use', from: 'sf', act: 'Searches “Beach cleanup”', steps: [
+          st('stored-files', { q: 'Beach cleanup' }, 'Beach cleanup flyer.pdf', 'In use: it belongs to Beach cleanup at Mission Bay.', 'Taps <b>…</b>', 'More for Beach cleanup flyer.pdf', SA),
+          st('stored-files', { q: 'Beach cleanup', overlay: 'menu', who: 'bf' }, 'Its … menu', null, 'Taps <b>Delete file…</b>', 'Delete file…', SA),
+          st('stored-files', { q: 'Beach cleanup', overlay: 'del1', who: 'bf' }, 'Delete Beach cleanup flyer.pdf?', '“It disappears from Beach cleanup at Mission Bay, Sat, Mar 20.”', 'Taps <b>Delete file</b>', 'Delete file', SAL),
+          st('ev-org', { freed: 'Beach cleanup flyer.png' }, 'The event page', '“Removed to save space Mar 15” where the file was.', null, null, at(D, 1150))] },
+        { label: 'Files HQ has no record of', steps: [
+          st('system', {}, 'System', 'The daily check found 3 files in R2 with no record.', 'Taps <b>3 files in R2 that HQ has no record of</b>', '3 files in R2 that HQ has no record of', at(SA, 300)),
+          st('stored-files', { status: 'norec' }, 'No record', 'Uploads that never finished, or something added outside HQ.', null, null, SA)] },
+        { label: 'A photo someone is using', steps: [
+          st('stored-files', { kind: 'photo', tip: 'ak' }, 'Profile photos', 'A current photo’s checkbox is disabled: “Remove it from the profile.” Its … menu has only Open.', null, null, SA)] },
+        { label: 'What went, and when', steps: [
+          st('stored-files', { showDel: true, sort: 'up', dir: 'desc' }, 'Show deleted', 'Each record stays, marked who deleted it and when.', null, null, SA)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-sys-admins', title: 'Adding and removing admins as the system admin', who: ['System admin'], ref: 'System admin: Admins and Settings › Admins',
       intro: 'The system admin adds the chapter’s first admin, who sets the chapter up from there. HQ always keeps at least one admin.',
@@ -340,7 +354,10 @@
         { label: 'Uploads', steps: [
           st('ss-uploads', {}, 'Uploads', 'Photos, graphics and size caps. Changes apply to new uploads only.', 'Taps <b>Save changes</b>', 'Save changes', end(at(sa('ul'), 200), '“Saved.”'))] },
         { label: 'Quality under 50', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('ss-uploads', { err: 'quality' }, 'Refused', '“Enter a quality from 50 to 100.”', null, null, SA)] },
-        { label: 'An image cap over 5 MB', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('ss-uploads', { err: 'cap' }, 'Refused', '“Enter a cap of 5 MB or less. Bigger images fail on phones.”', null, null, at(SA, 220))] }
+        { label: 'An image cap over 5 MB', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('ss-uploads', { err: 'cap' }, 'Refused', '“Enter a cap of 5 MB or less. Bigger images fail on phones.”', null, null, at(SA, 220))] },
+        { label: 'Choosing where shared file uploads go', steps: [
+          st('ss-uploads', { folder: 'none' }, 'Not set up yet', 'Uploads to shared files are off until a folder is chosen.', 'Taps <b>Choose folder…</b>, picks a folder in Google’s picker', 'Choose folder', at(SA, 520)),
+          st('ss-uploads', { toast: U.toast('Saved.') }, 'HQ shared files', 'Saved at once, with no Save button.', null, null, at(SA, 520))] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-sys-twostep', title: 'Setting two-step sign-in', who: ['System admin'], ref: 'System admin: Admins and Settings › Two-step sign-in',
       intro: 'For admins and for everyone, each Off, Optional or Required. Admins never get less than everyone. The system admin’s own two-step sign-in is always on.',
@@ -353,7 +370,7 @@
         { label: 'Required for admins only', from: 'ts', act: 'Picks Required for admins', steps: [st('ss-twostep', { admins: 'required', everyone: 'optional' }, 'Required for admins, optional for members', null, null, null, SA)] },
         { label: 'No kind allowed', from: 'ts', act: 'Unticks both kinds, saves', steps: [st('ss-twostep', { noKind: true }, 'Refused', '“Choose at least one kind.”', null, null, SA)] },
         { label: 'Turning it off while people use it', steps: [st('ss-twostep', { overlay: 'turnoff' }, 'Turn off two-step sign-in for everyone?', 'Their authenticator app and backup codes stop working.', 'Taps <b>Turn it off</b>', 'Turn it off', SA)] },
-        { label: 'Its feature switch is off', steps: [st('ss-twostep', { switchOff: true }, 'Waiting for its feature switch', 'The fields are disabled until an admin turns it on in Feature switches.', null, null, SA)] }
+        { label: 'Its feature switch is off', steps: [st('ss-twostep', { switchOff: true }, 'Waiting for its feature switch', 'The fields are disabled until HQ’s developers switch it on.', null, null, SA)] }
       ] },
 
     /* ---------- Help, and a bug report that goes wrong ---------- */

@@ -2,7 +2,7 @@
 window.DEMO = (function () {
   var D = window.DATA, U = window.U, I = window.I, SCR = window.SCR, esc = U.esc;
   var SIZES = { phone: [390, 844], tablet: [768, 1024], desktop: [1280, 800] };
-  var stage, device, panel, noteEl, timer;
+  var stage, device, panel, noteEl, timer, fupTimer;
   var S;
   function fresh() {
     return {
@@ -26,38 +26,63 @@ window.DEMO = (function () {
     };
   }
   S = fresh();
-  try { var saved = JSON.parse(localStorage.getItem('hq-design-file:demo-view') || 'null'); if (saved) { S.size = saved.size || S.size; S.theme = saved.theme || S.theme; } } catch (e) { /* no storage */ }
-  function remember() { try { localStorage.setItem('hq-design-file:demo-view', JSON.stringify({ size: S.size, theme: S.theme })); } catch (e) { /* no storage */ } }
+  // The test data set (js/testdata.js): remembered with the size and theme; ?data=busy|new|edge on the address chooses one.
+  var DATASET = 'typical';
+  try { var saved = JSON.parse(localStorage.getItem('hq-design-file:demo-view') || 'null'); if (saved) { S.size = saved.size || S.size; S.theme = saved.theme || S.theme; DATASET = saved.data || DATASET; } } catch (e) { /* no storage */ }
+  function remember() { try { localStorage.setItem('hq-design-file:demo-view', JSON.stringify({ size: S.size, theme: S.theme, data: DATASET })); } catch (e) { /* no storage */ } }
+  // Switching sets: the data changes under the demo, so everything that remembered the old data starts again (sign-ups,
+  // notifications read, banners closed, each screen's state). The screen stays; the set's pop-ups open, as on opening HQ.
+  function setData(name, opt) {
+    opt = opt || {};
+    DATASET = window.TD ? TD.apply(name) : 'typical';
+    var keep = { size: S.size, theme: S.theme, role: S.role, route: S.route, params: S.params, stack: S.stack, navMini: S.navMini };
+    S = fresh(); for (var k in keep) S[k] = keep[k];
+    S.my = {}; D.events.forEach(function (e) { S.my[e.id] = e.my; });
+    D.events.concat(D.past).forEach(function (e) { knowTarget('event:' + e.id); }); // the set's events and links can be opened by address
+    D.links.forEach(function (l, i) { knowTarget('link' + i); });
+    S.unread = window.TD ? TD.get('unread', 3) : 3;
+    if (window.TD && TD.has('search.recent')) S.srch.recent = TD.get('search.recent').slice();
+    if (D.unread != null) S.unread = D.unread;
+    if (window.TD && TD.get('popups.open') && window.BLOG && BLOG.mustCount()) S.mr = { i: 0 };
+    if (S.route === 'notifications') openNotifications();
+    if (S.route === 'search') S.rs.search = { q: window.TD ? TD.get('search.q', 'an') : 'an' };
+    remember();
+    if (!opt.quiet) { syncHash(true); render(false); }
+  }
 
   /* ---------- Routes ---------- */
   var JUMPS = [
-    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Events: List', 'calview:list'], ['Events: Day', 'calview:day'], ['Events: Week (3 days on a phone)', 'calview:week'], ['Events: Month', 'calview:month'], ['Your settings', 'settings'], ['Your settings: Account', 'set-account'], ['Your settings: Notifications', 'set-notifications'], ['Your settings: Google Calendar', 'gcal'], ['Your settings: Privacy', 'set-privacy'], ['Roster', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Customize home', 'customize'], ['Shared files', 'files']]],
-    ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Roster check', 'roster-check'], ['Import a spreadsheet', 'import'], ['Chapter settings', 'chapter']]],
+    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Events: List', 'calview:list'], ['Events: Day', 'calview:day'], ['Events: Week (3 days on a phone)', 'calview:week'], ['Events: Month', 'calview:month'], ['Your settings', 'settings'], ['Your settings: Account', 'set-account'], ['Your settings: Notifications', 'set-notifications'], ['Your settings: Google Calendar', 'gcal'], ['Your settings: Privacy', 'set-privacy'], ['Members', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks and requirements', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Customize home', 'customize'], ['Shared files', 'files']]],
+    ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Import a spreadsheet', 'import'], ['Chapter settings', 'chapter']]],
     ['Events', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Meeting minutes on an event', 'meeting']]],
+    ['Announcements and the blog', [['Announcements', 'announcements'], ['New announcement', 'announcement-form'], ['Announcements: scheduled', 'ann-scheduled'], ['Pop-ups on opening HQ', 'mustread'], ['Search results page', 'search'], ['Blog: an author’s page', 'blog-author:jl'], ['Blog (built in Spring)', 'blog'], ['A blog post', 'blog-post:b1'], ['Write a post', 'blog-editor'], ['A post waiting for approval', 'blog-post:b7'], ['A post sent back', 'blog-editor:b9'], ['Chapter settings: Blog', 'ch-blog']]],
     ['Free time, setup', [['Free time', 'free-time'], ['Create event: when they’re free', 'event-heat'], ['Setup checklist', 'setup'], ['Admin home during setup', 'setup-home']]],
-    ['Family tree', [['Family tree', 'family-tree'], ['Manage families', 'families'], ['A family', 'family-form']]],
+    ['Family tree', [['Family tree', 'family-tree'], ['Everyone in a family', 'family-members'], ['Manage families', 'families'], ['A family', 'family-form']]],
     ['Check-in, forms, store, reports', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
     ['Groups, positions, permissions', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Hand-over task', 'handover']]],
     ['Money', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget']]],
-    ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
-    ['Members and access', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Membership stages', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
-    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Google connection', 'ch-google'], ['Feature switches', 'switches'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
-    ['System admin login', [['System page', 'sys:system'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]],
-    ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: compare PNM classes', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
+    ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks and requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
+    ['Members and access', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
+    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Google connection', 'ch-google'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
+    ['System admin login', [['System page', 'sys:system'], ['Stored files', 'sys:files'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]],
+    ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: grouped by PNM class', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
   ];
   var PLACEHOLDER = {
     link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
   };
+  // A sidebar link (the chapter's own, from data.js or a test data set) opens the placeholder page with its name.
+  function ph(r) { if (PLACEHOLDER[r]) return PLACEHOLDER[r]; var m = /^link(\d+)$/.exec(r); return m && D.links[+m[1]] ? [D.links[+m[1]], 'external-link'] : null; }
 
   function eventMy(id) {
     var e = D.events.filter(function (x) { return x.id === id; })[0];
     var p = D.past.filter(function (x) { return x.id === id; })[0];
     if (p) return id === 'p1' ? (S.closed ? 'closed' : 'to-close') : 'closed';
+    if (!e) return null; // not in this test data set: the event page says it doesn't exist
     var my = S.my[id];
     if (S.loading === id) return 'loading';
-    if (my === 'signed' || my === 'waiting' || my === 'held') return my;
+    if (my === 'signed' || my === 'waiting' || my === 'held' || my === 'checkedin') return my;
     if (e.locked) return 'locked';
     if (e.signed >= e.cap) return 'full';
     return 'none';
@@ -65,13 +90,15 @@ window.DEMO = (function () {
   function evMerge(st, x, keepOverlay) { for (var k in x || {}) if (keepOverlay || k !== 'overlay') st[k] = x[k]; return st; }
   function screen() {
     var r = S.route, p = S.params, ov = S.overlay;
-    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, navMini: S.navMini, navPeek: S.navPeek };
+    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, navMini: S.navMini, navPeek: S.navPeek, inSetup: !!D.inSetup };
     var id = r, st = {};
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
-      case 'home': st = { order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }; break;
+      case 'home': st = evMerge({ order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }, S.rs.home); break; // + My progress's sort (S.rs.home.psort, pmenu)
       case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
-      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]); break;
+      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]);
+        var evd = D.events.filter(function (x) { return x.id === p.id; })[0]; if (evd && evd.cancelled) st.cancelled = true; // an event's own state (test data: Edge cases)
+        break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
       case 'settings': st = { tf: S.set.tf, push: S.set.push, gc: S.gc !== 'none', rec: S.set.rec, google: S.set.google, flash: S.set.flash }; break;
       case 'set-account': st = { google: S.set.google, tf: S.set.tf, flash: S.set.flash, overlay: ['gdisc', 'tfchange', 'tfsetup', 'tfcodes', 'tfoff'].indexOf(ov) >= 0 ? ov : null }; break;
@@ -81,14 +108,16 @@ window.DEMO = (function () {
       case 'set-notifications': st = { push: S.set.push, over: S.set.over }; break;
       case 'set-privacy': st = { rec: S.set.rec }; break;
       case 'unsubscribe': st = { state: S.set.unsub, kind: S.set.unsubKind }; break;
-      case 'roster': st = { tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }; break;
+      case 'roster': st = evMerge({ tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }, S.rs.roster); break; // S.rs.roster: the List or Cards view (rs:roster:view)
       case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
       case 'profile-edit': st = evMerge({ overlay: ov === 'crop' ? 'crop' : null }, S.rs['profile-edit']); break; // + who-can-see menus (members.js)
-      case 'notifications': st = { tab: S.ntab, read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.ntab === 'unread' ? S.nt.snap : null }; break;
+      case 'notifications': st = evMerge({ read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.nt.snap }, S.rs.notifications); break; // snap: new this visit; S.rs: the filter (this visit only)
       case 'files': st = S.rs.files || {}; break; // comms.js draws it
+      case 'blog-post': st = evMerge({}, S.rs['blog-post'], true); st.id = p.id; break; // blog.js: one post (go() resets its state for another post)
+      case 'blog-editor': st = evMerge({}, S.rs['blog-editor'], true); st.id = p.id || ''; break;
+      case 'blog-author': st = evMerge({}, S.rs['blog-author'], true); st.id = p.id; break; // an author's page // a new post, or blog-editor:<id> to edit one
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', extra: true, decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
-      case 'roster-check': st = { mode: S.check.mode, tab: S.check.tab, overlay: ov === 'leave' ? 'leave' : null, emptyTab: S.check.tab === 'bounce' && S.check.saves > 1 }; break;
       case 'import': st = { step: S.imp.step, file: S.imp.file, tab: S.imp.tab }; break;
       case 'event-form': st = evMerge({}, S.rs['event-form']); break;
       case 'chapter': st = {}; break;
@@ -98,8 +127,8 @@ window.DEMO = (function () {
       case 'backup-codes': st = { ticked: S.ticked }; break;
       case 'onboarding': st = { step: S.onb }; break;
       default:
-        if (!PLACEHOLDER[r]) st = evMerge({}, S.rs[r], true); // screens from settings.js, remaining.js and events.js keep their state in S.rs
-        if (PLACEHOLDER[r]) { id = 'placeholder'; st = { title: PLACEHOLDER[r][0], nav: r, sys: S.role === 'sysadmin', text: null }; }
+        if (!ph(r)) st = evMerge({}, S.rs[r], true); // screens from settings.js, remaining.js and events.js keep their state in S.rs
+        if (ph(r)) { id = 'placeholder'; st = { title: ph(r)[0], nav: r, sys: S.role === 'sysadmin', text: null }; }
     }
     if (ov && ov.indexOf('ev-') === 0 && r !== 'event') st.overlay = ov.slice(3); // events.js overlays
     var fnName = { 'ev-org': 'evOrg', 'ev-member': 'evMember', 'cal-share': 'calShare', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'chapterSettings' }[id] || id;
@@ -114,9 +143,13 @@ window.DEMO = (function () {
     if (ov === 'account') page.overlay = SCR.accountMenu(ctx); // the bell has no menu: it opens the notifications page
     if (ov === 'search') page.overlay = SCR.searchOverlay(ctx, S.srch); // Components › Search
     if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
-    if ((r === 'home' || r === 'announcements') && !S.urgentOff && S.role !== 'sysadmin') page.banner = page.banner || SCR.urgentBanner(); // until it's dismissed
+    if (ov === 'ask' && S.ask) page.overlay = askDialog(ctx); // a control's confirmation (ask: acts)
+    // An urgent announcement's banner on every page (Kingsley, 2026-12-08), one at a time, until each is dismissed; never on bare pages.
+    if (S.role !== 'sysadmin' && !page.bare && !page.sys) page.urgent = SCR.urgentBanner(S.urgentOff || [], ctx, S.bnAt || 0);
+    // Pop-ups open in one window when HQ is opened (Components › Announcement pop-ups): S.mr.i, the one showing; Close, the x or Escape closes it.
+    if (S.mr && window.BLOG && !page.bare) page.overlay = BLOG.mustRead(ctx, S.mr.i);
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
-    if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'notifications', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member'].indexOf(r) >= 0) page.back = 'Back';
+    if (S.stack.length && !page.back && S.size !== 'desktop' && ['event', 'profile', 'close', 'profile-edit', 'event-form', 'announcement-form', 'carpools', 'ev-org', 'ev-member', 'blog-post', 'blog-editor', 'blog-author'].indexOf(r) >= 0 && !(r === 'profile' && (!p.id || p.id === D.me))) page.back = 'Back'; // top-level pages (Notifications, Your profile) have no way back (Kingsley, 2026-12-08)
     return SCR.shell(ctx, SCR.pageWidth(id, page));
   }
 
@@ -132,6 +165,7 @@ window.DEMO = (function () {
     var hours = device.querySelector('.cal-scroll'), hoursTop = keepScroll && hours ? hours.scrollTop : null; // a time grid keeps the hour it showed
     var active = document.activeElement, activeId = active && active.id, caret = active && active.selectionStart;
     device.innerHTML = screen();
+    wire(); // controls the screen left unwired get their standard behaviour
     fitDevice();
     var sc2 = device.querySelector('.main-scroll'); if (sc2) sc2.scrollTop = top;
     if (activeId) { var el = device.querySelector('#' + activeId); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) { /* not a text input */ } } }
@@ -139,6 +173,7 @@ window.DEMO = (function () {
     // Opens time grids at 7 AM (or keeps the hour), and puts the event, day, Calendars and color popovers beside their controls.
     if (window.CAL) CAL.scroll7(device, hoursTop);
     if (window.REQ) REQ.tabsIntoView(device);
+    ntPaging();
     renderNote();
     renderPanel();
   }
@@ -157,12 +192,14 @@ window.DEMO = (function () {
      Every screen has its own address, #demo/<route>[:<id>] (#demo/sys:<route> for the system admin), so the browser's
      Back and Forward step through the screens like real pages and a copied link opens the same screen. */
   function key(route, params) { return route + (params && params.id ? ':' + params.id : ''); }
-  function hashOf() { return '#demo/' + (S.role === 'sysadmin' && S.route !== 'signin' ? 'sys:' : '') + key(S.route, S.params); }
+  // The system admin's Stored files is /system/files: its address is sys:files, though the demo's route is stored-files (files is Shared files).
+  function hashOf() { return '#demo/' + (S.role === 'sysadmin' && S.route !== 'signin' ? 'sys:' : '') + (S.route === 'stored-files' ? 'files' : key(S.route, S.params)); }
   // The screens an address may open: the jump list's, plus each one this visit has put in the address.
   var KNOWN = [];
   function knowTarget(t) { if (KNOWN.indexOf(t) < 0) KNOWN.push(t); }
   function knownTarget(t) { var i = KNOWN.indexOf(t); return i >= 0 ? KNOWN[i] : null; }
   JUMPS.forEach(function (g) { g[1].forEach(function (j) { knowTarget(j[1]); }); });
+  knowTarget('roster-check'); // the old Roster check address: the officer table, Missing required fields
   function syncHash(replace) {
     var h = hashOf();
     knowTarget(h.slice(6));
@@ -174,27 +211,57 @@ window.DEMO = (function () {
     var m = /^#demo\/(.+)$/.exec(location.hash || '');
     if (!m) return false;
     var asked = decodeURIComponent(m[1]);
-    if ('#demo/' + asked === hashOf()) return false;
+    // ?data=busy|new|edge|typical after the screen: switch the test data, then open the screen without it.
+    var dq = /\?(?:.*&)?data=(typical|busy|new|edge)\b/.exec(asked);
+    if (asked.indexOf('?') >= 0) asked = asked.slice(0, asked.indexOf('?'));
+    // The QA scenarios page's Open links (js/qa.js): &fresh starts the set over (as if just switched to, from no screen),
+    // &size= picks the width, and &s= is a JSON patch merged into the demo's state once the screen is open (a view, a tab, a dialog).
+    var qs = m[1].indexOf('?') >= 0 ? new URLSearchParams(m[1].slice(m[1].indexOf('?') + 1)) : null, patch = null, qsize = qs && qs.get('size');
+    if (qs && qs.get('s')) { try { patch = JSON.parse(qs.get('s')); } catch (e) { patch = null; } }
+    if (qs && qs.has('fresh')) { dataReady = true; setData(dq ? dq[1] : DATASET, { quiet: true }); S.stack = []; S.route = '__qa'; S.params = {}; S.overlay = null; S.panel = null; }
+    else if (dq && (dq[1] !== DATASET || !dataReady)) { dataReady = true; setData(dq[1], { quiet: true }); }
+    if (qsize && SIZES[qsize]) { S.size = qsize; remember(); }
+    if (/[?&]popups=seen/.test(m[1])) S.mr = null; // ?popups=seen: the set's pop-ups count as seen (for screenshots of what's under them)
+    var after = function () { if (patch) { merge(S, patch); render(false); } };
+    if (m[1].indexOf('?') >= 0) { try { history.replaceState(null, '', '#demo/' + asked); } catch (e) { /* file:// */ } }
+    if ('#demo/' + asked === hashOf()) { if (m[1].indexOf('?') >= 0) { render(false); after(); return true; } return false; }
     // Only a screen the demo knows, and the demo's own copy of its name: anything else opens Home.
+    if (qs && qs.has('fresh')) knowTarget(asked); // the QA page's own links name screens the jump list doesn't (a Busy member's profile)
     var target = knownTarget(asked) || knownTarget(asked.replace(/^sys:/, '')) || 'home';
     var top = S.stack[S.stack.length - 1];
-    go(target, { fromHash: true, pop: !!top && key(top.route, top.params) === target.replace(/^sys:/, '') });
+    go(target, { fromHash: true, replace: !!(qs && qs.has('fresh')), pop: !!top && key(top.route, top.params) === target.replace(/^sys:/, '') });
     if (target !== asked) syncHash(true); // an unknown address shows Home, and says so
+    after();
     return true;
   }
+  // Merges a plain-object patch into the demo's state: objects merge key by key; anything else (arrays too) replaces.
+  function merge(to, from) { for (var k in from) { if (k === '__proto__' || k === 'constructor' || k === 'prototype' || !Object.prototype.hasOwnProperty.call(from, k)) continue; var v = from[k]; if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object' && !Array.isArray(to[k])) merge(to[k], v); else to[k] = v; } return to; }
+  // A screen's own state in S.rs, never anything from Object's prototype (the route comes from the address).
+  function rsOf(r) { if (r === '__proto__' || r === 'constructor' || r === 'prototype' || !Object.prototype.hasOwnProperty.call(S.rs, r)) return null; return S.rs[r]; }
+  function rsClear(r, v) { var o = rsOf(r); if (o) o.overlay = v === undefined ? null : v; }
   function go(target, opt) {
     opt = opt || {};
-    if (S.route === 'roster-check' && (S.check.mode === 'unsaved') && target !== 'roster-check' && !opt.force) { S.pending = target; S.overlay = 'leave'; if (opt.fromHash) syncHash(true); render(true); return; }
+    // The officer table with unsaved cells asks first (Members and access › The officer table › Editing; Table › Editable cells).
+    if (S.route === 'members' && S.rs.members && S.rs.members.chg && String(target).split(':')[0] !== 'members' && !opt.force) { S.pending = target; S.rs.members.overlay = 'leave'; if (opt.fromHash) syncHash(true); render(true); return; }
     var parts = String(target).split(':'), r = parts[0], id = parts[1];
+    // Roster check is part of the officer table now (Kingsley, 2026-12-08): its old address opens the Members tab filtered to Missing required fields.
+    if (r === 'roster-check') { S.rs.members = { tab: 'members', qMissing: true }; r = 'members'; id = null; }
     if (r === 'bug') { S.overlay = 'bug'; S.rs.bug = S.rs.bug || {}; render(true); return; } // Report a bug opens over the page
     // The Calendar is part of Events now: old calendar links open Events, calview:<view> in that view.
     if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'events'; id = null; }
     if (r === 'calendar') { if (!S.cal.view || S.cal.view === 'list') S.cal.view = 'month'; r = 'events'; }
+    // The jump list's Edit event (and its address): the event form, filled in.
+    if (r === 'ev' && id === 'edit-form') { S.rs['event-form'] = { mode: 'edit' }; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); r = 'event-form'; id = null; }
     S.cal.pop = S.cal.dayPop = null; // an event or day popover closes when the member goes anywhere
     S.panel = null; // so does the details panel ("Open full page" goes to the row's page)
     var customize = r === 'customize'; if (customize) r = 'home'; // the demo's jump to Customize home: home with the dialog open
+    if (r === 'mustread') { S.mr = { i: 0 }; r = 'home'; } // the demo's "Pop-ups on opening HQ": home, with the pop-up window over it
+    if (r === 'ann-scheduled') { S.rs.announcements = { tab: 'scheduled' }; r = 'announcements'; } // Announcements on its Scheduled tab
+    if (r === 'search' && !S.rs.search) S.rs.search = { q: window.TD ? TD.get('search.q', 'an') : 'an' }; // the jump list's Search results page: a search to start from
+    if ((r === 'blog-post' || r === 'blog-editor') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a post's own state (an open menu, a dialog, the editor's fields)
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
-    else if (S.role === 'sysadmin' && ['system', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
+    if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
+    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
     if (opt.pop) S.stack.pop();
     else if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
@@ -202,15 +269,18 @@ window.DEMO = (function () {
     if (S.route === 'set-account' && r !== 'set-account') S.set.flash = null; // a page's flash goes when the member leaves it
     S.route = r; S.params = id ? { id: id } : {};
     if (r === 'import' && !opt.keep) S.imp = { step: 1, file: 'none', tab: 'all' };
+    // The test data's starting state for a new event form (Edge cases: every error at once), until the form is changed.
+    if (r === 'event-form' && window.TD && TD.has('eventForm.st')) { var rf0 = S.rs['event-form'] || {}; if (!Object.keys(rf0).filter(function (k) { return k !== 'mode'; }).length && rf0.mode !== 'edit') { var d0 = TD.get('eventForm.st'); rf0 = {}; for (var k0 in d0) rf0[k0] = d0[k0]; S.rs['event-form'] = rf0; } }
     if (r === 'onboarding' && !opt.keep) S.onb = 1;
     if (r === 'notifications') openNotifications();
     S.overlay = customize ? 'customize' : null; S.navPeek = false; S.note = null; S.nt.menu = null; S.hc.menu = null; S.hc.picked = null;
-    if (PLACEHOLDER[r]) S.note = { html: esc(PLACEHOLDER[r][0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
+    if (ph(r)) S.note = { html: esc(ph(r)[0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
     if (!opt.fromHash) syncHash(false);
     render(false);
   }
   // In-app back (the app bar's back button) goes to the parent like a link: a new history entry, so Back returns here.
   function back() {
+    if (S.route === 'stored-files') { go('sys:system'); return; } // Stored files' way back is always its parent, the System page
     var prev = S.stack.pop();
     if (!prev) { go('home', { replace: true }); return; }
     S.route = prev.route; S.params = prev.params; S.overlay = null; S.note = null;
@@ -223,11 +293,12 @@ window.DEMO = (function () {
   function ntFind(id) { return D.notifications.filter(function (n) { return n.id === id; })[0]; }
   function ntUnread(n) { return S.nt.done[n.id] ? false : S.nt.read[n.id] != null ? !S.nt.read[n.id] : !!n.unread; }
   function ntUnreadIds() { return D.notifications.filter(ntUnread).map(function (n) { return n.id; }); }
-  // Opening the page clears the badge (what's new), and nothing else. It opens on Unread while anything is unread.
+  // Opening the page clears the badge and marks what it shows as read (Kingsley, 2026-12-08). What was new stays
+  // highlighted until the member leaves the page (S.nt.snap), so they can still see what came in.
   function openNotifications() {
-    S.unread = 0; S.nt.menu = null;
+    S.unread = 0; S.nt.menu = null; S.rs.notifications = {}; // the filter resets on each visit
     var ids = ntUnreadIds();
-    S.ntab = ids.length ? 'unread' : 'all'; S.nt.snap = ids;
+    S.nt.snap = ids; ids.forEach(function (id) { S.nt.read[id] = true; });
   }
   function ntAct(k, v) {
     var n = ntFind(v);
@@ -240,8 +311,29 @@ window.DEMO = (function () {
       case 'nt-toggle': if (n) S.nt.read[v] = ntUnread(n); break;
       case 'nt-off': S.nt.menu = null; go('set-notifications'); return true;
       case 'nt-allread': D.notifications.forEach(function (x) { S.nt.read[x.id] = true; }); break;
+      // The "3 new notifications" pill: the new ones are at the top, and the list goes there.
+      case 'nt-top': { var rn = S.rs.notifications = S.rs.notifications || {}; rn.arrived = (rn.arrived || 0) + (+rn.incoming || 0); rn.incoming = 0; S.nt.menu = null; render(false); return true; }
     }
     S.nt.menu = null;
+  }
+
+  // One endless list (Bell and notifications): with a test data set's long list, 50 show at first, skeleton rows under them; nearing
+  // the end loads 50 more after a moment. Once the member has loaded more than one page, 3 new ones arrive (the pill counts them).
+  var ntLoading = null;
+  function ntPaging() {
+    if (S.route !== 'notifications' || !window.TD || !TD.has('notifications.page')) return;
+    var sc = device.querySelector('.main-scroll'); if (!sc) return;
+    sc.addEventListener('scroll', function () {
+      var rn = S.rs.notifications = S.rs.notifications || {}, per = TD.get('notifications.page'), shown = +rn.pages || 1;
+      if (ntLoading || S.route !== 'notifications' || shown * per >= D.notifications.length) return;
+      if (sc.scrollTop + sc.clientHeight < sc.scrollHeight - 400) return;
+      ntLoading = setTimeout(function () {
+        ntLoading = null; if (S.route !== 'notifications') return;
+        rn.pages = shown + 1;
+        if (rn.pages === 2 && !rn.arrived && !rn.incoming && TD.get('notifications.incoming')) rn.incoming = TD.get('notifications.incoming').length;
+        render(true);
+      }, 600);
+    });
   }
 
   /* ---------- Customize home (DESIGN.md › Page patterns › Home) ---------- */
@@ -280,7 +372,154 @@ window.DEMO = (function () {
     S.toast = { text: text, kind: kind || 'ok', undo: undo || null };
     if (kind !== 'error') timer = setTimeout(function () { S.toast = null; render(true); }, undo ? 8000 : 4000);
   }
-  function note(label) { S.note = { html: '“' + esc(label) + '” isn’t designed yet. It’s listed on the Gaps page.' }; renderNote(); }
+
+  /* ---------- Controls a screen draws without wiring them (feedback 2026-12-08: nothing in the demo may do nothing) ----------
+     After each render, wire() gives each such control its standard behaviour by kind (DESIGN.md › Components):
+     a sortable header sorts its table (Table › Sortable headers); "Show more" adds the next rows (Page patterns › Long lists);
+     a chosen row's x, an option's or a part's x takes it out of the form (Chosen list); Move up and Move down reorder a list;
+     a phone number or email beside a Copy button copies it. What a control did is kept per screen in S.dx and replayed.
+     Every state (feedback 2026-12-08): a link in a "Fix 2 problems" flash moves to its field (Forms); a single choice's x clears it
+     (Picker › Choosing one); a segmented control without its own act picks the segment; "Use $95.00" fills its field (Money);
+     "Add size" and "Add option" add an empty row; the crop slider's zoom buttons zoom; a failed box's "Try again" loads it. */
+  // An attribute value made safe inside a [aria-label="…"] selector (quotes and backslashes).
+  function dxQ(v) { return window.CSS && CSS.escape ? CSS.escape(v) : String(v).replace(/[\\"]/g, '\\$&'); }
+  var DX_OFF = ['roster', 'members', 'roster-check']; // being redesigned separately
+  var DX_DROP = '.chosen, .fe-opt, .rq-part, .file-row, .mb-stage, .rp-col, .ev-size, tr, .row';
+  var DX_MOVE = '.mb-stage, .rp-col, .chosen, .row, tr, .box';
+  function dxState() { var k = key(S.route, S.params); S.dx = S.dx || {}; return S.dx[k] || (S.dx[k] = { drop: [], moves: [], more: false, sort: null, clear: [], segs: {}, fill: [], adds: [], zoom: 0 }); }
+  function dxFind(lab) { var p = lab.split('#'), all = device.querySelectorAll('[aria-label="' + dxQ(p[0]) + '"]'); return all[+p[1] || 0] || null; }
+  function dxLab(el) { var lab = el.getAttribute('aria-label') || '', all = device.querySelectorAll('[aria-label="' + dxQ(lab) + '"]'); return lab + '#' + Array.prototype.indexOf.call(all, el); }
+  function dxFree(el) { return !el.closest('[data-act], [data-go], [data-ft], [data-rte]') && !el.disabled; }
+  function dxIcon(b) { var svg = b.querySelector('svg'), t = document.createElement('div'); if (!svg) return ''; t.innerHTML = I('arrow-up', 16); return t.firstChild.innerHTML === svg.innerHTML ? 'arrow-up' : ''; }
+  function dxCell(tr, c) { var td = tr.children[c]; return td ? td.textContent.trim() : ''; }
+  function dxVal(t) { var n = t.replace(/[$,%\s]|hours?|h\b/gi, ''); if (n !== '' && !isNaN(+n)) return +n; var dt = Date.parse(t.replace(/ at /, ' ') + (/\d{4}/.test(t) ? '' : ' 2027')); return isNaN(dt) || !/\d/.test(t) ? null : dt; }
+  // Gives each control a screen drew without an act its standard one, by kind. The demo runs it after each render, and the
+  // design file's canvas runs it on every frame, so a frame shows the same wiring the demo uses.
+  function tag(root) {
+    var tables = root.querySelectorAll('table');
+    // Home's Announcements: "Read more" only where the text is really cut at 3 lines (measured after drawing, not guessed).
+    root.querySelectorAll('.ann-clamp').forEach(function (p) { var m = p.parentNode.querySelector('.ann-more'); if (m && p.clientHeight) m.hidden = !(p.scrollHeight > p.clientHeight + 1); });
+    root.querySelectorAll('button, a, [role=button]').forEach(function (el) {
+      if (!dxFree(el)) return;
+      var lab = el.getAttribute('aria-label') || '', txt = el.textContent.trim().replace(/\s+/g, ' ');
+      if (el.matches('button.sort') && el.closest('table')) {
+        var tbl = el.closest('table'), ti = Array.prototype.indexOf.call(tables, tbl), ci = Array.prototype.indexOf.call(el.closest('tr').children, el.closest('th'));
+        el.setAttribute('data-act', 'dx-sort:' + ti + ':' + ci);
+      } else if (/^Show (\d+ )?more$/.test(txt)) el.setAttribute('data-act', 'dx-more');
+      // An x in a form's list (a chosen row, an option, a part, a size, a file being added) takes it out; nothing saves until the form does.
+      else if (/^(Remove|Cancel|Dismiss) /.test(lab) && (el.closest('.chosen, .fe-opt, .rq-part, .mb-stage, .file-row, .chip') || (el.closest('.field, .form-section') && el.closest('.row')))) el.setAttribute('data-act', 'dx-drop');
+      else if (el.matches('.chip')) el.setAttribute('data-act', 'dx-drop'); // a filter chip's x takes that filter off
+      else if (/^Move (.* )?(up|down)$/.test(lab) && el.closest('.mb-stage, .rp-col, .box-h')) el.setAttribute('data-act', 'dx-move');
+      else if (el.tagName === 'A' && el.closest('.fact') && el.closest('.fact').querySelector('[aria-label^="Copy"]')) el.setAttribute('data-act', 'toast:Copied.');
+      else if (el.tagName === 'A' && el.closest('.flash.danger')) el.setAttribute('data-act', 'dx-field');
+      else if (/^Clear( |$)/.test(lab) && el.closest('.inp')) el.setAttribute('data-act', 'dx-clear');
+      else if (el.matches('.seg') && el.closest('.segs')) el.setAttribute('data-act', 'dx-seg');
+      else if (el.tagName === 'A' && /^Use \$[\d,.]+$/.test(txt)) el.setAttribute('data-act', 'dx-fill');
+      else if (/^Add (size|option)$/.test(txt) && el.closest('.field')) el.setAttribute('data-act', 'dx-addrow');
+      else if (/^Zoom (in|out)$/.test(lab) && el.closest('.slider')) el.setAttribute('data-act', 'dx-zoom:' + (lab === 'Zoom in' ? 1 : -1));
+      else if (txt === 'Try again' && el.closest('.flash')) el.setAttribute('data-act', 'toast:Loaded.');
+    });
+  }
+  function wire() {
+    if (DX_OFF.indexOf(S.route) >= 0) return;
+    var x = dxState();
+    x.drop.forEach(function (lab) { var b = dxFind(lab), r = b && b.closest(DX_DROP); if (r) r.remove(); });
+    x.moves.forEach(function (lab) {
+      var b = dxFind(lab), r = b && b.parentElement && b.closest(DX_MOVE); if (!r) return;
+      var up = /up(#\d+)?$/.test(lab), sib = up ? r.previousElementSibling : r.nextElementSibling;
+      if (sib && sib.tagName === r.tagName) r.parentNode.insertBefore(up ? r : sib, up ? sib : r);
+    });
+    // After moves: the first row's Move up and the last row's Move down are disabled again, and numbered rows renumber.
+    device.querySelectorAll('.mb-stage-box .box').forEach(function (bx) {
+      var rows = bx.querySelectorAll('.mb-stage');
+      rows.forEach(function (r, i) { var u = r.querySelector('[aria-label$=" up"]'), dn = r.querySelector('[aria-label$=" down"]'), n = r.querySelector('.mb-n'); if (u) u.disabled = i === 0; if (dn) dn.disabled = i === rows.length - 1; if (n) n.textContent = (i + 1) + '.'; });
+    });
+    x.clear.forEach(function (lab) {
+      var b = dxFind(lab), inp = b && b.closest('.inp'); if (!inp) return;
+      inp.classList.remove('error');
+      inp.innerHTML = I('search', 16) + '<span class="v"><span class="ph-text">' + (inp.querySelector('.av.sq') ? 'Search people, groups and positions' : 'Search members') + '</span></span>';
+    });
+    var segs = device.querySelectorAll('.segs .seg');
+    Object.keys(x.segs).forEach(function (i) { var b = segs[+i]; if (!b) return; b.parentElement.querySelectorAll('.seg').forEach(function (o) { var on = o === b; o.classList.toggle('sel', on); o.setAttribute('aria-checked', String(on)); }); });
+    var uses = Array.prototype.filter.call(device.querySelectorAll('a'), function (a) { return /^Use \$/.test(a.textContent.trim()); });
+    x.fill.forEach(function (i) { var a = uses[i], f = a && a.closest('.field'), v = f && f.querySelector('.inp .v'); if (v) { v.innerHTML = '<span class="vt tnum">' + esc(a.textContent.trim().replace(/^Use \$/, '')) + '</span>'; f.querySelectorAll('.inp').forEach(function (n) { n.classList.remove('error'); }); } });
+    x.adds.forEach(function (lab) {
+      var b = Array.prototype.filter.call(device.querySelectorAll('button'), function (n) { return n.textContent.trim() === lab; })[0], f = b && b.closest('.field'); if (!f) return;
+      var rows = f.querySelectorAll('.fe-opt, .box > .row'), last = rows[rows.length - 1]; if (!last) return;
+      var c = last.cloneNode(true); c.querySelectorAll('.vt').forEach(function (t) { t.outerHTML = '<span class="ph-text">' + (lab === 'Add option' ? 'Option ' + (rows.length + 1) : '') + '</span>'; });
+      c.querySelectorAll('[aria-label^="Remove "]').forEach(function (n) { n.setAttribute('aria-label', n.getAttribute('aria-label').replace(/^(Remove \w+).*$/, '$1') + ' ' + (rows.length + 1)); });
+      last.parentNode.insertBefore(c, last.nextSibling);
+    });
+    if (x.zoom) device.querySelectorAll('.slider').forEach(function (sl) { var z = Math.max(0, Math.min(100, 40 + 20 * x.zoom)), fill = sl.querySelector('.trk i'), knob = sl.querySelector('.knob'); if (fill) fill.style.width = z + '%'; if (knob) { knob.style.left = z + '%'; knob.setAttribute('aria-valuenow', z); } });
+    tag(device);
+    if (window.CROP) window.CROP.init(device); // Crop your photo, when it's open
+    if (window.BLOG) window.BLOG.init(device, function (a) { act(a); }); // the Blog's endless feed loads more as it scrolls
+    if (x.sort) {
+      var tbl = device.querySelectorAll('table')[x.sort.t], body = tbl && tbl.tBodies[0];
+      if (body) {
+        var rows = Array.prototype.slice.call(body.rows).filter(function (r) { return !/total/i.test(r.className + ' ' + dxCell(r, 0)); }), fixed = Array.prototype.slice.call(body.rows).filter(function (r) { return rows.indexOf(r) < 0; });
+        var sgn = x.sort.dir === 'asc' ? 1 : -1;
+        rows.sort(function (a, b) { var ta = dxCell(a, x.sort.c), tb = dxCell(b, x.sort.c), va = dxVal(ta), vb = dxVal(tb); return sgn * (va != null && vb != null ? va - vb : ta.localeCompare(tb)); });
+        rows.concat(fixed).forEach(function (r) { body.appendChild(r); });
+        tbl.querySelectorAll('thead th').forEach(function (th, ci) {
+          var b = th.querySelector('button.sort'); if (!b) return;
+          var on = ci === x.sort.c, svg = b.querySelector('svg');
+          b.classList.toggle('on', on); th.setAttribute('aria-sort', on ? (x.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+          if (svg) svg.outerHTML = I(on ? (x.sort.dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16);
+        });
+      }
+    }
+    if (x.more) device.querySelectorAll('[data-act="dx-more"]').forEach(function (b) {
+      var mr = b.classList.contains('row') ? b : b.closest('.box .row');
+      if (mr) { Array.prototype.slice.call(mr.parentElement.children).forEach(function (r) { if (r !== mr && r.classList.contains('row')) { var c = r.cloneNode(true); c.removeAttribute('id'); mr.parentElement.insertBefore(c, mr); } }); mr.remove(); return; } // a "Show 12 more" row at a list's end
+      var wrap = b.parentElement, box = wrap.previousElementSibling; while (box && !box.querySelector('.row, tbody tr')) box = box.previousElementSibling;
+      var list = box && (box.querySelector('tbody') || box.querySelector('.row').parentElement);
+      if (list) Array.prototype.slice.call(list.children).forEach(function (r) { var c = r.cloneNode(true); c.removeAttribute('id'); list.appendChild(c); });
+      wrap.remove();
+    });
+  }
+  function dxAct(k, v, el) {
+    var x = dxState();
+    switch (k) {
+      case 'dx-sort': {
+        var p = v.split(':'), t = +p[0], c = +p[1], th = el.closest('th'), was = x.sort && x.sort.t === t && x.sort.c === c ? x.sort.dir : el.classList.contains('on') ? (th.getAttribute('aria-sort') === 'ascending' || dxIcon(el) === 'arrow-up' ? 'asc' : 'desc') : null;
+        // A column's first press sorts the way people read it first: names A to Z, numbers and dates largest and newest first.
+        var tbl = el.closest('table'), sample = tbl.tBodies[0] && tbl.tBodies[0].rows[0] ? dxCell(tbl.tBodies[0].rows[0], c) : '';
+        x.sort = { t: t, c: c, dir: was ? (was === 'asc' ? 'desc' : 'asc') : dxVal(sample) != null ? 'desc' : 'asc' };
+        return;
+      }
+      case 'dx-more': x.more = true; return;
+      case 'dx-clear': x.clear.push(dxLab(el)); return;
+      case 'dx-seg': x.segs[Array.prototype.indexOf.call(device.querySelectorAll('.segs .seg'), el)] = 1; return;
+      case 'dx-fill': x.fill.push(Array.prototype.filter.call(device.querySelectorAll('a'), function (a) { return /^Use \$/.test(a.textContent.trim()); }).indexOf(el)); return;
+      case 'dx-addrow': x.adds.push(el.textContent.trim()); return;
+      case 'dx-zoom': x.zoom = Math.max(-2, Math.min(3, x.zoom + (+v))); return;
+      // A link in a "Fix 2 problems" flash moves to its field (Components › Forms): the field its href names, or the one whose
+      // label or error the link's words start with. It scrolls into view and takes focus.
+      case 'dx-field': {
+        var want = (el.textContent || '').trim(), href = el.getAttribute('href') || '', head = want.split(':')[0].trim().toLowerCase(), msg = want.replace(/^[^:]*:\s*/, '').replace(/\.$/, '').toLowerCase();
+        var hit = href.length > 1 && /^#[\w-]+$/.test(href) ? device.querySelector(href) : null;
+        if (hit && !hit.closest('.field')) hit = hit.closest('[id]') || hit; else if (hit) hit = hit.closest('.field');
+        if (!hit) Array.prototype.some.call(device.querySelectorAll('.field'), function (f) {
+          var l = f.querySelector('.f-label'), e = f.querySelector('.f-err'), lt = l ? l.textContent.trim().toLowerCase() : '', et = e ? e.textContent.trim().replace(/\.$/, '').toLowerCase() : '';
+          if ((et && (et === msg || msg.indexOf(et) === 0 || et.indexOf(msg) === 0)) || (lt && head && lt.indexOf(head) === 0)) { hit = f; return true; } return false;
+        });
+        // A row inside a field (one amount per account type): the row whose title the link names.
+        if (!hit) Array.prototype.some.call(device.querySelectorAll('.row'), function (r) { var t = r.querySelector('.row-title'); if (t && t.textContent.trim().toLowerCase() === head && r.querySelector('.f-err, .error')) { hit = r; return true; } return false; });
+        if (hit) { hit.scrollIntoView({ block: 'center' }); var fc = hit.querySelector('input, textarea, [contenteditable], .inp.error, .inp, .ta') || hit; if (!/^(INPUT|TEXTAREA|BUTTON|A)$/.test(fc.tagName) && !fc.isContentEditable) fc.setAttribute('tabindex', '-1'); fc.focus(); }
+        return;
+      }
+      // Form edits: they're kept until the form's Save (the graduation order saves with its group's "Save changes").
+      case 'dx-drop': x.drop.push(dxLab(el)); return;
+      case 'dx-move': x.moves.push(dxLab(el)); return;
+    }
+  }
+  // A confirmation (the confirmation pattern) for a control whose screen has none of its own: ask:<title>~<text>~<button>~<act after>
+  function askDialog(ctx) {
+    var a = S.ask, d = ctx.size !== 'phone';
+    var main = U.btn(a.btn, { v: a.green ? 'primary' : 'danger', size: d && ctx.size === 'desktop' ? 'md' : 'lg', act: 'ask-yes' }), cancel = U.btn('Cancel', { act: 'close-overlay', size: d && ctx.size === 'desktop' ? 'md' : 'lg', attrs: { 'data-autofocus': '' } });
+    return d ? SCR.dialog(ctx, { title: a.title, body: '<p>' + esc(a.text) + '</p>', foot: cancel + main }) : SCR.sheet(ctx, { title: a.title, body: '<p>' + esc(a.text) + '</p>', foot: main + cancel, stack: true });
+  }
 
   /* ---------- Actions inside the app ---------- */
   function act(a, el) {
@@ -291,7 +530,10 @@ window.DEMO = (function () {
       case 'more': S.overlay = 'more'; break;
       case 'account': S.overlay = S.overlay === 'account' ? null : 'account'; break;
       // Search (Components › Search): open it, type to filter, open a result; recent searches; Show all.
-      case 'search': S.overlay = 'search'; S.navPeek = false; S.srch.q = ''; S.srch.sel = 0; S.srch.all = null; break;
+      case 'search': S.overlay = 'search'; S.navPeek = false; S.srch.q = ''; S.srch.sel = 0; S.srch.all = null; S.srch.types = null; break; // what to search resets each time
+      // What to search (Kingsley, 2026-12-08): toggle a type; "See all results" opens the Search results page with the query and the choices.
+      case 'srch-type': { var ty = (S.srch.types || SCR.SRCH_ON).slice(), ti = ty.indexOf(v); if (ti >= 0) ty.splice(ti, 1); else ty.push(v); S.srch.types = ty; S.srch.sel = 0; break; }
+      case 'srch-page': { var sq3 = S.srch.q.trim(); if (sq3) S.srch.recent = [sq3].concat(S.srch.recent.filter(function (x) { return x.toLowerCase() !== sq3.toLowerCase(); })).slice(0, 5); S.rs.search = { q: S.srch.q, types: (S.srch.types || SCR.SRCH_ON).join(',') }; S.overlay = null; go('search'); return; }
       case 'srch-go': { var sq = S.srch.q.trim(); if (sq) { S.srch.recent = [sq].concat(S.srch.recent.filter(function (x) { return x.toLowerCase() !== sq.toLowerCase(); })).slice(0, 5); }
         S.overlay = null; S.navPeek = false; if (v.indexOf('rs|') === 0) { act('rs:' + v.slice(3)); return; } go(v); return; }
       case 'srch-recent': S.srch.q = v; S.srch.sel = 0; S.srch.all = null; break;
@@ -301,24 +543,43 @@ window.DEMO = (function () {
       // The desktop sidebar (The shell › Desktop › Collapsed, Sliding out): collapse to the strip, pin it back.
       case 'nav-collapse': S.navMini = true; S.navPeek = false; break;
       case 'nav-pin': S.navMini = false; S.navPeek = false; break;
-      case 'urgent-off': S.urgentOff = true; break; // the urgent announcement's banner, dismissed for this member
+      case 'urgent-off': S.urgentOff = (S.urgentOff || []).concat([v]); break; // an announcement's banner, closed for this member for good: the next one shows
+      case 'bn-page': S.bnAt = Math.max(0, +v || 0); break; // the banner area's Previous and Next
+      case 'pop-page': if (S.mr) S.mr.i = Math.max(0, +v || 0); break; // the pop-up window's Previous and Next
+      case 'pop-close': S.mr = null; break; // Close: every pop-up in the window is seen
+      case 'pop-stay': return; // a click on the backdrop doesn't close the pop-up window
+      case 'mr-got': S.mr = null; break;
+      // The chapter blog (blog.js): blog:<command>[:<value>]
+      case 'blog': if (window.BLOG && window.BLOG.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; break;
       // A row opens the details panel (tablet and desktop): panel:<page>:<row id>; Up and Down send the next row's.
       case 'panel': { var pi = v.indexOf(':'); S.panel = { route: v.slice(0, pi), id: v.slice(pi + 1) }; if (S.panel.route === 'notifications') S.nt.read[S.panel.id] = true; break; }
-      case 'nt-open': case 'nt-accept': case 'nt-decline': case 'nt-done': case 'nt-menu': case 'nt-toggle': case 'nt-off': case 'nt-allread':
+      case 'nt-open': case 'nt-accept': case 'nt-decline': case 'nt-done': case 'nt-menu': case 'nt-toggle': case 'nt-off': case 'nt-allread': case 'nt-top':
         if (ntAct(k, v)) return; break;
       case 'hc-open': case 'hc-done': case 'hc-reset': case 'hc-up': case 'hc-down': case 'hc-menu': case 'hc-pick': case 'hc-toggle':
         hcAct(k, v); break;
-      case 'close-overlay': S.panel = null; S.hc.menu = null; S.hc.picked = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
+      case 'close-overlay': S.panel = null; S.hc.menu = null; S.hc.picked = null; rsClear(S.route); if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
         if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
-      case 'toast': toast(v); if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; break;
+      case 'leave-go': { var lr = rsOf(S.route); if (lr) { lr.chg = ''; lr.failed = ''; lr.overlay = null; } var lg = S.pending; S.pending = null; go(lg || 'home', { force: true }); return; } // Leave without saving? › Leave
+      case 'toast': toast(v); rsClear(S.route); break;
+      case 'dx-sort': case 'dx-more': case 'dx-drop': case 'dx-move': case 'dx-clear': case 'dx-seg': case 'dx-fill': case 'dx-addrow': case 'dx-zoom': dxAct(k, v, el); break;
+      case 'dx-field': dxAct(k, v, el); return; // moves focus; nothing to draw
+      // A link to a section of the same page (Help's "On this page"): scrolls to the heading with the link's words.
+      // A problem in the System page's summary scrolls to its row the same way (data-to names the row).
+      case 'dx-jump': { var want = (el && (el.getAttribute('data-to') || el.textContent) || '').trim(), same = function (h) { return h.textContent.trim() === want && !el.contains(h); }, hd = Array.prototype.filter.call(device.querySelectorAll('h1, h2, h3'), same)[0] || Array.prototype.filter.call(device.querySelectorAll('.row-title'), same)[0]; if (hd) hd.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+      // seq:<act>~<ms>~<act>: one act now, the next after a pause (an upload that finishes).
+      case 'seq': { var sq2 = v.split('~'); act(sq2[0], el); setTimeout(function () { act(sq2[2], el); }, +sq2[1] || 800); return; }
+      // ask:<title>~<text>~<button>~<act after>~green: the confirmation pattern, then the act (an rs, rsm or toast act).
+      case 'ask': { var aq = v.split('~'); S.ask = { title: aq[0], text: aq[1], btn: aq[2], then: aq[3] || '', green: aq[4] === 'green' }; S.overlay = 'ask'; break; }
+      case 'ask-yes': { var then = S.ask && S.ask.then; S.ask = null; S.overlay = null; if (then) { act(then, el); return; } break; }
       case 'bugsent': S.overlay = null; S.rs.bug = {}; toast('Report sent. Thanks.'); break;
       case 'addcal': S.overlay = S.overlay === 'addcal' ? null : 'addcal'; break;
       case 'calcolor': S.cal.colorCal = v; S.overlay = 'color'; break;
       case 'calsetcolor': var cc = v.split(':'); window.DATA.calColors[cc[0]] = cc[1]; S.overlay = 'cals'; toast('Saved.'); break;
       case 'addcal-done': S.overlay = null; break;
       case 'gadd': S.gAdded = S.gAdded || {}; S.gAdded[id] = true; toast('Added to Google Calendar.'); break;
-      case 'note': if (v === 'Carpools') { go('carpools'); return; } if (v === 'Add a note' || v === 'Edit note') { S.overlay = 'ev-note'; break; } note(v); return;
       case 'ev': if (window.EVENTS && window.EVENTS.act(S, v, { go: go, toast: toast, render: function () { render(true); }, act: act })) return; return;
+      // The Add file dialog (comms.js, Components › File upload field › The Add file dialog): af:<command>:<route>[:<value>]
+      case 'af': if (window.ADDFILE && window.ADDFILE.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; return;
       case 'dismiss-toast': S.toast = null; break;
       case 'tab': S.eventsTab = v; break;
       case 'rtab': S.rosterTab = v; S.q = ''; break;
@@ -334,7 +595,7 @@ window.DEMO = (function () {
         S.loading = id; render(true);
         setTimeout(function () { S.loading = null; S.my[id] = 'signed'; toast('Signed up.', 'ok', { type: 'signup', id: id }); render(true); }, 700);
         return;
-      case 'undo': var u = S.toast && S.toast.undo; S.toast = null; if (u && u.type === 'signup') S.my[u.id] = 'none'; if (u && u.type === 'cancel') S.my[u.id] = 'signed'; if (u && u.type === 'tick' && S.rs.tasks && S.rs.tasks.ticked) S.rs.tasks.ticked[u.id] = false; break;
+      case 'undo': var u = S.toast && S.toast.undo; S.toast = null; if (u && u.fn) u.fn(); if (u && u.type === 'signup') S.my[u.id] = 'none'; if (u && u.type === 'cancel') S.my[u.id] = 'signed'; if (u && u.type === 'tick' && S.rs.tasks && S.rs.tasks.ticked) S.rs.tasks.ticked[u.id] = false; break;
       case 'cancel-signup': S.my[id] = 'none'; toast('Removed from the list.', 'ok', { type: 'cancel', id: id }); break;
       case 'waitsheet': S.overlay = 'waitsheet'; break;
       case 'wait-auto': S.waitAsk = false; break;
@@ -354,12 +615,38 @@ window.DEMO = (function () {
       case 'edit-cell': if (!S.check.mode) S.check.mode = 'unsaved'; break;
       case 'save-check': S.check.saves++; if (S.check.mode === 'unsaved' && S.check.saves === 1) { S.check.mode = 'errors'; } else { S.check.mode = ''; toast('Saved.'); } break;
       case 'discard': S.check.mode = ''; break;
+      // Shared files › Adding a file › Upload › A new version: the device's file chooser is skipped; the dialog opens and the bar runs to 100% over 1.5s
+      // (reduce motion: it jumps). fup: | fup:ver (a new version) | fup:resume (Try again picks up where it stopped).
+      case 'fup': {
+        var fr = S.rs.files = S.rs.files || {}, from = v === 'resume' ? (+fr.pct || 0) : 0;
+        if (v !== 'resume') fr.ver = v === 'ver';
+        fr.overlay = 'upload'; fr.up = 'progress'; fr.pct = from; S.overlay = null; clearInterval(fupTimer);
+        if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { fr.up = 'done'; fr.pct = 100; }
+        else {
+          var t0 = Date.now() - from * 15;
+          fupTimer = setInterval(function () {
+            var f = S.rs.files; if (!f || f.overlay !== 'upload' || f.up !== 'progress' || S.route !== 'files') { clearInterval(fupTimer); return; }
+            f.pct = Math.min(100, Math.round((Date.now() - t0) / 15));
+            if (f.pct >= 100) { clearInterval(fupTimer); f.up = 'done'; render(true); return; }
+            // Between steps only the bar and its line change, so the dialog doesn't redraw (and replay its opening) each tick.
+            var bar = device.querySelector('.cm-upbar'), line = bar && bar.nextElementSibling;
+            if (bar) { bar.setAttribute('aria-valuenow', f.pct); bar.firstChild.style.width = f.pct + '%'; }
+            if (line) line.textContent = 'Uploading… ' + f.pct + '%';
+          }, 100);
+        }
+        if (S.route !== 'files') { go('files'); return; }
+        break;
+      }
       case 'choose-file': S.imp.file = 'uploading'; render(true); setTimeout(function () { if (S.imp.file === 'uploading') { S.imp.file = 'chosen'; render(true); } }, 900); return;
       case 'import-next': if (S.imp.step < 4) S.imp.step++; break;
       case 'import-back': if (S.imp.step > 1) S.imp.step--; break;
       case 'event-picker': S.overlay = 'picker'; break;
-      case 'crop': S.overlay = 'crop'; break;
-      case 'save-photo': S.overlay = null; toast('Saved.'); break;
+      case 'crop': if (window.CROP) window.CROP.clear(); S.overlay = 'crop'; break;
+      // Crop your photo (crop.js): the zoom buttons and "Choose another photo" act on the stage without drawing the page again.
+      case 'crop-zoom': if (window.CROP) window.CROP.step(+v); return;
+      case 'crop-pick': if (window.CROP) window.CROP.pick(device); return;
+      case 'save-photo': { var pic = window.CROP && window.CROP.save(); if (pic) window.HQ_ME_PHOTO = pic; S.overlay = null; rsClear(S.route); toast('Photo saved.'); break; }
+      case 'photo-clear': window.HQ_ME_PHOTO = null; toast('Photo removed.'); break;
       case 'signin': {
         var pw = device.querySelector('input[type=password]');
         if (pw && !pw.value) { S.signinError = true; break; }
@@ -389,9 +676,11 @@ window.DEMO = (function () {
       case 'calcals': S.overlay = 'cals'; break;
       case 'caltoggle': var hi = S.cal.hidden.indexOf(v); if (hi >= 0) S.cal.hidden.splice(hi, 1); else S.cal.hidden.push(v); break;
       case 'calshowall': S.cal.hidden = []; break;
+      case 'calclear': S.cal.hidden = []; S.cal.show = 'all'; break; // the filter panel's Clear all
       case 'calsel': S.cal.sel = +v; break;
-      case 'calday': S.cal.dayPop = +v; S.cal.pop = null; break;
-      case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone') { go('event:' + en.id); return; } S.cal.pop = v; S.cal.dayPop = null; break;
+      case 'calday': S.cal.dayPop = v.indexOf(':') >= 0 ? v : +v; S.cal.pop = null; break; // a crowded hour's chip: "day:hour-end", only that hour's events
+      case 'caldayview': { var cdv = v.split(':'); S.cal.view = 'day'; S.cal.date = S.cal.sel = +cdv[0]; S.cal.pop = S.cal.dayPop = null; if (cdv[1] && window.CAL.scrollOnce) window.CAL.scrollOnce(+cdv[1].split('-')[0]); render(); return; } // phones have no day popover: a crowded hour's "+N more" opens that day
+      case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone') { S.cal.dayPop = null; go('event:' + en.id); return; } S.cal.pop = v; S.cal.dayPop = null; break;
       // The event popover's actions, as on the event page. S.cal.over keeps the member's changes without touching data.js.
       case 'calsignup': case 'calaccept': { var ce = window.CAL.findEntry(S.cal.pop); if (ce) { S.cal.over[S.cal.pop] = { k: 's', held: false, full: false, waiting: false }; if (S.my[ce.id] !== undefined) S.my[ce.id] = 'signed'; } S.cal.pop = null; toast(S.gc !== 'none' && S.gcAuto ? 'Signed up. Added to Google Calendar.' : 'Signed up.'); break; }
       case 'calcancel': { var cx = window.CAL.findEntry(S.cal.pop); if (cx) { S.cal.over[S.cal.pop] = { k: 'c', held: false }; if (S.my[cx.id] !== undefined) S.my[cx.id] = 'none'; } S.cal.pop = null; toast('Removed from the list.'); break; }
@@ -430,23 +719,23 @@ window.DEMO = (function () {
       case 'tick': { S.rs.tasks = S.rs.tasks || {}; var tk = S.rs.tasks.ticked = S.rs.tasks.ticked || {}; tk[v] = !tk[v]; window.REQ_TICKED = tk; if (tk[v]) toast('Marked done.', 'ok', { type: 'tick', id: v }); else toast('Marked not done.'); break; }
       case 'rsx': { // members.js: rs with comma lists, then close the screen's overlay and show a toast: rsx:<route>:<keys>:<values>:<toast>
         var tp = v.split(':'), tr = tp[0], tk = tp[1], tv = tp[2], tt = tp.slice(3).join(':');
-        if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null;
+        rsClear(S.route);
         if (tr === '__proto__' || tr === 'constructor' || tr === 'prototype') break;
         S.rs[tr] = S.rs[tr] || {}; var tks = tk.split(','), tvs = tv.split(','); tks.forEach(function (kk, ii) { var vv = tvs[ii]; if (kk === '__proto__' || kk === 'constructor' || kk === 'prototype') return; S.rs[tr][kk] = vv === 'true' ? true : vv === 'false' ? false : vv === '' || vv == null ? null : vv; }); // keys and values may be comma lists S.rs[tr].overlay = null; S.overlay = null;
         if (tt) toast(tt);
         if (S.route !== tr) { go(tr); return; } break; }
       // rsm:<route>:k=v|k=v sets several keys at once; toast=<text> shows a toast; leaving a route closes its overlay.
-      case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; if (mr === '__proto__' || mr === 'constructor' || mr === 'prototype') break; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === '__proto__' || mk === 'constructor' || mk === 'prototype') return; if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { if (S.rs[S.route]) S.rs[S.route].overlay = ''; go(mr); return; } break; }
+      case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; if (mr === '__proto__' || mr === 'constructor' || mr === 'prototype') break; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === '__proto__' || mk === 'constructor' || mk === 'prototype') return; if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { rsClear(S.route, ''); go(mr); return; } break; }
       // pg:open | pg:per:<n> | pg:prev | pg:next — pagination under any table (ui.js › pager). The demo draws each table's first page.
       case 'pg': { if (!S.pg || S.pg.route !== S.route) S.pg = { route: S.route, open: false, per: 50 };
-        if (v === 'open') S.pg.open = !S.pg.open; else if (v.indexOf('per:') === 0) { S.pg.per = [25, 50, 100][+v.slice(4)]; S.pg.open = false; } else { S.note = { html: 'The demo draws the first page of each table.' }; renderNote(); return; } break; }
+        if (v === 'open') S.pg.open = !S.pg.open; else if (v.indexOf('per:') === 0) { S.pg.per = [25, 50, 100, 'All'][+v.slice(4)]; S.pg.open = false; } else { S.note = { html: 'The demo draws the first page of each table.' }; renderNote(); return; } break; }
       case 'ci-sheet': S.overlay = 'ci-sheet'; break;
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:
         if (/^decide\d+$/.test(k)) { var i = +k.slice(6), j = +v; S.decisions[i] = ['ok', 'no', 'ex'][j]; break; }
-        if (k === 'jump' && v === 'ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; go('event-form'); return; }
+        if (k === 'jump' && v === 'ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); go('event-form'); return; }
         if (k === 'jump') { go(v); return; } // go() opens calview:<view> as Events in that view
-        return;
+        return; // rte:<command> and ft:<zoom>: the rich-text toolbar (events.js) and the family tree's zoom (familytree.js) handle their own
     }
     render(true);
   }
@@ -462,7 +751,7 @@ window.DEMO = (function () {
     e.preventDefault();
     if (t.hasAttribute('data-act')) {
       var a = t.getAttribute('data-act');
-      if (a === 'jump:roster-check' || a === 'jump:import') { go(a.split(':')[1]); return; }
+      if (a === 'jump:import') { go(a.split(':')[1]); return; }
       if (a === 'demo-note-close') { S.note = null; renderNote(); return; }
       if (t.disabled) return;
       act(a, t); return;
@@ -478,7 +767,9 @@ window.DEMO = (function () {
   // Search with the keyboard: the arrow keys move the selection, Enter opens it (Components › Search).
   function srchKey(e) {
     var rows = device.querySelectorAll('.srch-b .sr-row'); if (!rows.length) return false;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.srch.sel = (S.srch.sel + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length; render(true); var s = device.querySelector('.sr-row.sel'); if (s) s.scrollIntoView({ block: 'nearest' }); return true; }
+    if (e.key === 'Enter' && S.srch.sel < 0 && S.srch.q.trim()) { e.preventDefault(); act('srch-page'); return true; } // no row selected: the Search results page
+    if (e.key === 'ArrowUp' && S.srch.sel === 0 && S.srch.q.trim()) { e.preventDefault(); S.srch.sel = -1; render(true); return true; } // ↑ off the first row: nothing selected
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.srch.sel = (Math.max(-1, S.srch.sel) + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length; render(true); var s = device.querySelector('.sr-row.sel'); if (s) s.scrollIntoView({ block: 'nearest' }); return true; }
     if (e.key === 'Enter') { e.preventDefault(); var t = rows[S.srch.sel] || rows[0]; if (t) act(t.getAttribute('data-act'), t); return true; }
     return false;
   }
@@ -500,6 +791,10 @@ window.DEMO = (function () {
   function onKey(e) {
     if (S.overlay === 'search' && e.target.id === 'srch-q' && srchKey(e)) return;
     if (e.key === 'Escape' && S.navPeek) { S.navPeek = false; render(true); return; }
+    if (S.mr && (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { // the pop-up window: Escape closes it, the arrows page
+      if (e.key === 'Escape') S.mr = null; else S.mr.i = Math.max(0, Math.min(BLOG.mustCount() - 1, S.mr.i + (e.key === 'ArrowLeft' ? -1 : 1)));
+      render(true); return;
+    }
     // Customize home with the keyboard: Space on a row's handle picks the block up, the arrow keys move it, Space puts it down.
     if (S.hc.picked && S.overlay === 'customize') {
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); hcMove(S.hc.picked, e.key === 'ArrowUp' ? -1 : 1); render(true); return; }
@@ -507,12 +802,12 @@ window.DEMO = (function () {
     }
     if (e.key === 'Escape' && S.panel) { S.panel = null; render(true); return; } // Escape closes the details panel
     if (e.key === 'Escape' && (S.nt.menu || S.hc.menu)) { S.nt.menu = null; S.hc.menu = null; render(true); return; }
-    if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (Object.prototype.hasOwnProperty.call(S.rs, S.route) && S.rs[S.route].overlay))) { S.overlay = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
+    if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (rsOf(S.route) && rsOf(S.route).overlay))) { S.overlay = null; rsClear(S.route); S.cal.pop = S.cal.dayPop = null; render(true); }
     if (e.key === 'Enter' && e.target.closest && e.target.closest('form.panel')) { e.preventDefault(); act('signin'); }
   }
 
   /* ---------- Public ---------- */
-  var mounted = false;
+  var mounted = false, dataReady = false;
   function show() {
     if (!mounted) {
       stage = document.querySelector('#stage'); device = document.querySelector('#device'); panel = document.querySelector('#demo-left'); noteEl = document.querySelector('#demo-note');
@@ -546,19 +841,33 @@ window.DEMO = (function () {
       device.addEventListener('dragend', function () { if (dragKey) { dragKey = null; render(true); } });
       // The browser's Back and Forward move between the demo's screens.
       window.addEventListener('popstate', function () { if (/^#demo\//.test(location.hash)) fromHash(); });
-      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; syncHash(false); render(false); return; } if (a === 'jump:ev:edit-form') { S.rs['event-form'] = { mode: 'edit' }; document.querySelector('#vw').classList.remove('left-open'); go('event-form'); return; } if (a === 'jump:event-form') S.rs['event-form'] = {}; if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
+      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; syncHash(false); render(false); return; } if (a === 'jump:ev:edit-form' || a === 'jump:event-form') { S.rs['event-form'] = a === 'jump:ev:edit-form' ? { mode: 'edit' } : {}; S.overlay = null; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); } if (a === 'jump:ev:edit-form') { document.querySelector('#vw').classList.remove('left-open'); go('event-form'); return; } if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
       window.addEventListener('resize', fitDevice);
       if (window.ResizeObserver) new ResizeObserver(fitDevice).observe(stage);
       mounted = true;
     }
+    // The remembered test data set: applied when the demo first opens (as opening HQ: its pop-ups show), and again after the
+    // design file's canvas (which always draws Typical).
+    if (window.TD) { if (!dataReady) { dataReady = true; DATASET = TD.fromAddress() || DATASET; setData(DATASET, { quiet: true }); } else if (TD.active() !== DATASET) TD.apply(DATASET); }
     // #demo/<screen> opens that screen (a link, or Back and Forward); plain #demo shows the current one and names it.
     if (!fromHash()) { syncHash(true); render(true); }
   }
   function toolbar() {
     return U.segs([['Phone', 'smartphone'], ['Tablet', 'tablet'], ['Desktop', 'monitor']], ['phone', 'tablet', 'desktop'].indexOf(S.size), { act: 'demo-size', aria: 'Width', alwaysIcon: true });
   }
+  // The test data control (js/testdata.js), drawn by the viewer next to Light and Dark.
+  function dataBar() {
+    if (!window.TD) return '';
+    // A segmented control; on a narrow window each segment keeps a short word (the top bar's other controls go icon-only there).
+    var SHORT = { typical: 'Typical', busy: 'Busy', 'new': 'New', edge: 'Edge' };
+    return '<span class="vw-data"><span class="vw-data-l t-small muted">Test data</span><div class="segs" role="radiogroup" aria-label="Test data">' + TD.SETS.map(function (x, i) {
+      var on = x[0] === DATASET;
+      return '<button type="button" role="radio" aria-checked="' + on + '" aria-label="' + esc(x[1]) + '" class="seg' + (on ? ' sel' : '') + '" data-act="demo-data:' + i + '"><span class="lt">' + esc(x[1]) + '</span><span class="sh" aria-hidden="true">' + SHORT[x[0]] + '</span></button>';
+    }).join('') + '</div></span>';
+  }
   function chromeAct(a) {
     if (a.indexOf('demo-size:') === 0) { S.size = ['phone', 'tablet', 'desktop'][+a.split(':')[1]]; S.overlay = null; remember(); render(true); window.VIEWER.topBar('demo'); }
+    if (a.indexOf('demo-data:') === 0 && window.TD) { setData(TD.SETS[+a.split(':')[1]][0]); window.VIEWER.topBar('demo'); }
   }
-  return { show: show, toolbar: toolbar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
+  return { refresh: function () { render(true); }, show: show, tag: tag, toolbar: toolbar, dataBar: dataBar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
 })();

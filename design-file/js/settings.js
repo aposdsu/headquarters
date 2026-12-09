@@ -140,7 +140,7 @@
       : n >= 2 ? U.flash('danger', 'Fix ' + n + ' problems before saving.', null, { extra: '<ul class="t-small">' + keys.map(function (k) { return '<li><a href="#">' + labels[k] + ': ' + esc(e[k].charAt(0).toLowerCase() + e[k].slice(1)) + '</a></li>'; }).join('') + '</ul>' }) : '';
     var val = function (k, dots) { return e[k] ? '' : st.filled || n ? dots : ''; };
     var form = '<p class="set-lead">' + (set ? 'Then you can sign in with your email and this password, as well as with Google.' : 'Changing it signs you out of HQ on your other devices.') + '</p>' + (top ? top + '<div class="set-gap"></div>' : '') +
-      (set ? '' : U.field({ label: 'Current password', right: '<a href="#" data-act="note:Forgot password">Forgot password?</a>', inp: { value: val('cur', '••••••••••'), state: e.cur ? 'error' : '' }, err: e.cur })) +
+      (set ? '' : U.field({ label: 'Current password', right: '<a href="#" data-act="rsm:forgot:state=ask">Forgot password?</a>', inp: { value: val('cur', '••••••••••'), state: e.cur ? 'error' : '' }, err: e.cur })) +
       U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: val('neu', '••••••••••••'), state: e.neu ? 'error' : '' }, err: e.neu }) +
       U.field({ label: 'Confirm new password', inp: { value: val('conf', '••••••••••••'), state: e.conf ? 'error' : '' }, err: e.conf });
     var label = set ? 'Set password' : 'Change password', busy = set ? 'Setting…' : 'Changing…';
@@ -198,7 +198,7 @@
     ['Progress', [['Attendance or credit changes', 'Approved, rejected, added or removed', [0, 0]], ['You’re falling behind on a requirement', '', [1, 1]]]],
     ['Tasks and forms', [['A task is added for you', '', [1, 0]], ['A task is coming due or is overdue', '', [1, 1]], ['A form you sent is approved or sent back', '', [1, 0]]]],
     ['Money', [['Dues are coming due, or a late fee is added', '', [1, 1]], ['A store order is marked paid', '', [0, 1]]]],
-    ['Chapter news', [['An announcement is posted', 'Urgent ones always come as push.', [0, 0]], ['Meeting minutes are posted or updated', '', [0, 0]], ['A file is added to shared files', '', [0, 0]], ['A file you shared stopped opening', '', [1, 1]]]],
+    ['Chapter news', [['An announcement is posted', 'Urgent banners always come as push.', [0, 0]], ['A blog post is published (built in Spring)', '', [0, 0]], ['Your blog post is published or sent back', '', [1, 1]], ['Meeting minutes are posted or updated', '', [0, 0]], ['A file is added to shared files', '', [0, 0]], ['A file you shared stopped opening', '', [1, 1]]]],
     ['For officers', [['An event is waiting for you to close it', '', [1, 0]], ['A form is waiting for your approval', '', [1, 0]]]]
   ];
   var CH = ['Push', 'Email'];

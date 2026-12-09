@@ -1,5 +1,5 @@
 /* Flows: officer work. Requirements, credit and leaderboards; setting and managing tasks; reports;
-   the roster check, membership stages and graduating; removing, deleting and restoring members,
+   fixing the roster in the officer table, the graduation order and graduating; removing, deleting and restoring members,
    resetting a password and changing someone's sign-in email. Every step is a screen state the
    design file already draws. Every name, number and date is placeholder data. */
 (function () {
@@ -93,8 +93,8 @@
         { label: 'A member browses', steps: [
           st('leaderboards', {}, 'Service, whole chapter', 'Their own row says You. No credit comes last.', 'Taps <b>Fellowship</b>', 'Fellowship', { role: 'member', id: 'lb' }),
           st('leaderboards', { req: 'Fellowship' }, 'Fellowship', 'Ties share a rank: 1, 2, 2, 4.', null, null, M)] },
-        { label: 'One PNM class', from: 'lb', act: 'Taps <b>Who</b>', steps: [
-          st('leaderboards', { overlay: 'who' }, 'Who', 'The select opens its list; it never steps to the next choice.', 'Taps <b>Spring 2027 PNM class</b>', 'Spring 2027 PNM class', { role: 'member', hitLast: true }),
+        { label: 'One PNM class', from: 'lb', act: 'Taps <b>Filter</b>', steps: [
+          st('leaderboards', { overlay: 'filter-cls' }, 'Filter: PNM class', 'A combobox with search: the list of classes grows every term.', 'Taps <b>Spring 2027</b>', 'Spring 2027', { role: 'member', hitLast: true }),
           st('leaderboards', { cls: 'pledge' }, 'The PNM class', 'Only the members who joined that term.', null, null, M)] },
         { label: 'A long list on a computer', steps: [
           st('leaderboards', {}, '50 at a time', 'Pagination under the table, with Rows per page.', 'Opens <b>Rows per page</b>', 'Rows per page', W({ full: true, role: 'member' })),
@@ -169,36 +169,37 @@
       ] },
 
     /* ---------- The roster, stages and graduating ---------- */
-    { page: 'Officer work', id: 'off-roster-check', title: 'Checking the roster', who: ['Officer with “manage the roster”'], ref: 'Screens designed so far › Roster check; Components › Table (Editable cells)',
-      intro: 'One table where every cell but the name can be edited, to fix missing fields and bouncing emails in one sitting.',
+    { page: 'Officer work', id: 'off-roster-check', title: 'Fixing the roster in the officer table', who: ['Officer with “manage the roster”'], ref: 'Members and access › The officer table; Components › Table (Editable cells)',
+      intro: 'Roster check is part of the officer table: filter to what needs fixing, then edit the cells and save, in one sitting.',
       lanes: [
         { label: 'Fixing cells', steps: [
-          st('members', {}, 'Members and invitations', null, 'Taps <b>Roster check</b>', 'Roster check', D),
-          st('roster-check', {}, 'Roster check', 'All, Missing fields, Email bounces.', 'Edits two cells', null, W({ id: 'rc' })),
-          st('roster-check', { mode: 'unsaved' }, '2 unsaved changes', 'Changed cells are highlighted.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'ru', next: 'Saved' }))] },
-        { label: 'Some rows fail', from: 'ru', act: 'Taps <b>Save changes</b>', steps: [st('roster-check', { mode: 'errors' }, '1 row wasn’t saved', 'The rest save. The failed row keeps its edits.', 'Taps the line, fixes the cell', 'Grace Liu: enter', W({ next: 'Saves again' }))] },
-        { label: 'Leaving with changes', from: 'ru', act: 'Taps back', steps: [st('roster-check', { mode: 'unsaved', overlay: 'leave' }, 'Leave without saving?', 'Stay keeps the changes.', null, null, D)] },
-        { label: 'No email bounces', from: 'rc', act: 'Taps <b>Email bounces</b>', steps: [st('roster-check', { tab: 'bounce', emptyTab: true }, 'Nothing to fix', '“No emails are bouncing.”', null, null, D)] }
+          st('members', {}, 'Members and invitations', 'The officer table: every member, any column.', 'Taps <b>Filter</b>', 'Filter', D),
+          st('members', { overlay: 'filter' }, 'The Filter panel', 'Saved filters, four quick checkboxes, and filter rows built from the columns.', 'Ticks <b>Missing required fields</b>', 'Missing required fields', D),
+          st('members', { qMissing: true }, 'Missing required fields', 'A chip says what’s on. Noah, Sofia, Liam and Ben.', 'Edits two cells', null, W({ id: 'rc' })),
+          st('members', { qMissing: true, chg: 'nw.phone,nw.major' }, '2 unsaved changes', 'Changed cells are highlighted.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'ru', next: 'Saved' }))] },
+        { label: 'Some rows fail', from: 'ru', act: 'Taps <b>Save changes</b>', steps: [st('members', { qBounce: true, chg: 'gl.email', failed: true }, '1 row wasn’t saved', 'The rest save. The failed row keeps its edits.', 'Taps the line, fixes the cell', 'Grace Liu: enter', W({ next: 'Saves again' }))] },
+        { label: 'Leaving with changes', from: 'ru', act: 'Taps another page', steps: [st('members', { qMissing: true, chg: 'nw.phone,nw.major', overlay: 'leave' }, 'Leave without saving?', 'Stay keeps the changes.', null, null, D)] },
+        { label: 'On a phone', from: 'rc', act: 'Taps a row’s <b>…</b>, then <b>Edit details</b>', steps: [st('members', { qMissing: true, overlay: 'editdet', who: 'nw' }, 'Edit Noah Williams', 'Every editable column stacked, missing and bouncing fields first.', null, null, { size: 'phone' })] },
+        { label: 'Nobody is missing fields', from: 'rc', steps: [st('members', { qMissing: true, emptyQuick: true }, 'Nothing to fix', '“No one is missing required fields.”', null, null, D)] }
       ] },
-    { page: 'Officer work', id: 'off-stages', title: 'Setting membership stages', who: ['Admin'], ref: 'Members and access › Membership stages',
-      intro: 'The order members move through, and the account type graduating gives. Types left out still exist; they just have no stage.',
+    { page: 'Officer work', id: 'off-stages', title: 'Setting the graduation order', who: ['Admin'], ref: 'Members and access › Graduation order',
+      intro: 'The order Graduate members moves people along, and the account type graduating gives. Types left out still exist; they’re just not in the order.',
       lanes: [
-        { label: 'Adding a stage', steps: [
-          st('stages', {}, 'Chapter settings › Account types', 'Stage order, and “Graduating makes members”.', 'Taps <b>Add a stage</b>', 'Add a stage', W({ full: true })),
+        { label: 'Adding an account type', steps: [
+          st('stages', {}, 'Chapter settings › Account types', 'Graduation order, and “Graduating makes members”.', 'Taps <b>Add an account type</b>', 'Add an account type', W({ full: true })),
           st('stages', { menu: true }, 'Types not in the order', null, 'Picks one, taps <b>Save changes</b>', null, W({ full: true, next: 'Saved' }))] },
-        { label: 'Where stages show: Roster check', steps: [st('roster-check', {}, 'Roster check', 'Account type lists and sorts by stage.', null, null, D)] },
-        { label: 'Where stages show: a profile', steps: [st('mprofile', { id: 'jl' }, 'Stage', '“Potential New Member, then Active, then Alumni”.', null, null, D)] }
+        { label: 'Where the order shows: the officer table', steps: [st('members', { sort: 'status', dir: 'asc' }, 'Sorted by Status', 'The officer table’s Status column lists and sorts in the graduation order.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-graduate', title: 'Graduating members', who: ['Officer with “manage the roster”'], ref: 'Members and access › Graduate members',
-      intro: 'Selected members get the type set in Membership stages for this term or a later one. Earlier terms don’t change.',
+      intro: 'Selected members get the type set in Graduation order for this term or a later one. Earlier terms don’t change.',
       lanes: [
         { label: 'The usual way', steps: [
           st('members', {}, 'Members and invitations', null, 'Ticks the rows', null, D),
           st('members', { sel: true }, '4 selected', null, 'Taps <b>Graduate…</b>', 'Graduate', W({ id: 'gs' })),
           st('members', { sel: true, overlay: 'graduate' }, 'Who changes', 'Anyone already Alumni says No change and isn’t counted.', 'Taps <b>Graduate 3 members</b>', 'Graduate 3 members', D),
-          st('members', { graduated: true, toast: 'Graduated 3 members.' }, 'Graduated', 'The selection clears. Account type shows the new type.', null, null, D)] },
+          st('members', { graduated: true, toast: 'Graduated 3 members.' }, 'Graduated', 'The selection clears. Status shows the new status.', null, null, D)] },
         { label: 'Nobody would change', from: 'gs', act: 'Selects only Alumni, taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate-none' }, 'No change', 'The button reads Graduate 0 members and is off.', null, null, D)] },
-        { label: 'Which type graduating gives', steps: [st('stages', {}, 'Membership stages', '“Graduating makes members” sets it.', null, null, W({ full: true }))] }
+        { label: 'Which type graduating gives', steps: [st('stages', {}, 'Graduation order', '“Graduating makes members” sets it.', null, null, W({ full: true }))] }
       ] },
 
     /* ---------- Removing, deleting and restoring; passwords and sign-in emails ---------- */

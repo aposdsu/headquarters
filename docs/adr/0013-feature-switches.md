@@ -6,7 +6,7 @@
 
 ## In plain English
 
-Every feature has its own switch, kept in HQ's database and changed on an admin screen. A switch can be off, on for testers only, or on for everyone. As soon as a feature is ready to test, it's switched on for the testers, the officers the client names, and they try it straight away. Once it has passed, it's switched on for everyone. Vercel has its own flag service, but its free plan allows 10,000 flag checks a month, which HQ would use up in about ten days of normal use. HQ's own switches cost nothing, have no monthly limit, and come with the permission check and audit log HQ already has.
+Every feature has its own switch, kept in HQ's database and changed by developers with a command (no screen in HQ, client decision 2026-12-08). A switch can be off, on for testers only, or on for everyone. As soon as a feature is ready to test, it's switched on for the testers, the officers the client names, and they try it straight away. Once it has passed, it's switched on for everyone. Vercel has its own flag service, but its free plan allows 10,000 flag checks a month, which HQ would use up in about ten days of normal use. HQ's own switches cost nothing, have no monthly limit, and come with the permission check and audit log HQ already has.
 
 ## Context
 
@@ -39,9 +39,10 @@ Every feature has its own switch, kept in HQ's database and changed on an admin 
 
 ### Who changes switches
 
-- A permission, "Manage feature switches", given to admins by default (`docs/adr/0010-permissions-with-defaults.md`).
-- An admin screen lists every switch with its state and the people in the Testers group.
-- Every change goes in the audit log.
+- Developers only (client decision, 2026-12-08: feature switches are not a feature of the app). There is no admin screen and no permission for them.
+- A command run against the database (`pnpm switch <name> off|testers|everyone`, and `pnpm switch list` to see every switch and the members of the Testers group) changes them, the same way the recovery command works.
+- The Testers group is an ordinary group in Groups and positions; the client decides who is in it.
+- Every change goes in the audit log, as "changed by a developer".
 
 ### Tests and previews
 
@@ -56,7 +57,7 @@ Every feature has its own switch, kept in HQ's database and changed on an admin 
 ## Consequences
 
 - No new service, package or cost.
-- The switch screen, the Testers group and `isOn` are built in milestone 1, step 1, before any feature that uses them.
+- The switch command, the Testers group and `isOn` are built in milestone 1, step 1, before any feature that uses them.
 - Testers see unfinished work on the live site with real data. Testers are officers chosen by the client, and a feature is switched on for them only after review and QA have passed.
 - If HQ later needs gradual rollouts by percentage or experiments, the tech lead looks again at Vercel Flags, which by then may suit a paid plan, or PostHog. The `isOn` function is the only place that would change.
 

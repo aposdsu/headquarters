@@ -53,7 +53,7 @@
     function search(re) {
       var m, hit = null, count = 0;
       while ((m = re.exec(html))) {
-        var text = m[3].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        var text = window.U.plain(m[3].replace(/></g, '> <')).replace(/\s+/g, ' ').trim();
         if (!text) { var al = /aria-label="([^"]*)"/.exec(m[2]); text = al ? al[1] : ''; } // an icon button: its label
         if (text.indexOf(label) >= 0 && text.length <= label.length + 160) {
           hit = m; count++;
@@ -175,8 +175,8 @@
       lanes: [
         { label: 'The usual way', steps: [
           st('events', {}, 'Events', null, 'Taps <b>New event</b>', 'New event', { size: 'desktop' }),
-          st('event-form', { title: 'Food bank shift' }, 'New event', 'Name, main requirement, credit.', 'Chooses who can sign up', null, { size: 'desktop' }),
-          st('event-heat', {}, 'When they’re free', 'The heat map for that audience, the event’s time outlined.', 'Taps <b>Create event</b>', 'Create event', { size: 'desktop', id: 'cf', scroll: 722 }),
+          st('event-form', { title: 'Food bank shift' }, 'New event', 'Empty but for today, the next whole hour, everyone and the last calendar used. The title, a place, the credit.', 'Opens <b>Find a time</b>', 'Find a time', { size: 'desktop' }),
+          st('event-heat', {}, 'Find a time', 'The heat map for who can sign up, the event’s time outlined. Dragging across it picks the time, and the time line above follows.', 'Taps <b>Create event</b>', 'Create event', { size: 'desktop', id: 'cf' }),
           st('ev-org', { id: 'e2', fresh: { title: 'Food bank shift', date: 'Thu, Mar 25', time: '7:00–9:00 PM', lock: 'Wed, Mar 24 at 5:00 PM' }, files: 'none', guests: false, toast: T('Event created.') }, 'The event page', 'The organiser’s view, with Edit event, Share, Add guests and More actions. Nobody has signed up yet. Published to its Google calendar.', null, null, { size: 'desktop' })] },
         { label: 'Something’s missing', from: 'cf', act: 'Taps <b>Create event</b>', steps: [st('event-form', { errors: true }, 'Fix 2 problems', 'A flash lists them; each field says what to fix.', null, null, { size: 'desktop' })] },
         { label: 'Check-in window too short', from: 'cf', act: 'Sets check-in times', steps: [st('event-form', { checkErr: true }, 'At least 30 minutes', 'Check-in has to stay open for 30 minutes or more; the close time shows the error.', null, null, { size: 'desktop', scroll: 2200 })] }
@@ -271,10 +271,10 @@
     { page: 'People and admin', id: 'family', title: 'The family tree', who: ['Member', 'Officer with “manage the roster”'], ref: 'Layout › Family tree',
       intro: 'A family holds several lines; a line is a big, their littles, those littles’ littles, and so on.',
       lanes: [
-        { label: 'A member browses the tree', steps: [st('roster', {}, 'Roster', null, 'Taps <b>Family tree</b>', 'Family tree', M), st('family-tree', { member: true }, 'The tree, centred on them', 'Drag to move around; the buttons zoom, fit the family and find you.', 'Taps <b>Priya Raman</b>', 'Priya Raman', { role: 'member', id: 'ft' }), st('family-tree', { member: true, sel: 'pr', overlay: 'person' }, 'Priya’s sheet', 'Her big and littles, and View profile.', null, null, M)] },
-        { label: 'On a computer', steps: [st('family-tree', { member: true }, 'The tree and the chosen member', 'Clicking a person fills the right column.', 'Clicks <b>Priya Raman</b>', 'Priya Raman', { role: 'member', size: 'desktop' }), st('family-tree', { member: true, sel: 'pr' }, 'Priya chosen', null, null, null, { role: 'member', size: 'desktop' })] },
+        { label: 'A member browses the tree', steps: [st('roster', {}, 'Members', null, 'Taps <b>Family tree</b>', 'Family tree', M), st('family-tree', { member: true }, 'The tree, centred on them', 'Drag to move around; the buttons zoom, fit the family and find you.', 'Taps <b>Priya Raman</b>', 'Priya Raman', { role: 'member', id: 'ft' }), st('family-tree', { member: true, sel: 'pr', overlay: 'person' }, 'Priya’s sheet', 'Her big and littles, and View profile.', null, null, M)] },
+        { label: 'On a computer', steps: [st('family-tree', { member: true }, 'The tree and the chosen member', 'Clicking a person opens the details panel over the tree’s right side.', 'Clicks <b>Priya Raman</b>', 'Priya Raman', { role: 'member', size: 'desktop' }), st('family-tree', { member: true, sel: 'pr' }, 'Priya chosen', null, null, null, { role: 'member', size: 'desktop' })] },
         { label: 'The List view', from: 'ft', act: 'Taps <b>List</b>', steps: [st('family-tree', { member: true, mode: 'list' }, 'Their big and littles', 'One member at a time, with the path above.', 'Taps the family picker', 'Family:', M), st('family-tree', { member: true, mode: 'list', overlay: 'picker' }, 'Choose a family', null, 'Taps <b>Phoenix</b>', 'Phoenix', { role: 'member', hitLast: true }), st('family-tree', { member: true, view: 'family', mode: 'list' }, 'The family’s lines', null, null, null, M)] },
-        { label: 'An officer sets a big', steps: [st('family-tree', { sel: 'ak', overlay: 'person' }, 'Alex’s sheet', null, 'Taps <b>Edit big</b>', 'Edit big', { hitLast: true }), st('family-tree', { overlay: 'loop' }, 'A loop is refused', null, null, null)] }
+        { label: 'An officer sets a big', steps: [st('family-tree', { sel: 'ak', overlay: 'person' }, 'Alex’s sheet', null, 'Taps <b>Edit bigs</b>', 'Edit bigs', { hitLast: true }), st('family-tree', { overlay: 'loop' }, 'A loop is refused', null, null, null)] }
       ] },
     { page: 'Messages and settings', id: 'email', title: 'Sending a group email', who: ['Officer with “email members”'], ref: 'Layout › Group email',
       intro: 'Sent from the chapter’s address to each member alone, with replies to the officer.',
@@ -335,10 +335,10 @@
     ['events', 'Events', ['signup', 'checkin', 'cal-share-event', 'cal-carpools', 'cal-guests', 'create', 'cal-cancel', 'close']],
     ['calendar', 'Calendar and Google', ['cal-views', 'cal-show', 'cal-connect', 'cal-gsettings', 'cal-share', 'cal-free', 'cal-fail']],
     ['requirements', 'Requirements, tasks and reports', ['progress', 'off-req-pct', 'off-leaderboards', 'task', 'off-req-new', 'off-req-edit', 'off-req-adjust', 'off-credit', 'off-task-new', 'off-task-form', 'off-task-manage', 'off-reports']],
-    ['members', 'Roster and members', ['family', 'invite', 'off-roster-check', 'off-stages', 'off-graduate', 'off-remove', 'off-delete', 'off-reset', 'off-signin-email']],
+    ['members', 'Members and members', ['family', 'invite', 'off-roster-check', 'off-stages', 'off-graduate', 'off-remove', 'off-delete', 'off-reset', 'off-signin-email']],
     ['money', 'Money and the store', ['money', 'store', 'com-dues', 'com-fees', 'com-member-money', 'com-ledger', 'com-budgets', 'com-store']],
-    ['messages', 'Messages, files and settings', ['com-announce', 'com-bell', 'email', 'com-email-sent', 'com-unsub', 'com-notif', 'com-minutes', 'com-files-add', 'com-files-manage', 'com-settings', 'settings', 'com-google', 'com-twostep', 'com-password', 'bug', 'com-errors']],
-    ['admin', 'Chapter and system admin', ['setup', 'adm-general', 'adm-links', 'adm-term-new', 'adm-term-edit', 'adm-types', 'adm-fields', 'adm-checkin-money', 'adm-google', 'adm-groups', 'adm-position', 'adm-handover', 'perm', 'adm-where', 'adm-roles', 'adm-grants', 'adm-chapter-admins', 'adm-switches', 'adm-audit', 'adm-help-bug', 'adm-system', 'adm-sys-admins', 'adm-sys-alerts', 'adm-sys-twostep']]
+    ['messages', 'Messages, files and settings', ['com-announce', 'com-bell', 'email', 'com-email-sent', 'com-unsub', 'com-notif', 'com-minutes', 'com-files-upload', 'com-files-add', 'com-files-preview', 'com-files-manage', 'com-settings', 'settings', 'com-google', 'com-twostep', 'com-password', 'bug', 'com-errors']],
+    ['admin', 'Chapter and system admin', ['setup', 'adm-general', 'adm-links', 'adm-term-new', 'adm-term-edit', 'adm-types', 'adm-fields', 'adm-checkin-money', 'adm-google', 'adm-groups', 'adm-position', 'adm-handover', 'perm', 'adm-where', 'adm-roles', 'adm-grants', 'adm-chapter-admins', 'adm-switches', 'adm-audit', 'adm-help-bug', 'adm-system', 'adm-sys-files', 'adm-sys-admins', 'adm-sys-alerts', 'adm-sys-twostep']]
   ];
 
   window.FLOWS = {

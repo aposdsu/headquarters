@@ -62,3 +62,26 @@ Officers add a shared file with Google's own file picker, signing in with their 
 - [Resource keys](https://developers.google.com/workspace/drive/api/guides/resource-keys), [Drive API errors](https://developers.google.com/workspace/drive/api/guides/handle-errors), [trash and delete](https://support.google.com/drive/answer/2375102)
 - [Credentials and API keys](https://developers.google.com/workspace/guides/create-credentials)
 - [Google Picker](https://developers.google.com/workspace/drive/picker/guides/overview)
+
+## Update, 2026-12-08: uploading from HQ
+
+The client decided that officers can upload a shared file straight from HQ, for launch, so they no longer have to put it in Drive first. Reviewed by the tech lead; it follows "How HQ signs in to Google" (ADR 0006).
+
+- **Who uploads:** HQ, as its own chapter account `files@hq.aposdsu.org`, created only for this. It's a member (Content manager) of a chapter shared drive, so uploaded files belong to the chapter, not to an account. No other HQ account (`notifications@`, `calendar@`, `services@`) gets Drive access. No domain-wide delegation.
+- **Permission:** `drive.file` only, through the internal project. It covers only files and folders HQ created or someone picked for it, so HQ can't see the rest of the chapter's Drive.
+- **Where files go:** a folder named "HQ shared files". `drive.file` probably can't write into a folder HQ didn't create or wasn't given, so the first shared-file upload ticket checks which works: HQ creating the folder itself in the shared drive, or the system admin picking the folder once with Google's picker signed in as `files@` (the "Shared file uploads" section in System admin settings). HQ saves the folder's id.
+- **Upload path:** HQ's server starts a resumable upload session with Google, sending an `Origin` header that matches HQ's address, and hands the session address to the browser, which sends the file straight to Google. Big files never pass through Vercel, so its request-size limit doesn't apply. HQ then sets "anyone with the link can view" and saves the file's id, resource key, name and details, as for a picked file.
+- **New versions** replace the file's content in place, so its link keeps working. **Removing** from the list leaves the file in the folder.
+- **Picking a file still works** as above, and when its link sharing is off HQ offers to turn it on with the officer's short-lived permission instead of sending them to Drive. Google refuses when that officer may not change the file's sharing; then HQ asks them to have the owner do it.
+- **Needs:** the chapter's Workspace must allow link sharing outside the domain (shared files already relies on this). The daily check is unchanged.
+- **What stays in Cloudflare R2:** profile photos, check-in photos, event files and task uploads, because each is seen only by some members and "anyone with the link" can't promise that.
+
+## Update, 2026-12-08: adding by link
+
+The client decided that adding a file opens one "Add file" dialog: upload (the default) or attach a link, one or the other. This changes "Adding a file" above:
+
+- **Any public link is allowed,** from the chapter's Drive or anywhere else (Dropbox, Canva, OneDrive, a website). Before "Add file" turns on, HQ checks the link opens for anyone without signing in, using the safe link reader (the link previews ticket: http and https only, no private addresses, 5 seconds, no cookies).
+- **The owner check becomes a warning.** A Drive file outside the chapter's Drive is accepted with "This file isn't in the chapter's Drive. If its owner deletes it or stops sharing it, it stops opening." The account check (picked as a position account you hold) applies only to "Choose from Google Drive", which still needs a position account.
+- **Link sharing:** for a Drive file the officer picked, HQ still offers "Turn on link sharing".
+- **The daily check** covers linked files too: a link that stops opening is marked "No longer available", as for picked files.
+- **Previews:** Shared files shows thumbnails and an in-app preview (Google's viewer for Drive files and PDFs, the image for images, the link card for web pages), read the same way members' browsers would.

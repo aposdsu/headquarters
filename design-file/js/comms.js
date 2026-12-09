@@ -15,7 +15,7 @@
   };
   for (var ic in ADD) if (!window.ICONS[ic]) window.ICONS[ic] = ADD[ic];
 
-  if (!SCR.OFFICER_NAV.some(function (t) { return t[0] === 'group-email'; })) SCR.OFFICER_NAV.push(['group-email', 'Group email', 'mail']);
+  if (!SCR.OFFICER_NAV.some(function (t) { return t[0] === 'group-email'; })) SCR.OFFICER_NAV.splice(SCR.OFFICER_NAV.map(function (t) { return t[0]; }).indexOf('reports') + 1, 0, ['group-email', 'Group email', 'mail']); // after Reports, before the people pages
   var isD = function (ctx) { return ctx.size === 'desktop'; };
   var bsz = function (ctx) { return isD(ctx) ? 'md' : 'lg'; };
   var ME = function () { return D.member(D.me); };
@@ -120,11 +120,13 @@
     return SCR.sheet(ctx, { title: null, body: U.input({ icon: 'search', ph: ph, state: 'focus' }) + '<div style="margin:12px -16px 0">' + rows + '</div>', cls: 'tall', foot: chosenN + sp + done });
   }
   function emailPreview(ctx, st) {
-    var d = ctx.size !== 'phone', none = !!st.blank, name = none ? 'Alex' : 'Jordan';
+    // "Show another member" moves to the next member in the audience.
+    var AS = [['Jordan', 'Jordan Lee', 'jordan.lee@example.edu'], ['Hannah', 'Hannah Park', 'hannah.park@example.edu'], ['Maya', 'Maya Chen', 'maya.chen@example.edu']], as = AS[(+st.pv || 0) % AS.length];
+    var d = ctx.size !== 'phone', none = !!st.blank, name = none ? 'Alex' : as[0];
     var kv = function (k, v) { return d ? '<div class="fact-l"><div class="k">' + k + '</div><div>' + v + '</div></div>' : '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
-    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@hq.aposdsu.org&gt;') + kv('Reply to', esc(SENDER.name) + ' &lt;' + esc(SENDER.email) + '&gt;') + kv('To', none ? '<span class="muted">(nobody chosen yet)</span>' : 'Jordan Lee &lt;jordan.lee@example.edu&gt;') + kv('Subject', none ? '<span class="muted">(no subject yet)</span>' : esc(EMAILS[0].s)) +
+    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@hq.aposdsu.org&gt;') + kv('Reply to', esc(SENDER.name) + ' &lt;' + esc(SENDER.email) + '&gt;') + kv('To', none ? '<span class="muted">(nobody chosen yet)</span>' : esc(as[1]) + ' &lt;' + esc(as[2]) + '&gt;') + kv('Subject', none ? '<span class="muted">(no subject yet)</span>' : esc(EMAILS[0].s)) +
       '<div class="cm-mail-b">' + msgHtml(none ? 'Hi {first name},' : MESSAGE, name) + '<div class="cm-mail-f">' + esc(SENDER.name) + (none ? ' sent this through APO HQ.' : ' sent this to Actives, PNMs and Behind on Service through APO HQ.') + ' Reply to reach Alex.</div></div></section>';
-    var body = '<p class="t-small muted" style="margin-bottom:12px">' + (none ? 'Nobody is chosen yet, so this shows your own name.' : 'As Jordan Lee will get it. <a href="#" class="ul">Show another member</a>') + '</p>' + mail;
+    var body = '<p class="t-small muted" style="margin-bottom:12px">' + (none ? 'Nobody is chosen yet, so this shows your own name.' : 'As ' + esc(as[1]) + ' will get it. <a href="#" class="ul" data-act="rs:email-new:pv:' + ((+st.pv || 0) + 1) + '">Show another member</a>') + '</p>' + mail;
     // Phones: as tall as its content (up to 90%), Close full width as every sheet footer.
     return SCR.modal(ctx, { title: 'Preview', body: body, cls: ctx.size === 'phone' ? (none ? '' : 'tall') : 'wide', foot: fbtn(ctx, 'Close', { act: 'rs:email-new:overlay:' }), stack: true });
   }
@@ -152,10 +154,12 @@
       (blank ? '' : '<div style="margin-top:8px">' + audBox(ctx) + '</div><p class="t-small muted" style="margin-top:8px">Covers 70 members. 2 will be skipped because their email bounces.</p>') + '</div>';
     var subject = U.field({ label: 'Subject', inp: { value: blank ? '' : EMAILS[0].s, state: st.errors ? 'error' : '' }, err: st.errors ? 'Add a subject.' : null });
     // The field's toolbar ends the field, so "Insert first name" sits under the line being written (above the keyboard on phones).
-    var tb = '<div class="cm-tb">' + U.btn('Insert first name', { size: 'sm', icon: 'braces' }) + '</div>';
+    // It puts {first name} where the cursor is: the demo's cursor rests at the end of the message.
+    var tb = '<div class="cm-tb">' + U.btn('Insert first name', { size: 'sm', icon: 'braces', act: 'rs:email-new:ins:' + ((+st.ins || 0) + 1) }) + '</div>';
+    var insd = new Array((+st.ins || 0) + 1).join(' {first name}');
     var message = '<div class="field"><div class="f-label"><span>Message</span></div><div class="f-hint">Plain text. A blank line starts a paragraph. {first name} becomes each member’s first name.</div>' +
-      '<div class="cm-msgbox' + (st.braceErr ? ' error' : '') + '"><div class="ta cm-ta">' + esc(blank ? 'Hi {first name},\n\n' : st.braceErr ? MESSAGE.replace('\n\nAlex', '\n\nThanks, {name}') : MESSAGE) + '</div>' + tb + '</div>' + (st.braceErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>HQ only fills in {first name}. Change or remove {name}.</span></div>' : '') + '</div>';
-    var from = '<div style="margin-top:16px">' + U.box({ body: U.fact('mail', 'From APO HQ', 'notifications@hq.aposdsu.org') + U.fact('reply', 'Replies go to you', esc(SENDER.email), { second2: '<a href="#" class="ul">Change it in your profile</a>' }) }) + '</div>';
+      '<div class="cm-msgbox' + (st.braceErr ? ' error' : '') + '"><div class="ta cm-ta">' + esc((blank ? 'Hi {first name},\n\n' : st.braceErr ? MESSAGE.replace('\n\nAlex', '\n\nThanks, {name}') : MESSAGE) + insd) + '</div>' + tb + '</div>' + (st.braceErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>HQ only fills in {first name}. Change or remove {name}.</span></div>' : '') + '</div>';
+    var from = '<div style="margin-top:16px">' + U.box({ body: U.fact('mail', 'From APO HQ', 'notifications@hq.aposdsu.org') + U.fact('reply', 'Replies go to you', esc(SENDER.email), { second2: '<a href="#" class="ul" data-go="profile-edit">Change it in your profile</a>' }) }) + '</div>';
     var buttons = d ? '<div class="btn-row" style="margin-top:32px">' + U.btn('Send', { v: 'primary', act: sendAct }) + U.btn('Preview', { icon: 'eye', act: 'rs:email-new:overlay:preview' }) + U.btn('Cancel', { v: 'invisible', go: 'group-email' }) + '</div>' : '';
     var overlay = st.overlay === 'picker' && !d ? audPicker(ctx) : st.overlay === 'preview' ? emailPreview(ctx, st) : st.overlay === 'confirm' || st.overlay === 'sending' ? sendConfirm(ctx, st) : '';
     return { nav: 'group-email', back: 'Group email', width: 'form', body: head(ctx, 'New email') + flashes + '<div class="form">' + to + subject + message + from + buttons + '</div>',
@@ -175,12 +179,12 @@
       ? '<div class="fact">' + I('send', 16) + '<div class="fv"><div class="tnum">40 of 68 sent</div><div class="pbar thin" role="progressbar" aria-label="40 of 68 sent" aria-valuenow="40" aria-valuemin="0" aria-valuemax="68"><i style="width:59%"></i></div><div class="f2" style="margin-top:8px">You can leave this page. Sending carries on.</div></div></div>'
       : U.fact('send', st.noskip ? '70 sent' : '68 sent', st.noskip ? null : '2 skipped', { bad: true });
     var facts = U.box({ body: U.fact('users', 'To ' + esc(e.to), '70 members') + sentFact + U.fact('reply', 'Replies go to ' + esc(SENDER.email)) }) +
-      '<p class="t-small muted" style="margin-top:8px">Addresses that bounce after sending are marked on the roster check within the hour.</p>';
+      '<p class="t-small muted" style="margin-top:8px">Addresses that bounce after sending are marked in Members and invitations within the hour.</p>';
     var msg = '<h2 class="t-section section-h">Message</h2>' + U.box({ body: '<div class="cm-msg">' + esc(MESSAGE) + '</div>' });
     var skipped = st.noskip ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Skipped', counter: 2, body: '<div class="row t-small muted" style="display:block">Their email bounces, so HQ didn’t send to them. Once their address is corrected, email them yourself.</div>' +
       // The label shares the name's line; the address gets the row's full width under it and breaks anywhere rather than being cut.
       ['gl', 'nw'].map(function (id) { var m = D.member(id); return '<div class="row">' + U.av(m, d ? 32 : 40) + '<div class="row-main"><div class="cm-etitle"><div class="row-title">' + esc(U.name(m)) + '</div>' + U.lbl('danger', 'Email bounces') + '</div><div class="row-meta cm-addr">' + esc(m.email.replace('.edu', id === 'gl' ? '' : '.ed')) + '</div></div></div>'; }).join('') +
-      '<a class="row row-link" href="#" data-go="roster-check"><div class="row-main"><div class="row-title" style="font-weight:400;color:var(--link)">Correct them on the roster check</div></div>' + I('chevron-right', 16, 'chev') + '</a>' }) + '</div>';
+      '<a class="row row-link" href="#" data-act="rsm:members:tab=members|qBounce=true|qMissing=false|qNever=false|q2fa=false|frows="><div class="row-main"><div class="row-title" style="font-weight:400;color:var(--link)">Correct them in Members and invitations</div></div>' + I('chevron-right', 16, 'chev') + '</a>' }) + '</div>';
     var title = '<h1 class="t-page">' + esc(e.s) + '</h1>';
     var body;
     if (st.loading) {
@@ -195,43 +199,77 @@
   };
 
   /* ================= Shared files ================= */
-  var KIND = { doc: ['Google Doc', 'file-text'], sheet: ['Google Sheet', 'file-spreadsheet'], slides: ['Google Slides', 'presentation'], pdf: ['PDF', 'file'], image: ['Image', 'image'], other: ['File', 'file'] };
+  var KIND = { doc: ['Google Doc', 'file-text'], sheet: ['Google Sheet', 'file-spreadsheet'], slides: ['Google Slides', 'presentation'], pdf: ['PDF', 'file'], image: ['Image', 'image'], web: ['Web page', 'link'], other: ['File', 'file'] };
+  // th: the thumbnail (Components › File preview › Thumbnails), drawn by THUMB below; site: a link's site (links have no Updated date).
   var FILES = [
-    { id: 'f1', name: 'Rush week schedule', drive: 'Rush_schedule_FINAL_v3', kind: 'doc', added: 'Mar 12', by: 'pr', updated: 'Mar 14' },
-    { id: 'f2', name: 'Spring 2027 budget', kind: 'sheet', added: 'Mar 9', by: 'mc', updated: 'Mar 13' },
-    { id: 'f7', name: 'Spring formal flyer', kind: 'image', added: 'Mar 5', by: 'hp', updated: 'Mar 5' },
-    { id: 'f4', name: 'Chapter retreat slides', kind: 'slides', added: 'Feb 20', by: 'df', updated: 'Mar 1' },
-    { id: 'f3', name: 'Potential New Member handbook', kind: 'pdf', added: 'Feb 2', by: 'am', updated: 'Jan 28' },
+    { id: 'f1', name: 'Rush week schedule', drive: 'Rush_schedule_FINAL_v3', kind: 'doc', added: 'Mar 12', by: 'pr', updated: 'Mar 14', th: 'doc' },
+    { id: 'f2', name: 'Spring 2027 budget', kind: 'sheet', added: 'Mar 9', by: 'mc', updated: 'Mar 13', th: 'sheet' },
+    { id: 'f8', name: 'Service project ideas', kind: 'web', site: 'canva.com', added: 'Mar 7', by: 'hp', th: 'web', desc: 'A Canva whiteboard of service project ideas for spring.' },
+    { id: 'f7', name: 'Rush week poster', kind: 'image', added: 'Mar 5', by: 'hp', updated: 'Mar 5', th: 'poster' },
+    { id: 'f4', name: 'Chapter retreat slides', kind: 'slides', added: 'Feb 20', by: 'df', updated: 'Mar 1', th: 'slides' },
+    { id: 'f9', name: 'Section conference packet', kind: 'pdf', site: 'dropbox.com', added: 'Feb 11', by: 'am', th: 'pdf2' },
+    { id: 'f3', name: 'Potential New Member handbook', kind: 'pdf', added: 'Feb 2', by: 'am', updated: 'Jan 28', th: 'pdf' },
     { id: 'f5', name: 'Service partner contacts', kind: 'sheet', added: 'Jan 30', by: 'ak', updated: 'Mar 10', gone: true },
     { id: 'f6', name: 'Bylaws', kind: 'pdf', added: 'Jan 18', by: 'df', updated: 'Jan 18' }
   ];
+  // The list Shared files shows: a test data set's own (js/testdata.js 'files.shared'), else the files above.
+  function filesAll() { return window.TD ? TD.get('files.shared', FILES) : FILES; }
+  // Opening a file opens its preview (Components › File preview); the preview's button opens it in a new tab, and the demo says so.
+  var DRIVE = ' data-act="toast:Opens in Google Drive."';
   var GONE_LINE = 'Google can’t open it anymore. Fix its sharing in Drive, or remove it.';
-  function sq(kind, size, bad) { return '<span class="thumb' + (bad ? ' bad' : '') + '"' + (size === 32 ? ' style="width:32px;height:32px"' : '') + '>' + I(bad ? 'circle-alert' : KIND[kind][1], 16) + '</span>'; }
+  // Placeholder pictures for thumbnails and previews: a page's top, a sheet, a slide, a poster, a page's share image.
+  // They stand for Google's thumbnails and the files themselves, so they're drawn as content, in neutral greys.
+  var THUMB = (function () {
+    function svg(w, h, inner, bg) { return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><rect width="' + w + '" height="' + h + '" fill="' + (bg || '#ffffff') + '"/>' + inner + '</svg>'); }
+    function bars(x, y, ws, step, hh, c) { var s = ''; ws.forEach(function (w, i) { if (w) s += '<rect x="' + x + '" y="' + (y + i * step) + '" width="' + w + '" height="' + hh + '" rx="3" fill="' + (c || '#bdc1c6') + '"/>'; }); return s; }
+    var L = [640, 610, 655, 590, 0, 640, 620, 470, 0, 650, 600, 630, 520, 0, 640, 610, 380];
+    var doc = svg(850, 1100, bars(100, 100, [380], 0, 30, '#3c4043') + bars(100, 160, [220], 0, 14, '#80868b') + bars(100, 230, L, 34, 13) + bars(100, 840, [300], 0, 20, '#3c4043') + bars(100, 890, [640, 600, 520], 34, 13));
+    var grid = ''; for (var gx = 0; gx <= 850; gx += 120) grid += '<rect x="' + gx + '" y="0" width="1" height="1100" fill="#dadce0"/>'; for (var gy = 0; gy <= 1100; gy += 36) grid += '<rect x="0" y="' + gy + '" width="850" height="1" fill="#dadce0"/>';
+    var cells = ''; for (var r = 1; r < 18; r++) for (var c = 0; c < 6; c++) cells += '<rect x="' + (c * 120 + 12) + '" y="' + (r * 36 + 12) + '" width="' + [70, 50, 84, 40, 60, 76][(r + c) % 6] + '" height="11" rx="2" fill="#9aa0a6"/>';
+    var sheet = svg(850, 1100, '<rect width="850" height="36" fill="#e8eaed"/>' + grid + cells + bars(12, 12, [60, 0], 0, 11, '#5f6368'));
+    var slides = svg(1600, 900, '<rect x="0" y="0" width="1600" height="900" fill="#3c4043"/>' + bars(120, 330, [900], 0, 72, '#ffffff') + bars(120, 450, [560], 0, 34, '#bdc1c6') + '<rect x="120" y="760" width="120" height="16" rx="3" fill="#9aa0a6"/>', '#3c4043');
+    var pdf = svg(850, 1100, '<rect x="345" y="120" width="160" height="160" rx="80" fill="#e8eaed"/><rect x="385" y="160" width="80" height="80" rx="8" fill="#9aa0a6"/>' + bars(185, 340, [480], 0, 34, '#3c4043') + bars(265, 400, [320], 0, 16, '#80868b') + bars(100, 500, L, 34, 13));
+    var pdf2 = svg(850, 1100, '<rect width="850" height="210" fill="#5f6368"/>' + bars(100, 80, [460], 0, 34, '#ffffff') + bars(100, 136, [260], 0, 16, '#dadce0') + bars(100, 280, [200], 0, 18, '#3c4043') + bars(100, 330, L, 34, 13));
+    var poster = svg(800, 1000, '<rect width="800" height="1000" fill="#2d4f3a"/><circle cx="400" cy="330" r="170" fill="#e9c46a"/><rect x="0" y="560" width="800" height="440" fill="#1f3a2a"/>' + bars(120, 640, [560], 0, 70, '#ffffff') + bars(200, 740, [400], 0, 30, '#e9c46a') + bars(240, 800, [320], 0, 20, '#dadce0'), '#2d4f3a');
+    var web = svg(1200, 630, '<rect width="1200" height="630" fill="#f1f3f4"/><rect x="60" y="60" width="330" height="230" rx="16" fill="#fbbc04"/><rect x="430" y="60" width="330" height="230" rx="16" fill="#9ec5e8"/><rect x="800" y="60" width="330" height="230" rx="16" fill="#a8dab5"/><rect x="60" y="330" width="330" height="230" rx="16" fill="#f6aea9"/><rect x="430" y="330" width="330" height="230" rx="16" fill="#d7aefb"/><rect x="800" y="330" width="330" height="230" rx="16" fill="#fdd663"/>' + bars(100, 110, [200, 150], 40, 18, '#3c4043') + bars(470, 110, [220, 120], 40, 18, '#3c4043') + bars(840, 110, [180, 160], 40, 18, '#3c4043'), '#f1f3f4');
+    return { doc: doc, sheet: sheet, slides: slides, pdf: pdf, pdf2: pdf2, poster: poster, web: web };
+  })();
+  function sq(kind, size, bad, th) {
+    if (th && !bad && THUMB[th]) return '<span class="thumb fp-th"' + (size === 32 ? ' style="width:32px;height:32px"' : '') + '><img src="' + THUMB[th] + '" alt=""></span>';
+    return '<span class="thumb' + (bad ? ' bad' : '') + '"' + (size === 32 ? ' style="width:32px;height:32px"' : '') + '>' + I(bad ? 'circle-alert' : KIND[kind][1], 16) + '</span>';
+  }
+  // A file's first metadata word(s): the kind, and for a link its site.
+  function kindLine(f) { return KIND[f.kind][0] + (f.site ? ' · ' + esc(f.site) : ''); }
+  // Opening a file from the list opens its preview (Shared files › Opening a file).
+  function pvAct(f) { return ' data-act="rsm:files:overlay=preview|pv=' + f.id + '|pvm=|pvs=|pvx="'; }
+  // A file uploaded through HQ (Shared files › Adding a file › Upload). st.uploaded: true (just now) | 'earlier' (Mar 5, for the new-version frames)
+  function upFile(st) { var early = st.uploaded === 'earlier'; return { id: 'fu', name: 'Spring formal flyer', kind: 'pdf', added: early ? 'Mar 5' : 'Mar 15', by: D.me, updated: early && !st.newver ? 'Mar 5' : 'Mar 15', uploaded: true, th: 'poster' }; }
   var OPEN = null; // the files menu open while S.files draws (tablet and desktop draw it under its trigger)
+  function menuOpen(ctx, f) { return ctx.size !== 'phone' && ((OPEN === 'rowmenu' && f.name === 'Rush week schedule') || (OPEN === 'gonemenu' && f.gone) || (OPEN === 'upmenu' && f.uploaded) || (OPEN === 'linkmenu' && f.id === 'f8')); }
   function more(ctx, f, act) {
-    var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: isD(ctx) ? 'md' : 'lg', act: act || 'rs:files:overlay:rowmenu', cls: 'cm-more' });
-    var open = ctx.size !== 'phone' && ((OPEN === 'rowmenu' && f.name === 'Rush week schedule') || (OPEN === 'gonemenu' && f.gone));
-    return open ? anchor(b, rowMenu(ctx, !!f.gone), { cls: 'cm-more' }) : b;
+    var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: isD(ctx) ? 'md' : 'lg', act: act || (f.uploaded ? 'rs:files:overlay:upmenu' : f.site ? 'rs:files:overlay:linkmenu' : 'rs:files:overlay:rowmenu'), cls: 'cm-more' });
+    return menuOpen(ctx, f) ? anchor(b, rowMenu(ctx, !!f.gone, !!f.uploaded, false, !!f.site), { cls: 'cm-more' }) : b;
   }
   function fileRow(ctx, f, manage, hl) {
     var meta = f.gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '<span>Added by ' + who(f.by) + ', ' + esc(f.added) + '</span></div>' + (manage ? '<div class="row-meta">' + GONE_LINE + '</div>' : '')
-      : '<div class="row-meta">' + KIND[f.kind][0] + ' · Updated ' + esc(f.updated) + '</div><div class="row-meta">Added by ' + who(f.by) + ', ' + esc(f.added) + '</div>';
-    var tag = f.gone || (ctx.size !== 'phone' && OPEN === 'rowmenu' && f.name === 'Rush week schedule') ? 'div' : 'a'; // no link inside a link while its menu is open
-    // With a "…" the row ends with it alone: the external-link glyph goes, and the accessible name still says it opens in Drive.
-    return '<' + tag + ' class="row' + (f.gone ? '' : ' row-link') + (hl ? ' is-hover' : '') + '"' + (f.gone ? '' : ' href="#" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens in Google Drive"') + '>' + sq(f.kind, 40, f.gone) +
-      '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div>' + meta + '</div>' + (f.gone || manage ? '' : I('external-link', 16, 'chev')) + (manage ? more(ctx, f, f.gone ? 'rs:files:overlay:gonemenu' : null) : '') + '</' + tag + '>';
+      : '<div class="row-meta">' + kindLine(f) + (f.site ? '' : ' · Updated ' + esc(f.updated)) + '</div><div class="row-meta">Added by ' + who(f.by) + ', ' + esc(f.added) + '</div>';
+    var tag = f.gone || menuOpen(ctx, f) ? 'div' : 'a'; // no link inside a link while its menu is open
+    // The row opens the preview in HQ, so it ends with its "…" or nothing: no external-link glyph (Shared files › List view).
+    return '<' + tag + ' class="row' + (f.gone ? '' : ' row-link') + (hl ? ' is-hover' : '') + '"' + (f.gone ? '' : ' href="#" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens a preview"' + pvAct(f)) + '>' + sq(f.kind, 40, f.gone, f.th) +
+      '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div>' + meta + '</div>' + (manage ? more(ctx, f, f.gone ? 'rs:files:overlay:gonemenu' : null) : '') + '</' + tag + '>';
   }
   function fileTable(ctx, files, manage) {
     var th = '<thead><tr><th><button class="sort" type="button">Name ' + I('arrow-up-down', 16) + '</button></th><th>Kind</th><th>Added by</th><th><button class="sort on" type="button">Added ' + I('arrow-down', 16) + '</button></th><th><button class="sort" type="button">Last updated ' + I('arrow-up-down', 16) + '</button></th>' + (manage ? '<th style="width:44px"><span class="sr-only">Actions</span></th>' : '') + '</tr></thead>';
     var tr = files.map(function (f) {
-      return '<tr><td><span class="who cm-name">' + I(f.gone ? 'circle-alert' : KIND[f.kind][1], 16, f.gone ? 'cm-bad' : 'muted') + (f.gone ? '<span>' + esc(f.name) + '</span>' : '<a href="#" class="strong">' + esc(f.name) + '<span class="sr-only">, opens in Google Drive</span></a>') + '</span></td><td class="nw">' + KIND[f.kind][0] + '</td><td class="nw"><span class="who">' + U.av(D.member(f.by), 24) + who(f.by) + '</span></td><td class="nw tnum">' + esc(f.added) + '</td><td class="nw">' + (f.gone ? U.lbl('danger', 'No longer available') : '<span class="tnum">' + esc(f.updated) + '</span>') + '</td>' + (manage ? '<td style="padding:6px 8px">' + more(ctx, f, f.gone ? 'rs:files:overlay:gonemenu' : null) + '</td>' : '') + '</tr>';
+      return '<tr><td><span class="who cm-name">' + I(f.gone ? 'circle-alert' : KIND[f.kind][1], 16, f.gone ? 'cm-bad' : 'muted') + (f.gone ? '<span>' + esc(f.name) + '</span>' : '<a href="#" class="strong"' + pvAct(f) + '>' + esc(f.name) + '<span class="sr-only">, opens a preview</span></a>') + '</span></td><td class="nw">' + kindLine(f) + '</td><td class="nw"><span class="who">' + U.av(D.member(f.by), 24) + who(f.by) + '</span></td><td class="nw tnum">' + esc(f.added) + '</td><td class="nw">' + (f.gone ? U.lbl('danger', 'No longer available') : f.site ? '<span class="muted" aria-hidden="true">–</span><span class="sr-only">Not known</span>' : '<span class="tnum">' + esc(f.updated) + '</span>') + '</td>' + (manage ? '<td style="padding:6px 8px">' + more(ctx, f, f.gone ? 'rs:files:overlay:gonemenu' : null) + '</td>' : '') + '</tr>';
     }).join('');
     return '<div class="tbl-wrap"><table class="tbl">' + th + '<tbody>' + tr + '</tbody></table></div>';
   }
   function fileTiles(ctx, files, manage) {
     return '<div class="grid-tiles">' + files.map(function (f) {
-      return '<div class="tile" tabindex="0"><div class="tile-prev' + (f.gone ? ' cm-tile-bad' : '') + '">' + I(f.gone ? 'circle-alert' : KIND[f.kind][1], 32) + '</div><div class="tile-foot"><div style="flex:1;min-width:0"><div class="nm">' + esc(f.name) + '</div>' +
-        (f.gone ? '<div style="margin-top:4px">' + U.lbl('danger', 'No longer available') + '</div>' : '<div class="t-small muted">Updated ' + esc(f.updated) + '</div>') + '</div>' + (manage ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: 'md' }) : '') + '</div></div>';
+      var prev = f.th && !f.gone && THUMB[f.th] ? '<img class="fp-timg" src="' + THUMB[f.th] + '" alt="">' : I(f.gone ? 'circle-alert' : KIND[f.kind][1], 32);
+      return '<div class="tile" tabindex="0"' + (f.gone ? '' : ' role="link" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens a preview"' + pvAct(f)) + '><div class="tile-prev' + (f.gone ? ' cm-tile-bad' : '') + '">' + prev + '</div><div class="tile-foot"><div style="flex:1;min-width:0"><div class="nm">' + esc(f.name) + '</div>' +
+        (f.gone ? '<div style="margin-top:4px">' + U.lbl('danger', 'No longer available') + '</div>' : '<div class="t-small muted">' + (f.site ? kindLine(f) : 'Updated ' + esc(f.updated)) + '</div>') + '</div>' + (manage ? more(ctx, f, f.gone ? 'rs:files:overlay:gonemenu' : null) : '') + '</div></div>';
     }).join('') + '</div>';
   }
   function skelTiles() { var s = ''; for (var i = 0; i < 4; i++) s += '<div class="tile"><div class="tile-prev"></div><div style="padding:8px"><span class="skel" style="display:block;width:80%"></span><span class="skel" style="display:block;width:45%;margin-top:8px"></span></div></div>'; return '<div class="grid-tiles">' + s + '</div>'; }
@@ -252,60 +290,238 @@
     var cancel = fbtn(ctx, o.cancel || 'Cancel', { act: o.cancelAct || 'close-overlay' });
     var other = o.other ? fbtn(ctx, o.other, { act: o.otherAct }) : '';
     // Link sharing is fixed in Drive, so its button comes first on phones and last (rightmost) on tablet and desktop.
-    var drive = o.drive ? fbtn(ctx, 'Open in Google Drive', { icon: 'external-link' }) : '';
+    var drive = o.drive ? fbtn(ctx, 'Open in Google Drive', { icon: 'external-link', act: 'toast:Opens in Google Drive.' }) : '';
     var buttons = isD(ctx) ? cancel + other + drive + primary : primary + drive + other + cancel;
     return SCR.modal(ctx, { title: o.title, body: body, foot: buttons, stack: true });
   }
   var ACCOUNT_OK = ['ok', 'From leadership@aposdsu.org, a position account you hold'];
   var OWNER_OK = ['ok', 'Owned by aposdsu.org'];
   var LINK_OK = ['ok', 'Anyone with the link can open it'];
+  var LINK_ON = ['ok', 'Anyone with the link can open it', 'Turned on by HQ.'];
+  function TURN_ON(r) { return r === 'files' ? 'seq:rs:files:check:linking~900~rs:files:check:linked' : 'seq:rs:meeting:mcheck:turning~900~rs:meeting:mcheck:turned'; }
   var FAILS = {
     accountmulti: [['bad', 'Picked as treasurer@aposdsu.org', 'That isn’t the account of a position you hold. Pick again, signed in to Google as secretary@aposdsu.org or service@aposdsu.org.']],
     account: [['bad', 'Picked as treasurer@aposdsu.org', 'That isn’t the account of a position you hold. Pick again, signed in to Google as leadership@aposdsu.org.']],
     owner: [ACCOUNT_OK, ['bad', 'Owned by marcus.brown@gmail.com, outside aposdsu.org', 'Shared files must live in the chapter’s Drive. Move it to a chapter shared drive, or make a copy in leadership@aposdsu.org’s Drive, then pick that.']],
-    link: [ACCOUNT_OK, OWNER_OK, ['bad', 'Only people given access can open it', 'In Google Drive, choose Share and set General access to “Anyone with the link”, then pick it again.']],
+    link: [ACCOUNT_OK, OWNER_OK, ['bad', 'Only people given access can open it', 'HQ can turn it on for you, or you can do it in Google Drive.']],
     cantread: [ACCOUNT_OK, OWNER_OK, ['bad', 'You can’t see who this file is shared with', 'Ask its owner, Marcus Brown, to set General access to “Anyone with the link”.']],
     trash: [ACCOUNT_OK, ['bad', 'This file is in the trash', 'Restore it in Google Drive, then pick it again.']]
   };
-  function addDialog(ctx, st) {
-    var c = st.check || 'ok', o = { title: 'Add to shared files', name: 'Rush week schedule', kind: 'doc' };
-    if (c === 'checking') { o.checking = true; o.primary = 'Add file'; }
-    else if (c === 'ok' || c === 'adding') {
-      o.checks = [ACCOUNT_OK, OWNER_OK, LINK_OK];
-      // Phones start focus on the sheet's title, so the keyboard doesn't cover the checks.
-      o.extra = '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. The file in Drive keeps its name.', inp: { value: 'Rush week schedule', state: ctx.size === 'phone' ? '' : 'focus' } }) + '</div><p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>';
-      o.primary = 'Add file'; o.primaryAct = 'rsm:files:overlay=|added=true|toast=Added Rush week schedule. Members were notified.'; o.saving = c === 'adding'; o.savingText = 'Adding…';
-    } else if (c === 'already') {
-      o.flash = U.flash('info', 'Rush week schedule is already in shared files.', 'Added by Priya Raman on Mar 12. <a href="#" class="ul">Show it</a>');
-      o.other = 'Pick another file'; o.otherAct = 'rs:files:overlay:google';
-    } else if (c === 'gdown') {
-      o.flash = U.flash('danger', 'Google didn’t answer. Try again in a minute.'); o.other = 'Try again'; o.otherAct = 'rs:files:check:checking';
-    } else if (c === 'refused') {
-      o.flash = U.flash('danger', 'You can’t add files right now.', 'Ask an admin if you think you should.'); o.cancel = 'Close';
-    } else { o.checks = FAILS[c]; o.other = 'Pick another file'; o.otherAct = 'rs:files:overlay:google'; o.drive = c === 'link'; }
-    return checkDialog(ctx, o);
-  }
   // Google's own screen stands here. Not drawn: DESIGN.md › Shared files › Don't.
-  function googleStandIn(ctx, title) {
+  // The demo can pick a file that passes every check, or one only people given access can open (HQ turns link sharing on).
+  // o (the Add file dialog's picker): { ok, link, close } acts in place of the minutes' own.
+  function googleStandIn(ctx, title, r, o) {
+    var m = r === 'meeting', pick = function (c) { return m ? 'rsm:meeting:overlay=mcheck|mcheck=' + c : 'rsm:files:overlay=check|check=' + c; };
+    o = o || { ok: pick('ok'), link: pick('link'), close: m ? 'rs:meeting:overlay:' : 'rs:files:overlay:' };
     return '<div class="backdrop"></div><div class="cm-google open-in" role="img" aria-label="Google’s own screen opens here"><div class="nd"><div class="t-section" style="color:var(--fg-default)">Google’s file picker</div><p style="margin-top:8px">Google’s own screen opens here, titled “' + esc(title) + '”. HQ draws nothing of its own while it’s open.</p><div class="btn-row" style="justify-content:center;margin-top:16px">' +
-      U.btn('Demo: pick a file', { act: 'rs:files:overlay:check' }) + U.btn('Demo: close it', { act: 'rs:files:overlay:' }) + '</div></div></div>';
+      U.btn('Demo: pick a file', { act: o.ok }) + U.btn('Demo: pick one only some can open', { act: o.link }) + U.btn('Demo: close it', { act: o.close }) + '</div></div></div>';
   }
-  function rowMenu(ctx, gone) {
-    var items = (gone ? '<a href="#" class="menu-item">' + I('external-link', 16) + 'Open in Google Drive</a><div class="menu-div"></div>' : '') + '<a href="#" class="menu-item" data-act="rs:files:overlay:rename">' + I('pencil', 16) + 'Rename…</a><div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rs:files:overlay:remove">' + I('trash-2', 16) + 'Remove…</a>';
-    var name = gone ? 'Service partner contacts' : 'Rush week schedule';
-    if (ctx.size === 'phone') return SCR.sheet(ctx, { title: name, body: '<div class="more-list">' + items + '</div>' });
+
+  /* ---------- The Add file dialog (Components › File upload field › The Add file dialog; Shared files › Adding a file) ----------
+     Shared files, the event form's Files and the organiser's Add file all open it. Its state lives on the route's own state:
+     afm '' (Upload, to start) | 'link'; afu (Upload) '' | progress | done | adding | big | kind | stopped | gdown | nosetup; afp (percent);
+     afl (Link) '' | checking | ok | okext | signin | private | linking | linked | missing | unreach | notlink | already | adding;
+     aff (what the check found: FOUND); afurl (the link); afg (Google's picker open); afas (the position accounts menu); afopen (Google's
+     script loading); afno (the member can't add files anymore). The demo's af: acts (ADDFILE.act, below) move it along. */
+  var FOUND = {
+    doc: { name: 'Spring retreat packing list', kind: 'doc', site: 'docs.google.com', th: 'doc', url: 'https://docs.google.com/document/d/1qR8vT/edit' },
+    priv: { name: 'Exec board notes', kind: 'doc', site: 'docs.google.com', th: 'doc', url: 'https://docs.google.com/document/d/1pRiv8/edit' },
+    pdfx: { name: 'Regional retreat agenda', kind: 'pdf', site: 'drive.google.com', th: 'pdf2', url: 'https://drive.google.com/file/d/1Lm4Xo/view' },
+    web: { name: 'Formal ticket design', kind: 'web', site: 'canva.com', th: 'web', url: 'https://www.canva.com/design/DAFq2/view' }
+  };
+  var AF_FAIL = {
+    signin: ['It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again.'],
+    private: ['Only people given access can open it.', 'HQ can turn on link sharing for you, or you can do it in Google Drive.'],
+    missing: ['That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.'],
+    unreach: ['HQ couldn’t reach it.', 'Check the link and try again.'],
+    notlink: ['That isn’t a link.', 'Paste a whole address, starting with https://.'],
+    already: ['It’s already in shared files.', 'Added by Priya Raman on Mar 12. <a href="#" class="ul" data-act="rsm:files:overlay=|afl=|afurl=">Show it</a>']
+  };
+  // o: { r (route), ev (event files: HQ's own storage, several files, no name field), drive (holds a position account), multi (two or more),
+  //      file ([kind, name, meta] being uploaded), big/kind (their problem lines) }
+  function addFileDialog(ctx, st, o) {
+    var r = o.r, P = 'rsm:' + r + ':', link = st.afm === 'link', phone = ctx.size === 'phone', d = isD(ctx);
+    var body = '<div class="af-sw">' + U.segs([['Upload', 'upload'], ['Link', 'link']], link ? 1 : 0, { aria: 'Add a file by', act: 'af:mode:' + r, alwaysIcon: true }) + '</div>';
+    var primary, other = '', cancelText = 'Cancel', busy = false;
+    if (st.afno) {
+      body = U.flash('danger', 'You can’t add files right now.', 'Ask an admin if you think you should.');
+      return SCR.modal(ctx, { title: 'Add file', body: body, foot: fbtn(ctx, 'Close', { act: 'close-overlay' }), stack: true, cls: 'af-dlg' });
+    }
+    if (!link) {
+      var u = st.afu || '';
+      var hint = o.ev ? 'Images (PNG or JPG) or PDFs up to 10 MB.' : 'PDFs, images, and Word, Excel and PowerPoint files, up to 50 MB.';
+      if (!u) {
+        // The file upload field: the drop area on tablet and desktop, a full-width button on phones.
+        body += '<div class="af-side">' + (phone ? '<div class="f-hint">' + hint + '</div>' + U.btn(o.ev ? 'Choose files' : 'Choose file', { icon: 'upload', full: true, size: 'lg', act: 'af:up:' + r })
+          : '<div class="drop">' + I('upload', 24) + '<div class="lead">' + (o.ev ? 'Drag files here or <a href="#" data-act="af:up:' + r + '">choose files</a>' : 'Drag a file here or <a href="#" data-act="af:up:' + r + '">choose a file</a>') + '</div><div class="t-small">' + hint + '</div></div>') + '</div>';
+        primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: true }); // waits for a file
+      } else {
+        var file = u === 'big' ? o.big[0] : u === 'kind' ? o.kind[0] : o.file;
+        var fileR = '<div class="cm-file">' + sq(file[0], 40) + '<div class="row-main"><div class="row-title cm-2l">' + esc(file[1]) + '</div><div class="row-meta">' + esc(file[2]) + '</div></div></div>';
+        var PROB = {
+          big: [o.big[1], 'Choose another file', 'af:up:' + r],
+          kind: [o.kind[1], 'Choose another file', 'af:up:' + r],
+          stopped: ['The upload stopped. Try again.', 'Try again', 'af:up:' + r + ':resume'],
+          gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', 'af:up:' + r],
+          nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them. You can attach a link instead.', null, null]
+        };
+        var pr = PROB[u];
+        if (pr) {
+          body += '<div class="af-side">' + fileR + '<div style="margin-top:16px">' + U.flash('danger', pr[0]) + '</div></div>';
+          if (pr[1]) other = fbtn(ctx, pr[1], { act: pr[2] }); else cancelText = 'Close';
+          primary = '';
+        } else {
+          var done = u !== 'progress', pct = st.afp == null || st.afp === '' ? (done ? 100 : 45) : Math.max(0, Math.min(100, +st.afp));
+          var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>' + (o.ev ? 'Uploaded' : 'Uploaded to the chapter’s Drive') + '</div></div>'
+            : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading ' + esc(file[1]) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
+          body += '<div class="af-side">' + fileR + '<div style="margin-top:16px">' + status + '</div>' +
+            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Its name in Drive starts the same. Renaming it later changes only its name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+              '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
+          primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !done, loading: u === 'adding', loadingText: 'Adding…' });
+          busy = u === 'adding';
+        }
+      }
+    } else {
+      var l = st.afl || '', f = FOUND[st.aff] || FOUND.doc;
+      // The Link field: typed or pasted, then checked on paste or when it loses focus (the demo listens below).
+      var fld = '<div class="field"><div class="f-label"><label for="af-url">Link</label></div><div class="inp' + (l ? '' : ' focus') + '">' + I('link', 16) + '<input id="af-url" type="url" inputmode="url" autocomplete="off" data-r="' + r + '" value="' + esc(st.afurl || '') + '" placeholder="Paste a link to a file or page"' + (l === 'checking' || l === 'adding' || l === 'linking' ? ' aria-busy="true"' : '') + '></div></div>';
+      var gb = '';
+      if (o.drive) {
+        gb = U.btn('Choose from Google Drive', { v: 'invisible', icon: 'folder', act: o.multi ? P + 'afas=' + (st.afas ? '' : 'true') : 'af:google:' + r, loading: !!st.afopen, loadingText: 'Opening Google Drive…', attrs: o.multi ? { 'aria-haspopup': 'menu', 'aria-expanded': st.afas ? 'true' : 'false' } : null });
+        // Two or more position accounts: a 264px menu under the button, left-aligned to it, on phones too (it opens inside the sheet).
+        if (o.multi && st.afas) gb = anchor(gb, '<div class="popover menu open-in af-as" role="menu" style="width:264px">' + [['Secretary', 'secretary@aposdsu.org'], ['VP Service', 'service@aposdsu.org']].map(function (x) { return '<a href="#" class="menu-item cm-2line" role="menuitem" data-act="af:google:' + r + '"><div><div>' + x[0] + '</div><div class="t-small muted">' + x[1] + '</div></div></a>'; }).join('') + '</div>');
+        gb = '<div class="af-g">' + gb + '</div>';
+      }
+      var res = '';
+      if (l === 'checking') res = '<div class="cm-check af-wait" role="status">' + I('loader-circle', 16, 'spin') + '<div>Checking the link…</div></div>';
+      else if (l === 'ok' || l === 'okext' || l === 'linked' || l === 'adding') {
+        var fr = '<div class="cm-file">' + sq(f.kind, 40, false, f.th) + '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div><div class="row-meta">' + KIND[f.kind][0] + ' · ' + esc(f.site) + '</div></div></div>';
+        var ck = [['ok', 'Anyone can open it', l === 'linked' ? 'Turned on by HQ.' : null]];
+        res = fr + '<div class="cm-checks" style="margin-top:16px">' + ck.map(checkRow).join('') + (l === 'okext' || (l === 'adding' && st.aff === 'pdfx') ? '<div class="cm-check">' + I('circle-alert', 16, 'af-warn') + '<div><div>This file isn’t in the chapter’s Drive.</div><div class="t-small muted">If its owner deletes it or stops sharing it, it stops opening.</div></div></div>' : '') + '</div>' +
+          '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: f.name } }) + '</div>' + (o.ev ? '' : '<p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>');
+      } else if (AF_FAIL[l === 'linking' ? 'private' : l]) {
+        var fl = AF_FAIL[l === 'linking' ? 'private' : l];
+        res = '<div class="cm-checks" role="alert">' + checkRow(['bad', fl[0], fl[1]]) + '</div>';
+      }
+      body += '<div class="af-side">' + fld + gb + (res ? '<div class="af-res">' + res + '</div>' : '') + '</div>';
+      if (l === 'private' || l === 'linking') primary = fbtn(ctx, 'Turn on link sharing', { v: 'primary', act: 'af:turnon:' + r, loading: l === 'linking', loadingText: 'Turning on…' });
+      else primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !(l === 'ok' || l === 'okext' || l === 'linked'), loading: l === 'adding', loadingText: 'Adding…' });
+      busy = l === 'adding';
+    }
+    var cancel = fbtn(ctx, cancelText, { act: 'close-overlay', disabled: busy });
+    var buttons = d ? cancel + other + (primary || '') : (primary || '') + other + cancel;
+    var h = SCR.modal(ctx, { title: 'Add file', body: body, foot: buttons, stack: true, cls: 'af-dlg' });
+    if (busy) h = noClose(h);
+    // Once open, a change inside it (the switch, an upload, a check) redraws its contents without replaying its opening.
+    if (st.afm || st.afu || st.afl || st.afas || st.afopen || st.afg) h = h.replace(/class="(dialog|sheet) open-in/, 'class="$1');
+    if (st.afg) h += googleStandIn(ctx, 'Choose a file to share with the chapter', r, { ok: 'af:pick:' + r + ':doc', link: 'af:pick:' + r + ':priv', close: P + 'afg=' });
+    return h;
+  }
+  // The demo's moves through the dialog. af:<command>:<route>[:<value>]
+  var afTimer = null;
+  function afClassify(url, r) {
+    var u = String(url || '').trim().toLowerCase();
+    if (!u) return ['', ''];
+    if (/\s/.test(u) || !/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$|\?|#)/.test(u)) return ['notlink', ''];
+    if (/404|missing|deleted/.test(u)) return ['missing', ''];
+    if (/unreach|offline|timeout/.test(u)) return ['unreach', ''];
+    if (r === 'files' && /rush/.test(u)) return ['already', ''];
+    var g = /(drive|docs)\.google\.com/.test(u);
+    if (/private|signin|login/.test(u)) return g ? ['private', 'priv'] : ['signin', ''];
+    if (g) return /outside|agenda|conference/.test(u) ? ['okext', 'pdfx'] : ['ok', 'doc'];
+    return ['ok', 'web'];
+  }
+  function afAct(S, v, api) {
+    var p = v.split(':'), cmd = p[0], r = p[1], arg = p.slice(2).join(':');
+    if (r !== 'files' && r !== 'event-form' && r !== 'ev-org') return false;
+    var s = S.rs[r] = S.rs[r] || {};
+    var KEYS = ['afm', 'afu', 'afp', 'afl', 'aff', 'afurl', 'afg', 'afas', 'afopen', 'afno'];
+    var reset = function () { clearInterval(afTimer); KEYS.forEach(function (k) { s[k] = ''; }); };
+    var later = function (ms, fn) { setTimeout(function () { if (fn() !== false) api.render(); }, ms); };
+    switch (cmd) {
+      case 'open': reset(); if (r === 'files') { s.overlay = 'add'; S.overlay = null; } else S.overlay = 'ev-addfile'; if (S.route !== r) { api.go(r); return true; } break;
+      case 'mode': { var m = arg === '1' ? 'link' : ''; if ((s.afm || '') === m) return true; reset(); s.afm = m; break; } // one or the other: switching clears the other side
+      case 'up': {
+        // The device's file chooser is skipped; the bar runs to 100% over 1.5s (reduce motion: it jumps).
+        var from = arg === 'resume' ? (+s.afp || 0) : 0; clearInterval(afTimer);
+        s.afu = 'progress'; s.afp = from;
+        if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { s.afu = 'done'; s.afp = 100; break; }
+        var t0 = Date.now() - from * 15;
+        afTimer = setInterval(function () {
+          if (s.afu !== 'progress' || S.route !== r) { clearInterval(afTimer); return; }
+          s.afp = Math.min(100, Math.round((Date.now() - t0) / 15));
+          if (s.afp >= 100) { clearInterval(afTimer); s.afu = 'done'; api.render(); return; }
+          // Only the bar and its line change between steps, so the dialog doesn't redraw (and replay its opening) each tick.
+          var bar = document.querySelector('#device .af-dlg .cm-upbar'), line = bar && bar.nextElementSibling;
+          if (bar) { bar.setAttribute('aria-valuenow', s.afp); bar.firstChild.style.width = s.afp + '%'; }
+          if (line) line.textContent = 'Uploading… ' + s.afp + '%';
+        }, 100);
+        break;
+      }
+      case 'check': {
+        if (arg === (s.afurl || '') && s.afl && s.afl !== 'checking') return true; // nothing new to check
+        s.afurl = arg; s.afas = ''; var res = afClassify(arg, r);
+        if (!res[0]) { s.afl = ''; break; }
+        s.afl = 'checking'; s.aff = '';
+        later(900, function () { if (s.afl !== 'checking' || s.afurl !== arg) return false; s.afl = res[0]; s.aff = res[1]; });
+        break;
+      }
+      case 'google': s.afas = ''; s.afopen = 'true'; later(600, function () { if (!s.afopen) return false; s.afopen = ''; s.afg = 'true'; }); break;
+      case 'pick': { var fd = FOUND[arg] || FOUND.doc; s.afg = ''; s.afurl = fd.url; s.afl = 'checking'; s.aff = ''; later(900, function () { if (s.afl !== 'checking') return false; s.afl = arg === 'priv' ? 'private' : 'ok'; s.aff = arg; }); break; }
+      case 'turnon': s.afl = 'linking'; later(900, function () { if (s.afl !== 'linking') return false; s.afl = 'linked'; s.aff = s.aff || 'priv'; }); break;
+      case 'add': {
+        var isLink = s.afm === 'link';
+        if (isLink) s.afl = 'adding'; else s.afu = 'adding';
+        later(600, function () {
+          var fd2 = FOUND[s.aff] || FOUND.doc;
+          if (r === 'files') {
+            if (isLink) s.added = s.aff || 'doc'; else s.uploaded = true;
+            s.overlay = null; api.toast('Added ' + (isLink ? fd2.name : 'Spring formal flyer') + '. Members were notified.');
+          } else {
+            if (isLink) s.links = String((+s.links || 0) + 1); else s.up = String((+s.up || 0) + 1);
+            S.overlay = null; if (r === 'ev-org') api.toast('Added.');
+          }
+          reset();
+        });
+        break;
+      }
+      default: return false;
+    }
+    api.render();
+    return true;
+  }
+  // The Link field checks a link when it's pasted, when it loses focus, or on Enter (the demo's stand-in for HQ's check).
+  function afFire(input, val) {
+    var root = input.closest('.hq'); if (!root) return;
+    var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', 'af:check:' + input.getAttribute('data-r') + ':' + String(val).trim()); root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b);
+  }
+  document.addEventListener('paste', function (e) { var t = e.target; if (t && t.id === 'af-url') setTimeout(function () { afFire(t, t.value); }, 0); });
+  document.addEventListener('change', function (e) { var t = e.target; if (t && t.id === 'af-url') afFire(t, t.value); });
+  // In a file's preview, the Left and Right arrow keys move to the previous and next file (Components › File preview › Moving).
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    var t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    var b = document.querySelector('#device .fp-dlg [data-pv="' + (e.key === 'ArrowLeft' ? 'prev' : 'next') + '"]');
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  });
+  window.ADDFILE = { dialog: addFileDialog, act: afAct, thumb: THUMB };
+
+  // link: a link from outside Drive (removing it says the page at the link isn't changed, 2026-12-08).
+  function rowMenu(ctx, gone, up, inPreview, link) {
+    // An uploaded file's menu starts with "Upload a new version…": the file chooser (the demo skips it), then the upload dialog.
+    var items = (gone ? '<a href="#" class="menu-item"' + DRIVE + '>' + I('external-link', 16) + 'Open in Google Drive</a><div class="menu-div"></div>' : '') +
+      (up ? '<a href="#" class="menu-item" data-act="fup:ver">' + I('upload', 16) + 'Upload a new version…</a>' : '') +
+      '<a href="#" class="menu-item" data-act="rs:files:overlay:' + (up ? 'renameup' : link ? 'renamelink' : 'rename') + '">' + I('pencil', 16) + 'Rename…</a><div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rs:files:overlay:' + (up ? 'removeup' : link ? 'removelink' : 'remove') + '">' + I('trash-2', 16) + 'Remove…</a>';
+    var name = gone ? 'Service partner contacts' : up ? 'Spring formal flyer' : link ? 'Service project ideas' : 'Rush week schedule';
+    // Inside the preview it's a popover under its button at every size: a choice inside a dialog never opens another sheet.
+    if (ctx.size === 'phone' && !inPreview) return SCR.sheet(ctx, { title: name, body: '<div class="more-list">' + items + '</div>' });
     return pop(items, { right: true });
-  }
-  function addAsMenu(ctx) {
-    var items = [['Secretary', 'secretary@aposdsu.org'], ['VP Service', 'service@aposdsu.org']].map(function (x) { return '<a href="#" class="menu-item cm-2line" data-act="rs:files:overlay:google"><div><div>' + x[0] + '</div><div class="t-small muted">' + x[1] + '</div></div></a>'; }).join('');
-    if (ctx.size === 'phone') return SCR.sheet(ctx, { title: 'Add from Google Drive', body: '<p class="t-small muted" style="margin-bottom:8px">Sign in to Google as the position’s account.</p><div class="more-list">' + items + '</div>' });
-    return pop(items, { right: true, w: 264 });
   }
   function filterSheet(ctx) {
     var body = U.field({ label: 'Kind', inp: { value: 'Any kind', select: true } }) + U.field({ label: 'Added by', inp: { value: 'Anyone', select: true } }) + '<div style="margin-top:16px">' + U.check(true, 'Only files that no longer open') + '</div>';
     // Tablets: the 360px popover under the button; filters apply as they change, and "Clear all" is a link at its bottom.
     if (ctx.size !== 'phone') return '<div class="popover open-in cm-r cm-fpop" role="dialog" aria-label="Filter files">' + body + '<div class="cm-fpop-f"><a href="#" data-act="rsm:files:filter=|overlay=">Clear all</a></div></div>';
-    var clear = U.btn('Clear all', { v: 'invisible', size: 'lg' }), show = U.btn('Show 1 file', { v: 'primary', size: 'lg', act: 'rsm:files:filter=true|overlay=' });
+    var clear = U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rs:files:filter:' }), show = U.btn('Show 1 file', { v: 'primary', size: 'lg', act: 'rsm:files:filter=true|overlay=' });
     return SCR.sheet(ctx, { title: 'Filter files', body: body, foot: ctx.size === 'phone' ? clear + '<span style="flex:1"></span>' + show : show + clear });
   }
   function sortMenu(ctx) {
@@ -315,55 +531,154 @@
     return pop(items, { right: true });
   }
   // st.role: manager | multi | noaccount | member ; st.view: list | grid (or 0/1) ; st.empty ; st.loading ; st.failed ; st.q ; st.filter ; st.nomatch
-  // st.overlay: addas | google | check | rowmenu | gonemenu | rename | remove | filter | sort ; st.check: checking | ok | adding | account | owner | link | cantread | trash | already | gdown | refused
-  // st.opening ; st.added ; st.blocked
+  // st.overlay: add (the Add file dialog; its af* keys are above) | preview (st.pv: the file's id; st.pvs: load | none; st.pvm: its "…" open) |
+  //   upload (a new version: st.ver) | upmenu | rowmenu | gonemenu | rename | remove | renameup | removeup | filter | sort
+  // st.added (a link just added: a FOUND key) ; st.uploaded ; st.blocked (Google's window blocked)
   S.files = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), role = st.role || 'manager', canAdd = role === 'manager' || role === 'multi', manage = role !== 'member';
     var view = st.view === 'grid' || st.view === 1 || st.view === '1' ? 'grid' : 'list';
-    var addAct = role === 'multi' ? 'rs:files:overlay:addas' : 'rs:files:overlay:google';
     var inl = ctx.size !== 'phone';
-    // Tablet and desktop: the green text action on the title line, at its natural width. Phones: a full-width default button under the title.
-    var addBtn = canAdd ? U.btn('Add from Google Drive', { v: inl ? 'primary' : 'default', size: 'lg', icon: 'plus', full: !inl, act: addAct, loading: !!st.opening, loadingText: 'Opening Google Drive…' }) : '';
+    // One green "Add file" (Kingsley, 2026-12-08): on the title line on tablet and desktop, full width under the title on phones.
+    var addBtn = manage ? U.btn('Add file', { v: 'primary', size: 'lg', icon: 'plus', full: !inl, act: 'af:open:files' }) : '';
     OPEN = st.overlay;
-    if (addBtn && inl && st.overlay === 'addas') addBtn = anchor(addBtn, addAsMenu(ctx));
-    var sub = role === 'noaccount' ? 'To add files, you need to hold a position with its own chapter Google account.' : null;
-    var header = head(ctx, 'Shared files', sub, inl ? addBtn : '') + (!inl && canAdd ? '<div style="margin:-4px 0 16px">' + addBtn + '</div>' : '');
-    var files = st.filter ? FILES.filter(function (f) { return f.gone; }) : FILES;
-    if (st.added) files = [{ id: 'fn', name: 'Rush week schedule', kind: 'doc', added: 'Mar 15', by: D.me, updated: 'Mar 14' }].concat(FILES.slice(1));
-    var dd = function (t) { return U.btn(t, { iconRight: 'chevron-down' }); };
+    var acts = manage ? '<div class="ph-acts">' + addBtn + '</div>' : '';
+    var header = head(ctx, 'Shared files', null, inl ? acts : '') + (!inl && manage ? '<div style="margin:-4px 0 16px">' + addBtn + '</div>' : '');
+    var DD = { fkind: ['Any kind', 'Google Docs', 'Google Sheets', 'Google Slides', 'PDFs', 'Images', 'Web pages', 'Other files'], fby: ['Anyone'].concat(filesAll().map(function (f) { return U.name(D.member(f.by)); }).filter(function (n, i, a) { return a.indexOf(n) === i; })), fst: ['Any', 'Opens', 'No longer available'] };
+    var KIND_AT = ['', 'doc', 'sheet', 'slides', 'pdf', 'image', 'web', 'other'];
+    var ddAt = function (k) { return k === 'fst' && st.filter ? 2 : +String(st[k] || '0').replace(':', '') || 0; };
+    var stAt = ddAt('fst'), stGone = stAt === 2, fk = ddAt('fkind'), fb = ddAt('fby');
+    var files = filesAll().filter(function (f) { return (!stAt || stGone === !!f.gone) && (!fk || f.kind === KIND_AT[fk]) && (!fb || U.name(D.member(f.by)) === DD.fby[fb]); });
+    var fEmpty = !!st.filterEmpty || !files.length; // the catalogue's frame, or filters that leave nothing
+    // A link just added (Shared files › Adding a file › Link): at the top, with its kind and site.
+    var fa = st.added ? FOUND[st.added] || FOUND.doc : null;
+    if (fa && !stGone && (!fk || KIND_AT[fk] === fa.kind) && (!fb || DD.fby[fb] === U.name(ME()))) files = [{ id: 'fn', name: fa.name, kind: fa.kind, site: fa.site, th: fa.th, added: 'Mar 15', by: D.me, desc: fa.kind === 'web' ? 'Tickets for the spring formal, designed in Canva.' : null }].concat(files);
+    if (st.uploaded && !stGone && (!fk || fk === 4) && (!fb || DD.fby[fb] === U.name(ME()))) files = [upFile(st)].concat(files); // newest first
+    // Desktop: Kind, Added by and Status are menus of choices under their buttons; a choice filters the table and adds its chip.
+    var dd = function (t, k) {
+      var open = st.dd === k, cur = ddAt(k), on = cur > 0;
+      var b = '<button type="button" class="btn" aria-haspopup="listbox" aria-expanded="' + open + '" data-act="rs:files:dd:' + (open ? '' : k) + '"><span class="lt">' + esc(t) + '</span>' + (on ? U.counter(1) : '') + I('chevron-down', 16) + '</button>';
+      return '<span class="sel-anchor">' + b + (open ? '<div class="popover menu open-in sel-menu" role="listbox" aria-label="' + esc(t) + '">' + U.selectItems({ options: DD[k], cur: DD[k][cur], pick: 'rsm:files:dd=|' + (k === 'fst' ? 'filter=false|fst=' : k + '=') }) + '</div>' : '') + '</span>';
+    };
     var search = U.input({ icon: 'search', ph: 'Search files', value: st.q || '', clear: !!st.q });
-    var row = '<div class="searchrow' + (d ? ' cm-sr' : '') + '">' + search + (d ? dd('Kind') + dd('Added by') + (st.filter ? '<button type="button" class="btn">' + '<span class="lt">Status</span>' + U.counter(1) + I('chevron-down', 16) + '</button>' : dd('Status')) : '') + (function () { var ph = ctx.size === 'phone', sb = U.btn(ph ? '' : 'Sort', { icon: 'arrow-up-down', v: ph ? 'icon' : null, aria: ph ? 'Sort' : null, size: d ? null : 'lg', cls: ph ? 'cm-ib' : '', act: 'rs:files:overlay:sort' }); return inl && st.overlay === 'sort' ? anchor(sb, sortMenu(ctx)) : sb; })() +
+    var row = '<div class="searchrow' + (d ? ' cm-sr' : '') + '">' + search + (d ? dd('Kind', 'fkind') + dd('Added by', 'fby') + dd('Status', 'fst') : '') + (function () { var ph = ctx.size === 'phone', sb = U.btn(ph ? '' : 'Sort', { icon: 'arrow-up-down', v: ph ? 'icon' : null, aria: ph ? 'Sort' : null, size: d ? null : 'lg', cls: ph ? 'cm-ib' : '', act: 'rs:files:overlay:sort' }); return inl && st.overlay === 'sort' ? anchor(sb, sortMenu(ctx)) : sb; })() +
       (d ? '' : (function () { var fb = '<button type="button" class="btn lg" data-act="rs:files:overlay:filter">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (st.filter ? U.counter(1) : '') + '</button>'; return inl && st.overlay === 'filter' ? anchor(fb, filterSheet(ctx)) : fb; })()) + '</div>';
-    var chips = st.filter || st.filterEmpty ? '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Status is No longer available" data-act="rs:files:filter:false">Status <b>No longer available</b>' + I('x', 16) + '</button><a href="#" data-act="rs:files:filter:false">Clear filters</a></div>' : '';
+    var CLEAR = 'rsm:files:filter=false|filterEmpty=false|fst=|fkind=|fby=|dd=';
+    var chip = function (k, label, val, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + label + ' is ' + esc(val) + '" data-act="' + act + '">' + label + ' <b>' + esc(val) + '</b>' + I('x', 16) + '</button>'; };
+    var chipL = (fk ? chip('fkind', 'Kind', DD.fkind[fk], 'rsm:files:fkind=|filterEmpty=false') : '') + (fb ? chip('fby', 'Added by', DD.fby[fb], 'rsm:files:fby=|filterEmpty=false') : '') + (stAt || st.filterEmpty ? chip('fst', 'Status', DD.fst[stAt || 2], 'rsm:files:filter=false|fst=|filterEmpty=false') : '');
+    var chips = chipL ? '<div class="chips">' + chipL + '<a href="#" data-act="' + CLEAR + '">Clear filters</a></div>' : '';
     var sw = U.segs([['List', 'list'], ['Large icons', 'layout-grid']], view === 'grid' ? 1 : 0, { icons: true, aria: 'View', act: 'rs:files:view' });
     var inner;
     if (st.failed) return { nav: 'files', body: header + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) };
-    if (st.empty) {
+    if (st.empty || (!filesAll().length && !st.added && !st.uploaded)) { // nothing shared yet (New chapter's data too)
       inner = U.empty({ icon: 'folder', title: 'No shared files yet', text: canAdd ? 'Files the chapter needs, like schedules and handbooks, live here.' : 'Files your officers share show up here.' }); // the header's button is right above
       return { nav: 'files', width: d ? 'wide' : '', body: header + U.box({ body: inner }), overlay: overlayFor(ctx, st), toast: st.toast };
     }
     if (st.loading) inner = view === 'grid' ? skelTiles() : d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Kind</th><th>Added by</th><th>Added</th><th>Last updated</th></tr></thead></table></div>' + U.skelRows(5) : U.skelRows(3);
-    else if (st.filterEmpty) inner = U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rs:files:filterEmpty:false' }) });
+    else if (fEmpty) inner = U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: CLEAR }) });
     else if (st.nomatch) inner = U.empty({ icon: 'search', title: 'No files match “' + esc(st.q || 'minutes') + '”.', btn: U.btn('Clear search', { size: bsz(ctx), act: 'rs:files:nomatch:false' }) });
     else if (view === 'grid') inner = fileTiles(ctx, files, manage);
     else if (d) inner = fileTable(ctx, files, manage);
     else inner = files.map(function (f, i) { return fileRow(ctx, f, manage, false); }).join('');
-    var box = U.box({ cls: inl && (st.overlay === 'rowmenu' || st.overlay === 'gonemenu') ? 'cm-open' : '', head: '<h2 class="t-section">Files</h2>' + U.counter(st.loading ? '–' : st.nomatch || st.filterEmpty ? 0 : files.length), aside: '<span>Date added</span>' + sw, body: inner });
-    var toast = st.addedToast ? U.toast('Added Rush week schedule. Members were notified.') : st.blocked ? U.toast('Your browser blocked Google’s sign-in window. Allow pop-ups for this site, then try again.', 'error') : st.toast;
+    var box = U.box({ cls: inl && (st.overlay === 'rowmenu' || st.overlay === 'gonemenu' || st.overlay === 'upmenu') ? 'cm-open' : '', head: '<h2 class="t-section">Files</h2>' + U.counter(st.loading ? '–' : st.nomatch || fEmpty ? 0 : files.length), aside: '<span>Date added</span>' + sw, body: inner });
+    PV_LIST = files.filter(function (f) { return !f.gone; }); // what Previous and Next move through: the list as shown
+    var toast = st.addedToast ? U.toast('Added ' + (fa ? fa.name : 'Spring retreat packing list') + '. Members were notified.') : st.upToast ? U.toast(st.upToast === 'updated' ? 'Updated. The link stays the same.' : 'Added Spring formal flyer. Members were notified.') : st.blocked ? U.toast('Your browser blocked Google’s sign-in window. Allow pop-ups for this site, then try again.', 'error') : st.toast;
     return { nav: 'files', width: d ? 'wide' : '', body: header + row + chips + box, overlay: overlayFor(ctx, st), toast: toast };
   };
   // Renaming is the whole task, so its phone sheet keeps focus in the field: drawn with the keyboard up (Dialog and sheet › With the keyboard up).
   function kbd(ctx, html) { return ctx.size === 'phone' ? html + '<div class="cm-kb" aria-hidden="true">Keyboard</div>' : html; }
+  function renameDialog(ctx, st, name, drive) {
+    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px;overflow-wrap:anywhere">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
+  }
+  // "New version of Spring formal flyer" (Shared files › Adding a file › Upload › A new version): 480px on tablet and desktop, a sheet on phones. The demo skips the
+  // device's file chooser and opens this at once. st.up: progress | done | adding | big | kind | stopped | gdown | nosetup ; st.pct ; st.ver (a new version)
+  function uploadDialog(ctx, st) {
+    var u = st.up || 'progress', ver = !!st.ver, pct = st.pct == null || st.pct === '' ? (u === 'progress' ? 45 : 100) : Math.max(0, Math.min(100, +st.pct));
+    var file = u === 'big' ? ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 64 MB'] : u === 'kind' ? ['other', 'Spring_formal_flyer.key', 'File · 3.1 MB'] : ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 2.4 MB'];
+    var fileR = '<div class="cm-file">' + sq(file[0], 40) + '<div class="row-main"><div class="row-title cm-2l">' + esc(file[1]) + '</div><div class="row-meta">' + esc(file[2]) + '</div></div></div>';
+    var again = 'fup:' + (ver ? 'ver' : ''), close = 'rsm:files:overlay=|up=|pct=';
+    var PROB = {
+      big: ['Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.', 'Choose another file', again],
+      kind: ['HQ takes PDFs, images, and Word, Excel and PowerPoint files.', 'Choose another file', again],
+      stopped: ['The upload stopped. Try again.', 'Try again', 'fup:resume'],
+      gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
+      nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them.', null, null]
+    };
+    var p = PROB[u], body, buttons;
+    if (p) {
+      // A problem: a danger flash in place of the progress bar, and only its own buttons.
+      body = fileR + '<div style="margin-top:16px">' + U.flash('danger', p[0]) + '</div>';
+      var cancel = fbtn(ctx, p[1] ? 'Cancel' : 'Close', { act: close }), other = p[1] ? fbtn(ctx, p[1], { act: p[2] }) : '';
+      buttons = isD(ctx) ? cancel + other : other + cancel;
+    } else {
+      var done = u !== 'progress';
+      var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>Uploaded to the chapter’s Drive</div></div>'
+        : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading Spring_formal_flyer.pdf" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
+      body = fileR + '<div style="margin-top:16px">' + status + '</div>' +
+        (ver ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Its name in Drive starts the same. Renaming it later changes only its name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+          '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
+      var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
+        : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members were notified.';
+      var primary = fbtn(ctx, ver ? 'Update file' : 'Add file', { v: 'primary', act: addAct, disabled: !done, loading: u === 'adding', loadingText: ver ? 'Updating…' : 'Adding…' });
+      // Cancel stops the upload; HQ deletes the half-made file.
+      var cancel2 = fbtn(ctx, 'Cancel', { act: close });
+      buttons = isD(ctx) ? cancel2 + primary : primary + cancel2;
+    }
+    return SCR.modal(ctx, { title: ver ? 'New version of Spring formal flyer' : 'Upload to shared files', body: body, foot: buttons, stack: true });
+  }
+  // The file preview (Components › File preview): desktop a 960px dialog 80% tall, tablet the tablet dialog, phones a full-screen sheet.
+  // st.pv: the file's id; st.pvs: load (the spinner) | none (no preview); st.pvm: its "…" menu open.
+  var PV_LIST = FILES.filter(function (f) { return !f.gone; });
+  function linkCard(f) {
+    // The reader's link preview card (Components › Link preview card), its image on top: a large share image.
+    // Its image is the same share image the row's thumbnail shows. A page that gives no image: the text takes the full width.
+    if (!f.th) return U.linkCard({ kind: 'web', site: f.site, fav: f.site.charAt(0).toUpperCase(), title: f.name, desc: f.desc, url: 'https://' + f.site + '/' });
+    return U.linkCard({ kind: 'web', site: f.site, fav: f.site.charAt(0).toUpperCase(), title: f.name, desc: f.desc, img: 'top', alt: 'The page’s preview image', url: 'https://' + f.site + '/' })
+      .replace(/(<span class="lp-im top"[^>]*>)<svg[\s\S]*?<\/svg>/, '$1<img class="fp-lpimg" src="' + THUMB[f.th || 'web'] + '" alt="">');
+  }
+  function previewDialog(ctx, st, manage) {
+    var list = PV_LIST.length ? PV_LIST : filesAll().filter(function (f) { return !f.gone; });
+    if (!list.length) return '';
+    var i = 0; list.forEach(function (f, k) { if (f.id === st.pv) i = k; });
+    var f = list[i], phone = ctx.size === 'phone', d = isD(ctx), bs = d ? 'md' : 'lg';
+    var other = f.site && !/google\.com$/.test(f.site); // a link outside Drive opens as a link
+    // Moving keeps the dialog in place: only its contents change, so it doesn't replay its opening (st.pvx).
+    var go = function (k) { return 'rsm:files:pv=' + list[k].id + '|pvm=|pvs=|pvx=true'; };
+    var prev = U.btn('', { v: phone ? null : 'invisible', icon: 'chevron-left', aria: 'Previous file', size: bs, act: go(Math.max(0, i - 1)), disabled: i === 0, attrs: { 'data-pv': 'prev' } });
+    var next = U.btn('', { v: phone ? null : 'invisible', icon: 'chevron-right', aria: 'Next file', size: bs, act: go(Math.min(list.length - 1, i + 1)), disabled: i === list.length - 1, attrs: { 'data-pv': 'next' } });
+    var open = U.btn(other ? 'Open link' : 'Open in Google Drive', { icon: 'external-link', size: bs, full: phone, cls: phone ? 'grow' : '', act: other ? 'toast:Opens in a new tab.' : 'toast:Opens in Google Drive.' });
+    var mb = manage ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: bs, act: 'rsm:files:pvm=' + (st.pvm ? '' : 'true') }) : '';
+    if (mb && st.pvm) mb = anchor(mb, rowMenu(ctx, false, !!f.uploaded, true, !!f.site));
+    var close = U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: bs, act: 'close-overlay' });
+    var meta = kindLine(f) + ' · Added by ' + who(f.by) + ', ' + esc(f.added);
+    var head = '<div class="fp-h"><div class="fp-h-t"><h2 class="t-section fp-name">' + esc(f.name) + '</h2><div class="t-small muted fp-meta">' + meta + '</div></div>' +
+      (phone ? close : '<div class="fp-h-acts"><span class="t-small muted tnum" aria-live="polite">' + (i + 1) + ' of ' + list.length + '</span>' + prev + next + open + mb + close + '</div>') + '</div>';
+    var view;
+    if (st.pvs === 'load') view = '<div class="fp-state" role="status">' + I('loader-circle', 24, 'spin') + '<div class="t-small muted">Loading the preview…</div></div>';
+    else if (st.pvs === 'none') view = '<div class="fp-state">' + U.empty({ icon: KIND[f.kind][1], title: 'There’s no preview of this file.', btn: U.btn(other ? 'Open link' : 'Open in Google Drive', { icon: 'external-link', size: bs, act: other ? 'toast:Opens in a new tab.' : 'toast:Opens in Google Drive.' }) }) + '</div>';
+    else if (f.kind === 'image') view = '<div class="fp-img-wrap"><img class="fp-img" src="' + THUMB[f.th] + '" alt="' + esc(f.name) + ' (placeholder image)"></div>';
+    else if (f.kind === 'web') view = '<div class="fp-web">' + linkCard(f) + '</div>';
+    else if (THUMB[f.th]) view = '<div class="fp-viewer" role="img" aria-label="Google’s viewer shows ' + esc(f.name) + ' here (placeholder page)"><img class="fp-page' + (f.kind === 'slides' ? ' fp-slide' : '') + '" src="' + THUMB[f.th] + '" alt=""></div>';
+    else view = '<div class="fp-state">' + U.empty({ icon: KIND[f.kind][1], title: 'There’s no preview of this file.', btn: open.replace(' full', '') }) + '</div>';
+    var foot = phone ? '<div class="fp-f">' + prev + open + next + (mb ? mb : '') + '</div>' : '';
+    var box = '<div class="' + (phone ? 'sheet full' : 'dialog') + ' fp-dlg' + (st.pvx || st.pvm ? '' : ' open-in') + '" role="dialog" aria-modal="true" aria-label="' + esc(f.name) + '">' + head + '<div class="fp-b">' + view + '</div>' + foot + '</div>';
+    return '<div class="backdrop" data-act="close-overlay"></div>' + box;
+  }
   function overlayFor(ctx, st) {
     switch (st.overlay) {
-      case 'addas': return ctx.size === 'phone' ? addAsMenu(ctx) : '';
-      case 'google': return googleStandIn(ctx, 'Choose a file to share with the chapter');
-      case 'check': return addDialog(ctx, st);
+      case 'add': return addFileDialog(ctx, st, { r: 'files', drive: (st.role || 'manager') === 'manager' || st.role === 'multi', multi: st.role === 'multi', file: ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 2.4 MB'], big: [['pdf', 'Spring_formal_flyer.pdf', 'PDF · 64 MB'], 'Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.'], kind: [['other', 'Spring_formal_flyer.key', 'File · 3.1 MB'], 'HQ takes PDFs, images, and Word, Excel and PowerPoint files.'] });
+      case 'preview': return previewDialog(ctx, st, (st.role || 'manager') !== 'member');
       case 'rowmenu': return ctx.size === 'phone' ? rowMenu(ctx, false) : '';
+      case 'upmenu': return ctx.size === 'phone' ? rowMenu(ctx, false, true) : '';
+      case 'linkmenu': return ctx.size === 'phone' ? rowMenu(ctx, false, false, false, true) : '';
+      case 'upload': return uploadDialog(ctx, st);
+      case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring formal flyer.pdf');
+      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. The file stays in HQ shared files in the chapter’s Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'gonemenu': return ctx.size === 'phone' ? rowMenu(ctx, true) : '';
-      case 'rename': return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : 'Rush week schedule', state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + '<p class="t-small muted" style="margin-top:8px">Name in Drive: Rush_schedule_FINAL_v3</p>', foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
+      case 'rename': return renameDialog(ctx, st, st.rnName || 'Rush week schedule', st.rnName ? st.rnDrive || null : 'Rush_schedule_FINAL_v3'); // rnName: another file's (the QA page's Edge case)
+      case 'renamelink': return renameDialog(ctx, st, 'Service project ideas', null); // a link has no name in Drive
       case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. The file stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in HQ anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'filter': return ctx.size === 'phone' ? filterSheet(ctx) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
     }
@@ -373,8 +688,10 @@
   // The home page's "Recently shared files" block, drawn alone. st.empty
   S.filesBlock = function (ctx, st) {
     st = st || {};
-    var rows = st.empty ? U.emptyRow('No shared files yet.') : FILES.slice(0, 3).map(function (f) {
-      return '<a class="row row-link" href="#" aria-label="' + esc(f.name) + ', opens in Google Drive">' + sq(f.kind, 32) + '<div class="row-main"><div class="row-title">' + esc(f.name) + '</div><div class="row-meta">Added ' + esc(f.added) + ' by ' + who(f.by) + '</div></div>' + I('external-link', 16, 'chev') + '</a>';
+    var files = window.TD ? TD.get('files.shared', FILES) : FILES; // a test data set's own (js/testdata.js)
+    var rows = st.empty || !files.length ? U.emptyRow('No shared files yet.') : files.slice(0, 3).map(function (f) {
+      var ext = f.site && !/google\.com$/.test(f.site); // a link outside Drive opens in a new tab
+      return '<a class="row row-link" href="#" aria-label="' + esc(f.name) + (ext ? ', opens in a new tab" data-act="toast:Opens in a new tab."' : ', opens in Google Drive"' + DRIVE) + '>' + sq(f.kind, 32, false, f.th) + '<div class="row-main"><div class="row-title">' + esc(f.name) + '</div><div class="row-meta">Added ' + esc(f.added) + ' by ' + who(f.by) + '</div></div>' + I('external-link', 16, 'chev') + '</a>';
     }).join('');
     var block = U.box({ title: 'Recently shared files', aside: '<a href="#" data-go="files">All files</a>', body: rows });
     return { nav: 'home', width: 'form', body: '<div class="cm-block">' + block + '</div>' };
@@ -393,7 +710,7 @@
       var meta = gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '</div>' + (linker ? '<div class="row-meta">Google can’t open it anymore. Fix its sharing in Drive, or change the minutes.</div>' : '')
         : '<div class="row-meta">Google Doc · Updated ' + (ctx.size === 'phone' ? '<span class="nw">Mar 15</span>' : '<span class="nw">Mon, Mar 15</span> at <span class="nw">9:40 AM</span>') + '</div><div class="row-meta">Linked by ' + who('ak') + '</div>';
       var tag = gone || (st.moverlay === 'mmenu' && ctx.size !== 'phone') ? 'div' : 'a';
-      inner = '<' + tag + ' class="row' + (gone ? '' : ' row-link') + '"' + (gone ? '' : ' href="#" aria-label="Chapter meeting minutes, Mar 14, Google Doc, opens in Google Drive"') + '>' + (gone ? '<span class="thumb bad"' + (d ? ' style="width:32px;height:32px"' : '') + '>' + I('circle-alert', 16) + '</span>' : sq('doc', d ? 32 : 40)) +
+      inner = '<' + tag + ' class="row' + (gone ? '' : ' row-link') + '"' + (gone ? '' : ' href="#" aria-label="Chapter meeting minutes, Mar 14, Google Doc, opens in Google Drive"' + DRIVE) + '>' + (gone ? '<span class="thumb bad"' + (d ? ' style="width:32px;height:32px"' : '') + '>' + I('circle-alert', 16) + '</span>' : sq('doc', d ? 32 : 40)) +
         '<div class="row-main"><div class="row-title cm-2l">Chapter meeting minutes, <span class="nw">Mar 14</span></div>' + meta + '</div>' + (gone || linker ? '' : I('external-link', 16, 'chev')) +
         (linker ? (function () { var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for the minutes', size: d ? 'md' : 'lg', act: 'rs:meeting:overlay:mmenu', cls: 'cm-more' }); return st.moverlay === 'mmenu' && ctx.size !== 'phone' ? anchor(b, minutesMenu(ctx)) : b; })() : '') + '</' + tag + '>';
     }
@@ -409,9 +726,9 @@
     var o = { title: change ? 'Change minutes' : 'Link minutes', name: change ? 'Chapter meeting minutes, Mar 14 (corrected)' : 'Chapter meeting minutes, Mar 14', kind: 'doc' };
     var DOC_OK = ['ok', 'A Google Doc'], line = (change ? '<p class="t-small muted" style="margin-top:16px">Replaces Chapter meeting minutes, Mar 14.</p>' : '') + '<p class="t-small muted" style="margin-top:' + (change ? 8 : 16) + 'px">52 members who can see this event get a notification.</p>';
     if (c === 'checking') { o.checking = true; o.primary = change ? 'Link these minutes' : 'Link minutes'; }
-    else if (c === 'ok' || c === 'linking') { o.checks = [DOC_OK, OWNER_OK, LINK_OK]; o.extra = line; o.primary = change ? 'Link these minutes' : 'Link minutes'; o.primaryAct = 'rsm:meeting:overlay=|minutes=linked-linker|toast=' + (change ? 'Minutes changed. 52 members were notified.' : 'Minutes linked. 52 members were notified.'); o.saving = c === 'linking'; o.savingText = 'Linking…'; }
+    else if (c === 'ok' || c === 'linking' || c === 'turned') { o.checks = [DOC_OK, OWNER_OK, c === 'turned' ? LINK_ON : LINK_OK]; o.extra = line; o.primary = change ? 'Link these minutes' : 'Link minutes'; o.primaryAct = 'rsm:meeting:overlay=|minutes=linked-linker|toast=' + (change ? 'Minutes changed. 52 members were notified.' : 'Minutes linked. 52 members were notified.'); o.saving = c === 'linking'; o.savingText = 'Linking…'; }
     else if (c === 'doc') { o.kind = 'pdf'; o.name = 'Minutes Mar 14.pdf'; o.checks = [['bad', 'Minutes have to be a Google Doc.', 'Pick a Doc, or make one from this file in Google Drive.']]; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; }
-    else { o.checks = [DOC_OK, OWNER_OK, FAILS.link[2]]; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; o.drive = true; }
+    else { o.checks = [DOC_OK, OWNER_OK, FAILS.link[2]]; o.primary = 'Turn on link sharing'; o.primaryAct = TURN_ON('meeting'); o.saving = c === 'turning'; o.savingText = 'Turning on…'; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; } // link | turning: as for shared files
     o.cancelAct = 'rs:meeting:overlay:';
     return checkDialog(ctx, o);
   }
@@ -427,7 +744,7 @@
       // After the first Share button (events.js may have given it a data-act).
       p.body = p.body.replace(/(<button class="btn( invisible)?" type="button"[^>]*>(<svg[\s\S]*?<\/svg>)?<span class="lt">Share<\/span><\/button>)/, function (m) { return m + link; });
     }
-    if (st.moverlay === 'mgoogle') p.overlay = googleStandIn(ctx, 'Choose the minutes').replace(/rs:files:overlay:check/g, 'rs:meeting:overlay:mcheck').replace(/rs:files:overlay:/g, 'rs:meeting:overlay:');
+    if (st.moverlay === 'mgoogle') p.overlay = googleStandIn(ctx, 'Choose the minutes', 'meeting');
     else if (st.moverlay === 'mcheck') p.overlay = linkDialog(ctx, st);
     else if (st.moverlay === 'mmenu' && ctx.size === 'phone') p.overlay = minutesMenu(ctx);
     else if (st.moverlay === 'munlink') p.overlay = confirm(ctx, { title: 'Unlink the minutes?', text: 'They leave this event’s page. The Doc stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Unlink', { v: 'danger', act: 'rsm:meeting:overlay=|minutes=none-linker|toast=Minutes unlinked.' }), cancelAct: 'rs:meeting:overlay:' });
@@ -435,7 +752,7 @@
     return p;
   };
   // The meeting route (demo and frames): the event page for the past chapter meeting, its state in S.rs.meeting.
-  // st.minutes (as above) ; st.overlay: mgoogle | mcheck | mmenu | munlink ; st.mcheck: checking | ok | linking | doc | link ; st.change ; st.toastText
+  // st.minutes (as above) ; st.overlay: mgoogle | mcheck | mmenu | munlink ; st.mcheck: checking | ok | linking | doc | link | turning | turned ; st.change ; st.toastText
   S.meeting = function (ctx, st) {
     st = st || {};
     var minutes = st.minutes || 'none-linker';

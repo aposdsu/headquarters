@@ -4,14 +4,14 @@
 (function () {
   var st = window.FLOWS.st, M = window.FLOWS.M, U = window.U;
   var P = 'Messages, files, settings and money';
-  var SKIPPED = 270; // px down the phone email page to the Skipped box and its roster check link
+  var SKIPPED = 270; // px down the phone email page to the Skipped box and its Members and invitations link
   var DK = { size: 'desktop' };
   var MD = { role: 'member', size: 'desktop' };
   function o(base, more) { var x = {}, k; for (k in base) x[k] = base[k]; for (k in more || {}) x[k] = more[k]; return x; }
 
   window.FLOWS.add([
     /* ---------- Announcements ---------- */
-    { page: P, id: 'com-announce', title: 'Posting and reading an announcement', who: ['Officer with “send announcements”', 'Member'], ref: 'Layout › Screens designed so far › Announcements; Components › Images in announcements',
+    { page: P, id: 'com-announce', title: 'Posting and reading an announcement', who: ['Officer with “Post announcements”', 'Member'], ref: 'Layout › Screens designed so far › Announcements; Components › Images in announcements',
       intro: 'An officer posts the text, an optional image with its description, and who it’s for. The members it’s for get a notification. An urgent one always comes as push.',
       lanes: [
         { label: 'An officer posts one', steps: [
@@ -22,7 +22,67 @@
         { label: 'A member reads it', steps: [
           st('notifications', {}, 'Notifications', 'The bell opens this page: “Diego Flores posted an announcement.”', 'Taps the notification', 'Diego Flores', M),
           st('announcements', {}, 'Announcements', 'Diego Flores’s post is at the top, with an Urgent label. Hannah Park’s from yesterday has a flyer.', 'Taps Hannah Park’s flyer', null, M),
-          st('announcements', { overlay: 'image' }, 'The image, full size', 'A full-screen sheet on phones, a dialog on desktop.', null, null, M)] }
+          st('announcements', { overlay: 'image' }, 'The image, full size', 'A full-screen sheet on phones, a dialog on desktop.', null, null, M)] },
+        // 2026-12-08: audience and link previews (Announcements › The form; Components › Link preview card)
+        { label: 'For some account types only', steps: [
+          st('announcement-form', { audOpen: true }, 'Who it’s for', 'Everyone is the start. The list offers Some account types and Something else….', 'Chooses <b>Some account types</b>', 'Some account types', DK),
+          st('announcement-form', { aud: 'types' }, 'Some account types', 'A checkbox per account type, Actives ticked to start: “Covers 52 members”.', 'Ticks <b>Potential New Members</b>', 'Potential New Members', DK),
+          st('announcement-form', { aud: 'types', types: 'act,pnm' }, 'Actives and PNMs', '“Covers 70 members”. The row will say “Actives, PNMs”. Something else… would open the picker for groups, positions, members and saved filters.', null, null, DK)] },
+        { label: 'Pasting a link', steps: [
+          st('announcement-form', { lp: 'loading' }, 'A link pasted on its own line', 'A skeleton card under the text while HQ reads the page. Pasted inside a sentence, or with Shift held, it would stay a plain link.', null, null, DK),
+          st('announcement-form', { lp: 'drive' }, 'Its preview card', 'The file’s name, kind and thumbnail.', 'Presses <b>Backspace</b> straight away', null, DK),
+          st('announcement-form', { lp: 'removed' }, 'A plain link', 'The card goes and the link stays. Ctrl+Z brings the card back.', null, null, DK),
+          st('announcements', {}, 'What readers see', 'Maya Chen’s dues post has its form’s card under the text, and the whole card opens the form in a new tab.', null, null, M)] }
+      ] },
+
+    /* ---------- 2026-12-08: banners, pop-ups and scheduling ---------- */
+    { page: P, id: 'com-annx', title: 'Posting an announcement with a banner and a pop-up', who: ['Officer with “Post announcements”', 'Member'], ref: 'Layout › Announcements › The optional sections; Components › Banner; Components › Announcement pop-ups',
+      intro: 'Banners and pop-ups are optional sections of the form, each with its own window and a live preview. Members see the banner at the top of every page until they close it, and the pop-up once, when they next open HQ.',
+      lanes: [
+        { label: 'An officer posts one', steps: [
+          st('announcement-form', {}, 'New announcement', 'Both extras are collapsed: off.', 'Opens <b>Show a banner</b>', 'Show a banner', o({ id: 'ax' }, DK)),
+          st('announcement-form', { bn: true }, 'A banner', 'Text, tone and its window, with the banner as members will see it.', 'Opens <b>Show a pop-up</b>', 'Show a pop-up when members open HQ', DK),
+          st('announcement-form', { bn: true, pop: true }, 'A pop-up too', 'Its title and text, and a small rendition of the window.', 'Taps <b>Post</b>', 'Post', DK),
+          st('announcements', { posted: true, postedBn: 'warning', postedPop: true }, 'Posted', 'The row carries “Banner” and “Pop-up”.', null, null, DK)] },
+        { label: 'Scheduling it', from: 'ax', act: 'Opens the <b>Post</b> menu', steps: [
+          st('announcement-form', { postMenu: true }, 'Post now or Schedule…', null, 'Taps <b>Schedule…</b>', 'Schedule…', DK),
+          st('announcement-form', { overlay: 'sched', tp: 'schedT' }, 'Quarter-hours only', '“Posts at the time you pick.”', 'Taps <b>Schedule</b>', 'Schedule', DK),
+          st('announcements', { tab: 'scheduled' }, 'Scheduled', 'Edit or Post now from its row.', null, null, DK)] },
+        { label: 'A member opens HQ', steps: [
+          st('popupsHome', { i: 0 }, 'News from the chapter', 'Every unseen pop-up in one window, latest first.', 'Taps <b>Next</b>', 'Next', M),
+          st('popupsHome', { i: 1 }, '2 of 2', 'Close, the x or Escape closes it, and both are seen.', 'Taps <b>Close</b>', 'Close', M),
+          st('homeUrgent', {}, 'Banners', 'One area pages through the live banners, latest first.', 'Taps the x', null, M),
+          st('homeUrgent', { off: 'df|2h ago' }, 'The next banner', 'A closed banner doesn’t come back.', null, null, M)] }
+      ] },
+
+    /* ---------- 2026-12-08: the chapter blog (built in Spring) ---------- */
+    { page: P, id: 'com-blog', title: 'Writing and approving a blog post', who: ['Member', 'Officer with “Publish blog posts”'], ref: 'Layout › The chapter blog (built in Spring)',
+      intro: 'Any member writes a post and submits it. A publisher approves it or sends it back with a note. Public posts reach the chapter website through the feed files.',
+      lanes: [
+        { label: 'A member writes one', steps: [
+          st('blog', {}, 'Blog', 'A news feed with the featured post first.', 'Taps <b>New post</b>', 'New post', M),
+          st('blog-editor', { as: 'member' }, 'New post', 'Drafts save by themselves.', 'Taps <b>Submit for approval</b>', 'Submit for approval', M),
+          st('blog', { tab: 'drafts' }, 'Your drafts', '“Sent for approval.”', null, null, M)] },
+        { label: 'A publisher approves it', steps: [
+          st('notifications', {}, 'Notifications', '“Zoe Martinez submitted My first service project for approval.”', 'Taps it', 'Zoe Martinez', o({ id: 'bp' }, DK)),
+          st('blog-post', { id: 'b7' }, 'The post, waiting', 'Approve and publish, or Send back…', 'Taps <b>Approve and publish</b>', 'Approve and publish', DK),
+          st('blog', {}, 'Published', 'It’s in the feed; members are notified.', null, null, DK)] },
+        { label: 'Or sends it back', from: 'bp', act: 'Taps <b>Send back…</b>', steps: [
+          st('blog-post', { id: 'b7', overlay: 'sendback' }, 'A note to the author', 'Required.', 'Taps <b>Send back</b>', 'Send back', DK),
+          st('blog-editor', { id: 'b9' }, 'The author’s editor', 'The note sits above the fields.', null, null, M)] },
+        { label: 'Reading one', steps: [
+          st('blog-post', { id: 'b1' }, 'A post', 'Likes, comments, share, then previous, next and related posts.', 'Taps the author', 'Jordan Lee', M),
+          st('blog-author', { id: 'jl' }, 'The author’s page', 'Their bio and their posts.', null, null, M)] }
+      ] },
+
+    /* ---------- 2026-12-08: from Search to the results page ---------- */
+    { page: P, id: 'com-search', title: 'Searching, and the Search results page', who: ['Every member'], ref: 'Components › Search; Screens designed so far › Search results page',
+      intro: 'Search looks in members, groups, events and pages to start. Announcements and blog posts are searched on their own pages, or when turned on.',
+      lanes: [
+        { label: 'Looking further', steps: [
+          st('searchOpen', { q: 'bank card' }, 'Nothing matches', 'But an announcement would: “1 announcement matches. Include announcements”.', 'Taps <b>Include announcements</b>', 'Include announcements', M),
+          st('searchOpen', { q: 'spring', types: ['members', 'groups', 'events', 'pages', 'ann'] }, 'Announcements on', 'Their own group. The last row opens every result.', 'Taps <b>See all results</b>', 'See all results', M),
+          st('search', { q: 'spring', types: 'members,groups,events,pages,ann' }, 'Search results', 'Grouped, 5 a group, with filters and sorting.', null, null, M)] }
       ] },
 
     /* ---------- The bell and notifications ---------- */
@@ -60,7 +120,9 @@
         { label: 'Not a Google Doc', from: 'ml', act: 'Picks a PDF', steps: [
           st('meeting', { overlay: 'mcheck', mcheck: 'doc' }, 'Minutes have to be a Google Doc', null, 'Taps <b>Pick another file</b>', 'Pick another file', { next: 'Google’s picker opens again.' })] },
         { label: 'Not open to anyone with the link', from: 'ml', act: 'Picks the Doc', steps: [
-          st('meeting', { overlay: 'mcheck', mcheck: 'link' }, 'Only people given access can open it', 'Fix its sharing in Drive, then pick it again. “Open in Google Drive” is a button in the footer.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive')] },
+          st('meeting', { overlay: 'mcheck', mcheck: 'link' }, 'Only people given access can open it', 'HQ can turn it on, as for shared files.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
+          st('meeting', { overlay: 'mcheck', mcheck: 'turning' }, 'Turning on…', null, 'Google says yes'),
+          st('meeting', { overlay: 'mcheck', mcheck: 'turned' }, 'Turned on by HQ', 'The check turns green, and Link minutes appears.', 'Taps <b>Link minutes</b>', 'Link minutes')] },
         { label: 'A member opens them', steps: [
           st('meeting', { minutes: 'linked' }, 'Minutes', 'Linked by Alex Kim, with when the Doc was last updated.', 'Taps the minutes', 'Chapter meeting minutes', { role: 'member', next: 'The Doc opens in Google, in a new tab.' })] },
         { label: 'Changing them', from: 'lk', act: 'Taps the minutes’ “…”', steps: [
@@ -79,39 +141,96 @@
       ] },
 
     /* ---------- Shared files: adding ---------- */
-    { page: P, id: 'com-files-add', title: 'Adding a shared file', who: ['Officer with “manage shared files” and a position account'], ref: 'Layout › Shared files › Adding a file',
-      intro: 'Files come only through Google’s own picker, signed in as a position’s chapter account. HQ checks each file once, stops at the first check that fails and says what to change.',
+    { page: P, id: 'com-files-add', title: 'Attaching a link as a shared file', who: ['Officer with “manage shared files”'], ref: 'Layout › Shared files › Adding a file › Link',
+      intro: 'Add file opens on Upload; Link is the other side of the switch. Any site will do. HQ opens the link as a stranger would, and Add file waits until anyone can open it.',
       lanes: [
-        { label: 'Every check passes', steps: [
-          st('files', {}, 'Shared files', null, 'Taps <b>Add from Google Drive</b>', 'Add from Google Drive', { id: 'fa' }),
-          st('files', { opening: true }, 'Opening Google Drive…', 'While Google’s script loads.', 'Picks a file in Google’s picker'),
-          st('files', { overlay: 'check', check: 'checking' }, 'Checking the file', 'Usually under 2 seconds. The buttons wait.', 'The check finishes', null, { id: 'fc' }),
-          st('files', { overlay: 'check', check: 'ok' }, 'Every check passed', '“Name in HQ” can differ from the name in Drive. Every member gets a notification.', 'Taps <b>Add file</b>', 'Add file'),
-          st('files', { overlay: 'check', check: 'adding' }, 'Adding…', null, 'It’s added'),
-          st('files', { added: true, addedToast: true }, 'Added', 'At the top of the list.')] },
-        { label: 'Picked with the wrong Google account', from: 'fc', act: 'The account check fails', steps: [
-          st('files', { overlay: 'check', check: 'account' }, 'Picked as treasurer@aposdsu.org', 'Names the account to pick again with.', 'Taps <b>Pick another file</b>', 'Pick another file')] },
-        { label: 'Owned outside the chapter’s Drive', from: 'fc', act: 'The owner check fails', steps: [
-          st('files', { overlay: 'check', check: 'owner' }, 'Owned outside aposdsu.org', 'Move it to a chapter shared drive, or copy it, then pick that.', 'Taps <b>Pick another file</b>', 'Pick another file')] },
-        { label: 'Not open to anyone with the link', from: 'fc', act: 'The sharing check fails', steps: [
-          st('files', { overlay: 'check', check: 'link' }, 'Only people given access can open it', 'Fix its sharing in Drive, then pick it again. “Open in Google Drive” is a button in the footer.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive')] },
-        { label: 'Its sharing can’t be read', from: 'fc', act: 'The sharing check fails', steps: [
-          st('files', { overlay: 'check', check: 'cantread' }, 'Can’t see who it’s shared with', 'Ask its owner to open it to anyone with the link.')] },
-        { label: 'In the trash', from: 'fc', act: 'The file is in Drive’s trash', steps: [
-          st('files', { overlay: 'check', check: 'trash' }, 'This file is in the trash', 'Restore it in Google Drive, then pick it again.')] },
+        { label: 'A link anyone can open', steps: [
+          st('files', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file', { id: 'fa' }),
+          st('files', { overlay: 'add' }, 'Add file', 'It opens on Upload.', 'Taps <b>Link</b>', 'Link'),
+          st('files', { overlay: 'add', afm: 'link' }, 'Link', 'Add file waits for a link.', 'Pastes a Canva link', null, { id: 'fl' }),
+          st('files', { overlay: 'add', afm: 'link', afl: 'checking', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Checking the link…', 'Usually under 2 seconds.', 'The check passes', null, { id: 'fc' }),
+          st('files', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Anyone can open it', 'The title, kind and site. “Name in HQ” is filled from the title.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files', { overlay: 'add', afm: 'link', afl: 'adding', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Adding…', null, 'It’s added'),
+          st('files', { added: 'web', addedToast: true }, 'Added', '“Web page · canva.com”, at the top of the list. Every member gets a notification.')] },
+        { label: 'Outside the chapter’s Drive', from: 'fc', act: 'It’s a Drive file someone else owns', steps: [
+          st('files', { overlay: 'add', afm: 'link', afl: 'okext', aff: 'pdfx', afurl: 'https://drive.google.com/file/d/1Lm4Xo/view' }, 'A warning, not a block', '“If its owner deletes it or stops sharing it, it stops opening.” Add file is enabled.', 'Taps <b>Add file</b>', 'Add file')] },
+        { label: 'It asks people to sign in', from: 'fc', act: 'A sign-in page answers', steps: [
+          st('files', { overlay: 'add', afm: 'link', afl: 'signin', afurl: 'https://onedrive.live.com/private/budget.xlsx' }, 'It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again. Add file stays disabled.')] },
+        { label: 'Their own Drive file, not shared', from: 'fc', act: 'Only people given access can open it', steps: [
+          st('files', { overlay: 'add', afm: 'link', afl: 'private', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Only people given access can open it.', 'HQ can turn on link sharing.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
+          st('files', { overlay: 'add', afm: 'link', afl: 'linking', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turning on…', 'HQ sets it to “Anyone with the link can view”.', 'Google says yes'),
+          st('files', { overlay: 'add', afm: 'link', afl: 'linked', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turned on by HQ', 'The row turns green; the name field and Add file appear.', 'Taps <b>Add file</b>', 'Add file')] },
+        { label: 'Nothing there', from: 'fc', act: 'The page answers 404', steps: [
+          st('files', { overlay: 'add', afm: 'link', afl: 'missing', afurl: 'https://www.dropbox.com/s/404/agenda.pdf' }, 'That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.')] },
+        { label: 'No answer', from: 'fc', act: 'The site doesn’t answer', steps: [
+          st('files', { overlay: 'add', afm: 'link', afl: 'unreach', afurl: 'https://chapter-files.unreachable.net/handbook' }, 'HQ couldn’t reach it.', 'Check the link and try again.')] },
+        { label: 'Not a link', from: 'fl', act: 'Types words, not an address', steps: [
+          st('files', { overlay: 'add', afm: 'link', afl: 'notlink', afurl: 'rush week schedule' }, 'That isn’t a link.', 'Paste a whole address, starting with https://.')] },
         { label: 'Already in the list', from: 'fc', act: 'Someone added it before', steps: [
-          st('files', { overlay: 'check', check: 'already' }, 'Already in shared files', null, 'Taps <b>Show it</b>', 'Show it', { next: 'The dialog closes and the list scrolls to the file.' })] },
-        { label: 'Google didn’t answer', from: 'fc', act: 'Google doesn’t answer', steps: [
-          st('files', { overlay: 'check', check: 'gdown' }, 'Try again in a minute', null, 'Taps <b>Try again</b>', 'Try again')] },
+          st('files', { overlay: 'add', afm: 'link', afl: 'already', afurl: 'https://docs.google.com/document/d/rush/edit' }, 'It’s already in shared files.', null, 'Taps <b>Show it</b>', 'Show it', { next: 'The dialog closes and the list scrolls to the file.' })] },
+        { label: 'Choosing from Google Drive', from: 'fl', act: 'Taps <b>Choose from Google Drive</b>', steps: [
+          st('files', { overlay: 'add', afm: 'link', afopen: true }, 'Opening Google Drive…', 'While Google’s script loads.', 'Picks a file in Google’s picker'),
+          st('files', { overlay: 'add', afm: 'link', afg: true }, 'Google’s picker (Google’s screen; not drawn)', null, 'Picks a Doc'),
+          st('files', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'doc', afurl: 'https://docs.google.com/document/d/1qR8vT/edit' }, 'The link is filled and checked', '“Google Doc · docs.google.com”.', 'Taps <b>Add file</b>', 'Add file')] },
+        { label: 'Holding two position accounts', from: 'fl', act: 'Taps <b>Choose from Google Drive</b>', steps: [
+          st('files', { role: 'multi', overlay: 'add', afm: 'link', afas: true }, 'Choose which account', 'A menu under the button, on phones too. Google suggests the one chosen.', 'Taps <b>Secretary</b>', 'Secretary')] },
+        { label: 'The browser blocks Google’s window', from: 'fl', act: 'Taps <b>Choose from Google Drive</b>', steps: [
+          st('files', { blocked: true }, 'Pop-ups blocked', 'An error toast.')] },
+        { label: 'No position account', steps: [
+          st('files', { role: 'noaccount', overlay: 'add', afm: 'link' }, 'Link without Choose from Google Drive', 'Pasting a link works the same. No line asking for a position account.')] },
         { label: 'No longer allowed to add files', from: 'fc', act: 'Their position or permission changed since the page loaded', steps: [
-          st('files', { overlay: 'check', check: 'refused' }, 'You can’t add files right now', 'Ask an admin if you think you should.', 'Taps <b>Close</b>', 'Close', { hitLast: true })] },
-        { label: 'The browser blocks Google’s window', from: 'fa', act: 'Taps <b>Add from Google Drive</b>', steps: [
-          st('files', { blocked: true }, 'Pop-ups blocked', 'An error toast, and no dialog.')] },
-        { label: 'Holding two position accounts', steps: [
-          st('files', { role: 'multi', overlay: 'addas' }, 'Choose which account', 'Google suggests the one chosen.', 'Taps <b>Secretary</b>, picks a file', 'Secretary'),
-          st('files', { role: 'multi', overlay: 'check', check: 'accountmulti' }, 'Picked with another account', 'Names both accounts to pick again with.', 'Taps <b>Pick another file</b>', 'Pick another file')] },
-        { label: 'Manages files but holds no position account', steps: [
-          st('files', { role: 'noaccount' }, 'No Add button', 'The line under the title says why.')] }
+          st('files', { overlay: 'add', afno: true }, 'You can’t add files right now', 'Ask an admin if you think you should.', 'Taps <b>Close</b>', 'Close', { hitLast: true })] }
+      ] },
+
+    /* ---------- Shared files: uploading ---------- */
+    { page: P, id: 'com-files-upload', title: 'Uploading a shared file', who: ['Officer with “manage shared files”'], ref: 'Layout › Shared files › Adding a file › Upload',
+      intro: 'Add file opens on Upload. HQ puts the file in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. One file at a time, up to 50 MB.',
+      lanes: [
+        { label: 'Uploading a file', steps: [
+          st('files', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file'),
+          st('files', { overlay: 'add' }, 'Add file, on Upload', 'The drop area (on phones, Choose file).', 'Chooses a file on the device', null, { id: 'fu' }),
+          st('files', { overlay: 'add', afu: 'progress', afp: 45 }, 'Uploading… 45%', 'Add file waits for the upload.', 'The upload finishes', null, { id: 'fp' }),
+          st('files', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” is also its name in Drive.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files', { overlay: 'add', afu: 'adding' }, 'Adding…', null, 'It’s added'),
+          st('files', { uploaded: true, upToast: 'added' }, 'Added', 'At the top of the list. Every member gets a notification.', null, null, { id: 'fd' })] },
+        { label: 'Switching to Link', from: 'fp', act: 'Taps <b>Link</b>', steps: [
+          st('files', { overlay: 'add', afm: 'link' }, 'Link, empty', 'One or the other: the upload stops and HQ deletes it.')] },
+        { label: 'Too big', from: 'fu', act: 'Chooses a 64 MB file', steps: [
+          st('files', { overlay: 'add', afu: 'big' }, 'Files can be up to 50 MB', null, 'Taps <b>Choose another file</b>', 'Choose another file')] },
+        { label: 'A kind HQ doesn’t take', from: 'fu', act: 'Chooses a Keynote file', steps: [
+          st('files', { overlay: 'add', afu: 'kind' }, 'PDFs, images, Word, Excel and PowerPoint', null, 'Taps <b>Choose another file</b>', 'Choose another file')] },
+        { label: 'The connection drops', from: 'fp', act: 'The upload stops', steps: [
+          st('files', { overlay: 'add', afu: 'stopped' }, 'The upload stopped', 'Try again picks up where it stopped.', 'Taps <b>Try again</b>', 'Try again')] },
+        { label: 'Google didn’t answer', from: 'fp', act: 'Google doesn’t answer', steps: [
+          st('files', { overlay: 'add', afu: 'gdown' }, 'Try again in a minute', null, 'Taps <b>Try again</b>', 'Try again')] },
+        { label: 'Uploads aren’t set up yet', from: 'fu', act: 'No folder chosen yet', steps: [
+          st('files', { overlay: 'add', afu: 'nosetup' }, 'Ask the system admin', 'Attaching a link still works.', 'Taps <b>Close</b>', 'Close')] },
+        { label: 'A new version', steps: [
+          st('files', { uploaded: 'earlier', overlay: 'upmenu' }, 'An uploaded file’s menu', '“Upload a new version…” comes first.', 'Taps it, chooses the new file', 'Upload a new version'),
+          st('files', { uploaded: 'earlier', overlay: 'upload', ver: true, up: 'done' }, 'New version of Spring formal flyer', 'No name field. Members aren’t notified again.', 'Taps <b>Update file</b>', 'Update file'),
+          st('files', { uploaded: 'earlier', newver: true, upToast: 'updated' }, 'Updated', '“Updated. The link stays the same.” The row says Updated Mar 15.')] },
+        { label: 'Removing an uploaded file', steps: [
+          st('files', { uploaded: 'earlier', overlay: 'removeup' }, 'Remove Spring formal flyer?', 'It stays in HQ shared files in the chapter’s Drive.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] }
+      ] },
+
+    /* ---------- Shared files: previewing ---------- */
+    { page: P, id: 'com-files-preview', title: 'Previewing shared files', who: ['Member', 'Officer with “manage shared files”'], ref: 'Components › File preview; Layout › Shared files › Previewing a file',
+      intro: 'Rows and tiles show each file’s thumbnail. A file opens a preview in HQ; Previous and Next (or the arrow keys) move through the list, and the preview’s button opens the file in a new tab.',
+      lanes: [
+        { label: 'Looking through the files', steps: [
+          st('files', { role: 'member' }, 'Shared files', 'Thumbnails where Google or the page has one; the kind’s icon otherwise.', 'Taps <b>Rush week schedule</b>', 'Rush week schedule', M),
+          st('files', { role: 'member', overlay: 'preview', pv: 'f1' }, 'A Google Doc', 'Google’s viewer. Previous is disabled on the first file.', 'Taps <b>Next</b> (or presses →)', 'Next file', o(M, { id: 'pn' })),
+          st('files', { role: 'member', overlay: 'preview', pv: 'f2' }, 'A Google Sheet', '“2 of 8”.', 'Taps <b>Next</b>', 'Next file', M),
+          st('files', { role: 'member', overlay: 'preview', pv: 'f8' }, 'A web link', 'Its link preview card. The button reads Open link.', 'Taps <b>Next</b>', 'Next file', M),
+          st('files', { role: 'member', overlay: 'preview', pv: 'f7' }, 'An image', 'The image whole, as large as fits.', 'Taps <b>Next</b> twice', 'Next file', M),
+          st('files', { role: 'member', overlay: 'preview', pv: 'f9' }, 'A PDF on Dropbox', 'Google’s viewer for the PDF; Open link opens it on Dropbox.', 'Taps <b>Open link</b>', 'Open link', o(M, { next: 'It opens in a new tab.' }))] },
+        { label: 'On a phone', steps: [
+          st('files', { role: 'member', overlay: 'preview', pv: 'f3' }, 'A full-screen sheet', 'Previous, the open button and Next sit at the bottom.', null, null, { role: 'member', size: 'phone' })] },
+        { label: 'With “manage shared files”', steps: [
+          st('files', { overlay: 'preview', pv: 'f2', pvm: true }, 'The preview’s …', 'The row’s menu, as a popover under the button.', 'Taps <b>Rename…</b>', 'Rename'),
+          st('files', { overlay: 'rename' }, 'Rename file', null)] },
+        { label: 'No preview', from: 'pn', act: 'Opens Bylaws, which has no preview', steps: [
+          st('files', { role: 'member', overlay: 'preview', pv: 'f6' }, 'There’s no preview of this file.', 'The open button is the empty state’s button. Next is disabled on the last file.', null, null, M)] }
       ] },
 
     /* ---------- Shared files: looking after them ---------- */
@@ -152,8 +271,8 @@
       lanes: [
         { label: 'The usual way', steps: [
           st('email-sent', { state: 'sending', toast: 'sending' }, 'Still sending', '40 of 68 sent, with a bar.', 'The copies finish going out', null, { id: 'es' }),
-          st('email-sent', {}, 'Sent, 2 skipped', 'Their email bounces, so HQ didn’t send to them.', 'Taps <b>Correct them on the roster check</b>', 'Correct them on the roster check', { scroll: SKIPPED }),
-          st('roster-check', { tab: 'bounce' }, 'Roster check: Email bounces', 'The link opens the Email bounces tab, with Noah and Grace, the two skipped. Their addresses are corrected here.', null, null, { next: 'Then the officer emails them directly.' })] },
+          st('email-sent', {}, 'Sent, 2 skipped', 'Their email bounces, so HQ didn’t send to them.', 'Taps <b>Correct them in Members and invitations</b>', 'Correct them in Members and invitations', { scroll: SKIPPED }),
+          st('members', { qBounce: true }, 'The officer table: Email bounces', 'The link opens the officer table filtered to Email bounces, with Noah and Grace, the two skipped. Their addresses are corrected in its cells.', null, null, { next: 'Then the officer emails them directly.' })] },
         { label: 'Nobody skipped', steps: [st('email-sent', { noskip: true }, 'Sent to everyone')] },
         { label: 'Gmail’s daily limit is reached', from: 'es', act: 'Gmail stops for the day', steps: [
           st('email-sent', { state: 'limit' }, 'Daily limit reached', 'HQ sends the other 28 tomorrow from 8:00 AM. Nobody gets a second copy.')] },
@@ -431,7 +550,7 @@
           st('offline', {}, 'You’re offline', 'A flash under the app bar. Changes won’t save.', 'Opens a page that isn’t loaded', null, M),
           st('offline', { page: true }, 'The offline page', 'HQ needs a connection to load it.', 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'A page fails to load', steps: [
-          st('errors', { kind: 'failed', title: 'Roster', nav: 'roster' }, 'HQ couldn’t load this page', null, 'Taps <b>Try again</b>', 'Try again', M)] },
+          st('errors', { kind: 'failed', title: 'Members', nav: 'roster' }, 'HQ couldn’t load this page', null, 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'One box fails', steps: [
           st('home', { taskFail: true }, 'Couldn’t load your tasks', 'The rest of the page works.', 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'An action fails', steps: [

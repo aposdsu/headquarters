@@ -1,4 +1,4 @@
-/* Chapter settings, feature switches, the audit log, the Google connection, the System page's boxes, the system admin's
+/* Chapter settings, the audit log, the Google connection, the System page's boxes, the system admin's
    Admins and Settings, the Help page, tooltips and Report a bug
    (DESIGN.md › Layout). Every name, number, date and address is placeholder data. In the demo, buttons marked
    rs:<route>:<key>:<value> change that screen's state (demo.js). */
@@ -100,12 +100,12 @@
     var logoCtl;
     if (logo === 'uploading') logoCtl = U.box({ body: U.fileRow({ name: 'apo-logo.png', uploading: '0.4 of 1.1 MB', pct: 36 }) });
     else if (logo === 'small' || logo === 'notpng') logoCtl = U.box({ body: U.fileRow({ name: logo === 'small' ? 'apo-logo-small.png' : 'apo-logo.jpg', bad: logo === 'small' ? 'This logo is 300 × 300 pixels. Choose one at least 512 × 512.' : 'Choose a PNG file. PNGs keep the logo’s transparent background.' }) });
-    else logoCtl = '<div style="display:flex;gap:16px;align-items:center">' + prev + '<div><div class="btn-row">' + U.btn('Upload logo', { icon: 'upload', size: bsz(ctx) }) + (logo === 'uploaded' || logo === 'notsquare' ? U.btn('Remove logo', { v: 'danger-outline', size: d ? 'sm' : 'md', act: 'rs:ch-general:overlay:rmlogo' }) : '') + '</div><div class="t-small muted" style="margin-top:8px">' + esc(under) + '</div></div></div>' +
+    else logoCtl = '<div style="display:flex;gap:16px;align-items:center">' + prev + '<div><div class="btn-row">' + U.btn('Upload logo', { icon: 'upload', size: bsz(ctx), act: 'seq:rs:ch-general:logo:uploading~1200~rs:ch-general:logo:uploaded' }) + (logo === 'uploaded' || logo === 'notsquare' ? U.btn('Remove logo', { v: 'danger-outline', size: d ? 'sm' : 'md', act: 'rs:ch-general:overlay:rmlogo' }) : '') + '</div><div class="t-small muted" style="margin-top:8px">' + esc(under) + '</div></div></div>' +
       (logo === 'notsquare' ? '<div class="t-small muted" style="margin-top:8px">Your logo isn’t square, so HQ fits it inside the square.</div>' : '');
     var logoF = '<div class="field"><div class="f-label">Logo</div><div class="f-hint">A PNG with a transparent background, at least 512 × 512 pixels.</div>' + logoCtl + '</div>';
-    var color = '<div class="field"><div class="f-label">Chapter color</div><div class="f-hint">Used only for the logo mark, the app icon and the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="swatch" style="background:#003087" aria-label="Choose a color"></button>' + U.input({ value: st.badColor ? '#00308' : '#003087', state: st.badColor ? 'error' : '', style: 'width:136px' }) + '</div>' +
+    var color = '<div class="field"><div class="f-label">Chapter color</div><div class="f-hint">Used only for the logo mark, the app icon and the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><label class="swatch ad-swatch" style="background:' + esc(st.color || '#003087') + '"><input type="color" class="sr-only" value="' + esc(st.color || '#003087') + '" aria-label="Choose a color" data-chcolor></label>' + U.input({ value: st.badColor ? '#00308' : st.color || '#003087', state: st.badColor ? 'error' : '', style: 'width:136px' }) + '</div>' +
       (st.badColor ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter a color like #003087.</span></div>' : '') +
-      '<div class="strip" style="margin-top:12px">' + U.mark(28) + '<span class="appname">APO HQ</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">HQ puts white or dark letters on the color, whichever is easier to read.</div></div>';
+      '<div class="strip" style="margin-top:12px">' + (st.color ? U.mark(28).replace('class="mark"', 'class="mark" style="background:' + esc(st.color) + '"') : U.mark(28)) + '<span class="appname">APO HQ</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">HQ puts white or dark letters on the color, whichever is easier to read.</div></div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', st.saving || logo === 'uploading', 'chapter');
     if (logo === 'uploading') { b = saveBtns(ctx, 'Uploading…', 'Uploading…', false, 'chapter'); b.bar = b.bar.replace('class="btn primary', 'disabled class="btn primary'); b.deskFoot = b.deskFoot.replace('class="btn primary', 'disabled class="btn primary'); }
     var overlay = st.overlay === 'rmlogo' ? confirmIt(ctx, { title: 'Remove the logo?', text: 'HQ shows the placeholder mark until you upload another.', go: 'Remove logo', act: 'rs:ch-general:logo:placeholder' }) : '';
@@ -124,10 +124,12 @@
      st.hidden: pages hidden ('.'-separated keys) ; st.order, st.oorder: the member and officer pages' order ('.'-separated) ; st.menu: a page's … menu open
      The Links box keeps Menu links' states: st.empty ; st.added (Instagram) ; st.removed (Discord gone) ; st.overlay: add | edit | remove | menu ; st.err: url | long
      The demo changes this page's own drawing. The sidebar, tab bar and More are screens.js's, which keeps its own list. */
-  var MENU_PAGES = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['roster', 'Roster', 'users'], ['tasks', 'Tasks', 'list-checks'], ['leaderboards', 'Leaderboards', 'list-ordered'],
-    ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['owe', 'What I owe', 'wallet'], ['store', 'Store', 'shopping-bag']];
-  var MENU_OFFICER = [['closing', 'Closing queue', 'inbox'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['group-email', 'Group email', 'mail']];
-  var SWITCHED_OFF = { store: true }; // The store is off in Feature switches (placeholder)
+  // The groups of the menu (Kingsley, 2026-12-08): the top group (Home, then the member's own pages), Chapter and Officer.
+  // Each reorders and hides within itself; nothing moves between groups.
+  var MENU_PAGES = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['tasks', 'Tasks and requirements', 'list-checks'], ['owe', 'What I owe', 'wallet']];
+  var MENU_CHAPTER = [['roster', 'Members', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['blog', 'Blog', 'newspaper'], ['store', 'Store', 'shopping-bag']]; // Blog: built in Spring
+  var MENU_OFFICER = [['closing', 'Closing queue', 'inbox'], ['freetime', 'Free time', 'calendar-clock'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['group-email', 'Group email', 'mail'], ['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network']];
+  var KEEP = { members: true, groups: true }; // how people get their permissions, so they can move but never hide
   function ordered(list, order) { if (!order) return list.slice(); var by = {}; list.forEach(function (p) { by[p[0]] = p; }); return String(order).split('.').map(function (k) { return by[k]; }).filter(Boolean); }
   function moved(keys, i, by) { var k = keys.slice(), t = k[i]; k[i] = k[i + by]; k[i + by] = t; return k.join('.'); }
   var LINKS0 = [['Chapter website', 'https://aposdsu.org'], ['Discord', 'https://discord.gg/apo-sdsu-placeholder'], ['Service hour form', 'https://forms.gle/placeholder']];
@@ -136,33 +138,43 @@
     var d = isD(ctx), hidden = String(st.hidden || '').split('.').filter(Boolean);
     var isHidden = function (k) { return hidden.indexOf(k) >= 0; };
     var hiddenWith = function (k, hide) { var h = hidden.filter(function (x) { return x !== k; }); if (hide) h.push(k); return h.join('.'); };
-    var pages = ordered(MENU_PAGES.slice(1), st.order), officerPages = ordered(MENU_OFFICER, st.oorder);
-    // The first three shown pages after Home are the phone's tabs.
-    var tabs = pages.filter(function (p) { return !isHidden(p[0]) && !SWITCHED_OFF[p[0]]; }).slice(0, 3).map(function (p) { return p[0]; });
+    var pages = ordered(MENU_PAGES.slice(1), st.order), chapterPages = ordered(MENU_CHAPTER, st.corder), officerPages = ordered(MENU_OFFICER, st.oorder);
+    // The top group's shown pages after Home are the phone's tabs.
+    var tabs = pages.filter(function (p) { return !isHidden(p[0]); }).slice(0, 3).map(function (p) { return p[0]; });
     function pageRow(p, i, list, key, ok) {
-      var k = p[0], off = !!SWITCHED_OFF[k], shown = !isHidden(k) && !off;
+      var k = p[0], off = !!KEEP[k], shown = !isHidden(k);
       var keys = list.map(function (x) { return x[0]; });
-      var note = off ? 'Switched off in Feature switches' : key === 'order' && tabs.indexOf(k) >= 0 ? 'Phone tab' : '';
+      var note = off ? 'Always shown, to people with its permission' : key === 'order' && tabs.indexOf(k) >= 0 ? 'Phone tab' : '';
       var items = [];
       if (i > 0) items.push(['Move up', 'rsm:ch-menu:' + key + '=' + moved(keys, i, -1) + '|menu=|toast=Moved.']);
       if (i < list.length - 1) items.push(['Move down', 'rsm:ch-menu:' + key + '=' + moved(keys, i, 1) + '|menu=|toast=Moved.']);
       var open = st.menu === k;
       var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + p[1], size: d ? 'md' : 'lg', act: 'rs:ch-menu:menu:' + (open ? '' : k) });
       var sw = '<label class="ad-show' + (off ? ' is-off' : '') + '"' + (off ? '' : ' data-act="rsm:ch-menu:hidden=' + hiddenWith(k, shown) + '|toast=' + (shown ? 'Hidden from the menu.' : 'Shown in the menu.') + '"') + '><span>Show</span><span class="sw' + (shown ? ' on' : '') + '" role="switch" aria-checked="' + shown + '" aria-label="Show ' + esc(p[1]) + '"' + (off ? ' aria-disabled="true"' : '') + '></span></label>';
-      return '<div class="row ad-mrow' + (off ? ' is-off' : '') + '">' + U.btn('', { v: 'icon', icon: 'grip-vertical', aria: 'Move ' + p[1] + '. Space picks it up, the arrow keys move it.', size: 'md', cls: 'ad-grip' }) +
+      // The handle: pressing it (Space, or a click) picks the page up; the arrow keys move it, and pressing again puts it down.
+      var picked = st.picked === k;
+      var grip = U.btn('', { v: 'icon', icon: 'grip-vertical', aria: 'Move ' + p[1] + '. Space picks it up, the arrow keys move it.', size: 'md', cls: 'ad-grip' + (picked ? ' is-picked' : ''), act: 'rs:ch-menu:picked:' + (picked ? '' : k),
+        attrs: { id: 'grip-' + k, 'aria-pressed': String(picked), 'data-up': i > 0 ? 'rsm:ch-menu:' + key + '=' + moved(keys, i, -1) + '|menu=|toast=Moved.' : null, 'data-down': i < list.length - 1 ? 'rsm:ch-menu:' + key + '=' + moved(keys, i, 1) + '|menu=|toast=Moved.' : null } });
+      return '<div class="row ad-mrow' + (picked ? ' is-picked' : '') + '">' + grip +
         '<span class="ad-mic">' + I(p[2], 16) + '</span><div class="row-main"><div class="row-title">' + esc(p[1]) + '</div>' + (note ? '<div class="row-meta">' + note + '</div>' : '') + '</div>' + sw + anchoredMenu(more, 'More for ' + p[1], items, open) + '</div>';
     }
     var home = '<div class="row ad-mrow"><span class="ad-grip-gap"></span><span class="ad-mic">' + I('house', 16) + '</span><div class="row-main"><div class="row-title">Home</div><div class="row-meta">Always first</div></div></div>';
     var shownN = pages.filter(function (p) { return !isHidden(p[0]); }).length + 1;
     var open = !!st.menu;
-    var pagesBox = U.box({ title: 'Pages', counter: shownN, body: home + pages.map(function (p, i) { return pageRow(p, i, pages, 'order'); }).join(''), cls: open && st.menu !== 'none' && pages.some(function (p) { return p[0] === st.menu; }) ? 'ad-open' : '' });
-    var officerBox = U.box({ title: 'Officer pages', counter: officerPages.filter(function (p) { return !isHidden(p[0]); }).length, body: officerPages.map(function (p, i) { return pageRow(p, i, officerPages, 'oorder'); }).join(''), cls: officerPages.some(function (p) { return p[0] === st.menu; }) ? 'ad-open' : '' });
+    var pagesBox = U.box({ title: 'Your pages', counter: shownN, body: home + pages.map(function (p, i) { return pageRow(p, i, pages, 'order'); }).join(''), cls: open && st.menu !== 'none' && pages.some(function (p) { return p[0] === st.menu; }) ? 'ad-open' : '' });
+    var chapterBox = U.box({ title: 'Chapter', counter: chapterPages.filter(function (p) { return !isHidden(p[0]); }).length, body: chapterPages.map(function (p, i) { return pageRow(p, i, chapterPages, 'corder'); }).join(''), cls: chapterPages.some(function (p) { return p[0] === st.menu; }) ? 'ad-open' : '' });
+    var officerBox = U.box({ title: 'Officer', counter: officerPages.filter(function (p) { return !isHidden(p[0]); }).length, body: officerPages.map(function (p, i) { return pageRow(p, i, officerPages, 'oorder'); }).join(''), cls: officerPages.some(function (p) { return p[0] === st.menu; }) ? 'ad-open' : '' });
     // The Links box (what was Menu links).
-    var LINKS = LINKS0.filter(function (l) { return !(st.removed && l[0] === 'Discord'); }).concat(st.added ? [['Instagram', 'https://instagram.com/aposdsu']] : []);
+    // st.removed: removed links' names ('|'-separated; true is Discord) ; st.lorder: the links' order by name ; st.link: whose menu or form is open
+    var gone = st.removed === true || st.removed === 'true' ? ['Discord'] : String(st.removed || '').split('|');
+    var LINKS = LINKS0.filter(function (l) { return gone.indexOf(l[0]) < 0; }).concat(st.added ? [['Instagram', 'https://instagram.com/aposdsu']] : []);
+    if (st.lorder) { var lo = String(st.lorder).split('|'); LINKS.sort(function (a, b) { return (lo.indexOf(a[0]) + 1 || 99) - (lo.indexOf(b[0]) + 1 || 99); }); }
+    var lnames = LINKS.map(function (l) { return l[0]; }), lmove = function (i, step) { var c = lnames.slice(); c.splice(i + step, 0, c.splice(i, 1)[0]); return c.join('|'); };
+    var linkWho = st.link || 'Discord';
     var linkRows = st.empty ? U.emptyRow('No links yet. Links show in every member’s menu, under Links.') : LINKS.map(function (l, i) {
-      var lopen = st.overlay === 'menu' && l[0] === 'Discord';
-      var items = [['Edit', 'rs:ch-menu:overlay:edit']].concat(i > 0 ? [['Move up', 'rsx:ch-menu:overlay::Moved.']] : []).concat(i < LINKS.length - 1 ? [['Move down', 'rsx:ch-menu:overlay::Moved.']] : []).concat(['-', ['Remove…', 'rs:ch-menu:overlay:remove', true]]);
-      var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: lopen ? 'rs:ch-menu:overlay:' : l[0] === 'Discord' ? 'rs:ch-menu:overlay:menu' : null });
+      var lopen = st.overlay === 'menu' && l[0] === linkWho;
+      var items = [['Edit', 'rs:ch-menu:overlay:edit']].concat(i > 0 ? [['Move up', 'rsm:ch-menu:overlay=|lorder=' + lmove(i, -1) + '|toast=Moved.']] : []).concat(i < LINKS.length - 1 ? [['Move down', 'rsm:ch-menu:overlay=|lorder=' + lmove(i, 1) + '|toast=Moved.']] : []).concat(['-', ['Remove…', 'rs:ch-menu:overlay:remove', true]]);
+      var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: lopen ? 'rs:ch-menu:overlay:' : 'rsm:ch-menu:overlay=menu|link=' + l[0] });
       return '<div class="row ad-row">' + U.av(null, 32, { icon: 'external-link' }) + '<div class="row-main"><div class="row-title">' + esc(l[0]) + '</div><div class="row-meta ad-ell">' + esc(l[1]) + '</div></div>' + anchoredMenu(more, 'More for ' + l[0], items, lopen) + '</div>';
     }).join('');
     var linksBox = U.box({ head: '<h2 class="t-section">Links</h2>' + (st.empty ? '' : U.counter(LINKS.length)), aside: !isP(ctx) ? addBtnHead('Add link', 'rs:ch-menu:overlay:add') : '', body: linkRows, cls: 'ad-relbox' + (st.overlay === 'menu' ? ' ad-open' : '') });
@@ -176,14 +188,14 @@
       var cancel = U.btn('Cancel', { act: 'close-overlay', size: isP(ctx) || ctx.size === 'tablet' ? 'lg' : 'md' });
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: st.overlay === 'edit' ? 'Edit link' : 'Add a link', body: '<div class="ad-dlgform">' + form + '</div>', foot: green + cancel, stack: true }) : SCR.dialog(ctx, { title: st.overlay === 'edit' ? 'Edit link' : 'Add a link', body: '<div class="ad-dlgform">' + form + '</div>', foot: cancel + green });
     }
-    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove Discord from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=true|toast=Removed.' });
-    var body = pagesBox + officerBox + linksBox + addBtnBelow(ctx, 'Add link', 'rs:ch-menu:overlay:add');
-    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Home is always first. On phones, the next three pages are the tabs at the bottom, and the rest are in More.', overlay: overlay, toast: st.toast });
+    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + esc(linkWho) + ' from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=' + gone.concat([linkWho]).filter(Boolean).join('|') + '|toast=Removed.' });
+    var body = pagesBox + chapterBox + officerBox + linksBox + addBtnBelow(ctx, 'Add link', 'rs:ch-menu:overlay:add');
+    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and the rest are in More.', overlay: overlay, toast: st.toast });
   };
   S.chLinks = function (ctx, st) { return S.chMenu(ctx, st); };
 
   /* ---------- Account types (feedback 2026-12-06: drawn in full, after Kingsley couldn't find how to add, change or delete one) ----------
-     [name, name for more than one, builds on, membership stage, members this term, id]. The order is the roster's tabs' order. */
+     [name, name for more than one, builds on, place in the graduation order, members this term, id]. The order is the roster's tabs' order. */
   var TYPES0 = [['Potential New Member', 'PNMs', '', '1st', 18, 'pledge'], ['Associate', 'Associates', 'Potential New Member', '', 0, 'associate'], ['Active', 'Actives', 'Potential New Member', '2nd', 52, 'active'], ['Alumni', 'Alumni', '', '3rd', 531, 'alumni']];
   var HONORARY = ['Honorary', 'Honorary members', '', '', 0, 'honorary'];
   var TYPE_BY = {}; TYPES0.concat([HONORARY]).forEach(function (t) { TYPE_BY[t[5]] = t; });
@@ -196,7 +208,7 @@
     return confirmIt(ctx, { title: 'Delete ' + t[0] + '?', text: 'Members who had it in past terms keep it in those terms’ records.', go: 'Delete account type', act: 'rsm:ch-types:overlay=|menu=|deleted=' + t[5] + '|toast=Deleted.' });
   }
   // st.empty ; st.added (Honorary, just made, at the end) ; st.deleted (an id) ; st.order ('.'-separated ids) ; st.menu (a type's … menu open) ; st.overlay: delete
-  // st.stageAdded, st.stageMenu: the Membership stages section under the list (members.js)
+  // st.stageAdded, st.stageMenu: the Graduation order section under the list (members.js)
   S.chTypes = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
@@ -215,8 +227,8 @@
     var add = 'rsm:ch-type:mode=new|id=|err=|overlay=';
     var listBody;
     if (d) {
-      listBody = '<div class="tbl-wrap"><table class="tbl ad-types"><thead><tr><th>Account type</th><th>Builds on</th><th>Membership stage</th><th class="r">Members this term</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + all.map(function (t, i) {
-        return '<tr><td><a href="#" class="strong" data-act="' + editAct(t) + '">' + esc(t[0]) + '</a></td><td>' + (t[2] ? esc(t[2]) : '<span class="muted">Nothing</span>') + '</td><td>' + (t[3] || '<span class="muted">Not a stage</span>') + '</td>' +
+      listBody = '<div class="tbl-wrap"><table class="tbl ad-types"><thead><tr><th>Account type</th><th>Builds on</th><th>Graduation order</th><th class="r">Members this term</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + all.map(function (t, i) {
+        return '<tr><td><a href="#" class="strong" data-act="' + editAct(t) + '">' + esc(t[0]) + '</a></td><td>' + (t[2] ? esc(t[2]) : '<span class="muted">Nothing</span>') + '</td><td>' + (t[3] || '<span class="muted">Not in it</span>') + '</td>' +
           '<td class="r"><a href="#" data-go="roster">' + t[4] + '</a></td><td class="r ad-tmore">' + menuFor(t, i) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     } else {
@@ -232,7 +244,7 @@
     var overlay = st.overlay === 'delete' ? typeDelete(ctx, st.del) : '';
     return frame(ctx, CH, 'types', 'Account types', list + stages, { lead: 'The order here is the order of the roster’s tabs.', bar: stages ? sb.bar : null, deskFoot: stages ? sb.deskFoot : '', overlay: overlay, toast: st.toast, only: st.only });
   };
-  // The Membership stages page is this group, opened at its section.
+  // The Graduation order page is this group, opened at its section.
   S.stages = function (ctx, st) { st = st || {}; return S.chTypes(ctx, { stageMenu: st.menu, stageAdded: st.added, toast: st.toast }); };
   // An account type. st.mode: new | edit ; st.id: active (to start) | pledge | associate | alumni | honorary ; st.err: loop | name ; st.overlay: refuse | builds | delete
   var TYPE = { active: ['Active', 'Actives', 'Potential New Member'], pledge: ['Potential New Member', 'PNMs', 'Nothing'], associate: ['Associate', 'Associates', 'Potential New Member'], alumni: ['Alumni', 'Alumni', 'Nothing'], honorary: ['Honorary', 'Honorary members', 'Nothing'] };
@@ -342,49 +354,8 @@
   var errors0 = S.errors;
   S.errors = function (ctx, st) { if (st && st.kind === 'google') return S.googleWarn(ctx, { which: 'send' }); return errors0(ctx, st); };
 
-  /* ================= Feature switches and the Testers group ================= */
-  var SW = [['Chapter setup', 'The chapter’s settings, terms and account types', 2, 'Mar 2 by Priya Raman'], ['Audit log', 'The audit log page', 2, 'Mar 2 by Priya Raman'], ['Two-step sign-in', 'Two-step sign-in for admins and members', 1, 'Mar 10 by Diego Flores'],
-    ['Bug reports', 'Report a bug, on every page', 1, 'Mar 4 by Priya Raman'], ['Calendar reading', 'Members connecting Google Calendar', 1, 'Mar 12 by Priya Raman'], ['Check-in', 'QR check-in at events', 0, 'Never changed'], ['The store', 'The chapter store and orders', 0, 'Never changed'], ['Reports', 'Reports and charts', 0, 'Never changed']];
-  var TESTERS = ['pr', 'df', 'mc', 'hp', 'am', 'mb'];
-  // st.tab: switches | testers ; st.overlay: everyone | off ; st.loading ; st.over (index → state) ; st.emptyTesters
-  S.switches = function (ctx, st0) {
-    var st = {}; for (var sk in st0 || {}) st[sk] = st0[sk];
-    var d = isD(ctx), over = {}; for (var ok in st.over || {}) over[ok] = st.over[ok];
-    var opts = [['Off'], ['Testers'], ['Everyone']];
-    // In the demo a segment sends rs:switches:overlay:row<i>:<state>. Testers saves at once; Everyone and Off ask first.
-    var pick = /^row([0-9]+):([0-9])$/.exec(st.overlay || ''), pickName = '';
-    if (pick) { var pr = +pick[1], ps = +pick[2], cur = over[pr] != null ? +over[pr] : SW[pr][2]; pickName = SW[pr][0]; st.overlay = null;
-      if (ps === 2 && cur !== 2) st.overlay = 'everyone'; else if (ps === 0 && cur !== 0) st.overlay = 'off'; else if (ps === 1 && cur !== 1) { over[pr] = 1; st.toast = st.toast || U.toast(pickName + ' is on for testers.', 'ok', 'Undo'); } }
-    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Feature switches</h1><div class="ph-sub">Changes reach everyone within a minute.</div></div></div>';
-    var tabs = U.tabs([{ t: 'Switches', n: SW.length, cur: st.tab !== 'testers', act: 'rs:switches:tab:switches' }, { t: 'Testers', n: st.emptyTesters ? 0 : TESTERS.length, cur: st.tab === 'testers', act: 'rs:switches:tab:testers' }]);
-    var body;
-    if (st.tab === 'testers') {
-      var list = st.emptyTesters ? '<p class="t-small muted" style="margin-top:8px">No testers yet.</p>' : '<div class="box" style="margin-top:8px">' + TESTERS.map(function (id) { var m = who(id); return U.chosen({ lead: U.av(m, isD(ctx) ? 24 : 32), name: U.name(m), meta: m.pos || m.type }); }).join('') + '</div>';
-      body = '<p class="t-small muted ad-p">Testers see features that are on for testers, before everyone else. Choose officers who’ll try them and report bugs.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add testers' }) + list + '</div>';
-    } else if (st.loading) {
-      body = U.box({ body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Feature</th><th>State</th><th>Last changed</th></tr></thead><tbody>' + [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:' + [60, 45, 70, 50, 65][i - 1] + '%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:50%"></span></td></tr>'; }).join('') + '</tbody></table></div>' : U.skelRows(3) });
-    } else if (d) {
-      body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-sw"><thead><tr><th>Feature</th><th>State</th><th>Last changed</th></tr></thead><tbody>' + SW.map(function (s, i) {
-        var v = over[i] != null ? +over[i] : s[2];
-        return '<tr><td><div class="strong">' + esc(s[0]) + '</div><div class="t-small muted">' + esc(s[1]) + '</div></td><td>' + U.segs(opts, v, { act: 'rs:switches:overlay:row' + i, aria: 'State of ' + s[0], style: 'width:264px' }) + '</td><td class="t-small muted nw">' + esc(over[i] != null ? 'Mar 15 by Alex Kim' : s[3]) + '</td></tr>';
-      }).join('') + '</tbody></table></div>' });
-    } else if (ctx.size === 'tablet') {
-      // Tablets: name, what it covers and the last change on the left; the 264px control on the right, 40px tall.
-      body = U.box({ body: SW.map(function (s, i) {
-        var v = over[i] != null ? +over[i] : s[2];
-        return '<div class="row ad-swrow"><div class="row-main"><div class="row-title">' + esc(s[0]) + '</div><div class="row-meta">' + esc(s[1]) + '</div><div class="row-meta">' + (s[3] === 'Never changed' ? 'Never changed' : 'Changed ' + esc(over[i] != null ? 'Mar 15 by Alex Kim' : s[3])) + '</div></div>' + U.segs(opts, v, { act: 'rs:switches:overlay:row' + i, aria: 'State of ' + s[0], style: 'width:264px;flex:none' }) + '</div>';
-      }).join('') });
-    } else {
-      body = U.box({ body: SW.map(function (s, i) {
-        var v = over[i] != null ? +over[i] : s[2];
-        return '<div class="row" style="display:block"><div class="row-title">' + esc(s[0]) + '</div><div class="row-meta">' + esc(s[1]) + '</div><div style="margin-top:8px">' + U.segs(opts, v, { act: 'rs:switches:overlay:row' + i, aria: 'State of ' + s[0] }) + '</div><div class="row-meta" style="margin-top:8px">' + (s[3] === 'Never changed' ? 'Never changed' : 'Changed ' + esc(s[3])) + '</div></div>';
-      }).join('') });
-    }
-    var overlay = '';
-    if (st.overlay === 'everyone') overlay = confirmIt(ctx, { title: 'Turn on ' + (pickName || 'Check-in') + ' for everyone?', text: 'Every member sees it within a minute.', go: 'Turn on for everyone', green: true, act: 'toast:' + (pickName || 'Check-in') + ' is on for everyone.' });
-    if (st.overlay === 'off') overlay = confirmIt(ctx, { title: 'Turn off ' + (pickName || 'Chapter setup') + '?', text: 'Members stop seeing its pages within a minute. Nothing in it is deleted.', go: 'Turn off', act: 'toast:' + (pickName || 'Chapter setup') + ' is off.' });
-    return { nav: 'switches', width: '', body: head + tabs + '<div style="margin-top:16px">' + body + '</div>', overlay: overlay, toast: st.toast };
-  };
+  /* Feature switches have no screen (Kingsley, 2026-12-08): developers set each feature Off, Testers or Everyone in HQ's
+     code, with the testers' emails beside them (DESIGN.md › Feature switches and testers). */
 
   // What testers see: Reports (on for testers only) with the Testers label after its title. remaining.js draws Reports.
   S['reports-testers'] = function (ctx, st) {
@@ -394,15 +365,16 @@
   };
 
   /* ================= Audit log ================= */
-  var AUDIT = [['pr', 'changed {r}’s last day from May 15 to May 8.', 'Spring 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'turned on {r} for testers.', 'Chapter setup', 'Feature switch', 'Mar 15, 9:12 AM'],
+  var AUDIT = [['pr', 'changed {r}’s last day from May 15 to May 8.', 'Spring 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s status to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
     ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Beach cleanup at Mission Bay', 'Event', 'Mar 14, 6:05 PM'], ['hq', 'added a $10.00 late fee for Liam Patel on {r}.', 'Spring dues', 'Dues', 'Mar 14, 12:00 AM'],
     ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'turned on the jobs alert at 80%.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
     ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true]];
   // Filtered to Priya Raman, last 7 days: her two rows above and more of her changes, newest first (38 in all; the newest 10 drawn).
   var AUDIT_PR = [AUDIT[0], ['pr', 'changed {r}’s first day from Jun 7 to Jun 1.', 'Summer 2027', 'Term', 'Mar 15, 9:30 AM'], ['pr', 'added the menu link {r}.', 'Service hour form', 'Menu link', 'Mar 14, 5:12 PM'],
-    ['pr', 'granted Event organiser to {r} for Spring 2027.', 'Service Chair', 'Position', 'Mar 14, 11:48 AM'], ['pr', 'added {r} to testers.', 'Maya Chen', 'Member', 'Mar 13, 4:40 PM'], AUDIT[4],
+    ['pr', 'granted Event organiser to {r} for Spring 2027.', 'Service Chair', 'Position', 'Mar 14, 11:48 AM'], ['pr', 'added the account type {r}.', 'Honorary', 'Account type', 'Mar 13, 4:40 PM'], AUDIT[4],
     ['pr', 'changed the time zone in {r}.', 'Settings › General', 'Chapter setting', 'Mar 12, 2:05 PM'], ['pr', 'renamed the position {r}.', 'Publicity', 'Position', 'Mar 11, 10:17 AM'],
     ['pr', 'added the profile field {r}.', 'Hometown', 'Profile field', 'Mar 10, 7:55 PM'], ['pr', 'made {r} the executive board.', 'Executive Board', 'Group', 'Mar 9, 1:22 PM']];
+  var AUDIT_GO = { Term: 'ch-terms', Event: 'event:p1', Dues: 'money-dues-form', 'System setting': 'system', 'Menu link': 'ch-menu', Position: 'position', 'Account type': 'ch-types', 'Chapter setting': 'ch-general', 'Profile field': 'profile-fields', Group: 'groups' };
   function auditWho(id, size) {
     if (id === 'hq') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
     if (id === 'sys') return [U.av(null, size, { icon: 'shield' }), 'System admin'];
@@ -421,7 +393,9 @@
       filters = '<div class="ad-filters">' + '<button type="button" class="btn lg" data-act="rs:audit:overlay:filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered ? U.counter(2) : '') + '</button></div>' +
         (st.filtered ? '<div class="chips"><button type="button" class="chip">Person <b>Priya Raman</b>' + I('x', 16) + '</button><button type="button" class="chip">Dates <b>Last 7 days</b>' + I('x', 16) + '</button><a href="#" data-act="rs:audit:filtered:false">Clear filters</a></div>' : '');
     }
-    var linkR = function (a) { return a[6] ? '<span>' + esc(a[2]) + '</span>' : '<a href="#">' + esc(a[2]) + '</a>'; };
+    // A record opens its own page (a member's profile, the event, the term…).
+    var recGo = function (a) { var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[3]] || 'home'; };
+    var linkR = function (a) { return a[6] ? '<span>' + esc(a[2]) + '</span>' : '<a href="#" data-go="' + recGo(a) + '">' + esc(a[2]) + '</a>'; };
     var body;
     if (st.failed) body = failFlash(ctx);
     else if (st.empty || st.nomatch) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: '<a href="#" data-act="rs:audit:nomatch:false">Clear filters</a>' }) });
@@ -434,14 +408,14 @@
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
         // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
         var w = auditWho(a[0], 32), tag = a[6] ? 'div' : 'a';
-        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b> ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
+        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#" data-go="' + recGo(a) + '"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b> ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
       }).join('') }) + (st.loading ? '' : '<div class="ad-more">' + U.btn('Show more', { size: 'lg' }) + '</div>');
     }
     var overlay = '';
     if (st.overlay === 'filter' && !d) {
       var inner = U.field({ label: 'Person', input: '<div class="inp"><span class="v" style="gap:8px">' + U.av(who('pr'), 24) + '<span>Priya Raman</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear person', size: 'md' }) + '</div>' }) +
         U.field({ label: 'Kind of change', inp: { value: 'All changes', select: true } }) + U.field({ label: 'Dates', inp: { value: 'Last 7 days', select: true } });
-      var showB = U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: isP(ctx) ? 'grow' : '', act: 'rs:audit:filtered:true', attrs: isP(ctx) ? { style: 'flex:1' } : null }), clearB = U.btn('Clear all', { v: 'invisible', size: 'lg' });
+      var showB = U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: isP(ctx) ? 'grow' : '', act: 'rs:audit:filtered:true', attrs: isP(ctx) ? { style: 'flex:1' } : null }), clearB = U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:audit:filtered=false|overlay=' });
       // Tablet shows the sheet as a dialog whose footer runs right to left (from-sheet), so the green button goes first there to land on the right.
       overlay = SCR.sheet(ctx, { title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: isP(ctx) ? clearB + showB : showB + clearB });
     }
@@ -459,7 +433,8 @@
       '<div class="pbar meter" role="meter" aria-valuenow="' + mt.pct + '" aria-valuemin="0" aria-valuemax="100" aria-valuetext="' + esc(mt.aria) + '"><i style="width:' + mt.pct + '%"></i></div>' +
       '<div class="prog-bot"><span>' + esc(mt.fig) + '</span><span class="need ad-warn">' + esc(mt.note) + '</span></div><div class="prog-note">' + esc(mt.cost) + '</div></div>';
   }
-  // st.member (an admin given the permission) ; st.gbroken ; st.near ; st.fail ; st.loading ; st.emailOut ; st.overdue (no backup for 48 hours)
+  // st.member (an admin given the permission) ; st.gbroken ; st.near ; st.fail ; st.loading ; st.emailOut ; st.overdue (no backup for 48 hours) ;
+  // st.clean (the daily check found no files HQ has no record of)
   S.system = function (ctx, st) {
     st = st || {};
     var sysadmin = !st.member;
@@ -470,24 +445,34 @@
     var email = st.fail ? { name: 'Emails sent today', state: 'fail', service: 'Gmail' } : st.emailOut ? { name: 'Emails sent today', state: 'out', pct: 82, fig: '1,640 of 2,000', note: 'Runs out around 8 PM at this pace', aria: 'Emails sent today, 1,640 of 2,000, runs out early' } : { name: 'Emails sent today', state: 'ok', pct: 6, fig: '120 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 120 of 2,000, within limit' };
     boxes.push(U.box({ title: 'Email', aside: 'Gmail, through the sending account', body: U.meterRow(email, st.loading) }));
     boxes.push(U.box({ title: 'Background jobs', aside: 'Upstash QStash free plan', body: U.meterRow({ name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 4:00 PM', aria: 'Jobs run today, 40 of 1,000, within limit' }, st.loading) }));
-    var files = st.near ? nearRow({ name: 'Files stored', pct: 86, fig: '8.6 of 10 GB', note: '86% used', cost: 'Past 10 GB, R2 charges about $0.015 per GB a month.', aria: 'Files stored, 8.6 of 10 GB, near the limit' })
-      : U.meterRow({ name: 'Files stored', state: 'ok', pct: 14, fig: '1.4 of 10 GB', note: 'No monthly reset', aria: 'Files stored, 1.4 of 10 GB, within limit' }, st.loading);
-    boxes.push(U.box({ title: 'File storage', aside: 'Cloudflare R2 free plan', body: files }));
+    // In the demo, the figure follows what the system admin deleted on Stored files (window.HQ_SF).
+    // A test data set's own figure (js/testdata.js 'stored.meter'); what was deleted counts only within the same set.
+    var sfSet = window.TD ? TD.active() : 'typical';
+    var sf = ctx.demo && window.HQ_SF && (window.HQ_SF.set || 'typical') === sfSet ? window.HQ_SF : window.TD ? TD.get('stored.meter', { fig: '1.4 of 10 GB', pct: 14, norec: 3 }) : { fig: '1.4 of 10 GB', pct: 14, norec: 3 };
+    // From 80% the meter says Near the limit (System page › File storage).
+    var files = st.near || sf.pct >= 80 ? nearRow({ name: 'Files stored', pct: st.near ? 86 : Math.round(sf.pct), fig: st.near ? '8.6 of 10 GB' : sf.fig, note: (st.near ? 86 : Math.round(sf.pct)) + '% used', cost: 'Past 10 GB, R2 charges about $0.015 per GB a month.', aria: 'Files stored, 8.6 of 10 GB, near the limit' })
+      : U.meterRow({ name: 'Files stored', state: 'ok', pct: sf.pct, fig: sf.fig, note: 'No monthly reset', aria: 'Files stored, ' + sf.fig + ', within limit' }, st.loading);
+    // The system admin: a "Stored files" link in the aside (2026-12-08), and a last row when the daily check found files HQ has no record of.
+    var SF_OPEN = 'rsm:stored-files:kind=|status=|before=|q=|fo=|sel=|more=|overlay=|tip=';
+    var norec = sysadmin && !st.loading && !st.clean && sf.norec ? '<a href="#" class="row row-link ad-norec" data-act="' + SF_OPEN.replace('status=|', 'status=norec|') + '"><div class="row-main">' + sf.norec + (sf.norec === 1 ? ' file' : ' files') + ' in R2 that HQ has no record of</div>' + I('chevron-right', 16, 'chev') + '</a>' : '';
+    boxes.push(U.box({ title: 'File storage', aside: sysadmin ? '<span>Cloudflare R2 free plan</span><a href="#" data-act="' + SF_OPEN + '">Stored files</a>' : 'Cloudflare R2 free plan', body: files + norec }));
     var gb = st.gbroken;
     var waiting = '<div class="row">' + ic('inbox') + '<div class="row-main"><div class="row-title">Waiting to go out</div><div class="row-meta">' + (gb ? '37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM' : 'Nothing waiting') + '</div></div></div>';
     boxes.push(U.box({ title: 'Google connection', aside: sysadmin ? '' : '<a href="#" data-go="ch-google">Google connection</a>', body: gAccount(ctx, 'send', gb ? 'broken' : 'connected', true) + gAccount(ctx, 'cal', 'connected', true) + waiting + (sysadmin ? '<div class="row t-small muted">An admin reconnects it in Chapter settings.</div>' : '') }));
     boxes.push(U.box({ title: 'Backups', body: U.fact('archive', 'Last backup ' + (st.overdue ? 'Tue, Mar 16, 3:12 AM' : 'Thu, Mar 18, 3:12 AM'), st.overdue ? '52 hours ago' : '30 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) }));
-    var ext = function (t, s) { return '<a href="#" class="row row-link">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
+    var ext = function (t, s) { return '<a href="#" class="row row-link" data-act="toast:Opens ' + t + ' in a new tab.">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
     boxes.push(U.box({ title: 'Usage elsewhere', body: ext('PostHog', 'Errors and recordings') + ext('Vercel', 'Hosting') }));
     // What needs a look, at the top (DESIGN.md › System page: email, jobs, storage and Google): each problem a link to its row.
     var look = [], danger = false;
+    var LOOK_TO = { 'Compute hours run out Mar 24': 'Compute hours', 'Emails run out around 8 PM': 'Emails sent today', 'Emails sent today couldn’t be read': 'Emails sent today', 'File storage is 86% used': 'Files stored', 'Sending account disconnected': 'Google connection', 'Backup overdue': 'Backups' };
     if (!st.ok && dbItems.some(function (mt) { return mt.state === 'out'; })) { look.push('Compute hours run out Mar 24'); danger = true; }
     if (st.emailOut) { look.push('Emails run out around 8 PM'); danger = true; }
     if (st.fail) look.push('Emails sent today couldn’t be read');
     if (st.near) look.push('File storage is 86% used');
+    else if (sf.pct >= 80) { var nearLook = 'File storage is ' + Math.round(sf.pct) + '% used'; LOOK_TO[nearLook] = 'Files stored'; look.push(nearLook); } // a test data set's (Busy: 86%)
     if (gb) { look.push('Sending account disconnected'); danger = true; }
     if (st.overdue) { look.push('Backup overdue'); danger = true; }
-    var summary = st.loading ? '' : look.length ? U.flash(danger ? 'danger' : 'attention', look.length === 1 ? '1 thing needs a look' : look.length + ' things need a look', null, { extra: '<ul class="ad-look">' + look.map(function (t) { return '<li><a href="#">' + esc(t) + '</a></li>'; }).join('') + '</ul>' }) : '<p class="t-small muted">Everything is within its limit.</p>';
+    var summary = st.loading ? '' : look.length ? U.flash(danger ? 'danger' : 'attention', look.length === 1 ? '1 thing needs a look' : look.length + ' things need a look', null, { extra: '<ul class="ad-look">' + look.map(function (t) { return '<li><a href="#" data-act="dx-jump" data-to="' + esc(LOOK_TO[t] || '') + '">' + esc(t) + '</a></li>'; }).join('') + '</ul>' }) : '<p class="t-small muted">Everything is within its limit.</p>';
     // Desktop: the service boxes in two alternating columns, as Home's blocks; Usage elsewhere full width under both.
     var grid = isD(ctx) ? '<div class="ad-syscols"><div class="stack">' + [boxes[0], boxes[2], boxes[4]].join('') + '</div><div class="stack">' + [boxes[1], boxes[3], boxes[5]].join('') + '</div></div>' + boxes[6] : '<div class="stack">' + boxes.join('') + '</div>';
     return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + grid, banner: !sysadmin && gb ? gWarn('send') : '', toast: st.toast };
@@ -503,19 +488,21 @@
     var act = !isP(ctx) ? U.btn('Add an admin', { v: 'primary', size: 'lg', act: 'rs:admins:overlay:add' }) : U.btn('', { v: 'icon', icon: 'plus', aria: 'Add an admin', size: 'lg', act: 'rs:admins:overlay:add' });
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Admins</h1><div class="ph-sub">Admins can change every permission in HQ. They don’t need a position, and their role has no term.</div></div>' + act + '</div>';
     var box1 = st.empty ? U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'Add the first admin. They set up the chapter from there.' }) })
-      : U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox', body: list.map(function (a, i) {
-        return '<div class="row ad-row">' + U.av(who(a[0]), d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(nm(a[0])) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(a[0]), size: d ? 'md' : 'lg', act: i === 0 ? 'rs:admins:overlay:menu' : null }) + '</div>';
+      : U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (st.overlay === 'menu' ? ' ad-open' : ''), body: list.map(function (a, i) {
+        return '<div class="row ad-row">' + U.av(who(a[0]), d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(nm(a[0])) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' + anchoredMenu(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(a[0]), size: d ? 'md' : 'lg', act: st.overlay === 'menu' && (st.who || 'pr') === a[0] ? 'rs:admins:overlay:' : 'rsm:admins:overlay=menu|who=' + a[0] }), 'More for ' + nm(a[0]), [['Remove admin role…', st.one ? 'rs:admins:overlay:last' : 'rs:admins:overlay:remove', true]], st.overlay === 'menu' && (st.who || 'pr') === a[0]) + '</div>';
       }).join('') });
     var box2 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can see the System page', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find System in their Admin menu. They see the numbers but can’t change these settings.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div></div>' +
-      (st.one ? U.emptyRow('Only you can see the System page.') : U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' })) }) + '</div>';
+      // Its x takes them off at once (adding and removing save at once), with "Saved."
+      (st.one || st.seeOff ? U.emptyRow('Only you can see the System page.') : U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' }).replace('aria-label="Remove ' + nm('pr') + '"', 'aria-label="Remove ' + nm('pr') + '" data-act="rsm:admins:seeOff=true|toast=Saved."')) }) + '</div>';
     var overlay = '';
-    if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>' + rowMenu('More for Priya Raman', [['Remove admin role…', st.one ? 'rs:admins:overlay:last' : 'rs:admins:overlay:remove', true]], d ? 'top:194px;right:52px' : isP(ctx) ? 'top:276px;right:32px' : 'top:272px;right:48px');
+    if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>'; // the menu sits under its "…" (anchoredMenu)
     if (st.overlay === 'add') {
       var body = '<div class="field" style="margin-top:0"><div class="f-label">Person</div><div class="inp"><span class="v" style="gap:8px">' + U.av(who('jl'), 24) + '<span>Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md' }) + '</div></div><p class="t-small muted" style="margin-top:12px">They can change every permission until an admin or you remove it.</p>';
       var green = U.btn('Add admin', { v: 'primary', size: d ? 'md' : 'lg', act: 'toast:Jordan Lee is an admin.' }), cancel = U.btn('Cancel', { act: 'close-overlay', size: d ? 'md' : 'lg' });
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Add an admin', body: body, foot: green + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Add an admin', body: body, foot: cancel + green });
     }
-    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove Priya Raman’s admin role?', text: 'Priya Raman can no longer change permissions. Roles that come from positions stay.', go: 'Remove admin role', act: 'toast:Removed.' });
+    var wn = nm(st.who || 'pr');
+    if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + wn + '’s admin role?', text: wn + ' can no longer change permissions. Roles that come from positions stay.', go: 'Remove admin role', act: 'toast:Removed.' });
     if (st.overlay === 'last') overlay = refuse(ctx, 'Priya Raman is the only admin', '<p>HQ needs someone who can change permissions. Add another admin first.</p>');
     return { sys: true, nav: 'admins', body: head + box1 + box2, overlay: overlay, toast: st.toast };
   };
@@ -538,7 +525,7 @@
     var off = !!st.off, e = st.err, dis = off ? 'disabled' : '';
     var name = off ? 'Jobs run today' : 'Database hours';
     var lv1 = e === 'level' ? '120' : off ? '80' : '50', lv2 = e === 'order' ? '40' : off ? '' : '80';
-    var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About alert levels', size: 'sm', cls: 'ad-info' }) + (st.tip === 'pop' ? '<span class="menu open-in ad-pop ad-popu" role="dialog" aria-label="About alert levels">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : st.tip ? '<span class="tip ad-tip" role="tooltip">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : '') + '</span>';
+    var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About alert levels', size: 'sm', cls: 'ad-info', act: 'rs:ss-alert:tip:' + (st.tip ? '' : 'pop') }) + (st.tip === 'pop' ? '<span class="menu open-in ad-pop ad-popu" role="dialog" aria-label="About alert levels">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : st.tip ? '<span class="tip ad-tip" role="tooltip">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : '') + '</span>';
     var form = '<div class="field" style="margin-top:0">' + U.check(!off, 'Send this alert', null, off ? 'rs:ss-alert-off:off:false' : null) + '</div>' +
       '<div class="ad-levels">' + U.field({ label: 'First alert at', right: tip, inp: { value: lv1, suffix: '%', state: e === 'level' ? 'error' : dis, cls: 'ad-num' } }) + U.field({ label: 'Second alert at', opt: true, inp: { value: lv2, suffix: '%', state: e === 'order' ? 'error' : dis, cls: 'ad-num' } }) + '</div>' +
       '<div class="f-hint" style="margin-top:8px">Of the limit.</div>' +
@@ -553,7 +540,7 @@
   };
   S.ssAlertOff = function (ctx, st) { st = st || {}; return S.ssAlert(ctx, { off: st.off !== false, err: st.err, toast: st.toast }); };
 
-  // Uploads. st.err: quality | cap
+  // Uploads. st.err: quality | cap ; st.folder: 'none' (shared file uploads not set up) ; st.overlay: 'folder' (Google's folder picker, not drawn)
   S.ssUploads = function (ctx, st) {
     st = st || {};
     var e = st.err, num = function (label, v, suffix, hint, err, cls) { return U.field({ label: label, hint: hint, inp: { value: v, suffix: suffix, state: err ? 'error' : '', cls: cls || 'ad-num' }, err: err }); };
@@ -561,9 +548,15 @@
     var form = sec('Photos', num('Quality', e === 'quality' ? '40' : '80', null, 'From 50 to 100. 80 to start: lower is smaller and softer.', e === 'quality' ? 'Enter a quality from 50 to 100.' : null) + num('Longest side', '1,600', 'px', '1,600 to start. Check-in photos stay at 1,280 and profile photos at 512.', null, 'ad-num w'), true) +
       sec('Graphics', num('Quality', '92', null, 'Flyers and screenshots. 92 to start.') + num('Longest side', '2,048', 'px', '2,048 to start.', null, 'ad-num w')) +
       sec('Size caps', num('Images', e === 'cap' ? '8' : '2', 'MB', '2 MB to start, at most 5.', e === 'cap' ? 'Enter a cap of 5 MB or less. Bigger images fail on phones.' : null) + num('Documents', '10', 'MB', '10 MB to start.')) +
+      // Where uploaded shared files go: chosen once in Google's picker, signed in as HQ's files account. Saved at once.
+      sec('Shared file uploads', (st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
+        : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive · as files@hq.aposdsu.org') })) +
+        '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>') +
       '<p class="t-small muted" style="margin-top:24px">Changes apply to new uploads. Files already stored don’t change. <a href="#" data-act="toast:Defaults filled in. Save to use them.">Put back the defaults</a></p>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'rs:ss-uploads:err:quality');
-    return frame(ctx, SYS, 'uploads', 'Uploads', '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
+    var picker = st.overlay === 'folder' ? '<div class="backdrop"></div><div class="cm-google open-in" role="img" aria-label="Google’s own screen opens here"><div class="nd"><div class="t-section" style="color:var(--fg-default)">Google’s folder picker</div><p style="margin-top:8px">Google’s own screen opens here, signed in as files@hq.aposdsu.org, to choose the folder uploads go to. HQ draws nothing of its own while it’s open.</p><div class="btn-row" style="justify-content:center;margin-top:16px">' +
+      U.btn('Demo: pick a folder', { act: 'rsm:ss-uploads:overlay=|folder=set|toast=Saved.' }) + U.btn('Demo: close it', { act: 'rs:ss-uploads:overlay:' }) + '</div></div></div>' : '';
+    return frame(ctx, SYS, 'uploads', 'Uploads', '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast, overlay: picker });
   };
 
   // Two-step sign-in (Kingsley, 2026-12-04: Off, Optional or Required). st.admins / st.everyone: off | optional | required ; st.overlay: require | turnoff ; st.switchOff ; st.noKind
@@ -572,24 +565,23 @@
     st = st || {};
     var ev = st.everyone || 'off', ad = st.admins || 'off', off = !!st.switchOff;
     if (RANK[ad] < RANK[ev]) ad = ev; // Admins never get less than everyone.
+    // A select with the chosen setting's description under it (Components › Fields › Which control to use, Kingsley 2026-12-08).
+    // Settings below Everyone's aren't offered for admins.
     var radios = function (label, val, act, hints, min, hint) {
-      var opt = function (k, name, h) {
-        var dis = RANK[k] < min, r = U.radio(val === k, name, h, act && !dis && val !== k ? act + ':' + k : null);
-        return dis && !off ? r.replace('<label class="check-row"', '<label class="check-row ad-dis" aria-disabled="true"') : r;
-      };
-      return '<div class="field' + (off ? ' ad-dis' : '') + '"><div class="f-label">' + label + '</div>' + (hint ? '<div class="f-hint">' + hint + '</div>' : '') + '<div class="radios">' +
-        opt('off', 'Off', null) + opt('optional', 'Optional', hints[0]) + opt('required', 'Required', hints[1]) + '</div></div>';
+      var key = act.split(':').pop(), opts = [['off', 'Off', hints[2]], ['optional', 'Optional', hints[0]], ['required', 'Required', hints[1]]].filter(function (o) { return RANK[o[0]] >= min; });
+      var h = U.descSelect({ label: label, hint: hint, options: opts, cur: val, open: !off && st.open === key, act: off ? null : 'rs:ss-twostep:open:' + (st.open === key ? '' : key), disabled: off, pick: act.replace(/^rs:ss-twostep:(\w+)$/, 'rsm:ss-twostep:open=|$1='), w: isP(ctx) ? 0 : 320 });
+      return off ? h.replace('<div class="field"', '<div class="field ad-dis"') : h;
     };
     // For everyone first: it limits For admins, so a change shows its effect below it.
-    var form = radios('For everyone', ev, 'rs:ss-twostep:everyone', ['Each member can turn it on in their own Settings.', 'Every member sets it up the next time they sign in.'], 0) +
-      radios('For admins', ad, 'rs:ss-twostep:admins', ['Each admin can turn it on in their own Settings.', 'Admins set it up the next time they sign in.'], RANK[ev], ev === 'required' ? 'Included in Everyone.' : ev === 'optional' ? 'Can’t be lower than Everyone’s setting.' : null) +
+    var form = radios('For everyone', ev, 'rs:ss-twostep:everyone', ['Each member can turn it on in their own Settings.', 'Every member sets it up the next time they sign in.', 'Nobody is asked for a code, except the system admin.'], 0) +
+      radios('For admins', ad, 'rs:ss-twostep:admins', ['Each admin can turn it on in their own Settings.', 'Admins set it up the next time they sign in.', 'Admins aren’t asked for a code.'], RANK[ev], ev === 'required' ? 'Included in Everyone.' : ev === 'optional' ? 'Can’t be lower than Everyone’s setting.' : null) +
       '<div class="field' + (off ? ' ad-dis' : '') + '"><div class="f-label">Kinds allowed</div>' + U.check(!st.noKind, 'An authenticator app (like Google Authenticator)') + U.check(false, 'A code sent by email', 'Less safe: anyone who can read the member’s email can sign in.') +
       (st.noKind ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Choose at least one kind.</span></div>' : '') + '<p class="t-small muted" style="margin-top:8px">Backup codes always come with it.</p></div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', !st.overlay && (ad === 'required' || ev === 'required') ? 'rs:ss-twostep:overlay:require' : 'toast:Saved.');
     var overlay = '';
     if (st.overlay === 'require') overlay = confirmIt(ctx, { title: ev === 'required' ? 'Require two-step sign-in for everyone?' : 'Require two-step sign-in for admins?', text: ev === 'required' ? '71 members haven’t set it up. They’ll set it up the next time they sign in.' : '3 admins haven’t set it up. They’ll set it up the next time they sign in.', go: 'Require it', green: true, act: 'toast:Saved.' });
     if (st.overlay === 'turnoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in for everyone?', text: '12 members set it up. HQ stops asking them for a code, and their authenticator app and backup codes stop working.', go: 'Turn it off', act: 'toast:Saved.' });
-    var flash = off ? U.flash('info', 'Two-step sign-in for members waits for its feature switch. An admin turns it on in Feature switches.') : null;
+    var flash = off ? U.flash('info', 'Two-step sign-in for members isn’t switched on yet. HQ’s developers turn it on once it’s ready.') : null;
     return frame(ctx, SYS, 'twostep', 'Two-step sign-in', '<div class="form ad-form">' + form + '</div>', { lead: 'Your own two-step sign-in is always on.', flash: flash, bar: off ? null : b.bar, deskFoot: off ? '' : b.deskFoot, overlay: overlay, toast: st.toast });
   };
 
@@ -601,7 +593,7 @@
     if (!st.out) {
       var html = U.md(md);
       if (isP(ctx)) html = html.replace(/<ul>([\s\S]*?)<\/ul>/, function (m, inner) {
-        var rows = inner.replace(/<li>\s*<a href="([^"]*)">([\s\S]*?)<\/a>\s*<\/li>/g, function (x, href, t) { return '<a class="row row-link ad-toc" href="' + href + '"><div class="row-main"><div class="row-title">' + t + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>'; });
+        var rows = inner.replace(/<li>\s*<a ([^>]*)>([\s\S]*?)<\/a>\s*<\/li>/g, function (x, at, t) { return '<a class="row row-link ad-toc" ' + at + '><div class="row-main"><div class="row-title">' + t + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>'; });
         return '<section class="box ad-tocbox">' + rows + '</section>';
       });
       return { nav: 'help', body: '<article class="reading ad-help">' + html + '</article>' };
@@ -638,16 +630,297 @@
     // Phones: the reason sits centred directly above the stacked buttons, next to the disabled one.
     return isP(ctx) ? SCR.sheet(ctx, { title: 'Report a bug', body: body, foot: off + send + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Report a bug', body: body, foot: off + cancel + send });
   }
+  // The demo's Menu handle and color field: a picked-up handle moves with the arrow keys (Escape puts it down), and the
+  // color input is the device's own color picker. A change reaches the demo as a click on a hidden button carrying its action.
+  if (typeof document !== 'undefined' && !window.__AD_WIRED) {
+    window.__AD_WIRED = true;
+    var fire = function (from, a) { var root = from.closest('.hq.app'); if (!root) return; var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', a); root.appendChild(b); b.click(); b.remove(); };
+    document.addEventListener('keydown', function (e) {
+      var g = e.target && e.target.closest && e.target.closest('.ad-grip.is-picked'); if (!g) return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); var a = g.getAttribute(e.key === 'ArrowUp' ? 'data-up' : 'data-down'); if (a) fire(g, a); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fire(g, 'rs:ch-menu:picked:'); }
+    }, true);
+    document.addEventListener('input', function (e) { var t = e.target; if (t && t.hasAttribute && t.hasAttribute('data-chcolor')) t.parentElement.style.background = t.value; });
+    document.addEventListener('change', function (e) { var t = e.target; if (t && t.hasAttribute && t.hasAttribute('data-chcolor')) fire(t, 'rs:ch-general:color:' + t.value); });
+  }
   window.ADMIN = { bugDialog: bugDialog, gWarn: gWarn };
   S.bug = function (ctx, st) {
     st = st || {};
     var r = S.home(ctx, {});
     r.overlay = bugDialog(ctx, st);
-    if (st.sent) { r.overlay = ''; r.toast = '<div class="toast" role="status">' + I('check', 16, 'ok') + '<span>Report sent. Thanks.</span><a class="act" href="#">View it</a></div>'; }
+    if (st.sent) { r.overlay = ''; r.toast = '<div class="toast" role="status">' + I('check', 16, 'ok') + '<span>Report sent. Thanks.</span><a class="act" href="#" data-act="toast:Opens in a new tab.">View it</a></div>'; }
     return r;
   };
 
-  var NAMES = { 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-google': 'chGoogle',
+  /* ================= Stored files (system admin) (DESIGN.md › Stored files (system admin), 2026-12-08) =================
+     Every file HQ keeps in Cloudflare R2, with its record. /system/files; the demo's address is #demo/sys:files.
+     State (S.rs['stored-files']): q (search) ; kind ; status (use | unused | norec) ; before (Uploaded before, 2027-03-dd) ; showDel ;
+     sort, dir ; sel (selected ids, a comma list) ; gone (ids deleted here, a comma list) ; more (phones: the rest of the rows) ;
+     overlay: filter | sort | menu | del1 | delN ; fo (the Filter panel's open list: kind | status | before) ; mon (the month calendar,
+     0 = March 2027) ; who (the row whose … menu or confirmation is open) ; tip (the row whose disabled checkbox shows its tooltip) ;
+     busy (Deleting…) ; empty (nothing stored yet) ; loading. */
+  var SF = 'stored-files';
+  // The By kind box: [key, name, icon, count, MB]. Placeholder totals: 657 files, 1,433.6 MB (1.4 GB).
+  var SF_KINDS0 = [['photo', 'Profile photos', 'user', 212, 84], ['ann', 'Announcement images', 'megaphone', 46, 61], ['desc', 'Images in descriptions', 'image', 88, 37],
+    ['event', 'Event files', 'file-text', 134, 198], ['checkin', 'Check-in photos', 'camera', 57, 142], ['task', 'Task uploads', 'list-checks', 71, 44],
+    ['store', 'Store photos', 'shopping-bag', 18, 23], ['logo', 'Logo', 'frame', 1, 0.2], ['backup', 'Backups', 'archive', 30, 844.4]];
+  var SF_KINDS = SF_KINDS0, SF_KIND = {}; SF_KINDS.forEach(function (k) { SF_KIND[k[0]] = k; });
+  // Belongs to: [what, where it goes, its group in What changes (past: a past event)]
+  var SF_P1 = ['Blood drive volunteers, Sat, Mar 13', 'event:p1', 'past'], SF_P2 = ['Coffee social, Wed, Mar 10', 'event:p2', 'past'], SF_P3 = ['Park cleanup at Balboa, Sat, Mar 6', 'event:p3', 'past'];
+  var SF_E1 = ['Beach cleanup at Mission Bay, Sat, Mar 20', 'ev-org', 'event'], SF_BK = ['Backups', 'sys:system', 'backup'];
+  // [id, name, kind, belongs (null: Nothing), MB, uploaded, by (a member id, 'HQ', or '' when nobody knows), status, deleted [date, by]]
+  var SF_FILES0 = [
+    ['bk15', 'hq-backup-2027-03-15.sql.gz', 'backup', SF_BK, 28.4, '2027-03-15', 'HQ', 'use'], ['bk14', 'hq-backup-2027-03-14.sql.gz', 'backup', SF_BK, 28.3, '2027-03-14', 'HQ', 'use'],
+    ['cd', 'Blood drive consent form.pdf', 'event', SF_P1, 6.2, '2027-03-08', 'pr', 'use'], ['bm', 'Balboa park map.pdf', 'event', SF_P3, 5.6, '2027-03-01', 'pr', 'use'],
+    ['bs', 'Blood drive sign-up sheet.pdf', 'event', SF_P1, 4.8, '2027-03-08', 'pr', 'use'], ['ur1', 'upload-7f3a2c.jpg', 'photo', null, 4.1, '2027-03-11', '', 'norec'],
+    ['bfl', 'Blood drive flyer.png', 'event', SF_P1, 3.9, '2027-03-05', 'pr', 'use'], ['cf', 'Coffee social flyer.png', 'event', SF_P2, 3.4, '2027-03-03', 'hp', 'use'],
+    ['ci', 'IMG_4821.jpg', 'checkin', SF_P1, 3.1, '2027-03-13', 'en', 'use'], ['bcf', 'Balboa cleanup flyer.png', 'event', SF_P3, 2.9, '2027-03-01', 'jl', 'use'],
+    ['ur2', 'upload-91be04.pdf', 'event', null, 2.7, '2027-03-09', '', 'norec'], ['srf', 'Spring rush flyer.png', 'ann', null, 2.6, '2027-03-02', 'hp', 'unused'],
+    ['bf', 'Beach cleanup flyer.pdf', 'event', SF_E1, 2.4, '2027-03-09', 'pr', 'use'], ['ski', 'Ski trip flyer.pdf', 'event', null, 2.3, '2027-03-01', 'hp', 'unused', ['Mar 10', 'the system admin']],
+    ['mx', 'Mixer flyer.pdf', 'event', null, 2.2, '2027-03-04', 'hp', 'unused'], ['cm', 'Coffee social menu.pdf', 'event', SF_P2, 2.1, '2027-03-03', 'hp', 'use'],
+    ['hf', 'Hoodie front.jpg', 'store', null, 1.9, '2027-03-02', 'mc', 'unused'], ['sff', 'Spring formal flyer.png', 'ann', ['Announcement by Hannah Park, Mar 14', 'announcements', 'ann'], 1.6, '2027-03-14', 'hp', 'use'],
+    ['cw', 'Crewneck front.jpg', 'store', ['Crewneck sweatshirt in the store', 'store-item', 'store'], 1.4, '2027-03-06', 'mc', 'use'], ['bw', 'Balboa cleanup waiver.pdf', 'event', SF_P3, 1.3, '2027-03-01', 'pr', 'use'],
+    ['cv', 'Conservancy waiver.pdf', 'event', SF_E1, 1.2, '2027-03-09', 'pr', 'use'], ['ob', 'Old banner.png', 'desc', null, 1.1, '2027-03-02', 'df', 'unused'],
+    ['tm', 'Trivia night map.png', 'desc', ['Trivia night, Fri, Mar 19', 'event:e3', 'event'], 0.8, '2027-03-12', 'hp', 'use'], ['vr', 'Venmo receipt.png', 'task', ['Spring dues task, Jordan Lee', 'submission', 'task'], 0.6, '2027-03-10', 'jl', 'use'],
+    ['ak', 'alex-kim.jpg', 'photo', ['Alex Kim’s profile', 'profile:ak', 'profile'], 0.4, '2027-03-07', 'ak', 'use'], ['prold', 'priya-raman.jpg', 'photo', null, 0.4, '2027-03-02', 'pr', 'unused', ['Mar 12', 'HQ']],
+    ['jlp', 'jordan-lee.jpg', 'photo', ['Jordan Lee’s profile', 'profile:jl', 'profile'], 0.3, '2027-03-12', 'jl', 'use'], ['logo', 'apo-logo.png', 'logo', ['Chapter settings', 'ch-general', 'logo'], 0.2, '2027-03-01', 'df', 'use'],
+    ['tp', 'test.png', 'desc', null, 0.1, '2027-03-12', '', 'norec']
+  ];
+  // The selection a bulk deletion starts from (the catalog and the flow): 8 files from 3 past events and 4 not in use, 38 MB.
+  var SF_TWELVE = 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob';
+  // The event page shows "Removed to save space Mar 15" in place of these (events.js reads window.HQ_SF.freed in the demo).
+  var SF_ON_EVENT = { bf: 'Beach cleanup flyer.png', cv: 'Conservancy waiver.pdf' };
+  var SF_FILES = SF_FILES0, SF_TOTAL = SF_KINDS.reduce(function (n, k) { return n + k[3]; }, 0), SF_MB = SF_KINDS.reduce(function (n, k) { return n + k[4]; }, 0);
+  // A test data set's records and kinds (js/testdata.js 'stored.files', 'stored.kinds'), else the ones above.
+  function sfUse() {
+    var f = window.TD ? TD.get('stored.files', SF_FILES0) : SF_FILES0, k = window.TD ? TD.get('stored.kinds', SF_KINDS0) : SF_KINDS0, x = window.TD ? TD.get('stored.extra', null) : null;
+    if (x && SF_FILES.__x === x) return; // 'stored.extra': records added in front of the rest, their kinds counted too
+    if (x) { f = x.concat(f); f.__x = x; k = k.map(function (kk) { var add = x.filter(function (r) { return r[2] === kk[0]; }); return [kk[0], kk[1], kk[2], kk[3] + add.length, kk[4] + add.reduce(function (s, r) { return s + r[4]; }, 0)]; }); }
+    else if (f === SF_FILES && k === SF_KINDS) return;
+    SF_FILES = f; SF_KINDS = k; SF_KIND = {}; SF_KINDS.forEach(function (x) { SF_KIND[x[0]] = x; });
+    SF_TOTAL = SF_KINDS.reduce(function (n, x) { return n + x[3]; }, 0); SF_MB = SF_KINDS.reduce(function (n, x) { return n + x[4]; }, 0);
+  }
+  var SF_STATUS = { use: ['', 'In use'], unused: ['attention', 'Not in use'], norec: ['danger', 'No record'] };
+  var SF_SORTS = [['name', 'Name', 'asc'], ['kind', 'Kind', 'asc'], ['belongs', 'Belongs to', 'asc'], ['size', 'Size', 'desc'], ['up', 'Uploaded', 'desc'], ['status', 'Status', 'asc']];
+  var SF_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function sfSize(v) { if (v < 1) return Math.round(v * 1000) + ' KB'; if (v < 10) return (Math.round(v * 10) / 10) + ' MB'; if (v < 1000) return Math.round(v).toLocaleString('en-US') + ' MB'; return (Math.round(v / 100) / 10) + ' GB'; }
+  // The storage meter's figure (2026-12-08): GB from 1 GB ("1.4 of 10 GB"), MB under it ("840 MB of 10 GB"), KB under 1 MB; never "0.00 GB".
+  function sfFig(mb) { mb = Math.max(0, mb); var v = mb >= 1024 ? String(+(mb / 1024).toFixed(2)) : mb >= 1 ? (mb < 10 ? String(Math.round(mb * 10) / 10) : Math.round(mb).toLocaleString('en-US')) + ' MB' : Math.round(mb * 1000) + ' KB'; return v + ' of 10 GB'; }
+  function sfDay(iso) { return SF_MON[+iso.slice(5, 7) - 1] + ' ' + (+iso.slice(8)); }
+  function sfBy(f) { return f[6] === 'HQ' ? 'HQ' : f[6] ? nm(f[6]) : 'Not known'; }
+  function sfList(v) { return String(v || '').split(',').filter(Boolean); }
+  function sfPl(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  // Why a file can't be selected here (its tooltip), or null when it can be deleted.
+  function sfLock(f) { return f[2] === 'logo' ? 'Change it in Chapter settings.' : f[2] === 'photo' && f[7] === 'use' ? 'Remove it from the profile.' : f[2] === 'backup' ? 'Backups delete themselves after 30 days.' : null; }
+  function sfGone(st, f) { return !!f[8] || sfList(st.gone).indexOf(f[0]) >= 0; }
+  function sfDeletedLine(st, f) { return f[8] ? 'Deleted ' + f[8][0] + ' by ' + f[8][1] : 'Deleted Mar 15 by the system admin'; }
+  // What's left after this visit's deletions: the meter's figure and each kind's count and size.
+  function sfTotals(st) {
+    var kinds = {}, n = SF_TOTAL, mbs = SF_MB;
+    SF_KINDS.forEach(function (k) { kinds[k[0]] = [k[3], k[4]]; });
+    sfList(st.gone).forEach(function (id) { var f = sfFile(id); if (!f || f[8]) return; kinds[f[2]][0]--; kinds[f[2]][1] -= f[4]; n--; mbs -= f[4]; });
+    if (st.empty) { n = 0; mbs = 0; SF_KINDS.forEach(function (k) { kinds[k[0]] = [0, 0]; }); }
+    var gb = mbs / 1024;
+    return { kinds: kinds, n: n, gb: gb, fig: sfFig(mbs), pct: Math.round(gb * 100) / 10 };
+  }
+  function sfFile(id) { return SF_FILES.filter(function (f) { return f[0] === id; })[0]; }
+  function sfFilters(st) { return (st.kind ? 1 : 0) + (st.status ? 1 : 0) + (st.before ? 1 : 0); }
+  function sfRows(st) {
+    var q = String(st.q || '').toLowerCase(), key = st.sort || 'size', dir = st.dir || (key === 'size' ? 'desc' : 'asc'), sgn = dir === 'asc' ? 1 : -1;
+    var ORDER = { use: 0, unused: 1, norec: 2 };
+    var val = function (f) { return key === 'name' ? f[1].toLowerCase() : key === 'kind' ? SF_KIND[f[2]][1] : key === 'belongs' ? (f[3] && f[7] === 'use' ? f[3][0] : 'zzzz') : key === 'size' ? f[4] : key === 'up' ? f[5] : (sfGone(st, f) ? 3 : ORDER[f[7]]); };
+    return SF_FILES.filter(function (f) {
+      if (sfGone(st, f) && !st.showDel) return false;
+      if (st.kind && f[2] !== st.kind) return false;
+      if (st.status && (f[7] !== st.status || sfGone(st, f))) return false;
+      if (st.before && f[5] >= st.before) return false;
+      if (q && f[1].toLowerCase().indexOf(q) < 0 && (!f[3] || f[3][0].toLowerCase().indexOf(q) < 0)) return false;
+      return true;
+    }).sort(function (a, b) { var x = val(a), y = val(b); return sgn * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y))) || b[4] - a[4]; });
+  }
+  // A select drawn as the field, its list under it while open (the officer table's pattern). items: [[text, act, on]]
+  function sfSelect(aria, value, open, openAct, items) {
+    var b = '<button type="button" class="inp select selbtn' + (open ? ' focus' : '') + '" aria-haspopup="listbox" aria-expanded="' + open + '" aria-label="' + esc(aria) + '" data-act="' + openAct + '"><span class="v"><span class="vt">' + esc(value) + '</span></span>' + I('chevron-down', 16) + '</button>';
+    return '<span class="sel-anchor sf-sel">' + b + (open ? '<div class="popover menu open-in sel-menu sf-list" role="listbox" aria-label="' + esc(aria) + '">' + items.map(function (it) {
+      return '<a href="#" class="menu-item sel-opt" role="option" aria-selected="' + !!it[2] + '" data-act="' + it[1] + '"><span class="sel-ck">' + (it[2] ? I('check', 16) : '') + '</span><span class="sel-t">' + esc(it[0]) + '</span></a>';
+    }).join('') + '</div>' : '') + '</span>';
+  }
+  // Uploaded before: the date picker (Components › Date picker), its month calendar under the field.
+  function sfDate(ctx, st) {
+    var open = st.fo === 'before', mon = +st.mon || 0, first = new Date(Date.UTC(2027, 2 + mon, 1)), mm = first.getUTCMonth(), yy = first.getUTCFullYear();
+    var len = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate(), lead = first.getUTCDay(), cells = '';
+    var label = function (dt) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getUTCDay()] + ', ' + SF_MON[dt.getUTCMonth()] + ' ' + dt.getUTCDate(); };
+    var iso = function (dt) { return dt.toISOString().slice(0, 10); };
+    for (var i = 0; i < Math.ceil((lead + len) / 7) * 7; i++) {
+      var dt = new Date(Date.UTC(yy, mm, 1 - lead + i)), x = iso(dt), on = x === st.before;
+      cells += '<button type="button" class="evf-day' + (dt.getUTCMonth() !== mm ? ' out' : '') + (on ? ' on' : '') + (x === '2027-03-15' ? ' today' : '') + '" data-act="rsm:' + SF + ':before=' + x + '|fo=|mon=" aria-label="' + label(dt) + '"' + (on ? ' aria-pressed="true"' : '') + '>' + dt.getUTCDate() + '</button>';
+    }
+    var cur = st.before ? new Date(st.before + 'T00:00:00Z') : null;
+    var b = '<button type="button" class="inp evf-date sf-date' + (open ? ' focus' : '') + '" data-act="rsm:' + SF + ':fo=' + (open ? '' : 'before') + '|mon=" aria-haspopup="dialog" aria-expanded="' + open + '" aria-label="Uploaded before, ' + (cur ? label(cur) : 'any date') + '"><span class="v">' + (cur ? '<span class="vt">' + label(cur) + '</span>' : '<span class="ph-text">Any date</span>') + '</span>' + I('calendar', 16) + '</button>';
+    var pop = open ? '<div class="popover menu open-in evf-pop evf-cal" role="dialog" aria-label="Choose a date"><div class="evf-mh"><span class="evf-mt">' + ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][mm] + ' ' + yy + '</span>' +
+      U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous month', act: 'rs:' + SF + ':mon:' + (mon - 1), size: 'md' }) + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next month', act: 'rs:' + SF + ':mon:' + (mon + 1), size: 'md' }) + '</div>' +
+      '<div class="evf-grid">' + 'SMTWTFS'.split('').map(function (c, j) { return '<span class="evf-wd" aria-hidden="true" title="' + ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][j] + '">' + c + '</span>'; }).join('') + cells + '</div></div>' : '';
+    var clear = cur ? U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Uploaded before', size: isD(ctx) ? 'md' : 'lg', act: 'rsm:' + SF + ':before=|fo=' }) : '';
+    return '<div class="sf-daterow"><span class="evf-anchor grow">' + b + pop + '</span>' + clear + '</div>';
+  }
+  var SF_CLEAR = 'rsm:' + SF + ':kind=|status=|before=|q=|fo=|sel=|more=';
+  function sfFilterBody(ctx, st) {
+    var kindItems = [['Any kind', 'rsm:' + SF + ':kind=|fo=|sel=', !st.kind]].concat(SF_KINDS.map(function (k) { return [k[1], 'rsm:' + SF + ':kind=' + k[0] + '|fo=|sel=', st.kind === k[0]]; }));
+    var stItems = [['Any status', 'rsm:' + SF + ':status=|fo=|sel=', !st.status]].concat(['use', 'unused', 'norec'].map(function (s) { return [SF_STATUS[s][1], 'rsm:' + SF + ':status=' + s + '|fo=|sel=', st.status === s]; }));
+    var tog = function (k) { return 'rsm:' + SF + ':fo=' + (st.fo === k ? '' : k); };
+    return U.field({ label: 'Kind', input: sfSelect('Kind', st.kind ? SF_KIND[st.kind][1] : 'Any kind', st.fo === 'kind', tog('kind'), kindItems) }) +
+      U.field({ label: 'Status', input: sfSelect('Status', st.status ? SF_STATUS[st.status][1] : 'Any status', st.fo === 'status', tog('status'), stItems) }) +
+      U.field({ label: 'Uploaded before', input: sfDate(ctx, st) });
+  }
+  function sfCbx(on, label, act) { return '<span class="cb' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + !!on + '" aria-label="' + esc(label) + '" data-act="' + act + '" tabindex="0">' + (on ? I('check', 16) : '') + '</span>'; }
+  // A file that can't be selected: the checkbox is disabled, and its tooltip says why (on hover or focus; a tap shows it on touch).
+  function sfLockedCbx(st, f, why) {
+    var show = st.tip === f[0];
+    return '<span class="sf-tipw"><span class="cb sf-dis" role="checkbox" aria-checked="false" aria-disabled="true" aria-label="Select ' + esc(f[1]) + '" aria-describedby="sf-tip-' + f[0] + '" tabindex="0" data-act="rs:' + SF + ':tip:' + (show ? '' : f[0]) + '"></span>' +
+      '<span class="tip sf-tip' + (show ? ' show' : '') + '" role="tooltip" id="sf-tip-' + f[0] + '">' + esc(why) + '</span></span>';
+  }
+  function sfMenu(ctx, st, f) {
+    var open = st.overlay === 'menu' && st.who === f[0], lock = sfLock(f);
+    var openIt = f[3] && f[7] === 'use' ? 'go:' + f[3][1] : 'toast:Opens ' + f[1] + ' in a new tab.';
+    var items = lock ? [['Open', openIt]] : [['Open', openIt], '-', ['Delete file…', 'rsm:' + SF + ':overlay=del1|who=' + f[0] + '|tip=', true]];
+    var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f[1], size: isD(ctx) ? 'sm' : 'lg', act: open ? 'rsm:' + SF + ':overlay=|who=' : 'rsm:' + SF + ':overlay=menu|who=' + f[0] + '|tip=', attrs: { 'aria-expanded': open ? 'true' : 'false' } });
+    return anchoredMenu(b, 'More for ' + f[1], items, open);
+  }
+  // A deleted record keeps what it belonged to as plain text: there's nothing there to open any more.
+  function sfBelongs(st, f) { return f[3] && f[7] === 'use' ? (sfGone(st, f) ? esc(f[3][0]) : '<a href="#" data-go="' + f[3][1] + '">' + esc(f[3][0]) + '</a>') : '<span class="muted">Nothing</span>'; }
+  function sfStatus(st, f) { return sfGone(st, f) ? '<span class="t-small muted">' + esc(sfDeletedLine(st, f)) + '</span>' : U.lbl(SF_STATUS[f[7]][0], SF_STATUS[f[7]][1]); }
+  // What a deletion changes: where the files disappear from, grouped (Confirmation › What changes).
+  function sfWhatChanges(ids) {
+    var groups = {}, order = [], add = function (g, f) { if (!groups[g]) { groups[g] = { n: 0, places: [] }; order.push(g); } groups[g].n++; var p = f[3] ? f[3][0].split(',')[0] : ''; if (p && groups[g].places.indexOf(p) < 0) groups[g].places.push(p); };
+    ids.forEach(function (id) { var f = sfFile(id); if (!f) return; add(f[7] === 'use' ? f[3][2] : f[7], f); });
+    var LINE = {
+      past: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'past event', 'past events'), 'calendar-days']; },
+      event: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'event', 'events'), 'calendar-days']; },
+      ann: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'announcement', 'announcements'), 'megaphone']; },
+      task: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'task', 'tasks'), 'list-checks']; },
+      store: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'store item', 'store items'), 'shopping-bag']; },
+      unused: function (x) { return [x.n + ' not in use', 'archive']; },
+      norec: function (x) { return [x.n + ' with no record in HQ', 'circle-alert']; }
+    };
+    var join = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
+    return U.box({ title: 'What changes', body: order.map(function (g) { var l = LINE[g](groups[g]), p = groups[g].places; return U.fact(l[1], esc(l[0]), p.length && g !== 'unused' && g !== 'norec' ? esc(join(p)) : ''); }).join('') });
+  }
+  // The confirmation, for one file or several. The danger button reads "Deleting…" while it works, then the toast.
+  function sfConfirm(ctx, st) {
+    var ids = st.overlay === 'del1' ? [st.who || 'bf'] : sfList(st.sel), n = ids.length, busy = !!st.busy, size = isD(ctx) ? 'md' : 'lg';
+    var mbs = ids.reduce(function (s, id) { var f = sfFile(id); return s + (f ? f[4] : 0); }, 0), f1 = sfFile(ids[0]) || sfFile('bf');
+    var gone = sfList(st.gone).concat(ids).join(',');
+    var done = 'seq:rsm:' + SF + ':busy=true~700~rsm:' + SF + ':busy=|overlay=|who=|sel=|gone=' + gone + '|toast=Deleted ' + (n === 1 ? f1[1] : n + ' files') + '. ' + sfSize(mbs) + ' freed.';
+    var title, body, label;
+    if (n === 1) {
+      title = 'Delete ' + f1[1] + '?'; label = 'Delete file';
+      body = '<p>' + (f1[7] === 'use' ? 'It disappears from ' + esc(f1[3][0]) + '.' : f1[7] === 'norec' ? 'HQ has no record of it, so nothing in HQ uses it.' : 'Nothing in HQ uses it anymore.') + ' This can’t be undone.</p>';
+    } else {
+      title = 'Delete ' + n + ' files?'; label = 'Delete ' + n + ' files';
+      body = sfWhatChanges(ids) + '<p style="margin-top:16px">This can’t be undone.</p>';
+    }
+    var main = U.btn(busy ? 'Deleting…' : label, { v: 'danger', size: size, act: busy ? null : done, loading: busy, loadingText: 'Deleting…' });
+    var cancel = U.btn('Cancel', { act: 'rsm:' + SF + ':overlay=|busy=', size: size, disabled: busy, attrs: { 'data-autofocus': '' } });
+    return isP(ctx) ? SCR.sheet(ctx, { title: title, body: body, foot: main + cancel, stack: true }) : SCR.dialog(ctx, { title: title, body: body, foot: cancel + main });
+  }
+  S.storedFiles = function (ctx, st) {
+    st = st || {};
+    var d = isD(ctx), p = isP(ctx), rowsView = !d, size = d ? 'md' : 'lg';
+    sfUse();
+    var tot = sfTotals(st);
+    // In the demo, the System page's meter and No record row, and the event page's files, follow what was deleted here.
+    if (ctx.demo) window.HQ_SF = { set: window.TD ? TD.active() : 'typical', fig: tot.fig, pct: tot.pct, norec: SF_FILES.filter(function (f) { return f[7] === 'norec' && !sfGone(st, f); }).length, freed: sfList(st.gone).map(function (id) { return SF_ON_EVENT[id]; }).filter(Boolean) };
+    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Stored files</h1><div class="ph-sub">Everything HQ keeps in Cloudflare R2. Files in use show where; delete them there unless you mean to.</div></div></div>';
+    var meter = U.box({ cls: 'sf-meter', body: tot.pct >= 80 && !st.loading ? nearRow({ name: 'Files stored', pct: Math.round(tot.pct), fig: tot.fig, note: Math.round(tot.pct) + '% used', cost: 'Past 10 GB, R2 charges about $0.015 per GB a month.', aria: 'Files stored, ' + tot.fig + ', near the limit' })
+      : U.meterRow({ name: 'Files stored', state: 'ok', pct: tot.pct, fig: tot.fig, note: 'No monthly reset', aria: 'Files stored, ' + tot.fig + ', within limit' }, st.loading) });
+    if (st.empty) return { sys: true, nav: 'system', back: 'System', width: d ? 'wide' : '', body: head + meter + '<div class="sf-gap"></div>' + U.box({ body: U.empty({ icon: 'archive', title: 'Nothing stored yet.' }) }) };
+    // By kind: each row filters the table to that kind (pressing the current kind again shows every kind).
+    var kinds = U.box({ title: 'By kind', cls: 'sf-kinds', body: '<div class="sf-kgrid">' + SF_KINDS.map(function (k) {
+      var on = st.kind === k[0], t = tot.kinds[k[0]];
+      return '<a href="#" class="row row-link sf-kind' + (on ? ' on' : '') + '" data-act="rsm:' + SF + ':kind=' + (on ? '' : k[0]) + '|sel=|more="' + (on ? ' aria-current="true"' : '') + '>' + I(k[2], 16) + '<span class="sf-kn">' + esc(k[1]) + '</span><span class="tnum muted sf-kc">' + t[0].toLocaleString('en-US') + '</span><span class="tnum sf-ks">' + sfSize(Math.max(0, t[1])) + '</span></a>';
+    }).join('') + '</div>' });
+    // The search row: Search files, then (phones and tablets) Sort, then Filter with its counter.
+    var nf = sfFilters(st), fOpen = st.overlay === 'filter', sOpen = st.overlay === 'sort';
+    var fBtn = '<button type="button" class="btn' + (d ? '' : ' lg') + (fOpen ? ' is-open' : '') + '" aria-haspopup="dialog" aria-expanded="' + fOpen + '" data-act="rsm:' + SF + ':overlay=' + (fOpen ? '' : 'filter') + '|fo=|mon=|tip=">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button>';
+    var sortKey = st.sort || 'size', sortDir = st.dir || (sortKey === 'size' ? 'desc' : 'asc');
+    var sortItems = SF_SORTS.map(function (s) {
+      var on = s[0] === sortKey, next = on ? (sortDir === 'asc' ? 'desc' : 'asc') : s[2];
+      return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + on + '" data-act="rsm:' + SF + ':sort=' + s[0] + '|dir=' + next + '|overlay="><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span>' + s[1] + '</span>' + (on ? I(sortDir === 'asc' ? 'arrow-up' : 'arrow-down', 16, 'cm-dir') : '') + '</a>';
+    }).join('');
+    var sBtn = rowsView ? (p ? U.btn('', { v: 'icon', icon: 'arrow-up-down', aria: 'Sort', size: 'lg', cls: 'cm-ib', act: 'rsm:' + SF + ':overlay=' + (sOpen ? '' : 'sort') + '|tip=' }) : U.btn('Sort', { icon: 'arrow-up-down', size: 'lg', act: 'rsm:' + SF + ':overlay=' + (sOpen ? '' : 'sort') + '|tip=' })) : '';
+    if (sBtn && sOpen && !p) sBtn = '<span class="menu-anchor r">' + sBtn + '<div class="popover menu open-in sf-sortpop" role="menu" aria-label="Sort files"><div class="menu-h">Sort</div>' + sortItems + '</div></span>';
+    var search = '<div class="searchrow sf-search">' + U.input({ icon: 'search', ph: 'Search files', aria: 'Search files', value: st.q || '', live: !!ctx.demo, id: 'sf-q', clear: !!st.q, clearAct: 'rsm:' + SF + ':q=|sel=' }) + sBtn +
+      '<span class="menu-anchor r ro-fanchor">' + fBtn + (fOpen && !p ? '<div class="popover menu open-in ro-fpop sf-fpop" role="dialog" aria-label="Filter files">' + sfFilterBody(ctx, st) + '<div class="sf-pop-end"><a href="#" data-act="' + SF_CLEAR + '|overlay=">Clear all</a></div></div>' : '') + '</span></div>';
+    var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="' + act + '">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
+    var chips = (st.kind ? chip('Kind', SF_KIND[st.kind][1], 'rsm:' + SF + ':kind=|sel=') : '') + (st.status ? chip('Status', SF_STATUS[st.status][1], 'rsm:' + SF + ':status=|sel=') : '') + (st.before ? chip('Uploaded before', sfDay(st.before), 'rsm:' + SF + ':before=|sel=') : '');
+    if (chips) chips = '<div class="chips">' + chips + '<a href="#" data-act="' + SF_CLEAR + '">Clear filters</a></div>';
+    // The rows: all that match, sorted; a page of them on tablet and desktop (Rows per page, with All), 20 then Show more on phones.
+    var all = sfRows(st), flagged = !!(nf || st.q);
+    var g = window.HQ_PG || {}, per = g.per === 'All' ? Infinity : +(g.per || 50);
+    var rows = p ? (st.more ? all : all.slice(0, 20)) : all.slice(0, per);
+    var sel = sfList(st.sel).filter(function (id) { var f = sfFile(id); return f && !sfGone(st, f) && !sfLock(f); });
+    var pick = rows.filter(function (f) { return !sfGone(st, f) && !sfLock(f); }).map(function (f) { return f[0]; });
+    var pageSel = pick.length && pick.every(function (id) { return sel.indexOf(id) >= 0; });
+    var toggle = function (id) { var on = sel.indexOf(id) >= 0; return 'rsm:' + SF + ':sel=' + (on ? sel.filter(function (x) { return x !== id; }) : sel.concat([id])).join(',') + '|tip='; };
+    var allAct = 'rsm:' + SF + ':sel=' + (pageSel ? '' : pick.join(',')) + '|tip=';
+    var cbFor = function (f) { if (sfGone(st, f)) return '<span class="sf-cbgap" aria-hidden="true"></span>'; var why = sfLock(f); return why ? sfLockedCbx(st, f, why) : sfCbx(sel.indexOf(f[0]) >= 0, 'Select ' + f[1], toggle(f[0])); };
+    var nameH = function (f, icon) { var gone = sfGone(st, f); return '<span class="sf-nm' + (gone ? ' muted' : '') + '">' + (icon ? I(SF_KIND[f[2]][2], 16) : '') + (gone ? '<span>' + esc(f[1]) + '</span>' : '<a href="#" class="strong" data-act="toast:Opens ' + esc(f[1]) + ' in a new tab.">' + esc(f[1]) + '</a>') + '</span>'; };
+    var body;
+    if (st.loading) body = U.skelRows(5);
+    else if (!all.length) body = U.empty({ icon: 'search', title: 'No files match these filters.', btn: U.btn('Clear filters', { size: size, act: SF_CLEAR }) });
+    else if (rowsView) {
+      body = rows.map(function (f) {
+        var gone = sfGone(st, f), on = sel.indexOf(f[0]) >= 0;
+        return '<div class="row sf-row' + (on ? ' sf-on' : '') + (gone ? ' sf-del' : '') + '">' + cbFor(f) + '<span class="sf-ic">' + I(SF_KIND[f[2]][2], 16) + '</span>' +
+          '<div class="row-main"><div class="row-title">' + nameH(f, false) + '</div><div class="row-meta">' + sfBelongs(st, f) + '</div>' +
+          '<div class="row-meta">' + esc(SF_KIND[f[2]][1]) + ' · <span class="tnum">' + sfSize(f[4]) + '</span> · ' + sfDay(f[5]) + ', ' + esc(sfBy(f)) + '</div><div class="labels sf-lbl">' + sfStatus(st, f) + '</div></div>' +
+          (gone ? '' : sfMenu(ctx, st, f)) + '</div>';
+      }).join('');
+    } else {
+      var th = function (k, label, right) {
+        var s = SF_SORTS.filter(function (x) { return x[0] === k; })[0], on = sortKey === k, next = on ? (sortDir === 'asc' ? 'desc' : 'asc') : s[2];
+        return '<th' + (right ? ' class="r"' : '') + ' aria-sort="' + (on ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button class="sort' + (on ? ' on' : '') + '" type="button" data-act="rsm:' + SF + ':sort=' + k + '|dir=' + next + '">' + esc(label) + ' ' + I(on ? (sortDir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button></th>';
+      };
+      body = '<div class="tbl-wrap"><table class="tbl sf-tbl"><thead><tr><th class="cbcol">' + sfCbx(pageSel, 'Select all', allAct) + '</th>' + th('name', 'Name') + th('kind', 'Kind') + th('belongs', 'Belongs to') + th('size', 'Size', true) + th('up', 'Uploaded') + th('status', 'Status') + '<th><span class="sr-only">Actions</span></th></tr></thead><tbody>' +
+        rows.map(function (f) {
+          var gone = sfGone(st, f), on = sel.indexOf(f[0]) >= 0;
+          return '<tr class="' + (on ? 'mb-on' : '') + (gone ? ' sf-del' : '') + '"><td class="cbcol">' + cbFor(f) + '</td><td>' + nameH(f, true) + '</td><td class="nw">' + esc(SF_KIND[f[2]][1]) + '</td><td>' + sfBelongs(st, f) + '</td><td class="r nw tnum">' + sfSize(f[4]) + '</td>' +
+            '<td class="nw">' + sfDay(f[5]) + '<div class="t-small muted">' + esc(sfBy(f)) + '</div></td><td>' + sfStatus(st, f) + '</td><td class="r">' + (gone ? '' : sfMenu(ctx, st, f)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    // The box header: how many files; with rows selected, the bulk bar in its place.
+    var count = st.kind && !st.status && !st.before && !st.q ? tot.kinds[st.kind][0] : flagged ? all.filter(function (f) { return !sfGone(st, f); }).length : tot.n;
+    var headH;
+    if (sel.length) headH = '<div class="bulk-bar sf-bulk">' + (rowsView ? sfCbx(true, 'Clear selection', 'rsm:' + SF + ':sel=|tip=') : '') + '<b>' + sel.length + ' selected</b><span style="flex:1"></span>' + U.btn('Delete ' + sfPl(sel.length, 'file', 'files') + '…', { icon: 'trash-2', size: 'sm', act: 'rsm:' + SF + ':overlay=delN|tip=' }) + '</div>';
+    else headH = '<h2 class="t-section">' + sfPl(count, 'file', 'files').replace(/^\d+/, function (x) { return (+x).toLocaleString('en-US'); }) + '</h2><div class="aside">' + U.check(!!st.showDel, 'Show deleted', null, 'rsm:' + SF + ':showDel=' + !st.showDel + '|sel=') + '</div>';
+    var menuOpen = st.overlay === 'menu';
+    var box = '<section class="box sf-box' + (menuOpen || st.tip ? ' ad-open' : '') + '"><div class="box-h"' + (sel.length ? ' style="padding:0"' : '') + '>' + headH + '</div>' + body + '</section>';
+    var pager = !all.length || st.loading ? '' : !p ? U.pager({ total: flagged || st.kind ? count : tot.n }) : !st.more && all.length > 20 ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:' + SF + ':more:true' }) + '</div>' : '';
+    // Overlays: phones get the Filter and Sort sheets and the confirmations. A popover or menu open on the page closes on a click
+    // outside it (the listener below), as the officer table's do.
+    var overlay = '';
+    if (st.overlay === 'filter' && p) overlay = SCR.sheet(ctx, { title: 'Filter files', body: sfFilterBody(ctx, st), cls: 'tall', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: SF_CLEAR }) + U.btn('Show ' + sfPl(count, 'file', 'files'), { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:' + SF + ':overlay=|fo=', attrs: { style: 'flex:1' } }) });
+    else if (st.overlay === 'sort' && p) overlay = SCR.sheet(ctx, { title: 'Sort files', body: '<div class="more-list">' + sortItems + '</div>' });
+    else if (st.overlay === 'del1' || st.overlay === 'delN') overlay = sfConfirm(ctx, st);
+    var gap = '<div class="sf-gap"></div>';
+    var top = d ? '<div class="sf-top">' + meter + kinds + '</div>' : meter + gap + kinds;
+    return { sys: true, nav: 'system', back: 'System', width: d ? 'wide' : '', body: head + top + search + chips + box + pager, overlay: overlay, toast: st.toast };
+  };
+  function sfFire(from, act) {
+    var root = from && from.closest ? from.closest('.hq') : null; if (!root) return;
+    var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', act); root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b);
+  }
+  // Search files: the table follows what's typed (the demo).
+  document.addEventListener('input', function (e) { if (e.target && e.target.id === 'sf-q') sfFire(e.target, 'rsm:' + SF + ':q=' + e.target.value.replace(/[|=]/g, ' ') + '|sel=|more='); });
+  // A click outside the open Filter panel, Sort menu, a row's … menu or the month calendar closes it.
+  document.addEventListener('click', function (e) {
+    var dev = e.target.closest && e.target.closest('#device'); if (!dev || !dev.querySelector('.sf-search')) return;
+    if (e.target.closest('[data-act], [data-go], .popover, .sheet, .dialog, input, label')) return;
+    if (dev.querySelector('.sf-fpop, .sf-sortpop, .sf-box .ad-amenu, .sf-tip.show')) sfFire(dev.querySelector('.sf-search'), 'rsm:' + SF + ':overlay=|fo=|who=|tip=');
+  }, true);
+  window.ADMIN_SF = { twelve: SF_TWELVE };
+
+  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-google': 'chGoogle',
     'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();

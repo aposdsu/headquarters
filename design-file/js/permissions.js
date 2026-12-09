@@ -37,7 +37,7 @@
   function lastAdminFlash() { return U.flash('danger', 'HQ can’t do this. Diego Flores is the only person who can change permissions.', 'Make someone else an admin first.'); }
   function pickerField(label, ph, o) {
     o = o || {};
-    return U.field({ label: label, hint: o.hint, input: (o.chosen ? '<div class="inp pm-pick-one">' + o.chosen + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md', cls: 'clear' }) + '</div>' : U.input({ icon: 'search', ph: ph, state: o.err ? 'error' : '' })) + (o.after || ''), err: o.err });
+    return U.field({ label: label, hint: o.hint, input: (o.chosen ? '<div class="inp pm-pick-one">' + o.chosen + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md', cls: 'clear', act: o.clearAct }) + '</div>' : U.input({ icon: 'search', ph: ph, state: o.err ? 'error' : '' })) + (o.after || ''), err: o.err });
   }
   function chose(lead, name) { return '<span class="pm-chose">' + lead + '<span>' + esc(name) + '</span></span>'; }
 
@@ -56,19 +56,19 @@
   var NEW_GROUP = { id: 'alumni', name: 'Alumni Relations Committee', pos: [] };
   function holders(g) { var s = {}; g.pos.forEach(function (p) { p[1].forEach(function (x) { s[x] = 1; }); }); return Object.keys(s).length; }
   var PERMS = [
-    ['Members', ['Invite and import members', 'Edit member details', 'Remove members', 'Delete an account', 'Force a password reset', 'Download member details']],
+    ['Members', ['Invite and import members', 'Edit member details', 'Change a member’s status', 'Remove members', 'Delete an account', 'Force a password reset', 'Download member details', 'Edit the family tree', 'Manage families']],
     ['Events', ['Create events', 'Close events', 'Share calendars']],
     ['Requirements and credit', ['Set requirements', 'Add credit by hand']],
     ['Tasks', ['Create tasks', 'Approve form answers']],
     ['Money', ['Manage dues and fees', 'Manage the ledger']],
-    ['Telling people things', ['Send announcements', 'Email a group', 'Manage shared files']],
-    ['Chapter', ['Manage groups and positions', 'Change permissions', 'Manage feature switches', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
+    ['Telling people things', ['Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files']], // 2026-12-08: Post announcements (was Send); Publish blog posts (built in Spring)
+    ['Chapter', ['Manage groups and positions', 'Change permissions', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
   ];
   var ROLES = [
-    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download member details', 'Send announcements', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Force a password reset'] },
+    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download member details', 'Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Change a member’s status', 'Force a password reset'] },
     { id: 'organiser', name: 'Event organiser', n: 2, grants: 3, perms: ['Create events', 'Close events'] },
     { id: 'money', name: 'Treasurer money', n: 3, grants: 1, perms: ['Manage dues and fees', 'Manage the ledger'] },
-    { id: 'members', name: 'Members', n: 1, grants: 2, perms: ['Send announcements'] }
+    { id: 'members', name: 'Announcements', n: 1, grants: 3, perms: ['Post announcements'] } // the starter role for the exec board and the chair positions (2026-12-08)
   ];
   // [role, kind, to, term, (unused), lead]
   var GRANTS = [
@@ -143,7 +143,7 @@
     if (st.overlay === 'new-position') ov = SCR.modal(ctx, { title: 'New position', body: U.field({ label: 'Name', hint: 'Such as Treasurer or Service Chair. HQ never reads anything into the name.', inp: { state: 'focus', ph: '' } }), foot: foot(ctx, function (sz) { return U.btn('Add position', { v: 'primary', size: sz, act: 'rs:position:id:Treasurer' }); }), stack: true });
     if (st.overlay === 'edit') ov = groupForm(ctx, { name: g.name, exec: g.exec || st.execOn, execAct: g.exec ? null : rs('group', 'execOn', !st.execOn), saveAct: g.exec || !st.execOn ? 'close-overlay' : rs('group', 'overlay', 'exec') });
     if (st.overlay === 'exec') ov = confirm(ctx, 'Make ' + g.name + ' the executive board?', 'Officers are whoever holds an executive board position this term.',
-      U.box({ body: U.row({ title: '8 people stop being officers', meta: 'Diego Flores, Priya Raman, Hannah Park and 5 more', link: true }) + U.row({ title: '4 people become officers', meta: 'Sofia Garcia, Noah Williams, Grace Liu, Alex Kim', link: true }) }),
+      U.box({ body: U.row({ title: '8 people stop being officers', meta: st.exp === 'stop' ? 'Diego Flores, Priya Raman, Hannah Park, Marcus Brown, Maya Chen, Ben Carter, Liam Patel and Sam Rivera' : 'Diego Flores, Priya Raman, Hannah Park and 5 more', link: true, act: rs('group', 'exp', st.exp === 'stop' ? '' : 'stop') }) + U.row({ title: '4 people become officers', meta: 'Sofia Garcia, Noah Williams, Grace Liu, Alex Kim', link: true, act: rs('group', 'exp', st.exp === 'go' ? '' : 'go') }) }),
       function (sz) { return U.btn('Make it the executive board', { v: 'primary', size: sz, act: 'toast:' + g.name + ' is now the executive board.' }); });
     if (st.overlay === 'delete') ov = g.exec
       ? confirm(ctx, 'Delete ' + g.name + '?', 'This group is the executive board, so it can’t be deleted while it’s marked.', U.flash('info', 'Mark another group as the executive board first.'), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, disabled: true }); })
@@ -224,7 +224,7 @@
       }).join('') : U.emptyRow('No overrides.')) + (admin ? linkRow('Add an override', 'plus', rs('position', 'overlay', 'override')) : '') });
     var sub = '<p class="t-small muted" style="margin-top:4px"><a href="#" data-act="' + rs('group', 'id', 'exec') + '">Executive Board</a> · makes its holders officers</p>';
     var p = ctx.size === 'phone';
-    var rename = function (inv) { return U.btn('Rename', { v: inv ? 'invisible' : null, size: d ? null : 'lg', icon: 'pencil' }); };
+    var rename = function (inv) { return U.btn('Rename', { v: inv ? 'invisible' : null, size: d ? null : 'lg', icon: 'pencil', act: rs('position', 'overlay', 'rename') }); };
     // Where Delete goes: last on the page on phones and tablets, last in the right column on desktop.
     var delP = admin ? U.btn('Delete position…', { v: 'danger-outline', size: bsz(ctx), act: rs('position', 'overlay', 'delete') }) : '';
     var boxes = '<div class="stack" style="margin-top:' + (p ? 16 : 24) + 'px">' + now + nextBox + hoBox + acctBox + permBox + '</div>';
@@ -237,6 +237,8 @@
   function positionOverlay(ctx, st) {
     var o = st.overlay;
     if (!o) return '';
+    // Rename: the name in a dialog (sheet on phones), as renaming a file. Holders, grants and history keep the position.
+    if (o === 'rename') return SCR.modal(ctx, { title: 'Rename position', body: U.field({ label: 'Name', inp: { value: 'Treasurer', state: 'focus' } }) + '<p class="t-small muted" style="margin-top:8px">Its holders, grants and history stay with it.</p>', foot: foot(ctx, function (sz) { return U.btn('Save', { v: 'primary', size: sz, act: 'toast:Renamed.' }); }), stack: true });
     if (o === 'remove-holder') return confirm(ctx, 'Remove Maya Chen from Treasurer?', 'They lose what Treasurer gives them now. Past records keep that they held it in ' + TERM + '.', '', function (sz) { return U.btn('Remove', { v: 'danger', size: sz, act: 'toast:Removed Maya Chen from Treasurer.' }); });
     if (o === 'delete') return confirm(ctx, 'Delete Treasurer?', 'Its holders lose what Treasurer gives them now, and its grants and overrides go. Past terms’ records keep the position.',
       U.box({ body: U.row({ title: '2 holders', meta: 'Maya Chen, Ethan Nguyen' }) + U.row({ title: '2 grants', meta: 'Treasurer money, Event organiser' }) + U.row({ title: '1 override', meta: 'Create events, taken away' }) }),
@@ -245,8 +247,8 @@
       var err = o === 'account-err';
       var body = U.field({ label: 'Chapter Google account', hint: 'An address in the chapter’s Google Workspace (@aposdsu.org).', inp: { value: err ? 'treasurer.apo@gmail.com' : o === 'account' ? 'treasurer@aposdsu.org' : '', ph: 'name@aposdsu.org', state: err ? 'error' : 'focus' }, err: err ? 'Use an @aposdsu.org address. HQ can’t use accounts outside the chapter’s Google Workspace.' : null });
       var f = isD(ctx)
-        ? (o === 'account' ? U.btn('Remove account', { v: 'invisible', cls: 'danger-text pm-left' }) : '') + U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save', { v: 'primary', act: err ? 'toast:Saved.' : rs('position', 'overlay', 'account-err') })
-        : U.btn('Save', { v: 'primary', size: 'lg', act: err ? 'toast:Saved.' : rs('position', 'overlay', 'account-err') }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) + (o === 'account' ? U.btn('Remove account', { v: 'invisible', size: 'lg', cls: 'danger-text pm-left' }) : '');
+        ? (o === 'account' ? U.btn('Remove account', { v: 'invisible', cls: 'danger-text pm-left', act: 'ask:Remove the position account?~The Treasurer stops using treasurer@aposdsu.org in HQ. The Google account itself isn’t touched, and you can add it again.~Remove account~toast:Removed.' }) : '') + U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save', { v: 'primary', act: err ? 'toast:Saved.' : rs('position', 'overlay', 'account-err') })
+        : U.btn('Save', { v: 'primary', size: 'lg', act: err ? 'toast:Saved.' : rs('position', 'overlay', 'account-err') }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) + (o === 'account' ? U.btn('Remove account', { v: 'invisible', size: 'lg', cls: 'danger-text pm-left', act: 'ask:Remove the position account?~The Treasurer stops using treasurer@aposdsu.org in HQ. The Google account itself isn’t touched, and you can add it again.~Remove account~toast:Removed.' }) : '');
       return SCR.modal(ctx, { title: 'Position account', body: body, foot: f, stack: true });
     }
     if (o === 'override' || o === 'override-chosen' || o === 'override-err' || o === 'override-last') {
@@ -256,7 +258,7 @@
         (o === 'override-err' ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose whether it adds or takes away.</span></div>' : '') + '</div>' +
         (chosen && !last ? '<p class="t-small muted" style="margin-top:8px">Treasurer’s 2 holders won’t be able to create events, even though Executive Board’s role gives it.</p>' : '') +
         (last ? lastAdminFlash() : '');
-      return SCR.modal(ctx, { title: 'Add an override', body: '<div class="form">' + b + '</div>', foot: foot(ctx, function (sz) { return U.btn('Add override', { v: 'primary', size: sz, act: o === 'override' ? rs('position', 'overlay', 'override-err') : o === 'override-err' ? rs('position', 'overlay', 'override-chosen') : last ? null : 'toast:Override added.' }); }), stack: true });
+      return SCR.modal(ctx, { title: 'Add an override', body: '<div class="form">' + b + '</div>', foot: foot(ctx, function (sz) { return U.btn('Add override', { v: 'primary', size: sz, act: o === 'override' ? rs('position', 'overlay', 'override-err') : o === 'override-err' ? rs('position', 'overlay', 'override-chosen') : 'toast:Override added.', disabled: last }); }), stack: true });
     }
     if (o === 'picker' || o === 'picker-next') {
       var rows = ['gl', 'hp', 'sg', 'nw'].map(function (id, i) { return '<div class="pick-row">' + '<span class="cb' + (i === 0 ? ' on' : '') + '" role="checkbox" aria-checked="' + (i === 0) + '">' + (i === 0 ? I('check', 16) : '') + '</span>' + U.av(id, isD(ctx) ? 24 : 32) + '<div class="row-main"><div class="row-title">' + esc(nm(id)) + '</div><div class="row-meta">' + esc(M(id).type + ' · ' + M(id).cls) + '</div></div></div>'; }).join('');
@@ -321,21 +323,21 @@
     }
     var r = id === 'new' ? { name: '', perms: [] } : ROLES.filter(function (x) { return x.id === id; })[0] || ROLES[1], fresh = id === 'new';
     var errs = st.errors === true || st.errors === 'true';
-    var sections = PERMS.map(function (p) {
-      return '<div class="form-section pm-perm-sec"><div class="pm-sec-h"><h2 class="t-section">' + esc(p[0]) + '</h2><a href="#" class="t-small">Choose all</a></div>' +
-        '<div class="pm-checks">' + p[1].map(function (x) { return U.check(r.perms.indexOf(x) >= 0, x); }).join('') + '</div></div>';
+    var sections = PERMS.map(function (p, pi) {
+      return '<div class="form-section pm-perm-sec"><div class="pm-sec-h"><h2 class="t-section">' + esc(p[0]) + '</h2><a href="#" class="t-small" data-act="' + rs('role', 'all' + pi, 'true') + '">Choose all</a></div>' +
+        '<div class="pm-checks">' + p[1].map(function (x) { return U.check(st['all' + pi] === 'true' || st['all' + pi] === true || r.perms.indexOf(x) >= 0, x); }).join('') + '</div></div>';
     }).join('');
     var form = '<div class="form">' + U.field({ label: 'Name', hint: 'Such as Event organiser or Money team.', inp: { value: r.name, state: errs ? 'error' : '' }, err: errs ? 'Give the role a name.' : null }) +
       '<div class="field"><div class="f-label">Permissions</div><div class="f-hint">' + r.perms.length + ' chosen</div>' + (errs ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose at least one permission.</span></div>' : '') + '</div>' + sections + '</div>';
     var granted = fresh ? '' : '<div style="margin-top:32px">' + U.box({ title: 'Granted to', counter: 3, body: GRANTS.filter(function (g) { return g[0] === r.name; }).concat(r.name === 'Event organiser' ? [] : []).map(function (g) { return U.row({ lead: grantLead(g, 32), title: esc(grantTo(g)), meta: g[3] }); }).join('') + linkRow('Grant this role', 'plus', rs('grant-form', 'errors', false)) }) + '</div>';
     var green = function (sz, cls) { return U.btn(fresh ? 'Create role' : 'Save changes', { v: 'primary', size: sz, cls: cls, act: fresh ? rs('role', 'errors', true) : rs('role', 'overlay', 'save') }); };
     var del = fresh ? '' : '<div class="pm-del">' + U.btn('Delete role…', { v: 'danger-outline', size: bsz(ctx), act: rs('role', 'overlay', 'delete') }) + '</div>';
-    var footBtns = d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + U.btn('Cancel', { v: 'invisible' }) + '</div>' : '';
+    var footBtns = d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + U.btn('Cancel', { v: 'invisible', go: 'permissions' }) + '</div>' : '';
     var body = '<h1 class="t-page set-h1">' + (fresh ? 'New role' : esc(r.name)) + '</h1>' + form + footBtns + granted + del;
     var ov = '';
     if (st.overlay === 'save') ov = confirm(ctx, 'Save changes to ' + r.name + '?', 'It’s granted 3 times, covering 14 people. They get these changes on their next action.', U.box({ body: U.row({ title: 'Adds: Share calendars' }) }), function (sz) { return U.btn('Save changes', { v: 'primary', size: sz, act: 'toast:Saved ' + r.name + '.' }); });
     if (st.overlay === 'delete') ov = confirm(ctx, 'Delete ' + r.name + '?', 'Its 3 grants go with it, and the 14 people they cover lose these permissions on their next action.', '', function (sz) { return U.btn('Delete role', { v: 'danger', size: sz, act: 'toast:Deleted ' + r.name + '.' }); });
-    return { nav: 'permissions', back: 'Permissions', width: 'form', body: body, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar' }), overlay: ov, toast: st.toast };
+    return { nav: 'permissions', back: 'Permissions', width: 'form', body: body, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'permissions' }), overlay: ov, toast: st.toast };
   };
 
   // Grant a role (form page). st.errors ; st.dup (Service Chair, which already has it, chosen)
@@ -344,12 +346,12 @@
     var d = isD(ctx), errs = st.errors === true, to = st.dup ? ['Service Chair', 'Service Committee'] : ['Fellowship Chair', 'Fellowship Committee'];
     var form = '<div class="form">' +
       U.field({ label: 'Role', inp: { value: errs ? '' : 'Event organiser', ph: 'Choose a role', select: true, state: errs ? 'error' : '' }, err: errs ? 'Choose a role.' : null }) +
-      pickerField('Give it to', 'Search people, groups and positions', { chosen: errs ? null : chose(U.av(null, 24, { icon: 'briefcase' }), to[0] + ' · ' + to[1]), err: errs ? 'Choose who gets it.' : null, after: errs ? '' : '<div class="t-small muted pm-covers">Covers 1 member</div>' }) +
+      pickerField('Give it to', 'Search people, groups and positions', { clearAct: rs('grant-form', 'errors', 'cleared'), chosen: errs || st.errors === 'cleared' ? null : chose(U.av(null, 24, { icon: 'briefcase' }), to[0] + ' · ' + to[1]), err: errs ? 'Choose who gets it.' : null, after: errs || st.errors === 'cleared' ? '' : '<div class="t-small muted pm-covers">Covers 1 member</div>' }) +
       U.field({ label: 'Term', hint: 'The grant ends with the term.', inp: { value: TERM, select: true } }) +
       (st.dup ? U.flash('danger', 'Event organiser is already granted to Service Chair for ' + TERM + '.') : '') + '</div>';
     var green = function (sz, cls) { return U.btn('Grant role', { v: 'primary', size: sz, cls: cls, act: 'toast:Granted Event organiser to ' + to[0] + ' for ' + TERM + '.' }); };
-    var footBtns = d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + U.btn('Cancel', { v: 'invisible' }) + '</div>' : '';
-    return { nav: 'permissions', back: 'Permissions', width: 'form', body: '<h1 class="t-page set-h1">Grant a role</h1>' + form + footBtns, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar' }), toast: st.toast };
+    var footBtns = d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + U.btn('Cancel', { v: 'invisible', go: 'permissions' }) + '</div>' : '';
+    return { nav: 'permissions', back: 'Permissions', width: 'form', body: '<h1 class="t-page set-h1">Grant a role</h1>' + form + footBtns, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'permissions' }), toast: st.toast };
   };
 
   /* ================= Where someone's permissions come from ================= */
@@ -359,7 +361,7 @@
     ['Members', [['Edit member details', [['group', 'Executive board · Group: Executive Board · ' + TERM]]], ['Delete an account', [['group', 'Executive board · Group: Executive Board · ' + TERM]]]]],
     ['Events', [['Close events', [['group', 'Event organiser · Group: Executive Board · ' + TERM], ['member', 'Event organiser · Given to Alex Kim · ' + TERM]]], ['Share calendars', [['override', 'Override on Secretary · added by Diego Flores, Mar 2']]]]],
     ['Requirements and credit', [['Set requirements', [['group', 'Executive board · Group: Executive Board · ' + TERM]]], ['Add credit by hand', [['group', 'Executive board · Group: Executive Board · ' + TERM]]]]],
-    ['Telling people things', [['Send announcements', [['group', 'Executive board · Group: Executive Board · ' + TERM], ['type', 'Members · Account type: Active · ' + TERM]]], ['Email a group', [['position', 'Secretary email · Position: Secretary · ' + TERM]]]]]
+    ['Telling people things', [['Post announcements', [['group', 'Executive board · Group: Executive Board · ' + TERM], ['group', 'Announcements · Group: Executive Board · ' + TERM]]], ['Email a group', [['position', 'Secretary email · Position: Secretary · ' + TERM]]]]]
   ];
   S.pmMine = function (ctx, st) {
     st = st || {};
@@ -421,7 +423,7 @@
       steps < 4 && acct ? U.flash('attention', 'The account steps aren’t all done, so the outgoing holders may still be able to sign in to treasurer@aposdsu.org.') : '',
       function (sz) { return U.btn('Complete hand-over', { v: 'primary', size: sz, act: 'rs:handover:done:true' }); }) : '';
     var bar = d || done || ended ? null : action('bar', true);
-    return { nav: 'tasks', back: 'Tasks', body: body, actionBar: bar, overlay: ov, toast: st.toast };
+    return { nav: 'tasks', back: 'Tasks and requirements', body: body, actionBar: bar, overlay: ov, toast: st.toast };
   };
 
   var NAMES = { 'groups-assign': 'pmAssign', groups: 'pmGroups', group: 'pmGroup', position: 'pmPosition', permissions: 'pmPermissions', role: 'pmRole', 'grant-form': 'pmGrantForm', 'my-permissions': 'pmMine', handover: 'pmHandover' };
