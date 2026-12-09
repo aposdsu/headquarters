@@ -235,7 +235,10 @@ window.DEMO = (function () {
     return true;
   }
   // Merges a plain-object patch into the demo's state: objects merge key by key; anything else (arrays too) replaces.
-  function merge(to, from) { for (var k in from) { var v = from[k]; if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object' && !Array.isArray(to[k])) merge(to[k], v); else to[k] = v; } return to; }
+  function merge(to, from) { for (var k in from) { if (k === '__proto__' || k === 'constructor' || k === 'prototype' || !Object.prototype.hasOwnProperty.call(from, k)) continue; var v = from[k]; if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object' && !Array.isArray(to[k])) merge(to[k], v); else to[k] = v; } return to; }
+  // A screen's own state in S.rs, never anything from Object's prototype (the route comes from the address).
+  function rsOf(r) { if (r === '__proto__' || r === 'constructor' || r === 'prototype' || !Object.prototype.hasOwnProperty.call(S.rs, r)) return null; return S.rs[r]; }
+  function rsClear(r, v) { var o = rsOf(r); if (o) o.overlay = v === undefined ? null : v; }
   function go(target, opt) {
     opt = opt || {};
     // The officer table with unsaved cells asks first (Members and access › The officer table › Editing; Table › Editable cells).
@@ -554,10 +557,10 @@ window.DEMO = (function () {
         if (ntAct(k, v)) return; break;
       case 'hc-open': case 'hc-done': case 'hc-reset': case 'hc-up': case 'hc-down': case 'hc-menu': case 'hc-pick': case 'hc-toggle':
         hcAct(k, v); break;
-      case 'close-overlay': S.panel = null; S.hc.menu = null; S.hc.picked = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
+      case 'close-overlay': S.panel = null; S.hc.menu = null; S.hc.picked = null; rsClear(S.route); if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
         if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
-      case 'leave-go': { if (S.rs[S.route]) { S.rs[S.route].chg = ''; S.rs[S.route].failed = ''; S.rs[S.route].overlay = null; } var lg = S.pending; S.pending = null; go(lg || 'home', { force: true }); return; } // Leave without saving? › Leave
-      case 'toast': toast(v); if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; break;
+      case 'leave-go': { var lr = rsOf(S.route); if (lr) { lr.chg = ''; lr.failed = ''; lr.overlay = null; } var lg = S.pending; S.pending = null; go(lg || 'home', { force: true }); return; } // Leave without saving? › Leave
+      case 'toast': toast(v); rsClear(S.route); break;
       case 'dx-sort': case 'dx-more': case 'dx-drop': case 'dx-move': case 'dx-clear': case 'dx-seg': case 'dx-fill': case 'dx-addrow': case 'dx-zoom': dxAct(k, v, el); break;
       case 'dx-field': dxAct(k, v, el); return; // moves focus; nothing to draw
       // A link to a section of the same page (Help's "On this page"): scrolls to the heading with the link's words.
@@ -642,7 +645,7 @@ window.DEMO = (function () {
       // Crop your photo (crop.js): the zoom buttons and "Choose another photo" act on the stage without drawing the page again.
       case 'crop-zoom': if (window.CROP) window.CROP.step(+v); return;
       case 'crop-pick': if (window.CROP) window.CROP.pick(device); return;
-      case 'save-photo': { var pic = window.CROP && window.CROP.save(); if (pic) window.HQ_ME_PHOTO = pic; S.overlay = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; toast('Photo saved.'); break; }
+      case 'save-photo': { var pic = window.CROP && window.CROP.save(); if (pic) window.HQ_ME_PHOTO = pic; S.overlay = null; rsClear(S.route); toast('Photo saved.'); break; }
       case 'photo-clear': window.HQ_ME_PHOTO = null; toast('Photo removed.'); break;
       case 'signin': {
         var pw = device.querySelector('input[type=password]');
@@ -716,13 +719,13 @@ window.DEMO = (function () {
       case 'tick': { S.rs.tasks = S.rs.tasks || {}; var tk = S.rs.tasks.ticked = S.rs.tasks.ticked || {}; tk[v] = !tk[v]; window.REQ_TICKED = tk; if (tk[v]) toast('Marked done.', 'ok', { type: 'tick', id: v }); else toast('Marked not done.'); break; }
       case 'rsx': { // members.js: rs with comma lists, then close the screen's overlay and show a toast: rsx:<route>:<keys>:<values>:<toast>
         var tp = v.split(':'), tr = tp[0], tk = tp[1], tv = tp[2], tt = tp.slice(3).join(':');
-        if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null;
+        rsClear(S.route);
         if (tr === '__proto__' || tr === 'constructor' || tr === 'prototype') break;
         S.rs[tr] = S.rs[tr] || {}; var tks = tk.split(','), tvs = tv.split(','); tks.forEach(function (kk, ii) { var vv = tvs[ii]; if (kk === '__proto__' || kk === 'constructor' || kk === 'prototype') return; S.rs[tr][kk] = vv === 'true' ? true : vv === 'false' ? false : vv === '' || vv == null ? null : vv; }); // keys and values may be comma lists S.rs[tr].overlay = null; S.overlay = null;
         if (tt) toast(tt);
         if (S.route !== tr) { go(tr); return; } break; }
       // rsm:<route>:k=v|k=v sets several keys at once; toast=<text> shows a toast; leaving a route closes its overlay.
-      case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; if (mr === '__proto__' || mr === 'constructor' || mr === 'prototype') break; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === '__proto__' || mk === 'constructor' || mk === 'prototype') return; if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { if (S.rs[S.route]) S.rs[S.route].overlay = ''; go(mr); return; } break; }
+      case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; if (mr === '__proto__' || mr === 'constructor' || mr === 'prototype') break; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === '__proto__' || mk === 'constructor' || mk === 'prototype') return; if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { rsClear(S.route, ''); go(mr); return; } break; }
       // pg:open | pg:per:<n> | pg:prev | pg:next — pagination under any table (ui.js › pager). The demo draws each table's first page.
       case 'pg': { if (!S.pg || S.pg.route !== S.route) S.pg = { route: S.route, open: false, per: 50 };
         if (v === 'open') S.pg.open = !S.pg.open; else if (v.indexOf('per:') === 0) { S.pg.per = [25, 50, 100, 'All'][+v.slice(4)]; S.pg.open = false; } else { S.note = { html: 'The demo draws the first page of each table.' }; renderNote(); return; } break; }
@@ -799,7 +802,7 @@ window.DEMO = (function () {
     }
     if (e.key === 'Escape' && S.panel) { S.panel = null; render(true); return; } // Escape closes the details panel
     if (e.key === 'Escape' && (S.nt.menu || S.hc.menu)) { S.nt.menu = null; S.hc.menu = null; render(true); return; }
-    if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (Object.prototype.hasOwnProperty.call(S.rs, S.route) && S.rs[S.route].overlay))) { S.overlay = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; S.cal.pop = S.cal.dayPop = null; render(true); }
+    if (e.key === 'Escape' && (S.overlay || S.cal.pop || S.cal.dayPop || (rsOf(S.route) && rsOf(S.route).overlay))) { S.overlay = null; rsClear(S.route); S.cal.pop = S.cal.dayPop = null; render(true); }
     if (e.key === 'Enter' && e.target.closest && e.target.closest('form.panel')) { e.preventDefault(); act('signin'); }
   }
 
