@@ -60,7 +60,9 @@
         { label: 'Not a Google Doc', from: 'ml', act: 'Picks a PDF', steps: [
           st('meeting', { overlay: 'mcheck', mcheck: 'doc' }, 'Minutes have to be a Google Doc', null, 'Taps <b>Pick another file</b>', 'Pick another file', { next: 'Google’s picker opens again.' })] },
         { label: 'Not open to anyone with the link', from: 'ml', act: 'Picks the Doc', steps: [
-          st('meeting', { overlay: 'mcheck', mcheck: 'link' }, 'Only people given access can open it', 'Fix its sharing in Drive, then pick it again. “Open in Google Drive” is a button in the footer.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive')] },
+          st('meeting', { overlay: 'mcheck', mcheck: 'link' }, 'Only people given access can open it', 'HQ can turn it on, as for shared files.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
+          st('meeting', { overlay: 'mcheck', mcheck: 'turning' }, 'Turning on…', null, 'Google says yes'),
+          st('meeting', { overlay: 'mcheck', mcheck: 'turned' }, 'Turned on by HQ', 'The check turns green, and Link minutes appears.', 'Taps <b>Link minutes</b>', 'Link minutes')] },
         { label: 'A member opens them', steps: [
           st('meeting', { minutes: 'linked' }, 'Minutes', 'Linked by Alex Kim, with when the Doc was last updated.', 'Taps the minutes', 'Chapter meeting minutes', { role: 'member', next: 'The Doc opens in Google, in a new tab.' })] },
         { label: 'Changing them', from: 'lk', act: 'Taps the minutes’ “…”', steps: [
@@ -94,7 +96,9 @@
         { label: 'Owned outside the chapter’s Drive', from: 'fc', act: 'The owner check fails', steps: [
           st('files', { overlay: 'check', check: 'owner' }, 'Owned outside aposdsu.org', 'Move it to a chapter shared drive, or copy it, then pick that.', 'Taps <b>Pick another file</b>', 'Pick another file')] },
         { label: 'Not open to anyone with the link', from: 'fc', act: 'The sharing check fails', steps: [
-          st('files', { overlay: 'check', check: 'link' }, 'Only people given access can open it', 'Fix its sharing in Drive, then pick it again. “Open in Google Drive” is a button in the footer.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive')] },
+          st('files', { overlay: 'check', check: 'link' }, 'Only people given access can open it', 'HQ can turn it on for you, or you can do it in Google Drive.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
+          st('files', { overlay: 'check', check: 'linking' }, 'Turning on…', 'HQ sets the file to “Anyone with the link can view”.', 'Google says yes'),
+          st('files', { overlay: 'check', check: 'linked' }, 'Turned on by HQ', 'The check turns green; the name field and Add file appear.', 'Taps <b>Add file</b>', 'Add file')] },
         { label: 'Its sharing can’t be read', from: 'fc', act: 'The sharing check fails', steps: [
           st('files', { overlay: 'check', check: 'cantread' }, 'Can’t see who it’s shared with', 'Ask its owner to open it to anyone with the link.')] },
         { label: 'In the trash', from: 'fc', act: 'The file is in Drive’s trash', steps: [
@@ -111,7 +115,35 @@
           st('files', { role: 'multi', overlay: 'addas' }, 'Choose which account', 'Google suggests the one chosen.', 'Taps <b>Secretary</b>, picks a file', 'Secretary'),
           st('files', { role: 'multi', overlay: 'check', check: 'accountmulti' }, 'Picked with another account', 'Names both accounts to pick again with.', 'Taps <b>Pick another file</b>', 'Pick another file')] },
         { label: 'Manages files but holds no position account', steps: [
-          st('files', { role: 'noaccount' }, 'No Add button', 'The line under the title says why.')] }
+          st('files', { role: 'noaccount' }, 'Only Upload file', 'No “Add from Google Drive”, and no line asking for a position account.')] }
+      ] },
+
+    /* ---------- Shared files: uploading ---------- */
+    { page: P, id: 'com-files-upload', title: 'Uploading a shared file', who: ['Officer with “manage shared files”'], ref: 'Layout › Shared files › Uploading a file',
+      intro: 'An officer uploads a file from their device. HQ puts it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. One file at a time, up to 50 MB.',
+      lanes: [
+        { label: 'Uploading a file', steps: [
+          st('files', {}, 'Shared files', null, 'Taps <b>Upload file</b>, chooses a file on the device', 'Upload file', { id: 'fu' }),
+          st('files', { overlay: 'upload', up: 'progress', pct: 45 }, 'Uploading… 45%', 'The dialog opens at once. Add file waits for the upload.', 'The upload finishes', null, { id: 'fp' }),
+          st('files', { overlay: 'upload', up: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” is also its name in Drive.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files', { overlay: 'upload', up: 'adding' }, 'Adding…', null, 'It’s added'),
+          st('files', { uploaded: true, upToast: 'added' }, 'Added', 'At the top of the list. Every member gets a notification.', null, null, { id: 'fd' })] },
+        { label: 'Too big', from: 'fu', act: 'Chooses a 64 MB file', steps: [
+          st('files', { overlay: 'upload', up: 'big' }, 'Files can be up to 50 MB', null, 'Taps <b>Choose another file</b>', 'Choose another file')] },
+        { label: 'A kind HQ doesn’t take', from: 'fu', act: 'Chooses a Keynote file', steps: [
+          st('files', { overlay: 'upload', up: 'kind' }, 'PDFs, images, Word, Excel and PowerPoint', null, 'Taps <b>Choose another file</b>', 'Choose another file')] },
+        { label: 'The connection drops', from: 'fp', act: 'The upload stops', steps: [
+          st('files', { overlay: 'upload', up: 'stopped' }, 'The upload stopped', 'Try again picks up where it stopped.', 'Taps <b>Try again</b>', 'Try again')] },
+        { label: 'Google didn’t answer', from: 'fp', act: 'Google doesn’t answer', steps: [
+          st('files', { overlay: 'upload', up: 'gdown' }, 'Try again in a minute', null, 'Taps <b>Try again</b>', 'Try again')] },
+        { label: 'Uploads aren’t set up yet', from: 'fu', act: 'No folder chosen yet', steps: [
+          st('files', { overlay: 'upload', up: 'nosetup' }, 'Ask the system admin', 'Picking from Drive still works.', 'Taps <b>Close</b>', 'Close')] },
+        { label: 'A new version', steps: [
+          st('files', { uploaded: 'earlier', overlay: 'upmenu' }, 'An uploaded file’s menu', '“Upload a new version…” comes first.', 'Taps it, chooses the new file', 'Upload a new version'),
+          st('files', { uploaded: 'earlier', overlay: 'upload', ver: true, up: 'done' }, 'New version of Spring formal flyer', 'No name field. Members aren’t notified again.', 'Taps <b>Update file</b>', 'Update file'),
+          st('files', { uploaded: 'earlier', newver: true, upToast: 'updated' }, 'Updated', '“Updated. The link stays the same.” The row says Updated Mar 15.')] },
+        { label: 'Removing an uploaded file', steps: [
+          st('files', { uploaded: 'earlier', overlay: 'removeup' }, 'Remove Spring formal flyer?', 'It stays in HQ shared files in the chapter’s Drive.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] }
       ] },
 
     /* ---------- Shared files: looking after them ---------- */

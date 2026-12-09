@@ -77,7 +77,7 @@ Files you upload for a task, such as a transcript, are private. Only you and the
 
 If your submission is sent back, the file is deleted when you upload a replacement, or when the task closes. After a file is deleted, HQ keeps only a record of its name, who submitted it, who approved it and when.
 
-The chapter's shared file list holds links to files in the chapter's own Google Drive. HQ doesn't store those files. When an officer adds one, they sign in to Google's file picker with their position's chapter Google account. HQ reads the file's name, link and last-updated date, checks which chapter account picked it, and doesn't keep the officer's access to Drive afterwards.
+The chapter's shared file list holds links to files in the chapter's own Google Drive. HQ doesn't store those files. When an officer uploads one in HQ, HQ puts it in a folder in the chapter's Google Drive, using the chapter account files@hq.aposdsu.org, where anyone with the link can open it; HQ doesn't keep a copy. When an officer adds one already in Drive, they sign in to Google's file picker with their position's chapter Google account. HQ reads the file's name, link and last-updated date, checks which chapter account picked it, and doesn't keep the officer's access to Drive afterwards.
 
 ### Checking in
 
@@ -165,7 +165,7 @@ HQ runs on these services, which handle your information only to run HQ:
 | Neon | Stores HQ's database |
 | Cloudflare R2 | Stores uploaded files and the nightly backups |
 | Upstash | Tells HQ when a timed job is due, such as a reminder |
-| Google (Gmail, Google Calendar, Google sign-in) | Sends HQ's email and calendar invitations, holds the chapter's calendars, and handles Sign in with Google and calendar connections |
+| Google (Gmail, Google Calendar, Google Drive, Google sign-in) | Sends HQ's email and calendar invitations, holds the chapter's calendars and the shared files officers upload, and handles Sign in with Google and calendar connections |
 | PostHog (hosted in the United States) | Recordings of visits and error reports |
 | GitHub | Holds bug reports, which are public |
 

@@ -2192,6 +2192,7 @@ Designed 2026-12-04: the system admin login's other two pages (The shell › The
 - A section "Photos": "Quality" (96px number field, hint "From 50 to 100. 80 to start: lower is smaller and softer.") and "Longest side" (120px, "px" suffix, hint "1,600 to start. Check-in photos stay at 1,280 and profile photos at 512.").
 - A section "Graphics" (flyers and screenshots): "Quality" (92 to start) and "Longest side" (2,048 to start).
 - A section "Size caps": "Images" (96px, "MB" suffix, hint "2 MB to start, at most 5.") and "Documents" ("10 MB to start.").
+- A section "Shared file uploads" (Kingsley, 2026-12-08): a facts row with the `folder` icon, "HQ shared files", and under it in small `fg-muted` "In the HQ shared drive · as files@hq.aposdsu.org", then a small default "Choose folder…" button. It opens Google's picker for folders, signed in as HQ's files account, so the system admin chooses once where uploads go. Before a folder is chosen: "Not set up yet. Uploads to shared files are off until you choose a folder." in `attention-fg`. Saved at once, with the toast "Saved."
 - Errors: "Enter a quality from 50 to 100.", "Enter a cap of 5 MB or less. Bigger images fail on phones.", "Enter a longest side from 640 to 4,096 pixels."
 - Under the sections, a small `fg-muted` line: "Changes apply to new uploads. Files already stored don't change." and a "Put back the defaults" link, which fills in the starting values (still saved with the button).
 
@@ -2997,7 +2998,7 @@ Designed 2026-12-04 (ADR 0007). An officer with "email members" writes one email
 
 ### Shared files
 
-Designed 2026-12-04 (ADR 0009). One list of files from the chapter's own Google Drive that every member can open. People with "manage shared files" who hold a position with its own chapter Google account add files with Google's own file picker; HQ checks each file once and keeps only its details. The list uses the list page pattern, plus the filter panel, the large-icon view and the segmented control from Components.
+Designed 2026-12-04 (ADR 0009). One list of files from the chapter's own Google Drive that every member can open. Two ways in: people with "manage shared files" **upload a file from their device**, and HQ puts it in the chapter's Drive for them (Kingsley, 2026-12-08, for launch); or people who also hold a position with its own chapter Google account **add a file already in Drive** with Google's own file picker. HQ keeps only each file's details either way. The list uses the list page pattern, plus the filter panel, the large-icon view and the segmented control from Components.
 
 **Kinds of file and their icons** (16px in rows, 32px in tiles, in `fg-muted`)
 
@@ -3014,8 +3015,8 @@ HQ uses lucide icons for these, never Google's product icons.
 
 **The page** (list page pattern)
 - **Page header:** "Shared files".
-  - **"Add from Google Drive"** (`plus` icon), for members who can add files: a green large text button at its natural width on the right of the title line on tablet and desktop (List page pattern); a full-width default button under the title on phones, where members mostly browse. It stays in every state (empty and failed too).
-  - **Someone with "manage shared files" but no position account:** no button. Under the title, small `fg-muted`: "To add files, you need to hold a position with its own chapter Google account."
+  - **"Upload file"** (`upload` icon, Kingsley 2026-12-08), for everyone with "manage shared files": a green large button on the right of the title line on tablet and desktop, with **"Add from Google Drive"** (`plus`) as a default large button before it, 8px apart. On phones, where members mostly browse, the two share one row under the title as default buttons: "Upload" and "From Google Drive". Both stay in every state (empty and failed too).
+  - **Someone with "manage shared files" but no position account:** only "Upload file" (full width on phones); there's no "Add from Google Drive", and no line asking for a position account.
   - **Holding two or more position accounts:** the button opens a menu (a sheet on phones, titled "Add from Google Drive") with one item per position: the position's name, and its account in small `fg-muted` under it ("VP Service", "service@aposdsu.org"). On tablet and desktop it's a 264px menu under the button, right-aligned to it. The phone sheet starts with a small `fg-muted` line, "Sign in to Google as the position's account." Choosing one opens Google with that account suggested.
 - **Search and filter row:** "Search files", then a "Sort" default button (`arrow-up-down`; 40px on tablets; on phones a 40px icon button, `aria-label` "Sort"), then filters:
   - **Phone and tablet:** a "Filter" button opening the filter panel (no saved filters) with three fields: "Kind" (a select: Any kind, Google Docs, Google Sheets, Google Slides, PDFs, Images, Other files), "Added by" (a select of the people who added files) and a checkbox, "Only files that no longer open". On phones it's a sheet titled "Filter files", its footer "Clear all" and a green "Show 12 files". On tablets it's the 360px popover under the button (Filter panel), so the list it filters stays in view: filters apply as they change, and "Clear all" is a link at its bottom.
@@ -3049,7 +3050,7 @@ HQ uses lucide icons for these, never Google's product icons.
 - **Failed:** the page failed flash.
 
 **Adding a file**
-1. **The button:** "Add from Google Drive" shows "Opening Google Drive…" with the spinner while Google's script loads (usually under a second).
+1. **The button:** "Add from Google Drive" shows "Opening Google Drive…" with the spinner while Google's script loads (usually under a second); on phones, where it's "From Google Drive" in half a row, it shows "Opening…".
 2. **Google's sign-in,** in Google's own window, only when Google doesn't remember the account. HQ suggests the position's account.
 3. **Google's file picker,** Google's own screen over HQ. HQ asks it to show My Drive and the chapter's shared drives, one file at a time, titled "Choose a file to share with the chapter". HQ draws nothing of its own while it's open.
 4. **HQ checks the file** in a dialog titled "Add to shared files" (480px on desktop and tablet, a sheet on phones):
@@ -3072,20 +3073,38 @@ HQ uses lucide icons for these, never Google's product icons.
    |---|---|---|
    | The account | Picked as treasurer@aposdsu.org | That isn't the account of a position you hold. Pick again, signed in to Google as leadership@aposdsu.org. |
    | The owner | Owned by marcus.brown@gmail.com, outside aposdsu.org | Shared files must live in the chapter's Drive. Move it to a chapter shared drive, or make a copy in leadership@aposdsu.org's Drive, then pick that. |
-   | Link sharing | Only people given access can open it | In Google Drive, choose Share and set General access to "Anyone with the link", then pick it again. **Open in Google Drive** |
+   | Link sharing | Only people given access can open it | HQ can turn it on for you, or you can do it in Google Drive. |
    | Sharing can't be read | You can't see who this file is shared with | Ask its owner, Marcus Brown, to set General access to "Anyone with the link". |
    | In the trash | This file is in the trash | Restore it in Google Drive, then pick it again. |
 
-   For Link sharing, the fix happens in Drive, so "Open in Google Drive" (`external-link` icon) is a default button in the footer that opens the file in a new tab, before "Pick another file" (on phones, stacked: Open in Google Drive, Pick another file, Cancel). When the member holds several position accounts, the account row names them all: "…signed in as leadership@aposdsu.org or service@aposdsu.org."
+   For Link sharing (Kingsley, 2026-12-08), HQ fixes it itself: the footer's first button is a green "Turn on link sharing" ("Turning on…"), which sets the file to "Anyone with the link can view" and turns the check green, then shows the name field and "Add file" as in step 5; its second line in the check becomes "Turned on by HQ." "Pick another file" and "Cancel" follow (on phones, stacked). Only when Google refuses (the officer may not change the file's sharing) does the row change to the "Sharing can't be read" wording. When the member holds several position accounts, the account row names them all: "…signed in as leadership@aposdsu.org or service@aposdsu.org."
 7. **Already in the list:** in place of the checks, an info flash: "Rush week schedule is already in shared files.", second line "Added by Priya Raman on Mar 12." and a "Show it" link that closes the dialog and scrolls the list to the file. Buttons: "Pick another file" and "Cancel".
 8. **Google didn't answer:** a danger flash in the dialog, "Google didn't answer. Try again in a minute.", with default "Try again" and "Cancel".
 9. **The member can't add files anymore** (their position or permission changed since the page loaded): a danger flash, "You can't add files right now.", second line "Ask an admin if you think you should." and a "Close" button.
 10. **The browser blocked Google's window:** no dialog; the error toast "Your browser blocked Google's sign-in window. Allow pop-ups for this site, then try again."
 11. **Closing Google's picker without choosing:** nothing happens.
 
+**Uploading a file** (Kingsley, 2026-12-08; ADR 0009 › Uploading)
+1. **"Upload file"** opens the device's file chooser. One file at a time: PDFs, images, Word, Excel and PowerPoint files, up to 50 MB.
+2. **The dialog** "Upload to shared files" (480px on desktop and tablet, a sheet on phones) opens at once and the upload starts:
+   - at the top, the file as a row: the preview square with the kind's icon, the name, and the kind and size in small `fg-muted` ("PDF · 2.4 MB");
+   - under it, while it uploads, a progress bar (the meter from Components, `accent-emphasis`, 8px) and "Uploading… 45%" in small `fg-muted`; done, a `success-fg` `check` icon and "Uploaded to the chapter's Drive";
+   - the field "Name in HQ", filled with the file's name without its extension, with the hint "This is also its name in Drive.";
+   - then, in small `fg-muted`: "HQ keeps it in HQ shared files, in the chapter's Drive, where anyone with the link can open it. Every member gets a notification.";
+   - buttons: green "Add file" (disabled until the upload finishes; "Adding…" while it saves) and default "Cancel". Cancel stops the upload and HQ deletes the half-made file.
+   - **Added:** the toast "Added Spring formal flyer. Members were notified." and the file is at the top of the list.
+3. **Problems,** each a danger flash in the dialog, in place of the progress bar:
+   - **Too big:** "Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB." with "Choose another file" and "Cancel".
+   - **A kind HQ doesn't take:** "HQ takes PDFs, images, and Word, Excel and PowerPoint files." with "Choose another file" and "Cancel".
+   - **The upload stopped** (the connection dropped): "The upload stopped. Try again." with "Try again" (it picks up where it stopped) and "Cancel".
+   - **Google didn't answer:** "Google didn't answer. Try again in a minute." with "Try again" and "Cancel".
+   - **HQ can't reach the chapter's Drive** (the folder isn't set up yet, or HQ's files account lost access): "Uploads aren't set up yet. Ask the system admin to choose where HQ keeps them." with "Close". Picking from Drive still works.
+4. **What an uploaded file looks like in the list:** the same as a picked file. "Added by" is the officer who uploaded it.
+5. **A new version** (uploaded files only): their "…" menu starts with "Upload a new version…", which opens the file chooser and then the same dialog titled "New version of Spring formal flyer", without the name field, its green button "Update file" ("Updating…"). Done: the toast "Updated. The link stays the same." and "Updated Mar 15" in its metadata. Members aren't notified again.
+
 **Renaming**: "Rename…" opens a dialog (a sheet on phones) titled "Rename file": the field "Name in HQ", focused with its text selected, and under it, small `fg-muted`, "Name in Drive: Rush_schedule_FINAL_v3". Green "Save" and default "Cancel". Empty: "Give the file a name." Saved: the toast "Renamed."
 
-**Removing**: the confirmation pattern, without the affected box. "Remove Rush week schedule?", "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified.", red "Remove file". Done: the toast "Removed from the list."
+**Removing**: the confirmation pattern, without the affected box. "Remove Rush week schedule?", "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified.", red "Remove file". Done: the toast "Removed from the list." An uploaded file also stays in Drive, in HQ shared files ("The file stays in HQ shared files in the chapter's Drive").
 
 **On the home page:** the "Recently shared files" block (either column on tablet and desktop; see Page patterns › Home) is a box with that title, the 3 newest files as rows (the 32px preview square, the name, and "Added Mar 2 by Priya Raman" in small `fg-muted`), each opening the file in Google, and on the right of the box header an "All files" link to the page. With no files: one muted row, "No shared files yet."
 
@@ -3099,7 +3118,7 @@ HQ uses lucide icons for these, never Google's product icons.
 | Minutes changed in Drive | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 were updated. | Minutes were updated: Chapter meeting, Sun, Mar 14 | The event page |
 
 **Don't**
-- Don't offer a field for pasting a link. Files come only through Google's picker.
+- Don't offer a field for pasting a link. Files come only through an upload or Google's picker.
 - Don't draw Google's picker or sign-in, or copy Google's product icons or the Drive logo into HQ.
 - Don't show the position account's address to members who can't add files.
 - Don't add folders.
@@ -3132,7 +3151,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Under the checks, in small `fg-muted`: "52 members who can see this event get a notification."
 - Buttons: green "Link minutes" and default "Cancel". While it saves: "Linking…".
 - **Linked:** the toast "Minutes linked. 52 members were notified.", and the Minutes box appears.
-- Failed checks (Link sharing's "Open in Google Drive" button included), Google not answering and a blocked window: as for shared files.
+- Failed checks (HQ's "Turn on link sharing" included), Google not answering and a blocked window: as for shared files.
 
 **Changing:** "Change minutes…" opens Google's picker again. The dialog is titled "Change minutes", its button "Link these minutes", and under the checks a small `fg-muted` line naming what goes, "Replaces Chapter meeting minutes, Mar 14.", before the line "52 members who can see this event get a notification." Done: the toast "Minutes changed. 52 members were notified."
 

@@ -33,7 +33,7 @@ HQ runs on Kingsley's Vercel account for as long as that suits:
 The app's name and its subdomain (`hq.aposdsu.org` for now) may change. HQ keeps both in settings, never in its code, a check in CI (added with the project setup, #21) fails if anyone writes the address into the code, and the reviewer checks the name always comes from settings. Changing them later:
 
 1. Add the new subdomain to the chapter's Google Workspace as a secondary domain, with its email records: Google's verification record, MX, SPF, DKIM and DMARC.
-2. Rename HQ's Google accounts (`notifications@`, `calendar@`) to the new subdomain. Google keeps each old address as an alias, so mail sent to it still arrives. Sign-in uses the new address from then on.
+2. Rename HQ's Google accounts (`notifications@`, `calendar@`, `files@`) to the new subdomain. Google keeps each old address as an alias, so mail sent to it still arrives. Sign-in uses the new address from then on.
 3. In Vercel, add the new address to the project and set the old one to redirect to it.
 4. Update HQ's settings and environment: its address, its name, its email addresses, and the Google sign-in return addresses in both Google Cloud projects.
 5. Send Google's branding check again (a new name, home page or privacy notice address all need it). It usually takes 2 to 3 business days, and the approved version stays live meanwhile, so members never see Google's warning screen.

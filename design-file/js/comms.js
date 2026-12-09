@@ -203,7 +203,7 @@
   var FILES = [
     { id: 'f1', name: 'Rush week schedule', drive: 'Rush_schedule_FINAL_v3', kind: 'doc', added: 'Mar 12', by: 'pr', updated: 'Mar 14' },
     { id: 'f2', name: 'Spring 2027 budget', kind: 'sheet', added: 'Mar 9', by: 'mc', updated: 'Mar 13' },
-    { id: 'f7', name: 'Spring formal flyer', kind: 'image', added: 'Mar 5', by: 'hp', updated: 'Mar 5' },
+    { id: 'f7', name: 'Rush week poster', kind: 'image', added: 'Mar 5', by: 'hp', updated: 'Mar 5' },
     { id: 'f4', name: 'Chapter retreat slides', kind: 'slides', added: 'Feb 20', by: 'df', updated: 'Mar 1' },
     { id: 'f3', name: 'Potential New Member handbook', kind: 'pdf', added: 'Feb 2', by: 'am', updated: 'Jan 28' },
     { id: 'f5', name: 'Service partner contacts', kind: 'sheet', added: 'Jan 30', by: 'ak', updated: 'Mar 10', gone: true },
@@ -213,16 +213,18 @@
   var DRIVE = ' data-act="toast:Opens in Google Drive."';
   var GONE_LINE = 'Google can’t open it anymore. Fix its sharing in Drive, or remove it.';
   function sq(kind, size, bad) { return '<span class="thumb' + (bad ? ' bad' : '') + '"' + (size === 32 ? ' style="width:32px;height:32px"' : '') + '>' + I(bad ? 'circle-alert' : KIND[kind][1], 16) + '</span>'; }
+  // A file uploaded through HQ (Shared files › Uploading a file). st.uploaded: true (just now) | 'earlier' (Mar 5, for the new-version frames)
+  function upFile(st) { var early = st.uploaded === 'earlier'; return { id: 'fu', name: 'Spring formal flyer', kind: 'pdf', added: early ? 'Mar 5' : 'Mar 15', by: D.me, updated: early && !st.newver ? 'Mar 5' : 'Mar 15', uploaded: true }; }
   var OPEN = null; // the files menu open while S.files draws (tablet and desktop draw it under its trigger)
+  function menuOpen(ctx, f) { return ctx.size !== 'phone' && ((OPEN === 'rowmenu' && f.name === 'Rush week schedule') || (OPEN === 'gonemenu' && f.gone) || (OPEN === 'upmenu' && f.uploaded)); }
   function more(ctx, f, act) {
-    var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: isD(ctx) ? 'md' : 'lg', act: act || 'rs:files:overlay:rowmenu', cls: 'cm-more' });
-    var open = ctx.size !== 'phone' && ((OPEN === 'rowmenu' && f.name === 'Rush week schedule') || (OPEN === 'gonemenu' && f.gone));
-    return open ? anchor(b, rowMenu(ctx, !!f.gone), { cls: 'cm-more' }) : b;
+    var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: isD(ctx) ? 'md' : 'lg', act: act || (f.uploaded ? 'rs:files:overlay:upmenu' : 'rs:files:overlay:rowmenu'), cls: 'cm-more' });
+    return menuOpen(ctx, f) ? anchor(b, rowMenu(ctx, !!f.gone, !!f.uploaded), { cls: 'cm-more' }) : b;
   }
   function fileRow(ctx, f, manage, hl) {
     var meta = f.gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '<span>Added by ' + who(f.by) + ', ' + esc(f.added) + '</span></div>' + (manage ? '<div class="row-meta">' + GONE_LINE + '</div>' : '')
       : '<div class="row-meta">' + KIND[f.kind][0] + ' · Updated ' + esc(f.updated) + '</div><div class="row-meta">Added by ' + who(f.by) + ', ' + esc(f.added) + '</div>';
-    var tag = f.gone || (ctx.size !== 'phone' && OPEN === 'rowmenu' && f.name === 'Rush week schedule') ? 'div' : 'a'; // no link inside a link while its menu is open
+    var tag = f.gone || menuOpen(ctx, f) ? 'div' : 'a'; // no link inside a link while its menu is open
     // With a "…" the row ends with it alone: the external-link glyph goes, and the accessible name still says it opens in Drive.
     return '<' + tag + ' class="row' + (f.gone ? '' : ' row-link') + (hl ? ' is-hover' : '') + '"' + (f.gone ? '' : ' href="#" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens in Google Drive"' + DRIVE) + '>' + sq(f.kind, 40, f.gone) +
       '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div>' + meta + '</div>' + (f.gone || manage ? '' : I('external-link', 16, 'chev')) + (manage ? more(ctx, f, f.gone ? 'rs:files:overlay:gonemenu' : null) : '') + '</' + tag + '>';
@@ -265,19 +267,25 @@
   var ACCOUNT_OK = ['ok', 'From leadership@aposdsu.org, a position account you hold'];
   var OWNER_OK = ['ok', 'Owned by aposdsu.org'];
   var LINK_OK = ['ok', 'Anyone with the link can open it'];
+  var LINK_ON = ['ok', 'Anyone with the link can open it', 'Turned on by HQ.'];
+  function TURN_ON(r) { return r === 'files' ? 'seq:rs:files:check:linking~900~rs:files:check:linked' : 'seq:rs:meeting:mcheck:turning~900~rs:meeting:mcheck:turned'; }
   var FAILS = {
     accountmulti: [['bad', 'Picked as treasurer@aposdsu.org', 'That isn’t the account of a position you hold. Pick again, signed in to Google as secretary@aposdsu.org or service@aposdsu.org.']],
     account: [['bad', 'Picked as treasurer@aposdsu.org', 'That isn’t the account of a position you hold. Pick again, signed in to Google as leadership@aposdsu.org.']],
     owner: [ACCOUNT_OK, ['bad', 'Owned by marcus.brown@gmail.com, outside aposdsu.org', 'Shared files must live in the chapter’s Drive. Move it to a chapter shared drive, or make a copy in leadership@aposdsu.org’s Drive, then pick that.']],
-    link: [ACCOUNT_OK, OWNER_OK, ['bad', 'Only people given access can open it', 'In Google Drive, choose Share and set General access to “Anyone with the link”, then pick it again.']],
+    link: [ACCOUNT_OK, OWNER_OK, ['bad', 'Only people given access can open it', 'HQ can turn it on for you, or you can do it in Google Drive.']],
     cantread: [ACCOUNT_OK, OWNER_OK, ['bad', 'You can’t see who this file is shared with', 'Ask its owner, Marcus Brown, to set General access to “Anyone with the link”.']],
     trash: [ACCOUNT_OK, ['bad', 'This file is in the trash', 'Restore it in Google Drive, then pick it again.']]
   };
   function addDialog(ctx, st) {
     var c = st.check || 'ok', o = { title: 'Add to shared files', name: 'Rush week schedule', kind: 'doc' };
     if (c === 'checking') { o.checking = true; o.primary = 'Add file'; }
-    else if (c === 'ok' || c === 'adding') {
-      o.checks = [ACCOUNT_OK, OWNER_OK, LINK_OK];
+    else if (c === 'link' || c === 'linking') {
+      // Link sharing: HQ turns it on itself (Kingsley, 2026-12-08). "Turning on…", then the check turns green.
+      o.checks = FAILS.link; o.primary = 'Turn on link sharing'; o.primaryAct = TURN_ON('files'); o.saving = c === 'linking'; o.savingText = 'Turning on…';
+      o.other = 'Pick another file'; o.otherAct = 'rs:files:overlay:google';
+    } else if (c === 'ok' || c === 'adding' || c === 'linked') {
+      o.checks = [ACCOUNT_OK, OWNER_OK, c === 'linked' ? LINK_ON : LINK_OK];
       // Phones start focus on the sheet's title, so the keyboard doesn't cover the checks.
       o.extra = '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. The file in Drive keeps its name.', inp: { value: 'Rush week schedule', state: ctx.size === 'phone' ? '' : 'focus' } }) + '</div><p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>';
       o.primary = 'Add file'; o.primaryAct = 'rsm:files:overlay=|added=true|toast=Added Rush week schedule. Members were notified.'; o.saving = c === 'adding'; o.savingText = 'Adding…';
@@ -288,17 +296,22 @@
       o.flash = U.flash('danger', 'Google didn’t answer. Try again in a minute.'); o.other = 'Try again'; o.otherAct = 'rs:files:check:checking';
     } else if (c === 'refused') {
       o.flash = U.flash('danger', 'You can’t add files right now.', 'Ask an admin if you think you should.'); o.cancel = 'Close';
-    } else { o.checks = FAILS[c]; o.other = 'Pick another file'; o.otherAct = 'rs:files:overlay:google'; o.drive = c === 'link'; }
+    } else { o.checks = FAILS[c]; o.other = 'Pick another file'; o.otherAct = 'rs:files:overlay:google'; }
     return checkDialog(ctx, o);
   }
   // Google's own screen stands here. Not drawn: DESIGN.md › Shared files › Don't.
-  function googleStandIn(ctx, title) {
+  // The demo can pick a file that passes every check, or one only people given access can open (HQ turns link sharing on).
+  function googleStandIn(ctx, title, r) {
+    var m = r === 'meeting', pick = function (c) { return m ? 'rsm:meeting:overlay=mcheck|mcheck=' + c : 'rsm:files:overlay=check|check=' + c; };
     return '<div class="backdrop"></div><div class="cm-google open-in" role="img" aria-label="Google’s own screen opens here"><div class="nd"><div class="t-section" style="color:var(--fg-default)">Google’s file picker</div><p style="margin-top:8px">Google’s own screen opens here, titled “' + esc(title) + '”. HQ draws nothing of its own while it’s open.</p><div class="btn-row" style="justify-content:center;margin-top:16px">' +
-      U.btn('Demo: pick a file', { act: 'rs:files:overlay:check' }) + U.btn('Demo: close it', { act: 'rs:files:overlay:' }) + '</div></div></div>';
+      U.btn('Demo: pick a file', { act: pick('ok') }) + U.btn('Demo: pick one only some can open', { act: pick('link') }) + U.btn('Demo: close it', { act: m ? 'rs:meeting:overlay:' : 'rs:files:overlay:' }) + '</div></div></div>';
   }
-  function rowMenu(ctx, gone) {
-    var items = (gone ? '<a href="#" class="menu-item"' + DRIVE + '>' + I('external-link', 16) + 'Open in Google Drive</a><div class="menu-div"></div>' : '') + '<a href="#" class="menu-item" data-act="rs:files:overlay:rename">' + I('pencil', 16) + 'Rename…</a><div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rs:files:overlay:remove">' + I('trash-2', 16) + 'Remove…</a>';
-    var name = gone ? 'Service partner contacts' : 'Rush week schedule';
+  function rowMenu(ctx, gone, up) {
+    // An uploaded file's menu starts with "Upload a new version…": the file chooser (the demo skips it), then the upload dialog.
+    var items = (gone ? '<a href="#" class="menu-item"' + DRIVE + '>' + I('external-link', 16) + 'Open in Google Drive</a><div class="menu-div"></div>' : '') +
+      (up ? '<a href="#" class="menu-item" data-act="fup:ver">' + I('upload', 16) + 'Upload a new version…</a>' : '') +
+      '<a href="#" class="menu-item" data-act="rs:files:overlay:' + (up ? 'renameup' : 'rename') + '">' + I('pencil', 16) + 'Rename…</a><div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rs:files:overlay:' + (up ? 'removeup' : 'remove') + '">' + I('trash-2', 16) + 'Remove…</a>';
+    var name = gone ? 'Service partner contacts' : up ? 'Spring formal flyer' : 'Rush week schedule';
     if (ctx.size === 'phone') return SCR.sheet(ctx, { title: name, body: '<div class="more-list">' + items + '</div>' });
     return pop(items, { right: true });
   }
@@ -329,12 +342,16 @@
     var view = st.view === 'grid' || st.view === 1 || st.view === '1' ? 'grid' : 'list';
     var addAct = role === 'multi' ? 'rs:files:overlay:addas' : 'rs:files:overlay:google';
     var inl = ctx.size !== 'phone';
-    // Tablet and desktop: the green text action on the title line, at its natural width. Phones: a full-width default button under the title.
-    var addBtn = canAdd ? U.btn('Add from Google Drive', { v: inl ? 'primary' : 'default', size: 'lg', icon: 'plus', full: !inl, act: addAct, loading: !!st.opening, loadingText: 'Opening Google Drive…' }) : '';
+    // Tablet and desktop: "Add from Google Drive" (default) then the green "Upload file", 8px apart, on the title line.
+    // Phones: the two share one row under the title as default buttons, "Upload" and "From Google Drive".
+    // Without a position account, only "Upload file" (full width on phones), and no line asking for one.
+    // Phones drop the icons: half of a 390px phone holds "From Google Drive" only as text.
+    var addBtn = canAdd ? U.btn(inl ? 'Add from Google Drive' : 'From Google Drive', { size: 'lg', icon: inl ? 'plus' : null, act: addAct, loading: !!st.opening, loadingText: inl ? 'Opening Google Drive…' : 'Opening…' }) : '';
+    var upBtn = manage ? U.btn(inl || !canAdd ? 'Upload file' : 'Upload', { v: inl ? 'primary' : null, size: 'lg', icon: inl || !canAdd ? 'upload' : null, full: !inl && !canAdd, act: 'fup:' }) : '';
     OPEN = st.overlay;
     if (addBtn && inl && st.overlay === 'addas') addBtn = anchor(addBtn, addAsMenu(ctx));
-    var sub = role === 'noaccount' ? 'To add files, you need to hold a position with its own chapter Google account.' : null;
-    var header = head(ctx, 'Shared files', sub, inl ? addBtn : '') + (!inl && canAdd ? '<div style="margin:-4px 0 16px">' + addBtn + '</div>' : '');
+    var acts = manage ? '<div class="ph-acts">' + addBtn + upBtn + '</div>' : '';
+    var header = head(ctx, 'Shared files', null, inl ? acts : '') + (!inl && manage ? '<div style="margin:-4px 0 16px">' + (canAdd ? '<div class="cm-hrow">' + upBtn + addBtn + '</div>' : upBtn) + '</div>' : '');
     var DD = { fkind: ['Any kind', 'Google Docs', 'Google Sheets', 'Google Slides', 'PDFs', 'Images', 'Other files'], fby: ['Anyone'].concat(FILES.map(function (f) { return U.name(D.member(f.by)); }).filter(function (n, i, a) { return a.indexOf(n) === i; })), fst: ['Any', 'Opens', 'No longer available'] };
     var KIND_AT = ['', 'doc', 'sheet', 'slides', 'pdf', 'image', 'other'];
     var ddAt = function (k) { return k === 'fst' && st.filter ? 2 : +String(st[k] || '0').replace(':', '') || 0; };
@@ -342,6 +359,7 @@
     var files = FILES.filter(function (f) { return (!stAt || stGone === !!f.gone) && (!fk || f.kind === KIND_AT[fk]) && (!fb || U.name(D.member(f.by)) === DD.fby[fb]); });
     var fEmpty = !!st.filterEmpty || !files.length; // the catalogue's frame, or filters that leave nothing
     if (st.added) files = [{ id: 'fn', name: 'Rush week schedule', kind: 'doc', added: 'Mar 15', by: D.me, updated: 'Mar 14' }].concat(FILES.slice(1));
+    if (st.uploaded && !stGone && (!fk || fk === 4) && (!fb || DD.fby[fb] === U.name(ME()))) files = [upFile(st)].concat(files); // newest first
     // Desktop: Kind, Added by and Status are menus of choices under their buttons; a choice filters the table and adds its chip.
     var dd = function (t, k) {
       var open = st.dd === k, cur = ddAt(k), on = cur > 0;
@@ -368,20 +386,63 @@
     else if (view === 'grid') inner = fileTiles(ctx, files, manage);
     else if (d) inner = fileTable(ctx, files, manage);
     else inner = files.map(function (f, i) { return fileRow(ctx, f, manage, false); }).join('');
-    var box = U.box({ cls: inl && (st.overlay === 'rowmenu' || st.overlay === 'gonemenu') ? 'cm-open' : '', head: '<h2 class="t-section">Files</h2>' + U.counter(st.loading ? '–' : st.nomatch || fEmpty ? 0 : files.length), aside: '<span>Date added</span>' + sw, body: inner });
-    var toast = st.addedToast ? U.toast('Added Rush week schedule. Members were notified.') : st.blocked ? U.toast('Your browser blocked Google’s sign-in window. Allow pop-ups for this site, then try again.', 'error') : st.toast;
+    var box = U.box({ cls: inl && (st.overlay === 'rowmenu' || st.overlay === 'gonemenu' || st.overlay === 'upmenu') ? 'cm-open' : '', head: '<h2 class="t-section">Files</h2>' + U.counter(st.loading ? '–' : st.nomatch || fEmpty ? 0 : files.length), aside: '<span>Date added</span>' + sw, body: inner });
+    var toast = st.addedToast ? U.toast('Added Rush week schedule. Members were notified.') : st.upToast ? U.toast(st.upToast === 'updated' ? 'Updated. The link stays the same.' : 'Added Spring formal flyer. Members were notified.') : st.blocked ? U.toast('Your browser blocked Google’s sign-in window. Allow pop-ups for this site, then try again.', 'error') : st.toast;
     return { nav: 'files', width: d ? 'wide' : '', body: header + row + chips + box, overlay: overlayFor(ctx, st), toast: toast };
   };
   // Renaming is the whole task, so its phone sheet keeps focus in the field: drawn with the keyboard up (Dialog and sheet › With the keyboard up).
   function kbd(ctx, html) { return ctx.size === 'phone' ? html + '<div class="cm-kb" aria-hidden="true">Keyboard</div>' : html; }
+  function renameDialog(ctx, st, name, drive) {
+    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + '<p class="t-small muted" style="margin-top:8px">Name in Drive: ' + esc(drive) + '</p>', foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
+  }
+  // "Upload to shared files" (Shared files › Uploading a file): 480px on tablet and desktop, a sheet on phones. The demo skips the
+  // device's file chooser and opens this at once. st.up: progress | done | adding | big | kind | stopped | gdown | nosetup ; st.pct ; st.ver (a new version)
+  function uploadDialog(ctx, st) {
+    var u = st.up || 'progress', ver = !!st.ver, pct = st.pct == null || st.pct === '' ? (u === 'progress' ? 45 : 100) : Math.max(0, Math.min(100, +st.pct));
+    var file = u === 'big' ? ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 64 MB'] : u === 'kind' ? ['other', 'Spring_formal_flyer.key', 'File · 3.1 MB'] : ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 2.4 MB'];
+    var fileR = '<div class="cm-file">' + sq(file[0], 40) + '<div class="row-main"><div class="row-title cm-2l">' + esc(file[1]) + '</div><div class="row-meta">' + esc(file[2]) + '</div></div></div>';
+    var again = 'fup:' + (ver ? 'ver' : ''), close = 'rsm:files:overlay=|up=|pct=';
+    var PROB = {
+      big: ['Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.', 'Choose another file', again],
+      kind: ['HQ takes PDFs, images, and Word, Excel and PowerPoint files.', 'Choose another file', again],
+      stopped: ['The upload stopped. Try again.', 'Try again', 'fup:resume'],
+      gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
+      nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them.', null, null]
+    };
+    var p = PROB[u], body, buttons;
+    if (p) {
+      // A problem: a danger flash in place of the progress bar, and only its own buttons.
+      body = fileR + '<div style="margin-top:16px">' + U.flash('danger', p[0]) + '</div>';
+      var cancel = fbtn(ctx, p[1] ? 'Cancel' : 'Close', { act: close }), other = p[1] ? fbtn(ctx, p[1], { act: p[2] }) : '';
+      buttons = isD(ctx) ? cancel + other : other + cancel;
+    } else {
+      var done = u !== 'progress';
+      var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>Uploaded to the chapter’s Drive</div></div>'
+        : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading Spring_formal_flyer.pdf" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
+      body = fileR + '<div style="margin-top:16px">' + status + '</div>' +
+        (ver ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'This is also its name in Drive.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+          '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
+      var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
+        : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members were notified.';
+      var primary = fbtn(ctx, ver ? 'Update file' : 'Add file', { v: 'primary', act: addAct, disabled: !done, loading: u === 'adding', loadingText: ver ? 'Updating…' : 'Adding…' });
+      // Cancel stops the upload; HQ deletes the half-made file.
+      var cancel2 = fbtn(ctx, 'Cancel', { act: close });
+      buttons = isD(ctx) ? cancel2 + primary : primary + cancel2;
+    }
+    return SCR.modal(ctx, { title: ver ? 'New version of Spring formal flyer' : 'Upload to shared files', body: body, foot: buttons, stack: true });
+  }
   function overlayFor(ctx, st) {
     switch (st.overlay) {
       case 'addas': return ctx.size === 'phone' ? addAsMenu(ctx) : '';
       case 'google': return googleStandIn(ctx, 'Choose a file to share with the chapter');
       case 'check': return addDialog(ctx, st);
       case 'rowmenu': return ctx.size === 'phone' ? rowMenu(ctx, false) : '';
+      case 'upmenu': return ctx.size === 'phone' ? rowMenu(ctx, false, true) : '';
+      case 'upload': return uploadDialog(ctx, st);
+      case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring formal flyer.pdf');
+      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. The file stays in HQ shared files in the chapter’s Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'gonemenu': return ctx.size === 'phone' ? rowMenu(ctx, true) : '';
-      case 'rename': return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : 'Rush week schedule', state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + '<p class="t-small muted" style="margin-top:8px">Name in Drive: Rush_schedule_FINAL_v3</p>', foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
+      case 'rename': return renameDialog(ctx, st, 'Rush week schedule', 'Rush_schedule_FINAL_v3');
       case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. The file stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'filter': return ctx.size === 'phone' ? filterSheet(ctx) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
@@ -428,9 +489,9 @@
     var o = { title: change ? 'Change minutes' : 'Link minutes', name: change ? 'Chapter meeting minutes, Mar 14 (corrected)' : 'Chapter meeting minutes, Mar 14', kind: 'doc' };
     var DOC_OK = ['ok', 'A Google Doc'], line = (change ? '<p class="t-small muted" style="margin-top:16px">Replaces Chapter meeting minutes, Mar 14.</p>' : '') + '<p class="t-small muted" style="margin-top:' + (change ? 8 : 16) + 'px">52 members who can see this event get a notification.</p>';
     if (c === 'checking') { o.checking = true; o.primary = change ? 'Link these minutes' : 'Link minutes'; }
-    else if (c === 'ok' || c === 'linking') { o.checks = [DOC_OK, OWNER_OK, LINK_OK]; o.extra = line; o.primary = change ? 'Link these minutes' : 'Link minutes'; o.primaryAct = 'rsm:meeting:overlay=|minutes=linked-linker|toast=' + (change ? 'Minutes changed. 52 members were notified.' : 'Minutes linked. 52 members were notified.'); o.saving = c === 'linking'; o.savingText = 'Linking…'; }
+    else if (c === 'ok' || c === 'linking' || c === 'turned') { o.checks = [DOC_OK, OWNER_OK, c === 'turned' ? LINK_ON : LINK_OK]; o.extra = line; o.primary = change ? 'Link these minutes' : 'Link minutes'; o.primaryAct = 'rsm:meeting:overlay=|minutes=linked-linker|toast=' + (change ? 'Minutes changed. 52 members were notified.' : 'Minutes linked. 52 members were notified.'); o.saving = c === 'linking'; o.savingText = 'Linking…'; }
     else if (c === 'doc') { o.kind = 'pdf'; o.name = 'Minutes Mar 14.pdf'; o.checks = [['bad', 'Minutes have to be a Google Doc.', 'Pick a Doc, or make one from this file in Google Drive.']]; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; }
-    else { o.checks = [DOC_OK, OWNER_OK, FAILS.link[2]]; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; o.drive = true; }
+    else { o.checks = [DOC_OK, OWNER_OK, FAILS.link[2]]; o.primary = 'Turn on link sharing'; o.primaryAct = TURN_ON('meeting'); o.saving = c === 'turning'; o.savingText = 'Turning on…'; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; } // link | turning: as for shared files
     o.cancelAct = 'rs:meeting:overlay:';
     return checkDialog(ctx, o);
   }
@@ -446,7 +507,7 @@
       // After the first Share button (events.js may have given it a data-act).
       p.body = p.body.replace(/(<button class="btn( invisible)?" type="button"[^>]*>(<svg[\s\S]*?<\/svg>)?<span class="lt">Share<\/span><\/button>)/, function (m) { return m + link; });
     }
-    if (st.moverlay === 'mgoogle') p.overlay = googleStandIn(ctx, 'Choose the minutes').replace(/rs:files:overlay:check/g, 'rs:meeting:overlay:mcheck').replace(/rs:files:overlay:/g, 'rs:meeting:overlay:');
+    if (st.moverlay === 'mgoogle') p.overlay = googleStandIn(ctx, 'Choose the minutes', 'meeting');
     else if (st.moverlay === 'mcheck') p.overlay = linkDialog(ctx, st);
     else if (st.moverlay === 'mmenu' && ctx.size === 'phone') p.overlay = minutesMenu(ctx);
     else if (st.moverlay === 'munlink') p.overlay = confirm(ctx, { title: 'Unlink the minutes?', text: 'They leave this event’s page. The Doc stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Unlink', { v: 'danger', act: 'rsm:meeting:overlay=|minutes=none-linker|toast=Minutes unlinked.' }), cancelAct: 'rs:meeting:overlay:' });
@@ -454,7 +515,7 @@
     return p;
   };
   // The meeting route (demo and frames): the event page for the past chapter meeting, its state in S.rs.meeting.
-  // st.minutes (as above) ; st.overlay: mgoogle | mcheck | mmenu | munlink ; st.mcheck: checking | ok | linking | doc | link ; st.change ; st.toastText
+  // st.minutes (as above) ; st.overlay: mgoogle | mcheck | mmenu | munlink ; st.mcheck: checking | ok | linking | doc | link | turning | turned ; st.change ; st.toastText
   S.meeting = function (ctx, st) {
     st = st || {};
     var minutes = st.minutes || 'none-linker';

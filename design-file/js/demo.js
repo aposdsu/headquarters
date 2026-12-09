@@ -2,7 +2,7 @@
 window.DEMO = (function () {
   var D = window.DATA, U = window.U, I = window.I, SCR = window.SCR, esc = U.esc;
   var SIZES = { phone: [390, 844], tablet: [768, 1024], desktop: [1280, 800] };
-  var stage, device, panel, noteEl, timer;
+  var stage, device, panel, noteEl, timer, fupTimer;
   var S;
   function fresh() {
     return {
@@ -515,6 +515,28 @@ window.DEMO = (function () {
       case 'edit-cell': if (!S.check.mode) S.check.mode = 'unsaved'; break;
       case 'save-check': S.check.saves++; if (S.check.mode === 'unsaved' && S.check.saves === 1) { S.check.mode = 'errors'; } else { S.check.mode = ''; toast('Saved.'); } break;
       case 'discard': S.check.mode = ''; break;
+      // Shared files › Uploading a file: the device's file chooser is skipped; the dialog opens and the bar runs to 100% over 1.5s
+      // (reduce motion: it jumps). fup: | fup:ver (a new version) | fup:resume (Try again picks up where it stopped).
+      case 'fup': {
+        var fr = S.rs.files = S.rs.files || {}, from = v === 'resume' ? (+fr.pct || 0) : 0;
+        if (v !== 'resume') fr.ver = v === 'ver';
+        fr.overlay = 'upload'; fr.up = 'progress'; fr.pct = from; S.overlay = null; clearInterval(fupTimer);
+        if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { fr.up = 'done'; fr.pct = 100; }
+        else {
+          var t0 = Date.now() - from * 15;
+          fupTimer = setInterval(function () {
+            var f = S.rs.files; if (!f || f.overlay !== 'upload' || f.up !== 'progress' || S.route !== 'files') { clearInterval(fupTimer); return; }
+            f.pct = Math.min(100, Math.round((Date.now() - t0) / 15));
+            if (f.pct >= 100) { clearInterval(fupTimer); f.up = 'done'; render(true); return; }
+            // Between steps only the bar and its line change, so the dialog doesn't redraw (and replay its opening) each tick.
+            var bar = device.querySelector('.cm-upbar'), line = bar && bar.nextElementSibling;
+            if (bar) { bar.setAttribute('aria-valuenow', f.pct); bar.firstChild.style.width = f.pct + '%'; }
+            if (line) line.textContent = 'Uploading… ' + f.pct + '%';
+          }, 100);
+        }
+        if (S.route !== 'files') { go('files'); return; }
+        break;
+      }
       case 'choose-file': S.imp.file = 'uploading'; render(true); setTimeout(function () { if (S.imp.file === 'uploading') { S.imp.file = 'chosen'; render(true); } }, 900); return;
       case 'import-next': if (S.imp.step < 4) S.imp.step++; break;
       case 'import-back': if (S.imp.step > 1) S.imp.step--; break;

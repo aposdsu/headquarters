@@ -2541,3 +2541,10 @@
 .hq .cm-sr .sel-menu { min-width: 192px; }
 /* The form editor: the open question's More menu */
 .hq .fe-menu-open { overflow: visible; position: relative; z-index: 2; }
+
+/* 2026-12-08: shared file uploads */
+.hq .cm-hrow { display: flex; gap: 8px; } /* phones: Upload and From Google Drive share one row */
+.hq .cm-hrow > .btn { flex: 1 1 0; min-width: 0; justify-content: center; }
+.hq .cm-hrow > .btn .lt { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; } /* "Opening Google Drive…" and its spinner are wider than half a 390px phone */
+.hq .cm-upbar { margin: 0 0 8px; } /* the meter, 8px, accent-emphasis */
+.hq .ad-attn { color: var(--attention-fg); margin: 0; }
