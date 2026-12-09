@@ -59,7 +59,7 @@
   function chosenList(list) { return '<div class="box" style="margin-top:8px">' + list.map(function (a) { return U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: a[0], meta: a[1] }); }).join('') + '</div>'; }
   var whoField = function (label) { return U.field({ label: label || 'Who', inp: { icon: 'search', ph: 'Search account types, groups and positions' } }); };
   var coverage = function () { return '<p class="hm-cover">' + I('info', 16) + '<span><b>34 of 70</b> have connected Google Calendar. You see how many are free, never who.</span></p>'; };
-  var lead = '<p class="muted hm-lead">How many people are free at each time, from those who connected Google Calendar.</p>';
+  var lead = '<div class="ph-sub">How many people are free at each time, from those who connected Google Calendar.</div>';
   // Phones: "Who" is one picker button summing up the choice; it opens the picker sheet (Components › Picker button).
   function whoButton(list) {
     var v = list.length ? list.map(function (a) { return a[0]; }).join(', ') + ' · ' + (list.length === 2 ? 70 : 18) + ' people' : 'Choose who';
@@ -70,7 +70,7 @@
   S.freeTime = function (ctx, st) {
     st = st || {};
     var s = st.state || 'map', d = isD(ctx);
-    var head = '<div class="ph c hm-ph"><div style="flex:1;min-width:0"><h1 class="t-page">Free time</h1></div></div>' + lead;
+    var head = '<div class="ph hm-ph"><div style="flex:1;min-width:0"><h1 class="t-page">Free time</h1>' + lead + '</div></div>';
     var list = s === 'nobody' ? [] : s === 'map' ? AUD : [['Service committee', 'Group · 18 members']];
     var who = isP(ctx) ? whoButton(list) : whoField() + (list.length ? chosenList(list) : '');
     var box;
@@ -84,11 +84,11 @@
     // Phones: the coverage line moves under the map, so the map starts in the first view.
     // The picker sheet the phone's Who button opens (Components › Picker): the search at the top, what's chosen under it, Done.
     var whoSheet = st.overlay === 'who' ? SCR.sheet(ctx, { title: null, cls: 'tall', body: U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'focus' }) + (list.length ? chosenList(list) : ''), foot: '<span class="muted" style="align-self:center">' + list.length + ' chosen</span><span style="flex:1"></span>' + U.btn('Done', { v: 'primary', size: 'lg', act: 'close-overlay' }) }) : '';
-    if (isP(ctx)) return { nav: 'freetime', body: head + who + '<div style="margin-top:16px">' + box + '</div>' + (cov ? cov.replace('class="hm-cover"', 'class="hm-cover under"') : '') + note, overlay: whoSheet };
-    if (!d) return { nav: 'freetime', body: head + '<div style="max-width:480px">' + who + '</div>' + cov + '<div style="margin-top:16px">' + box + '</div>' + note };
+    if (isP(ctx)) return { nav: 'free-time', body: head + who + '<div style="margin-top:16px">' + box + '</div>' + (cov ? cov.replace('class="hm-cover"', 'class="hm-cover under"') : '') + note, overlay: whoSheet };
+    if (!d) return { nav: 'free-time', body: head + '<div style="max-width:480px">' + who + '</div>' + cov + '<div style="margin-top:16px">' + box + '</div>' + note };
     var side = U.box({ title: 'About these counts', body: U.fact('users', '<b>34 of 70</b> have connected Google Calendar', 'Counts come only from them.') + U.fact('lock', 'How many are free, never who', 'Names and event details never show here.') + U.fact('calendar', 'Busy times only', 'From the calendars each member chose to show, for the next 8 weeks.') });
     // Desktop: the title in the main column, so the right column's top is level with it.
-    return { nav: 'freetime', body: '<div class="detail"><div>' + head + '<div style="max-width:480px">' + who + '</div><div style="margin-top:16px">' + box + '</div>' + note + '</div><div>' + (s === 'map' ? side : '') + '</div></div>' };
+    return { nav: 'free-time', body: head + '<div class="detail"><div>' + '<div style="max-width:480px">' + who + '</div><div style="margin-top:16px">' + box + '</div>' + note + '</div><div>' + (s === 'map' ? side : '') + '</div></div>' };
   };
 
   // The create-event form's map is its "Find a time" tab now (Kingsley, 2026-12-08), drawn by events.js (S.eventHeat): the
@@ -119,7 +119,7 @@
       return (isNext || waiting) ? '<div class="row su-row">' + inner + '</div>' : '<a class="row row-link su-row" href="#" data-go="' + STEP_GO[i] + '">' + inner + I('chevron-right', 16, 'chev') + '</a>';
     }).join('') });
   }
-  var GRANTS = [['Executive board', 'Group', 'Delete an account, set requirements, create tasks, create events, manage shared files, download member details'], ['Event organiser', 'Starting role', 'Create events'], ['Treasurer', 'Position', 'Manage dues and fees (setting dues and fees, recording payments, changing one member’s dues)'], ['Admins', 'Everyone with the admin role', 'Share calendars, add menu links']];
+  var GRANTS = [['Executive board', 'Group', 'Delete an account, set requirements, create tasks, create events, manage shared files, download CSVs'], ['Event organiser', 'Starting role', 'Create events'], ['Treasurer', 'Position', 'Manage dues and fees (setting dues and fees, recording payments, changing one member’s dues)'], ['Admins', 'Everyone with the admin role', 'Share calendars, add menu links']];
   var grantRows = function () { return GRANTS.map(function (g) { return '<div class="row"><div class="row-main"><div class="row-title">' + esc(g[0]) + ' <span class="t-small muted" style="font-weight:400">' + esc(g[1]) + '</span></div><div class="row-meta">' + esc(g[2]) + '</div></div></div>'; }).join(''); };
   function progress(n) { return '<p class="t-small muted su-prog"><b>' + n + ' of 5</b> required steps done</p><div class="pbar meter" role="progressbar" aria-label="' + n + ' of 5 required steps done"><i style="width:' + n * 20 + '%"></i></div>'; }
 
@@ -129,17 +129,16 @@
     var s = st.state || 'progress', d = isD(ctx), four = s === 'four';
     if (four) s = 'progress';
     var done = four ? [0, 1, 2, 3] : s === 'progress' ? [0, 1, 2] : s === 'ready' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6], n = four ? 4 : s === 'progress' ? 3 : 5;
-    var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Set up APO HQ</h1></div></div>';
+    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Set up APO HQ</h1><div class="ph-sub">Get APO HQ ready before you invite members. You can come back to any step.</div></div></div>';
     if (s === 'loading') return { nav: 'setup', body: head + '<span class="skel" style="width:60%;margin-bottom:24px"></span>' + U.box({ title: 'Steps', body: U.skelRows(7) }) };
-    var leadP = '<p class="muted" style="margin:-12px 0 16px">Get APO HQ ready before you invite members. You can come back to any step.</p>';
-    var finishBtn = U.btn('Finish setup', { v: s === 'ready' ? 'primary' : 'default', size: d ? 'md' : 'lg', full: true, disabled: s === 'progress', act: s === 'ready' ? 'rs:setup:overlay:confirm' : null });
+        var finishBtn = U.btn('Finish setup', { v: s === 'ready' ? 'primary' : 'default', size: d ? 'md' : 'lg', full: true, disabled: s === 'progress', act: s === 'ready' ? 'rs:setup:overlay:confirm' : null });
     var finishLine = four ? 'Finish the 1 required step left first.' : s === 'progress' ? 'Finish the 2 required steps left first.' : '';
     var main, side = '', bar = null;
     if (s === 'done') {
       main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.') + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
         '<p class="t-small muted" style="margin-top:8px">Changing a step later doesn’t change anyone’s permissions. Change those in <a href="#" style="text-decoration:underline" data-go="permissions">Permissions</a>.</p>';
     } else {
-      main = leadP + progress(n) + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>';
+      main = progress(n) + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>';
       if (d) side = U.box({ title: 'Finishing gives', body: grantRows() }) + '<div style="margin-top:16px">' + finishBtn + '</div>' + (finishLine ? '<p class="t-small muted" style="margin-top:8px">' + finishLine + ' You can change these permissions later in Permissions.</p>' : '');
       else {
         // Phones and tablets: Finish setup lives in the sticky action bar, disabled with the steps left beside it until they're done.
@@ -151,7 +150,7 @@
     }
     var overlay = st.overlay === 'confirm' ? SCR.modal(ctx, { title: 'Finish setup?', stack: !d, body: '<p>HQ gives these starting permissions. You can change any of them later in Permissions.</p><div class="box" style="margin-top:12px">' + grantRows() + '</div>',
       foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Finish setup', { v: 'primary', act: 'toast:Setup finished.' }) : U.btn('Finish setup', { v: 'primary', size: 'lg', act: 'toast:Setup finished.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
-    return { nav: 'setup', body: side ? '<div class="detail"><div>' + head + main + '</div><div class="side">' + side + '</div></div>' : head + main, actionBar: bar, overlay: overlay, toast: st.toast };
+    return { nav: 'setup', body: side ? head + '<div class="detail"><div>' + main + '</div><div class="side">' + side + '</div></div>' : head + main, actionBar: bar, overlay: overlay, toast: st.toast };
   };
 
   // The page "Choose them" opens: two selects (DESIGN.md › Setup checklist, the steps table). Pass st.inSetup for the setup-time Admin menu.

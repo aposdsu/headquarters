@@ -120,7 +120,7 @@
       // Summary column (DESIGN.md › Page patterns › Summary column): How to pay and the due dates beside the list (above it on phones).
       var hid = !!st.sumHidden, dues = tdItems ? td('owe.due', []) : [['Spring 2027 dues', s === 'overdue' ? '<span class="ad-bad">Overdue</span>' : 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26']];
       var dueBox = U.box({ title: 'Due dates', body: dues.map(function (r) { return '<div class="sum-row"><span class="k">' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join('') });
-      return { nav: 'owe', body: head(ctx, 'What I owe', null, SCR.hideSummaryBtn(ctx, hid, 'rs:owe:sumHidden:' + !hid)) + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [howToPay(tot)] : [howToPay(tot), dueBox], hid), toast: st.toast };
+      return { nav: 'owe', body: head(ctx, 'What I owe', null, SCR.hideSummaryBtn(ctx, hid, 'rs:owe:sumHidden:' + !hid, 'payment details')) + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [howToPay(tot)] : [howToPay(tot), dueBox], hid, 'Payment details'), toast: st.toast };
     }
     return { nav: 'owe', body: col(head(ctx, 'What I owe') + body), toast: st.toast };
   };
@@ -193,7 +193,7 @@
     var rows = owesRows(f), mc = td('money.counts', null); // a test data set's own (js/testdata.js)
     if (nOn && !rows.length) st.nomatch = true;
     if (!nOn && !rows.length) st.nobody = true;
-    // 50 rows, then pagination on desktop and Show more on phones and tablets (DESIGN.md › Who owes what › Rows)
+    // Every member who owes, on one page at every width (DESIGN.md › Who owes what › Rows; How a list loads more, rule A)
     var shownRows = rows.length > 50 && !st.more ? rows.slice(0, 50) : rows;
     var sum = function (i) { return rows.reduce(function (a, r) { return a + r[i]; }, 0); };
     var cell = function (v) { return v ? money(v) : DASH; };
@@ -220,7 +220,7 @@
     var fOpen = st.overlay === 'filter';
     return searchRow(ctx, 'Search members', chips, { n: nOn, open: fOpen, pop: fOpen && ctx.size !== 'phone' ? owesFilterPanel(ctx, st, f, rows.length) : '' }) +
       U.box({ head: '<h2 class="t-section">' + title + '</h2>', aside: st.loading ? '' : aside, body: table }) +
-      (!st.loading && !st.nobody && !st.nomatch ? (d ? U.pager({ total: rows.length }) : rows.length > shownRows.length ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:money:more:true' }) + '</div>' : '') : '');
+      ''; // every member who owes, on one page at every width (Page patterns › How a list loads more, rule A)
   }
 
   function duesTab(ctx, st) {
@@ -384,7 +384,7 @@
     if (o === 'budget' || o === 'budgetdup') ov = budgetDialog(ctx, { dup: o === 'budgetdup' });
     var wide = tab === 'owes' || tab === 'ledger';
     var under = st.role === 'viewer' ? '' : underAction(ctx, a[0], a[2]);
-    // Summary column (DESIGN.md › Page patterns › Summary column) on Who owes what and Dues and fees; "Hide summary" is remembered.
+    // Summary column (DESIGN.md › Page patterns › Summary column) on Who owes what and Dues and fees; "Hide totals" is remembered.
     var sumTab = (tab === 'owes' || tab === 'dues') && !st.loading && st.role !== 'viewer', hid = !!st.sumHidden;
     if (sumTab) inner = SCR.summaryCols(ctx, inner, tab === 'owes' ? owesSummary(ctx, st) : duesSummary(ctx, st), hid);
     // Rows on the ledger open the details panel on tablet and desktop (st.panel: the entry's index).

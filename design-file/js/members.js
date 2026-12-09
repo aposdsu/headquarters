@@ -1,5 +1,5 @@
 /* Members and access (DESIGN.md › Layout › Members and access):
-   the Members and invitations page (Members, Invitations and Removed tabs), inviting one person, fixing and resending
+   the Membership page (Members, Invitations and Removed tabs), inviting one person, fixing and resending
    invitations, graduating members, removing, deleting and resetting from a profile, the member timeline, membership
    stages, profile fields, and the member's "Set a new password" page. Every name, email and date is placeholder data.
    In the demo, buttons marked rs:<route>:<key>:<value> change that screen's state (demo.js). */
@@ -98,24 +98,26 @@
     var tab = st.tab || (st.sent ? 'invitations' : 'members'), d = isD(ctx);
     // Tablet and desktop: default Import and green Invite someone on the title line, 8px apart, both 40px. Phone: a 40px default
     // icon button "Import", then the Invite someone icon button, at the header's top right (Kingsley, 2026-12-08: no Roster check).
-    var action = !isP(ctx) ? '<div class="btn-row">' + U.btn('Import', { icon: 'upload', size: 'lg', go: 'import' }) + U.btn('Invite someone', { v: 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
-      : '<div class="btn-row" style="gap:8px">' + U.btn('', { icon: 'upload', aria: 'Import', size: 'lg', cls: 'sq', go: 'import' }) + U.btn('', { v: 'icon', icon: 'user-plus', aria: 'Invite someone', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>';
+    // Kingsley, 2026-12-09: "What PNMs see" (with Manage families) joins them, first.
+    var action = !isP(ctx) ? '<div class="btn-row">' + U.btn('What PNMs see', { icon: 'eye', size: 'lg', act: 'rs:members:overlay:pnm' }) + U.btn('Import', { icon: 'upload', size: 'lg', go: 'import' }) + U.btn('Invite someone', { v: 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
+      : '<div class="btn-row" style="gap:8px">' + U.btn('', { icon: 'eye', aria: 'What PNMs see', size: 'lg', cls: 'sq', act: 'rs:members:overlay:pnm' }) + U.btn('', { icon: 'upload', aria: 'Import', size: 'lg', cls: 'sq', go: 'import' }) + U.btn('', { v: 'icon', icon: 'user-plus', aria: 'Invite someone', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>';
     var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: OT_TOTAL, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : st.canceled ? INVITES_N() - 1 : st.sent && st.newPerson ? INVITES_N() + 1 : INVITES_N(), cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: st.empty && tab === 'removed' ? 0 : REMOVED.length + (st.deleted ? 1 : 0), cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
     var out = {};
     var body = tab === 'invitations' ? invitations(ctx, st) : tab === 'removed' ? removed(ctx, st) : membersTab(ctx, st, out);
     var ov = tab === 'members' ? otOverlay(ctx, st) : '';
-    return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Members and invitations', action) + tabs + body, actionBar: out.bar || null, overlay: ov || overlays(ctx, st), toast: st.toast ? U.toast(st.toast) : null };
+    return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Membership', action) + tabs + body, actionBar: out.bar || null, overlay: ov || overlays(ctx, st), toast: st.toast ? U.toast(st.toast) : null };
   };
-  // /members/check (and the old Roster check address) opens the Members tab filtered to Missing required fields (Kingsley, 2026-12-08).
+  // Missing fields are reported in Reports › Profiles now (Kingsley, 2026-12-09), so the old address opens that tab.
   S.rosterCheck = S['roster-check'] = function (ctx, st) {
-    var s = { tab: 'members', qMissing: true }; for (var k in st || {}) s[k] = st[k];
-    return S.members(ctx, s);
+    return S.reports ? S.reports(ctx, { tab: 'profiles' }) : S.members(ctx, st || {});
   };
 
   /* ================= The officer table (DESIGN.md › Members and access › The officer table) =================
      "Members is a directory, not an auditor" (Kingsley, 2026-12-08): officers audit, filter, sort and fix everyone here.
      State (S.rs.members): cols (the shown columns in order, a comma list; empty = the starting columns) ; sort, dir ;
-     q (search) ; qMissing, qBounce, qNever, q2fa (the quick checkboxes) ; frows (filter rows "column~condition~value;…",
+     q (search) ; fStatus, fPos, fCls (the everyday filters, several "/"-joined), fLast ; qBounce, q2fa (the checkboxes) ;
+     edit (Edit table pressed) ; picks, ta, taq, tai, tam (Bigs and Littles: picked names, the open cell, what's typed, the highlight,
+     a big chip's Official/Unofficial menu) ; frows (filter rows "column~condition~value;…",
      several values joined with "/") ; fo (the open list in the Filter panel: saved | c0 | o0 | v0 …) ; saved ;
      chg (unsaved cells "id.column,…") ; failed (Grace's email refused) ; sel (selected ids, a comma list, or true) ; selAll ;
      who (the row whose … menu or Edit details is open) ; cpick (a column picked up in Columns) ; bf, bfo, bv, bvo (Edit…) ; more. */
@@ -127,18 +129,20 @@
     ['hp', 'Active', 'VP Fellowship', 'Feb 28', 'On', 0, 960], ['sg', 'Active', '', 'Mar 2', 'Off', 0, 450], ['lp', 'Potential New Member', '', 'Not joined yet', 'Off', 120, 0],
     ['zm', 'Potential New Member', '', 'Not joined yet', 'Off', 120, 0], ['ed', 'Potential New Member', '', 'Mar 12', 'Off', 60, 180], ['bc', 'Alumni', '', 'No email', 'Off', 0, null], ['ns', 'Alumni', '', 'Jan 30', 'Off', 0, null]
   ];
-  var OT_TOTAL = 601;
+  var OT_TOTAL = 615; // every account type's tab count added up (data.js counts, Officers aside)
   var OT_EMAIL = { nw: 'noah.williams@example.ed', gl: 'grace.liu@example', zm: 'zoe.martinez@exmaple.edu', bc: '' };
   var OT_BOUNCE = { nw: 1, gl: 1, zm: 1 };
   var OT_MISSING = { nw: ['phone', 'major'], sg: ['bday'], lp: ['bday', 'major'], bc: ['email'] };
   var ORDER = ['Potential New Member', 'Active', 'Associate', 'Alumni']; // the graduation order
+  // Chapter settings › Account types' order (the Members directory's tabs): the Status column sorts in it, alumni last (Kingsley, 2026-12-09).
+  var TYPES = ['Active', 'Potential New Member', 'Associate', 'Half active', 'Leave of absence', 'Bad standing', 'Alumni'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var termN = function (c) { var p = String(c).split(' '); return +p[1] * 2 + (p[0] === 'Fall' ? 1 : 0); };
   var dayN = function (t) { var m = /^([A-Z][a-z]{2})\w* (\d+)$/.exec(t || ''); return m ? MONTHS.indexOf(m[1]) * 31 + +m[2] : null; };
   var money = function (v) { return '$' + Number(v).toFixed(2); };
   // Columns: t (header), g (group), ed (editable as: select | combo | text), k (kind, for filters and sorting), opts, r (right-aligned)
   var COLS = {
-    status: { t: 'Status', g: 'Member', ed: 'select', k: 'choice', opts: ORDER },
+    status: { t: 'Status', g: 'Member', ed: 'select', k: 'choice', opts: TYPES },
     cls: { t: 'PNM class', g: 'Member', ed: 'combo', k: 'choice', opts: ['Spring 2027', 'Fall 2026', 'Spring 2026', 'Fall 2025', 'Spring 2025', 'Fall 2024', 'Spring 2024', 'Fall 2023', 'Spring 2020', 'Fall 2019'] },
     pos: { t: 'Position', g: 'Member', ed: 'combo', k: 'choice', opts: ['President', 'VP Service', 'VP Fellowship', 'VP Leadership', 'Secretary', 'Treasurer', 'Historian', 'Parliamentarian'] },
     pronouns: { t: 'Pronouns', g: 'Member', ed: 'select', k: 'choice', opts: ['he/him', 'she/her', 'they/them'] },
@@ -149,28 +153,35 @@
     grad: { t: 'Graduation class', g: 'Member', ed: 'select', k: 'choice', opts: ['Spring 2027', 'Spring 2028', 'Fall 2028', 'Spring 2029', 'Spring 2030'] },
     natid: { t: 'National ID', g: 'Member', ed: 'text', k: 'text' },
     family: { t: 'Family', g: 'Member', ed: 'select', k: 'choice', opts: ['Phoenix', 'Redwood', 'Tidepool', 'No family'] },
-    big: { t: 'Big', g: 'Member', ed: 'combo', k: 'text', opts: ['Ben Carter', 'Nina Shah', 'Omar Haddad', 'Diego Flores', 'Priya Raman', 'Maya Chen'] },
+    // Bigs and Littles (Kingsley, 2026-12-09): each a name type-ahead while editing (Components › Name type-ahead), a list of names when not.
+    bigs: { t: 'Bigs', g: 'Member', ed: 'names', k: 'text' },
+    littles: { t: 'Littles', g: 'Member', ed: 'names', k: 'text' },
     major: { t: 'Major', g: 'The chapter’s fields', ed: 'text', k: 'text' },
     hometown: { t: 'Hometown', g: 'The chapter’s fields', ed: 'text', k: 'text' },
-    service: { t: 'Service', g: 'Progress', k: 'progress', opts: ['Behind', 'On pace', 'Met', 'Can’t meet'] },
-    owes: { t: 'Owes', g: 'Money', k: 'number', r: true },
     last: { t: 'Last signed in', g: 'Account', k: 'date' },
     tfa: { t: 'Two-step sign-in', g: 'Account', k: 'choice', opts: ['On', 'Off'] },
-    bounces: { t: 'Email bounces', g: 'Account', k: 'choice', opts: ['Yes', 'No'] },
-    missing: { t: 'Missing fields', g: 'Account', k: 'number', r: true }
+    bounces: { t: 'Email bounces', g: 'Account', k: 'choice', opts: ['Yes', 'No'] }
   };
-  var GROUPS = [['Member', ['status', 'cls', 'pos', 'pronouns', 'full', 'email', 'phone', 'bday', 'grad', 'natid', 'family', 'big']], ['The chapter’s fields', ['major', 'hometown']], ['Progress', ['service']], ['Money', ['owes']], ['Account', ['last', 'tfa', 'bounces', 'missing']]];
+  // Columns is one flat list (Kingsley, 2026-12-09: no groups; a field is just a column). No progress, money or missing-fields
+  // columns: Reports reports on members.
+  var COL_LIST = ['status', 'cls', 'pos', 'pronouns', 'full', 'email', 'phone', 'bday', 'grad', 'natid', 'family', 'bigs', 'littles', 'major', 'hometown', 'last', 'tfa', 'bounces'];
   var DEF_COLS = ['status', 'pos', 'cls', 'email', 'phone', 'last'];
   var CONDS = { text: ['contains', 'is', 'is empty', 'isn’t empty'], choice: ['is', 'isn’t'], number: ['more than', 'less than', 'is'], date: ['before', 'after', 'in the last 30 days'], progress: ['is'] };
-  var SAVED = [['Behind on Service', 'service~is~Behind', ''], ['Actives missing fields', 'status~is~Active', 'true']];
+  var SAVED = [['Actives', '', 'fStatus=Active'], ['No major yet', 'major~is empty~', '']]; // [name, filter rows, everyday filters]
   var otCols = function (st) { return st.cols ? String(st.cols).split(',').filter(function (k) { return COLS[k]; }) : DEF_COLS.slice(); };
   var otSel = function (st) { return st.sel === true || st.sel === 'true' ? ['df', 'jl', 'mc', 'bc'] : st.sel ? String(st.sel).split(',').filter(Boolean) : []; };
   var otChg = function (st) { return st.chg ? String(st.chg).split(',').filter(Boolean) : []; };
   var otRows = function (st) { return st.frows ? String(st.frows).split(';').filter(Boolean).map(function (x) { var p = x.split('~'); return { c: p[0], o: p[1] || '', v: p[2] || '' }; }) : []; };
   var rowsStr = function (rows) { return rows.map(function (r) { return r.c + '~' + r.o + '~' + r.v; }).join(';'); };
-  var serviceReq = function (r) { return r[1] === 'Potential New Member' ? 600 : r[1] === 'Alumni' ? 0 : 900; };
-  var hm = function (min) { var h = Math.floor(min / 60), m = min % 60; return (h ? h + 'h' : '') + (h && m ? ' ' : '') + (m || !h ? m + 'm' : ''); };
-  function pace(r) { var req = serviceReq(r); if (!req || r[6] == null) return ''; return r[6] >= req ? 'Met' : r[0] === 'en' ? 'Can’t meet' : r[6] < req * 0.45 ? 'Behind' : 'On pace'; }
+  // Bigs and littles from the family tree: [[id, 'official' | 'unofficial']], plus the demo's picks (st.picks "row.col:id/id;…").
+  var FT = function () { return window.FAMTREE || {}; };
+  function bigsOf(id) { return FT().bigs ? FT().bigs(id) : []; }
+  function littlesOf(id) { return FT().littles ? FT().littles(id) : []; }
+  function namesOf(st, id, k) {
+    var picked = st && st.picks ? String(st.picks).split(';').filter(function (x) { return x.split(':')[0] === id + '.' + k; })[0] : null;
+    if (picked != null) return picked.split(':')[1] ? picked.split(':')[1].split('/').map(function (x) { var p = x.split('~'); return [p[0], p[1] || 'official']; }) : [];
+    return k === 'bigs' ? bigsOf(id) : littlesOf(id);
+  }
   // A row as the officer table reads it (st.graduated: Diego, Jordan and Maya were just graduated).
   function otRow(r0, st) { return st.graduated && ['df', 'jl', 'mc'].indexOf(r0[0]) >= 0 ? [r0[0], 'Alumni'].concat(r0.slice(2)) : r0; }
   function val(r, k) {
@@ -183,15 +194,12 @@
       case 'bday': return OT_MISSING[id] && OT_MISSING[id].indexOf('bday') >= 0 ? '' : m.birthday ? m.birthday.slice(0, 3) + ' ' + m.birthday.split(' ')[1] : '';
       case 'grad': return valueOf('grad', m); case 'natid': return valueOf('natid', m);
       case 'family': return window.FAMTREE && window.FAMTREE.famOf ? window.FAMTREE.famOf(id) : 'No family';
-      case 'big': var b = window.FAMTREE && window.FAMTREE.big ? window.FAMTREE.big(id) : null; return b && D.member(b) ? U.name(D.member(b)) : '';
+      case 'bigs': case 'littles': return namesOf(null, id, k).map(function (b) { return D.member(b[0]) ? U.name(D.member(b[0])) : ''; }).filter(Boolean).join(', ');
       case 'major': return OT_MISSING[id] && OT_MISSING[id].indexOf('major') >= 0 ? '' : id === 'en' ? 'Undeclared' : valueOf('major', m);
       case 'hometown': return valueOf('hometown', m);
-      case 'service': return pace(r);
-      case 'owes': return r[5];
       case 'last': return r[3];
       case 'tfa': return r[4];
       case 'bounces': return OT_BOUNCE[id] ? 'Yes' : 'No';
-      case 'missing': return (OT_MISSING[id] || []).length;
     }
     return '';
   }
@@ -208,15 +216,13 @@
   }
   // Sorting: each header's first press sorts the way people read it first (names A to Z, dates and classes newest first, numbers
   // largest first, progress most behind first); pressing it again reverses it. Empty cells sort last either way.
-  var FIRST = { cls: 'desc', bday: 'asc', last: 'desc', owes: 'desc', missing: 'desc' };
+  var FIRST = { cls: 'desc', bday: 'asc', last: 'desc' };
   function sortKey(r, k) {
     if (k === 'name') return U.name(M(r[0])).toLowerCase();
     var v = val(r, k);
-    if (k === 'status') return ORDER.indexOf(v);
+    if (k === 'status') return TYPES.indexOf(v);
     if (k === 'cls' || k === 'grad') return v ? termN(v) : null;
     if (k === 'last' || k === 'bday') return dayN(v);
-    if (k === 'service') { var req = serviceReq(r); return req && r[6] != null ? r[6] / req : null; }
-    if (k === 'owes' || k === 'missing') return v || null;
     return v === '' || v == null ? null : String(v).toLowerCase();
   }
   function matches(r, f) {
@@ -230,59 +236,106 @@
   function otFiltered(st) {
     var q = String(st.q || '').toLowerCase().trim(), rows = OT.map(function (r) { return otRow(r, st); });
     if (q) rows = rows.filter(function (r) { var m = M(r[0]); return (U.name(m) + ' ' + val(r, 'email') + ' ' + val(r, 'phone')).toLowerCase().indexOf(q) >= 0; });
-    if (st.qMissing) rows = rows.filter(function (r) { return val(r, 'missing') > 0; });
+    // The everyday filters (Kingsley, 2026-12-09): Status, Position, PNM class (several each, "/"-joined), Last signed in.
+    var any = function (key, k) { var vs = st[key] ? String(st[key]).split('/') : []; if (vs.length) rows = rows.filter(function (r) { return vs.indexOf(String(val(r, k))) >= 0; }); };
+    any('fStatus', 'status'); any('fPos', 'pos'); any('fCls', 'cls');
+    if (st.fLast) rows = rows.filter(function (r) { var never = /^(Never|Not joined yet|No email)$/.test(r[3]), dn = dayN(r[3]); return st.fLast === 'Never' ? never : never ? st.fLast === 'Not in the last 30 days' : st.fLast === 'In the last 7 days' ? dn >= dayN('Mar 8') : st.fLast === 'In the last 30 days' ? dn >= dayN('Feb 13') : dn < dayN('Feb 13'); });
     if (st.qBounce) rows = rows.filter(function (r) { return OT_BOUNCE[r[0]]; });
-    if (st.qNever) rows = rows.filter(function (r) { return /^(Never|Not joined yet|No email)$/.test(r[3]); });
     if (st.q2fa) rows = rows.filter(function (r) { return r[4] === 'Off'; });
     otRows(st).forEach(function (f) { rows = rows.filter(function (r) { return matches(r, f); }); });
     if (st.emptyQuick) rows = [];
-    var k = st.sort || 'name', dir = st.dir || 'asc', s = dir === 'desc' ? -1 : 1;
+    var k = st.sort || 'status', dir = st.dir || 'asc', s = dir === 'desc' ? -1 : 1; // Status, then Name, to start: alumni last
     return rows.slice().sort(function (a, b) {
       var x = sortKey(a, k), y = sortKey(b, k);
       if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; // empty cells last either way
       return s * (x < y ? -1 : x > y ? 1 : 0) || U.name(M(a[0])).localeCompare(U.name(M(b[0])));
     });
   }
-  var nOn = function (st) { return (st.qMissing ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.qNever ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
-  var CLEAR = 'rsm:members:qMissing=false|qBounce=false|qNever=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
+  var nOn = function (st) { return (st.fStatus ? 1 : 0) + (st.fPos ? 1 : 0) + (st.fCls ? 1 : 0) + (st.fLast ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
+  var CLEAR = 'rsm:members:fStatus=|fPos=|fCls=|fLast=|qBounce=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
 
-  // A cell's content. Phones show values (an empty required cell "Missing" in fg-muted, a bouncing email in danger-fg); tablet and
-  // desktop make every editable cell an editable cell (Components › Table › Editable cells).
+  // A cell's content. The table is read only until "Edit table" (Kingsley, 2026-12-09): values, not fields. While editing (st.edit,
+  // tablet and desktop), every editable cell is an editable cell (Components › Table › Editable cells); Bigs and Littles are name
+  // type-aheads. Phones never edit in the table (Edit details).
   function cellHtml(ctx, st, r, k, chg) {
-    var c = COLS[k], id = r[0], v = val(r, k), key = id + '.' + k, changed = chg.indexOf(key) >= 0, miss = OT_MISSING[id] && OT_MISSING[id].indexOf(k) >= 0;
+    var c = COLS[k], id = r[0], v = val(r, k), key = id + '.' + k, changed = chg.indexOf(key) >= 0;
     var right = c.r ? ' r' : '';
-    if (c.ed && !isP(ctx)) {
+    if (c.ed === 'names') return namesCell(ctx, st, r, k, chg);
+    if (c.ed && !isP(ctx) && st.edit) {
       var bad = st.failed && st.failed !== 'fixed' && key === 'gl.email' && changed;
       var shown = changed ? changedVal(r, k, st) : v;
       var act = bad ? 'rsm:members:failed=fixed' : 'rs:members:chg:' + (changed ? chg : chg.concat([key])).join(',');
       return '<td class="edit ot-e-' + (c.ed === 'text' ? k : 'sel') + '" data-act="' + act + '">' + U.input({ value: shown, ph: c.ed === 'text' ? 'Add' : '', select: c.ed !== 'text', state: bad ? 'error changed' : changed ? 'changed' : '' }) +
         (bad ? '<div class="f-err" style="white-space:normal">' + I('circle-alert', 16) + '<span>Enter an email address, like name@example.com.</span></div>' : '') + '</td>';
     }
+    if (changed) v = changedVal(r, k, st); // a saved change still shows once the table is read only again
     var h;
-    if (k === 'service') { var req = serviceReq(r); h = req && r[6] != null ? '<span class="tnum">' + hm(r[6]) + ' of ' + hm(req) + '</span> <span class="' + (v === 'Behind' || v === 'Can’t meet' ? 'danger-text' : 'muted') + '">' + esc(v) + '</span>' : '<span class="muted">—</span>'; }
-    else if (k === 'owes') h = v ? '<span class="tnum strong">' + money(v) + '</span>' : '<span class="muted">–</span>';
-    else if (k === 'missing') h = v ? '<span class="tnum">' + v + '</span>' : '<span class="muted">–</span>';
-    else if (k === 'last') h = /^(Never|Not joined yet|No email)$/.test(v) ? '<span class="muted">' + esc(v) + '</span>' : esc(v);
+    if (k === 'last') h = /^(Never|Not joined yet|No email)$/.test(v) ? '<span class="muted">' + esc(v) + '</span>' : esc(v);
     else if (k === 'bounces') h = v === 'Yes' ? '<span class="danger-text">Yes</span>' : '<span class="muted">No</span>';
     else if (k === 'pos' && v && !isP(ctx)) h = U.posLbl(D.member(id), v);
-    else if (!v) h = miss ? '<span class="muted">Missing</span>' : '<span class="muted">—</span>';
-    else if (k === 'email' && OT_BOUNCE[id]) h = '<span class="danger-text">' + esc(v) + '</span>';
+    else if (!v) h = '<span class="muted">—</span>';
+    else if (k === 'email' && OT_BOUNCE[id] && !changed) h = '<span class="danger-text">' + esc(v) + '</span>';
     else h = esc(v);
     return '<td class="nw' + right + '">' + h + '</td>';
   }
+  // Bigs and Littles (Components › Name type-ahead, Kingsley 2026-12-09). Read only: the names, comma-separated, cut short.
+  // Editing: chips, then the caret; st.ta names the open cell ("hp.littles"), st.taq what's typed, st.tai the highlighted row
+  // (none to start: Enter picks the first). Littles suggests PNMs first, Bigs actives first. A big chip's menu marks it Unofficial.
+  var TA_POOL = ['lp', 'zm', 'rc', 'ed', 'kt', 'lr', 'ak', 'pr', 'jl', 'mc', 'df', 'hp', 'nw', 'am', 'en', 'gl', 'mb', 'sg', 'bc', 'ns', 'oh'];
+  function suggestions(st, id, k) {
+    var picked = namesOf(st, id, k).map(function (b) { return b[0]; }), q = String(st.taq || '').toLowerCase();
+    var first = k === 'littles' ? 'Potential New Member' : 'Active';
+    var pool = TA_POOL.filter(function (x) { var m = D.member(x); return m && x !== id && picked.indexOf(x) < 0 && (!q || (m.first + ' ' + m.last).toLowerCase().split(' ').some(function (w) { return w.indexOf(q) === 0; })); });
+    return pool.filter(function (x) { return D.member(x).type === first; }).concat(pool.filter(function (x) { return D.member(x).type !== first; }).sort(function (a, b) { return U.name(D.member(a)).localeCompare(U.name(D.member(b))); })).slice(0, 8);
+  }
+  function namesCell(ctx, st, r, k, chg) {
+    var id = r[0], key = id + '.' + k, list = namesOf(st, id, k), changed = chg.indexOf(key) >= 0;
+    var nm1 = function (b) { var m = D.member(b[0]); return m ? U.name(m) : ''; };
+    if (!(st.edit && !isP(ctx))) {
+      var txt = list.map(function (b) { return esc(nm1(b)) + (b[1] === 'unofficial' ? ' <span class="muted">(unofficial)</span>' : ''); }).join(', ');
+      var plain = list.map(function (b) { return nm1(b) + (b[1] === 'unofficial' ? ' (unofficial)' : ''); }).join(', ');
+      return '<td class="ot-names"' + (plain ? ' title="' + esc(plain) + '"' : '') + '>' + (txt ? '<span class="ot-names-t">' + txt + '</span>' : '<span class="muted">—</span>') + '</td>';
+    }
+    var open = st.ta === key, q = open ? String(st.taq || '') : '', hi = open && st.tai != null && st.tai !== '' ? +st.tai : -1;
+    var pickStr = function (next) { var others = st.picks ? String(st.picks).split(';').filter(function (x) { return x && x.split(':')[0] !== key; }) : []; return others.concat([key + ':' + next.map(function (b) { return b[0] + (b[1] === 'unofficial' ? '~unofficial' : ''); }).join('/')]).join(';'); };
+    var withChg = chg.indexOf(key) >= 0 ? chg : chg.concat([key]);
+    var chips = list.map(function (b, i) {
+      var m = D.member(b[0]); if (!m) return '';
+      var rest = list.filter(function (x, j) { return j !== i; });
+      var menuOpen = st.tam === key + '.' + b[0];
+      var chip = '<span class="ta-chip' + (b[1] === 'unofficial' ? ' unoff' : '') + '">' +
+        (k === 'bigs' ? '<button type="button" class="ta-chip-b" aria-haspopup="menu" aria-expanded="' + menuOpen + '" aria-label="' + esc(U.name(m)) + ', ' + b[1] + '. Change or remove" data-act="rsm:members:tam=' + (menuOpen ? '' : key + '.' + b[0]) + '">' + '<span>' + esc(U.name(m)) + '</span>' + (b[1] === 'unofficial' ? '<span class="muted"> (unofficial)</span>' : '') + '</button>' : '<span>' + esc(U.name(m)) + '</span>') +
+        '<button type="button" class="ta-x" aria-label="Remove ' + esc(U.name(m)) + '" data-act="rsm:members:picks=' + pickStr(rest) + '|chg=' + withChg.join(',') + '|tam=">' + I('x', 12) + '</button></span>';
+      if (menuOpen) {
+        var setKind = function (kind) { return 'rsm:members:picks=' + pickStr(list.map(function (x, j) { return j === i ? [x[0], kind] : x; })) + '|chg=' + withChg.join(',') + '|tam='; };
+        chip = '<span class="menu-anchor ta-chip-a">' + chip + '<div class="popover menu open-in ta-kind" role="menu" aria-label="' + esc(U.name(m)) + '">' +
+          [['official', 'Official'], ['unofficial', 'Unofficial']].map(function (o) { return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + (b[1] === o[0]) + '" data-act="' + setKind(o[0]) + '"><span class="sel-ck">' + (b[1] === o[0] ? I('check', 16) : '') + '</span>' + o[1] + '</a>'; }).join('') + '</div></span>';
+      }
+      return chip;
+    }).join('');
+    var sug = open && q ? suggestions(st, id, k) : [];
+    var listH = open && q ? '<div class="popover menu open-in ta-list" role="listbox" id="ta-' + id + '-' + k + '" aria-label="' + (k === 'bigs' ? 'Bigs' : 'Littles') + '">' + (sug.length ? sug.map(function (x, i) {
+      var m = D.member(x), tp = { 'Potential New Member': 'PNM', Alum: 'Alumni' }[m.type] || m.type;
+      return '<a href="#" class="menu-item ta-opt' + (i === hi ? ' is-hi' : '') + '" role="option" id="ta-o-' + x + '" aria-selected="' + (i === hi) + '" data-act="rsm:members:picks=' + pickStr(list.concat([[x, 'official']])) + '|chg=' + withChg.join(',') + '|taq=|tai=">' + U.av(m, 24) + '<span class="ta-opt-t"><span>' + esc(U.name(m)) + '</span><span class="t-small muted">' + esc(tp + ' · ' + m.cls) + '</span></span></a>';
+    }).join('') : '<div class="row-empty">No members match “' + esc(q) + '”.</div>') + '</div>' : '';
+    var field = '<div class="inp ta-field' + (open ? ' focus' : '') + (changed ? ' changed' : '') + '" tabindex="0"' + (open ? ' id="ta-field" data-taq="' + esc(q) + '" data-tai="' + hi + '"' : '') + ' role="combobox" aria-expanded="' + !!(open && q) + '" aria-haspopup="listbox"' + (open && q ? ' aria-controls="ta-' + id + '-' + k + '"' : '') + (hi >= 0 && sug[hi] ? ' aria-activedescendant="ta-o-' + sug[hi] + '"' : '') + ' aria-label="' + (k === 'bigs' ? 'Bigs' : 'Littles') + ' of ' + esc(nm(id)) + '" data-act="rsm:members:ta=' + key + '|taq=' + (k === 'littles' ? 'l' : 'a') + '|tai=">' +
+      chips + '<span class="ta-q">' + (q ? esc(q) + '<span class="ta-caret"></span>' : list.length ? (open ? '<span class="ta-caret"></span>' : '') : '<span class="ph-text">Type a name</span>') + '</span></div>';
+    var menuHere = st.tam && String(st.tam).indexOf(key + '.') === 0;
+    return '<td class="edit ot-e-names' + (open || menuHere ? ' ta-open' : '') + '">' + field + listH + '</td>';
+  }
   function sortTh(st, k, label, right) {
-    var cur = (st.sort || 'name') === k, dir = st.dir || 'asc', first = FIRST[k] || 'asc', next = cur ? (dir === 'asc' ? 'desc' : 'asc') : first;
+    var cur = (st.sort || 'status') === k, dir = st.dir || 'asc', first = FIRST[k] || 'asc', next = cur ? (dir === 'asc' ? 'desc' : 'asc') : first;
     var icon = cur ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down';
     return '<button class="sort' + (cur ? ' on' : '') + '" type="button" data-act="rsm:members:sort=' + k + '|dir=' + next + '">' + esc(label) + ' ' + I(icon, 16) + '</button>';
   }
-  var ariaSort = function (st, k) { return (st.sort || 'name') === k ? ' aria-sort="' + ((st.dir || 'asc') === 'asc' ? 'ascending' : 'descending') + '"' : ''; };
+  var ariaSort = function (st, k) { return (st.sort || 'status') === k ? ' aria-sort="' + ((st.dir || 'asc') === 'asc' ? 'ascending' : 'descending') + '"' : ''; };
   function moreBtn(ctx, st, id) {
     var open = st.overlay === 'rowmenu' && (st.who || 'jl') === id;
     return U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(id), size: isD(ctx) ? 'sm' : 'lg', act: open ? 'rsm:members:overlay=|who=' : 'rsm:members:overlay=rowmenu|who=' + id, cls: isD(ctx) ? 'mb-more' : '', attrs: { 'data-ot-more': id, 'aria-expanded': open ? 'true' : 'false' } });
   }
 
   function membersTab(ctx, st, out) {
-    var d = isD(ctx), p = isP(ctx), w = !p; // w: the desktop's columns (tablet and desktop)
+    var d = isD(ctx), p = isP(ctx), ed = !p && !!st.edit, w = !p && !ed; // w: the checkbox column (tablet and desktop, hidden while editing)
     var cols = otCols(st), chg = otChg(st), n = nOn(st), q = st.q || '';
     var fOpen = st.overlay === 'filter', cOpen = st.overlay === 'cols';
     // The search row: Search members, then Filter (with its counter) and Columns, default buttons at the field's height.
@@ -300,52 +353,62 @@
     var allAct = pageSel ? 'rsm:members:sel=|selAll=false' : 'rsm:members:sel=' + pageIds.join(',') + '|selAll=false';
     var body;
     if (!rows.length) {
-      var only = !q && n === 1 && (st.qMissing || st.qBounce);
-      var title = q ? 'No members match “' + q + '”.' : only && st.qMissing ? 'No one is missing required fields.' : only ? 'No emails are bouncing.' : 'No members match these filters.';
+      var only = !q && n === 1 && st.qBounce;
+      var title = q ? 'No members match “' + q + '”.' : only ? 'No emails are bouncing.' : 'No members match these filters.';
       body = U.empty({ icon: only ? 'check' : 'search', title: title, btn: U.btn(q ? 'Clear search' : 'Clear filters', { act: q ? 'rs:members:q:' : CLEAR, size: d ? 'md' : 'lg' }) });
     } else {
       var trs = shownRows.map(function (r) {
         var id = r[0], m = M(id), on = selAll || sel.indexOf(id) >= 0;
-        var flags = (OT_MISSING[id] ? U.lbl('attention', 'Missing fields') : '') + (OT_BOUNCE[id] ? U.lbl('danger', 'Email bounces') : '');
-        var nameH = '<span class="mb-nm"><span class="ot-nl"><a href="#" class="strong mb-name" data-go="profile:' + id + '">' + esc(U.name(m)) + '</a>' + (d && m.pronouns ? ' <span class="muted t-small">' + esc(m.pronouns) + '</span>' : '') + '</span>' + (flags ? '<span class="labels ot-flags">' + flags + '</span>' : '') + '</span>';
-        var nameCell = '<span class="who">' + (w ? '' : cbx(on, 'Select ' + U.name(m), toggle(id))) + U.av(m, 24) + nameH + (w ? '' : moreBtn(ctx, st, id)) + '</span>';
-        return '<tr' + (on ? ' class="mb-on"' : '') + '>' + (w ? '<td class="cbcol">' + cbx(on, 'Select ' + U.name(m), toggle(id)) + '</td>' : '') + '<td class="sticky-col">' + nameCell + '</td>' +
-          cols.map(function (k) { return cellHtml(ctx, st, r, k, chg); }).join('') + (w ? '<td class="r ot-more">' + moreBtn(ctx, st, id) + '</td>' : '') + '</tr>';
+        // No labels under the name (Kingsley, 2026-12-09): every row is one height; bounces show in the Email and Email bounces columns.
+        var nameH = '<span class="mb-nm"><span class="ot-nl"><a href="#" class="strong mb-name" data-go="profile:' + id + '">' + esc(U.name(m)) + '</a>' + (d && m.pronouns ? ' <span class="muted t-small">' + esc(m.pronouns) + '</span>' : '') + '</span></span>';
+        var nameCell = '<span class="who">' + (p ? cbx(on, 'Select ' + U.name(m), toggle(id)) : '') + U.av(m, 24) + nameH + (p ? moreBtn(ctx, st, id) : '') + '</span>';
+        return '<tr' + (on && !ed ? ' class="mb-on"' : '') + '>' + (w ? '<td class="cbcol">' + cbx(on, 'Select ' + U.name(m), toggle(id)) + '</td>' : '') + '<td class="sticky-col">' + nameCell + '</td>' +
+          cols.map(function (k) { return cellHtml(ctx, st, r, k, chg); }).join('') + (!p ? '<td class="r ot-more">' + moreBtn(ctx, st, id) + '</td>' : '') + '</tr>';
       }).join('');
-      var th = '<thead><tr>' + (w ? '<th class="cbcol">' + cbx(pageSel, 'Select all', allAct) + '</th>' : '') + '<th class="sticky-col"' + ariaSort(st, 'name') + '>' + (w ? '' : '<span class="who">' + cbx(pageSel, 'Select all', allAct) + '<span>') + sortTh(st, 'name', 'Name') + (w ? '' : '</span></span>') + '</th>' +
-        cols.map(function (k) { return '<th' + (COLS[k].r ? ' class="r"' : '') + ariaSort(st, k) + '>' + sortTh(st, k, COLS[k].t) + '</th>'; }).join('') + (w ? '<th><span class="sr-only">Actions</span></th>' : '') + '</tr></thead>';
-      body = '<div class="tbl-wrap" style="position:relative"><table class="tbl mb-tbl ot-tbl' + (w && !d ? ' mb-tab' : '') + '">' + th + '<tbody>' + trs + '</tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>';
+      var th = '<thead><tr>' + (w ? '<th class="cbcol">' + cbx(pageSel, 'Select all', allAct) + '</th>' : '') + '<th class="sticky-col"' + ariaSort(st, 'name') + '>' + (!p ? '' : '<span class="who">' + cbx(pageSel, 'Select all', allAct) + '<span>') + sortTh(st, 'name', 'Name') + (!p ? '' : '</span></span>') + '</th>' +
+        cols.map(function (k) { return '<th' + (COLS[k].r ? ' class="r"' : '') + ariaSort(st, k) + '>' + sortTh(st, k, COLS[k].t) + '</th>'; }).join('') + (!p ? '<th><span class="sr-only">Actions</span></th>' : '') + '</tr></thead>';
+      body = '<div class="tbl-wrap" style="position:relative"><table class="tbl mb-tbl ot-tbl' + (!p && !d ? ' mb-tab' : '') + (ed ? ' ot-editing' : '') + '">' + th + '<tbody>' + trs + '</tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>';
     }
     // The box header: the count; with selected rows, the bulk bar (Components › Table › Selected rows); with unsaved edits,
     // "2 unsaved changes" (desktop: with Discard and a green Save changes; tablet: the sticky bar holds them).
-    var nChg = chg.length, saveAct = chg.indexOf('gl.email') >= 0 && st.failed !== 'fixed' && !st.failed ? 'rsm:members:chg=gl.email|failed=true' : 'rsm:members:chg=|failed=|toast=Saved.';
+    // Saving or discarding returns the table to read only (Kingsley, 2026-12-09: "Edit table" first, so nobody changes data by accident).
+    var nChg = chg.length, saveAct = chg.indexOf('gl.email') >= 0 && st.failed !== 'fixed' && !st.failed ? 'rsm:members:chg=gl.email|failed=true' : 'rsm:members:chg=|failed=|edit=|ta=|taq=|tai=|tam=|toast=Saved.';
+    var discardAct = 'rsm:members:chg=|failed=|picks=|edit=|ta=|taq=|tai=|tam=';
     var headH, aside = '';
-    if (nSel) {
+    if (nSel && !ed) {
       var copyN = function (what) { return 'toast:Copied ' + nSel + ' ' + what + (nSel === 1 ? '' : 's') + '.'; };
       headH = '<div class="bulk-bar ot-bulk"><b>' + nSel + ' selected</b>' + (pageSel && !selAll ? '<a href="#" data-act="rs:members:selAll:true">Select all ' + OT_TOTAL + '</a>' : '') +
-        '<span class="ot-bulk-btns">' + U.btn('Edit…', { icon: 'pencil', size: 'sm', act: 'rsm:members:overlay=bulkedit|bfo=|bvo=' }) + U.btn('Graduate…', { icon: 'graduation-cap', size: 'sm', act: 'rs:members:overlay:graduate' }) + U.btn('Email…', { icon: 'mail', size: 'sm', go: 'email-new' }) +
-        U.btn('Copy emails', { icon: 'copy', size: 'sm', act: copyN('email') }) + U.btn('Copy phones', { icon: 'copy', size: 'sm', act: copyN('phone number') }) + '</span></div>';
-    } else if (nChg && w) {
+        '<span class="ot-bulk-btns">' + U.btn('Edit…', { icon: 'pencil', size: 'sm', act: 'rsm:members:overlay=bulkedit|bfo=|bvo=' }) + U.btn('Graduate…', { icon: 'graduation-cap', size: 'sm', act: 'rs:members:overlay:graduate' }) + U.btn('Email…', { icon: 'mail', size: 'sm', go: 'email-new' }) + '</span></div>';
+      // Copy emails and Copy phones are in Reports now (Kingsley, 2026-12-09), not on Membership.
+    } else if (nChg && ed) {
       headH = '<h2 class="t-section">' + nChg + (nChg === 1 ? ' unsaved change' : ' unsaved changes') + '</h2>';
-      if (d) aside = U.btn('Discard', { size: 'md', act: 'rsm:members:chg=|failed=' }) + U.btn('Save changes', { v: 'primary', size: 'md', act: saveAct });
-      else out.bar = U.btn('Save ' + nChg + (nChg === 1 ? ' change' : ' changes'), { v: 'primary', size: 'bar', cls: 'grow', act: saveAct }) + U.btn('Discard', { size: 'bar', act: 'rsm:members:chg=|failed=' });
-    } else headH = '<h2 class="t-section">' + (flagged ? rows.length + (rows.length === 1 ? ' member' : ' members') : OT_TOTAL + ' members') + '</h2>';
+      if (d) aside = U.btn('Discard', { size: 'md', act: discardAct }) + U.btn('Save changes', { v: 'primary', size: 'md', act: saveAct });
+      else out.bar = U.btn('Save ' + nChg + (nChg === 1 ? ' change' : ' changes'), { v: 'primary', size: 'bar', cls: 'grow', act: saveAct }) + U.btn('Discard', { size: 'bar', act: discardAct });
+    } else if (ed) {
+      headH = '<h2 class="t-section">Editing</h2>';
+      aside = U.btn('Done', { size: d ? 'sm' : 'md', act: discardAct });
+    } else {
+      headH = '<h2 class="t-section">' + (flagged ? rows.length + (rows.length === 1 ? ' member' : ' members') : OT_TOTAL + ' members') + '</h2>';
+      if (!p && rows.length) aside = U.btn('Edit table', { icon: 'pencil', size: d ? 'sm' : 'md', act: 'rsm:members:edit=1|sel=|selAll=false' });
+    }
     var box = '<section class="box ot-box' + (nSel ? ' ot-sel' : '') + '"><div class="box-h"' + (nSel ? ' style="padding:0"' : '') + '>' + headH + (aside ? '<div class="aside">' + aside + '</div>' : '') + '</div>' + body + '</section>';
-    var flash = st.failed === true || st.failed === 'true' ? (w ? U.flash('danger', '1 row wasn’t saved. Your other changes are still here.', '<a href="#" data-act="rsm:members:failed=fixed">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
-    var pager = !rows.length ? '' : !p ? U.pager({ total: flagged ? rows.length : OT_TOTAL }) : flagged ? '' : '<div style="text-align:center;margin-top:16px">' + (st.more ? '<p class="t-small muted" style="margin-bottom:8px">Showing ' + Math.max(100, shownRows.length) + ' of ' + OT_TOTAL + '</p>' : '') + (shownRows.length < rows.length || shownRows === rows ? U.btn('Show more', { size: 'lg', act: 'rs:members:more:true' }) : '') + '</div>';
+    var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved. Your other changes are still here.', '<a href="#" data-act="rsm:members:failed=fixed">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
+    var pager = !rows.length ? '' : !p ? U.pager({ total: flagged ? rows.length : OT_TOTAL }) : flagged ? '' : U.showMore({ shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
     return search + flash + box + pager;
   }
 
   function chipsHtml(st) {
     var chip = function (k, v, act, label) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(label || ((k ? k + ' ' : '') + v)) + '" data-act="' + act + '">' + (k ? esc(k) + ' ' : '') + '<b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var rows = otRows(st), out = '';
-    [['qMissing', 'Missing required fields'], ['qBounce', 'Email bounces'], ['qNever', 'Never signed in'], ['q2fa', 'Two-step sign-in off']].forEach(function (x) { if (st[x[0]]) out += chip('', x[1], 'rsm:members:' + x[0] + '=false|emptyQuick=false'); });
+    [['fStatus', 'Status'], ['fPos', 'Position'], ['fCls', 'PNM class']].forEach(function (x) { if (st[x[0]]) out += chip(x[1], String(st[x[0]]).split('/').join(', '), 'rsm:members:' + x[0] + '=|saved=|emptyQuick=false'); });
+    if (st.fLast) out += chip('Last signed in', st.fLast.charAt(0).toLowerCase() + st.fLast.slice(1), 'rsm:members:fLast=|saved=|emptyQuick=false');
+    [['qBounce', 'Email bounces'], ['q2fa', 'Two-step sign-in off']].forEach(function (x) { if (st[x[0]]) out += chip('', x[1], 'rsm:members:' + x[0] + '=false|emptyQuick=false'); });
     rows.forEach(function (f, i) {
       var c = COLS[f.c], rest = rowsStr(rows.filter(function (x, j) { return j !== i; })), act = 'rsm:members:frows=' + rest + '|saved=|emptyQuick=false';
       if (!c) return;
       if (c.k === 'choice' || c.k === 'progress') out += chip(c.t + (f.o === 'isn’t' ? ' isn’t' : ''), f.v ? f.v.split('/').join(', ') : 'any', act);
       else if (f.o === 'is empty' || f.o === 'isn’t empty' || f.o === 'in the last 30 days') out += chip(c.t, f.o, act);
-      else out += chip(c.t + ' ' + f.o, f.c === 'owes' ? money(parseFloat(f.v) || 0) : f.v || '…', act);
+      else out += chip(c.t + ' ' + f.o, f.v || '…', act);
     });
     return out ? '<div class="chips">' + out + '<a href="#" data-act="' + CLEAR + '">Clear filters</a></div>' : '';
   }
@@ -361,13 +424,23 @@
 
   // The Filter panel, built from the columns (Members and access › The officer table › Filter).
   function filterBody(ctx, st) {
-    var rows = otRows(st), fo = st.fo || '', cols = [];
-    GROUPS.forEach(function (g) { cols = cols.concat(g[1]); });
+    var rows = otRows(st), fo = st.fo || '', cols = COL_LIST.filter(function (k) { return ['status', 'pos', 'cls', 'last', 'bounces', 'tfa'].indexOf(k) < 0; });
     var set = function (next, extra) { return 'rsm:members:frows=' + rowsStr(next) + '|fo=|saved=|emptyQuick=false' + (extra || ''); };
     var saved = miniSelect({ aria: 'Saved filters', value: st.saved || '', ph: 'Choose a saved filter', isOpen: fo === 'saved', open: 'rs:members:fo:' + (fo === 'saved' ? '' : 'saved'), items: SAVED.map(function (s) {
-      return [s[0], 'rsm:members:frows=' + s[1] + '|qMissing=' + (s[2] || 'false') + '|qBounce=false|qNever=false|q2fa=false|saved=' + s[0] + '|fo=', st.saved === s[0]];
+      return [s[0], 'rsm:members:frows=' + s[1] + '|fStatus=|fPos=|fCls=|fLast=|qBounce=false|q2fa=false|saved=' + s[0] + '|fo=' + (s[2] ? '|' + s[2] : ''), st.saved === s[0]];
     }) });
-    var quick = [['qMissing', 'Missing required fields'], ['qBounce', 'Email bounces'], ['qNever', 'Never signed in'], ['q2fa', 'Two-step sign-in off']].map(function (x) {
+    // The everyday filters (Kingsley, 2026-12-09): Status, Position and PNM class (comboboxes choosing several), Last signed in.
+    var multi = function (key, label, ph, opts) {
+      var vs = st[key] ? String(st[key]).split('/') : [], open = fo === key;
+      return U.field({ label: label, input: miniSelect({ aria: label, value: vs.join(', '), ph: ph, multi: true, isOpen: open, open: 'rs:members:fo:' + (open ? '' : key), icon: 'search', items: opts.map(function (o) {
+        var on = vs.indexOf(o) >= 0, next = on ? vs.filter(function (x) { return x !== o; }) : vs.concat([o]);
+        return [o, 'rsm:members:' + key + '=' + next.join('/') + '|saved=|emptyQuick=false', on];
+      }) }) });
+    };
+    var LAST = ['Any time', 'In the last 7 days', 'In the last 30 days', 'Not in the last 30 days', 'Never'];
+    var lastSel = U.field({ label: 'Last signed in', input: miniSelect({ aria: 'Last signed in', value: st.fLast || 'Any time', isOpen: fo === 'fLast', open: 'rs:members:fo:' + (fo === 'fLast' ? '' : 'fLast'), items: LAST.map(function (o) { return [o, 'rsm:members:fLast=' + (o === 'Any time' ? '' : o) + '|fo=|saved=|emptyQuick=false', (st.fLast || 'Any time') === o]; }) }) });
+    var everyday = multi('fStatus', 'Status', 'Any status', TYPES) + multi('fPos', 'Position', 'Any position', COLS.pos.opts) + multi('fCls', 'PNM class', 'Any PNM class', COLS.cls.opts) + lastSel;
+    var quick = [['qBounce', 'Email bounces'], ['q2fa', 'Two-step sign-in off']].map(function (x) {
       return U.check(!!st[x[0]], x[1], null, 'rsm:members:' + x[0] + '=' + !st[x[0]] + '|saved=|emptyQuick=false');
     }).join('');
     var rowH = rows.map(function (f, i) {
@@ -391,10 +464,10 @@
       return '<div class="ot-frow">' + colSel + condSel + x + (value ? '<div class="ot-fval">' + value + '</div>' : '') + '</div>';
     }).join('');
     // "Add a filter" adds the next column nobody's filtering on yet, its first condition and value.
-    var used = rows.map(function (f) { return f.c; }), nextC = ['status', 'cls', 'major', 'owes', 'service', 'last'].filter(function (k) { return used.indexOf(k) < 0; })[0] || 'status', nc = COLS[nextC];
-    var add = U.btn('Add a filter', { v: 'invisible', icon: 'plus', size: isD(ctx) ? 'md' : 'lg', act: set(rows.concat([{ c: nextC, o: CONDS[nc.k][0], v: nextC === 'status' ? 'Active' : nextC === 'cls' ? 'Spring 2027' : nextC === 'owes' ? '50' : nextC === 'service' ? 'Behind' : nextC === 'major' ? '' : '' }]).map(function (f) { if (f.c === 'major' && !f.v && f.o === 'contains') f.o = 'is empty'; return f; })) });
-    return '<div class="field"><div class="f-label">Saved filters</div>' + saved + '</div>' + '<div class="ot-quick">' + quick + '</div>' +
-      (rows.length ? '<div class="ot-frows">' + rowH + '</div>' : '') + '<div class="ot-add">' + add + '</div>' +
+    var used = rows.map(function (f) { return f.c; }), nextC = ['major', 'family', 'hometown', 'bday'].filter(function (k) { return used.indexOf(k) < 0; })[0] || 'major', nc = COLS[nextC];
+    var add = U.btn('Add a filter', { v: 'invisible', icon: 'plus', size: isD(ctx) ? 'md' : 'lg', act: set(rows.concat([{ c: nextC, o: CONDS[nc.k][0], v: nc.opts ? nc.opts[0] : '' }]).map(function (f) { if (f.c === 'major' && !f.v && f.o === 'contains') f.o = 'is empty'; return f; })) });
+    return '<div class="field"><div class="f-label">Saved filters</div>' + saved + '</div>' + '<div class="ot-every">' + everyday + '</div><div class="ot-quick">' + quick + '</div>' +
+      '<div class="pick-h ot-ch">More filters</div>' + (rows.length ? '<div class="ot-frows">' + rowH + '</div>' : '') + '<div class="ot-add">' + add + '</div>' +
       '<a href="#" class="ot-save" data-act="rsm:members:overlay=savefilter|fo=">' + I('bookmark', 16) + 'Save this filter</a>';
   }
 
@@ -402,9 +475,10 @@
   // the column up, the arrow keys move it, Space or Escape puts it down (the demo listens below).
   function colsBody(ctx, st) {
     var cols = otCols(st), pick = st.cpick || '';
-    var body = GROUPS.map(function (g) {
-      var shown = g[1].filter(function (k) { return cols.indexOf(k) >= 0; }).sort(function (a, b) { return cols.indexOf(a) - cols.indexOf(b); }), hidden = g[1].filter(function (k) { return cols.indexOf(k) < 0; });
-      return '<div class="pick-h ot-ch">' + esc(g[0]) + '</div>' + shown.concat(hidden).map(function (k) {
+    // One flat list (Kingsley, 2026-12-09): the shown columns in their order, then the rest.
+    var body = [COL_LIST].map(function (all) {
+      var shown = all.filter(function (k) { return cols.indexOf(k) >= 0; }).sort(function (a, b) { return cols.indexOf(a) - cols.indexOf(b); }), hidden = all.filter(function (k) { return cols.indexOf(k) < 0; });
+      return shown.concat(hidden).map(function (k) {
         var on = cols.indexOf(k) >= 0, next = on ? cols.filter(function (x) { return x !== k; }) : cols.concat([k]);
         var handle = on ? '<button type="button" id="ot-grip-' + k + '" class="btn icon ot-grip' + (pick === k ? ' is-picked' : '') + '" draggable="true" data-col="' + k + '" aria-label="Move ' + esc(COLS[k].t) + (pick === k ? ', picked up. Use the arrow keys, then Space to put it down' : '') + '" aria-pressed="' + (pick === k) + '" data-act="rs:members:cpick:' + (pick === k ? '' : k) + '">' + I('grip-vertical', 16) + '</button>' : '';
         return '<div class="ot-crow' + (on ? ' on' : '') + (pick === k ? ' picked' : '') + '" data-col="' + k + '">' + U.check(on, COLS[k].t, null, 'rsm:members:cols=' + next.join(',') + '|cpick=') + handle + '</div>';
@@ -429,24 +503,41 @@
     }
     if (ov === 'editdet') {
       var r = otRow(OT.filter(function (x) { return x[0] === (st.who || 'nw'); })[0] || OT[3], st), mm = M(r[0]);
-      var keys = otCols(st).filter(function (k) { return COLS[k].ed; });
-      (OT_MISSING[r[0]] || []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
-      var firstK = keys.filter(function (k) { return !val(r, k) || (k === 'email' && OT_BOUNCE[r[0]]); }), rest = keys.filter(function (k) { return firstK.indexOf(k) < 0; });
+      // Every editable column, the shown ones in their order first; a bouncing email first of all (Kingsley, 2026-12-09).
+      var shownEd = otCols(st).filter(function (k) { return COLS[k].ed; });
+      var keys = shownEd.concat(COL_LIST.filter(function (k) { return COLS[k].ed && shownEd.indexOf(k) < 0; }));
+      var firstK = keys.filter(function (k) { return k === 'email' && OT_BOUNCE[r[0]]; }), rest = keys.filter(function (k) { return firstK.indexOf(k) < 0; });
       var fields = firstK.concat(rest).map(function (k) {
         var c = COLS[k], hint = k === 'email' && OT_BOUNCE[r[0]] ? 'Emails to this address bounce. Check it with ' + esc(mm.first) + '.' : null;
         if (c.ed === 'text') return U.field({ label: c.t, hint: hint, input: '<div class="inp"><input type="text" value="' + esc(val(r, k)) + '" placeholder="Add" aria-label="' + esc(c.t) + '"></div>' });
+        if (c.ed === 'names') { var es = {}; for (var x in st) es[x] = st[x]; es.edit = true; return U.field({ label: c.t, input: namesCell({ size: 'tablet' }, es, r, k, []).replace(/^<td[^>]*>|<\/td>$/g, '') }); }
         var cur = st['ev_' + k] || val(r, k), open = st.eo === k;
         return U.field({ label: c.t, input: miniSelect({ aria: c.t, value: cur, isOpen: open, open: 'rs:members:eo:' + (open ? '' : k), icon: c.ed === 'combo' ? 'search' : null, items: (c.opts || []).map(function (o) { return [o, 'rsm:members:ev_' + k + '=' + o + '|eo=', o === cur]; }) }) });
       }).join('');
       return SCR.sheet(ctx, { title: 'Edit ' + U.name(mm), body: fields, foot: U.btn('Save changes', { v: 'primary', size: 'lg', act: 'rsx:members:overlay::Saved.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true, cls: 'tall' });
     }
     if (ov === 'bulkedit') return bulkEdit(ctx, st);
+    if (ov === 'pnm') return pnmDialog(ctx, st);
     if (ov === 'savefilter') return modal(ctx, { title: 'Save this filter', body: U.field({ label: 'Name', input: '<div class="inp is-focus"><input type="text" value="Missing fields" aria-label="Name"></div>' }) + '<p class="f-hint" style="margin-top:8px">Group email and pickers offer saved filters as audiences.</p>', foot: foot(ctx, greenBtn('Save filter', 'rsx:members:overlay,saved:,Missing fields:Saved.')) });
     if (ov === 'leave') {
       var nc = otChg(st).length, leave = function (size) { return U.btn('Leave', { v: 'danger', size: size, act: 'leave-go' }); };
       return modal(ctx, { title: 'Leave without saving?', body: '<p>' + nc + (nc === 1 ? ' change' : ' changes') + ' will be lost.</p>', foot: foot(ctx, leave, 'Stay') });
     }
     return '';
+  }
+
+  // What PNMs see (Kingsley, 2026-12-09; "Manage families"): two switches, both off to start, each saving as it's flipped.
+  // st.pnmFam, st.pnmLines: shown to PNMs.
+  function pnmDialog(ctx, st) {
+    var row = function (key, name, line, on, toastOn, toastOff) {
+      return '<div class="row pnm-row"><div class="row-main"><div class="row-title">' + esc(name) + '</div><div class="row-meta">' + esc(line) + '</div></div>' +
+        '<span class="sw' + (on ? ' on' : '') + '" role="switch" tabindex="0" aria-checked="' + on + '" aria-label="' + esc(name) + '" data-act="rsm:members:' + key + '=' + (on ? '' : '1') + '|toast=' + (on ? toastOff : toastOn) + '"></span></div>';
+    };
+    var body = '<p class="muted" style="margin-bottom:16px">PNMs don’t see these until you turn them on. Everyone else always does.</p>' +
+      U.box({ body: row('pnmFam', 'Families', 'Family names on profiles, in Members and in Search.', !!st.pnmFam, 'PNMs now see families.', 'Families are hidden from PNMs.') +
+        row('pnmLines', 'Lines, bigs and littles', 'The family tree, and every big and little on profiles, in Members and in Search.', !!st.pnmLines, 'PNMs now see lines, bigs and littles.', 'Lines, bigs and littles are hidden from PNMs.') });
+    var close = function (size) { return U.btn('Close', { size: size, act: 'close-overlay', attrs: { 'data-autofocus': '' } }); };
+    return modal(ctx, { title: 'What PNMs see', body: body, foot: isD(ctx) ? close('md') : close('lg') });
   }
 
   // Edit… (bulk): "Field", a select of the editable columns, then the value control for that field, then what changes.
@@ -691,10 +782,14 @@
     var edit = (own || officer) && !st.removed ? '<div class="mb-edit">' + U.btn('Edit profile', { icon: 'pencil', go: own ? 'profile-edit' : 'mprofile-edit', size: d ? 'md' : 'lg', cls: 'grow' }) + (canMore ? '<span class="sel-anchor mb-anchor">' + U.btn('', { icon: 'ellipsis', aria: 'More for ' + U.name(mm), size: d ? 'md' : 'lg', cls: 'sq', act: 'rs:profile:overlay:' + (menuOpen ? '' : 'menu') }) +
       (menuOpen ? menuPop(ctx, rowMenu(ctx, mm.id, false, { google: st.overlay === 'menu-google' }), 'right:0;top:calc(100% + 4px)') : '') + '</span>' : '') + '</div>' : '';
     var icoBtn = function (aria) { return U.btn('', { v: 'icon', icon: 'copy', aria: aria, act: 'toast:Copied.', size: d ? 'md' : 'lg' }); };
+    // st.asPnm: the profile as a PNM sees it (Membership › What PNMs see, Kingsley 2026-12-09). With lines hidden, no family tree
+    // fact (bigs, littles, line); with families hidden too, no family name. Nothing says anything is hidden.
+    var pLines = !st.asPnm || !!st.pnmLines, pFam = !st.asPnm || !!st.pnmFam, FTm = window.FAMTREE;
+    var famFact = !FTm ? '' : pLines ? FTm.profileFact(ctx, mm) : pFam && FTm.famOf(mm.id) !== 'No family' ? U.fact('network', esc(FTm.famOf(mm.id)) + ' family') : '';
     var bday = mm.birthday && canSee('birthday', id, v) ? U.fact('calendar', esc(mm.birthday) + seeEye(seeText('birthday', mm, v)), 'Birthday') : '';
     var contact = U.fact('phone', '<a href="#">' + esc(mm.phone) + '</a>', null, { tail: icoBtn('Copy phone number') }) +
       U.fact('mail', '<a href="#">' + esc(mm.email) + '</a>', officer && st.emailPending ? 'Changing to jordan.lee@gmail.com, waiting for ' + esc(mm.first) + ' to confirm' : null, { tail: icoBtn('Copy email') }) +
-      bday + (window.FAMTREE ? window.FAMTREE.profileFact(ctx, mm) : '');
+      bday + famFact;
     // mm.positions (test data): [[position, its group]] for a member who holds several.
     var positions = U.box({ title: 'Positions', counter: mm.positions ? mm.positions.length : null, body: mm.positions ? mm.positions.map(function (x) { return U.row({ title: esc(x[0]), meta: esc(x[1]) + ' · Spring 2027' }); }).join('') : mm.pos ? U.row({ title: esc(mm.pos), meta: 'Executive board · Spring 2027' }) : U.emptyRow('No positions this term.') });
     // No Stage row (Kingsley, 2026-12-08): the account type is the label under the name.
@@ -722,7 +817,7 @@
     } else {
       body = header + (edit ? '<div class="mb-editwrap">' + edit + '</div>' : '') + '<div class="stack" style="margin-top:16px">' + flash + about + U.box({ title: 'Contact', body: contact }) + positions + prog + tl + '</div>';
     }
-    return { nav: own ? 'none' : officer ? 'members' : 'roster', back: own ? null : officer ? 'Members and invitations' : 'Members', body: body, overlay: profileOverlay(ctx, st, mm), toast: st.toast ? U.toast(st.toast) : null };
+    return { nav: own ? 'none' : officer ? 'members' : 'roster', back: own ? null : officer ? 'Membership' : 'Members', body: body, overlay: profileOverlay(ctx, st, mm), toast: st.toast ? U.toast(st.toast) : null };
   };
   // Your own profile and anyone's from the roster draw the same page (screens.js's first version is replaced here).
   S.profile = function (ctx, st) {
@@ -738,7 +833,7 @@
     var id = st.id || 'do', src = M(id) || M('do'), m = { first: src.first, last: src.last, id: src.id }, when = id === 'do' ? 'Mar 2' : 'Mar 15';
     var inner = '<div class="mb-deleted">' + U.av(m, isD(ctx) ? 96 : 64) + '<div style="min-width:0"><h1 class="' + (isD(ctx) ? 'mb-pname' : 't-page') + '" style="margin-top:0">' + esc(U.name(m)) + '</h1><div class="labels" style="margin-top:8px">' + U.lbl('', 'Account deleted') + '</div>' +
       '<p class="muted" style="margin-top:12px">This account was deleted ' + when + '. Its name stays on past events and credit.</p></div></div>';
-    return { nav: 'members', back: 'Members and invitations', width: 'form', body: inner };
+    return { nav: 'members', back: 'Membership', width: 'form', body: inner };
   }
 
   function whatChanges(rows) { return U.box({ title: 'What changes', body: rows }); }
@@ -1043,6 +1138,17 @@
     var open = dev.querySelector('.ro-fanchor > .btn[aria-expanded="true"], [data-ot-more][aria-expanded="true"]');
     if (open) open.click();
   }, true);
+  // The name type-ahead in the demo (Components › Name type-ahead): typing narrows the suggestions, Down and Up move the highlight,
+  // Enter picks the highlighted name (or the first), Backspace in an empty field removes the last chip, Escape closes the list.
+  document.addEventListener('keydown', function (e) {
+    var f = e.target.closest && e.target.closest('.ta-field[data-taq]'); if (!f || e.ctrlKey || e.metaKey || e.altKey) return;
+    var q = f.getAttribute('data-taq') || '', hi = +f.getAttribute('data-tai'), td = f.parentNode, opts = td.querySelectorAll('.ta-opt');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!opts.length) return; var j = e.key === 'ArrowDown' ? Math.min(opts.length - 1, hi + 1) : Math.max(-1, hi - 1); fire(f, 'rsm:members:tai=' + (j < 0 ? '' : j)); }
+    else if (e.key === 'Enter') { e.preventDefault(); var o = opts[hi >= 0 ? hi : 0]; if (o) o.click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fire(f, 'rsm:members:taq=|tai='); }
+    else if (e.key === 'Backspace') { e.preventDefault(); if (q) fire(f, 'rsm:members:taq=' + q.slice(0, -1) + '|tai='); else { var x = f.querySelectorAll('.ta-x'); if (x.length) x[x.length - 1].click(); } }
+    else if (e.key.length === 1 && /[\w '-]/.test(e.key)) { e.preventDefault(); fire(f, 'rsm:members:taq=' + q + e.key + '|tai='); }
+  });
   // Search members: the table follows what's typed.
   document.addEventListener('input', function (e) { if (e.target && e.target.id === 'ot-q') fire(e.target, 'rs:members:q:' + e.target.value); });
 })();

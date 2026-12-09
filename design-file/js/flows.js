@@ -212,7 +212,7 @@
       intro: 'Some tasks are ticked off, some tick themselves off, and some need a form approved by the responsible exec member.',
       lanes: [
         { label: 'The member fills it in', steps: [
-          st('tasks', {}, 'Tasks', null, 'Taps the task', 'Spring transcript', { role: 'member', scroll: 50 }),
+          st('tasks', {}, 'Requirements', null, 'Taps the task', 'Spring transcript', { role: 'member', scroll: 50 }),
           st('task-form', {}, 'The task', null, 'Taps <b>Fill in the form</b>', 'Fill in', M),
           st('form-answer', { section: 1 }, 'Section 1 of 3', null, 'Taps <b>Next</b>', 'Next', M),
           st('form-answer', { section: 2, file: true }, 'A file upload', null, 'Taps <b>Next</b>', 'Next', M),
@@ -222,7 +222,7 @@
           st('submission', {}, 'A submission', null, 'Taps <b>Approve</b>', 'Approve', { id: 'sub' }),
           st('task-form', { state: 'approved' }, 'Approved', 'The file is deleted once approved.', null, null, M)] },
         { label: 'Something’s wrong with it', from: 'sub', act: 'Taps <b>Send back</b>', steps: [st('submission', { overlay: 'sendback' }, 'Send back, with a note', null, 'Taps <b>Send back</b>', 'Send back', { hitLast: true }), st('task-form', { state: 'sentback' }, 'Sent back', 'The member fixes it and sends again.', null, null, M)] },
-        { label: 'A plain task', steps: [st('tasks', {}, 'Tasks', null, 'Ticks the box on <b>Read the chapter bylaws</b>', 'Mark as done: Read the chapter bylaws', { role: 'member', scroll: 50 }), st('tasks', { ticked: { 't-bylaws': true }, toast: T('Marked done.', 'ok', 'Undo') }, 'Done, with Undo', 'The toast “Marked done.” with Undo, for 8 seconds.', null, null, M)] }
+        { label: 'A plain task', steps: [st('tasks', {}, 'Requirements', null, 'Ticks the box on <b>Read the chapter bylaws</b>', 'Mark as done: Read the chapter bylaws', { role: 'member', scroll: 50 }), st('tasks', { ticked: { 't-bylaws': true }, toast: T('Marked done.', 'ok', 'Undo') }, 'Done, with Undo', 'The toast “Marked done.” with Undo, for 8 seconds.', null, null, M)] }
       ] },
     { page: 'Progress, tasks, money', id: 'money', title: 'Dues: owing, paying, changing', who: ['Member', 'Treasurer'], ref: 'Layout › Money',
       intro: 'Members pay outside HQ (Venmo, cash). The Treasurer records it. HQ won’t record more than is owed. A member who asks for less dues asks outside HQ; the Treasurer changes their amount with a note only money officers see.',
@@ -313,10 +313,10 @@
   function three(route, state, role, who) { return ['Phone', 'Tablet', 'Desktop'].map(function (n) { var f = rf(n, n.toLowerCase(), route, state, role); return who ? as(who, f) : f; }); }
   var VIEWS = [
     ['Navigation and home by role', 'Layout › The shell: the Officer and Admin groups show only with their permissions (on tablets, in the 320px More sheet from the left). The system admin has its own short navigation.', [
-      ['Member with no position: home', [as('gl', rf('Phone', 'phone', 'home', {}, 'member')), as('gl', rf('More sheet', 'phone', 'overlay', { kind: 'more' }, 'member', true)), as('gl', rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'member', true)), as('gl', rf('Desktop', 'desktop', 'home', {}, 'member'))]],
-      ['Officer (no admin role): adds the Officer group', [rf('More sheet', 'phone', 'overlay', { kind: 'more' }, 'officer-only', true), rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'officer-only', true), rf('Desktop', 'desktop', 'home', {}, 'officer-only')]],
-      ['Admin holding no officer position (the advisor): adds the Admin group', [rf('More sheet, during setup', 'phone', 'overlay', { kind: 'more', inSetup: true }, 'admin-only', true), rf('Tablet: More open, during setup', 'tablet', 'overlay', { kind: 'more', inSetup: true }, 'admin-only', true), rf('Desktop, during setup', 'desktop', 'setup-home', {}, 'admin-only')]],
-      ['Officer who is also an admin: both groups', [rf('More sheet', 'phone', 'overlay', { kind: 'more' }, 'officer', true), rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'officer', true), rf('Desktop', 'desktop', 'home', {}, 'officer')]],
+      ['Member with no position: home', [as('gl', rf('Phone', 'phone', 'home', {}, 'member')), as('gl', rf('Menu drawer', 'phone', 'overlay', { kind: 'more' }, 'member', true)), as('gl', rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'member', true)), as('gl', rf('Desktop', 'desktop', 'home', {}, 'member'))]],
+      ['Officer (no admin role): adds the Officer group', [rf('Menu drawer', 'phone', 'overlay', { kind: 'more' }, 'officer-only', true), rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'officer-only', true), rf('Desktop', 'desktop', 'home', {}, 'officer-only')]],
+      ['Admin holding no officer position (the advisor): adds the Admin group', [rf('Menu drawer, during setup', 'phone', 'overlay', { kind: 'more', inSetup: true }, 'admin-only', true), rf('Tablet: More open, during setup', 'tablet', 'overlay', { kind: 'more', inSetup: true }, 'admin-only', true), rf('Desktop, during setup', 'desktop', 'setup-home', {}, 'admin-only')]],
+      ['Officer who is also an admin: both groups', [rf('Menu drawer', 'phone', 'overlay', { kind: 'more' }, 'officer', true), rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'officer', true), rf('Desktop', 'desktop', 'home', {}, 'officer')]],
       ['System admin: a separate login with its own navigation', [rf('Phone', 'phone', 'system', {}, 'sysadmin'), rf('Tablet: the three-item rail', 'tablet', 'system', {}, 'sysadmin'), rf('Desktop', 'desktop', 'system', {}, 'sysadmin')]],
       ['Owes nothing this term (alumni, usually): an alum’s home', [as('bc', rf('Phone', 'phone', 'home', { owesNothing: true }, 'member')), as('bc', rf('Tablet', 'tablet', 'home', { owesNothing: true }, 'member')), as('bc', rf('Desktop', 'desktop', 'home', { owesNothing: true }, 'member'))]]
     ]],

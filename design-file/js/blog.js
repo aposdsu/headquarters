@@ -364,7 +364,7 @@
     var res;
     if (st.loading) res = types.slice(0, 2).map(function (k) { return U.box({ title: (SCR.SRCH_TYPES.filter(function (t) { return t[0] === k; })[0] || ['', ''])[1], body: U.skelRows(3) }); }).join('');
     else if (!groups.length) res = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches “' + q + '”.', btn: active.length ? U.btn('Clear filters', { size: bsz(ctx), act: CLEAR }) : '' }) + '<div class="sp-inc">' + SCR.srchInclude(all, types, 'rsm:search:types=' + types.join(',') + ',') + '</div>' });
-    else if (types.length === 1) res = U.box({ cls: 'sp-flat', body: groups[0].rows.map(rowH).join('') + '<p class="bl-end t-small muted" style="padding:12px 16px">That’s every result.</p>' });
+    else if (types.length === 1) res = U.box({ cls: 'sp-flat', body: groups[0].rows.map(rowH).join('') + '' }) + U.showMore({ shown: groups[0].rows.length, total: groups[0].total || groups[0].rows.length, step: 20 }); // rule B of How a list loads more: never endless
     else res = groups.map(function (g) {
       var full = st.all === g.key, rows = full ? g.rows : g.rows.slice(0, 5);
       return U.box({ head: '<h2 class="t-section">' + g.title + '</h2>' + U.counter(g.rows.length), body: rows.map(rowH).join('') + (!full && g.rows.length > 5 ? '<a href="#" class="row row-link sp-more" data-act="rsm:search:all=' + g.key + '">Show all ' + g.rows.length + ' ' + g.title.toLowerCase() + '</a>' : '') });
@@ -463,7 +463,7 @@
     if (st.overlay === 'del') overlay = confirmDlg(ctx, { title: 'Delete this draft?', text: 'It’s gone for good.', btn: 'Delete draft', act: 'blog:deldraft:' + st.id, cancel: 'rsm:' + R + ':overlay=' });
     if (st.catOpen && isP(ctx)) overlay = SCR.sheet(ctx, { title: 'Categories', body: '<div class="bl-catsheet">' + catItems + '</div>', foot: U.btn('Done', { v: 'primary', size: 'lg', act: 'rsm:' + R + ':catOpen=' }), stack: true });
     return { nav: 'blog', back: 'Blog', width: 'form', body: head + flash + errFlash + '<div class="form bl-ed" data-post="' + esc(st.id || '') + '">' + titleF + coverF + catsF + tagsF + textF + exF + whoF + webF + '</div>' + foot + del, overlay: overlay,
-      actionBar: mk('bar', 'grow') + draft('bar'), toast: st.toast };
+      form: true, actionBar: mk('bar', 'grow') + draft('bar'), toast: st.toast };
   };
 
   /* ================= Chapter settings › Blog ================= */
@@ -575,8 +575,8 @@
   // Posting: a green split button, "Post" and a chevron with Post now and Schedule…; Schedule… asks for a date and a quarter-hour.
   function annPost(ctx, st) {
     var R = 'announcement-form', d = isD(ctx), sch = st.sched ? st.schedD || 'Fri, Mar 19' : '', at = st.schedT || '9:00 AM';
-    var posted = 'rsm:announcements:posted=true|tab=posted|postedPrio=' + (st.prio || 'standard') + '|postedAud=' + (st.aud || 'all') + '|postedBn=' + (st.bn ? st.bnTone || 'warning' : '') + '|postedPop=' + (st.pop ? 'true' : '') + '|toast=Posted.';
-    var go = sch ? 'rsm:announcements:tab=scheduled|toast=Scheduled for ' + sch + ', ' + at + '.' : posted;
+    var posted = 'rsm:ann-manage:posted=true|tab=posted|postedPrio=' + (st.prio || 'standard') + '|postedAud=' + (st.aud || 'all') + '|postedBn=' + (st.bn ? st.bnTone || 'warning' : '') + '|postedPop=' + (st.pop ? 'true' : '') + '|toast=Posted.';
+    var go = sch ? 'rsm:ann-manage:tab=scheduled|toast=Scheduled for ' + sch + ', ' + at + '.' : posted;
     var split = function (size, cls) {
       var label = sch ? 'Schedule for ' + sch + ', ' + at : 'Post';
       var menu = st.postMenu ? '<div class="popover menu open-in ax-pmenu" role="menu" aria-label="More ways to post"><a href="#" class="menu-item" role="menuitemradio" aria-checked="' + !sch + '" data-act="rsm:' + R + ':postMenu=|sched="><span class="bl-ck">' + (!sch ? I('check', 16) : '') + '</span>Post now</a><a href="#" class="menu-item" role="menuitemradio" aria-checked="' + !!sch + '" data-act="rsm:' + R + ':postMenu=|overlay=sched"><span class="bl-ck">' + (sch ? I('check', 16) : '') + '</span>Schedule…</a></div>' : '';
@@ -600,6 +600,7 @@
       case 'cat': { var b = rs('blog'); b.fcat = x; b.tab = 'feed'; b.batch = 1; b.overlay = ''; b.dd = ''; if (St.route !== 'blog') { api.go('blog'); return true; } api.render(); var sc = document.querySelector('#device .main-scroll'); if (sc) sc.scrollTop = 0; return true; }
       case 'q': { var bq = rs('blog'); bq.q = x; bq.batch = 1; break; }
       case 'annq': rs('announcements').q = x; break; // Search announcements
+      case 'annmq': rs('ann-manage').q = x; break; // and on Manage announcements
       case 'spq': rs('search').q = x; rs('search').all = ''; break; // the Search results page's field
       case 'axbn': rs('announcement-form').bnText = x; break; // the banner text: its live preview and counter follow
       case 'axpop': rs('announcement-form').popTitle = x; break;
@@ -654,7 +655,7 @@
   }
   document.addEventListener('input', function (e) {
     var t = e.target; if (!t || !t.closest || !t.closest('#device')) return;
-    var QS = { 'blog-q': 'q', 'ann-q': 'annq', 'sp-q': 'spq', 'ax-bntext': 'axbn', 'ax-poptitle': 'axpop' };
+    var QS = { 'blog-q': 'q', 'ann-q': 'annq', 'annm-q': 'annmq', 'sp-q': 'spq', 'ax-bntext': 'axbn', 'ax-poptitle': 'axpop' };
     if (QS[t.id]) { clearTimeout(qTimer); var val = t.value, k = QS[t.id]; qTimer = setTimeout(function () { if (cbRef) cbRef('blog:' + k + ':' + val); }, 300); return; }
     if (t.closest('.bl-ed')) {
       // Keep what was typed (the title and the post), so opening a list or a dialog doesn't lose it.

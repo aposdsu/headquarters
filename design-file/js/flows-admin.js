@@ -37,7 +37,7 @@
         { label: 'Moving a page', from: 'mn', act: 'Taps <b>…</b> on What I owe', steps: [
           st('ch-menu', { menu: 'owe' }, 'A page’s menu', 'Dragging the handle moves it too.', 'Taps <b>Move up</b>', 'Move up', D),
           st('ch-menu', { order: 'events.owe.tasks', toast: U.toast('Moved.') }, 'Moved', 'What I owe is the second phone tab now.', null, null, D)] },
-        { label: 'On a phone', steps: [st('ch-menu', {}, 'Menu', '“Phone tab” marks the three pages after Home. Members and invitations and Groups and positions can move but not hide.', null, null, null)] },
+        { label: 'On a phone', steps: [st('ch-menu', {}, 'Menu', '“Phone tab” marks the three pages after Home. Membership and Groups and positions can move but not hide.', null, null, null)] },
         { label: 'Adding a link', steps: [
           st('ch-menu', {}, 'The Links box', 'Under the pages. Links open in a new tab.', 'Taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'ln', scroll: 860 }),
           st('ch-menu', { overlay: 'add' }, 'Add a link', 'A name as it shows in the menu, and an address.', 'Types Instagram and its address, taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'add', hitLast: true }),

@@ -4,7 +4,7 @@
 (function () {
   var st = window.FLOWS.st, M = window.FLOWS.M, U = window.U;
   var P = 'Messages, files, settings and money';
-  var SKIPPED = 270; // px down the phone email page to the Skipped box and its Members and invitations link
+  var SKIPPED = 270; // px down the phone email page to the Skipped box and its Membership link
   var DK = { size: 'desktop' };
   var MD = { role: 'member', size: 'desktop' };
   function o(base, more) { var x = {}, k; for (k in base) x[k] = base[k]; for (k in more || {}) x[k] = more[k]; return x; }
@@ -15,10 +15,10 @@
       intro: 'An officer posts the text, an optional image with its description, and who it’s for. The members it’s for get a notification. An urgent one always comes as push.',
       lanes: [
         { label: 'An officer posts one', steps: [
-          st('announcements', {}, 'Announcements', 'Each says when it was posted and who it’s for.', 'Taps <b>New announcement</b>', 'New announcement', DK),
+          st('ann-manage', {}, 'Manage announcements', 'Each says when it was posted and who it’s for. It’s in the Officer group.', 'Taps <b>New announcement</b>', 'New announcement', DK),
           st('announcement-form', { noFile: true }, 'New announcement', 'The text first. The image is optional.', 'Chooses a flyer', 'choose files', DK),
           st('announcement-form', {}, 'Ready to post', 'An image needs a description for screen readers. The audience says “Covers 70 members”.', 'Taps <b>Post announcement</b>', 'Post announcement', DK),
-          st('announcements', { posted: true }, 'Posted', 'Back on Announcements with the toast “Posted.”, the new one at the top. The members it’s for are notified.', null, null, DK)] },
+          st('ann-manage', { posted: true }, 'Posted', 'Back on Manage announcements with the toast “Posted.”, the new one at the top. The members it’s for are notified.', null, null, DK)] },
         { label: 'A member reads it', steps: [
           st('notifications', {}, 'Notifications', 'The bell opens this page: “Diego Flores posted an announcement.”', 'Taps the notification', 'Diego Flores', M),
           st('announcements', {}, 'Announcements', 'Diego Flores’s post is at the top, with an Urgent label. Hannah Park’s from yesterday has a flyer.', 'Taps Hannah Park’s flyer', null, M),
@@ -43,11 +43,11 @@
           st('announcement-form', {}, 'New announcement', 'Both extras are collapsed: off.', 'Opens <b>Show a banner</b>', 'Show a banner', o({ id: 'ax' }, DK)),
           st('announcement-form', { bn: true }, 'A banner', 'Text, tone and its window, with the banner as members will see it.', 'Opens <b>Show a pop-up</b>', 'Show a pop-up when members open HQ', DK),
           st('announcement-form', { bn: true, pop: true }, 'A pop-up too', 'Its title and text, and a small rendition of the window.', 'Taps <b>Post</b>', 'Post', DK),
-          st('announcements', { posted: true, postedBn: 'warning', postedPop: true }, 'Posted', 'The row carries “Banner” and “Pop-up”.', null, null, DK)] },
+          st('ann-manage', { posted: true, postedBn: 'warning', postedPop: true }, 'Posted', 'The row carries “Banner” and “Pop-up”.', null, null, DK)] },
         { label: 'Scheduling it', from: 'ax', act: 'Opens the <b>Post</b> menu', steps: [
           st('announcement-form', { postMenu: true }, 'Post now or Schedule…', null, 'Taps <b>Schedule…</b>', 'Schedule…', DK),
           st('announcement-form', { overlay: 'sched', tp: 'schedT' }, 'Quarter-hours only', '“Posts at the time you pick.”', 'Taps <b>Schedule</b>', 'Schedule', DK),
-          st('announcements', { tab: 'scheduled' }, 'Scheduled', 'Edit or Post now from its row.', null, null, DK)] },
+          st('ann-manage', { tab: 'scheduled' }, 'Scheduled', 'Edit or Post now from its row.', null, null, DK)] },
         { label: 'A member opens HQ', steps: [
           st('popupsHome', { i: 0 }, 'News from the chapter', 'Every unseen pop-up in one window, latest first.', 'Taps <b>Next</b>', 'Next', M),
           st('popupsHome', { i: 1 }, '2 of 2', 'Close, the x or Escape closes it, and both are seen.', 'Taps <b>Close</b>', 'Close', M),
@@ -145,41 +145,41 @@
       intro: 'Add file opens on Upload; Link is the other side of the switch. Any site will do. HQ opens the link as a stranger would, and Add file waits until anyone can open it.',
       lanes: [
         { label: 'A link anyone can open', steps: [
-          st('files', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file', { id: 'fa' }),
-          st('files', { overlay: 'add' }, 'Add file', 'It opens on Upload.', 'Taps <b>Link</b>', 'Link'),
-          st('files', { overlay: 'add', afm: 'link' }, 'Link', 'Add file waits for a link.', 'Pastes a Canva link', null, { id: 'fl' }),
-          st('files', { overlay: 'add', afm: 'link', afl: 'checking', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Checking the link…', 'Usually under 2 seconds.', 'The check passes', null, { id: 'fc' }),
-          st('files', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Anyone can open it', 'The title, kind and site. “Name in HQ” is filled from the title.', 'Taps <b>Add file</b>', 'Add file'),
-          st('files', { overlay: 'add', afm: 'link', afl: 'adding', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Adding…', null, 'It’s added'),
-          st('files', { added: 'web', addedToast: true }, 'Added', '“Web page · canva.com”, at the top of the list. Every member gets a notification.')] },
+          st('files-manage', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file', { id: 'fa' }),
+          st('files-manage', { overlay: 'add' }, 'Add file', 'It opens on Upload.', 'Taps <b>Link</b>', 'Link'),
+          st('files-manage', { overlay: 'add', afm: 'link' }, 'Link', 'Add file waits for a link.', 'Pastes a Canva link', null, { id: 'fl' }),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'checking', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Checking the link…', 'Usually under 2 seconds.', 'The check passes', null, { id: 'fc' }),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Anyone can open it', 'The title, kind and site. “Name in HQ” is filled from the title.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'adding', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Adding…', null, 'It’s added'),
+          st('files-manage', { added: 'web', addedToast: true }, 'Added', '“Web page · canva.com”, at the top of the list. Every member gets a notification.')] },
         { label: 'Outside the chapter’s Drive', from: 'fc', act: 'It’s a Drive file someone else owns', steps: [
-          st('files', { overlay: 'add', afm: 'link', afl: 'okext', aff: 'pdfx', afurl: 'https://drive.google.com/file/d/1Lm4Xo/view' }, 'A warning, not a block', '“If its owner deletes it or stops sharing it, it stops opening.” Add file is enabled.', 'Taps <b>Add file</b>', 'Add file')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'okext', aff: 'pdfx', afurl: 'https://drive.google.com/file/d/1Lm4Xo/view' }, 'A warning, not a block', '“If its owner deletes it or stops sharing it, it stops opening.” Add file is enabled.', 'Taps <b>Add file</b>', 'Add file')] },
         { label: 'It asks people to sign in', from: 'fc', act: 'A sign-in page answers', steps: [
-          st('files', { overlay: 'add', afm: 'link', afl: 'signin', afurl: 'https://onedrive.live.com/private/budget.xlsx' }, 'It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again. Add file stays disabled.')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'signin', afurl: 'https://onedrive.live.com/private/budget.xlsx' }, 'It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again. Add file stays disabled.')] },
         { label: 'Their own Drive file, not shared', from: 'fc', act: 'Only people given access can open it', steps: [
-          st('files', { overlay: 'add', afm: 'link', afl: 'private', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Only people given access can open it.', 'HQ can turn on link sharing.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
-          st('files', { overlay: 'add', afm: 'link', afl: 'linking', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turning on…', 'HQ sets it to “Anyone with the link can view”.', 'Google says yes'),
-          st('files', { overlay: 'add', afm: 'link', afl: 'linked', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turned on by HQ', 'The row turns green; the name field and Add file appear.', 'Taps <b>Add file</b>', 'Add file')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'private', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Only people given access can open it.', 'HQ can turn on link sharing.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'linking', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turning on…', 'HQ sets it to “Anyone with the link can view”.', 'Google says yes'),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'linked', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turned on by HQ', 'The row turns green; the name field and Add file appear.', 'Taps <b>Add file</b>', 'Add file')] },
         { label: 'Nothing there', from: 'fc', act: 'The page answers 404', steps: [
-          st('files', { overlay: 'add', afm: 'link', afl: 'missing', afurl: 'https://www.dropbox.com/s/404/agenda.pdf' }, 'That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'missing', afurl: 'https://www.dropbox.com/s/404/agenda.pdf' }, 'That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.')] },
         { label: 'No answer', from: 'fc', act: 'The site doesn’t answer', steps: [
-          st('files', { overlay: 'add', afm: 'link', afl: 'unreach', afurl: 'https://chapter-files.unreachable.net/handbook' }, 'HQ couldn’t reach it.', 'Check the link and try again.')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'unreach', afurl: 'https://chapter-files.unreachable.net/handbook' }, 'HQ couldn’t reach it.', 'Check the link and try again.')] },
         { label: 'Not a link', from: 'fl', act: 'Types words, not an address', steps: [
-          st('files', { overlay: 'add', afm: 'link', afl: 'notlink', afurl: 'rush week schedule' }, 'That isn’t a link.', 'Paste a whole address, starting with https://.')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'notlink', afurl: 'rush week schedule' }, 'That isn’t a link.', 'Paste a whole address, starting with https://.')] },
         { label: 'Already in the list', from: 'fc', act: 'Someone added it before', steps: [
-          st('files', { overlay: 'add', afm: 'link', afl: 'already', afurl: 'https://docs.google.com/document/d/rush/edit' }, 'It’s already in shared files.', null, 'Taps <b>Show it</b>', 'Show it', { next: 'The dialog closes and the list scrolls to the file.' })] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'already', afurl: 'https://docs.google.com/document/d/rush/edit' }, 'It’s already in shared files.', null, 'Taps <b>Show it</b>', 'Show it', { next: 'The dialog closes and the list scrolls to the file.' })] },
         { label: 'Choosing from Google Drive', from: 'fl', act: 'Taps <b>Choose from Google Drive</b>', steps: [
-          st('files', { overlay: 'add', afm: 'link', afopen: true }, 'Opening Google Drive…', 'While Google’s script loads.', 'Picks a file in Google’s picker'),
-          st('files', { overlay: 'add', afm: 'link', afg: true }, 'Google’s picker (Google’s screen; not drawn)', null, 'Picks a Doc'),
-          st('files', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'doc', afurl: 'https://docs.google.com/document/d/1qR8vT/edit' }, 'The link is filled and checked', '“Google Doc · docs.google.com”.', 'Taps <b>Add file</b>', 'Add file')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afopen: true }, 'Opening Google Drive…', 'While Google’s script loads.', 'Picks a file in Google’s picker'),
+          st('files-manage', { overlay: 'add', afm: 'link', afg: true }, 'Google’s picker (Google’s screen; not drawn)', null, 'Picks a Doc'),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'doc', afurl: 'https://docs.google.com/document/d/1qR8vT/edit' }, 'The link is filled and checked', '“Google Doc · docs.google.com”.', 'Taps <b>Add file</b>', 'Add file')] },
         { label: 'Holding two position accounts', from: 'fl', act: 'Taps <b>Choose from Google Drive</b>', steps: [
-          st('files', { role: 'multi', overlay: 'add', afm: 'link', afas: true }, 'Choose which account', 'A menu under the button, on phones too. Google suggests the one chosen.', 'Taps <b>Secretary</b>', 'Secretary')] },
+          st('files-manage', { role: 'multi', overlay: 'add', afm: 'link', afas: true }, 'Choose which account', 'A menu under the button, on phones too. Google suggests the one chosen.', 'Taps <b>Secretary</b>', 'Secretary')] },
         { label: 'The browser blocks Google’s window', from: 'fl', act: 'Taps <b>Choose from Google Drive</b>', steps: [
-          st('files', { blocked: true }, 'Pop-ups blocked', 'An error toast.')] },
+          st('files-manage', { blocked: true }, 'Pop-ups blocked', 'An error toast.')] },
         { label: 'No position account', steps: [
-          st('files', { role: 'noaccount', overlay: 'add', afm: 'link' }, 'Link without Choose from Google Drive', 'Pasting a link works the same. No line asking for a position account.')] },
+          st('files-manage', { role: 'noaccount', overlay: 'add', afm: 'link' }, 'Link without Choose from Google Drive', 'Pasting a link works the same. No line asking for a position account.')] },
         { label: 'No longer allowed to add files', from: 'fc', act: 'Their position or permission changed since the page loaded', steps: [
-          st('files', { overlay: 'add', afno: true }, 'You can’t add files right now', 'Ask an admin if you think you should.', 'Taps <b>Close</b>', 'Close', { hitLast: true })] }
+          st('files-manage', { overlay: 'add', afno: true }, 'You can’t add files right now', 'Ask an admin if you think you should.', 'Taps <b>Close</b>', 'Close', { hitLast: true })] }
       ] },
 
     /* ---------- Shared files: uploading ---------- */
@@ -187,30 +187,30 @@
       intro: 'Add file opens on Upload. HQ puts the file in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. One file at a time, up to 50 MB.',
       lanes: [
         { label: 'Uploading a file', steps: [
-          st('files', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file'),
-          st('files', { overlay: 'add' }, 'Add file, on Upload', 'The drop area (on phones, Choose file).', 'Chooses a file on the device', null, { id: 'fu' }),
-          st('files', { overlay: 'add', afu: 'progress', afp: 45 }, 'Uploading… 45%', 'Add file waits for the upload.', 'The upload finishes', null, { id: 'fp' }),
-          st('files', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” is also its name in Drive.', 'Taps <b>Add file</b>', 'Add file'),
-          st('files', { overlay: 'add', afu: 'adding' }, 'Adding…', null, 'It’s added'),
-          st('files', { uploaded: true, upToast: 'added' }, 'Added', 'At the top of the list. Every member gets a notification.', null, null, { id: 'fd' })] },
+          st('files-manage', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add' }, 'Add file, on Upload', 'The drop area (on phones, Choose file).', 'Chooses a file on the device', null, { id: 'fu' }),
+          st('files-manage', { overlay: 'add', afu: 'progress', afp: 45 }, 'Uploading… 45%', 'Add file waits for the upload.', 'The upload finishes', null, { id: 'fp' }),
+          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” is also its name in Drive.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afu: 'adding' }, 'Adding…', null, 'It’s added'),
+          st('files-manage', { uploaded: true, upToast: 'added' }, 'Added', 'At the top of the list. Every member gets a notification.', null, null, { id: 'fd' })] },
         { label: 'Switching to Link', from: 'fp', act: 'Taps <b>Link</b>', steps: [
-          st('files', { overlay: 'add', afm: 'link' }, 'Link, empty', 'One or the other: the upload stops and HQ deletes it.')] },
+          st('files-manage', { overlay: 'add', afm: 'link' }, 'Link, empty', 'One or the other: the upload stops and HQ deletes it.')] },
         { label: 'Too big', from: 'fu', act: 'Chooses a 64 MB file', steps: [
-          st('files', { overlay: 'add', afu: 'big' }, 'Files can be up to 50 MB', null, 'Taps <b>Choose another file</b>', 'Choose another file')] },
+          st('files-manage', { overlay: 'add', afu: 'big' }, 'Files can be up to 50 MB', null, 'Taps <b>Choose another file</b>', 'Choose another file')] },
         { label: 'A kind HQ doesn’t take', from: 'fu', act: 'Chooses a Keynote file', steps: [
-          st('files', { overlay: 'add', afu: 'kind' }, 'PDFs, images, Word, Excel and PowerPoint', null, 'Taps <b>Choose another file</b>', 'Choose another file')] },
+          st('files-manage', { overlay: 'add', afu: 'kind' }, 'PDFs, images, Word, Excel and PowerPoint', null, 'Taps <b>Choose another file</b>', 'Choose another file')] },
         { label: 'The connection drops', from: 'fp', act: 'The upload stops', steps: [
-          st('files', { overlay: 'add', afu: 'stopped' }, 'The upload stopped', 'Try again picks up where it stopped.', 'Taps <b>Try again</b>', 'Try again')] },
+          st('files-manage', { overlay: 'add', afu: 'stopped' }, 'The upload stopped', 'Try again picks up where it stopped.', 'Taps <b>Try again</b>', 'Try again')] },
         { label: 'Google didn’t answer', from: 'fp', act: 'Google doesn’t answer', steps: [
-          st('files', { overlay: 'add', afu: 'gdown' }, 'Try again in a minute', null, 'Taps <b>Try again</b>', 'Try again')] },
+          st('files-manage', { overlay: 'add', afu: 'gdown' }, 'Try again in a minute', null, 'Taps <b>Try again</b>', 'Try again')] },
         { label: 'Uploads aren’t set up yet', from: 'fu', act: 'No folder chosen yet', steps: [
-          st('files', { overlay: 'add', afu: 'nosetup' }, 'Ask the system admin', 'Attaching a link still works.', 'Taps <b>Close</b>', 'Close')] },
+          st('files-manage', { overlay: 'add', afu: 'nosetup' }, 'Ask the system admin', 'Attaching a link still works.', 'Taps <b>Close</b>', 'Close')] },
         { label: 'A new version', steps: [
-          st('files', { uploaded: 'earlier', overlay: 'upmenu' }, 'An uploaded file’s menu', '“Upload a new version…” comes first.', 'Taps it, chooses the new file', 'Upload a new version'),
-          st('files', { uploaded: 'earlier', overlay: 'upload', ver: true, up: 'done' }, 'New version of Spring formal flyer', 'No name field. Members aren’t notified again.', 'Taps <b>Update file</b>', 'Update file'),
-          st('files', { uploaded: 'earlier', newver: true, upToast: 'updated' }, 'Updated', '“Updated. The link stays the same.” The row says Updated Mar 15.')] },
+          st('files-manage', { uploaded: 'earlier', overlay: 'upmenu' }, 'An uploaded file’s menu', '“Upload a new version…” comes first.', 'Taps it, chooses the new file', 'Upload a new version'),
+          st('files-manage', { uploaded: 'earlier', overlay: 'upload', ver: true, up: 'done' }, 'New version of Spring formal flyer', 'No name field. Members aren’t notified again.', 'Taps <b>Update file</b>', 'Update file'),
+          st('files-manage', { uploaded: 'earlier', newver: true, upToast: 'updated' }, 'Updated', '“Updated. The link stays the same.” The row says Updated Mar 15.')] },
         { label: 'Removing an uploaded file', steps: [
-          st('files', { uploaded: 'earlier', overlay: 'removeup' }, 'Remove Spring formal flyer?', 'It stays in HQ shared files in the chapter’s Drive.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] }
+          st('files-manage', { uploaded: 'earlier', overlay: 'removeup' }, 'Remove Spring formal flyer?', 'It stays in HQ shared files in the chapter’s Drive.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] }
       ] },
 
     /* ---------- Shared files: previewing ---------- */
@@ -227,8 +227,8 @@
         { label: 'On a phone', steps: [
           st('files', { role: 'member', overlay: 'preview', pv: 'f3' }, 'A full-screen sheet', 'Previous, the open button and Next sit at the bottom.', null, null, { role: 'member', size: 'phone' })] },
         { label: 'With “manage shared files”', steps: [
-          st('files', { overlay: 'preview', pv: 'f2', pvm: true }, 'The preview’s …', 'The row’s menu, as a popover under the button.', 'Taps <b>Rename…</b>', 'Rename'),
-          st('files', { overlay: 'rename' }, 'Rename file', null)] },
+          st('files-manage', { overlay: 'preview', pv: 'f2', pvm: true }, 'The preview’s … (Manage shared files)', 'The row’s menu, as a popover under the button.', 'Taps <b>Rename…</b>', 'Rename'),
+          st('files-manage', { overlay: 'rename' }, 'Rename file', null)] },
         { label: 'No preview', from: 'pn', act: 'Opens Bylaws, which has no preview', steps: [
           st('files', { role: 'member', overlay: 'preview', pv: 'f6' }, 'There’s no preview of this file.', 'The open button is the empty state’s button. Next is disabled on the last file.', null, null, M)] }
       ] },
@@ -238,15 +238,15 @@
       intro: 'Renaming and removing change only HQ’s list. The file in Drive stays as it is. A daily check marks files that Google can’t open anymore.',
       lanes: [
         { label: 'Renaming a file', steps: [
-          st('files', { overlay: 'rowmenu' }, 'A file’s menu', 'From the file’s “…”.', 'Taps <b>Rename…</b>', 'Rename', { id: 'rm' }),
-          st('files', { overlay: 'rename' }, 'Rename file', 'The name in Drive doesn’t change.', 'Taps <b>Save</b>', 'Save', { id: 'rn', next: 'Toast: “Renamed.”' })] },
+          st('files-manage', { overlay: 'rowmenu' }, 'A file’s menu', 'From the file’s “…”.', 'Taps <b>Rename…</b>', 'Rename', { id: 'rm' }),
+          st('files-manage', { overlay: 'rename' }, 'Rename file', 'The name in Drive doesn’t change.', 'Taps <b>Save</b>', 'Save', { id: 'rn', next: 'Toast: “Renamed.”' })] },
         { label: 'The name is left empty', from: 'rn', act: 'Empties the name, taps <b>Save</b>', steps: [
-          st('files', { overlay: 'rename', renameErr: true }, 'Give the file a name')] },
+          st('files-manage', { overlay: 'rename', renameErr: true }, 'Give the file a name')] },
         { label: 'Removing a file', from: 'rm', act: 'Taps <b>Remove…</b>', steps: [
-          st('files', { overlay: 'remove' }, 'Remove Rush week schedule?', 'It stays in Google Drive, and nobody is notified.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] },
+          st('files-manage', { overlay: 'remove' }, 'Remove Rush week schedule?', 'It stays in Google Drive, and nobody is notified.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] },
         { label: 'A file stops opening', steps: [
-          st('files', { filter: true }, 'Files that no longer open', 'From the notification, or the filter.', 'Taps the file’s “…”', 'More for Service partner contacts'),
-          st('files', { overlay: 'gonemenu' }, 'Its menu', '“Open in Google Drive” comes first, to fix its sharing.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive', { next: 'Once it opens again, the next check clears the mark. Or “Remove…” takes it off the list.' })] },
+          st('files-manage', { filter: true }, 'Files that no longer open', 'From the notification, or the filter.', 'Taps the file’s “…”', 'More for Service partner contacts'),
+          st('files-manage', { overlay: 'gonemenu' }, 'Its menu', '“Open in Google Drive” comes first, to fix its sharing.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive', { next: 'Once it opens again, the next check clears the mark. Or “Remove…” takes it off the list.' })] },
         { label: 'Finding a file', steps: [
           st('files', { overlay: 'sort' }, 'Sort', 'Date added, newest first, to start.', 'Closes it, searches “minutes”'),
           st('files', { q: 'minutes', nomatch: true }, 'No files match', null, 'Taps <b>Clear search</b>', 'Clear search')] },
@@ -258,8 +258,8 @@
           st('files-block', {}, 'Home: Recently shared files', 'The 3 newest.', 'Taps <b>All files</b>', 'All files', M),
           st('files', { role: 'member' }, 'Shared files', 'No Add button and no menus.', 'Taps a file', 'Rush week schedule', { role: 'member', next: 'It opens in Google, in a new tab.' })] },
         { label: 'Nothing shared yet', steps: [
-          st('files', { empty: true, role: 'member' }, 'A member', '“Files your officers share show up here.”', null, null, M),
-          st('files', { empty: true }, 'Someone who can add files', null, null, null)] },
+          st('files', { empty: true, role: 'member' }, 'Shared files', '“Files your officers share show up here.”', null, null, M),
+          st('files-manage', { empty: true }, 'Manage shared files', '“Add the files the chapter needs, like schedules and handbooks.”', null, null)] },
         { label: 'Loading, or it fails', steps: [
           st('files', { loading: true }, 'Loading', '3 skeleton rows.', null, null, M),
           st('files', { failed: true }, 'The page failed to load', null, 'Taps <b>Try again</b>', 'Try again', M)] }
@@ -271,7 +271,7 @@
       lanes: [
         { label: 'The usual way', steps: [
           st('email-sent', { state: 'sending', toast: 'sending' }, 'Still sending', '40 of 68 sent, with a bar.', 'The copies finish going out', null, { id: 'es' }),
-          st('email-sent', {}, 'Sent, 2 skipped', 'Their email bounces, so HQ didn’t send to them.', 'Taps <b>Correct them in Members and invitations</b>', 'Correct them in Members and invitations', { scroll: SKIPPED }),
+          st('email-sent', {}, 'Sent, 2 skipped', 'Their email bounces, so HQ didn’t send to them.', 'Taps <b>Correct them in Membership</b>', 'Correct them in Membership', { scroll: SKIPPED }),
           st('members', { qBounce: true }, 'The officer table: Email bounces', 'The link opens the officer table filtered to Email bounces, with Noah and Grace, the two skipped. Their addresses are corrected in its cells.', null, null, { next: 'Then the officer emails them directly.' })] },
         { label: 'Nobody skipped', steps: [st('email-sent', { noskip: true }, 'Sent to everyone')] },
         { label: 'Gmail’s daily limit is reached', from: 'es', act: 'Gmail stops for the day', steps: [

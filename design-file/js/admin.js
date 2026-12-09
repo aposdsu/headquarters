@@ -126,9 +126,9 @@
      The demo changes this page's own drawing. The sidebar, tab bar and More are screens.js's, which keeps its own list. */
   // The groups of the menu (Kingsley, 2026-12-08): the top group (Home, then the member's own pages), Chapter and Officer.
   // Each reorders and hides within itself; nothing moves between groups.
-  var MENU_PAGES = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['tasks', 'Tasks and requirements', 'list-checks'], ['owe', 'What I owe', 'wallet']];
+  var MENU_PAGES = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['tasks', 'Requirements', 'list-checks'], ['owe', 'What I owe', 'wallet']];
   var MENU_CHAPTER = [['roster', 'Members', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['blog', 'Blog', 'newspaper'], ['store', 'Store', 'shopping-bag']]; // Blog: built in Spring
-  var MENU_OFFICER = [['closing', 'Closing queue', 'inbox'], ['freetime', 'Free time', 'calendar-clock'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['group-email', 'Group email', 'mail'], ['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network']];
+  var MENU_OFFICER = [['closing', 'Closing queue', 'inbox'], ['free-time', 'Free time', 'calendar-clock'], ['requirements', 'Manage requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['group-email', 'Group email', 'mail'], ['ann-manage', 'Manage announcements', 'square-pen'], ['files-manage', 'Manage shared files', 'folder-cog'], ['members', 'Membership', 'user-plus'], ['groups', 'Groups and positions', 'network']];
   var KEEP = { members: true, groups: true }; // how people get their permissions, so they can move but never hide
   function ordered(list, order) { if (!order) return list.slice(); var by = {}; list.forEach(function (p) { by[p[0]] = p; }); return String(order).split('.').map(function (k) { return by[k]; }).filter(Boolean); }
   function moved(keys, i, by) { var k = keys.slice(), t = k[i]; k[i] = k[i + by]; k[i + by] = t; return k.join('.'); }
@@ -190,13 +190,14 @@
     }
     if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + esc(linkWho) + ' from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=' + gone.concat([linkWho]).filter(Boolean).join('|') + '|toast=Removed.' });
     var body = pagesBox + chapterBox + officerBox + linksBox + addBtnBelow(ctx, 'Add link', 'rs:ch-menu:overlay:add');
-    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and the rest are in More.', overlay: overlay, toast: st.toast });
+    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and every page is in the menu.', overlay: overlay, toast: st.toast });
   };
   S.chLinks = function (ctx, st) { return S.chMenu(ctx, st); };
 
   /* ---------- Account types (feedback 2026-12-06: drawn in full, after Kingsley couldn't find how to add, change or delete one) ----------
      [name, name for more than one, builds on, place in the graduation order, members this term, id]. The order is the roster's tabs' order. */
-  var TYPES0 = [['Potential New Member', 'PNMs', '', '1st', 18, 'pledge'], ['Associate', 'Associates', 'Potential New Member', '', 0, 'associate'], ['Active', 'Actives', 'Potential New Member', '2nd', 52, 'active'], ['Alumni', 'Alumni', '', '3rd', 531, 'alumni']];
+  // APO SDSU's seven, in the Members directory's tab order (Kingsley, 2026-12-09).
+  var TYPES0 = [['Active', 'Actives', 'Potential New Member', '2nd', 52, 'active'], ['Potential New Member', 'PNMs', '', '1st', 18, 'pledge'], ['Associate', 'Associates', 'Potential New Member', '', 3, 'associate'], ['Half active', 'Half actives', 'Active', '', 6, 'half'], ['Leave of absence', 'Leave of absence', 'Active', '', 3, 'leave'], ['Bad standing', 'Bad standing', 'Active', '', 2, 'bad'], ['Alumni', 'Alumni', '', '3rd', 531, 'alumni']];
   var HONORARY = ['Honorary', 'Honorary members', '', '', 0, 'honorary'];
   var TYPE_BY = {}; TYPES0.concat([HONORARY]).forEach(function (t) { TYPE_BY[t[5]] = t; });
   // Deleting: refused while members have it this term or another type builds on it; otherwise confirmed.
@@ -409,7 +410,7 @@
         // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
         var w = auditWho(a[0], 32), tag = a[6] ? 'div' : 'a';
         return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#" data-go="' + recGo(a) + '"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b> ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
-      }).join('') }) + (st.loading ? '' : '<div class="ad-more">' + U.btn('Show more', { size: 'lg' }) + '</div>');
+      }).join('') }) + (st.loading ? '' : U.showMore({ shown: Math.min(50, st.filtered ? 38 : 2184), total: st.filtered ? 38 : 2184 }));
     }
     var overlay = '';
     if (st.overlay === 'filter' && !d) {
@@ -895,7 +896,7 @@
     else headH = '<h2 class="t-section">' + sfPl(count, 'file', 'files').replace(/^\d+/, function (x) { return (+x).toLocaleString('en-US'); }) + '</h2><div class="aside">' + U.check(!!st.showDel, 'Show deleted', null, 'rsm:' + SF + ':showDel=' + !st.showDel + '|sel=') + '</div>';
     var menuOpen = st.overlay === 'menu';
     var box = '<section class="box sf-box' + (menuOpen || st.tip ? ' ad-open' : '') + '"><div class="box-h"' + (sel.length ? ' style="padding:0"' : '') + '>' + headH + '</div>' + body + '</section>';
-    var pager = !all.length || st.loading ? '' : !p ? U.pager({ total: flagged || st.kind ? count : tot.n }) : !st.more && all.length > 20 ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:' + SF + ':more:true' }) + '</div>' : '';
+    var pager = !all.length || st.loading ? '' : !p ? U.pager({ total: flagged || st.kind ? count : tot.n }) : U.showMore({ shown: st.more ? all.length : Math.min(20, all.length), total: all.length, step: 20, act: 'rs:' + SF + ':more:true' });
     // Overlays: phones get the Filter and Sort sheets and the confirmations. A popover or menu open on the page closes on a click
     // outside it (the listener below), as the officer table's do.
     var overlay = '';

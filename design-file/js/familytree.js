@@ -530,7 +530,10 @@
       var bigs = bigsOf(id);
       return U.fact('network', esc(first), bigs.length ? (bigs.length > 1 ? 'Bigs: ' : 'Big: ') + esc(bigs.map(function (b) { return nm(b[0]); }).join(', ')) : 'No big on record', { link: true }).replace('<a class="fact row-link" href="#"', '<a class="fact row-link" href="#" data-act="rsm:family-tree:view=member|sel=' + id + '|mode=|overlay=|hide="');
     },
-    big: function (id) { sync(); return BIG[id]; }, kids: function (id) { sync(); return kids(id); }, famOf: function (id) { sync(); return famOf(id); },
+    big: function (id) { sync(); return BIG[id]; }, kids: function (id) { sync(); return kids(id); },
+    // Membership's Bigs and Littles columns (Kingsley, 2026-12-09):
+    bigs: function (id) { sync(); return bigsOf(id); }, littles: function (id) { sync(); return littlesOf(id); },
+    famOf: function (id) { sync(); return famOf(id); },
     base: function () { return BASE; } // Typical's tree, for the test data sets to build on
   };
 

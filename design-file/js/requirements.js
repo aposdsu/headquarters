@@ -37,7 +37,8 @@
   function who(m, size) { return '<span class="who">' + U.av(m, size || 24) + '<span class="strong">' + esc(U.name(m)) + '</span></span>'; }
   function dash() { return '<span class="muted">–</span>'; }
   function miniBar(pct, bad, w) { return '<span class="rq-mini' + (bad ? ' behind' : '') + '" style="width:' + w + 'px" aria-hidden="true"><i style="width:' + pct + '%"></i></span>'; }
-  function pager(ctx, shown, total) { return isD(ctx) ? U.pager(shown === 50 ? { total: total } : { to: shown, total: total }) : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>'; }
+  // Long lists only (How a list loads more, rule B): pagination on tablet and desktop, the count and Show 50 more on phones.
+  function pager(ctx, shown, total) { return !isP(ctx) ? U.pager(shown === 50 ? { total: total } : { to: shown, total: total }) : U.showMore({ shown: shown, total: total }); }
   function statusLbl(s) { return { pace: U.lbl('success', 'On pace'), behind: U.lbl('danger', 'Behind'), met: U.lbl('done', 'Met', 'check'), cant: U.lbl('danger', 'Can’t meet') }[s] || ''; }
   // Hours are one duration field (DESIGN.md › Components › Duration field, Kingsley 2026-12-08), never an h box and an m box.
   function amountFields(ctx, value, o) {
@@ -150,12 +151,17 @@
     var all = td('reqs.list', REQS); // a test data set's own requirements (js/testdata.js); none is the empty state
     if (!all.length) st = merged(st, { empty: true });
     var limited = st.limited, past = st.past, list = (limited ? all.slice(0, 1) : all).filter(function (q) { return q.k !== st.without; });
-    var action = !limited && !past && !st.empty ? headAction(ctx, 'New requirement', 'req-form') : '';
-    var top = head(ctx, 'Requirements', null, action) +
+    // Two tabs (Kingsley, 2026-12-09): Requirements, and Tasks, the tasks this officer set or approves (it was the member page's
+    // Managing tab). The primary action follows the tab. st.only: 'tasks' for a chair with only Create tasks (no tabs).
+    var mt = st.only === 'tasks' || st.tab === 'tasks' ? 'tasks' : 'reqs', managing = td('tasks.managing', TASKS0.managing);
+    var action = mt === 'tasks' ? (past ? '' : headAction(ctx, 'New task', 'task-new')) : !limited && !past && !st.empty ? headAction(ctx, 'New requirement', 'req-form') : '';
+    var mtabs = st.only ? '' : '<div class="bleed">' + U.tabs([{ t: 'Requirements', n: st.empty ? 0 : list.length, cur: mt === 'reqs', act: 'rs:requirements:tab:reqs' }, { t: 'Tasks', n: managing.length, cur: mt === 'tasks', act: 'rs:requirements:tab:tasks' }]) + '</div>';
+    var top = head(ctx, 'Manage requirements', null, action) + mtabs +
       '<div class="rq-term">' + U.field({ label: 'Term', inp: { value: past ? 'Fall 2026' : 'Spring 2027 (current)', select: true } }) + (past ? '<p class="t-small muted" style="margin-top:8px">Past terms can’t be changed.</p>' : '') + '</div>';
     var body;
     if (st.loading) body = isD(ctx) ? U.box({ body: tableBox({ head: '<th>Requirement</th><th>Kind</th><th>Required</th><th>Outside credit</th><th class="r">Behind</th>', rows: '' }) + U.skelRows(5) }) : U.box({ body: U.skelRows(3) });
-    else if (st.empty) body = U.box({ body: U.empty({ icon: 'clipboard-list', title: 'No requirements yet', text: 'Requirements are what members owe each term, like 15 service hours.', btn: U.btn('New requirement', { size: bsz(ctx), icon: 'plus', go: 'req-form' }) }) });
+    else if (st.empty && mt !== 'tasks') body = U.box({ body: U.empty({ icon: 'clipboard-list', title: 'No requirements yet', text: 'Requirements are what members owe each term, like 15 service hours.', btn: U.btn('New requirement', { size: bsz(ctx), icon: 'plus', go: 'req-form' }) }) });
+    else if (mt === 'tasks') body = U.box({ body: managing.length ? taskRows(managing, { managing: true }) : '<div class="row-empty">You haven’t set any tasks this term.' + (past ? '' : '<div style="margin-top:8px">' + U.btn('New task', { size: bsz(ctx), icon: 'plus', go: 'task-new' }) + '</div>') + '</div>' });
     else if (isD(ctx)) {
       var rows = list.map(function (q) {
         var out = q.blocked ? U.lbl('', 'Hand entry off') : q.kind === 'Percentage of events' ? dash() : esc(q.capD);
@@ -240,7 +246,7 @@
         after: blocked ? '<div style="margin-top:16px">' + U.flash('danger', '4 upcoming events have Service as their main requirement. Give them another main requirement first.', '<a href="#" data-go="events">See the 4 events</a>') + '</div>' : '',
         go: function (size) { return U.btn('Delete requirement', { v: 'danger', size: size, disabled: blocked, act: 'rst:requirements:toast:|Deleted Service.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
     }
-    return { nav: 'requirements', back: 'Requirements', width: 'form', body: body, actionBar: b.actionBar, overlay: overlay, toast: st.toast };
+    return { nav: 'requirements', back: 'Manage requirements', width: 'form', body: body, actionBar: b.actionBar, overlay: overlay, toast: st.toast };
   };
 
   /* ================= One requirement ================= */
@@ -292,7 +298,7 @@
       var order = d ? ['mem', 'type', 'prog', 'tgt', 'need', 'stat'] : t ? ['mem', 'prog', 'tgt', 'need', 'stat'] : ['mem', 'prog', 'stat', 'tgt', 'need', 'type'];
       return '<tr class="link" data-go="req-member">' + order.map(function (k) { return cells[k]; }).join('') + '</tr>';
     }).join('');
-    return search + summary + U.box({ body: tableBox({ head: headCells.join(''), rows: tr, fade: isP(ctx), cls: 'rq-prog' }) }) + (st.filtered || (rs && rs.members <= rows.length) ? '' : pager(ctx, 50, rs ? rs.members : pct || st.name ? 70 : 52));
+    return search + summary + U.box({ body: tableBox({ head: headCells.join(''), rows: tr, fade: isP(ctx), cls: 'rq-prog' }) }); // every member on one page (How a list loads more, rule A)
   }
   function creditRow(ctx, c, o) {
     o = o || {};
@@ -396,7 +402,7 @@
     if (st.overlay === 'override') overlay = overrideModal(ctx, st, 'req');
     if (st.overlay === 'addoverride') overlay = overrideModal(ctx, st, 'req', true);
     if (st.permission) body = head(ctx, 'Service') + U.box({ body: U.empty({ icon: 'lock', title: 'You don’t have permission to see this.', text: 'Ask an admin if you think you should.' }) });
-    return { nav: 'requirements', back: 'Requirements', width: isD(ctx) ? 'wide' : '', body: body, overlay: overlay, toast: st.toast };
+    return { nav: 'requirements', back: 'Manage requirements', width: isD(ctx) ? 'wide' : '', body: body, overlay: overlay, toast: st.toast };
   };
 
   function reqSummary(ctx, st) {
@@ -477,32 +483,32 @@
   /* ================= The Tasks page ================= */
   S.tasks = function (ctx, st) {
     st = st || {};
-    var tab = st.tab || 'todo';
+    var tab = st.tab === 'managing' ? 'todo' : st.tab || 'todo'; // Managing moved to Manage requirements › Tasks (Kingsley, 2026-12-09)
     // A test data set's own task lists (js/testdata.js: tasks.todo, tasks.done, tasks.closed, tasks.managing), or Typical's.
     var TASKS = { todo: td('tasks.todo', TASKS0.todo), done: td('tasks.done', TASKS0.done), closed: td('tasks.closed', TASKS0.closed), managing: td('tasks.managing', TASKS0.managing) };
     var counts = { todo: TASKS.todo.length, done: TASKS.done.length, closed: TASKS.closed.length, managing: TASKS.managing.length };
-    // Tasks and requirements (Kingsley, 2026-12-08): the member's requirements, every one with what counts toward it, then their tasks.
-    var top = head(ctx, 'Tasks and requirements', null, headAction(ctx, 'New task', 'task-new'));
-    var tabs = '<div class="tr-tabs">' + U.tabs([['todo', 'To do'], ['done', 'Done'], ['closed', 'Closed'], ['managing', 'Managing']].map(function (t) { return { t: t[1], n: st.empty ? 0 : counts[t[0]], cur: tab === t[0], act: 'rs:tasks:tab:' + t[0] }; })) + '</div>';
-    var empties = { todo: 'No tasks right now.', done: 'Nothing done yet this term.', closed: 'No closed tasks.', managing: 'You haven’t set any tasks.' };
+    // Requirements (Kingsley, 2026-12-08): the member's requirements, every one with what counts toward it, then their tasks.
+    var top = head(ctx, 'Requirements'); // no New task: members can't create tasks (Kingsley, 2026-12-09)
+    var tabs = '<div class="tr-tabs">' + U.tabs([['todo', 'To do'], ['done', 'Done'], ['closed', 'Closed']].map(function (t) { return { t: t[1], n: st.empty ? 0 : counts[t[0]], cur: tab === t[0], act: 'rs:tasks:tab:' + t[0] }; })) + '</div>';
+    var empties = { todo: 'No tasks right now.', done: 'Nothing done yet this term.', closed: 'No closed tasks.' };
     var body;
     if (st.loading) body = U.box({ body: U.skelRows(3) });
     else if (st.failed) body = U.box({ body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) + '</div>' });
-    else if (st.empty || !TASKS[tab].length) body = U.box({ body: tab === 'managing' ? '<div class="row-empty">' + empties.managing + '<div style="margin-top:8px">' + U.btn('New task', { size: 'md', go: 'task-new' }) + '</div></div>' : U.emptyRow(empties[tab]) });
-    else body = U.box({ body: taskRows(TASKS[tab], { ticked: st.ticked || {}, managing: tab === 'managing' }) });
+    else if (st.empty || !TASKS[tab].length) body = U.box({ body: U.emptyRow(empties[tab]) });
+    else body = U.box({ body: taskRows(TASKS[tab], { ticked: st.ticked || {} }) });
     // Details panel (tablet and desktop): a task's row opens the task in the panel.
     body = SCR.panelRows(ctx, body, 'task', 'tasks', st.panel);
     var list = (TASKS[tab] || []).filter(function (t) { return !t.go; }).map(function (t) { return t.id; });
     var tov = st.panel && ctx.size !== 'phone' ? SCR.pagePanel(ctx, 'task:' + st.panel, { title: ((TASKS[tab] || []).filter(function (t) { return t.id === st.panel; })[0] || {}).title || 'Task', list: list, key: st.panel, at: 'tasks' }) : '';
     var mine = (D.progressBy || {})[D.me] || D.progress, behind = mine.filter(function (p) { return p.status === 'behind' || p.status === 'cant'; }).length;
     var rows = SCR.sortProg(mine, st.psort).map(function (p) { var q = {}; for (var k in p) q[k] = p[k]; q.counts = COUNTS[p.name] || ''; return U.progRow(q); }).join('');
-    // Owes nothing (DESIGN.md › Tasks and requirements): one muted row, and no summary or menu.
+    // Owes nothing (DESIGN.md › Requirements): one muted row, and no summary or menu.
     var reqBox = U.box({ cls: 'tr-req', body: st.loading ? U.skelRows(3) : mine.length ? rows : U.emptyRow('You don’t owe any requirements this term.') });
-    var cols = '<div class="tr-cols"><section class="tr-col" aria-labelledby="tr-r"><div class="tr-h"><h2 class="t-section" id="tr-r">Requirements</h2>' + (mine.length || st.loading ? '<div class="aside">' + SCR.progAside(ctx, st, mine.filter(function (p) { return p.status !== 'count'; }).length - behind, behind, 'tasks', true) + '</div>' : '') + '</div>' + reqBox + '</section>' +
+    var cols = '<div class="tr-cols"><section class="tr-col" aria-labelledby="tr-r"><div class="tr-h"><h2 class="t-section" id="tr-r">Progress</h2>' + (mine.length || st.loading ? '<div class="aside">' + SCR.progAside(ctx, st, mine.filter(function (p) { return p.status !== 'count'; }).length - behind, behind, 'tasks', true) + '</div>' : '') + '</div>' + reqBox + '</section>' +
       '<section class="tr-col" aria-labelledby="tr-t"><div class="tr-h"><h2 class="t-section" id="tr-t">Tasks</h2></div>' + tabs + body + '</section></div>';
     return { nav: 'tasks', body: top + cols, toast: st.toast, overlay: tov || undefined };
   };
-  // What counts toward each requirement, under its progress row on Tasks and requirements.
+  // What counts toward each requirement, under its progress row on Requirements.
   var COUNTS = {
     'Service': 'Counts: events that give Service credit, and up to 5h an officer adds for service outside the chapter.',
     'Fellowship': 'Counts: events that give Fellowship credit.',
@@ -531,11 +537,11 @@
     var offBtns = function (v, full) { return officer ? U.btn('Who’s done', { v: v, icon: 'users', size: bsz(ctx), go: 'task-members', full: full }) + U.btn('Edit task', { v: v, icon: 'pencil', size: bsz(ctx), go: 'task-edit', full: full }) : ''; };
     if (isD(ctx)) {
       var side = (green ? green('lg') : '') + offBtns('invisible', true);
-      return { nav: 'tasks', back: 'Tasks and requirements', body: side ? '<div class="detail"><div>' + top + instr + note + '</div><div class="side">' + side + '</div></div>' : '<div>' + top + instr + note + '</div>', toast: st.toast }; // one page width: no 720px column
+      return { nav: 'tasks', back: 'Requirements', body: side ? '<div class="detail"><div>' + top + instr + note + '</div><div class="side">' + side + '</div></div>' : '<div>' + top + instr + note + '</div>', toast: st.toast }; // one page width: no 720px column
     }
     // Tablet: an officer's Who's done and Edit task go in the right column; the green action stays in the sticky action bar.
-    if (ctx.size === 'tablet' && officer) return { nav: 'tasks', back: 'Tasks and requirements', body: '<div class="detail"><div>' + top + instr + note + '</div><div class="side"><div class="side-btns">' + offBtns('invisible', true) + '</div></div></div>', actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
-    return { nav: 'tasks', back: 'Tasks and requirements', body: top + (officer ? '<div class="rq-acts" style="margin-bottom:16px">' + offBtns('default') + '</div>' : '') + instr + note, actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
+    if (ctx.size === 'tablet' && officer) return { nav: 'tasks', back: 'Requirements', body: '<div class="detail"><div>' + top + instr + note + '</div><div class="side"><div class="side-btns">' + offBtns('invisible', true) + '</div></div></div>', actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
+    return { nav: 'tasks', back: 'Requirements', body: top + (officer ? '<div class="rq-acts" style="margin-bottom:16px">' + offBtns('default') + '</div>' : '') + instr + note, actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
   };
 
   /* ================= The task form (with "A form" from Forms for tasks) ================= */
@@ -553,16 +559,16 @@
       (how === 'form' ? '<div class="field"><div class="f-label">Who approves</div><div class="f-hint">They’re notified of each submission.</div><div class="inp pick-one">' + U.av(D.member('ak'), 24) + '<span class="v"><span class="vt">Alex Kim</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Alex Kim', size: 'md', cls: 'clear' }) + '</div></div>' : '') +
       (edit ? '<div class="form-section"><h2 class="t-section">Delete task</h2>' + U.btn('Delete task…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:delete' }) + '</div>' : '');
     var label = edit ? 'Save changes' : how === 'form' ? 'Next: build the form' : 'Create task';
-    var green = function (size, cls) { return U.btn(label, { v: 'primary', size: size, cls: cls, act: edit ? 'rs:' + R + ':overlay:audience' : how === 'form' ? 'go:form-editor' : 'rst:tasks:toast:|Saved.' }); };
-    var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'tasks' }); };
+    var green = function (size, cls) { return U.btn(label, { v: 'primary', size: size, cls: cls, act: edit ? 'rs:' + R + ':overlay:audience' : how === 'form' ? 'go:form-editor' : 'rst:requirements:tab:tasks|Saved.' }); };
+    var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'requirements' }); };
     var b = bar2(ctx, green, cancel);
     var overlay = '';
     if (st.overlay === 'audience') overlay = confirmBox(ctx, { title: 'Save who it’s for?', text: '12 members get this task and 3 lose it.',
       affected: U.box({ body: '<div class="row"><div class="row-main"><div class="row-title">Get it</div><div class="row-meta">Associates: 12 members</div></div></div><div class="row"><div class="row-main"><div class="row-title">Lose it</div><div class="row-meta">Liam Patel, Zoe Martinez, Ryan Cooper</div></div></div>' }),
       go: function (size) { return U.btn('Save changes', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
     if (st.overlay === 'delete') overlay = confirmBox(ctx, { title: 'Delete Read the chapter bylaws?', text: 'It leaves the task lists of 18 members, and the record of who did it goes too.',
-      go: function (size) { return U.btn('Delete task', { v: 'danger', size: size, act: 'rst:tasks:toast:|Deleted.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
-    return { nav: 'tasks', back: 'Tasks and requirements', width: 'form', body: head(ctx, edit ? 'Edit Read the chapter bylaws' : 'New task') + flash + '<div class="form">' + form + b.foot + '</div>', actionBar: b.actionBar, overlay: overlay, toast: st.toast };
+      go: function (size) { return U.btn('Delete task', { v: 'danger', size: size, act: 'rst:requirements:tab:tasks|Deleted.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
+    return { nav: 'requirements', back: 'Manage requirements', width: 'form', body: head(ctx, edit ? 'Edit Read the chapter bylaws' : 'New task') + flash + '<div class="form">' + form + b.foot + '</div>', actionBar: b.actionBar, overlay: overlay, toast: st.toast };
   };
   S.taskEdit = function (ctx, st) { st = st || {}; var s = {}; for (var k in st) s[k] = st[k]; s.edit = true; return S.taskNew(ctx, s); };
 
@@ -582,12 +588,12 @@
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = st.none ? [] : (tm ? tm.rows : TM).filter(function (r) { return tab === 'all' || r[1] === tab || (tab === 'overdue' && r[1] === 'sentback'); });
     var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Member status</th>';
-    if (st.loading) return { nav: 'tasks', back: 'Tasks and requirements', width: d ? 'wide' : '', body: top + U.box({ body: tableBox({ head: head2, rows: '' }) + U.skelRows(5) }) };
+    if (st.loading) return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + U.box({ body: tableBox({ head: head2, rows: '' }) + U.skelRows(5) }) };
     var empties = { overdue: 'No one is overdue.', done: 'No one has done it yet.', waiting: 'Nothing is waiting for approval.' };
     var box;
     if (!rows.length) box = U.box({ body: U.emptyRow(empties[tab] || 'No one is overdue.') });
     else box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr class="link" data-go="submission"><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: isP(ctx) }) });
-    return { nav: 'tasks', back: 'Tasks and requirements', width: d ? 'wide' : '', body: top + box + (tab === 'all' && !st.loading && (!tm || tc.all > rows.length) ? pager(ctx, tm ? rows.length : 10, tm ? tc.all : 48) : ''), toast: st.toast };
+    return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box, toast: st.toast }; // every member on one page (How a list loads more, rule A)
   };
 
   /* ================= Leaderboards ================= */
@@ -650,8 +656,28 @@
   // The Filter panel (Components › Filter panel): "PNM class", a combobox with search (the list grows every term; Kingsley,
   // 2026-12-08: which control to use), and "Group by PNM class", a checkbox. Tablet and desktop: a 360px popover under the Filter
   // button, applying as it changes, "Clear all" a link at its bottom. Phones: a sheet with "Clear all" and "Show 18 members".
+  // A task's board (Kingsley, 2026-12-09: tasks are never tabs; a task is chosen in Filter). Everyone the task is for, ranked by when
+  // they did it, earliest first; those who haven't share the last rank. [title, due line, who it's for]
+  var LB_TASKS = [['Sign up for a spring interview slot', 'Was due Fri, Mar 12', 'pnm'], ['Sign the risk waiver', 'Was due Fri, Mar 12', 'all'], ['Read the chapter bylaws', 'Due Fri, Apr 2', 'pnm']];
+  function lbDay(v) { var day = 15 + v; return day <= 28 ? 'Feb ' + day : day <= 59 ? 'Mar ' + (day - 28) : 'Apr ' + (day - 59); } // v: days after Feb 15
+  function lbTaskBoard(t) {
+    var seed = t[0].length * 104729, rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    var rows = lbAll().filter(function (m) { return t[2] === 'all' || m.type === 'Potential New Member'; }).map(function (m) { var r = rnd(); return { m: m, v: r < 0.22 ? null : 1 + Math.floor(r * 30) }; });
+    rows.sort(function (a, b) { return (a.v == null) - (b.v == null) || (a.v || 0) - (b.v || 0) || (a.m.first + ' ' + a.m.last).localeCompare(b.m.first + ' ' + b.m.last); });
+    var last = null, rank = 0;
+    return rows.map(function (r, i) { var k = r.v == null ? 'none' : r.v; if (k !== last) { rank = i + 1; last = k; } return { m: r.m, v: r.v, rank: rank }; });
+  }
   function lbFilterBody(ctx, st, cls, group, classes) {
-    var listOpen = st.overlay === 'filter-cls';
+    var listOpen = st.overlay === 'filter-cls', task = st.task || '', taskOpen = st.overlay === 'filter-task';
+    // "Task", first: a combobox with search (tasks pile up through the term). Choosing one shows its board in place of the requirement's.
+    var tClear = task ? U.btn('', { v: 'icon', icon: 'x', aria: 'Clear task', size: 'md', cls: 'clear', act: 'rsm:leaderboards:task=|sort=|dir=|overlay=filter|page=1|more=' }) : '';
+    var tCombo = '<div class="inp rq-combo' + (taskOpen ? ' focus' : '') + '" role="combobox" aria-expanded="' + taskOpen + '" aria-controls="rq-task-list" aria-label="Task" data-act="rs:leaderboards:overlay:' + (taskOpen ? 'filter' : 'filter-task') + '" tabindex="0">' +
+      I('search', 16) + '<span class="v">' + (task ? '<span class="vt">' + esc(task) + '</span>' : '<span class="ph-text">No task</span>') + '</span>' + tClear + I('chevron-down', 16) + '</div>';
+    var tList = taskOpen ? '<div class="rq-combo-list" id="rq-task-list" role="listbox" aria-label="Task">' + [['No task', '', '']].concat(LB_TASKS).map(function (o) {
+      var v = o[2] ? o[0] : '', on = v === task;
+      return '<a href="#" class="menu-item sel-opt ds-opt" role="option" aria-selected="' + on + '" data-act="rsm:leaderboards:task=' + v + '|group=|sort=|dir=|overlay=filter|page=1|more="><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t"><span>' + esc(o[0]) + '</span>' + (o[1] ? '<span class="ds-d">' + esc(o[1]) + '</span>' : '') + '</span></a>';
+    }).join('') + '</div>' : '';
+    var taskField = U.field({ label: 'Task', input: tCombo + tList }) + '<div style="height:16px"></div>';
     var clear = cls ? U.btn('', { v: 'icon', icon: 'x', aria: 'Clear PNM class', size: 'md', cls: 'clear', act: 'rsm:leaderboards:cls=|overlay=filter|page=1|more=' }) : '';
     var combo = '<div class="inp rq-combo' + (listOpen ? ' focus' : '') + (group ? ' disabled' : '') + '" role="combobox" aria-expanded="' + listOpen + '" aria-controls="rq-cls-list" aria-label="PNM class"' + (group ? ' aria-disabled="true"' : ' data-act="rs:leaderboards:overlay:' + (listOpen ? 'filter' : 'filter-cls') + '"') + ' tabindex="0">' +
       I('search', 16) + '<span class="v">' + (cls ? '<span class="vt">' + esc(cls) + '</span>' : '<span class="ph-text">Any PNM class</span>') + '</span>' + clear + I('chevron-down', 16) + '</div>';
@@ -660,12 +686,15 @@
       var on = o[1] === (cls || '');
       return '<a href="#" class="menu-item sel-opt" role="option" aria-selected="' + on + '" data-act="rsm:leaderboards:cls=' + o[1] + '|overlay=filter|page=1|more="><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span class="sel-t">' + esc(o[0]) + '</span></a>';
     }).join('') + '</div>' : '';
-    return U.field({ label: 'PNM class', input: combo + listH, hint: group ? 'Grouped by PNM class shows every class.' : null }) +
-      '<div style="margin-top:8px">' + U.check(group, 'Group by PNM class', 'One row per class, ranked by its members’ average.', 'rsm:leaderboards:group=' + (group ? '' : 'true') + '|cls=|sort=|dir=|page=1|more=|overlay=filter') + '</div>';
+    var grp = task ? '<label class="check-row is-disabled" aria-disabled="true"><span class="cb" role="checkbox" aria-checked="false" aria-disabled="true"></span><span><span>Group by PNM class</span><div class="row-meta">Grouping compares requirement credit, not tasks.</div></span></label>'
+      : U.check(group, 'Group by PNM class', 'One row per class, ranked by its members’ average.', 'rsm:leaderboards:group=' + (group ? '' : 'true') + '|cls=|sort=|dir=|page=1|more=|overlay=filter');
+    return taskField + U.field({ label: 'PNM class', input: combo + listH, hint: group ? 'Grouped by PNM class shows every class.' : null }) +
+      '<div style="margin-top:8px">' + grp + '</div>';
   }
   // st.req ; st.cls (a PNM class shown on its own; 'pledge' = Spring 2027, kept for older frames) ; st.group (grouped by PNM class)
   // st.sort, st.dir (the sorted header) ; st.who (older frames: a class, or 'compare' = grouped)
-  // st.overlay: filter (the Filter panel open) | filter-cls (its PNM class list open) | per (Rows per page open) ; st.per (25 | 50 | 100,
+  // st.task (a task's board, chosen in Filter; Kingsley, 2026-12-09)
+  // st.overlay: filter (the Filter panel open) | filter-task (its Task list open) | filter-cls (its PNM class list open) | per (Rows per page open) ; st.per (25 | 50 | 100,
   // or ':n') ; st.page ; st.more (phones: 50 more) ; st.empty ; st.loading
   S.leaderboards = function (ctx, st) {
     st = st || {};
@@ -674,49 +703,50 @@
     // with permission get "Add a requirement" (the requirement form).
     if (!td('lb.reqs', LB_REQS).length) return { nav: 'leaderboards', body: '<div class="ph c">' + SCR.termTitle(ctx, 'Leaderboards', { next: false }) + '</div>' + U.box({ body: U.empty({ icon: 'list-ordered', title: 'No leaderboards yet', text: 'A leaderboard shows for each requirement once officers add one.', btn: ctx.role !== 'member' ? U.btn('Add a requirement', { size: bsz(ctx), go: 'req-form' }) : '' }) }), toast: st.toast };
     var classes = lbClasses();
-    var compare = !!st.group || st.who === 'compare';
+    var task = LB_TASKS.filter(function (t) { return t[0] === st.task; })[0] || null;
+    var compare = !task && (!!st.group || st.who === 'compare');
     var who = compare ? '' : st.cls === 'pledge' ? 'Spring 2027' : (st.cls || (st.who && String(st.who).charAt(0) !== ':' ? st.who : '') || '');
-    var rows = lbBoard(req);
+    var rows = task ? lbTaskBoard(task) : lbBoard(req);
     if (who) rows = rows.filter(function (r) { return r.m.cls === who; });
-    rows = lbRank(rows);
+    if (!task) rows = lbRank(rows);
     // Sorting (tablet and desktop): Credit, most first, to start, which is rank order. The rank always says where the member stands.
-    var DEF = ['credit', 'desc'], so = lbSortBy(st, DEF);
+    // A task's board: Done on, earliest first.
+    var DEF = task ? ['credit', 'asc'] : ['credit', 'desc'], so = lbSortBy(st, DEF);
     if (so.k === 'name') rows = rows.slice().sort(function (a, b) { return so.s * (a.m.first + ' ' + a.m.last).localeCompare(b.m.first + ' ' + b.m.last); });
     else if (so.k === 'cls') rows = rows.slice().sort(function (a, b) { return so.s * (termN(a.m.cls) - termN(b.m.cls)) || a.rank - b.rank; });
-    else if (so.k === 'credit' && so.s === 1) rows = rows.slice().reverse();
+    else if (so.k === 'credit' && so.s === (task ? -1 : 1)) rows = rows.slice().reverse();
     var total = rows.length;
-    var fOpen = st.overlay === 'filter' || st.overlay === 'filter-cls', nOn = (who ? 1 : 0) + (compare ? 1 : 0);
+    var fOpen = st.overlay === 'filter' || st.overlay === 'filter-cls' || st.overlay === 'filter-task', nOn = (task ? 1 : 0) + (who ? 1 : 0) + (compare ? 1 : 0);
     var fBtn = '<button type="button" class="btn' + (isP(ctx) ? ' lg' : '') + '" aria-haspopup="dialog" aria-expanded="' + fOpen + '" data-act="rs:leaderboards:overlay:' + (fOpen ? '' : 'filter') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nOn ? U.counter(nOn) : '') + '</button>';
-    var fPop = fOpen && !isP(ctx) ? '<div class="popover menu open-in ro-fpop" role="dialog" aria-label="Filter the leaderboard">' + lbFilterBody(ctx, st, who, compare, classes) + '<div style="margin-top:16px"><a href="#" data-act="rsm:leaderboards:cls=|group=|sort=|dir=|page=1|more=|overlay=filter">Clear all</a></div></div>' : '';
+    var fPop = fOpen && !isP(ctx) ? '<div class="popover menu open-in ro-fpop" role="dialog" aria-label="Filter the leaderboard">' + lbFilterBody(ctx, st, who, compare, classes) + '<div style="margin-top:16px"><a href="#" data-act="rsm:leaderboards:task=|cls=|group=|sort=|dir=|page=1|more=|overlay=filter">Clear all</a></div></div>' : '';
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="' + act + '">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
-    var chips = nOn ? '<div class="chips">' + (who ? chip('PNM class', who, 'rsm:leaderboards:cls=|who=|page=1|more=') : '') + (compare ? chip('Grouped by', 'PNM class', 'rsm:leaderboards:group=|who=|sort=|dir=|page=1') : '') +
-      '<a href="#" data-act="rsm:leaderboards:cls=|who=|group=|sort=|dir=|page=1|more=">Clear filters</a></div>' : '';
+    var chips = nOn ? '<div class="chips">' + (task ? chip('Task', task[0], 'rsm:leaderboards:task=|sort=|dir=|page=1|more=') : '') + (who ? chip('PNM class', who, 'rsm:leaderboards:cls=|who=|page=1|more=') : '') + (compare ? chip('Grouped by', 'PNM class', 'rsm:leaderboards:group=|who=|sort=|dir=|page=1') : '') +
+      '<a href="#" data-act="rsm:leaderboards:task=|cls=|who=|group=|sort=|dir=|page=1|more=">Clear filters</a></div>' : '';
     var top = '<div class="ph c">' + SCR.termTitle(ctx, 'Leaderboards', { next: false }) + '</div>' + // the term in the title, ‹ Spring 2027 › (Kingsley, 2026-12-07)
-      '<div class="bleed rq-lbtabs">' + U.tabs(td('lb.reqs', LB_REQS).map(function (r) { return { t: r, cur: r === req, act: 'rsm:leaderboards:req=' + r + '|page=1|more=' }; })) + '</div>' +
+      '<div class="bleed rq-lbtabs">' + U.tabs(td('lb.reqs', LB_REQS).map(function (r) { return { t: r, cur: !task && r === req, act: 'rsm:leaderboards:req=' + r + '|task=|sort=|dir=|page=1|more=' }; })) + '</div>' +
       // No Who select (Kingsley, 2026-12-08): the Filter button, on desktop in the header row, then the filter chips.
       '<div class="searchrow rq-lbbar"><span class="menu-anchor r">' + fBtn + fPop + '</span></div>' + chips;
     var mine = rows.filter(function (r) { return r.m.id === D.me; })[0];
     var aside = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : '';
     var perRaw = String(st.per || 50), per = perRaw.charAt(0) === ':' ? LB_PER[+perRaw.slice(1)] : +perRaw;
-    var page = +(st.page || 1), from = (page - 1) * per, shown = d ? rows.slice(from, from + per) : rows.slice(0, st.more ? 100 : 50);
-    var fig = function (r, cls) { return '<span class="' + cls + ' tnum ' + (r.v ? 'strong' : 'muted') + '">' + lbFig(r.v, hours) + '</span>'; };
+    var page = +(st.page || 1), from = (page - 1) * per, shown = rows; // a board is as long as the actives: everyone on one page at every width (How a list loads more, rule A)
+    var fig = function (r, cls) { return task ? '<span class="' + cls + ' tnum ' + (r.v != null ? 'strong' : 'muted') + '">' + (r.v != null ? lbDay(r.v) : 'Not yet') + '</span>' : '<span class="' + cls + ' tnum ' + (r.v ? 'strong' : 'muted') + '">' + lbFig(r.v, hours) + '</span>'; };
+    var boxT = task ? task[0] : req, figTh = task ? lbTh('Done on', 'credit', st, DEF, 'asc', true) : lbTh('Credit', 'credit', st, DEF, 'desc', true);
     var body;
     if (st.loading) body = U.box({ title: req, body: U.skelRows(5) });
     else if (st.empty) body = U.box({ title: req, body: U.emptyRow('No ' + req + ' credit yet this term.') });
     else if (compare) body = lbCompare(ctx, req, hours, st);
     else if (!isP(ctx)) {
-      // Tablet: the desktop's table at touch sizes, with Show more under it as on phones.
+      // Tablet and desktop: the table, every member (rule A).
       var tr = shown.map(function (r) { var me = r.m.id === D.me; return '<tr' + (me ? ' class="rq-me"' : '') + '><td class="r rq-rank">' + r.rank + '</td><td><span class="who">' + U.av(r.m, 24) + '<span class="strong">' + esc(U.name(r.m)) + '</span>' + (me ? U.lbl('accent', 'You') : '') + '</span></td><td class="nw">' + esc(r.m.cls) + '</td><td class="r">' + fig(r, '') + '</td></tr>'; }).join('');
-      body = U.box({ title: req, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + lbTh('Credit', 'credit', st, DEF, 'desc', true), rows: tr }) }) + (!d ? (shown.length < total ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:leaderboards:more:true' }) + '</div>' : '') :
-        U.pager({ from: from + 1, to: Math.min(from + per, total), total: total, per: per, open: st.overlay === 'per', openAct: 'rs:leaderboards:overlay:' + (st.overlay === 'per' ? '' : 'per'), pickAct: 'rsm:leaderboards:overlay=|page=1|per=', prevAct: 'rs:leaderboards:page:' + (page - 1), nextAct: 'rs:leaderboards:page:' + (page + 1) }));
+      body = U.box({ title: boxT, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + figTh, rows: tr }) });
     } else {
-      body = U.box({ title: req, aside: aside, body: shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join('') }) +
-        (shown.length < total ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:leaderboards:more:true' }) + '</div>' : '');
+      body = U.box({ title: boxT, aside: aside, body: shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join('') });
     }
     // Phones: the Filter panel is a sheet, its footer "Clear all" beside a green "Show 18 members" with the live count.
     var nShow = compare ? classes.length : total;
     var overlay = fOpen && isP(ctx) ? SCR.sheet(ctx, { title: 'Filter the leaderboard', body: lbFilterBody(ctx, st, who, compare, classes), cls: 'tall',
-      foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:leaderboards:cls=|who=|group=|sort=|dir=|page=1|more=|overlay=filter' }) + U.btn('Show ' + nShow + (compare ? ' classes' : nShow === 1 ? ' member' : ' members'), { v: 'primary', size: 'lg', cls: 'grow', act: 'rs:leaderboards:overlay:', attrs: { style: 'flex:1' } }) }) : '';
+      foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:leaderboards:task=|cls=|who=|group=|sort=|dir=|page=1|more=|overlay=filter' }) + U.btn('Show ' + nShow + (compare ? ' classes' : nShow === 1 ? ' member' : ' members'), { v: 'primary', size: 'lg', cls: 'grow', act: 'rs:leaderboards:overlay:', attrs: { style: 'flex:1' } }) }) : '';
     return { nav: 'leaderboards', body: top + body, overlay: overlay, toast: st.toast };
   };
   // Adjusted: Jordan Lee's profile, where their Service requirement was lowered to 8h for the term. st.tip shows the info popover.
@@ -741,6 +771,67 @@
   S.reqFormEdit = function (ctx, st) { st = st || {}; var s = {}; for (var k in st) s[k] = st[k]; s.mode = 'edit'; var r = S.reqForm(ctx, s); r.back = 'Service'; return r; };
   for (var k in NAMES) S[k] = S[NAMES[k]];
   // Underline tabs scroll so the current tab is in view (Components › Underline tabs), in the demo and the board frames.
-  function tabsIntoView(root) { (root || document).querySelectorAll('.tabs').forEach(function (n) { var c = n.querySelector('.tab.cur'); if (!c || n.scrollWidth <= n.clientWidth) return; var right = c.offsetLeft + c.offsetWidth - n.offsetLeft; if (right > n.clientWidth) n.scrollLeft = right - n.clientWidth + 16; }); }
+  // Tablet and desktop never scroll a tab row sideways (Kingsley, 2026-12-09: a mouse can't drag it): the tabs that fit show in
+  // order, then "More", a menu of the rest (Underline tabs › Too many to fit). The current tab always stays in the row, in its
+  // last place. The split is worked out again whenever the row's width changes.
+  function tabsIntoView(root) {
+    (root || document).querySelectorAll('.tabs').forEach(function (n) {
+      if (n.closest('.sz-tablet, .sz-desktop')) { fitTabs(n); watchTabs(n); return; }
+      var c = n.querySelector('.tab.cur'); if (!c || n.scrollWidth <= n.clientWidth) return; var right = c.offsetLeft + c.offsetWidth - n.offsetLeft; if (right > n.clientWidth) n.scrollLeft = right - n.clientWidth + 16;
+    });
+  }
+  function closeMore(n) {
+    var m = n.__moreMenu; if (m) { m.remove(); n.__moreMenu = null; }
+    var b = n.querySelector('.tab-more'); if (b) b.setAttribute('aria-expanded', 'false');
+  }
+  function fitTabs(n) {
+    closeMore(n);
+    var old = n.querySelector('.tab-more'); if (old) old.remove();
+    var tabs = [].slice.call(n.querySelectorAll('.tab'));
+    tabs.forEach(function (t) { t.classList.remove('tm-hid'); });
+    n.classList.remove('has-more');
+    if (n.scrollWidth <= n.clientWidth + 1) return;
+    n.classList.add('has-more'); n.scrollLeft = 0;
+    var more = document.createElement('button');
+    more.type = 'button'; more.className = 'tab tab-more'; more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-expanded', 'false');
+    more.innerHTML = '<span class="tab-in"><span class="lt">More</span>' + I('chevron-down', 16) + '</span>';
+    n.appendChild(more);
+    // Hide from the end, never the current tab, until the row fits: the current tab ends up last in the row.
+    for (var i = tabs.length - 1; i >= 0 && n.scrollWidth > n.clientWidth + 1; i--) { if (!tabs[i].classList.contains('cur')) tabs[i].classList.add('tm-hid'); }
+    more.addEventListener('click', function (e) { e.stopPropagation(); if (n.__moreMenu) { closeMore(n); return; } openMore(n, more, e.detail === 0); });
+    more.addEventListener('keydown', function (e) { if (e.key === 'ArrowDown' && !n.__moreMenu) { e.preventDefault(); openMore(n, more, true); } });
+  }
+  function openMore(n, more, kb) {
+    var host = n.parentElement; if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    var hidden = [].slice.call(n.querySelectorAll('.tab.tm-hid'));
+    var m = document.createElement('div');
+    m.className = 'popover menu open-in tab-more-menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'More tabs');
+    m.innerHTML = hidden.map(function (t) {
+      var act = t.getAttribute('data-act'), go = t.getAttribute('data-go'), c = t.querySelector('.counter');
+      return '<a href="#" class="menu-item" role="menuitem"' + (act ? ' data-act="' + esc(act) + '"' : '') + (go ? ' data-go="' + esc(go) + '"' : '') + '><span>' + esc(t.querySelector('.lt').textContent) + '</span>' + (c ? c.outerHTML : '') + '</a>';
+    }).join('');
+    host.appendChild(m);
+    // 4px under "More", left-aligned to it; right-aligned when it would pass the row's edge. The demo's frame is scaled, so offsets are unscaled.
+    var hr = host.getBoundingClientRect(), br = more.getBoundingClientRect(), s = hr.width / (host.offsetWidth || 1) || 1;
+    var left = (br.left - hr.left) / s, top = (br.bottom - hr.top) / s + 4;
+    if (left + m.offsetWidth > host.clientWidth) left = Math.max(0, (br.right - hr.left) / s - m.offsetWidth);
+    m.style.left = left + 'px'; m.style.top = top + 'px';
+    n.__moreMenu = m; more.setAttribute('aria-expanded', 'true');
+    var items = [].slice.call(m.querySelectorAll('.menu-item'));
+    if (kb && items[0]) items[0].focus();
+    m.addEventListener('keydown', function (e) {
+      var i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); var j = e.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1); items[j].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMore(n); more.focus(); }
+    });
+    setTimeout(function () {
+      document.addEventListener('click', function off(e) { if (!m.contains(e.target)) closeMore(n); document.removeEventListener('click', off, true); }, true);
+    }, 0);
+  }
+  function watchTabs(n) {
+    if (n.__tabsWatch || !window.ResizeObserver) return;
+    var w = 0, ro = new ResizeObserver(function () { var nw = n.parentElement ? n.parentElement.clientWidth : 0; if (nw === w) return; w = nw; if (n.isConnected) fitTabs(n); else ro.disconnect(); });
+    ro.observe(n.parentElement || n); n.__tabsWatch = ro;
+  }
   window.REQ = { TASKS: TASKS, tabsIntoView: tabsIntoView };
 })();

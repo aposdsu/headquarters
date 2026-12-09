@@ -61,7 +61,17 @@ window.DATA = (function () {
   MORE_ACTIVE.forEach(function (s, i) { var p = s.split(' '); others.push(['qa' + i, p[0], p[1], PRON[p[2]], 'Active', CLASSES[i % CLASSES.length]]); });
   MORE_PNM.forEach(function (s, i) { var p = s.split(' '); others.push(['qp' + i, p[0], p[1], PRON[p[2]], 'Potential New Member', 'Spring 2027']); });
   others = others.map(function (o) { return m(o[0], o[1], o[2], o[3], o[4], o[5], ''); });
-  var byId = {}; members.forEach(function (x) { byId[x.id] = x; }); others.forEach(function (x) { byId[x.id] = x; });
+  // The chapter's other account types (Kingsley, 2026-12-09: the Members directory has a tab for every account type): a few
+  // members for the Associates, Half actives, Leave of absence and Bad standing tabs. Kept out of `members` and `others`, so the
+  // lists, leaderboards and tables that draw those stay as they were.
+  var rosterMore = [
+    m('ah', 'Ava', 'Hughes', 'she/her', 'Associate', 'Fall 2024', ''), m('bw', 'Blake', 'Ward', 'he/him', 'Associate', 'Spring 2025', ''), m('ck', 'Cora', 'Kemp', 'she/her', 'Associate', 'Fall 2025', ''),
+    m('dn', 'Dante', 'Nolan', 'he/him', 'Half active', 'Fall 2023', ''), m('ep', 'Erin', 'Pace', 'she/her', 'Half active', 'Spring 2024', ''), m('fb', 'Finn', 'Bauer', 'he/him', 'Half active', 'Fall 2024', ''),
+    m('gm', 'Gia', 'Marsh', 'she/her', 'Half active', 'Spring 2025', ''), m('hq', 'Hugo', 'Quinn', 'he/him', 'Half active', 'Fall 2025', ''), m('iv', 'Iris', 'Vance', 'she/her', 'Half active', 'Spring 2026', ''),
+    m('jw', 'Jude', 'Wolfe', 'they/them', 'Leave of absence', 'Fall 2023', ''), m('kd', 'Kira', 'Dunn', 'she/her', 'Leave of absence', 'Spring 2024', ''), m('lb', 'Luca', 'Black', 'he/him', 'Leave of absence', 'Fall 2025', ''),
+    m('mf', 'Mira', 'Frost', 'she/her', 'Bad standing', 'Spring 2024', ''), m('nh', 'Nate', 'Hale', 'he/him', 'Bad standing', 'Fall 2024', '')
+  ];
+  var byId = {}; members.forEach(function (x) { byId[x.id] = x; }); others.forEach(function (x) { byId[x.id] = x; }); rosterMore.forEach(function (x) { byId[x.id] = x; });
 
   return {
     chapter: { app: 'APO HQ', term: 'Spring 2027', week: 'Week 7 of 16', today: 'Mon, Mar 15' },
@@ -69,7 +79,8 @@ window.DATA = (function () {
     members: members,
     others: others, // the rest of the chapter (see above): everyone = members.concat(others)
     member: function (id) { return byId[id]; },
-    counts: { Active: 52, 'Potential New Member': 18, Alum: 531 },
+    rosterMore: rosterMore,
+    counts: { Active: 52, 'Potential New Member': 18, Alum: 531, Associate: 3, 'Half active': 6, 'Leave of absence': 3, 'Bad standing': 2, Officers: 8 },
 
     // The signed-in member's progress. Statuses follow DESIGN.md's Progress row table.
     progress: [

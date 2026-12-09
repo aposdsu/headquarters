@@ -52,23 +52,44 @@
     { id: 'service', name: 'Service Committee', pos: [['Service Chair', ['sg']], ['Project Lead', ['nw', 'gl']], ['Publicity', []], ['Campus Liaison', ['ak']]] }
   ];
   window.PM_GROUPS = GROUPS; // Search (screens.js) finds groups and positions by name
+  // Assign positions on desktop (Kingsley, 2026-12-09): a position's grip drags it to another group's box, which moves it there.
+  var pmDrag = null;
+  function pmClear() { Array.prototype.forEach.call(document.querySelectorAll('#device .pm-asg-row.cm-dragged, #device .box.cm-drop'), function (n) { n.classList.remove('cm-dragged', 'cm-drop'); }); }
+  document.addEventListener('dragstart', function (e) { var h = e.target.closest && e.target.closest('[data-pmdrag]'); if (!h) return; pmDrag = h.getAttribute('data-pmdrag'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', pmDrag.split(':').slice(1).join(':')); } catch (x) { /* older browsers */ } var r = h.closest('.pm-asg-row'); if (r) setTimeout(function () { r.classList.add('cm-dragged'); }, 0); });
+  document.addEventListener('dragend', function () { pmDrag = null; pmClear(); });
+  document.addEventListener('dragover', function (e) {
+    if (!pmDrag) return; var t = e.target.closest && e.target.closest('[data-pmdrop]'), ok = t && t.getAttribute('data-pmdrop') !== pmDrag.split(':')[0];
+    Array.prototype.forEach.call(document.querySelectorAll('#device .box.cm-drop'), function (n) { if (!t || n.parentNode !== t) n.classList.remove('cm-drop'); });
+    if (!ok) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; var b = t.querySelector('.box'); if (b) b.classList.add('cm-drop');
+  });
+  document.addEventListener('drop', function (e) {
+    var t = pmDrag && e.target.closest && e.target.closest('[data-pmdrop]'); if (!t) return;
+    var to = t.getAttribute('data-pmdrop'); if (to === pmDrag.split(':')[0]) return; e.preventDefault();
+    var from = GROUPS.filter(function (g) { return g.id === pmDrag.split(':')[0]; })[0], dest = GROUPS.filter(function (g) { return g.id === to; })[0];
+    // Into or out of the executive board asks first (Moving a position); otherwise it moves at once, with Undo.
+    var act = from && dest && !!from.exec !== !!dest.exec ? 'rsm:groups-assign:overlay=move|mvp=' + pmDrag + '|mvto=' + to : 'rsm:groups-assign:moved=' + pmDrag + '>' + to;
+    pmDrag = null; pmClear();
+    var root = t.closest('.hq'), b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', act);
+    if (root) { root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b); }
+  });
   // A group just made with New group (st.added on the Groups page).
   var NEW_GROUP = { id: 'alumni', name: 'Alumni Relations Committee', pos: [] };
   function holders(g) { var s = {}; g.pos.forEach(function (p) { p[1].forEach(function (x) { s[x] = 1; }); }); return Object.keys(s).length; }
   var PERMS = [
-    ['Members', ['Invite and import members', 'Edit member details', 'Change a member’s status', 'Remove members', 'Delete an account', 'Force a password reset', 'Download member details', 'Edit the family tree', 'Manage families']],
-    ['Events', ['Create events', 'Close events', 'Share calendars']],
-    ['Requirements and credit', ['Set requirements', 'Add credit by hand']],
-    ['Tasks', ['Create tasks', 'Approve form answers']],
+    ['Members', ['Invite and import members', 'Edit member details', 'Change a member’s status', 'Remove members', 'Delete an account', 'Force a password reset', 'Download CSVs', 'Edit the family tree', 'Manage families']],
+    ['Events', ['Create events', 'Suggest events (needs approval)', 'Close events', 'Share calendars']], // 2026-12-09: Suggest events (they need approval)
+    ['Requirements and tasks', ['Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers']], // 2026-12-09: tasks are set on Manage requirements
     ['Money', ['Manage dues and fees', 'Manage the ledger']],
     ['Telling people things', ['Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files']], // 2026-12-08: Post announcements (was Send); Publish blog posts (built in Spring)
-    ['Chapter', ['Manage groups and positions', 'Change permissions', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
+    ['Chapter', ['View reports', 'Manage groups and positions', 'Change permissions', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
   ];
+  // A short line under a permission whose name alone doesn't say enough (the role form).
+  var PERM_HINTS = { 'Create events': 'Straight onto the calendar. Also approves or declines suggested events in the Closing queue’s Waiting for approval box.', 'Suggest events (needs approval)': 'Their events wait in the Closing queue until someone with Create events approves them.', 'Download CSVs': 'Every Download CSV in HQ, on top of the page’s own permission.' };
   var ROLES = [
-    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download member details', 'Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Change a member’s status', 'Force a password reset'] },
+    { id: 'executive', name: 'Executive board', n: 14, grants: 1, perms: ['View reports', 'Create events', 'Close events', 'Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers', 'Delete an account', 'Download CSVs', 'Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files', 'Remove members', 'Edit member details', 'Change a member’s status', 'Force a password reset'] },
     { id: 'organiser', name: 'Event organiser', n: 2, grants: 3, perms: ['Create events', 'Close events'] },
     { id: 'money', name: 'Treasurer money', n: 3, grants: 1, perms: ['Manage dues and fees', 'Manage the ledger'] },
-    { id: 'members', name: 'Announcements', n: 1, grants: 3, perms: ['Post announcements'] } // the starter role for the exec board and the chair positions (2026-12-08)
+    { id: 'chair', name: 'Chair', n: 2, grants: 2, perms: ['Create events', 'Create tasks', 'Post announcements'] } // the starter role the admin grants to each chair position (2026-12-09)
   ];
   // [role, kind, to, term, (unused), lead]
   var GRANTS = [
@@ -77,6 +98,8 @@
     ['Event organiser', 'Position', 'Service Chair', TERM, null, 'briefcase'],
     ['Event organiser', 'Given to', 'Alex Kim', TERM, null, 'ak'],
     ['Treasurer money', 'Position', 'Treasurer', TERM, null, 'briefcase'],
+    ['Chair', 'Position', 'Service Chair', TERM, null, 'briefcase'],
+    ['Chair', 'Position', 'Fellowship Chair', TERM, null, 'briefcase'],
     ['Members', 'Account type', 'Active', TERM, null, 'id-card']
   ];
   var GRANTS0 = GRANTS;
@@ -159,33 +182,66 @@
   }
   // /groups/assign, the form page pattern: a term select, then a box per group with a row per position and a member picker.
   // st.term 'next' (Fall 2027: next term's holders start the transition tasks) ; st.open (the position whose picker list is open) ;
-  // st.invite (the "Invite someone new" fields open on Mentorship Lead) ; st.filled (Mentorship Lead filled, with an invitation) ; st.saving
-  var ASSIGN_PICK = ['gl', 'sg', 'hp', 'jl', 'lp'];
+  // st.saving ; st.pmenu (a position's "…" open) ; st.drag, st.over (a drag's still frame: the position's key, the group's id)
+  // st.overlay: move (st.mvp: the position's key, group:name ; st.mvto: the chosen group) ; st.moved (key>group, a move just made, with Undo)
+  // Only HQ members (Kingsley, 2026-12-09): no "Invite someone new"; everyone who isn't an alum first, then the alumni under a heading.
+  var ASSIGN_PICK = ['gl', 'sg', 'hp', 'jl', 'lp'], ASSIGN_ALUMNI = ['bc', 'ns'];
+  function groupsMoved(moved) {
+    if (!moved) return GROUPS;
+    var pr = String(moved).split('>'), from = pr[0].split(':')[0], name = pr[0].split(':').slice(1).join(':'), to = pr[1], moving = null;
+    var out = GROUPS.map(function (g) { return { id: g.id, name: g.name, exec: g.exec, pos: g.pos.filter(function (p) { if (g.id === from && p[0] === name) { moving = p; return false; } return true; }) }; });
+    out.forEach(function (g) { if (g.id === to && moving) g.pos = g.pos.concat([moving]); });
+    return out;
+  }
+  // Moving a position (Kingsley, 2026-12-09): one choice of group; from the current term on; past terms keep the group it was in.
+  function moveDialog(ctx, st, route) {
+    var key = st.mvp || 'exec:Historian', from = key.split(':')[0], name = key.split(':').slice(1).join(':');
+    var g0 = GROUPS.filter(function (g) { return g.id === from; })[0] || GROUPS[0], pos = g0.pos.filter(function (p) { return p[0] === name; })[0] || [name, []];
+    var to = st.mvto || '', gt = GROUPS.filter(function (g) { return g.id === to; })[0];
+    var rows = GROUPS.map(function (g) {
+      var now = g.id === from, on = g.id === to;
+      return '<div class="pick-row pm-mvrow' + (now ? ' now' : '') + '" role="radio" aria-checked="' + on + '"' + (now ? ' aria-disabled="true"' : ' tabindex="' + (on ? 0 : -1) + '" data-act="rsm:' + route + ':mvto=' + g.id + '"') + '><span class="rb' + (on ? ' on' : '') + '" aria-hidden="true"></span><span class="nm" style="flex:1">' + esc(g.name) + '</span>' + (now ? '<span class="t-small muted">Here now</span>' : '') + '</div>';
+    }).join('');
+    // Into or out of the executive board, with someone holding it this term: who becomes or stops being an officer (as Changing the executive board).
+    var execMove = gt && (!!gt.exec !== !!g0.exec) && pos[1].length;
+    var aff = execMove ? U.box({ body: pos[1].map(function (id) { return U.row({ lead: U.av(id, 32), title: esc(nm(id)) + (gt.exec ? ' becomes an officer' : ' stops being an officer') }); }).join('') }) + '<div style="height:16px"></div>' : '';
+    var body = aff + '<div class="box pm-mvlist" role="radiogroup" aria-label="Group">' + rows + '</div>' +
+      '<p class="t-small muted" style="margin-top:8px">It moves from ' + TERM + ' on. Past terms keep it in ' + esc(g0.name) + ', so their records and who was an officer then don’t change. Its holders, grants and history stay with it.</p>';
+    return SCR.modal(ctx, { title: 'Move ' + name, body: body, foot: foot(ctx, function (sz) { return U.btn('Move position', { v: 'primary', size: sz, disabled: !to, act: 'rsm:' + route + ':overlay=|mvto=|moved=' + key + '>' + to }); }), stack: true });
+  }
+  function movedToast(st, route) {
+    if (!st.moved) return null;
+    var pr = String(st.moved).split('>'), g = GROUPS.filter(function (x) { return x.id === pr[1]; })[0];
+    return U.toast('Moved ' + pr[0].split(':').slice(1).join(':') + ' to ' + (g ? g.name : 'the group') + '.', 'ok', 'Undo').replace('data-act="undo"', 'data-act="rsm:' + route + ':moved="');
+  }
   S.pmAssign = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), next = st.term === 'next', term = next ? NEXT : TERM, sz = d ? 24 : 32;
     var termSel = U.selectBtn({ value: term, aria: 'Term', act: rs('groups-assign', 'termOpen', !st.termOpen), open: !!st.termOpen, options: [TERM, NEXT], cur: term, pick: 'rsm:groups-assign:termOpen=false|open=|term=' });
     var termField = '<div class="field pm-asg-term"><div class="f-label"><span>Term</span></div>' + (next ? '<div class="f-hint">Next term’s holders made here start the usual transition tasks.</div>' : '') + termSel + '</div>';
     var holderRow = function (id) { var m = M(id); return U.chosen({ lead: U.av(m, sz), name: U.name(m), meta: m.type === 'Active' ? 'Active' : m.type }); };
-    var newRow = U.chosen({ lead: U.av(null, sz, { icon: 'mail' }), name: 'Riley Nguyen', meta: 'riley.nguyen@example.edu · Invited when you save' });
     var picker = function (g, p) {
-      var key = g.id + ':' + p[0], open = st.open === key, inviting = st.invite && p[0] === 'Mentorship Lead';
+      var key = g.id + ':' + p[0], open = st.open === key;
       var who = next ? (p[2] ? p[1] : []) : p[1];
-      var chosen = who.map(holderRow).join('') + (st.filled && p[0] === 'Mentorship Lead' && !next ? newRow : '');
-      var list = open ? '<div class="popover menu open-in pick-pop pm-asg-pop" role="listbox">' + ASSIGN_PICK.map(function (id) { var m = M(id); return '<div class="pick-row" role="option" data-act="rsm:groups-assign:open=">' + U.av(m, sz) + '<div style="min-width:0">' + (d ? '<span class="nm">' + esc(U.name(m)) + '</span> <span class="t-small muted">' + esc(m.cls) + '</span>' : '<div class="nm">' + esc(U.name(m)) + '</div><div class="t-small muted">' + esc(m.cls) + '</div>') + '</div></div>'; }).join('') +
-        '<div class="menu-div"></div><a href="#" class="menu-item" data-act="rsm:groups-assign:open=|invite=true">' + I('user-plus', 16) + 'Invite someone new</a></div>' : '';
-      var input = '<div class="pm-asg-in" data-act="rsm:groups-assign:invite=|open=' + (open ? '' : key) + '">' + U.input({ icon: 'search', ph: 'Search members', state: open ? 'focus' : '' }) + list + '</div>';
-      var invite = inviting ? '<div class="pm-asg-new">' + U.field({ label: 'Name', inp: { value: 'Riley Nguyen' } }) + U.field({ label: 'Email', inp: { value: 'riley.nguyen@example.edu', state: 'focus' } }) +
-        '<div class="btn-row" style="margin-top:12px">' + U.btn('Add', { size: d ? 'md' : 'lg', act: 'rsm:groups-assign:invite=|filled=true' }) + U.btn('Cancel', { v: 'invisible', size: d ? 'md' : 'lg', act: 'rsm:groups-assign:invite=' }) + '</div>' +
-        '<p class="t-small muted" style="margin-top:8px">The invitation goes when you save the page.</p></div>' : '';
-      return '<div class="row pm-asg-row"><div class="row-title pm-asg-name">' + esc(p[0]) + '</div><div class="pm-asg-pick">' + input + invite + (chosen ? '<div class="box" style="margin-top:8px">' + chosen + '</div>' : '') + '</div></div>';
+      var chosen = who.map(holderRow).join('');
+      var pickRow = function (id) { var m = M(id), meta = m.cls + ' · ' + m.type; return '<div class="pick-row" role="option" data-act="rsm:groups-assign:open=">' + U.av(m, sz) + '<div style="min-width:0">' + (d ? '<span class="nm">' + esc(U.name(m)) + '</span> <span class="t-small muted">' + esc(meta) + '</span>' : '<div class="nm">' + esc(U.name(m)) + '</div><div class="t-small muted">' + esc(meta) + '</div>') + '</div></div>'; };
+      var list = open ? '<div class="popover menu open-in pick-pop pm-asg-pop" role="listbox">' + ASSIGN_PICK.map(pickRow).join('') + '<div class="pick-h" role="presentation">Alumni</div>' + ASSIGN_ALUMNI.map(pickRow).join('') + '</div>' : '';
+      var input = '<div class="pm-asg-in" data-act="rsm:groups-assign:pmenu=|open=' + (open ? '' : key) + '">' + U.input({ icon: 'search', ph: 'Search members', state: open ? 'focus' : '' }) + list + '</div>';
+      // The position's "…": one item, Move to another group… On desktop a grip starts the row, to drag it to another group's box.
+      var mOpen = st.pmenu === key;
+      var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + p[0], size: d ? 'md' : 'lg', act: 'rsm:groups-assign:open=|pmenu=' + (mOpen ? '' : key) });
+      if (mOpen && ctx.size !== 'phone') more = '<span class="menu-anchor">' + more + '<div class="popover menu open-in pm-pmenu" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="rsm:groups-assign:pmenu=|overlay=move|mvp=' + key + '|mvto=">' + I('folder-input', 16) + 'Move to another group…</a></div></span>';
+      var grip = d ? '<span class="pm-grip" draggable="true" data-pmdrag="' + esc(key) + '" aria-hidden="true" title="Drag to another group">' + I('grip-vertical', 16) + '</span>' : '';
+      var chip = st.drag === key ? '<span class="cm-dragchip pm-chip">' + I('grip-vertical', 16) + '<span>' + esc(p[0]) + '</span></span>' : '';
+      return '<div class="row pm-asg-row' + (st.drag === key ? ' cm-dragged' : '') + '"><div class="row-title pm-asg-name">' + grip + '<span class="pm-asg-nm">' + esc(p[0]) + '</span>' + more + chip + '</div><div class="pm-asg-pick">' + input + (chosen ? '<div class="box" style="margin-top:8px">' + chosen + '</div>' : '') + '</div></div>';
     };
-    var boxes = GROUPS.map(function (g) { return U.box({ title: g.name, body: g.pos.map(function (p) { return picker(g, p); }).join(''), cls: g.pos.some(function (p) { return st.open === g.id + ':' + p[0]; }) ? 'pm-asg-openbox' : '' }); }).join('<div style="height:' + (d ? 24 : 16) + 'px"></div>');
-    var save = function (size, cls) { return U.btn(st.saving ? 'Saving…' : 'Save positions', { v: 'primary', size: size, cls: cls, loading: !!st.saving, loadingText: 'Saving…', act: 'rsm:groups-assign:filled=|invite=|open=|toast=Saved.' + (st.filled ? ' 1 invitation sent.' : '') }); };
+    var boxes = groupsMoved(st.moved).map(function (g) { return '<div data-pmdrop="' + g.id + '">' + U.box({ title: g.name, body: g.pos.length ? g.pos.map(function (p) { return picker(g, p); }).join('') : U.emptyRow('No positions.'), cls: (g.pos.some(function (p) { return st.open === g.id + ':' + p[0] || st.pmenu === g.id + ':' + p[0]; }) ? 'pm-asg-openbox cm-open' : '') + (st.over === g.id ? ' cm-drop' : '') }) + '</div>'; }).join('<div style="height:' + (d ? 24 : 16) + 'px"></div>');
+    var save = function (size, cls) { return U.btn(st.saving ? 'Saving…' : 'Save positions', { v: 'primary', size: size, cls: cls, loading: !!st.saving, loadingText: 'Saving…', act: 'rsm:groups-assign:open=|toast=Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'groups', disabled: !!st.saving }); };
     var body = head(ctx, 'Assign positions') + '<div class="form">' + termField + '</div><div style="height:24px"></div>' + boxes +
       (d ? '<div class="btn-row" style="margin-top:32px">' + save('md') + cancel('md') + '</div>' : '');
-    return { nav: 'groups', back: d ? null : 'Groups and positions', width: 'form', body: body, actionBar: save('bar', 'grow') + cancel('bar'), toast: st.toast };
+    var pmSheet = ctx.size === 'phone' && st.pmenu ? SCR.sheet(ctx, { title: st.pmenu.split(':').slice(1).join(':'), body: '<a href="#" class="menu-item" data-act="rsm:groups-assign:pmenu=|overlay=move|mvp=' + st.pmenu + '|mvto=">' + I('folder-input', 16) + 'Move to another group…</a>' }) : '';
+    return { nav: 'groups', back: d ? null : 'Groups and positions', width: 'form', body: body, actionBar: save('bar', 'grow') + cancel('bar'), overlay: st.overlay === 'move' ? moveDialog(ctx, st, 'groups-assign') : pmSheet, toast: movedToast(st, 'groups-assign') || st.toast };
   };
 
   /* ================= A position's page ================= */
@@ -222,17 +278,20 @@
       '<div class="pick-h">Overrides</div>' + (ovs.length ? ovs.map(function (o) {
         return '<div class="row"><div class="row-main"><div class="row-title">' + esc(o[0]) + '</div><div class="row-meta">Set by Diego Flores, ' + o[3] + '</div></div><div class="pm-ov-r">' + U.lbl('', o[1], o[2]) + (admin ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove override: ' + o[0], size: bsz(ctx), act: 'toast:Override removed.' }) : '') + '</div></div>';
       }).join('') : U.emptyRow('No overrides.')) + (admin ? linkRow('Add an override', 'plus', rs('position', 'overlay', 'override')) : '') });
-    var sub = '<p class="t-small muted" style="margin-top:4px"><a href="#" data-act="' + rs('group', 'id', 'exec') + '">Executive Board</a> · makes its holders officers</p>';
+    var mg = st.moved ? GROUPS.filter(function (g) { return g.id === String(st.moved).split('>')[1]; })[0] : null; // just moved: its new group
+    var sub = mg && !mg.exec ? '<p class="t-small muted" style="margin-top:4px"><a href="#" data-act="' + rs('group', 'id', mg.id) + '">' + esc(mg.name) + '</a></p>' : '<p class="t-small muted" style="margin-top:4px"><a href="#" data-act="' + rs('group', 'id', 'exec') + '">Executive Board</a> · makes its holders officers</p>';
     var p = ctx.size === 'phone';
     var rename = function (inv) { return U.btn('Rename', { v: inv ? 'invisible' : null, size: d ? null : 'lg', icon: 'pencil', act: rs('position', 'overlay', 'rename') }); };
+    // Move to another group (Kingsley, 2026-12-09): Moving a position, below Rename.
+    var move = function (inv) { return U.btn('Move to another group', { v: inv ? 'invisible' : null, size: d ? null : 'lg', icon: 'folder-input', act: 'rsm:position:overlay=move|mvp=exec:Treasurer|mvto=' }); };
     // Where Delete goes: last on the page on phones and tablets, last in the right column on desktop.
     var delP = admin ? U.btn('Delete position…', { v: 'danger-outline', size: bsz(ctx), act: rs('position', 'overlay', 'delete') }) : '';
     var boxes = '<div class="stack" style="margin-top:' + (p ? 16 : 24) + 'px">' + now + nextBox + hoBox + acctBox + permBox + '</div>';
     var facts = U.box({ body: U.fact('users', '2 holders this term') + U.fact('calendar-days', next === 'set' ? '2 holders next term' : 'No one next term yet') + U.fact('user', 'Created by <b class="strong">Diego Flores</b>, Dec 10') });
     var body = !p
-      ? '<div class="detail"><div><h1 class="t-page">' + name + '</h1>' + sub + boxes + (!d && delP ? '<div class="pm-del">' + delP + '</div>' : '') + '</div><div class="side">' + facts + (admin ? '<div>' + rename(true) + '</div>' : '') + (d ? delP : '') + '</div></div>'
-      : '<h1 class="t-page">' + name + '</h1>' + sub + '<div style="margin-top:16px">' + facts + '</div>' + (admin ? '<div class="btn-row" style="margin-top:16px">' + rename(false) + '</div>' : '') + boxes + (delP ? '<div class="pm-del">' + delP + '</div>' : '');
-    return { nav: 'groups', back: 'Executive Board', body: body, overlay: positionOverlay(ctx, st), toast: st.toast };
+      ? '<div class="detail"><div><h1 class="t-page">' + name + '</h1>' + sub + boxes + (!d && delP ? '<div class="pm-del">' + delP + '</div>' : '') + '</div><div class="side">' + facts + (admin ? '<div>' + rename(true) + move(true) + '</div>' : '') + (d ? delP : '') + '</div></div>'
+      : '<h1 class="t-page">' + name + '</h1>' + sub + '<div style="margin-top:16px">' + facts + '</div>' + (admin ? '<div class="btn-row" style="margin-top:16px">' + rename(false) + move(false) + '</div>' : '') + boxes + (delP ? '<div class="pm-del">' + delP + '</div>' : '');
+    return { nav: 'groups', back: mg ? mg.name : 'Executive Board', body: body, overlay: st.overlay === 'move' ? moveDialog(ctx, st, 'position') : positionOverlay(ctx, st), toast: movedToast(st, 'position') || st.toast };
   };
   function positionOverlay(ctx, st) {
     var o = st.overlay;
@@ -325,7 +384,7 @@
     var errs = st.errors === true || st.errors === 'true';
     var sections = PERMS.map(function (p, pi) {
       return '<div class="form-section pm-perm-sec"><div class="pm-sec-h"><h2 class="t-section">' + esc(p[0]) + '</h2><a href="#" class="t-small" data-act="' + rs('role', 'all' + pi, 'true') + '">Choose all</a></div>' +
-        '<div class="pm-checks">' + p[1].map(function (x) { return U.check(st['all' + pi] === 'true' || st['all' + pi] === true || r.perms.indexOf(x) >= 0, x); }).join('') + '</div></div>';
+        '<div class="pm-checks">' + p[1].map(function (x) { return U.check(st['all' + pi] === 'true' || st['all' + pi] === true || r.perms.indexOf(x) >= 0, x, PERM_HINTS[x]); }).join('') + '</div></div>';
     }).join('');
     var form = '<div class="form">' + U.field({ label: 'Name', hint: 'Such as Event organiser or Money team.', inp: { value: r.name, state: errs ? 'error' : '' }, err: errs ? 'Give the role a name.' : null }) +
       '<div class="field"><div class="f-label">Permissions</div><div class="f-hint">' + r.perms.length + ' chosen</div>' + (errs ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose at least one permission.</span></div>' : '') + '</div>' + sections + '</div>';
@@ -361,7 +420,7 @@
     ['Members', [['Edit member details', [['group', 'Executive board · Group: Executive Board · ' + TERM]]], ['Delete an account', [['group', 'Executive board · Group: Executive Board · ' + TERM]]]]],
     ['Events', [['Close events', [['group', 'Event organiser · Group: Executive Board · ' + TERM], ['member', 'Event organiser · Given to Alex Kim · ' + TERM]]], ['Share calendars', [['override', 'Override on Secretary · added by Diego Flores, Mar 2']]]]],
     ['Requirements and credit', [['Set requirements', [['group', 'Executive board · Group: Executive Board · ' + TERM]]], ['Add credit by hand', [['group', 'Executive board · Group: Executive Board · ' + TERM]]]]],
-    ['Telling people things', [['Post announcements', [['group', 'Executive board · Group: Executive Board · ' + TERM], ['group', 'Announcements · Group: Executive Board · ' + TERM]]], ['Email a group', [['position', 'Secretary email · Position: Secretary · ' + TERM]]]]]
+    ['Telling people things', [['Post announcements', [['group', 'Executive board · Group: Executive Board · ' + TERM], ['position', 'Chair · Position: Service Chair · ' + TERM], ['position', 'Chair · Position: Fellowship Chair · ' + TERM]]], ['Email a group', [['position', 'Secretary email · Position: Secretary · ' + TERM]]]]]
   ];
   S.pmMine = function (ctx, st) {
     st = st || {};
@@ -423,7 +482,7 @@
       steps < 4 && acct ? U.flash('attention', 'The account steps aren’t all done, so the outgoing holders may still be able to sign in to treasurer@aposdsu.org.') : '',
       function (sz) { return U.btn('Complete hand-over', { v: 'primary', size: sz, act: 'rs:handover:done:true' }); }) : '';
     var bar = d || done || ended ? null : action('bar', true);
-    return { nav: 'tasks', back: 'Tasks and requirements', body: body, actionBar: bar, overlay: ov, toast: st.toast };
+    return { nav: 'tasks', back: 'Requirements', body: body, actionBar: bar, overlay: ov, toast: st.toast };
   };
 
   var NAMES = { 'groups-assign': 'pmAssign', groups: 'pmGroups', group: 'pmGroup', position: 'pmPosition', permissions: 'pmPermissions', role: 'pmRole', 'grant-form': 'pmGrantForm', 'my-permissions': 'pmMine', handover: 'pmHandover' };

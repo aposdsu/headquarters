@@ -270,7 +270,14 @@ window.U = (function () {
     return '<span class="dur-wrap">' + inp + under + '</span>';
   }
 
-  /* Pagination (DESIGN.md › Components › Table › Pagination), desktop only; phones use "Show more".
+  /* Show more (DESIGN.md › Page patterns › How a list loads more, rule B): long lists on phones. "50 of 531" over "Show 50 more"
+     ("Show the last 31" near the end), then "That's all 531." A list that fits in one go shows nothing. showMore({ shown, total, step, act }) */
+  function showMore(o) {
+    var f = function (n) { return Number(n).toLocaleString('en-US'); }, step = o.step || 50, left = o.total - o.shown;
+    if (left <= 0) return o.total > step ? '<p class="more-end t-small muted">That’s all ' + f(o.total) + '.</p>' : '';
+    return '<div class="more-row"><p class="t-small muted">' + f(o.shown) + ' of ' + f(o.total) + '</p>' + btn(left <= step ? 'Show the last ' + f(left) : 'Show ' + step + ' more', { size: 'lg', act: o.act }) + '</div>';
+  }
+  /* Pagination (DESIGN.md › Components › Table › Pagination), tablet and desktop tables of long lists only; phones use Show more.
      pager({ from, to, total, per (25 | 50 | 100), open (Rows per page list open), openAct, pickAct, prevAct, nextAct, prevDisabled, nextDisabled }) */
   // With no o.to, the page holds `per` rows. In the demo, window.HQ_PG ({ open, per }) is the current page's own choice (demo.js), so
   // every paginated table opens its Rows per page list and keeps the number chosen.
@@ -521,5 +528,5 @@ window.U = (function () {
   return { esc: esc, plain: plain, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, posLbl: posLbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
     progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, banner: banner, toast: toast,
     fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
-    selectBtn: selectBtn, selectItems: selectItems, pager: pager, descSelect: descSelect, duration: duration, readDuration: readDuration, linkMeta: linkMeta, linkCard: linkCard, linkText: linkText, annCards: annCards, isUrl: lpIsUrl };
+    selectBtn: selectBtn, selectItems: selectItems, pager: pager, showMore: showMore, descSelect: descSelect, duration: duration, readDuration: readDuration, linkMeta: linkMeta, linkCard: linkCard, linkText: linkText, annCards: annCards, isUrl: lpIsUrl };
 })();

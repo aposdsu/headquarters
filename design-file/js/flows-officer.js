@@ -13,7 +13,7 @@
       intro: 'A requirement is what members owe each term. The form asks how it’s counted, the amount each account type owes, and whether credit can be added by hand.',
       lanes: [
         { label: 'Hours and minutes (the usual way)', steps: [
-          st('requirements', {}, 'Requirements', 'Every requirement this term, with who’s behind.', 'Taps <b>New requirement</b>', 'New requirement', D),
+          st('requirements', {}, 'Manage requirements', 'Every requirement this term, with who’s behind.', 'Taps <b>New requirement</b>', 'New requirement', D),
           st('req-form', { name: 'Fundraising hours' }, 'New requirement: Fundraising hours', 'Name, color (the one nothing else uses), an amount per account type, parts and a cap.', 'Taps <b>Create requirement</b>', 'Create requirement', W({ id: 'rf', full: true })),
           st('req', { name: 'Fundraising hours', toast: T('Saved.') }, 'The requirement', '“Saved.” It opens on Progress, least done first. No credit yet.', null, null, D)] },
         { label: 'Counted as a number', from: 'rf', act: 'Chooses <b>A count</b>', steps: [st('req-form', { name: 'Fundraising hours', kind: 'count' }, 'A count', 'One whole number per account type.', null, null, D)] },
@@ -28,7 +28,7 @@
       intro: 'A change to required amounts that changes what members owe always asks first. Deleting is blocked while an upcoming event has it as its main requirement.',
       lanes: [
         { label: 'New required amounts', steps: [
-          st('requirements', {}, 'Requirements', null, 'Opens <b>Service</b>', 'Service', W({ hitN: 2 })),
+          st('requirements', {}, 'Manage requirements', null, 'Opens <b>Service</b>', 'Service', W({ hitN: 2 })),
           st('req', {}, 'Service', null, 'Taps <b>Edit</b>', 'Edit', D),
           st('req-form-edit', {}, 'Edit Service', 'Active goes from 15h to 18h.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'fe', full: true })),
           st('req-form-edit', { overlay: 'targets', changed: true }, 'Save new required amounts?', 'Says how many members it changes.', 'Taps <b>Show the 34 members</b>', 'Show the 34 members', D),
@@ -111,7 +111,7 @@
       intro: 'A task has a due date, who it’s for, and how it’s done: ticked off, a form someone approves, or done when dues are paid.',
       lanes: [
         { label: 'They tick it off (the usual way)', steps: [
-          st('tasks', { tab: 'managing' }, 'Tasks › Managing', 'The tasks they set or approve.', 'Taps <b>New task</b>', 'New task', D),
+          st('requirements', { tab: 'tasks' }, 'Manage requirements › Tasks', 'The tasks they set or approve.', 'Taps <b>New task</b>', 'New task', D),
           st('task-new', {}, 'New task', 'Title, term, due date, who it’s for, how it’s done.', 'Taps <b>Create task</b>', 'Create task', W({ id: 'tn' })),
           st('task', { officer: true }, 'The task', 'Officers see Who’s done and Edit task.', null, null, D)] },
         { label: 'A form', from: 'tn', act: 'Chooses <b>A form</b>', steps: [
@@ -134,7 +134,7 @@
       intro: 'Who’s done is filtered by its tabs. A form task’s rows open the submission. Changing who a task is for, or deleting it, asks first.',
       lanes: [
         { label: 'Who’s done', steps: [
-          st('tasks', { tab: 'managing' }, 'Tasks › Managing', 'Each row counts who’s done.', 'Taps the task', 'Sign the risk waiver', D),
+          st('requirements', { tab: 'tasks' }, 'Manage requirements › Tasks', 'Each row counts who’s done.', 'Taps the task', 'Sign the risk waiver', D),
           st('task-members', {}, 'Who’s done', 'All, Done, Waiting for approval, Overdue.', 'Taps <b>Overdue</b>', 'Overdue 3', W({ id: 'wd' })),
           st('task-members', { tab: 'overdue' }, 'Overdue', null, 'Taps <b>Download CSV</b>', 'Download CSV', D),
           st('task-members', { tab: 'overdue', toast: T('Downloaded sign-the-risk-waiver-overdue-2027-03-15.csv.') }, 'Downloaded', 'Only what’s shown, tab and search applied.', null, null, D)] },
@@ -151,11 +151,24 @@
       ] },
 
     /* ---------- Reports ---------- */
+    { page: 'Officer work', id: 'off-report-card', title: 'Checking how the chapter is doing', who: ['Officer'], ref: 'Reports (the report card)',
+      intro: 'Reports is the chapter’s report card for one term: where everyone stands on each requirement, who’s behind, each member’s progress, and the profiles that need fixing. Fixing a detail happens in Membership.',
+      lanes: [
+        { label: 'From the report card to one member', steps: [
+          st('reports', {}, 'Overview', 'Each requirement split by members on pace and behind; the term, events, money and profiles on the right.', 'Taps <b>See all 11 in Member progress</b>', 'See all 11 in Member progress', W({ id: 'rc' })),
+          st('reports', { tab: 'progress', show: 'behind' }, 'Member progress: Behind on something', 'Every requirement as a column, most behind first. Copy emails or phones for all of them.', 'Taps <b>Service</b> to sort', 'Service', D),
+          st('reports', { tab: 'progress', sort: 'Service' }, 'Sorted by Service', 'Least done first.', 'Opens a member', null, D),
+          st('profile', { id: 'nw' }, 'Their profile', 'Their progress on every requirement.', null, null, D)] },
+        { label: 'Profiles to fix', from: 'rc', act: 'Taps <b>See who</b> in Profiles', steps: [
+          st('reports', { tab: 'profiles' }, 'Profiles', 'Who’s missing which fields, and whose email bounces.', 'Taps <b>Fix in Membership</b>', 'Fix in Membership', W({ next: 'Membership, filtered to them' }))] },
+        { label: 'An officer without money or member-details permissions', steps: [st('reports', { limited: true }, 'Overview', 'No Money or Profiles boxes, no Profiles tab, no Download CSV.', null, null, D)] },
+        { label: 'A new chapter', steps: [st('reports', {}, 'Nothing set up', 'No requirements yet; the figures read 0. (Try it with the New chapter test data.)', null, null, D)] }
+      ] },
     { page: 'Officer work', id: 'off-reports', title: 'Making a report', who: ['Officer'], ref: 'Reports',
       intro: 'A table of members, credit, events, attendance or money, with the columns and filters the officer picks. It can be saved, downloaded as a CSV, or shown as a chart.',
       lanes: [
         { label: 'A new report, saved', steps: [
-          st('reports', {}, 'Reports', 'Ready-made reports, then saved ones.', 'Taps <b>New report</b>', 'New report', D),
+          st('reports', { tab: 'custom' }, 'Custom reports', 'Ready-made reports, then saved ones.', 'Taps <b>New report</b>', 'New report', D),
           st('report', { fresh: true }, 'New report', 'Report on, Term, Columns and Filter.', 'Taps <b>Save</b>', 'Save', W({ id: 'nr' })),
           st('report', { overlay: 'save', fresh: true }, 'Save report', 'Named by kind and date to start.', 'Taps <b>Save report</b>', 'Save report', D),
           st('report', { toast: T('Saved.') }, 'A saved report', '“Saved.” It opens with current data, never a snapshot.', null, null, W({ id: 'rp' }))] },
@@ -169,18 +182,21 @@
       ] },
 
     /* ---------- The roster, stages and graduating ---------- */
-    { page: 'Officer work', id: 'off-roster-check', title: 'Fixing the roster in the officer table', who: ['Officer with “manage the roster”'], ref: 'Members and access › The officer table; Components › Table (Editable cells)',
-      intro: 'Roster check is part of the officer table: filter to what needs fixing, then edit the cells and save, in one sitting.',
+    { page: 'Officer work', id: 'off-roster-check', title: 'Changing member data in Membership', who: ['Officer with “manage the roster”'], ref: 'Members and access › The officer table; Components › Table (Editable cells); Components › Name type-ahead',
+      intro: 'Membership only changes member data (Kingsley, 2026-12-09). The table opens read only; Edit table turns the cells into fields. Reports does the auditing.',
       lanes: [
-        { label: 'Fixing cells', steps: [
-          st('members', {}, 'Members and invitations', 'The officer table: every member, any column.', 'Taps <b>Filter</b>', 'Filter', D),
-          st('members', { overlay: 'filter' }, 'The Filter panel', 'Saved filters, four quick checkboxes, and filter rows built from the columns.', 'Ticks <b>Missing required fields</b>', 'Missing required fields', D),
-          st('members', { qMissing: true }, 'Missing required fields', 'A chip says what’s on. Noah, Sofia, Liam and Ben.', 'Edits two cells', null, W({ id: 'rc' })),
-          st('members', { qMissing: true, chg: 'nw.phone,nw.major' }, '2 unsaved changes', 'Changed cells are highlighted.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'ru', next: 'Saved' }))] },
-        { label: 'Some rows fail', from: 'ru', act: 'Taps <b>Save changes</b>', steps: [st('members', { qBounce: true, chg: 'gl.email', failed: true }, '1 row wasn’t saved', 'The rest save. The failed row keeps its edits.', 'Taps the line, fixes the cell', 'Grace Liu: enter', W({ next: 'Saves again' }))] },
-        { label: 'Leaving with changes', from: 'ru', act: 'Taps another page', steps: [st('members', { qMissing: true, chg: 'nw.phone,nw.major', overlay: 'leave' }, 'Leave without saving?', 'Stay keeps the changes.', null, null, D)] },
-        { label: 'On a phone', from: 'rc', act: 'Taps a row’s <b>…</b>, then <b>Edit details</b>', steps: [st('members', { qMissing: true, overlay: 'editdet', who: 'nw' }, 'Edit Noah Williams', 'Every editable column stacked, missing and bouncing fields first.', null, null, { size: 'phone' })] },
-        { label: 'Nobody is missing fields', from: 'rc', steps: [st('members', { qMissing: true, emptyQuick: true }, 'Nothing to fix', '“No one is missing required fields.”', null, null, D)] }
+        { label: 'Editing the table', steps: [
+          st('members', {}, 'Membership', 'Read only: values, not fields. Status, then name, so alumni come last.', 'Taps <b>Filter</b>', 'Filter', D),
+          st('members', { overlay: 'filter' }, 'The Filter panel', 'Status, Position, PNM class and Last signed in, then Email bounces and Two-step sign-in off, then More filters.', 'Picks <b>Potential New Member</b> under Status', null, D),
+          st('members', { fStatus: 'Potential New Member' }, 'PNMs only', 'A chip says what’s on.', 'Taps <b>Edit table</b>', 'Edit table', W({ id: 'rc' })),
+          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone' }, 'Editing', 'Every editable cell is a field. Done leaves without changes.', 'Types “a” in Liam’s Bigs', null, D),
+          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone', ta: 'lp.bigs', taq: 'a', tai: '1' }, 'Suggestions', 'Actives first for bigs. Down moved the highlight; Enter picks it.', 'Presses <b>Enter</b>', null, D),
+          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone', picks: 'lp.bigs:ak/am', chg: 'lp.bigs,zm.phone' }, '2 unsaved changes', 'Aisha joins Alex as Liam’s big. Changed cells are highlighted.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'ru' })),
+          st('members', { fStatus: 'Potential New Member', picks: 'lp.bigs:ak/am', toast: T('Saved.') }, 'Saved', 'Back to read only.', null, null, D)] },
+        { label: 'Some rows fail', from: 'ru', act: 'Taps <b>Save changes</b>', steps: [st('members', { qBounce: true, edit: '1', chg: 'gl.email', failed: true }, '1 row wasn’t saved', 'The rest save. The failed row keeps its edits.', 'Taps the line, fixes the cell', 'Grace Liu: enter', W({ next: 'Saves again' }))] },
+        { label: 'Leaving with changes', from: 'ru', act: 'Taps another page', steps: [st('members', { edit: '1', chg: 'nw.phone', overlay: 'leave' }, 'Leave without saving?', 'Stay keeps the changes.', null, null, D)] },
+        { label: 'On a phone', from: 'rc', act: 'Taps a row’s <b>…</b>, then <b>Edit details</b>', steps: [st('members', { overlay: 'editdet', who: 'nw' }, 'Edit Noah Williams', 'Every editable column stacked, bouncing fields first.', null, null, { size: 'phone' })] },
+        { label: 'What PNMs see', act: 'Taps <b>What PNMs see</b>', steps: [st('members', { overlay: 'pnm' }, 'What PNMs see', 'Families, and lines, bigs and littles: hidden from PNMs to start.', 'Turns on <b>Families</b>', null, D), st('members', { overlay: 'pnm', pnmFam: '1', toast: T('PNMs now see families.') }, 'Families shown', 'Saves as it’s flipped.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-stages', title: 'Setting the graduation order', who: ['Admin'], ref: 'Members and access › Graduation order',
       intro: 'The order Graduate members moves people along, and the account type graduating gives. Types left out still exist; they’re just not in the order.',
@@ -194,7 +210,7 @@
       intro: 'Selected members get the type set in Graduation order for this term or a later one. Earlier terms don’t change.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('members', {}, 'Members and invitations', null, 'Ticks the rows', null, D),
+          st('members', {}, 'Membership', null, 'Ticks the rows', null, D),
           st('members', { sel: true }, '4 selected', null, 'Taps <b>Graduate…</b>', 'Graduate', W({ id: 'gs' })),
           st('members', { sel: true, overlay: 'graduate' }, 'Who changes', 'Anyone already Alumni says No change and isn’t counted.', 'Taps <b>Graduate 3 members</b>', 'Graduate 3 members', D),
           st('members', { graduated: true, toast: 'Graduated 3 members.' }, 'Graduated', 'The selection clears. Status shows the new status.', null, null, D)] },
