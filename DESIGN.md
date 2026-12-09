@@ -376,7 +376,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 - **Done Purple** (`done-fg`): finished things. A requirement that's met, a task that's done, a closed event.
 
 ### Tertiary
-- **Underline Orange** (`tab-indicator`): the 2px marker under the current tab, in both the underline tabs and the bottom tab bar. It's darkened from GitHub's `#FD8C73` to `#E16F24` (Primer's orange-5), because the lighter orange measures 2.29:1 on white and a current-state marker needs 3:1.
+- **Underline Orange** (`tab-indicator`): the 2px marker under the current tab, in the underline tabs (the floating bottom tab bar marks its current tab with a pill instead, Kingsley 2026-12-09). It's darkened from GitHub's `#FD8C73` to `#E16F24` (Primer's orange-5), because the lighter orange measures 2.29:1 on white and a current-state marker needs 3:1.
 - **Chapter Color** (`chapter`, `on-chapter`): the chapter's own color from settings. This chapter's is APO blue `#003087`, a placeholder until it's confirmed. It's used only for the logo mark, the app icon and the installed app's splash screen. HQ chooses the text on it (`on-chapter`) as white or `#1F2328`, whichever measures higher.
 
 ### Requirement and calendar colors (decided 2026-12-04)
@@ -571,7 +571,7 @@ Tailwind 4's defaults, no custom ones:
 | Name | Width | What changes |
 |---|---|---|
 | Phone | under 768px (`base`) | Designed at 390px, works from 320px. App bar on top, tab bar at the bottom, one column |
-| Tablet | 768–1023px (`md`) | The tab bar becomes a 72px left rail. The desktop's arrangement at touch sizes (see Tablets) |
+| Tablet | 768–1023px (`md`) | The tab bar becomes a 96px left rail. The desktop's arrangement at touch sizes (see Tablets) |
 | Desktop | 1024px and up (`lg`) | 280px sidebar (or a 56px icon strip when collapsed), no top bar. Two-column pages, full tables |
 | Wide | 1280px and up (`xl`) | Tables, the calendar's grids and home keep growing; everything else stops at 1280px, on the left edge (see Page width) |
 
@@ -608,15 +608,17 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 ### The shell
 
 **Phone (under 768px)**
-- **App bar:** 56px, sticky at the top, `canvas-subtle` with a bottom border. The logo mark and app name sit 8px apart. A back button's chevron is 20px and 4px from its text, and starts 4px left of the padding edge, so the arrow's point lines up with the page text.
-  - Left: the logo mark (28px) and the app name ("APO HQ", from settings), 16/24 600, linking home. On a detail page the left side is a back button instead: chevron-left plus the parent's name ("Events"), in link blue, with a 44px tap area.
-  - Right, 8px apart, in this order: **Search**, a default-style bordered 32px square button with a 16px `search` icon in `fg-muted` and a 44px tap area (`aria-label` "Search"; it opens Search, see Components), the bell (see Components; it opens the notifications page) and the member's avatar (32px, opens the account menu: Your profile, Settings and Sign out; see Settings). Settings stays in the account menu here; the app bar has no settings button. Lists keep their own search fields, which narrow the list in front of the member; Search finds things anywhere in HQ.
-- **Bottom tab bar:** 64px plus the phone's safe-area inset, `canvas` with a top border.
-  - Five equal tabs, each an icon (24px) over a label (label type). Home (`house`) is always first and More (`menu`) always last. The three between are the rest of the menu's top group, the member's own pages (Kingsley, 2026-12-08; see Chapter settings › Menu): to start, Events (`calendar-days`), Required (`list-checks`) and What I owe (`wallet`). The tab says "Required"; the page is "Requirements" everywhere else (Kingsley, 2026-12-09), because "Requirements" needs about 80px and a tab on a 320px phone has 64px. The desktop sidebar and tablet rail use the same icons.
+- **App bar** (Kingsley, 2026-12-09): 56px, sticky at the top, `canvas-subtle` with a bottom border, 6px padding on the left and 12px on the right. A back button's chevron is 20px and 4px from its text, and starts 4px left of the page's padding edge, so the arrow's point lines up with the page text.
+  - **Left:** the **menu button**, an invisible 44px icon button holding a 20px `panel-left` icon in `fg-default` (`aria-label` "Open menu"). It opens the menu drawer (below). On a detail page the left side is a back button instead: chevron-left plus the parent's name ("Events"), in link blue, with a 44px tap area. The drawer is still a swipe away there (below).
+  - **Centre:** the logo mark alone (28px), centred on the bar whatever the sides hold, linking home (`aria-label` "APO HQ, home"). The app's name moves into the drawer's header. A detail page has no centred mark, so a long parent name never runs into it.
+  - **Right,** 8px apart: the bell (see Components; the same invisible icon button as in the desktop sidebar, its count in a badge over its corner; it opens the notifications page) and the member's avatar (32px, opens the account menu: Your profile, Settings and Sign out; see Settings). There's no Search button here: Search is at the top of the drawer, and `/` or Ctrl+K still opens it with a keyboard. Lists keep their own search fields, which narrow the list in front of the member; Search finds things anywhere in HQ.
+- **Bottom tab bar** (Kingsley, 2026-12-09: "the modern bottom menu design from Apple, floating and rounded"): a pill that floats over the page, 12px in from the screen's sides and 8px above its bottom edge (plus the safe-area inset), 56px tall with 4px padding, full radius. It's `canvas` at 78% opacity with a 16px background blur, a 1px `border-default` border and the overlay shadow, so the page scrolls under it and shows through softly. Every page gets 72px of space under its last row (the bar, 8px above it, 8px gap) so nothing ends hidden behind it.
+  - Four equal tabs: the menu's top group (Kingsley, 2026-12-09: the drawer holds everything else, so there's no More tab). Home (`house`) is always first; the three after it are the rest of the top group, the member's own pages (Kingsley, 2026-12-08; see Chapter settings › Menu): to start, Events (`calendar-days`), Requirements (`list-checks`) and What I owe (`wallet`). The desktop sidebar and tablet rail use the same icons.
+  - **Icons only on phones** (Kingsley, 2026-12-09): each tab is its 24px icon, with the page's name as its accessible name and tooltip. When the bar is at least 456px wide (a screen 480px or wider: a big phone turned sideways, a small browser window), every tab shows its full name under a 20px icon, in label type, 2px apart: "Requirements" needs about 88px a tab, so names never shorten ("Required" is gone).
   - Events holds the calendar (see Events and the calendar), so there's no separate Calendar tab.
-  - With fewer than three pages shown in the top group, the bar has fewer tabs, all equal. Pages from the Chapter group never fill a tab.
-  - The current tab has `fg-default` text in 600 weight and a 2px `tab-indicator` line along its top edge, inset 14px from the tab's sides. The others are `fg-muted`.
-  - On a page reached from More (Members, Announcements, the Officer and Admin pages, Settings), More is the current tab. On that page's own detail pages too.
+  - With fewer pages shown in the top group, the bar has fewer tabs, all equal. Pages from the Chapter group never fill a tab.
+  - The current tab sits on a 46px `control-hover` pill, full radius, its icon (and name) `fg-default`, the name in 600. The others are `fg-muted`. There's no orange line on the floating bar.
+  - On a page reached from the drawer (Members, Announcements, the Officer and Admin pages, Settings), no tab is current; the drawer marks the page when it's open.
 - **The menu's groups** (Kingsley, 2026-12-08), the same on every size:
   1. **The top group, no heading:** the member's own pages. Home, Events, Requirements, What I owe.
   2. **Chapter:** what the chapter shares. Members, Leaderboards, Shared files, Announcements, Blog (built in Spring; see The chapter blog), Store.
@@ -624,17 +626,23 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   4. **Admin:** Permissions, Audit log, System (for anyone given "see the System page") and the Setup checklist. Shown only with permission. This group can't be hidden or reordered.
   5. **Links:** the chapter's own links from settings.
   The chapter reorders and hides pages within groups 1 to 3 (see Chapter settings › Menu); a page never moves to another group.
-- **More** opens a bottom sheet with every other destination as a list, in this order:
-  1. Anything in the top group the tab bar doesn't hold (nothing, to start).
+- **The menu drawer** (phones; Kingsley, 2026-12-09) holds every destination, like the desktop sidebar. It slides in from the left over everything (app bar and tab bar included): up to 320px wide and never more than 85% of the screen, the screen's full height, `canvas`, 12px radius on its right corners, the overlay shadow and backdrop.
+  - **Opening it:** the menu button, or a swipe right that starts within 24px of the screen's left edge (the button is the way everyone can see; the swipe is a shortcut). In a browser tab on an iPhone, Safari keeps that edge swipe for Back, so there the button is the way in; installed to the home screen, the swipe works.
+  - **Closing it:** a swipe left on it, the backdrop, the x, Escape, or choosing a page.
+  - **Header,** 56px with a bottom border: the logo mark (28px) and the app name ("APO HQ", from settings, 16/24 600) 8px apart, linking home, and an invisible x icon button on the right (`aria-label` "Close menu").
+  - **Search** comes first under the header: a 40px button shaped like the search field it opens (`search` icon, "Search HQ" in `fg-muted`), 12px from the header and 8px above the list.
+  - **The list,** in this order, each a 40px nav item (16px icon 8px from the name) with the current page marked as in the sidebar:
+  1. The top group, all of it (Home first), so the drawer is the whole map even though the tab bar holds the same pages.
   2. **Chapter**, in the chapter's order. Leaderboards uses the `list-ordered` icon and shows only while leaderboards are on; Blog only while the blog is on; Store only while the store is on. A page the chapter hides isn't here.
   3. **Officer**, in the chapter's order, each only with permission.
   4. **Admin**, only with permission. The chapter's settings are in Settings, under Chapter, which is always in group 6 and the account menu, so the way back to them never disappears.
   5. **Links.**
   6. Settings, Help, Report a bug, Sign out.
-- **Sticky action bar:** a detail page's primary action sits in a bar fixed above the tab bar (see Components).
+  - **Tablets** keep More in the rail, opening this same list (without Search, which is in the tablet's app bar) as the 320px sheet from the left (see Tablet).
+- **Sticky action bar:** a detail page's primary action sits in a bar fixed above the floating tab bar, with the bar's 72px of space under it (see Components).
 - **Page content:** scrolls between the app bar and the tab bar, with 16px side padding.
-- **The More list:** items are menu items (see Menu and popover), 44px tall, with a 16px `fg-muted` icon 8px from the name.
-  - Group headings ("Chapter", "Officer", "Admin", "Links"), here and in the desktop sidebar: small type, 600, `fg-muted`, 16px above and 4px below, inset 8px so they line up with the items' icons. The top group has no heading. In More, "Chapter" is the first heading, since the top group is all in the tab bar. A 1px `border-muted` divider (8px around it) comes before group 6.
+- **The More list (tablet):** items are menu items (see Menu and popover), 44px tall, with a 16px `fg-muted` icon 8px from the name.
+  - Group headings ("Chapter", "Officer", "Admin", "Links"), here and in the desktop sidebar: small type, 600, `fg-muted`, 16px above and 4px below, inset 8px so they line up with the items' icons. The top group has no heading. In the tablet's More, "Chapter" is the first heading, since the top group is all in the rail. A 1px `border-muted` divider (8px around it) comes before group 6.
 - **Icons for every destination** (lucide names, used in the More list, the sidebar and the rail):
 
 | Destination | Icon | Destination | Icon |
@@ -660,8 +668,8 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   Elsewhere: "Add a note" and "Edit note" use `sticky-note`, the Carpools fact `car`, a phone number `phone`, an image placeholder `image`, a "…" icon button `ellipsis`, a select's arrow `chevron-down`, the account menu's Your profile `user`, the account button's arrows `chevrons-up-down`, a drag handle `grip-vertical`, Customize `layout-grid`, the offline page `wifi-off`, and the button spinner `loader-circle`. A page added later gets its icon here before it's built.
 
 **Tablet (768–1023px)**
-- **App bar:** as on phones, with Search, the bell and the avatar on the right in that order. Settings stays in the account menu.
-- The bottom tab bar becomes a **left rail**, 72px wide, full height under the app bar, with a right border. Same five items, icon (24px) over label (4px apart), each 64px tall, inset 4px from the rail's edges and 4px apart. The current item gets a `control-hover` background, a 6px radius and `fg-default` 600 text. Pages reached from More mark More, as on phones.
+- **App bar:** the phone's earlier layout, since there's room: the logo mark and app name on the left (8px apart, linking home; a back button on detail pages), and on the right, 8px apart, **Search** (a default-style bordered 32px square button with a 16px `search` icon in `fg-muted`, `aria-label` "Search"), the bell and the avatar. Settings stays in the account menu.
+- The bottom tab bar becomes a **left rail**, 96px wide (Kingsley, 2026-12-09: wide enough that every name fits on one line, "Requirements" and "What I owe" included, never shortened), full height under the app bar, with a right border. Same five items, icon (24px) over its full name (4px apart), each 64px tall, inset 4px from the rail's edges and 4px apart. The current item gets a `control-hover` background, a 6px radius and `fg-default` 600 text. Pages reached from More mark More.
 - **More** opens the same list as a sheet from the left: 320px wide, the screen's full height (over the app bar and the rail), `canvas`, 12px radius on its right corners, the overlay shadow and backdrop. Its header is the sheet header ("More" and an x; see Dialog and sheet), and the list scrolls under it. Escape, the backdrop and the x close it.
 - The page uses the width right of the rail, with 24px page padding (Page width below, narrowed by the rail), arranged as Tablets says.
 
@@ -1129,7 +1137,7 @@ The tree is drawn as a tree (Kingsley, 2026-12-06: "Family Trees should be in a 
 
 An officer picks who they're planning for and sees, for every half hour of a week, how many of those people are free. Counts only, never names or event details.
 
-- **Where it lives:** "Free time" with the `calendar-clock` icon, in the Officer group of the desktop sidebar and the More sheet, right after "Closing queue". Shown only to people who can create events, while the `calendar-reading` switch is on. The page is opened from More, so the phone app bar shows the logo and app name, and More is the current tab.
+- **Where it lives:** "Free time" with the `calendar-clock` icon, in the Officer group of the desktop sidebar, the phone's menu drawer and the tablet's More, right after "Closing queue". Shown only to people who can create events, while the `calendar-reading` switch is on. The page is opened from More, so the phone app bar shows the logo and app name, and More is the current tab.
 - **Phone:** the map is the page, so it starts in the first view.
   - Page title "Free time", then its sub line (small `fg-muted`, 4px under it; Kingsley, 2026-12-09), with the header's line under it: "How many people are free at each time, from those who connected Google Calendar."
   - "Who", 16px below: one picker button (see Picker button) summing up the choice, "Actives, PNMs · 70 people" (placeholder "Choose who" while nothing is chosen). It opens the picker sheet, choosing several account types, groups and positions (not single members), with the search "Search account types, groups and positions" and the chosen list inside the sheet.
@@ -1164,7 +1172,7 @@ An officer picks who they're planning for and sees, for every half hour of a wee
 
 The checklist walks a new chapter's admins through setup. Each step links to the screen that does it, and ticks itself once HQ sees it done. Finishing gives the starting permissions, once.
 
-- **Where it lives:** "Setup checklist" with the `list-checks` icon, first in the Admin group of the desktop sidebar and the More sheet. After setup is finished, it moves to the end of the Admin group. The page is opened from More, so the phone app bar shows the logo and app name.
+- **Where it lives:** "Setup checklist" with the `list-checks` icon, first in the Admin group of the desktop sidebar, the phone's menu drawer and the tablet's More. After setup is finished, it moves to the end of the Admin group. The page is opened from More, so the phone app bar shows the logo and app name.
 - **On an admin's home page,** until setup is finished: the first box, above My progress. On tablet and desktop it spans both columns, above the two columns of blocks, and the header line above it keeps "Customize".
   - Header "Set up APO HQ" (the app name from settings), with the aside "3 of 5 done".
   - A row holding the progress bar.
@@ -1368,7 +1376,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   4. a divider;
   5. "Sign out" (`log-out`).
   It has fewer than 7 items, so phones get the menu too, not a sheet.
-- **More (phone and tablet):** the last group is "Settings, Help, Report a bug, Sign out", Settings with the `settings` icon.
+- **The menu drawer (phone) and More (tablet):** the last group is "Settings, Help, Report a bug, Sign out", Settings with the `settings` icon.
 - **The desktop sidebar** has the gear in its top row and the account button at its bottom (see The shell). Settings is in the account menu too, never in the Admin group.
 - **One page, two groups** (Kingsley, 2026-12-07, replacing the separate Your settings and Chapter settings of 2026-12-06): the member's own groups and the chapter's share one page and one sub-navigation, under "You" and "Chapter" headings, so nobody has to know which settings page holds what.
 - **Other ways in:** the notifications page (see Bell and notifications) opens Notifications. The Events Filter panel's "Google Calendar settings" link and "Connect Google Calendar" open Google Calendar. An email's "Turn off these emails" link opens the unsubscribe page (below).
@@ -1621,7 +1629,7 @@ Designed 2026-12-04. Built on the task form: "How it's done" gains "A form", whi
 
 Designed 2026-12-04. Members order merchandise and pay by Venmo outside HQ. The Treasurer marks orders paid and picked up. Pickup only.
 
-- **Where:** "Store" (`shopping-bag`) in the member's own pages: in More on phones and tablets (after What I owe), and in the desktop sidebar after What I owe. Only while the `store` switch is on.
+- **Where:** "Store" (`shopping-bag`) in the member's own pages: in the menu drawer on phones, More on tablets, (after What I owe), and in the desktop sidebar after What I owe. Only while the `store` switch is on.
 - **The store page** (`/store`), the list page pattern:
   - **Your orders** box, first, only once the member has ordered: one row per order, "Hoodie, M", then "Order 1042 · $35.00" in small `fg-muted`, and a label on the right: attention "Not paid", success "Paid" or done "Picked up". A not-paid row is a link to its order page. Picked-up orders older than 30 days drop off.
   - **The items:** the large-icon view's grid (see Components › Large-icon view), 2 columns on phones, 3 on tablets, 4 on desktop. Each tile: the photo filling a 1:1 preview (or a 32px `shopping-bag` icon in `fg-muted` on `canvas-subtle` with no photo), then the name in small 600 and the price in small `fg-muted` ("$35.00", or "$35.00 – $40.00" when sizes differ). The whole tile opens the item.
@@ -1912,7 +1920,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ, by cash, Venmo or check. HQ never takes a payment. The Treasurer sets dues, records payments and fees, changes one member's dues when the chapter agrees to, keeps the ledger and gives budgets. Requests to lower someone's dues happen outside HQ (a form), and HQ has no approval step for them (decided 2026-12-04). Every figure is US dollars in whole cents.
 
 **Who sees what**
-- **What I owe** (`/owe`, `wallet` icon): every member, in More on phones and tablets and in the desktop sidebar, where the shell already lists it. It shows while the `dues` switch or the `store` switch is on. With `dues` off it lists only store orders. With both off, the page, its nav item and its home block don't exist.
+- **What I owe** (`/owe`, `wallet` icon): every member, in the menu drawer on phones, More on tablets, and in the desktop sidebar, where the shell already lists it. It shows while the `dues` switch or the `store` switch is on. With `dues` off it lists only store orders. With both off, the page, its nav item and its home block don't exist.
 - **Money** (`/money`, `banknote` icon, Officer group): anyone with a money permission. Its underline tabs, each shown only with its permission and switch:
 
   | Tab | Permission | Switch | Page header's primary action |
@@ -2148,7 +2156,7 @@ A group added later goes before Google connection. There is no group for renamin
 
 **Menu** (decided 2026-12-06, Kingsley: "we should be able to hide or show certain parts of the nav if we're not using that part of the site, and reorganize the menu, as a permission"). What everyone's menu holds and in what order: the sidebar on desktop, the rail and tab bar on tablets and phones, and More. Anyone with "Change the menu" (admins, to start) can change it. It changes the menu for the whole chapter; each member's own home page order is theirs (see Page patterns › Home).
 - **The menu's groups** (Kingsley, 2026-12-08; The shell › The menu's groups): one box per group, and each page moves and hides **within its group** only. Nothing moves a page to another group.
-- **Above the boxes,** in small `fg-muted`: "Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and the rest are in More."
+- **Above the boxes,** in small `fg-muted`: "Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and every page is in the menu."
 - **"Your pages" box,** with a counter: the top group, in menu order: Home, Events, Requirements, What I owe. Each row, 48px: a drag handle (`grip-vertical`, a 32px button), the page's 16px icon in `fg-muted` and its name in item title type, a small `fg-muted` "Phone tab" line on the three after Home, a "Show" switch, and a "…" icon button with "Move up" and "Move down". Home's row has no handle, switch or menu, and a small `fg-muted` line "Always first".
 - **"Chapter" box:** the same rows for Members, Leaderboards, Shared files, Announcements, Blog and Store. A page whose feature isn't switched on yet (Feature switches and testers) isn't listed.
 - **"Officer" box:** the same rows for Closing queue, Free time, Manage requirements, Money, Reports, Group email, Membership, and Groups and positions. Officers still see only the ones their permissions allow; hiding one hides it from everyone. Membership and Groups and positions move but can't be hidden, because they're how people get their permissions: their switch is on and disabled, with "Always shown, to people with its permission" under the name.
@@ -2378,8 +2386,8 @@ Designed 2026-12-04: the system admin login's other two pages (The shell › The
 
 Designed 2026-12-04.
 
-**The help page** (`/help`): a reading page (Layout › Reading pages), static, with no feature switch. "Help" (`circle-help`) at the bottom of the sidebar, in More's last group, and in the system admin's sidebar.
-- **Signed in:** Help opens inside the app shell (the sidebar on desktop with Help current, the rail on tablets and the tab bar on phones with More current), so the way back to the app never disappears. The text sits in the 720px reading column on the page's left edge, styled as the reading pages are.
+**The help page** (`/help`): a reading page (Layout › Reading pages), static, with no feature switch. "Help" (`circle-help`) at the bottom of the sidebar, in the drawer's and More's last group, and in the system admin's sidebar.
+- **Signed in:** Help opens inside the app shell (the sidebar on desktop with Help current, the rail on tablets and the tab bar on phones, the drawer marking Help), so the way back to the app never disappears. The text sits in the 720px reading column on the page's left edge, styled as the reading pages are.
 - **Signed out:** the reading pages' 56px header, with "Sign in" on the right. The logo links home.
 - **Content:** the h1 "Help", one paragraph ("How to do the main things in HQ. If something's missing or broken, report a bug from the menu."), then "On this page": a list of links to the sections below. On phones the list is a box of link rows, 44px each, so neighbouring links never overlap under a finger; tablet and desktop keep the list.
 - **Sections,** each an h2 with its own anchor (`/help#tasks`), in this order: Signing in (#signing-in), Adding HQ to your home screen (#home-screen), Checking your progress (#progress), Signing up for events (#signing-up), Checking in (#checking-in), Sending attendance (#attendance), Tasks (#tasks), Dues and what you owe (#dues), Notifications (#notifications), Reporting a bug (#report-a-bug). Each is a few short paragraphs or a numbered list, with the button names in bold as they appear on screen.
@@ -2404,7 +2412,7 @@ A tooltip never holds the only copy of something a member needs to finish a task
 
 ### Report a bug
 
-Designed 2026-12-04, following ADR 0012 and ADR 0015. "Report a bug" (`bug`) is at the bottom of the desktop sidebar and in More's last group on phones and tablets, on every signed-in page, while `bug-reports` is on.
+Designed 2026-12-04, following ADR 0012 and ADR 0015. "Report a bug" (`bug`) is at the bottom of the desktop sidebar and in the last group of the phone's menu drawer and the tablet's More, on every signed-in page, while `bug-reports` is on.
 
 - **It opens** a sheet on phones and a 480px dialog on tablet and desktop, over the page the member was on. Title "Report a bug".
 - **Inside, in order:**
@@ -2562,10 +2570,10 @@ The progress row (Components) already holds every state. For a percentage target
 - **The chapter setting** sits in Settings, under Chapter, in a "Requirements" group (settings pattern): "How percentage requirements show", a radio group with "Over the whole term" (hint "Attended 3 of 12, needs 6 of the 8 left.") and "So far" (hint "3 of 4 so far (75%)."), saved with "Save changes".
 
 **Requirements** (`/tasks`; Kingsley, 2026-12-08: the one place a member sees everything they owe the chapter this term; called Tasks and requirements until Kingsley, 2026-12-09)
-- **Page header:** "Requirements" (the phone tab says "Required"), with no actions: members can't create tasks (Kingsley, 2026-12-09). Creating tasks and following them is on Manage requirements, for officers and chairs with "Create tasks".
-- **Two sections,** each a section title (`h2`, section type) with 8px under it: **Requirements**, then **Tasks**.
-  - **Desktop:** side by side, two equal columns 24px apart, both starting at the top, so neither pushes the other down. **Tablet and phone:** stacked, Requirements first, 24px apart.
-- **Requirements:** on the right of its title, the summary in small `fg-muted` ("3 on pace · **1 behind**") and the "…" menu with Sort, as on home's My progress (both share the member's sort). Under it one box with a progress row for **every** requirement the member owes this term, signed-up segment included, and under each row its "what counts" line (Components › Progress row). A row isn't a link: the requirement's own page is for officers. Owes nothing: one muted row, "You don't owe any requirements this term."
+- **Page header:** "Requirements", with no actions: members can't create tasks (Kingsley, 2026-12-09). Creating tasks and following them is on Manage requirements, for officers and chairs with "Create tasks".
+- **Two sections,** each a section title (`h2`, section type) with 8px under it: **Progress**, then **Tasks** (Kingsley, 2026-12-09: the page is "Requirements", so its first section is "Progress", not a second "Requirements").
+  - **Desktop:** side by side, two equal columns 24px apart, both starting at the top, so neither pushes the other down. **Tablet and phone:** stacked, Progress first, 24px apart.
+- **Progress:** on the right of its title, the summary in small `fg-muted` ("3 on pace · **1 behind**") and the "…" menu with Sort, as on home's My progress (both share the member's sort). Under it one box with a progress row for **every** requirement the member owes this term, signed-up segment included, and under each row its "what counts" line (Components › Progress row). A row isn't a link: the requirement's own page is for officers. Owes nothing: one muted row, "You don't owe any requirements this term."
 - **Tasks:** under its title, the underline tabs "To do", "Done" and "Closed", each with a counter, for everyone, officers included: the tasks they set or approve are on Manage requirements › Tasks (Kingsley, 2026-12-09), never a tab here. 16px under the tabs, one box of task rows (below). Tablet and desktop keep rows: a task has only a due date and a status, so it never becomes a table.
 - **Order:** To do puts overdue first, then by due date, soonest first. Done and Closed are newest first.
 - **Empty:** To do: "No tasks right now." Done: "Nothing done yet this term." Closed: "No closed tasks."
@@ -3123,7 +3131,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 Designed 2026-12-04 (ADR 0007). An officer with "email members" writes one email to a chosen audience. HQ sends each member their own copy from the app's sending account, with their preferred first name filled in and replies going to the officer. It uses the picker, the chosen list and saved filters from Components.
 
 **Where it lives**
-- "Group email" (`mail` icon) is in the Officer group, after Reports, in More on phones and tablets and in the desktop sidebar. It shows only with "email members" and while the `group-email` switch is on.
+- "Group email" (`mail` icon) is in the Officer group, after Reports, in the menu drawer on phones, More on tablets, and in the desktop sidebar. It shows only with "email members" and while the `group-email` switch is on.
 - Opening it without the permission (a typed address) shows the No permission state. With the switch off, the page is Not found.
 
 **The Group email page** (list page pattern)
@@ -3517,9 +3525,9 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 ## Elevation & Depth
 
-Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows, the app bar and the tab bar have no shadow. Only things that float above the page get one:
+Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows. Boxes, rows and the app bar have no shadow. Only things that float above the page get one:
 
-- **Overlay** (menus, popovers, dialogs and sheets): light `0 8px 24px rgba(140,149,159,0.2)`, dark `0 8px 24px rgba(1,4,9,0.6)`, plus a 1px `border-default` border.
+- **Overlay** (menus, popovers, dialogs and sheets, and the phone's floating tab bar): light `0 8px 24px rgba(140,149,159,0.2)`, dark `0 8px 24px rgba(1,4,9,0.6)`, plus a 1px `border-default` border.
 - **Sticky action bar:** no shadow, only a 1px top border.
 - **Scrolling table:** a 12px fade on the right edge (`linear-gradient` from `rgba(31,35,40,0.08)` to transparent in light, `rgba(1,4,9,0.5)` in dark) while there's more to scroll.
 
@@ -4074,7 +4082,7 @@ Decided 2026-12-06 (Kingsley: Monarch-style controls and a search). One box find
 Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for searching things, not doing things"). Its results never include actions such as "New event", "Record payment" or "Add credit". Each job's button stays on its own page.
 
 - **Built from:** shadcn `Dialog` (desktop and tablet) and a full-screen layer on phones, with the same listbox as the Picker, written to the WAI-ARIA combobox pattern. Not shadcn's `Command`: it needs the `cmdk` package, which isn't approved.
-- **Opening it:** the Search button (the sidebar's top row on desktop, the app bar on phones and tablets), or `/` or Ctrl+K (⌘K on a Mac) anywhere outside a text field. Closing it returns focus to whatever opened it.
+- **Opening it:** the Search button (the sidebar's top row on desktop, the app bar on tablets, the top of the menu drawer on phones), or `/` or Ctrl+K (⌘K on a Mac) anywhere outside a text field. Closing it returns focus to whatever opened it.
 - **Desktop and tablet:** a dialog 640px wide (never wider than the screen less 24px each side), its top 15% of the window's height from the top, so the results grow downward without the field moving. `canvas`, 12px radius, overlay shadow, the dialog backdrop. On tablets it's centred right of the rail, like the tablet dialog. At most 70% of the window tall; the results scroll and the field stays.
   - **Field row:** 48px on desktop, 56px on tablets, a 16px `search` icon in `fg-muted` 16px from the left, then the field with no border of its own, body type, placeholder "Search members, groups, events and pages". A 1px `border-default` line under the row. At its right end: on desktop a small "Esc" key hint (small type, `fg-muted`, 1px `border-default`, 4px radius, 2px 6px padding); on tablets an x icon button (40px, `aria-label` "Close").
   - **Footer, desktop only:** 36px, `canvas-subtle`, a top border, small `fg-muted`: "↑↓ to move · Enter to open · Esc to close".
@@ -4116,10 +4124,10 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
 ### Bell and notifications
 Decided 2026-12-06 (Kingsley: "the notifications button should just lead to the notifications page directly, no notifications dropdown"). It works the way LinkedIn's does: the bell counts what's new, the page shows everything, and each notification opens what it's about.
 
-- **Where the bell sits:** in the app bar on phones and tablets (right side, after Search and before the avatar), and in the sidebar's top row on desktop, between Search and Settings (see Layout › The shell › Desktop).
+- **Where the bell sits:** in the app bar on phones and tablets (right side, before the avatar; after Search on tablets), and in the sidebar's top row on desktop, between Search and Settings (see Layout › The shell › Desktop).
 - **In the sidebar's top row** the bell is an invisible 32px icon button like its neighbours, and its badge sits over the button's top right corner, 2px in from it: 16px tall, at least 16px wide, 4px side padding, `accent-emphasis` with white 12px 600 numbers, and a 2px `canvas` ring so it stays clear of the icon. In the collapsed strip the badge is an 8px dot instead.
-- **The bell (app bar):** a default-style bordered button, 32px tall with a 44px tap area, holding a 16px bell icon in `fg-muted`. Its `aria-label` says the count ("Notifications, 3 new").
-- **The badge:** inside the button, 4px right of the icon, with 7px padding on the button's sides. A full-radius badge, 20px tall, at least 20px wide, `accent-emphasis` with white label text. More than 99 shows "99+". Nothing new: no badge, and the button is a 32px square.
+- **The bell (app bar)** matches the sidebar's (Kingsley, 2026-12-09): an invisible 32px icon button with a 44px tap area, a 16px bell icon in `fg-muted`, and the same 16px badge over its top right corner, with a 2px `canvas-subtle` ring (the app bar's colour). Its `aria-label` says the count ("Notifications, 3 new").
+- **The badge:** full radius, `accent-emphasis` with white numbers. More than 99 shows "99+". Nothing new: no badge.
 - **What the bell does:** opens the notifications page. No menu, no popover, no sheet.
 - **On the notifications page** the bell shows as current (`control-hover` background) at every width, and no tab, rail item or sidebar item is current, since the page isn't one of them. It's a top-level page: no back button and no way back in the header (Page patterns › Breadcrumbs and back links).
 - **Opening the page marks what it shows as read** (Kingsley, 2026-12-08). There's nothing to mark by hand:

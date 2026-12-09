@@ -3166,3 +3166,41 @@
 /* A requirement label never runs past its row: a long name ends in an ellipsis (Edge cases data, phones). */
 .hq .lbl.req { max-width: 100%; min-width: 0; }
 .hq .lbl.req .lt { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The phone tab bar floats (Kingsley, 2026-12-09: "the modern bottom menu design from Apple, floating and rounded"). A pill 12px in from
+   the sides and 8px above the bottom (plus the safe area), translucent over the page with a blur, the overlay shadow. Icons only, the names
+   kept for screen readers, until the bar is wide enough for every name ("Requirements" needs ~88px a tab). The page scrolls under it. */
+.hq.sz-phone > .tabbar { position: absolute; z-index: 30; left: 12px; right: 12px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); height: 56px; padding: 4px; gap: 4px; border: 1px solid var(--border-default); border-radius: 999px; background: color-mix(in srgb, var(--canvas) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); box-shadow: var(--overlay-shadow); container-type: inline-size; }
+.hq.sz-phone > .tabbar .tb-item { height: 46px; border-radius: 999px; gap: 2px; }
+.hq.sz-phone > .tabbar .tb-item.cur { background: var(--control-hover); }
+.hq.sz-phone > .tabbar .tb-item.cur::before { content: none; }
+.hq.sz-phone > .tabbar .tb-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container (min-width: 456px) { .hq.sz-phone > .tabbar .tb-lbl { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--fs-label); line-height: 1; } .hq.sz-phone > .tabbar .tb-item svg { width: 20px; height: 20px; } }
+.hq.sz-phone > .main-scroll:has(+ .tabbar) { padding-bottom: 72px; } /* the last row clears the bar: 56px + 8px above it + 8px gap */
+.hq.sz-phone > .actionbar:has(+ .tabbar) { margin-bottom: 72px; } /* a sticky action bar sits above the floating bar */
+/* The tablet rail is 96px so every name fits on one line, "Requirements" and "What I owe" included (Kingsley, 2026-12-09). */
+.hq .rail { width: 96px; }
+.hq .rail-item { white-space: nowrap; }
+
+/* The app bar's bell matches the desktop sidebar's (Kingsley, 2026-12-09): an invisible 32px icon button, its count in a 16px badge over
+   the top right corner with a 2px ring in the app bar's colour. The 44px tap area stays. */
+.hq .appbar .bell { width: 32px; min-width: 32px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
+.hq .appbar .bell:hover, .hq .appbar .bell.cur { background: var(--control-hover); }
+.hq .appbar .bell .badge { position: absolute; top: -2px; right: -2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--canvas-subtle); }
+/* Phones: Search at the top of More, shaped like the search field it opens. */
+.hq .more-search { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px; margin-bottom: 8px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--field-bg, var(--canvas)); color: var(--fg-muted); font: inherit; text-align: left; cursor: pointer; }
+.hq .more-search:hover { border-color: var(--border-strong, var(--border-default)); }
+.hq .more-list .more-search + .gh { padding-top: 8px; }
+/* Phone app bar (Kingsley, 2026-12-09): the menu button on the left edge, the logo mark centred on the bar, the bell and avatar on the right. */
+.hq .appbar.phone { padding-left: 6px; }
+.hq .appbar.phone .back { margin-left: 6px; }
+.hq .appbar.phone .ab-menu { width: 44px; height: 44px; color: var(--fg-default); }
+.hq .appbar.phone .ab-mark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+/* The menu drawer: the More list's place on phones, from the left, up to 320px and never more than 85% of the screen. */
+.hq .sheet.left.drawer { width: min(320px, 85%); }
+.hq .drawer .dr-h { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 8px 0 16px; flex: none; border-bottom: 1px solid var(--border-default); }
+.hq .drawer .dr-h .home { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--fg-default); text-decoration: none; font-weight: 600; }
+.hq .drawer .dlg-b { padding: 12px 8px 16px; overflow-y: auto; }
+.hq .drawer .more-search { margin: 0 0 8px; }
+.hq .drawer .nav-item { height: 40px; } /* touch rows: 40px (Visual rules: 40px touch controls) */
+.hq .drawer .more-search + .sb-group { margin-top: 8px; }

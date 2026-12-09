@@ -503,7 +503,7 @@
     var rows = SCR.sortProg(mine, st.psort).map(function (p) { var q = {}; for (var k in p) q[k] = p[k]; q.counts = COUNTS[p.name] || ''; return U.progRow(q); }).join('');
     // Owes nothing (DESIGN.md › Requirements): one muted row, and no summary or menu.
     var reqBox = U.box({ cls: 'tr-req', body: st.loading ? U.skelRows(3) : mine.length ? rows : U.emptyRow('You don’t owe any requirements this term.') });
-    var cols = '<div class="tr-cols"><section class="tr-col" aria-labelledby="tr-r"><div class="tr-h"><h2 class="t-section" id="tr-r">Requirements</h2>' + (mine.length || st.loading ? '<div class="aside">' + SCR.progAside(ctx, st, mine.filter(function (p) { return p.status !== 'count'; }).length - behind, behind, 'tasks', true) + '</div>' : '') + '</div>' + reqBox + '</section>' +
+    var cols = '<div class="tr-cols"><section class="tr-col" aria-labelledby="tr-r"><div class="tr-h"><h2 class="t-section" id="tr-r">Progress</h2>' + (mine.length || st.loading ? '<div class="aside">' + SCR.progAside(ctx, st, mine.filter(function (p) { return p.status !== 'count'; }).length - behind, behind, 'tasks', true) + '</div>' : '') + '</div>' + reqBox + '</section>' +
       '<section class="tr-col" aria-labelledby="tr-t"><div class="tr-h"><h2 class="t-section" id="tr-t">Tasks</h2></div>' + tabs + body + '</section></div>';
     return { nav: 'tasks', body: top + cols, toast: st.toast, overlay: tov || undefined };
   };

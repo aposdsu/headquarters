@@ -254,7 +254,7 @@ window.CATALOG = (function () {
         sr('The empty-positions warning (no x)', 'groups', {}, { viewport: true }),
         sr('Money: ‹ Spring 2027 › in the title, in place of the term select', 'money', { tab: 'budgets' }, { viewport: true }),
         sr('Leaderboards: ‹ Spring 2027 › in the title', 'leaderboards', {}, { viewport: true })]),
-      g('More', 'Layout › The shell › More', [sr('More sheet (desktop shows everything in the sidebar)', 'overlay', { kind: 'more' }, { viewport: true })]),
+      g('Menu drawer and More', 'Layout › The shell › The menu drawer', [sr('Phone menu drawer, tablet More sheet (desktop shows everything in the sidebar)', 'overlay', { kind: 'more' }, { viewport: true })]),
       g('Account menu', 'Member settings › Getting there; Layout › The shell', [sr('Account menu: your name and email, Your profile, Settings, Sign out (phone and tablet: from the avatar; desktop: opens upward from the account button)', 'overlay', { kind: 'account' }, { viewport: true })]),
       g('The bell', 'Components › Bell and notifications', [sr('The bell opens the notifications page (no menu): the app bar on phones and tablets, the sidebar’s top row on desktop', 'notifications', {}, { viewport: true })]),
       g('System admin login', 'Layout › The system admin login', [sr('Its own short navigation: System, Admins, Settings', 'system', {})]),
@@ -357,7 +357,7 @@ window.CATALOG = (function () {
       ];
     })() },
     { id: 'settings', title: 'Settings', icon: 'settings', groups: [
-      g('Getting there', 'DESIGN.md › Member settings › Getting there', [sr('Account menu: Your profile, Settings, Sign out', 'overlay', { kind: 'account' }, { viewport: true }), sr('More sheet, a member: Settings before Help (desktop has no More; it uses the account menu)', 'overlay', { kind: 'more' }, { viewport: true, ctx: { role: 'member' } }), sr('More sheet, an officer: Your settings at the end, after the Officer, Admin and Links groups', 'overlay', { kind: 'more' }, { viewport: true }), sr('Notifications page: Notification settings in the header', 'notifications', {})]),
+      g('Getting there', 'DESIGN.md › Member settings › Getting there', [sr('Account menu: Your profile, Settings, Sign out', 'overlay', { kind: 'account' }, { viewport: true }), sr('Menu drawer, a member: Settings before Help (desktop has no More; it uses the account menu)', 'overlay', { kind: 'more' }, { viewport: true, ctx: { role: 'member' } }), sr('More sheet, an officer: Your settings at the end, after the Officer, Admin and Links groups', 'overlay', { kind: 'more' }, { viewport: true }), sr('Notifications page: Notification settings in the header', 'notifications', {})]),
       g('Settings', 'DESIGN.md › Member settings › Groups, Layout', [sr('Phone and tablet: the groups and the profile line. Desktop: /settings opens Account, with the sub-navigation', 'settings', {}), sr('Loading', 'settings', { loading: true })]),
       g('Account', 'DESIGN.md › Member settings › Account', [
         sr('Google connected, so the email can’t change; two-step required', 'set-account', { google: 'connected', tf: 'required' }),

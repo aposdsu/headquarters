@@ -9,7 +9,7 @@ window.SCR = (function () {
   // is that group (Home and the three after it), then More. The Chapter group is the chapter's shared pages.
   var MEMBER_NAV = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['tasks', 'Requirements', 'list-checks'], ['owe', 'What I owe', 'wallet']];
   var CHAPTER_NAV = [['roster', 'Members', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['blog', 'Blog', 'newspaper'], ['store', 'Store', 'shopping-bag']]; // Blog: built in Spring (The chapter blog)
-  var TAB_NAMES = { tasks: 'Required' }; // a tab's label when the page's name is too long for a 64px tab ("Requirements" needs about 80px)
+  var TAB_NAMES = {}; // tabs use the page's own name: the phone bar shows icons only until there's room for every name (Kingsley, 2026-12-09)
   var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['free-time', 'Free time', 'calendar-clock'], ['requirements', 'Manage requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['ann-manage', 'Manage announcements', 'square-pen'], ['files-manage', 'Manage shared files', 'folder-cog'], ['members', 'Membership', 'user-plus'], ['groups', 'Groups and positions', 'network']];
   var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['permissions', 'Permissions', 'key-round'], ['audit', 'Audit log', 'scroll-text'], ['system', 'System', 'gauge']]; // Chapter settings is the Chapter group of Settings (Kingsley, 2026-12-07); feature switches are set in code, with no screen (Kingsley, 2026-12-08)
   // Settings (DESIGN.md › Settings): one page, a You group for the member's own account and, under it, a Chapter group
@@ -31,6 +31,14 @@ window.SCR = (function () {
 
   /* ---------------- Shell ---------------- */
   function appbar(ctx, p) {
+    // Phones (Kingsley, 2026-12-09): the menu button on the left opens the drawer, the logo mark sits centred, the bell and avatar on the right.
+    // A detail page keeps its back button on the left and has no centred mark, so a long parent name never runs into it.
+    if (ctx.size === 'phone') {
+      var pl = p.back ? '<a class="back" href="#" data-act="back">' + I('chevron-left', 20) + '<span>' + esc(p.back) + '</span></a>'
+        : '<button type="button" class="ibtn ab-menu" aria-label="Open menu" aria-haspopup="dialog" data-act="more">' + I('panel-left', 20) + '</button><a class="ab-mark" href="#" data-go="' + (p.sys ? 'system' : 'home') + '" aria-label="' + esc(D.chapter.app) + ', home">' + U.mark(28) + '</a>';
+      return '<header class="appbar phone">' + pl + '<div class="end">' + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
+        '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(p.me || ME(), 32)) + '</span></div></header>';
+    }
     var left = p.back
       ? '<a class="back" href="#" data-act="back">' + I('chevron-left', 20) + '<span>' + esc(p.back) + '</span></a>'
       : '<a class="home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>';
@@ -53,9 +61,9 @@ window.SCR = (function () {
   // 'none': a page that isn't in the menu (your own profile, a page you can't open), and the notifications page: nothing is current.
   function tabKey(nav, ctx) { nav = navKey(nav); if (nav === 'none' || nav === 'notifications') return null; return (ctx ? tabsFor(ctx) : TABS).some(function (t) { return t[0] === nav; }) ? nav : 'more'; }
   function tabbar(ctx, p) {
-    var items = p.sys ? SYS_NAV : tabsFor(ctx), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
-    return '<nav class="tabbar' + (p.sys ? ' three' : '') + '" aria-label="Main">' + items.map(function (t) {
-      return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 24) + '<span>' + t[1] + '</span></a>';
+    var items = p.sys ? SYS_NAV : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
+    return '<nav class="tabbar' + (p.sys ? ' three' : items.length === 4 ? ' four' : items.length === 3 ? ' three' : '') + '" aria-label="Main">' + items.map(function (t) {
+      return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + ' title="' + t[1] + '">' + I(t[2], 24) + '<span class="tb-lbl">' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }
   function rail(ctx, p) {
@@ -215,7 +223,7 @@ window.SCR = (function () {
     return '<div class="' + cls + '"' + style + '><div class="body-row">' + sidebar(ctx, p) + '<div class="main-col">' + gflash + main + '</div></div>' + ov + '</div>';
   }
   function toastSlot(ctx, p) {
-    var bottom = ctx.size === 'phone' ? 64 + 8 + (p.actionBar ? 69 : 0) : ctx.size === 'tablet' ? (p.actionBar ? 69 + 8 : 24) : 24; // Toast › Position: tablet bottom right, 24px, or 8px above the action bar
+    var bottom = ctx.size === 'phone' ? 56 + 8 + 8 + (p.actionBar ? 69 + 8 : 0) : ctx.size === 'tablet' ? (p.actionBar ? 69 + 8 : 24) : 24; // Toast › Position: tablet bottom right, 24px, or 8px above the action bar
     return '<div class="toast-slot open-in" style="bottom:' + bottom + 'px">' + p.toast + '</div>';
   }
 
@@ -1195,19 +1203,32 @@ window.SCR = (function () {
     if (ctx.size !== 'phone') return '<div class="popover open-in nt-fpop" role="dialog" aria-label="Filter notifications">' + body + '<div class="bl-fpop-f"><a href="#" data-act="' + CLR + '">Clear all</a></div></div>';
     return sheet(ctx, { title: 'Filter notifications', body: body, foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: CLR }) + '<span style="flex:1"></span>' + U.btn('Show ' + n + ' notification' + (n === 1 ? '' : 's'), { v: 'primary', size: 'lg', act: 'rsm:' + R + ':fopen=' }) });
   }
-  function moreSheet(ctx) {
-    if (isD(ctx)) return ''; // desktop shows everything in the sidebar
+  function moreSheet(ctx, p) {
+    if (isD(ctx)) return '';
+    if (ctx.size === 'phone') return drawer(ctx, p || {}); // desktop shows everything in the sidebar
     var it = function (t) { return '<a href="#" class="menu-item" data-go="' + t[0] + '">' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
     // DESIGN.md › The shell › More: the rest of the top group (what the tab bar doesn't hold), Chapter, Officer, Admin, Links,
     // then Your settings (user-cog, never the chapter's settings icon), Help, Report a bug and Sign out.
     var tabs = tabsFor(ctx), rest = memberNav(ctx).filter(function (t) { return !tabs.some(function (x) { return x[0] === t[0]; }); });
     var chn = chapterNav(ctx);
+    var srch = '';
     var list = '<div class="more-list">' + rest.map(it).join('') + (chn.length ? '<div class="gh">Chapter</div>' + chn.map(it).join('') : '') +
       (showOfficer(ctx) ? '<div class="gh">Officer</div>' + officerNav(ctx).map(it).join('') : '') + (showAdmin(ctx) ? '<div class="gh">Admin</div>' + adminNav(ctx).map(it).join('') : '') +
       (D.links.length ? '<div class="gh">Links</div>' + D.links.map(function (l, i) { return it(['link' + i, l, 'external-link']); }).join('') : '') +
       '<div class="menu-div"></div>' + it(['settings', 'Settings', 'settings']) + it(['help', 'Help', 'circle-help']) + it(['bug', 'Report a bug', 'bug']) + it(['signin', 'Sign out', 'log-out']) + '</div>';
     if (ctx.size === 'tablet') return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet left open-in" role="dialog" aria-label="More"><div class="dlg-h"><h2 class="t-section">More</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'close-overlay' }) + '</div><div class="dlg-b">' + list + '</div></div>';
     return sheet(ctx, { title: 'More', body: list, cls: 'tall' });
+  }
+  // Phones: the menu drawer (Kingsley, 2026-12-09), the desktop sidebar's contents in a panel from the left. Its header carries the app's
+  // name (the app bar shows only the mark), then Search, then every page by group with the current one marked, then the account items.
+  function drawer(ctx, p) {
+    var cur = navKey(p.nav || ''), it = function (t) { return '<a href="#" class="nav-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
+    var grp = function (h, list) { return list.length ? '<div class="sb-group">' + (h ? '<div class="gh">' + h + '</div>' : '') + list.map(it).join('') + '</div>' : ''; };
+    var body = p.sys ? grp('', SYS_NAV) : grp('', memberNav(ctx)) + grp('Chapter', chapterNav(ctx)) + (showOfficer(ctx) ? grp('Officer', officerNav(ctx)) : '') + (showAdmin(ctx) ? grp('Admin', adminNav(ctx)) : '') +
+      grp('Links', D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; }));
+    var foot = '<div class="sb-group">' + [['settings', 'Settings', 'settings'], ['help', 'Help', 'circle-help'], ['bug', 'Report a bug', 'bug'], ['signin', 'Sign out', 'log-out']].map(it).join('') + '</div>';
+    return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet left drawer open-in" role="dialog" aria-modal="true" aria-label="Menu"><div class="dr-h"><a class="home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close menu', act: 'close-overlay' }) + '</div>' +
+      '<div class="dlg-b"><button type="button" class="more-search" data-act="search">' + I('search', 16) + '<span>Search HQ</span></button>' + body + '<div class="menu-div"></div>' + foot + '</div></div>';
   }
 
   S.placeholder = function (ctx, st) {
@@ -1501,7 +1522,7 @@ window.SCR = (function () {
   S.searchOpen = function (ctx, st) { var r = (st.base === 'event' ? S.event(ctx, { id: 'e1' }) : S.home(ctx, {})); r.overlay = searchOverlay(ctx, st); return r; };
   S.overlay = function (ctx, st) {
     var r = st.base === 'event' ? S.event(ctx, { id: 'e1' }) : S.home(ctx, {});
-    if (st.kind === 'more') r.overlay = moreSheet(ctx);
+    if (st.kind === 'more') r.overlay = moreSheet(ctx, r);
     if (st.kind === 'account') r.overlay = accountMenu(ctx);
     return r;
   };
