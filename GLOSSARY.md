@@ -17,7 +17,7 @@ HQ's record of a **Member**'s **Status**, defined by the chapter (Potential New 
 _Avoid_: membership level
 
 **Status**:
-A **Member**'s membership in APO: Potential New Member, Active, Associate or Alumni. Their **Account type** follows it. Use it wherever a screen talks about a member: profiles, the roster, Roster check, members lists, money and progress tables, the audit log. Changing it is the permission "Change a member's status".
+A **Member**'s membership in APO: Potential New Member, Active, Associate or Alumni. Their **Account type** follows it. Use it wherever a screen talks about a member: profiles, the roster, Membership, members lists, money and progress tables, the audit log. Changing it is the permission "Change a member's status".
 _Avoid_: stage, membership stage
 
 **Graduation order**:
@@ -135,11 +135,19 @@ The person who created an **Event**.
 **Event chair**:
 A person the **Organiser** names to help run an **Event**.
 
+**Suggested event**:
+An **Event** a member without "Create events" puts forward, through the "Suggest events" permission, which nobody has until officers grant it. It isn't on any **Calendar** and nobody can sign up for it until someone with "Create events" approves it in the Closing queue; until then the member sees "Waiting for approval". Added 2026-12-09.
+_Avoid_: Proposal (that's the later "with approval" grants), event request
+
 ## Files
 
 **Shared file**:
-A file on the chapter's shared file list, which every **Member** can see. The file always lives in the chapter's own Google Workspace Drive, never a personal one, and HQ keeps only its link and details.
+A file on the chapter's shared file list, which every **Member** can see. It's uploaded through HQ into HQ's shared files folder in the chapter's Google Drive, picked from the chapter's Drive with a **Position account**, or attached as a link HQ has checked anyone can open (a Drive file outside the chapter's Drive gets a warning that it stops opening if its owner deletes it). HQ keeps only its link and details, never the file. Shared files can sit in folders, which are HQ's own way of organising the list, not Drive folders.
 _Avoid_: Document (as the general word), upload
+
+**Star**:
+A mark on a **Shared file** or a folder of them. A member's own star is seen only by them. **Star for everyone** is an option, when starring, for someone with "Manage shared files": that star shows for every **Member**. Added 2026-12-09.
+_Avoid_: Favorite, pin
 
 ## Messages
 
