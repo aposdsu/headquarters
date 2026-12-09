@@ -126,9 +126,9 @@
      The demo changes this page's own drawing. The sidebar, tab bar and More are screens.js's, which keeps its own list. */
   // The groups of the menu (Kingsley, 2026-12-08): the top group (Home, then the member's own pages), Chapter and Officer.
   // Each reorders and hides within itself; nothing moves between groups.
-  var MENU_PAGES = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['tasks', 'Tasks and requirements', 'list-checks'], ['owe', 'What I owe', 'wallet']];
+  var MENU_PAGES = [['home', 'Home', 'house'], ['events', 'Events', 'calendar-days'], ['tasks', 'Requirements', 'list-checks'], ['owe', 'What I owe', 'wallet']];
   var MENU_CHAPTER = [['roster', 'Members', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['blog', 'Blog', 'newspaper'], ['store', 'Store', 'shopping-bag']]; // Blog: built in Spring
-  var MENU_OFFICER = [['closing', 'Closing queue', 'inbox'], ['free-time', 'Free time', 'calendar-clock'], ['requirements', 'Requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['group-email', 'Group email', 'mail'], ['members', 'Members and invitations', 'user-plus'], ['groups', 'Groups and positions', 'network']];
+  var MENU_OFFICER = [['closing', 'Closing queue', 'inbox'], ['free-time', 'Free time', 'calendar-clock'], ['requirements', 'Manage requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['group-email', 'Group email', 'mail'], ['ann-manage', 'Manage announcements', 'square-pen'], ['files-manage', 'Manage shared files', 'folder-cog'], ['members', 'Membership', 'user-plus'], ['groups', 'Groups and positions', 'network']];
   var KEEP = { members: true, groups: true }; // how people get their permissions, so they can move but never hide
   function ordered(list, order) { if (!order) return list.slice(); var by = {}; list.forEach(function (p) { by[p[0]] = p; }); return String(order).split('.').map(function (k) { return by[k]; }).filter(Boolean); }
   function moved(keys, i, by) { var k = keys.slice(), t = k[i]; k[i] = k[i + by]; k[i + by] = t; return k.join('.'); }
@@ -196,7 +196,8 @@
 
   /* ---------- Account types (feedback 2026-12-06: drawn in full, after Kingsley couldn't find how to add, change or delete one) ----------
      [name, name for more than one, builds on, place in the graduation order, members this term, id]. The order is the roster's tabs' order. */
-  var TYPES0 = [['Potential New Member', 'PNMs', '', '1st', 18, 'pledge'], ['Associate', 'Associates', 'Potential New Member', '', 0, 'associate'], ['Active', 'Actives', 'Potential New Member', '2nd', 52, 'active'], ['Alumni', 'Alumni', '', '3rd', 531, 'alumni']];
+  // APO SDSU's seven, in the Members directory's tab order (Kingsley, 2026-12-09).
+  var TYPES0 = [['Active', 'Actives', 'Potential New Member', '2nd', 52, 'active'], ['Potential New Member', 'PNMs', '', '1st', 18, 'pledge'], ['Associate', 'Associates', 'Potential New Member', '', 3, 'associate'], ['Half active', 'Half actives', 'Active', '', 6, 'half'], ['Leave of absence', 'Leave of absence', 'Active', '', 3, 'leave'], ['Bad standing', 'Bad standing', 'Active', '', 2, 'bad'], ['Alumni', 'Alumni', '', '3rd', 531, 'alumni']];
   var HONORARY = ['Honorary', 'Honorary members', '', '', 0, 'honorary'];
   var TYPE_BY = {}; TYPES0.concat([HONORARY]).forEach(function (t) { TYPE_BY[t[5]] = t; });
   // Deleting: refused while members have it this term or another type builds on it; otherwise confirmed.

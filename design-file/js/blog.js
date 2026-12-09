@@ -575,8 +575,8 @@
   // Posting: a green split button, "Post" and a chevron with Post now and Schedule…; Schedule… asks for a date and a quarter-hour.
   function annPost(ctx, st) {
     var R = 'announcement-form', d = isD(ctx), sch = st.sched ? st.schedD || 'Fri, Mar 19' : '', at = st.schedT || '9:00 AM';
-    var posted = 'rsm:announcements:posted=true|tab=posted|postedPrio=' + (st.prio || 'standard') + '|postedAud=' + (st.aud || 'all') + '|postedBn=' + (st.bn ? st.bnTone || 'warning' : '') + '|postedPop=' + (st.pop ? 'true' : '') + '|toast=Posted.';
-    var go = sch ? 'rsm:announcements:tab=scheduled|toast=Scheduled for ' + sch + ', ' + at + '.' : posted;
+    var posted = 'rsm:ann-manage:posted=true|tab=posted|postedPrio=' + (st.prio || 'standard') + '|postedAud=' + (st.aud || 'all') + '|postedBn=' + (st.bn ? st.bnTone || 'warning' : '') + '|postedPop=' + (st.pop ? 'true' : '') + '|toast=Posted.';
+    var go = sch ? 'rsm:ann-manage:tab=scheduled|toast=Scheduled for ' + sch + ', ' + at + '.' : posted;
     var split = function (size, cls) {
       var label = sch ? 'Schedule for ' + sch + ', ' + at : 'Post';
       var menu = st.postMenu ? '<div class="popover menu open-in ax-pmenu" role="menu" aria-label="More ways to post"><a href="#" class="menu-item" role="menuitemradio" aria-checked="' + !sch + '" data-act="rsm:' + R + ':postMenu=|sched="><span class="bl-ck">' + (!sch ? I('check', 16) : '') + '</span>Post now</a><a href="#" class="menu-item" role="menuitemradio" aria-checked="' + !!sch + '" data-act="rsm:' + R + ':postMenu=|overlay=sched"><span class="bl-ck">' + (sch ? I('check', 16) : '') + '</span>Schedule…</a></div>' : '';
@@ -600,6 +600,7 @@
       case 'cat': { var b = rs('blog'); b.fcat = x; b.tab = 'feed'; b.batch = 1; b.overlay = ''; b.dd = ''; if (St.route !== 'blog') { api.go('blog'); return true; } api.render(); var sc = document.querySelector('#device .main-scroll'); if (sc) sc.scrollTop = 0; return true; }
       case 'q': { var bq = rs('blog'); bq.q = x; bq.batch = 1; break; }
       case 'annq': rs('announcements').q = x; break; // Search announcements
+      case 'annmq': rs('ann-manage').q = x; break; // and on Manage announcements
       case 'spq': rs('search').q = x; rs('search').all = ''; break; // the Search results page's field
       case 'axbn': rs('announcement-form').bnText = x; break; // the banner text: its live preview and counter follow
       case 'axpop': rs('announcement-form').popTitle = x; break;
@@ -654,7 +655,7 @@
   }
   document.addEventListener('input', function (e) {
     var t = e.target; if (!t || !t.closest || !t.closest('#device')) return;
-    var QS = { 'blog-q': 'q', 'ann-q': 'annq', 'sp-q': 'spq', 'ax-bntext': 'axbn', 'ax-poptitle': 'axpop' };
+    var QS = { 'blog-q': 'q', 'ann-q': 'annq', 'annm-q': 'annmq', 'sp-q': 'spq', 'ax-bntext': 'axbn', 'ax-poptitle': 'axpop' };
     if (QS[t.id]) { clearTimeout(qTimer); var val = t.value, k = QS[t.id]; qTimer = setTimeout(function () { if (cbRef) cbRef('blog:' + k + ':' + val); }, 300); return; }
     if (t.closest('.bl-ed')) {
       // Keep what was typed (the title and the post), so opening a list or a dialog doesn't lose it.

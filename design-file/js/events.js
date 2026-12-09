@@ -332,7 +332,10 @@
     st = st || {};
     var edit = st.mode === 'edit', d = isD(ctx), phone = ctx.size === 'phone', sz = d ? 'md' : 'lg', f = formState(st);
     var title = edit ? 'Edit event' : 'New event';
-    var green = edit ? 'Save changes' : 'Create event', busy = st.uploading ? 'Uploading…' : null;
+    // st.suggest: the person has "Suggest events (needs approval)", not "Create events" (Kingsley, 2026-12-09): the same form, and
+    // the green button submits it for approval. Editing a suggestion that's waiting keeps "Save changes"; a declined one resubmits.
+    var sug = !!st.suggest;
+    var green = sug && (!edit || st.suggest === 'declined') ? 'Submit for approval' : edit ? 'Save changes' : 'Create event', busy = st.uploading ? 'Uploading…' : null;
     var acts = d ? '<div class="ph-acts">' + U.btn('Cancel', { v: 'invisible', size: 'lg', act: 'ev:ov:leave' }) + U.btn(busy || green, { v: 'primary', size: 'lg', act: 'ev:fsave', disabled: !!busy }) + '</div>' : '';
     var head = '<div class="ph' + (edit ? '' : ' c') + '"><div style="flex:1;min-width:0"><h1 class="t-page">' + title + '</h1>' + (edit && st.changed ? '<div class="ph-sub">' + U.lbl('', 'Changed for this date only') + '</div>' : '') + '</div>' + acts + '</div>';
     var back = edit ? 'Beach cleanup at Mission Bay' : 'Events';
@@ -433,7 +436,8 @@
     if (st.linkErr) probs.push(['#', 'Linked events: make the shares add up to 100%.']);
     var errN = probs.length;
     var errFlash = st.errors && errN > 1 ? U.flash('danger', 'Fix ' + errN + ' problems before saving.', probs.map(function (x) { return '<a href="' + x[0] + '" class="ul">' + esc(x[1]) + '</a>'; }).join('<br>')) + '<div style="height:16px"></div>' : '';
-    var form = errFlash + top + (d ? '<div class="evf-cols"><div class="evf-main">' + tabs + main + danger + '</div><aside class="evf-side" aria-label="Who, where it shows, people and sign-ups">' + side + '</aside></div>'
+    var sugFlash = sug && !edit ? U.flash('info', 'An officer approves new events before they go on the calendar.', 'Until then, only you and the officers who approve events can see it.') + '<div style="height:16px"></div>' : '';
+    var form = errFlash + sugFlash + top + (d ? '<div class="evf-cols"><div class="evf-main">' + tabs + main + danger + '</div><aside class="evf-side" aria-label="Who, where it shows, people and sign-ups">' + side + '</aside></div>'
       : tabs + main + '<div class="evf-side">' + side + '</div>' + danger);
 
     var overlay = pickerSheet;
@@ -549,26 +553,40 @@
   var CLOSED_ON = { p1: 'Mon, Mar 15', p2: 'Fri, Mar 12' };
   function closedLine(e) { return 'Closed ' + (CLOSED_ON[e.id] || 'Mon, Mar 15') + ' by ' + U.name(D.member(e.org)); }
   // st: id, org, my (none|signed|ended|sent|checkedin|to-close|closed), cancelled, repeat, online, guests, files (some|none), note, overlay
+  // The suggested event the design file shows (placeholder).
+  var SUGGESTED = { id: 'sug1', title: 'Movie night on the lawn', date: 'Fri, Mar 26', time: '7:00–9:30 PM', place: 'Centennial Lawn', address: '5500 Campanile Dr, San Diego', signed: 0, waiting: 0, carpools: null,
+    credit: ['Fellowship 1'], cal: 'Fellowship', cap: 40, lock: 'Thu, Mar 25 at 5:00 PM', about: 'Placeholder: an outdoor movie for the chapter on the lawn. Bring a blanket; we’ll vote on the film.', aboutLinks: null, linked: null };
   function evPage(ctx, st) {
     st = st || {};
     var e = findEvent(st.id || 'e1'), d = isD(ctx), org = !!st.org, tab = ctx.size === 'tablet', big = !!(d || tab);
     // st.fresh: an event just created: nobody signed up or driving yet; its fields (title, date, time, lock) override the sample's.
     if (st.fresh) e = mix(e, { signed: 0, waiting: 0, carpools: e.carpools ? CAR_ROW.none : null }, st.fresh);
+    // A suggested event (Kingsley, 2026-12-09): st.suggested 'waiting' | 'declined'; st.approver: seen by someone with "Create events"
+    // (the suggestion is Jordan Lee's), otherwise by the person who suggested it. Off the calendar, and nobody can sign up, until approved.
+    var sug = st.suggested || null, appr = !!st.approver && sug === 'waiting';
+    if (sug) e = mix(e, SUGGESTED, { org: appr ? 'jl' : D.me }, st.fresh || {});
     var past =!!(D.past.filter(function (x) { return x.id === e.id; })[0]);
-    var my = st.cancelled ? 'cancelled' : st.my || (past ? (e.state === 'closed' ? 'closed' : 'to-close') : 'none');
+    var my = sug ? 'sug' : st.cancelled ? 'cancelled' : st.my || (past ? (e.state === 'closed' ? 'closed' : 'to-close') : 'none');
     var orgM = D.member(e.org), chair = D.member(e.chair);
     var guests = st.guests ? GUESTS : [];
     var signedN = e.signed + (my === 'signed' && e.my === 'none' ? 1 : 0);
     var who = '<div class="t-small muted" style="margin-top:4px">Organiser <b style="color:var(--fg-default)">' + esc(U.name(orgM)) + '</b>, ' + esc(orgM.pos || 'Member') + '</div><div class="t-small muted">Event chair <b style="color:var(--fg-default)">' + esc(U.name(chair)) + '</b></div>';
+    if (sug) who = '<div class="t-small muted" style="margin-top:4px">Organiser <b style="color:var(--fg-default)">' + esc(U.name(orgM)) + '</b></div>';
+    // A suggestion's state is said by the action box or bar (the status line), not by a label under the title.
     var status = (my === 'cancelled' ? U.lbl('danger', 'Cancelled') : my === 'closed' ? U.lbl('done', 'Closed') : '') + (st.changed ? U.lbl('', 'Changed for this date only') : '');
     var credit = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px"><span class="muted">Credit</span>' + e.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>';
-    var cancelledFlash = my === 'cancelled' ? U.flash('info', '<b>Priya Raman</b> cancelled this event on Mon, Mar 15.', '“High surf warning for Thursday. We’ll pick a new date soon.”') : '';
+    var sugBy = esc(U.name(orgM));
+    var cancelledFlash = sug === 'declined' ? U.flash('attention', '<b>Diego Flores</b> declined this event on Tue, Mar 16.', (st.noReason ? '' : '“We already have a social that night. Could it move to Saturday?” ') + 'Edit it and submit it again, or delete it.')
+      : appr ? U.flash('attention', '<b>' + sugBy + '</b> suggested this event on Mon, Mar 15.', 'It isn’t on the calendar, and only officers who approve events can see it, until you approve it.')
+      : sug ? U.flash('info', 'It isn’t on the calendar yet, and nobody can sign up.', 'You’ll get a notification when an officer approves or declines it.')
+      : my === 'cancelled' ? U.flash('info', '<b>Priya Raman</b> cancelled this event on Mon, Mar 15.', '“High surf warning for Thursday. We’ll pick a new date soon.”') : '';
     var lock = past || my === 'cancelled' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
     var facts = U.box({ body:
       U.fact('calendar', e.date + ', ' + e.time) +
       (st.repeat ? U.fact('repeat', 'Repeats every Thursday', 'Until Thu, May 6 · 8 events') : '') +
       (st.online ? U.fact('video', 'Online', '<a href="#" class="ul">meet.google.com/abc-defg-hij</a>') : e.place ? placeFact(e.place, e.address) : '') +
-      U.fact('users', '<span class="num">' + (signedN + guests.length) + ' of ' + e.cap + ' signed up</span>', lock, guests.length ? { second2: 'Includes ' + guests.length + ' guests' } : {}) +
+      (sug ? U.fact('users', 'Up to ' + e.cap + ' people', 'Sign-ups open once it’s approved') : U.fact('users', '<span class="num">' + (signedN + guests.length) + ' of ' + e.cap + ' signed up</span>', lock, guests.length ? { second2: 'Includes ' + guests.length + ' guests' } : {})) +
+      (appr ? U.fact('calendar-x', 'Same time as Board games night', 'Fri, Mar 26, 7:00–9:00 PM · Fellowship calendar') : '') +
       (e.carpools && !past && my !== 'cancelled' ? U.fact('car', 'Carpools', CAR_ROW[st.carState] || e.carpools, { link: true, act: 'ev:go:carpools' }) : '') +
       (e.cal ? U.fact('calendar-days', U.calDot(e.cal) + ' ' + esc(e.cal)) : '') });
     var about = '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about || 'Placeholder description of the event: what to bring, where to meet and who to ask.') + '</p>' + (e.aboutLinks ? '<div class="lp-read">' + U.linkText(e.aboutLinks) + '</div>' : ''); // its links' preview cards (Components › Link preview card)
@@ -614,7 +632,7 @@
     // Guests first, so the organiser's guest menu opens near the top of the scrolling list.
     var list = noone ? U.box({ title: 'Sign-up list', counter: 0, body: '<div class="row-empty">No one has signed up yet.' + (org ? ' <a href="#" data-act="ev:ov:share">Share event</a>' : '') + '</div>' }) // Nobody yet (2026-12-08): the organiser gets Share event
       : SCR.signupList(ctx, { cls: st.overlay === 'guestmenu' ? 'ev-ovf' : '', title: 'Sign-up list', counter: signedN + guests.length, aside: guests.length ? signedN + ' members · ' + guests.length + ' guests' : '', body: listRows });
-    var listBlock = '<div style="margin-top:24px">' + list + '</div>';
+    var listBlock = sug ? '' : '<div style="margin-top:24px">' + list + '</div>';
 
     // The primary action, by state
     var sz = d ? 'lg' : 'bar', full = d;
@@ -622,6 +640,19 @@
     var top = '', bar = '';
     switch (my) {
       case 'cancelled': break;
+      // A suggested event: the approver gets Approve and Decline…; the person who suggested it, where it stands and Edit.
+      case 'sug':
+        if (appr) {
+          bar = U.btn('Approve', { v: 'primary', size: sz, cls: 'grow', act: 'ev:toast:Approved. It’s on the calendar.' }) + U.btn('Decline…', { size: sz, act: 'ev:ov:decline' });
+          top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Suggested by ' + U.name(orgM) + ' · Mon, Mar 15', { box: '<div style="display:flex;flex-direction:column;gap:8px">' + U.btn('Approve', { v: 'primary', size: 'lg', full: true, act: 'ev:toast:Approved. It’s on the calendar.' }) + U.btn('Decline…', { size: 'lg', full: true, act: 'ev:ov:decline' }) + '</div>' });
+        } else if (sug === 'declined') {
+          bar = SCR.myStatus('circle-alert', 'danger', 'Declined') + '<span class="grow"></span>' + U.btn('Edit event', { size: sz, act: 'ev:sugedit:declined' });
+          top = SCR.myStatus('circle-alert', 'danger', 'Declined', 'By Diego Flores · Tue, Mar 16', { box: U.btn('Edit event', { size: 'lg', full: true, act: 'ev:sugedit:declined' }) });
+        } else {
+          bar = SCR.myStatus('clock', 'attention', 'Waiting for approval') + '<span class="grow"></span>' + U.btn('Edit event', { size: sz, act: 'ev:sugedit:waiting' });
+          top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Submitted Mon, Mar 15', { box: U.btn('Edit event', { size: 'lg', full: true, act: 'ev:sugedit:waiting' }) });
+        }
+        break;
       case 'to-close': top = bar = U.btn('Close event', o2({ v: 'primary', go: 'close:' + (past ? e.id : 'p1') })); break;
       // Closed: the bar holds the page's status; Reopen goes where Delete goes (Sticky action bar › Not for something destructive).
       case 'closed': bar = U.lbl('done', 'Closed') + '<span class="note">' + esc(closedLine(e)) + '</span>';
@@ -646,7 +677,15 @@
     if (past && my !== 'cancelled') moreItems = [{ t: 'Delete event…', icon: 'trash-2', danger: true, act: 'ev:ov:delete' }];
     var moreOpen = st.overlay === 'more';
     var phoneRow, sideBtns;
-    if (org) {
+    if (sug) {
+      // No Share or Add guests before approval; the person who suggested it can delete it (nobody's signed up, so no affected box).
+      // Phones: the suggester's Edit event is in the sticky bar, so the row under the title holds only More actions.
+      var delItems = [{ t: 'Delete event…', icon: 'trash-2', danger: true, act: 'ev:ov:sugdelete' }];
+      phoneRow = appr ? U.btn('Edit', { icon: 'pencil', act: 'ev:sugedit:approver' }) : anchor(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More actions', size: 'lg', act: 'ev:ov:more' }), moreOpen, delItems);
+      // The right column: the approver's Edit event (their action box holds Approve and Decline…); the suggester's Edit event is in the
+      // action box on desktop and the sticky bar on tablets, so only More actions stays here.
+      sideBtns = (appr ? U.btn('Edit event', { v: 'invisible', icon: 'pencil', act: 'ev:sugedit:' + (appr ? 'approver' : sug) }) : '') + (appr ? '' : anchor(U.btn('More actions', { v: 'invisible', icon: 'ellipsis', act: 'ev:ov:more' }), moreOpen, delItems));
+    } else if (org) {
       phoneRow = U.btn('Edit', { icon: 'pencil', go: 'event-form', act: 'ev:edit' }) + U.btn('Share', { icon: 'share', act: 'ev:ov:share' }) + anchor(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More actions', size: 'lg', act: 'ev:ov:more' }), moreOpen, moreItems);
       sideBtns = (d && (my === 'none' || my === 'signed') ? U.btn(my === 'signed' ? 'Edit note' : 'Add a note', { v: 'invisible', icon: 'sticky-note', act: 'ev:ov:note' }) : '') +
         U.btn('Edit event', { v: 'invisible', icon: 'pencil', act: 'ev:edit' }) + U.btn('Share', { v: 'invisible', icon: 'share', act: 'ev:ov:share' }) +
@@ -669,7 +708,7 @@
     } else {
       body = titleBlock + '<div class="btn-row" style="margin-top:16px">' + phoneRow + '</div>' + (cancelledFlash ? '<div style="margin-top:16px">' + cancelledFlash + '</div>' : '') + '<div style="margin-top:16px">' + facts + '</div>' + mainCol;
     }
-    var officerSide = past && (org || my === 'to-close' || my === 'closed');
+    var officerSide = appr || past && (org || my === 'to-close' || my === 'closed');
     var page = { nav: officerSide ? 'closing' : 'events', back: officerSide ? 'Closing queue' : 'Events', body: body, actionBar: bar || null, toast: st.toast };
     page.overlay = eventOverlay(ctx, st, e, my, guests);
     return page;
@@ -744,6 +783,15 @@
       case 'fileremove':
         return confirmBox(ctx, { title: 'Remove Beach cleanup flyer.png?', text: 'It’s deleted for everyone.', danger: dangerB('Remove file', 'ev:toast:Removed.'), cancel: cancelBtn() });
       case 'linked': return linkedSheet(ctx, e, st);
+      // Declining a suggested event (Kingsley, 2026-12-09): nothing is lost, so the button is green; the reason is optional.
+      case 'decline': {
+        var sb = U.name(D.member(e.org)), first = sb.split(' ')[0];
+        return SCR.modal(ctx, { title: 'Decline ' + e.title + '?', body: '<p>' + esc(sb) + ' gets a notification. The event stays off the calendar, and ' + esc(first) + ' can change it and submit it again.</p><div style="margin-top:16px">' +
+          U.field({ label: 'Reason', opt: true, hint: esc(first) + ' sees it on the event and in the notification.', input: ta('', 'For example, we already have a social that night.') }) + '</div>',
+          foot: foot(ctx, green('Decline', 'ev:toast:Declined. ' + sb + ' was told.'), cancelBtn()), stack: true });
+      }
+      case 'sugdelete':
+        return confirmBox(ctx, { title: 'Delete this event?', text: 'This can’t be undone. Nobody else was told about it.', danger: dangerB('Delete event', 'ev:toast:Deleted.'), cancel: cancelBtn() });
     }
     return '';
   }
@@ -759,7 +807,7 @@
   var OWN = { note: 1, attend: 1, attendedit: 1, share: 1, linked: 1 };
   S.event = function (ctx, st) {
     st = st || {};
-    if (st.org || st.cancelled || st.my === 'ended' || st.my === 'sent' || st.files || st.guests) return evPage(ctx, st);
+    if (st.org || st.cancelled || st.my === 'ended' || st.my === 'sent' || st.files || st.guests || st.suggested) return evPage(ctx, st);
     var r = baseEvent(ctx, st);
     // Share opens its sheet everywhere.
     r.body = r.body.replace(/<button class="btn( invisible)?" type="button">(<svg[\s\S]*?<\/svg>)<span class="lt">Share<\/span>/g, '<button class="btn$1" type="button" data-act="ev:ov:share">$2<span class="lt">Share</span>');
@@ -834,7 +882,13 @@
     var mineN = rows.filter(function (q) { return q.mine; }).length;
     if (tab === 'mine') rows = rows.filter(function (q) { return q.mine; });
     if (st.empty) rows = [];
-    var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Closing queue</h1></div></div>' +
+    // Suggested events waiting for approval (Kingsley, 2026-12-09), for people with "Create events": one box above the closing list,
+    // oldest first, shown only while something waits. Each row opens the event page with Approve and Decline….
+    var SUGQ = [['Movie night on the lawn', 'Fri, Mar 26 · 7:00 PM · Suggested by Jordan Lee 2 days ago', ['Fellowship 1']], ['Beach volleyball social', 'Sat, Apr 3 · 2:00 PM · Suggested by Maya Chen today', ['Fellowship 1']]];
+    var sugBox = st.sug && !st.loading && !st.failed ? U.box({ title: 'Waiting for approval', counter: SUGQ.length, body: SUGQ.map(function (q) {
+      return U.row({ title: esc(q[0]), meta: esc(q[1]), link: true, go: 'ev-approve', extra: '<div class="labels row-labels">' + q[2].map(function (c) { return U.reqLbl(c); }).join('') + '</div>' });
+    }).join('') }) + '<div style="height:24px"></div>' : '';
+    var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Closing queue</h1></div></div>' + sugBox +
       (st.only ? '' : '<div class="bleed">' + U.tabs([{ t: 'Mine', n: st.empty ? 0 : mineN, cur: tab === 'mine', act: 'ev:qtab:mine' }, { t: 'All', n: st.empty ? 0 : QUEUE.length - (st.p1closed ? 1 : 0), cur: tab === 'all', act: 'ev:qtab:all' }]) + '</div><div style="height:16px"></div>');
     var go = function (q) { return 'close:' + (ctx.size === 'phone' ? 'p1' : q.id); }; // every row's page is drawn from p1's placeholder data
     var body;
@@ -981,6 +1035,8 @@
       case 'saved': Sd.overlay = null; api.toast(p.slice(1).join(':')); break;
       case 'go': api.go(a === 'carpools' ? 'carpools' : a); return true;
       case 'edit': Sd.rs['event-form'] = { mode: 'edit' }; FT = {}; api.go('event-form'); return true;
+      // Editing a suggested event: the person who suggested it ('waiting' or 'declined') or an approver ('approver').
+      case 'sugedit': Sd.rs['event-form'] = a === 'approver' ? { mode: 'edit' } : { mode: 'edit', suggest: a }; FT = {}; api.go('event-form'); return true;
       // The event form (S.eventForm): New event opens it empty; its controls open, choose and close here.
       case 'new': Sd.rs['event-form'] = {}; FT = {}; api.go('event-form'); return true;
       case 'fopen': { var ro = routeSt(); ro.open = ro.open === a ? null : a; ro.mon = 0; break; }
@@ -1014,6 +1070,7 @@
         if (fe && ff.rep !== 'none') { Sd.overlay = 'ev-series'; break; }
         if (fe && ff.signup === 'some') { Sd.overlay = 'ev-audience'; break; }
         Sd.rs['ev-org'] = fe ? {} : { files: 'none', guests: false, fresh: { title: tt, date: dayLbl(ff.ds), time: ff.allDay ? 'All day' : tLbl(ff.s) + '–' + tLbl(ff.e), lock: dayLbl(ff.dsl != null ? ff.dsl : ff.dslD) + ' at ' + tLbl(ff.tsl != null ? ff.tsl : ff.tslD), cal: ff.cal } };
+        if (rf.suggest && !fe) { Sd.rs['ev-suggested'] = { fresh: Sd.rs['ev-org'].fresh }; Sd.rs['event-form'] = {}; FT = {}; api.go('ev-suggested'); api.toast('Submitted for approval.'); api.render(); return true; }
         Sd.rs['event-form'] = {}; FT = {}; api.go('ev-org'); api.toast(fe ? 'Saved.' : 'Event created.'); api.render(); return true;
       }
       case 'fsaved': Sd.overlay = null; Sd.rs['ev-org'] = a === '0' ? { repeat: true, changed: true } : a === 'a' ? {} : { repeat: true }; Sd.rs['event-form'] = {}; FT = {}; api.go('ev-org'); api.toast('Saved.'); api.render(); return true;
@@ -1036,6 +1093,8 @@
   }
 
   // SCR.render looks screens up by route id.
+  S['ev-approve'] = function (ctx, st) { return evPage(ctx, mix({ id: 'e1', suggested: 'waiting', approver: true }, st)); };
+  S['ev-suggested'] = function (ctx, st) { return evPage(ctx, mix({ id: 'e1', suggested: 'waiting' }, st)); };
   S['ev-org'] = S.evOrg; S['ev-member'] = S.evMember; S['cal-share'] = S.calShare; S['ev-carrows'] = S.evCarRows; S['ev-volunteer'] = S.evVolunteer;
 
   window.EVENTS = { act: act, evPage: evPage, placeFact: placeFact, closedLine: closedLine, resetForm: function () { FT = {}; } };

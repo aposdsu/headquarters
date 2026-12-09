@@ -950,6 +950,34 @@
 .hq .rp-tip { position: absolute; white-space: nowrap; }
 .hq .rp-col { display: flex; align-items: center; gap: 4px; }
 .hq .rp-col .check-row { flex: 1; }
+/* Reports › Overview, the report card (DESIGN.md › Reports; Components › Chapter progress row, Kingsley 2026-12-09) */
+.hq .rc-req { align-items: center; }
+.hq .rc-req .row-main { min-width: 0; }
+.hq .cp-bar { display: flex; gap: 2px; height: 8px; margin: 10px 0 8px; }
+.hq .cp-bar > i { display: block; height: 100%; min-width: 2px; }
+.hq .cp-bar > i.g { background: var(--progress-fill); }
+.hq .cp-bar > i.r { background: var(--progress-fill-danger); }
+.hq .cp-bar > i:first-child { border-radius: 9999px 0 0 9999px; }
+.hq .cp-bar > i:last-child { border-radius: 0 9999px 9999px 0; }
+.hq .cp-bar > i:only-child { border-radius: 9999px; }
+.hq .rc-more .link-text { color: var(--link); }
+.hq .rc-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.hq .rc-pair > .box + .box { margin-top: 0; }
+.hq .rc-copy { display: flex; gap: 8px; }
+.hq .rc-copy .btn { flex: 1; }
+.hq .rc-copy-h { gap: 8px; }
+.hq .rc-pick { grid-template-columns: minmax(0, 1fr); }
+.hq.sz-desktop .rc-pick, .hq.sz-tablet .rc-pick { grid-template-columns: 240px; }
+.hq .rc-cell { min-width: 112px; }
+.hq .rc-st { display: flex; align-items: center; gap: 4px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
+.hq .rc-st.bad { color: var(--danger-fg); font-weight: 600; }
+.hq .rc-st.met { color: var(--done-fg); }
+.hq .rc-tbl td { vertical-align: top; }
+.hq .rc-mail { overflow-wrap: anywhere; }
+.hq .rc-show { display: flex; align-items: center; gap: 8px; }
+.hq .rc-who .box-h { flex-wrap: wrap; row-gap: 8px; } /* a narrow column: the copy buttons go under the title, never squeezing it */
+.hq .rc-who .box-h .t-section { white-space: nowrap; }
+.hq .rc-who .box-h .aside { margin-left: auto; }
 .hq .tbl .cbcol { width: 40px; padding-right: 0; }
 .hq .tbl tr.tot td { background: var(--canvas-subtle); }
 .hq .fa-row { display: block; } .hq .fa-row .row-meta { margin-bottom: 2px; }
@@ -1374,7 +1402,6 @@
 /* ---------- Heat map, setup checklist, app icon (#114, #118, #81, #52), designed in PR #161: DESIGN.md › Components › Heat map, Checklist row, Logo mark and app icon ---------- */
 .t-light { --heat-0: #EFF2F5; --heat-1: #ACEEBB; --heat-2: #4AC26B; --heat-3: #2DA44E; --heat-4: #116329; --heat-0-fg: #59636E; --heat-1-fg: #1F2328; --heat-2-fg: #1F2328; --heat-3-fg: #1F2328; --heat-4-fg: #FFFFFF; --heat-ring: rgba(31,35,40,0.06); }
 .t-dark { --heat-0: #151B23; --heat-1: #033A16; --heat-2: #196C2E; --heat-3: #2EA043; --heat-4: #56D364; --heat-0-fg: #9198A1; --heat-1-fg: #F0F6FC; --heat-2-fg: #F0F6FC; --heat-3-fg: #0D1117; --heat-4-fg: #0D1117; --heat-ring: rgba(240,246,252,0.06); }
-.hq .hm-lead { margin: -8px 0 0; }
 .hq .hm-cover { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .hq .hm-cover .i { flex: none; margin-top: 2px; }
 .hq .hm-cover b { color: var(--fg-default); font-weight: 600; }
@@ -1942,8 +1969,6 @@
 .hq.sz-tablet .rp-sets, .hq.sz-tablet .rp-pick { grid-template-columns: 240px 240px; } /* selects keep the desktop's widths on tablets */
 .hq .rp-colpop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; width: 360px; padding: 12px 16px; }
 /* Free time: the explanation 4px under the title in body type, 16px to Who; the phone's Who picker button; the coverage line under the map */
-.hq .hm-ph { margin-bottom: 4px; }
-.hq .hm-lead { margin: 0 0 16px; }
 .hq .hm-pick { max-width: none; width: 100%; justify-content: space-between; }
 .hq .hm-pick .v { text-align: left; }
 .hq .hm-cover.under { margin-top: 8px; }
@@ -2240,12 +2265,6 @@
 .hq .actionbar .ev-stat-i { margin-top: 0; }
 .hq .actionbar .ev-stat-w { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .hq .actionbar .ev-stat-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The sign-up list (tablet and desktop): the box fills the rest of the screen; its rows scroll under the header */
-.hq .box.ev-lbox[data-fillrest] { display: flex; flex-direction: column; }
-.hq .ev-lbox > .box-h { flex: none; }
-.hq .ev-lbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-.hq .ev-lbody:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.hq .ev-lbody > .row:first-child { border-top: 0; }
 /* The event form, after Google Calendar's: the title, the time line, All day and Repeat, then the tabs; a 320px right column on desktop */
 .hq .evf-top { margin-bottom: 8px; }
 .hq .inp.evf-title { height: 48px; font-size: var(--fs-title); line-height: var(--lh-title); }
@@ -2440,7 +2459,7 @@
 .hq .row.pg-all .row-title { font-weight: 400; color: var(--link); }
 .hq .box-h .pg-sort .btn { margin-block: -4px; }
 .hq .menu-h { padding: 4px 8px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; color: var(--fg-muted); }
-/* Tasks and requirements: two equal columns on desktop, requirements first everywhere else */
+/* Requirements (the member's page): two equal columns on desktop, requirements first everywhere else */
 /* minmax(0, 1fr): a column never grows past the page to fit its tab row (the tabs scroll inside it), so the page never scrolls sideways */
 .hq .tr-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .hq.sz-desktop .tr-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
@@ -2479,9 +2498,14 @@
 .hq .evf-mainreq { flex: none; width: 40px; text-align: center; }
 .hq.sz-desktop .evf-mainreq { width: 32px; }
 /* Members (Kingsley, 2026-12-08): the picked member in the summary column, just their name and a way to their profile */
-.hq .ro-pick-b { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px 16px 16px; }
+.hq .ro-pick { position: relative; }
+.hq .ro-pick-b { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px 16px 0; }
 .hq .ro-pick-n { margin-top: 12px; font-size: 16px; line-height: 24px; font-weight: 600; }
-.hq .ro-pick-a { align-self: stretch; margin-top: 16px; }
+.hq .ro-pick-l { justify-content: center; margin-top: 8px; } /* the status and positions (Kingsley, 2026-12-09) */
+.hq .ro-pick-f { margin-top: 16px; padding: 0 16px; } /* PNM class, phone and email, as facts rows */
+.hq .ro-pick-f .fact { min-width: 0; }
+.hq .ro-pick-f .fact a { overflow-wrap: anywhere; }
+.hq .ro-pick-a { margin: 16px; }
 .hq .ro-pick-x { position: absolute; top: 8px; right: 8px; }
 /* Notifications (Kingsley, 2026-12-08): one endless list, and the pill for ones that arrive while scrolled down */
 .hq .nt-end { padding: 12px 16px; font-size: 12px; line-height: 20px; color: var(--fg-muted); text-align: center; border-top: 1px solid var(--border-default); }
@@ -2525,6 +2549,34 @@
 .hq .ot-bulk { flex-wrap: wrap; row-gap: 8px; }
 .hq .ot-bulk-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .hq .ot-rowpop { min-width: 220px; }
+/* Membership (Kingsley, 2026-12-09): the everyday filters, Bigs and Littles read only, and the name type-ahead (Components › Name type-ahead) */
+.hq .ot-every { display: grid; gap: 12px; margin-top: 12px; }
+.hq .ot-every .field { margin: 0; }
+.hq .ot-tbl td.ot-names { max-width: 220px; }
+.hq .ot-names-t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hq .tbl td.ot-e-names { position: relative; min-width: 240px; }
+.hq .ta-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; height: auto; min-height: var(--cell-field-h, 32px); padding: 3px 4px; cursor: text; }
+.hq .tbl td.edit .ta-field { height: auto; min-height: var(--cell-field-h); padding: 3px 4px; }
+.hq .tbl td.ot-e-names:not(.ta-open) .ta-field { flex-wrap: nowrap; overflow: hidden; }
+.hq .tbl td.ot-e-names .ta-field { width: 280px; }
+.hq .ta-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--canvas-subtle); white-space: nowrap; font-size: 13px; flex: none; }
+.hq .ta-chip.unoff { border-style: dotted; }
+.hq .ta-chip-b { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.hq .ta-chip-b:focus-visible, .hq .ta-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 8px; }
+.hq .ta-x { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--fg-muted); cursor: pointer; }
+.hq .ta-x:hover { background: var(--control-hover); color: var(--fg-default); }
+.hq .ta-q { display: inline-flex; align-items: center; min-width: 40px; flex: 1 0 40px; padding: 0 4px; }
+.hq .ta-caret { display: inline-block; width: 1px; height: 16px; background: var(--fg-default); margin-left: 1px; }
+.hq .ta-chip-a { position: relative; display: inline-flex; }
+.hq .ta-kind { position: absolute; top: calc(100% + 4px); left: 0; min-width: 160px; z-index: 46; }
+.hq .ta-list { position: absolute; top: calc(100% - 2px); left: 8px; min-width: calc(100% - 16px); width: max-content; max-width: 320px; z-index: 46; }
+.hq .field .ta-list { position: static; margin-top: 4px; width: auto; max-width: none; }
+.hq .field .ta-chip-a .ta-kind { position: absolute; }
+.hq .menu-item.ta-opt { height: auto; min-height: var(--menu-item-h); padding: 6px 8px; }
+.hq .menu-item.ta-opt.is-hi { background: var(--control-hover); }
+.hq .ta-opt-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.hq .pnm-row { gap: 16px; }
+.hq .pnm-row .sw { flex: none; cursor: pointer; }
 .hq .fe-prev .field:first-child { margin-top: 0; }
 .hq .fe-prev { pointer-events: none; } /* the Preview is read only */
 
@@ -2962,10 +3014,155 @@
 .hq .ann-more[hidden] { display: none; }
 /* Events over several days in Week and 3 days (2026-12-08): one bar across the days, above the single-day all-day entries. */
 .hq .cal-allday > div.cal-span { border-left: 0; padding: 2px 2px 0; z-index: 1; min-width: 0; }
-/* Crowded hours (2026-12-08): the "+N more" chip at the foot of the last column's block, which opens the day popover. */
-.hq .cal-morechip { position: absolute; z-index: 5; max-width: calc(100% - 8px); overflow: hidden; height: 20px; padding: 0 6px; border-radius: 9999px; background: var(--counter-bg); color: var(--fg-default); font-size: var(--fs-small); line-height: 20px; font-weight: 600; white-space: nowrap; text-decoration: none; box-shadow: 0 0 0 1px var(--canvas); }
-.hq .cal-morechip:hover { background: var(--control-hover); text-decoration: none; }
+/* Overlaps (Kingsley, 2026-12-09): every event is drawn, side by side; one too thin for words is its color and border only. */
+.hq .cal-blk.thin { padding: 0; }
+/* In Week and 3 days a day's header opens that day in Day view. */
+.hq .cal-tg-head > div.go { cursor: pointer; border-radius: 6px; }
+.hq .cal-tg-head > div.go:hover { background: var(--control-hover); }
+.hq .cal-tg-head > div.go:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+/* A suggested event, waiting for approval (Kingsley, 2026-12-09): a dashed border, seen only by who suggested it and who approves. */
+.hq .cal-blk.cc.p, .hq .cal-line.cc.p { border: 1px dashed var(--cc); background: var(--canvas); }
+.hq .cal-blk.cc.p .tt, .hq .cal-blk.cc.p .t1, .hq .cal-line.cc.p .nm { font-weight: 400; }
+/* Your sign-ups and Fits your free time on phones (a row under the view switch) and tablets (in the page header). */
+.hq .ev-lists { display: flex; gap: 8px; margin-top: 8px; }
+.hq .ev-lists > .ev-lbtn { flex: 1 1 auto; min-width: 0; padding: 0 10px; gap: 6px; }
+.hq .ev-lbtn .lt { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
+.hq .ev-lbtn .counter { flex: none; }
+.hq .ev-lsheet { margin: 0 -16px; }
+.hq .ev-lsheet .ev-lwhy { padding: 0 16px 8px; border-bottom: 1px solid var(--border-muted); }
+.hq .ev-lsheet .ev-lrows > .ev-srow:first-child, .hq .ev-lpop .ev-lrows > .ev-srow:first-child { border-top: 0; }
+.hq .ev-lempty { padding: 12px 16px; color: var(--fg-muted); }
+.hq .ev-lpop { width: 360px; padding: 0; display: flex; flex-direction: column; max-height: min(560px, calc(100% - 112px)); overflow: hidden; }
+.hq .ev-lpop-h { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border-muted); flex: none; }
+.hq .ev-lpop .ev-lwhy { padding: 8px 16px; border-bottom: 1px solid var(--border-muted); flex: none; }
+.hq .ev-lpop .ev-lrows { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.hq .ev-lrows:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.hq .ev-lpop .ev-side-link { flex: none; }
 .hq .cal-line.cont { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -4px; padding-left: 8px; } /* a later day of an event over several days carries on from the day before (Calendar month grid, 2026-12-08) */
 .hq .pos-lbls { display: inline-flex; flex-wrap: nowrap; gap: 4px; align-items: center; max-width: 100%; } /* a member with several positions in a list: the first and "+2" (2026-12-08) */
 .hq .pos-lbls > .lbl:first-child { min-width: 0; }
 .hq .lbl.pos-more { flex: none; cursor: default; }
+
+/* ---------- Visual consistency (Kingsley, 2026-12-09) ---------- */
+/* Layout › Control heights: controls that share a row are one height. Desktop's page header row is 32px throughout (Medium
+   buttons, 32px fields, segments and icon buttons), so a "New announcement" never stands taller than the search beside it. */
+.hq.sz-desktop .ph { --ctl-h: 32px; --btn-pad: 12px; --seg-h: 32px; }
+.hq.sz-desktop .ph.row1 > .searchrow.in-ph { --ctl-h: 32px; }
+.hq.sz-desktop .ph .btn.lg { height: 32px; padding: 0 12px; }
+.hq.sz-desktop .ph .btn.icon.lg, .hq.sz-desktop .ph .btn.sq.lg { width: 32px; padding: 0; }
+/* Page header › The line under the header: one 1px line ends every page header (headerRow puts .ph-line on the element that
+   ends it when no tabs carry it). On phones and tablets it runs to the screen's edges, as the tab row's line does. */
+.hq .ph.row1.ph-line { border-bottom: 1px solid var(--border-default); }
+.hq .ph.ph-line:not(.row1) { border-bottom: 1px solid var(--border-default); padding-bottom: 12px; }
+.hq .ph-sub.ph-line { border-bottom: 1px solid var(--border-default); padding-bottom: 12px; }
+.hq.sz-phone .ph.ph-line, .hq.sz-phone .ph-sub.ph-line, .hq.sz-tablet .ph.ph-line, .hq.sz-tablet .ph-sub.ph-line { margin-left: calc(var(--page-pad) * -1); margin-right: calc(var(--page-pad) * -1); padding-left: var(--page-pad); padding-right: var(--page-pad); }
+@container (max-width: 920px) {
+  .hq .ph.row1.ph-line:has(> .searchrow.in-ph) { border-bottom: 1px solid var(--border-default); padding-bottom: 16px; }
+}
+/* Page header › Space after the header: 16px to a box or search row; 24px to a section title or a form's first field
+   (headerRow marks the header's end .ph-more and that first heading or field .ph-first, whose own top space it replaces). */
+.hq .ph.ph-more, .hq .ph-wrap:has(> .ph-more) { margin-bottom: 24px; }
+.hq .ph-wrap > .ph.ph-more { margin-bottom: 0; }
+.hq .ph-wrap + .ph-sub.ph-more { margin-bottom: 24px; }
+.hq .ph-first { margin-top: 0; padding-top: 0; }
+/* Picker headings in a panel or sheet (Show, HQ calendars): the band runs the panel's width, the words start 16px in, level
+   with the rows' checks and checkboxes. The group already reaches the panel's edges, so neither may pull further out. */
+.hq .ev-calpop .cal-grp .pick-h, .hq .sheet .cal-grp .pick-h { margin: 0; }
+.hq .ev-showgrp .menu-item { margin: 0; }
+/* Layout › Control heights › Dense places: an icon button beside a Small button (a file's Replace and delete, a fact's Copy
+   and Change, the heat map's week row) is Small too. */
+.hq :is(.file-row, .fact, .hm-wk, .box-h) :has(> .btn.sm) > .btn.icon:not(.sm), .hq :is(.hm-wk, .box-h):has(> .btn.sm) > .btn.icon:not(.sm) { width: 28px; height: 28px; }
+
+/* Feedback 2026-12-09: Underline tabs › Too many to fit (tablet and desktop): the tabs that fit, then "More", a menu of the rest */
+.hq .tabs.has-more { overflow: hidden; animation: none; -webkit-mask-image: none; mask-image: none; }
+.hq .tabs .tab.tm-hid { display: none; }
+.hq .tab-more .tab-in { gap: 4px; }
+.hq .tab-more .i { color: var(--fg-muted); }
+.hq .tab-more[aria-expanded="true"] .tab-in { background: var(--control-hover); }
+.hq .tab-more-menu { max-height: 360px; overflow-y: auto; }
+.hq .tab-more-menu .menu-item { justify-content: space-between; gap: 16px; }
+/* Page header › Never a lone button: a search row with no search field (Leaderboards' Filter) stays on the title row, at every width */
+@container (max-width: 920px) {
+  .hq .ph.row1 > .searchrow.in-ph.ctl-only { order: 0; flex-basis: auto; }
+}
+/* Shared files › Folders and Stars; Manage shared files (Kingsley, 2026-12-09) */
+.hq svg.i.cm-staron, .hq .btn.icon svg.i.cm-staron { fill: currentColor; color: var(--attention-fg); }
+.hq .cm-starfix { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; }
+.hq.sz-phone .cm-starfix, .hq.sz-tablet .cm-starfix { width: 40px; height: 40px; }
+.hq .cm-tl .lbl, .hq .cm-name .lbl { margin-left: 8px; vertical-align: 1px; }
+.hq .tbl .cm-in { margin: 2px 0 0 24px; }
+.hq .grid-tiles.cm-ftiles { padding-bottom: 0; }
+.hq .cm-ftile { position: relative; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 4px 0 12px; border: 1px solid var(--border-muted); border-radius: 6px; cursor: pointer; min-width: 0; }
+.hq .cm-ftile:hover { background: var(--control-hover); }
+.hq .cm-ftile .nm { flex: 1; min-width: 0; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hq .cm-ftile .cm-more { margin: 0; align-self: center; }
+.hq .cm-fhead { margin: -4px 0 16px; gap: 8px; }
+.hq .cm-fhead .btn.grow { flex: 1; }
+.hq .cm-path { margin: -12px 0 16px; }
+.hq .cm-griptd { width: 32px; padding-left: 8px !important; padding-right: 0 !important; }
+.hq .cm-grip { display: inline-flex; color: var(--fg-muted); cursor: grab; }
+.hq .cm-dragged { opacity: 0.4; }
+.hq .cm-drop, .hq tr.cm-drop > td { background: var(--accent-muted) !important; }
+.hq .row.cm-drop, .hq .cm-ftile.cm-drop, .hq .ft-path a.cm-drop { box-shadow: inset 0 0 0 1px var(--accent-emphasis); }
+.hq tr.cm-drop { outline: 1px solid var(--accent-emphasis); outline-offset: -1px; }
+.hq tr.cm-drop > td { border-color: transparent; }
+.hq .cm-dragchip { position: absolute; z-index: 5; right: 52px; top: 60%; display: inline-flex; align-items: center; gap: 8px; max-width: 240px; padding: 6px 10px; background: var(--canvas); border: 1px solid var(--border-default); border-radius: 6px; box-shadow: var(--overlay-shadow); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; white-space: nowrap; pointer-events: none; }
+.hq .cm-dragchip span { overflow: hidden; text-overflow: ellipsis; }
+.hq .dialog.cm-mvdlg { width: 400px; }
+.hq .cm-mvlist { display: flex; flex-direction: column; gap: 2px; }
+.hq .cm-mvrow { display: flex; align-items: center; gap: 8px; min-height: 40px; padding-right: 12px; border-radius: 6px; cursor: pointer; }
+.hq.sz-phone .cm-mvrow, .hq.sz-tablet .cm-mvrow { min-height: 48px; }
+.hq .cm-mvrow:hover { background: var(--control-hover); }
+.hq .cm-mvrow.on { background: var(--accent-muted); }
+.hq .cm-mvrow.now { cursor: default; background: none; }
+.hq .cm-mvrow .nm { flex: 1; min-width: 0; }
+/* Assign positions: moving a position between groups (Kingsley, 2026-12-09) */
+.hq .box.cm-drop { border-color: var(--accent-emphasis); background: none !important; }
+.hq .box.cm-drop > .box-h { background: var(--accent-muted); }
+.hq .pm-grip { display: inline-flex; color: var(--fg-muted); cursor: grab; margin-right: 8px; vertical-align: -3px; }
+.hq.sz-tablet .rq-lbtabs + .box, .hq.sz-tablet .rq-lbtabs + .chips { margin-top: 16px; } /* the Filter moved up to the title row: keep the 16px under the tabs */
+.hq.sz-phone .grid-tiles.cm-ftiles { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+/* Page header › Space after the header, when the tabs end it on their own line (phones, tablets): 16px to what follows. */
+.hq :is(.ph-wrap, .ph, .ph-sub) + .bleed:has(> nav.tabs:only-child):not(:has(+ div[style="height:16px"])) { margin-bottom: 16px; } /* some pages already add a 16px spacer there */
+/* Group email › Message: the Rich-text editor, 10 lines to start (8 on phones), up to 20 (Kingsley, 2026-12-09) */
+.hq .cm-rte .rte-b { min-height: calc(var(--lh-input) * 10 + 16px); max-height: calc(var(--lh-input) * 20 + 16px); }
+.hq.sz-phone .cm-rte .rte-b { min-height: calc(var(--lh-input) * 8 + 16px); }
+.hq .cm-rte.error { border-color: var(--danger-emphasis, var(--danger-fg)); }
+.hq .rte-btn.cm-fn { flex: none; gap: 4px; white-space: nowrap; }
+/* Leaderboards › Filter › Task: each task with its due date under its title */
+.hq .rq-combo-list .ds-opt { height: auto; min-height: var(--menu-item-h); padding-block: 6px; align-items: flex-start; white-space: normal; }
+.hq .rq-combo-list .ds-opt .sel-ck { margin-top: 2px; }
+.hq .rq-combo-list .ds-opt .sel-t { display: flex; flex-direction: column; }
+/* The header row's wrapper is a size container, which keeps the row's own margin inside it; the wrapper carries the 16px
+   instead, so it meets the next block's margin rather than adding to it (Shared files on tablets had 32px to its search row). */
+.hq .ph-wrap > .ph.row1 { margin-bottom: 0; }
+.hq .ph-wrap { margin-bottom: 16px; }
+.hq .pm-asg-name { display: flex; align-items: center; gap: 4px; position: relative; }
+.hq .pm-asg-nm { flex: 1; min-width: 0; }
+.hq.sz-desktop .pm-asg-name { margin-top: 2px; }
+.hq .pm-asg-name .pm-grip { margin-right: 4px; vertical-align: 0; }
+.hq .pm-chip { right: auto; left: 24px; top: 28px; }
+.hq .pm-mvlist .pm-mvrow { min-height: 40px; cursor: pointer; }
+.hq.sz-phone .pm-mvlist .pm-mvrow, .hq.sz-tablet .pm-mvlist .pm-mvrow { min-height: 48px; }
+.hq .pm-mvlist .pm-mvrow.now { cursor: default; }
+.hq .pm-mvlist .pm-mvrow.now .rb { opacity: 0.4; }
+/* A summary column's main side starting with its search row: the header's 16px is the only space above it, so the summary
+   boxes beside it start level with it (Page patterns › Summary column). */
+.hq .sumcols > .sum-main > .searchrow:first-child { margin-top: 0; }
+.hq .menu-anchor > .popover.pm-pmenu { left: auto; right: 0; min-width: 240px; }
+.hq .menu-anchor > .popover.ann-menu { width: 208px; }
+.hq .ann-h .menu-anchor, .hq .ann-h > .btn.icon { margin-left: 4px; flex: none; }
+.hq .tbl .who.cm-name > .lbl { margin-left: 0; }
+.hq.sz-phone .ann-h > .ann-lbls { order: 1; } /* phones: the "…" stays on the name line, the labels wrap under it */
+.hq .tbl .who.cm-name { min-width: 200px; } /* the Name column keeps a readable width; Kind, Added by and the dates give way first (2026-12-09) */
+.hq .tbl .who.cm-name > a, .hq .tbl .who.cm-name > span:not(.lbl) { flex: 0 1 auto; min-width: 120px; overflow-wrap: anywhere; } /* a long name wraps in its own space, at least 120px wide */
+.hq .tbl .who.cm-name > .lbl { flex: none; }
+.hq .rte-btn.cm-fn { padding: 0 8px; }
+/* Components › Box › When the aside doesn't fit (Kingsley, 2026-12-09): the title keeps its one line and the aside drops onto
+   its own line under it, still right-aligned. The title wraps only when it alone is wider than the box. */
+.hq .box-h { flex-wrap: wrap; row-gap: 8px; }
+.hq .box-h > :is(h2, h3, .t-section) { flex-shrink: 0; max-width: 100%; }
+.hq .box-h > .aside { flex-shrink: 0; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+/* A requirement label never runs past its row: a long name ends in an ellipsis (Edge cases data, phones). */
+.hq .lbl.req { max-width: 100%; min-width: 0; }
+.hq .lbl.req .lt { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }

@@ -52,19 +52,19 @@ window.DEMO = (function () {
 
   /* ---------- Routes ---------- */
   var JUMPS = [
-    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Events: List', 'calview:list'], ['Events: Day', 'calview:day'], ['Events: Week (3 days on a phone)', 'calview:week'], ['Events: Month', 'calview:month'], ['Your settings', 'settings'], ['Your settings: Account', 'set-account'], ['Your settings: Notifications', 'set-notifications'], ['Your settings: Google Calendar', 'gcal'], ['Your settings: Privacy', 'set-privacy'], ['Members', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Tasks and requirements', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Customize home', 'customize'], ['Shared files', 'files']]],
+    ['Member', [['Home', 'home'], ['Events', 'events'], ['Event: open, with a clash', 'event:e1'], ['Event: full', 'event:e2'], ['Event: a spot held for you', 'event:e3'], ['Event: on the waiting list', 'event:e5'], ['Event: linked', 'event:e6'], ['Event: sign-ups locked', 'event:e7'], ['Events: List', 'calview:list'], ['Events: Day', 'calview:day'], ['Events: Week (3 days on a phone)', 'calview:week'], ['Events: Month', 'calview:month'], ['Your settings', 'settings'], ['Your settings: Account', 'set-account'], ['Your settings: Notifications', 'set-notifications'], ['Your settings: Google Calendar', 'gcal'], ['Your settings: Privacy', 'set-privacy'], ['Members', 'roster'], ['Your profile', 'profile:ak'], ['Another member', 'profile:hp'], ['Requirements', 'tasks'], ['Announcements', 'announcements'], ['Notifications', 'notifications'], ['Customize home', 'customize'], ['Shared files', 'files']]],
     ['Officer', [['Closing queue', 'closing'], ['Close event', 'close:p1'], ['Import a spreadsheet', 'import'], ['Chapter settings', 'chapter']]],
     ['Events', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
-    ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Meeting minutes on an event', 'meeting']]],
-    ['Announcements and the blog', [['Announcements', 'announcements'], ['New announcement', 'announcement-form'], ['Announcements: scheduled', 'ann-scheduled'], ['Pop-ups on opening HQ', 'mustread'], ['Search results page', 'search'], ['Blog: an author’s page', 'blog-author:jl'], ['Blog (built in Spring)', 'blog'], ['A blog post', 'blog-post:b1'], ['Write a post', 'blog-editor'], ['A post waiting for approval', 'blog-post:b7'], ['A post sent back', 'blog-editor:b9'], ['Chapter settings: Blog', 'ch-blog']]],
+    ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Shared files: a folder two levels down', 'files:flyers'], ['Manage shared files', 'files-manage'], ['Meeting minutes on an event', 'meeting']]],
+    ['Announcements and the blog', [['Announcements', 'announcements'], ['Manage announcements', 'ann-manage'], ['New announcement', 'announcement-form'], ['Manage announcements: scheduled', 'ann-scheduled'], ['Pop-ups on opening HQ', 'mustread'], ['Search results page', 'search'], ['Blog: an author’s page', 'blog-author:jl'], ['Blog (built in Spring)', 'blog'], ['A blog post', 'blog-post:b1'], ['Write a post', 'blog-editor'], ['A post waiting for approval', 'blog-post:b7'], ['A post sent back', 'blog-editor:b9'], ['Chapter settings: Blog', 'ch-blog']]],
     ['Free time, setup', [['Free time', 'free-time'], ['Create event: when they’re free', 'event-heat'], ['Setup checklist', 'setup'], ['Admin home during setup', 'setup-home']]],
     ['Family tree', [['Family tree', 'family-tree'], ['Everyone in a family', 'family-members'], ['Manage families', 'families'], ['A family', 'family-form']]],
     ['Check-in, forms, store, reports', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (Treasurer)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Chapter settings: Check-in', 'chapter-group']]],
     ['Groups, positions, permissions', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Hand-over task', 'handover']]],
     ['Money', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget']]],
-    ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks and requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
-    ['Members and access', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
+    ['Requirements, credit and tasks', [['Manage requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
+    ['Members and access', [['Membership', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
     ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Google connection', 'ch-google'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
     ['System admin login', [['System page', 'sys:system'], ['Stored files', 'sys:files'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]],
     ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: grouped by PNM class', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
@@ -95,7 +95,7 @@ window.DEMO = (function () {
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
       case 'home': st = evMerge({ order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }, S.rs.home); break; // + My progress's sort (S.rs.home.psort, pmenu)
-      case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
+      case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' || ov === 'calmine' || ov === 'calfits' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto, sug: S.cal.sug }; break;
       case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]);
         var evd = D.events.filter(function (x) { return x.id === p.id; })[0]; if (evd && evd.cancelled) st.cancelled = true; // an event's own state (test data: Edge cases)
         break;
@@ -112,7 +112,7 @@ window.DEMO = (function () {
       case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
       case 'profile-edit': st = evMerge({ overlay: ov === 'crop' ? 'crop' : null }, S.rs['profile-edit']); break; // + who-can-see menus (members.js)
       case 'notifications': st = evMerge({ read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.nt.snap }, S.rs.notifications); break; // snap: new this visit; S.rs: the filter (this visit only)
-      case 'files': st = S.rs.files || {}; break; // comms.js draws it
+      case 'files': case 'files-manage': st = evMerge({ folder: p.id || '' }, S.rs[r], true); break; // comms.js draws them; files:<folder> opens a folder (Kingsley, 2026-12-09)
       case 'blog-post': st = evMerge({}, S.rs['blog-post'], true); st.id = p.id; break; // blog.js: one post (go() resets its state for another post)
       case 'blog-editor': st = evMerge({}, S.rs['blog-editor'], true); st.id = p.id || ''; break;
       case 'blog-author': st = evMerge({}, S.rs['blog-author'], true); st.id = p.id; break; // an author's page // a new post, or blog-editor:<id> to edit one
@@ -199,7 +199,7 @@ window.DEMO = (function () {
   function knowTarget(t) { if (KNOWN.indexOf(t) < 0) KNOWN.push(t); }
   function knownTarget(t) { var i = KNOWN.indexOf(t); return i >= 0 ? KNOWN[i] : null; }
   JUMPS.forEach(function (g) { g[1].forEach(function (j) { knowTarget(j[1]); }); });
-  knowTarget('roster-check'); // the old Roster check address: the officer table, Missing required fields
+  knowTarget('roster-check'); // the old Roster check address: Reports › Profiles
   function syncHash(replace) {
     var h = hashOf();
     knowTarget(h.slice(6));
@@ -244,8 +244,8 @@ window.DEMO = (function () {
     // The officer table with unsaved cells asks first (Members and access › The officer table › Editing; Table › Editable cells).
     if (S.route === 'members' && S.rs.members && S.rs.members.chg && String(target).split(':')[0] !== 'members' && !opt.force) { S.pending = target; S.rs.members.overlay = 'leave'; if (opt.fromHash) syncHash(true); render(true); return; }
     var parts = String(target).split(':'), r = parts[0], id = parts[1];
-    // Roster check is part of the officer table now (Kingsley, 2026-12-08): its old address opens the Members tab filtered to Missing required fields.
-    if (r === 'roster-check') { S.rs.members = { tab: 'members', qMissing: true }; r = 'members'; id = null; }
+    // Roster check's old address opens Reports › Profiles, where missing fields are reported (Kingsley, 2026-12-09).
+    if (r === 'roster-check') { S.rs.reports = { tab: 'profiles' }; r = 'reports'; id = null; }
     if (r === 'bug') { S.overlay = 'bug'; S.rs.bug = S.rs.bug || {}; render(true); return; } // Report a bug opens over the page
     // The Calendar is part of Events now: old calendar links open Events, calview:<view> in that view.
     if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'events'; id = null; }
@@ -256,7 +256,7 @@ window.DEMO = (function () {
     S.panel = null; // so does the details panel ("Open full page" goes to the row's page)
     var customize = r === 'customize'; if (customize) r = 'home'; // the demo's jump to Customize home: home with the dialog open
     if (r === 'mustread') { S.mr = { i: 0 }; r = 'home'; } // the demo's "Pop-ups on opening HQ": home, with the pop-up window over it
-    if (r === 'ann-scheduled') { S.rs.announcements = { tab: 'scheduled' }; r = 'announcements'; } // Announcements on its Scheduled tab
+    if (r === 'ann-scheduled') { S.rs['ann-manage'] = { tab: 'scheduled' }; r = 'ann-manage'; } // Manage announcements on its Scheduled tab
     if (r === 'search' && !S.rs.search) S.rs.search = { q: window.TD ? TD.get('search.q', 'an') : 'an' }; // the jump list's Search results page: a search to start from
     if ((r === 'blog-post' || r === 'blog-editor') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a post's own state (an open menu, a dialog, the editor's fields)
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
@@ -582,7 +582,7 @@ window.DEMO = (function () {
       case 'af': if (window.ADDFILE && window.ADDFILE.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; return;
       case 'dismiss-toast': S.toast = null; break;
       case 'tab': S.eventsTab = v; break;
-      case 'rtab': S.rosterTab = v; S.q = ''; break;
+      case 'rtab': S.rosterTab = v; S.q = ''; if (S.rs.roster) S.rs.roster.panel = ''; break;
       case 'ntab': S.ntab = v; S.nt.menu = null; if (v === 'unread') S.nt.snap = ntUnreadIds(); break;
       case 'ctab': S.check.tab = v; break;
       case 'itab': S.imp.tab = v; break;
@@ -674,12 +674,15 @@ window.DEMO = (function () {
       case 'caltoday': S.cal.early = false; S.cal.date = window.CAL.TODAY; S.cal.sel = window.CAL.TODAY; S.cal.pop = S.cal.dayPop = null; break;
       case 'calpopclose': S.cal.pop = S.cal.dayPop = null; break;
       case 'calcals': S.overlay = 'cals'; break;
+      // Your sign-ups and Fits your free time (phones and tablets): the button opens its list, again closes it; its Show on calendar chooses that Show and closes it.
+      case 'callist': S.overlay = S.overlay === 'cal' + v ? null : 'cal' + v; break;
+      case 'callistshow': S.cal.show = v; S.cal.pop = S.cal.dayPop = null; S.overlay = null; break;
       case 'caltoggle': var hi = S.cal.hidden.indexOf(v); if (hi >= 0) S.cal.hidden.splice(hi, 1); else S.cal.hidden.push(v); break;
       case 'calshowall': S.cal.hidden = []; break;
       case 'calclear': S.cal.hidden = []; S.cal.show = 'all'; break; // the filter panel's Clear all
       case 'calsel': S.cal.sel = +v; break;
-      case 'calday': S.cal.dayPop = v.indexOf(':') >= 0 ? v : +v; S.cal.pop = null; break; // a crowded hour's chip: "day:hour-end", only that hour's events
-      case 'caldayview': { var cdv = v.split(':'); S.cal.view = 'day'; S.cal.date = S.cal.sel = +cdv[0]; S.cal.pop = S.cal.dayPop = null; if (cdv[1] && window.CAL.scrollOnce) window.CAL.scrollOnce(+cdv[1].split('-')[0]); render(); return; } // phones have no day popover: a crowded hour's "+N more" opens that day
+      case 'calday': S.cal.dayPop = +v; S.cal.pop = null; break; // Month's "N more" (and a tablet's day cell): the day popover
+      case 'caldayview': { var cdv = v.split(':'); S.cal.view = 'day'; S.cal.date = S.cal.sel = +cdv[0]; S.cal.pop = S.cal.dayPop = null; if (cdv[1] && window.CAL.scrollOnce) window.CAL.scrollOnce(+cdv[1].split('-')[0]); render(); return; } // a day's header in Week or 3 days opens that day in Day view
       case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone') { S.cal.dayPop = null; go('event:' + en.id); return; } S.cal.pop = v; S.cal.dayPop = null; break;
       // The event popover's actions, as on the event page. S.cal.over keeps the member's changes without touching data.js.
       case 'calsignup': case 'calaccept': { var ce = window.CAL.findEntry(S.cal.pop); if (ce) { S.cal.over[S.cal.pop] = { k: 's', held: false, full: false, waiting: false }; if (S.my[ce.id] !== undefined) S.my[ce.id] = 'signed'; } S.cal.pop = null; toast(S.gc !== 'none' && S.gcAuto ? 'Signed up. Added to Google Calendar.' : 'Signed up.'); break; }

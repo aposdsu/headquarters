@@ -51,7 +51,8 @@
        window opens on switching to the set; ?popups=seen on the address skips it, for screenshots).
        Members (screens.js roster, members.js, familytree.js): roster.people, members.table, members.total, members.email,
        members.bounce, members.missing, members.invites, members.removed, members.choices, members.values, tree.big,
-       tree.big2, tree.fams, tree.nofam (see their section below). A member's record may carry positions: [[position, group]]. */
+       tree.big2, tree.fams, tree.nofam (see their section below). A member's record may carry positions: [[position, group]].
+     Reports (remaining.js): reports.card (the report card's figures), reports.saved (Custom reports' saved list). */
 window.TD = (function () {
   var D = window.DATA;
   var SETS = [['typical', 'Typical'], ['busy', 'Busy'], ['new', 'New chapter'], ['edge', 'Edge cases']];
@@ -519,6 +520,33 @@ window.TD = (function () {
       'money.sum': { billed: '$1,650,330.00', paid: '$1,645,054.49', owed: '$5,275.51', due: [['Dues', 'Fri, Mar 12'], ['National convention registration, hotel share and bus seat to Indianapolis', 'Fri, Mar 19']], overdueN: '2', overdue: '$3,980.00' },
       'reqForm.st': { errors: true, typed: { 'Potential New Member': '1:75', Active: '15 hrs and a half' }, capTyped: 'five hours' },
       'reqForm.edit': { typed: { 'Potential New Member': '600m', Active: '15:30', Associate: '15.5h', Alumni: '1.5' }, capTyped: '12 hours 30 min' } };
+  });
+  /* ---------- Reports: the report card (remaining.js, DESIGN.md › Reports, Kingsley 2026-12-09) ----------
+     reports.card: { term, week, members, behind, pace, met (the last three add up to members), reqs: [{ k, kind, t, owe, met,
+     behind, cant, total, sum }], people (ids in Member progress; its cells are made from them), weeks ([[label, hours]]), weekMax,
+     weekTotal, events ([[name, figure]]), money (Typical's; a set's money.sum wins) }. reports.saved: [[name, meta]]. */
+  define('busy', 'reports', function (H) {
+    var rq = H.val('reqs.list') || [], MET = [0.13, 0.22, 0.3, 0, 0.45, 0.2, 0.16, 0.1, 0.25, 0.4, 0.33, 0];
+    var reqs = rq.map(function (q, j) {
+      var both = /Potential New Member/.test(q.t) && /Active/.test(q.t), owe = both ? 476 : /Active/.test(q.t) ? 412 : 64;
+      var behind = Math.min(q.behind, owe), met = Math.min(Math.round(owe * MET[j % MET.length]), owe - behind);
+      var unit = q.kind === 'Hours' ? 'h' : q.kind === 'Count' ? ' events' : '';
+      var n = [1912, 1388, 503, 0, 141, 287, 610, 2214, 734, 401, 655, 230][j % 12];
+      return { k: q.k, kind: q.kind, t: q.t, owe: owe, met: met, behind: behind, cant: j === 0 ? 24 : j === 5 ? 41 : 0,
+        total: q.kind === 'Percentage of events' ? '68% average attendance' : num(n) + unit + ' done', sum: q.kind === 'Percentage of events' ? '68%' : num(n) + (q.kind === 'Hours' ? 'h' : '') };
+    });
+    var people = (H.val('others') || []).filter(function (m) { return m.type !== 'Alum'; }).slice(0, 50).map(function (m) { return m.id; });
+    return { 'reports.card': { term: 'Spring 2027', week: 'Week 7 of 16', members: 476, behind: 352, pace: 101, met: 23, reqs: reqs, people: people,
+      weeks: [['Jan 25', 180], ['Feb 1', 236], ['Feb 8', 262], ['Feb 15', 251], ['Feb 22', 298], ['Mar 1', 322], ['Mar 8', 363]], weekMax: 400, weekTotal: '1,912h this term',
+      events: [['Held', '212'], ['Closed', '188'], ['Waiting to close', '24'], ['Check-ins', '9,840'], ['Average turnout', '46']], money: {} },
+      'reports.saved': ['Hours by member', 'Chapter meetings by week', 'Spring dues paid', 'PNM interviews', 'Fundraising by event', 'Retreat carpools', 'Committee attendance', 'Who hasn’t signed in', 'Study hours by week', 'Socials turnout', 'Campus service by member', 'Workshops attended']
+        .map(function (n, i) { return [n, ['Credit', 'Attendance', 'Money', 'Members', 'Events'][i % 5] + ' · Saved by ' + ['Priya Raman', 'you', 'Marcus Brown', 'Diego Flores'][i % 4] + ', Mar ' + (14 - i)]; }) };
+    function num(n) { return Number(n).toLocaleString('en-US'); }
+  });
+  // New chapter: no requirements, nobody owes anything, no events, nothing billed, no saved reports.
+  define('new', 'reports', function () {
+    return { 'reports.card': { term: 'Spring 2027', week: 'Week 7 of 16', members: 0, behind: 0, pace: 0, met: 0, reqs: [], people: [], weeks: [], weekMax: 10, weekTotal: '0h this term',
+      events: [['Held', '0'], ['Closed', '0'], ['Waiting to close', '0'], ['Check-ins', '0'], ['Average turnout', '0']], money: {} }, 'reports.saved': [] };
   });
   /* ---------- Shared files, Stored files, the blog ---------- */
   // Busy: 80 shared files (thumbnails, previews, Previous and Next through many); 2,000 stored files at 86% (8.6 of 10 GB, so

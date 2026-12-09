@@ -212,7 +212,7 @@
       intro: 'Some tasks are ticked off, some tick themselves off, and some need a form approved by the responsible exec member.',
       lanes: [
         { label: 'The member fills it in', steps: [
-          st('tasks', {}, 'Tasks', null, 'Taps the task', 'Spring transcript', { role: 'member', scroll: 50 }),
+          st('tasks', {}, 'Requirements', null, 'Taps the task', 'Spring transcript', { role: 'member', scroll: 50 }),
           st('task-form', {}, 'The task', null, 'Taps <b>Fill in the form</b>', 'Fill in', M),
           st('form-answer', { section: 1 }, 'Section 1 of 3', null, 'Taps <b>Next</b>', 'Next', M),
           st('form-answer', { section: 2, file: true }, 'A file upload', null, 'Taps <b>Next</b>', 'Next', M),
@@ -222,7 +222,7 @@
           st('submission', {}, 'A submission', null, 'Taps <b>Approve</b>', 'Approve', { id: 'sub' }),
           st('task-form', { state: 'approved' }, 'Approved', 'The file is deleted once approved.', null, null, M)] },
         { label: 'Something’s wrong with it', from: 'sub', act: 'Taps <b>Send back</b>', steps: [st('submission', { overlay: 'sendback' }, 'Send back, with a note', null, 'Taps <b>Send back</b>', 'Send back', { hitLast: true }), st('task-form', { state: 'sentback' }, 'Sent back', 'The member fixes it and sends again.', null, null, M)] },
-        { label: 'A plain task', steps: [st('tasks', {}, 'Tasks', null, 'Ticks the box on <b>Read the chapter bylaws</b>', 'Mark as done: Read the chapter bylaws', { role: 'member', scroll: 50 }), st('tasks', { ticked: { 't-bylaws': true }, toast: T('Marked done.', 'ok', 'Undo') }, 'Done, with Undo', 'The toast “Marked done.” with Undo, for 8 seconds.', null, null, M)] }
+        { label: 'A plain task', steps: [st('tasks', {}, 'Requirements', null, 'Ticks the box on <b>Read the chapter bylaws</b>', 'Mark as done: Read the chapter bylaws', { role: 'member', scroll: 50 }), st('tasks', { ticked: { 't-bylaws': true }, toast: T('Marked done.', 'ok', 'Undo') }, 'Done, with Undo', 'The toast “Marked done.” with Undo, for 8 seconds.', null, null, M)] }
       ] },
     { page: 'Progress, tasks, money', id: 'money', title: 'Dues: owing, paying, changing', who: ['Member', 'Treasurer'], ref: 'Layout › Money',
       intro: 'Members pay outside HQ (Venmo, cash). The Treasurer records it. HQ won’t record more than is owed. A member who asks for less dues asks outside HQ; the Treasurer changes their amount with a note only money officers see.',
