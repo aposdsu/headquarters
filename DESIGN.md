@@ -147,6 +147,11 @@ typography:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif"
     fontSize: "15px"
     fontWeight: 600
+    lineHeight: "20px"
+  item-title-tablet:
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif"
+    fontSize: "15px"
+    fontWeight: 600
     lineHeight: "22px"
   item-title-desktop:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif"
@@ -165,6 +170,11 @@ typography:
     lineHeight: "20px"
   small:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: "18px"
+  small-tablet:
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: "20px"
@@ -174,6 +184,11 @@ typography:
     fontWeight: 400
     lineHeight: "18px"
   label:
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif"
+    fontSize: "12px"
+    fontWeight: 500
+    lineHeight: "18px"
+  label-tablet:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif"
     fontSize: "13px"
     fontWeight: 500
@@ -540,20 +555,22 @@ Two exceptions are on purpose:
 
 ### Hierarchy
 
-Phone sizes apply below 1024px, desktop sizes from 1024px up. Tokens are in the frontmatter.
+Phone sizes apply below 768px, tablet sizes from 768px to 1023px, desktop sizes from 1024px up. Tokens are in the frontmatter.
 
-| Role | Phone | Desktop | Where |
-|---|---|---|---|
-| Page title | 20/28, 600 | 24/32, 600 | One `h1` per page: "Members", an event's name |
-| Section title | 16/24, 600 | 16/24, 600 | Box header titles, form section headings (`h2`) |
-| Item title | 15/22, 600 | 14/20, 600 | The first line of a row: a member's name, an event, a task |
-| Body | 15/22, 400 | 14/20, 400 | Running text, values in fact lists |
-| Small | 14/20, 400 | 12/18, 400 | Metadata under an item title, hints under fields, footers |
-| Label | 13/20, 500 | 12/18, 500 | Status labels, counters, bottom tab labels, table headers |
-| Input | 16/24, 400 | 14/20, 400 | Text typed into fields. 16px on phones stops iPhones zooming in on focus |
-| Reading | 16/24, 400 | 16/24, 400 | `/about`, `/privacy`, the help page |
-| Reading headings | h1 32/40, h2 24/30, h3 20/25, all 600 | same | Reading pages only |
-| Mono | 13/20 | 12/18 | Codes |
+**Phones are the densest touch scale** (Kingsley, 2026-12-09: "do we have different styling sizes for mobile"). Until then phones shared the tablet's sizes, a step larger than desktop's, so metadata, labels and buttons took more room on the smallest screen. Apple's and Google's phone apps go the other way: reading text stays comfortable and everything around it is compact. So on phones body text, item titles and typed text keep their size, metadata and labels drop to the desktop's sizes, and rows and controls lose a few pixels (see Spacing and Control heights). Every tap area stays 44px.
+
+| Role | Phone | Tablet | Desktop | Where |
+|---|---|---|---|---|
+| Page title | 20/28, 600 | 20/28, 600 | 24/32, 600 | One `h1` per page: "Members", an event's name |
+| Section title | 16/24, 600 | 16/24, 600 | 16/24, 600 | Box header titles, form section headings (`h2`) |
+| Item title | 15/20, 600 | 15/22, 600 | 14/20, 600 | The first line of a row: a member's name, an event, a task |
+| Body | 15/22, 400 | 15/22, 400 | 14/20, 400 | Running text, values in fact lists |
+| Small | 13/18, 400 | 14/20, 400 | 12/18, 400 | Metadata under an item title, hints under fields, footers |
+| Label | 12/18, 500 | 13/20, 500 | 12/18, 500 | Status labels, counters, bottom tab labels, table headers |
+| Input | 16/24, 400 | 16/24, 400 | 14/20, 400 | Text typed into fields. 16px on phones and tablets stops iPhones and iPads zooming in on focus |
+| Reading | 16/24, 400 | 16/24, 400 | 16/24, 400 | `/about`, `/privacy`, the help page |
+| Reading headings | h1 32/40, h2 24/30, h3 20/25, all 600 | same | same | Reading pages only |
+| Mono | 13/20 | 13/20 | 12/18 | Codes |
 
 Text measure: running text stops at 70 characters (`max-width: 70ch`). Tables and lists aren't limited.
 
@@ -585,7 +602,8 @@ Phones and tablets are used by touch, so everything a finger taps there has a ta
 
 **Controls that share a row are one height** (Kingsley, 2026-12-09: a 40px button beside a 32px search field looked broken). Buttons, icon buttons, search fields, text fields, selects, segmented controls and the Filter button that sit side by side in a row are all the same height, on every page:
 - **Desktop: 32px.** Every page header row, toolbar, search and filter row and form uses Medium buttons and 32px fields. That includes the page's green action in the header ("New announcement", "New event"), a side column's Hide button ("Hide totals") and the period's ‹ › buttons.
-- **Phones and tablets (and a touch screen 1024px or wider): 40px.** Large buttons and 40px fields, each with its 44px tap area (Touch targets).
+- **Tablets (and a touch screen 1024px or wider): 40px.** Large buttons and 40px fields, each with its 44px tap area (Touch targets).
+- **Phones: 36px** (Kingsley, 2026-12-09). Buttons, icon buttons, fields, selects and segmented controls are drawn 36px, with 12px side padding on buttons, and each keeps its 44px tap area, so it's as easy to hit and takes less of the screen. Wherever a page or component below gives a control "40px on phones and tablets", phones draw it at 36px. Action bar buttons stay 44px, since they're the page's main action and the thumb's target.
 - **Dense places use Small (28px) for everything in the row:** a box header, a table cell, a row inside a box (a file's "Replace" and its delete button are both 28px). Only the sticky action bar's 44px buttons are taller, and nothing shares their bar but each other.
 - **Outside dense places, invisible icon buttons don't show a height** (no border or fill until hovered), so they keep their width's size beside a bordered control of another size: the phone Events toolbar's ‹, › and Filter beside its Small "Today". The rule is about the boxes the eye compares.
 
@@ -593,7 +611,7 @@ Phones and tablets are used by touch, so everything a finger taps there has a ta
 
 **A tablet gets the desktop's arrangement at touch sizes** (2026-12-06, from Kingsley's "think about the UI and UX for Tablet"). A tablet is a touch screen about twice a phone's width (648px of page at 768px, 903px at 1023px), and a laptop window that narrow lands here too, with a pointer. The phone's layout stretched across it wastes the width and makes buttons 600px wide, so tablets don't do that:
 - **Where things sit is the desktop's.** Page headers hold their actions on the title line, with the primary action as a green text button. Home has two columns. Detail pages have their side column. Settings have their sub-navigation beside the page. Box headers hold their small buttons. Menus and popovers open under their button, and sheets are dialogs.
-- **How big things are is the phone's.** 40px buttons and fields, 44px tap areas (Touch targets), 44px menu items, and the phone and tablet type sizes.
+- **How big things are is touch-sized.** 40px buttons and fields, 44px tap areas (Touch targets), 44px menu items, and the tablet type sizes, a step roomier than the phone's.
 - **The primary action of a detail page or a form stays in the sticky action bar,** at the bottom of the screen, where both thumbs reach it while the page scrolls.
 - **Buttons keep their natural width.** Nothing a phone shows full width stretches across a tablet: a phone's full-width button under the title moves onto the title line; one under a box moves into the box header (or sits at its own width under the box, left-aligned, where the header has no room); two buttons sharing a row's width sit at their own widths, 8px apart. Full-width buttons stay only inside a side column, a sign-in panel and the check-in page's narrow column.
 - **What stays the phone's:** lists of rows (rows read well at any width, so they don't become tables), "Show more" under long lists of rows (Page patterns › How a list loads more), and one column for forms. A table scrolls sideways, first column sticky, only when it doesn't fit.
@@ -603,7 +621,7 @@ Each page pattern below says what this means for it.
 
 ### Spacing
 
-A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three optical exceptions sit off it on purpose: 7px side padding in counters and the bell, and a filter chip's 10px on the side of its x. Page padding is 16px on phones, 24px on tablets and 16px on desktop (16px gutters beside the sidebar, (Kingsley, 2026-12-07, modelled on Monarch)). Boxes stack 16px apart on phones and 24px on desktop. Rows inside a box have 12px vertical and 16px horizontal padding. There's always more space above a heading than below it: 24px above a section title, 8px below.
+A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three optical exceptions sit off it on purpose: 7px side padding in counters and the bell, and a filter chip's 10px on the side of its x. Page padding is 16px on phones, 24px on tablets and 16px on desktop (16px gutters beside the sidebar, (Kingsley, 2026-12-07, modelled on Monarch)). Boxes stack 16px apart on phones and 24px on desktop. Rows inside a box have 12px vertical and 16px horizontal padding (10px vertical on phones, Kingsley, 2026-12-09, so a phone shows more rows; a box header is then at least 44px tall instead of 48px). There's always more space above a heading than below it: 24px above a section title, 8px below.
 
 ### The shell
 
@@ -3665,7 +3683,7 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 |---|---|---|---|---|
 | Small | 28px | 8px | small | Tables, box headers and dense rows, at every width (44px tap area on phones and tablets) |
 | Medium | 32px | 12px | body, 500 | Desktop default, page header included |
-| Large | 40px | 16px | body, 500 | Phone and tablet default. On desktop only for a button alone on its row (the sign-in panel's full-width button); a page header's actions are Medium like the rest of the row (Layout › Control heights; Kingsley, 2026-12-09) |
+| Large | 40px | 16px | body, 500 | Tablet default; phones draw it 36px with 12px padding (Layout › Control heights). On desktop only for a button alone on its row (the sign-in panel's full-width button); a page header's actions are Medium like the rest of the row (Layout › Control heights; Kingsley, 2026-12-09) |
 | Action bar | 44px | 16px | body, 600 | Phone and tablet sticky bars |
 
 Every button has at least a 44×44px tap area on phones and tablets, even when it looks smaller (see Layout › Touch targets). The padding is the same for every variant at a size: a 40px default button has 16px, like the green one. An icon before the label is 16px, 8px from the text.
