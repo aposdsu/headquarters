@@ -2195,6 +2195,11 @@
 .hq tr[data-dp-on] > td, .hq .row-link[data-dp-on], .hq .nt-link[data-dp-on] { background: var(--control-hover); }
 .hq .btn.sq { width: var(--ctl-h); padding: 0; } /* a default button with only an icon (Hide summary) */
 .hq .btn.sq.lg { width: 40px; }
+/* ---------- Phone scale (Typography › Hierarchy, Buttons › Sizes): phone buttons and fields are drawn 36px, 12px padding, each
+   keeping its 44px tap area (the ::after above), so a row of controls takes less room than on a tablet. Action bar buttons stay 44px. ---------- */
+.hq.sz-phone .btn.lg, .hq.sz-phone .btn.md { height: 36px; padding: 0 12px; }
+.hq.sz-phone :is(.btn.icon.lg, .btn.icon.md, .btn.sq.lg, .btn.sq.md) { width: 36px; padding: 0; }
+.hq.sz-phone .box-h .btn.lg, .hq.sz-phone .box-h .btn.md { margin-block: -6px; }
 @supports (animation-timeline: scroll()) { .hq .ph.row1 > .ph-tabs { animation: tabs-more linear both; animation-timeline: scroll(self inline); } }
 /* A page with no header row of its own (home): the banner sits at the top edge of the content */
 .hq .content > .bn-top > .banner { margin-top: calc(var(--page-pad) * -1); border-top: 0; }
@@ -3224,9 +3229,3 @@
 .hq .more-end { text-align: center; margin: 16px 0 0; }
 /* The floating tab bar turns solid when the phone asks for less transparency or more contrast (Do's and Don'ts). */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .hq.sz-phone > .tabbar { background: var(--canvas); -webkit-backdrop-filter: none; backdrop-filter: none; } }
-
-/* ---------- Phone scale (Typography › Hierarchy, Buttons › Sizes): phone buttons and fields are drawn 36px, 12px padding, each
-   keeping its 44px tap area (the ::after above), so a row of controls takes less room than on a tablet. Action bar buttons stay 44px. ---------- */
-.hq.sz-phone .btn.lg, .hq.sz-phone .btn.md { height: 36px; padding: 0 12px; }
-.hq.sz-phone :is(.btn.icon.lg, .btn.icon.md, .btn.sq.lg, .btn.sq.md) { width: 36px; padding: 0; }
-.hq.sz-phone .box-h .btn.lg, .hq.sz-phone .box-h .btn.md { margin-block: -6px; }
