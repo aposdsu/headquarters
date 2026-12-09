@@ -461,12 +461,13 @@ window.SCR = (function () {
   function taskRow(t) {
     return U.row({ title: esc(t.title), meta: esc(t.meta), link: true, go: 'tasks', right: t.label ? U.lbl(t.label[0], t.label[1]) : '' });
   }
-  // The row's labels (Announcements › The labels, Kingsley 2026-12-08): Important, "Banner" in its tone's variant, "Pop-up", then Exec board.
+  // The row's labels (Announcements › The labels, Kingsley 2026-12-08): Pinned, Important, then Exec board. "Banner" in its tone's variant and
+  // "Pop-up" show on Manage announcements only (live), where officers see what's running (Kingsley, 2026-12-09).
   var TONE = { urgent: ['danger', 'Urgent'], warning: ['attention', 'Warning'], notice: ['accent', 'Notice'] };
   function toneOf(a) { return a.banner || (a.urgent ? 'urgent' : null); }
-  function annLabels(a) {
-    var t = toneOf(a);
-    var l = (ANN_PINS.indexOf(annKey(a)) >= 0 ? U.lbl('', 'Pinned', 'pin') : '') + (a.important ? U.lbl('attention', 'Important') : '') + (t ? U.lbl(TONE[t][0], 'Banner') : '') + (a.popup && !a.popEnded ? U.lbl('', 'Pop-up') : '') + (a.exec ? U.lbl('', 'Exec board') : '');
+  function annLabels(a, live) {
+    var t = live && toneOf(a);
+    var l = (ANN_PINS.indexOf(annKey(a)) >= 0 ? U.lbl('', 'Pinned', 'pin') : '') + (a.important ? U.lbl('attention', 'Important') : '') + (t ? U.lbl(TONE[t][0], 'Banner') : '') + (live && a.popup && !a.popEnded ? U.lbl('', 'Pop-up') : '') + (a.exec ? U.lbl('', 'Exec board') : '');
     return l ? '<span class="ann-lbls">' + l + '</span>' : '';
   }
   // Every announcement in date order: data.js's, with the 2026-12-08 ones (banners, pop-ups, one for the exec board) in their places.
@@ -489,7 +490,7 @@ window.SCR = (function () {
     var img = a.img && !o.noImg ? '<div class="ann-img" style="height:' + a.img.h + 'px" role="img" aria-label="' + esc(a.img.alt) + ' (placeholder image)">' + I('image', 24) + '<span class="t-small">Placeholder image</span></div>' : '';
     // The avatar sits beside the name line (DESIGN.md › Avatar: in a tall row); on phones the text and image use the full row.
     return '<div class="row ann-row"><div class="ann-h">' + U.av(mm, 32) + '<div class="ann-who"><div class="row-title">' + esc(U.name(mm)) + '</div><div class="row-meta">' + esc(a.when + ' · ' + a.aud) + '</div></div>' +
-      annLabels(a) + (o.more || '') + '</div><div class="ann-b"><p style="margin-top:8px" class="measure' + (o.clamp ? ' ann-clamp' : '') + '">' + esc(a.text) + '</p>' + (o.clamp ? '<a href="#" class="ann-more" data-go="announcements" hidden>Read more</a>' : '') + (a.links && !o.noImg ? '<div class="lp-read">' + U.linkText(a.links) + '</div>' : '') + img + '</div></div>'; // its links' preview cards (Components › Link preview card), not on home
+      annLabels(a, o.live) + (o.more || '') + '</div><div class="ann-b"><p style="margin-top:8px" class="measure' + (o.clamp ? ' ann-clamp' : '') + '">' + esc(a.text) + '</p>' + (o.clamp ? '<a href="#" class="ann-more" data-go="announcements" hidden>Read more</a>' : '') + (a.links && !o.noImg ? '<div class="lp-read">' + U.linkText(a.links) + '</div>' : '') + img + '</div></div>'; // its links' preview cards (Components › Link preview card), not on home
   }
   function memberRow(mm) {
     // The name alone on its line; pronouns join the PNM class under it, so a long name beside a position label never wraps.
@@ -990,10 +991,10 @@ window.SCR = (function () {
       return open && ctx.size !== 'phone' ? '<span class="menu-anchor">' + b + '<div class="popover menu open-in cm-r ann-menu" role="menu">' + menuItems(a, sch) + '</div></span>' : b;
     };
     var rows;
-    if (tab === 'scheduled') rows = sched.length ? sched.map(function (a) { return annRow(a, { more: more(a, true) }).replace(/<\/div><\/div>$/, '<div class="btn-row ann-sbtns">' + U.btn('Edit', { size: 'sm', act: 'rsm:announcement-form:edit=' + annKey(a) }) + U.btn('Post now', { size: 'sm', act: 'rsm:ann-manage:schedPosted=true|tab=posted|toast=Posted.' }) + '</div></div></div>'); }).join('') : U.emptyRow('Nothing scheduled.');
+    if (tab === 'scheduled') rows = sched.length ? sched.map(function (a) { return annRow(a, { more: more(a, true), live: manage }).replace(/<\/div><\/div>$/, '<div class="btn-row ann-sbtns">' + U.btn('Edit', { size: 'sm', act: 'rsm:announcement-form:edit=' + annKey(a) }) + U.btn('Post now', { size: 'sm', act: 'rsm:ann-manage:schedPosted=true|tab=posted|toast=Posted.' }) + '</div></div></div>'); }).join('') : U.emptyRow('Nothing scheduled.');
     else rows = st.empty ? U.empty({ icon: 'megaphone', title: manage ? 'No announcements yet.' : 'No announcements.' })
       : !list.length ? U.empty({ icon: 'search', title: 'No announcements match “' + String(st.q) + '”.', btn: U.btn('Clear search', { size: d ? 'md' : 'lg', act: 'rsm:' + R + ':q=' }) })
-      : list.map(function (a) { var k = annKey(a); return annRow(st.edited === k ? Object.assign({}, a, { when: a.when + ' · Edited' }) : a, { more: more(a) }); }).join('');
+      : list.map(function (a) { var k = annKey(a); return annRow(st.edited === k ? Object.assign({}, a, { when: a.when + ' · Edited' }) : a, { more: more(a), live: manage }); }).join('');
     // Manage's header: a green New announcement on the title line; on phones a green large button at full width under the title.
     var NEW = 'rsm:announcement-form:edit=';
     var header = manage ? (ctx.size === 'phone' ? pageHead(ctx, 'Manage announcements') + U.btn('New announcement', { v: 'primary', size: 'lg', full: true, icon: 'plus', act: NEW, attrs: { style: 'margin:-4px 0 16px' } }) : pageHead(ctx, 'Manage announcements', { action: { text: 'New announcement', icon: 'plus', act: NEW } })) : pageHead(ctx, 'Announcements');
@@ -1127,12 +1128,13 @@ window.SCR = (function () {
     var menu = o.menu ? '<div class="popover menu nt-menu open-in' + (o.menuUp ? ' up' : '') + '" role="menu" aria-label="More for this notification">' +
       '<a href="#" class="menu-item" role="menuitem" data-act="nt-off:' + n.id + '">Turn off notifications like this</a></div>' : '';
     // An announcement's priority styles its row: Urgent (danger), Important (attention), Standard (nothing).
-    // A banner's tone styles the row ("Banner" in its variant); without one, Important. Then "Pop-up" and "Exec board" (Kingsley, 2026-12-08).
-    var tone = n.tone || (n.prio === 'urgent' ? 'urgent' : null), tv = { urgent: 'danger', warning: 'attention', notice: 'accent' }[tone];
-    var prio = tone ? [tv, 'Banner'] : n.prio === 'important' ? ['attention', 'Important'] : null;
+    // A banner's tone colors the icon; the labels are only "Important" and "Exec board" ("Banner" and "Pop-up" are for Manage announcements,
+    // Kingsley 2026-12-09).
+    var tone = n.tone || (n.prio === 'urgent' ? 'urgent' : null);
+    var prio = n.prio === 'important' ? ['attention', 'Important'] : null, styled = tone || prio;
     if (tone) n = Object.assign({}, n, { prio: tone === 'warning' ? 'important' : tone === 'notice' ? 'notice' : 'urgent' }); // the icon's color class
-    if (prio || n.exec || n.popup) main = main.replace('<span class="row-meta">' + esc(n.when) + '</span>', '<span class="row-meta nt-prio">' + (prio ? U.lbl(prio[0], prio[1]) : '') + (n.popup ? U.lbl('', 'Pop-up') : '') + (n.exec ? U.lbl('', 'Exec board') : '') + '<span>' + esc(n.when) + '</span></span>');
-    return '<div class="nt-row' + (n.unread ? ' unread' : '') + (prio ? ' prio-' + n.prio : '') + (n.nolink ? '' : ' is-link') + (o.menu ? ' menu-open' : '') + '"><span class="nt-dot" aria-hidden="true"></span>' + I(n.icon, 16) +
+    if (prio || n.exec) main = main.replace('<span class="row-meta">' + esc(n.when) + '</span>', '<span class="row-meta nt-prio">' + (prio ? U.lbl(prio[0], prio[1]) : '') + (n.exec ? U.lbl('', 'Exec board') : '') + '<span>' + esc(n.when) + '</span></span>');
+    return '<div class="nt-row' + (n.unread ? ' unread' : '') + (styled ? ' prio-' + n.prio : '') + (n.nolink ? '' : ' is-link') + (o.menu ? ' menu-open' : '') + '"><span class="nt-dot" aria-hidden="true"></span>' + I(n.icon, 16) +
       '<div class="nt-main">' + main + (btns ? '<div class="nt-acts">' + btns + '</div>' : '') + (n.done ? '<div class="nt-did">' + esc(NT_DONE[n.done]) + '</div>' : '') + '</div>' +
       '<span class="menu-anchor nt-more">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for this notification', size: 'md', act: 'nt-menu:' + n.id }) + menu + '</span></div>';
   }
