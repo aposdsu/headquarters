@@ -801,6 +801,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 - **App bar.**
 - **Term line,** with the "Customize home" icon button on its right.
 - **My progress box** (Kingsley, 2026-12-08). Header: "My progress", then on the right, 8px apart: the summary in small `fg-muted`, "3 on pace · **1 behind**" ("1 behind" in `danger-fg` 600), and a small "…" icon button (`ellipsis`, `aria-label` "More for My progress"). The box's last row is a link row, "See all in Tasks and requirements" in `link` body type with the chevron, 10px 16px padding: in the header it would push "My progress" onto two lines in a 282px tablet column.
+  - **The summary counts** (2026-12-08, found with the Busy and Edge test data): "Met" counts as on pace and "Can't meet" as behind, so "3 on pace · 1 behind" always adds up to the number of requirements.
   - **Every requirement the member owes**, one progress row each, with no cap and no "Show more": a chapter has a handful, and the member should never have to wonder which one is missing. Each row shows what's done and what they've signed up for (Components › Progress row).
   - **The "…" menu**, under its button, 4px below, right-aligned (a sheet on phones isn't needed for three items): a "Sort" heading (small 600 `fg-muted`), then three radio items with a check on the current one: **Most behind first** (to start: Behind and Can't meet first, then the least done), **Most still needed** (the biggest share of the required amount still to do), **Name**. The choice is saved to the member's account and also sorts Tasks and requirements.
   - A member who owes nothing this term (alumni, usually) keeps the box, with one muted row and no aside: "You don't owe any requirements this term."
@@ -808,6 +809,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 - **My tasks box.** Counter in the header. Rows are task items.
 - **What I owe box.**
 - **My upcoming events box.** Event rows with "Signed up" labels.
+- **Long blocks (2026-12-08, found with the Busy and Edge test data):** the event blocks (My upcoming events, Events you can sign up for) show the next 5 and end with a "See all" link row to Events; Announcements shows the 3 newest, each cut to 3 lines with "Read more" (it opens the announcement); My tasks shows 5 with "See all". My progress lists every requirement, as decided.
 - **Events you can sign up for box.** Event rows with spots: "Service 3h · 14 of 20 spots".
 - **Recently shared files box.**
 - **Tab bar** with Home current.
@@ -827,6 +829,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   - the calendar, with an 8px dot in its color before the name.
 - **About:** a section title, then text.
 - **Sign-up list box:** everyone signed up, in the page, with no "Show more" (Kingsley, 2026-12-08). The member's own row has an accent "You" label.
+  - **Nobody yet** (2026-12-08, found with the Busy and Edge test data): one muted row, "No one has signed up yet."; for the organiser, a "Share event" link after it.
 - **Sticky action bar:** green "Sign up" plus default "Add a note".
 - **Where the member stands is said by the action itself, never by a floating label** (Kingsley, 2026-12-08). The bar starts with a status line: a 16px icon in its tone, then the words in body type, 600, 8px after it, cut short with an ellipsis before the buttons give way.
 - **Already signed up:** the bar shows the `circle-check` icon in `success-fg` and "You're signed up", then the `sticky-note` icon button ("Edit note"; on tablets a default "Edit note") and default "Cancel sign-up".
@@ -3441,6 +3444,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 
 - **Icon:** when a label has one (Met's check), it's 12px, in the label's color, 4px before the word.
 - **A label line** (several labels together, under a row's title or a page title): labels 8px apart, wrapping to a new line 8px below. 8px above the line under a row's title; on a detail page, 12px below the lines under the title (see Detail page).
+- **Two more** (2026-12-08): default "No credit" (an event that gives no credit) and success "Checked in" (on calendar entries and event rows for the member who checked in).
 
 ### Counter
 - **Shape:** 20px tall, at least 22px wide, 7px side padding, full radius, `counter-bg`, `fg-default`, label type, tabular figures.
@@ -3763,6 +3767,8 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
   - **Credit,** 8px below, only when the event earns some: the requirement's filled credit label ("Leadership 1", as credit labels read everywhere), alone on its line.
   - **Buttons,** 16px below, right-aligned, 8px apart: "Open event" (default), then the event's own action as on its page, as a default button: "Sign up", "Accept spot", "Join waiting list", "Leave waiting list" or "Cancel sign-up". It isn't green: a popover has no backdrop, so the page's own green button ("New event") is still on screen, and the green "Sign up" stays on the event page and the phone's sticky bar. With no action (locked, cancelled, past), "Open event" is alone.
   Phones skip the popover: tapping a chapter entry opens the event page, where the action sits in the sticky bar.
+- **Events over several days** (2026-12-08, found with the Busy and Edge test data): in Week and 3 days they're one bar across the days in the all-day row at the top of the grid; in Month and List they show on each day they cover, the first with the start time and the rest with "Day 2 of 3" in small `fg-muted` in place of the time.
+- **Labels on entries:** a zero-credit event says "No credit" (default label) where others show their credit; an event the member checked in to shows a success "Checked in" label.
 
 ### Calendar month grid
 - **Shape:** a box. Its header row is the weekday row: seven equal columns, "Sun" to "Sat" in label type, 600, `fg-muted`, 36px tall, `canvas-subtle`. Weeks start on Sunday.
@@ -3784,6 +3790,7 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
 - **Now:** a 2px `accent-emphasis` line across today's column at the current time, with an 8px circle at its left end. None on other days.
 - **Phones:** 3 days in place of Week. Each column is about 104px: a one-hour block (54px) shows its title on two lines, and a block of 70 minutes or more its title and time. Swiping the grid sideways moves by three days, as Previous and Next do; in Day, by one.
 - **Tapping a block:** as an entry (popover on tablet and desktop, the event page on phones).
+- **Crowded hours** (2026-12-08, found with the Busy and Edge test data): events that overlap sit side by side, at most 3 across on tablet and desktop and 2 on phones (so each stays wide enough to read its time); the rest fold into a "+2 more" chip in the last column at that hour, which opens the day popover.
 
 ### Calendar list
 - **Grouping:** one box per day that has events in the period (a month), from today in the current month. The header is the day ("Thu, Mar 18"), with "Today" before it for today ("Today · Mon, Mar 15") and a counter.

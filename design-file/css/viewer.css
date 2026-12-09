@@ -135,3 +135,10 @@ body { overflow: hidden; }
   .vw-top [data-act="open-demo"] { width: 32px; padding: 0; }
   .vw-top .ttl .mark { display: none; }
 }
+/* The demo's Test data control (js/testdata.js), before Light and Dark. */
+.vw-data { display: inline-flex; align-items: center; gap: 8px; }
+.vw-data-l { white-space: nowrap; }
+.vw-data .seg .sh { display: none; }
+@media (max-width: 1180px) { .vw-data-l { display: none; } }
+@media (max-width: 1080px) { .vw-top .vw-data .seg .lt { display: none; } .vw-top .vw-data .seg .sh { display: inline; } }
+@media (max-width: 720px) { .vw-top .vw-data .seg { font-size: var(--fs-small); width: auto; padding: 0 8px; } }

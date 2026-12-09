@@ -109,7 +109,7 @@ window.SCR = (function () {
     var cur = navKey(p.nav), n = p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread, me = p.me || ME();
     var tools = (ctx.navTouch ? '<button type="button" class="ibtn" aria-label="Pin navigation" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>' : '') + srchBtn('ibtn') + curBell(U.bell(n), p) +
       (p.sys ? '' : '<button type="button" class="ibtn' + (p.yours || p.nav === 'chapter' ? ' cur' : '') + '" aria-label="Settings" data-go="settings">' + I('settings', 16) + '</button>');
-    var groups = p.sys ? [SYS_NAV] : [memberNav(ctx), chapterNav(ctx)].concat(showOfficer(ctx) ? [officerNav(ctx)] : []).concat(showAdmin(ctx) ? [adminNav(ctx)] : []).concat([D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; })]);
+    var groups = p.sys ? [SYS_NAV] : [memberNav(ctx), chapterNav(ctx)].concat(showOfficer(ctx) ? [officerNav(ctx)] : []).concat(showAdmin(ctx) ? [adminNav(ctx)] : []).concat([D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; })]).filter(function (g) { return g.length; });
     var nav = groups.map(function (g) { return g.map(function (t) { return miniItem(t, cur); }).join(''); }).join('<div class="sbm-div" role="separator"></div>');
     var foot = p.sys ? miniItem(['help', 'Help', 'circle-help'], cur) + miniItem(['signout', 'Sign out', 'log-out'], cur)
       : miniItem(['help', 'Help', 'circle-help'], cur) + miniItem(['bug', 'Report a bug', 'bug'], cur) + '<div class="sbm-div" role="separator"></div>' +
@@ -132,7 +132,7 @@ window.SCR = (function () {
     // Roles: member (neither group), officer-only, admin-only, or anything else for an officer who is also an admin.
     if (showOfficer(ctx)) h += '<div class="sb-group"><div class="gh">Officer</div>' + officerNav(ctx).map(function (t) { return navItem(t, cur); }).join('') + '</div>';
     if (showAdmin(ctx)) h += '<div class="sb-group"><div class="gh">Admin</div>' + adminNav(ctx).map(function (t) { return navItem(t, cur); }).join('') + '</div>';
-    h += '<div class="sb-group"><div class="gh">Links</div>' + D.links.map(function (l, i) { return navItem(['link' + i, l, 'external-link'], cur); }).join('') + '</div>';
+    if (D.links.length) h += '<div class="sb-group"><div class="gh">Links</div>' + D.links.map(function (l, i) { return navItem(['link' + i, l, 'external-link'], cur); }).join('') + '</div>';
     var me = p.me || ME();
     h += '</div><div class="sb-foot">' + navItem(['help', 'Help', 'circle-help'], cur) + navItem(['bug', 'Report a bug', 'bug'], cur) + '<div class="sb-div" role="separator"></div>' +
       '<button type="button" class="acct-btn' + (open ? ' is-open' : '') + '" data-act="account" aria-haspopup="menu" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="Account menu, ' + esc(U.name(me)) + '">' + U.av(me, 24) + '<span class="acct-name">' + esc(U.name(me)) + '</span>' + I('chevrons-up-down', 16) + '</button></div></aside>';
@@ -437,7 +437,7 @@ window.SCR = (function () {
   function toneOf(a) { return a.banner || (a.urgent ? 'urgent' : null); }
   function annLabels(a) {
     var t = toneOf(a);
-    var l = (a.important ? U.lbl('attention', 'Important') : '') + (t ? U.lbl(TONE[t][0], 'Banner') : '') + (a.popup ? U.lbl('', 'Pop-up') : '') + (a.exec ? U.lbl('', 'Exec board') : '');
+    var l = (a.important ? U.lbl('attention', 'Important') : '') + (t ? U.lbl(TONE[t][0], 'Banner') : '') + (a.popup && !a.popEnded ? U.lbl('', 'Pop-up') : '') + (a.exec ? U.lbl('', 'Exec board') : '');
     return l ? '<span class="ann-lbls">' + l + '</span>' : '';
   }
   // Every announcement in date order: data.js's, with the 2026-12-08 ones (banners, pop-ups, one for the exec board) in their places.
@@ -445,7 +445,7 @@ window.SCR = (function () {
   function annAll(ctx) {
     var out = [];
     D.announcements.forEach(function (a, i) { out.push(a); (D.annMore || []).forEach(function (x) { if (x.after === i) out.push(x); }); });
-    return out.filter(function (a) { return !(a.exec && ctx && ctx.role === 'member'); });
+    return out.filter(function (a) { return !(a.exec && ((ctx && ctx.role === 'member') || D.viewerOffExec)); });
   }
   function annRow(a, o) {
     o = o || {};
@@ -462,7 +462,7 @@ window.SCR = (function () {
   function nd(title) {
     return '<div class="nd"><div class="t-section" style="color:var(--fg-default)">' + esc(title) + '</div><p style="margin-top:8px">Not designed yet. DESIGN.md lists it under “Not designed yet”.</p></div>';
   }
-  function findEvent(id) { var all = D.events.concat(D.past); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return D.events[1]; }
+  function findEvent(id) { var all = D.events.concat(D.past); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return D.events[1] || D.events[0] || null; }
 
   /* ---------------- Screens ---------------- */
   var S = {};
@@ -496,7 +496,7 @@ window.SCR = (function () {
     var behind = myProg.filter(function (p) { return p.status === 'behind'; }).length;
     var pace = myProg.length - behind;
     // My progress (Kingsley, 2026-12-08): every requirement, no cap, with what's signed up for; sorted from its "…" menu.
-    var progress = st.owesNothing ? U.box({ title: 'My progress', body: U.emptyRow('You don’t owe any requirements this term.') }) : U.box({ title: 'My progress', aside: progAside(ctx, st, pace, behind, 'home'), body: st.loading ? U.skelRows(3) : sortProg(myProg, st.psort).map(U.progRow).join('') + U.row({ title: 'See all in Tasks and requirements', link: true, go: 'tasks', cls: 'pg-all' }) });
+    var progress = st.owesNothing || !myProg.length ? U.box({ title: 'My progress', body: U.emptyRow('You don’t owe any requirements this term.') }) : U.box({ title: 'My progress', aside: progAside(ctx, st, pace, behind, 'home'), body: st.loading ? U.skelRows(3) : sortProg(myProg, st.psort).map(U.progRow).join('') + U.row({ title: 'See all in Tasks and requirements', link: true, go: 'tasks', cls: 'pg-all' }) });
     var open = D.tasks.filter(function (t) { return !t.done; });
     var tasks = st.taskFail
       ? U.box({ title: 'My tasks', body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md', act: 'toast:Loaded.' }) + '</div>' }) + '</div>' })
@@ -506,10 +506,10 @@ window.SCR = (function () {
       ? '<div class="row-empty">You’re not signed up for anything.<div style="margin-top:8px">' + U.btn('Browse events', { go: 'events', size: 'md' }) + '</div></div>'
       : mine.map(function (e) { return eventRow(e, { credit: false, clash: false, meta: e.date + ' · ' + e.time }); }).join('') });
     var open2 = D.events.filter(function (e) { return e.my === 'none' && e.signed < e.cap && !e.locked; });
-    var signup = U.box({ title: 'Events you can sign up for', body: st.loading ? U.skelRows(3) : st.empty ? U.emptyRow('No events open for sign-up.') : open2.map(function (e) {
+    var signup = U.box({ title: 'Events you can sign up for', body: st.loading ? U.skelRows(3) : st.empty || !open2.length ? U.emptyRow('No events open for sign-up.') : open2.map(function (e) {
       return eventRow(e, { credit: false, meta: e.credit[0] + ' · ' + e.signed + ' of ' + e.cap + ' spots' });
     }).join('') });
-    var ann = U.box({ title: 'Announcements', aside: '<a href="#" data-go="announcements">See all announcements</a>', body: st.loading ? U.skelRows(3) : st.empty ? U.emptyRow('No announcements.') : annAll(ctx).slice(0, 3).map(function (a) { return annRow(a, { noImg: true }); }).join('') });
+    var ann = U.box({ title: 'Announcements', aside: '<a href="#" data-go="announcements">See all announcements</a>', body: st.loading ? U.skelRows(3) : st.empty || !annAll(ctx).length ? U.emptyRow('No announcements.') : annAll(ctx).slice(0, 3).map(function (a) { return annRow(a, { noImg: true }); }).join('') });
     var owe = window.MONEY ? window.MONEY.homeBlock(ctx, st) : '';
     var files = filesBlock(ctx, st);
     var blocks = { progress: progress, announcements: ann, tasks: tasks, owe: owe, upcoming: upcoming, signup: signup, files: files };
@@ -527,6 +527,8 @@ window.SCR = (function () {
     } else {
       body = term + '<div class="stack">' + shown.map(function (k) { return blocks[k]; }).join('') + '</div>';
     }
+    // An admin's home until setup is finished (Setup checklist › On an admin's home page): the setup box first (milestone1.js).
+    if (D.inSetup && S.setupBox && !st.loading && ctx.role !== 'member') body = body.replace(/(<div class="home-term">[\s\S]*?<\/div>)/, '$1<div class="su-home">' + S.setupBox(ctx) + '</div>');
     return { nav: 'home', body: body, toast: st.toast, overlay: st.overlay === 'customize' ? customizeHome(ctx, st) : null };
   };
   // Sorting the member's progress rows: Most behind first (the starting sort), Most still needed, Name.
@@ -607,6 +609,7 @@ window.SCR = (function () {
     // The Google Calendar rules (DESIGN.md › Event page: signing up and Google Calendar) are the default; there's no "Add to my calendar".
     if (st.calPR === undefined) { var st2 = {}; for (var k0 in st) st2[k0] = st[k0]; st2.calPR = true; st = st2; }
     var e = findEvent(st.id || 'e1');
+    if (!e) return S.errors(ctx, { kind: 'notfound' }); // not in this test data set (Error states › Not found)
     var my = st.my || (e.state === 'to-close' ? 'to-close' : e.state === 'closed' ? 'closed' : e.locked ? 'locked' : e.my === 'none' && e.signed >= e.cap ? 'full' : e.my);
     var org = D.member(e.org), chair = D.member(e.chair);
     var full = my === 'full' || (e.signed >= e.cap && my !== 'signed');
@@ -619,12 +622,15 @@ window.SCR = (function () {
     // No Google Calendar connected (gcal 'none'), no clash: HQ can only see clashes in a connected calendar.
     var clash = e.clash && st.clash !== false && st.gcal !== 'none' && !(my === 'closed' || my === 'to-close') ? U.flash('attention', 'Clashes with ' + e.clash, 'From your Google Calendar') : '';
     var who = '<div class="t-small muted" style="margin-top:4px">Organiser <b style="color:var(--fg-default)">' + esc(U.name(org)) + '</b>, ' + esc(org.pos) + '</div><div class="t-small muted">Event chair <b style="color:var(--fg-default)">' + esc(U.name(chair)) + '</b></div>';
-    var statusLbl = my === 'closed' ? '<div class="labels" style="margin-top:8px">' + U.lbl('done', 'Closed') + '</div>' : '';
+    var statusLbl = my === 'closed' ? '<div class="labels" style="margin-top:8px">' + U.lbl('done', 'Closed') + '</div>' : e.changed ? '<div class="labels" style="margin-top:8px">' + U.lbl('', 'Changed for this date only') + '</div>' : '';
     var credit = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px"><span class="muted">Credit</span>' + e.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>';
     var facts = U.box({ body:
       U.fact('calendar', e.date + ', ' + e.time) +
       // The place row: the whole row opens maps, an external-link icon where a chevron goes (Facts list › Links).
-      (e.place ? U.fact('map-pin', esc(e.place), esc(e.address), { link: true, act: 'toast:Opens in maps.' }).replace(I('chevron-right', 16, 'chev'), I('external-link', 16, 'chev')) : '') +
+      // Several locations (Components › Location field): each its own row, its note under it in small fg-muted; a link is the video row.
+      (e.locs ? e.locs.map(function (l) { return l.link ? U.fact('video', esc(l.kind || 'Link'), '<a href="#" class="ul" data-act="toast:Opens in a new tab.">' + esc(l.link.replace(/^https?:\/\//, '')) + '</a>', { second2: l.note ? esc(l.note) : null }) : U.fact('map-pin', esc(l.place), esc(l.address), { link: true, act: 'toast:Opens in maps.', second2: l.note ? esc(l.note) : null }).replace(I('chevron-right', 16, 'chev'), I('external-link', 16, 'chev')); }).join('')
+        : e.place ? U.fact('map-pin', esc(e.place), esc(e.address), { link: true, act: 'toast:Opens in maps.' }).replace(I('chevron-right', 16, 'chev'), I('external-link', 16, 'chev')) : '') +
+      (e.changed ? U.fact('repeat', 'Repeats every Thursday', 'This date was changed on its own') : '') +
       U.fact('users', '<span class="num">' + spotsV + '</span>', spots2) +
       (e.linked ? U.fact('link-2', 'Part ' + e.linked.part + ' of ' + e.linked.of + ' linked events', 'Credit comes after you attend all ' + e.linked.of, { link: true, act: 'linked' }) : '') +
       (e.carpools ? U.fact('car', 'Carpools', e.carpools, { link: true, act: 'go:carpools' }) : '') +
@@ -991,6 +997,7 @@ window.SCR = (function () {
     st = st || {};
     var src = D.notifications.slice();
     if (st.twoSpots) src.splice(3, 0, NT_SPOT2);
+    if (st.arrived && window.TD) src = TD.get('notifications.incoming', []).slice(0, +st.arrived).concat(src); // arrived while scrolled (test data)
     return src.map(function (n, i) {
       var x = {}; for (var k in n) x[k] = n[k];
       x.id = n.id || 'n' + i;
@@ -1031,6 +1038,9 @@ window.SCR = (function () {
     var fk = st.fk ? String(st.fk).split(',').filter(Boolean) : [], nf = fk.length + (st.fneeds ? 1 : 0) + (st.fimp ? 1 : 0) + (st.ffrom ? 1 : 0);
     var match = function (n) { return (!fk.length || fk.indexOf(ntKind(n)) >= 0) && (!st.fneeds || n.action) && (!st.fimp || n.prio || n.tone || n.popup) && (!st.ffrom || n.day !== 'Older'); };
     var shown = list.filter(match);
+    // A long list (test data): a page at a time, skeleton rows under it until everything is loaded (demo.js loads more on scrolling).
+    var per = window.TD && ctx.demo ? TD.get('notifications.page', 0) : 0;
+    if (per && !st.end) { var upTo = per * (+st.pages || 1) + (+st.arrived || 0); if (shown.length > upTo) { shown = shown.slice(0, upTo); st = Object.assign({}, st, { more: true }); } else st = Object.assign({}, st, { end: true }); }
     // Only the newest held spot's "Accept spot" is green: it's the page's one green button.
     var green = (list.filter(function (n) { return n.action === 'spot' && !n.done; })[0] || {}).id;
     var fBtn = '<button type="button" class="btn lg' + (d ? '' : ' icon-txt') + '" aria-expanded="' + (st.fopen === 'true' || st.fopen === true) + '" data-act="rsm:notifications:fopen=' + (st.fopen ? '' : 'true') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button>';
@@ -1062,7 +1072,7 @@ window.SCR = (function () {
       var tail = st.end ? '<div class="nt-end">That’s everything from the last 12 months.</div>' : st.more ? '<div class="nt-more" aria-hidden="true">' + U.skelRows(3) + '</div>' : '';
       body = U.box({ cls: 'nt-box', body: rows + tail, attrs: st.more ? { 'aria-busy': 'true' } : null });
       // A new one while scrolled down: the pill under the header counts it and jumps to the top.
-      if (st.incoming) body = '<div class="nt-pillwrap"><button type="button" class="nt-pill" data-act="rs:notifications:incoming:">' + I('arrow-up', 16) + st.incoming + (st.incoming === 1 ? ' new notification' : ' new notifications') + '</button></div>' + body;
+      if (st.incoming) body = '<div class="nt-pillwrap"><button type="button" class="nt-pill" data-act="nt-top">' + I('arrow-up', 16) + st.incoming + (st.incoming === 1 ? ' new notification' : ' new notifications') + '</button></div>' + body;
     }
     // Details panel (tablet and desktop): a notification about an event or a task opens it in the panel.
     var pl = shown.filter(function (n) { return /^(event:|task)/.test(n.go || ''); }), np = null;
@@ -1075,7 +1085,7 @@ window.SCR = (function () {
   // The notifications filter (Bell and notifications › Filtering, Kingsley 2026-12-08): Kind with counts, Only, From and To.
   var NT_KINDS = [['events', 'Events and sign-ups'], ['credit', 'Attendance and credit'], ['tasks', 'Tasks'], ['money', 'Money'], ['ann', 'Announcements'], ['blog', 'Blog'], ['members', 'Members and access'], ['system', 'System']];
   var NT_KIND_OF = { 'n-behind': 'credit', 'n-att': 'credit', 'n-spot': 'events', 'n-signed': 'events', 'n-close': 'events', 'n-task': 'tasks', 'n-overdue': 'tasks', 'n-dues': 'money', 'n-blog': 'blog', 'n-blog2': 'blog' };
-  function ntKind(n) { return NT_KIND_OF[n.id] || (n.icon === 'megaphone' ? 'ann' : n.icon === 'wallet' ? 'money' : 'system'); }
+  function ntKind(n) { return n.kind || NT_KIND_OF[n.id] || (n.icon === 'megaphone' ? 'ann' : n.icon === 'wallet' ? 'money' : 'system'); }
   function ntFilter(ctx, st, list, fk, n) {
     var R = 'notifications', toggle = function (k) { var a = fk.slice(), i = a.indexOf(k); if (i >= 0) a.splice(i, 1); else a.push(k); return a.join(','); };
     var count = function (k) { return list.filter(function (x) { return ntKind(x) === k; }).length; };
@@ -1096,7 +1106,7 @@ window.SCR = (function () {
     var chn = chapterNav(ctx);
     var list = '<div class="more-list">' + rest.map(it).join('') + (chn.length ? '<div class="gh">Chapter</div>' + chn.map(it).join('') : '') +
       (showOfficer(ctx) ? '<div class="gh">Officer</div>' + officerNav(ctx).map(it).join('') : '') + (showAdmin(ctx) ? '<div class="gh">Admin</div>' + adminNav(ctx).map(it).join('') : '') +
-      '<div class="gh">Links</div>' + D.links.map(function (l, i) { return it(['link' + i, l, 'external-link']); }).join('') +
+      (D.links.length ? '<div class="gh">Links</div>' + D.links.map(function (l, i) { return it(['link' + i, l, 'external-link']); }).join('') : '') +
       '<div class="menu-div"></div>' + it(['settings', 'Settings', 'settings']) + it(['help', 'Help', 'circle-help']) + it(['bug', 'Report a bug', 'bug']) + it(['signin', 'Sign out', 'log-out']) + '</div>';
     if (ctx.size === 'tablet') return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet left open-in" role="dialog" aria-label="More"><div class="dlg-h"><h2 class="t-section">More</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'close-overlay' }) + '</div><div class="dlg-b">' + list + '</div></div>';
     return sheet(ctx, { title: 'More', body: list, cls: 'tall' });

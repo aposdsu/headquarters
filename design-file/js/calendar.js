@@ -227,16 +227,17 @@
     var head = '<h2 class="t-section">' + (d === TODAY ? 'Today · ' : '') + dayName(d) + '</h2>' + (st.loading ? '' : U.counter(es.length));
     return U.box({ head: head, body: st.loading ? U.skelRows(3) : es.length ? es.map(function (e) { return lrow(e, o); }).join('') : U.emptyRow('Nothing on this day.') });
   }
-  var LAST = 61; // chapter events run to Apr 30 (data.js, and the extra April events above)
+  var LAST = 61; // chapter events run to Apr 30 (data.js, and the extra April events above); a test data set may run later
+  function last() { var m = LAST; D.calEvents.forEach(function (e) { if (e.d > m) m = e.d; }); return m; }
   // Show's counters: upcoming sign-ups, and upcoming events that fit. Neither depends on the period or the calendars shown.
   function counts(st) {
     var c = { signed: 0, fits: 0 }, all = mix(st, { show: 'all', hidden: [] });
-    for (var d = TODAY; d <= LAST; d++) entries(d, all).forEach(function (e) { if (e.k === 'g') return; if (mine(e)) c.signed++; else if (fits(e, all)) c.fits++; });
+    for (var d = TODAY, L = last(); d <= L; d++) entries(d, all).forEach(function (e) { if (e.k === 'g') return; if (mine(e)) c.signed++; else if (fits(e, all)) c.fits++; });
     return c;
   }
   function upcoming(st, test, n) {
     var out = [], all = mix(st, { show: 'all' });
-    for (var d = TODAY; d <= LAST && out.length < n; d++) entries(d, all).forEach(function (e) { if (e.k !== 'g' && test(e, all) && out.length < n) out.push(e); });
+    for (var d = TODAY, L = last(); d <= L && out.length < n; d++) entries(d, all).forEach(function (e) { if (e.k !== 'g' && test(e, all) && out.length < n) out.push(e); });
     return out;
   }
   var WHY = 'You’re behind on Service, so Service events come first.';

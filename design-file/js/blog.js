@@ -495,12 +495,12 @@
 
   /* ================= Announcement pop-ups (Components › Announcement pop-ups, Kingsley 2026-12-08) ================= */
   // Modelled on Steam's news window: every pop-up this member hasn't seen, latest first, in one window. i: the one showing.
-  function mustList(ctx) { return SCR.annAll(ctx).filter(function (a) { return a.popup; }); }
+  function mustList(ctx) { return SCR.annAll(ctx).filter(function (a) { return a.popup && !a.popEnded; }); } // an expired pop-up never shows
   function mustRead(ctx, i) {
     var list = mustList(ctx); i = Math.max(0, Math.min(list.length - 1, +i || 0)); var a = list[i]; if (!a) return '';
     var ph = isP(ctx), bs = bsz(ctx);
     var img = a.img ? '<div class="ann-img mr-img" style="height:' + Math.min(320, a.img.h) + 'px" role="img" aria-label="' + esc(a.img.alt) + ' (placeholder image)">' + I('image', 24) + '<span class="t-small">Placeholder image</span></div>' : '';
-    var body = '<h2 class="t-page mr-title" tabindex="-1" data-autofocus>' + esc(a.popup) + '</h2><div class="mr-who">' + U.av(a.who, 24) + '<span class="mr-name">' + esc(nm(a.who)) + '</span><span class="t-small muted"> · ' + esc(a.when.replace(/, \d+:\d+ [AP]M$/, '') + ' · ' + a.aud) + '</span>' + (a.exec ? U.lbl('', 'Exec board') : '') + '</div><p class="mr-text">' + esc(a.text) + '</p>' + img;
+    var body = '<h2 class="t-page mr-title" tabindex="-1" data-autofocus>' + esc(a.popup) + '</h2><div class="mr-who">' + U.av(a.who, 24) + '<span class="mr-wt"><span class="mr-name">' + esc(nm(a.who)) + '</span><span class="t-small muted"> · ' + esc(a.when.replace(/, \d+:\d+ [AP]M$/, '') + ' · ' + a.aud) + '</span></span>' + (a.exec ? U.lbl('', 'Exec board') : '') + '</div><p class="mr-text">' + esc(a.text) + '</p>' + img;
     var pager = list.length > 1 ? '<div class="mr-pg">' + U.btn('Previous', { v: 'invisible', icon: 'chevron-left', size: bs, act: 'pop-page:' + (i - 1), disabled: i === 0 }) + '<span class="t-small muted tnum">' + (i + 1) + ' of ' + list.length + '</span>' + U.btn('Next', { v: 'invisible', iconRight: 'chevron-right', size: bs, act: 'pop-page:' + (i + 1), disabled: i === list.length - 1 }) + '</div>' : '';
     var close = U.btn('Close', { size: bs, full: ph, act: 'pop-close' });
     var anim = i === 0 ? ' open-in' : ''; // paging replaces the content without opening again
@@ -665,5 +665,5 @@
     else document.execCommand(c);
   });
 
-  window.BLOG = { act: act, init: init, mustRead: mustRead, searchable: searchable, mustCount: function () { return mustList({ role: 'officer' }).length; } };
+  window.BLOG = { act: act, init: init, mustRead: mustRead, searchable: searchable, mustCount: function (ctx) { return mustList(ctx || { role: 'officer' }).length; } };
 })();

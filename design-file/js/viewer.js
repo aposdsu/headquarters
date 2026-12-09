@@ -18,7 +18,7 @@
     var mid = mode === 'demo' ? (window.DEMO ? DEMO.toolbar() : '') :
       U.btn('', { v: 'icon', icon: 'zoom-out', aria: 'Zoom out', act: 'zoom-out' }) + '<button type="button" class="btn invisible zoomv" data-act="zoom-100" title="Zoom to 100%">' + Math.round(V.zoom * 100) + '%</button>' + U.btn('', { v: 'icon', icon: 'zoom-in', aria: 'Zoom in', act: 'zoom-in' }) + U.btn('Fit width', { v: 'invisible', icon: 'maximize', act: 'fit-width' }) + U.btn('Fit all', { v: 'invisible', act: 'fit-all' });
     $('#top').innerHTML = U.btn('', { v: 'icon', icon: 'panel-left', aria: mode === 'demo' ? 'Screens' : 'Pages', act: 'toggle-left', cls: 'vw-navbtn' }) + '<div class="ttl">' + U.mark(28) + '<span class="appname">HQ design file</span><span class="crumb">/ ' + esc(mode === 'demo' ? 'Clickable demo' : page.title) + '</span></div>' +
-      '<div class="mid">' + mid + '</div><div class="end">' + themeSeg + (mode === 'demo' ? U.btn('Back to design file', { icon: 'arrow-left', act: 'leave-demo' }) : U.btn('Open demo', { icon: 'play', act: 'open-demo' })) + '</div>';
+      '<div class="mid">' + mid + '</div><div class="end">' + (mode === 'demo' && window.DEMO && DEMO.dataBar ? DEMO.dataBar() : '') + themeSeg + (mode === 'demo' ? U.btn('Back to design file', { icon: 'arrow-left', act: 'leave-demo' }) : U.btn('Open demo', { icon: 'play', act: 'open-demo' })) + '</div>';
   }
 
   /* ---------- Left panel ---------- */
@@ -217,6 +217,7 @@
       return;
     }
     setChromeTheme(chromeTheme());
+    if (window.TD && TD.active() !== 'typical') TD.apply('typical'); // the canvas always draws Typical; the demo has its own test data
     var page = CAT.PAGES.filter(function (p) { return p.id === h; })[0];
     V.page = page ? page.id : (V.page || 'start');
     if (!focus.hidden) closeFocus();

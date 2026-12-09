@@ -305,6 +305,9 @@
     g += '</div>';
     var wk = '<div class="hm-wk on-canvas">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous week', size: 'md', act: 'ev:fweek:-1', disabled: ws <= TODAY - wdOf(TODAY) }) + '<span class="hm-wk-t">' + shortDay(ws) + ' – ' + (dtOf(ws).getUTCMonth() === dtOf(ws + 6).getUTCMonth() ? dtOf(ws + 6).getUTCDate() : shortDay(ws + 6)) + '</span>' +
       U.btn('This week', { size: 'sm', act: 'ev:fweek:0', disabled: ws === TODAY - wdOf(TODAY) }) + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next week', size: 'md', act: 'ev:fweek:1', disabled: ws >= TODAY - wdOf(TODAY) + 49 }) + '</div>';
+    // Nobody who can sign up has connected Google Calendar (test data: Edge cases): the box's empty state, no counts (Free time › States).
+    if (st.nobodyConnected) return '<p class="t-small muted evf-findlead">Who can sign up: <b>' + (f.signup === 'some' ? 'Actives' : 'Everyone who can see it') + '</b> · ' + aud + ' members</p>' +
+      '<section class="box evf-hmbox"><div class="box-h"><h3 class="t-section">When they’re free</h3></div>' + wk + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these ' + aud + ' members have connected Google Calendar. The map shows as soon as one does.' }) + '</section>';
     var head = '<div class="box-h"><h3 class="t-section">When they’re free</h3><div class="aside">' + conn + ' of ' + aud + ' connected' + (d ? ' · counts only' : '') + '</div></div>';
     var more = d ? '' : '<div class="hm-more">' + U.btn(st.allHours ? 'Show fewer hours' : 'Show all hours', { size: 'lg', act: 'ev:set:allHours:' + (st.allHours ? '' : '1') }) + '</div>';
     return '<p class="t-small muted evf-findlead">Who can sign up: <b>' + (f.signup === 'some' ? 'Actives' : 'Everyone who can see it') + '</b> · ' + aud + ' members</p>' +
@@ -418,8 +421,16 @@
     var tabs = U.tabs([{ t: 'Event details', cur: tab === 'details', act: 'ev:set:tab:details' }, { t: 'Find a time', cur: tab === 'find', act: 'ev:set:tab:find' }], 'evf-tabs');
     var main = tab === 'find' ? '<div class="evf-tab">' + findTab(ctx, st, f) + '</div>' : '<div class="evf-tab">' + details + '</div>';
     var danger = edit ? '<div class="evf-danger">' + U.btn('Cancel event…', { v: 'danger-outline', icon: 'calendar-x', size: sz, act: 'ev:ov:cancel' }) + U.btn('Delete event…', { v: 'danger-outline', icon: 'trash-2', size: sz, act: 'ev:ov:delete' }) + '</div>' : '';
-    var errN = (errTitle ? 1 : 0) + (errEnd ? 1 : 0);
-    var errFlash = st.errors && errN > 1 ? U.flash('danger', 'Fix ' + errN + ' problems before saving.', '<a href="#evf-title" class="ul">Title: add a title.</a><br><a href="#evf-e" class="ul">Ends: enter an end time after the start time.</a>') + '<div style="height:16px"></div>' : '';
+    // The summary names every problem on the form, each a link to its field (Components › Forms).
+    var probs = [];
+    if (errTitle) probs.push(['#evf-title', 'Title: add a title.']);
+    if (errEnd) probs.push(['#evf-e', 'Ends: enter an end time after the start time.']);
+    if (serr && f.rep !== 'none') probs.push(['#', 'Ends: choose an end date after the event’s date.']);
+    if (cerr) probs.push(['#ev-checkin', 'Check-in closes: keep check-in open for at least 30 minutes.']);
+    if (st.audErr && someSign) probs.push(['#', 'Who can sign up: PNMs can’t see this event.']);
+    if (st.linkErr) probs.push(['#', 'Linked events: make the shares add up to 100%.']);
+    var errN = probs.length;
+    var errFlash = st.errors && errN > 1 ? U.flash('danger', 'Fix ' + errN + ' problems before saving.', probs.map(function (x) { return '<a href="' + x[0] + '" class="ul">' + esc(x[1]) + '</a>'; }).join('<br>')) + '<div style="height:16px"></div>' : '';
     var form = errFlash + top + (d ? '<div class="evf-cols"><div class="evf-main">' + tabs + main + danger + '</div><aside class="evf-side" aria-label="Who, where it shows, people and sign-ups">' + side + '</aside></div>'
       : tabs + main + '<div class="evf-side">' + side + '</div>' + danger);
 

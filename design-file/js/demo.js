@@ -26,8 +26,29 @@ window.DEMO = (function () {
     };
   }
   S = fresh();
-  try { var saved = JSON.parse(localStorage.getItem('hq-design-file:demo-view') || 'null'); if (saved) { S.size = saved.size || S.size; S.theme = saved.theme || S.theme; } } catch (e) { /* no storage */ }
-  function remember() { try { localStorage.setItem('hq-design-file:demo-view', JSON.stringify({ size: S.size, theme: S.theme })); } catch (e) { /* no storage */ } }
+  // The test data set (js/testdata.js): remembered with the size and theme; ?data=busy|new|edge on the address chooses one.
+  var DATASET = 'typical';
+  try { var saved = JSON.parse(localStorage.getItem('hq-design-file:demo-view') || 'null'); if (saved) { S.size = saved.size || S.size; S.theme = saved.theme || S.theme; DATASET = saved.data || DATASET; } } catch (e) { /* no storage */ }
+  function remember() { try { localStorage.setItem('hq-design-file:demo-view', JSON.stringify({ size: S.size, theme: S.theme, data: DATASET })); } catch (e) { /* no storage */ } }
+  // Switching sets: the data changes under the demo, so everything that remembered the old data starts again (sign-ups,
+  // notifications read, banners closed, each screen's state). The screen stays; the set's pop-ups open, as on opening HQ.
+  function setData(name, opt) {
+    opt = opt || {};
+    DATASET = window.TD ? TD.apply(name) : 'typical';
+    var keep = { size: S.size, theme: S.theme, role: S.role, route: S.route, params: S.params, stack: S.stack, navMini: S.navMini };
+    S = fresh(); for (var k in keep) S[k] = keep[k];
+    S.my = {}; D.events.forEach(function (e) { S.my[e.id] = e.my; });
+    D.events.concat(D.past).forEach(function (e) { knowTarget('event:' + e.id); }); // the set's events and links can be opened by address
+    D.links.forEach(function (l, i) { knowTarget('link' + i); });
+    S.unread = window.TD ? TD.get('unread', 3) : 3;
+    if (window.TD && TD.has('search.recent')) S.srch.recent = TD.get('search.recent').slice();
+    if (D.unread != null) S.unread = D.unread;
+    if (window.TD && TD.get('popups.open') && window.BLOG && BLOG.mustCount()) S.mr = { i: 0 };
+    if (S.route === 'notifications') openNotifications();
+    if (S.route === 'search') S.rs.search = { q: window.TD ? TD.get('search.q', 'an') : 'an' };
+    remember();
+    if (!opt.quiet) { syncHash(true); render(false); }
+  }
 
   /* ---------- Routes ---------- */
   var JUMPS = [
@@ -51,14 +72,17 @@ window.DEMO = (function () {
   var PLACEHOLDER = {
     link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
   };
+  // A sidebar link (the chapter's own, from data.js or a test data set) opens the placeholder page with its name.
+  function ph(r) { if (PLACEHOLDER[r]) return PLACEHOLDER[r]; var m = /^link(\d+)$/.exec(r); return m && D.links[+m[1]] ? [D.links[+m[1]], 'external-link'] : null; }
 
   function eventMy(id) {
     var e = D.events.filter(function (x) { return x.id === id; })[0];
     var p = D.past.filter(function (x) { return x.id === id; })[0];
     if (p) return id === 'p1' ? (S.closed ? 'closed' : 'to-close') : 'closed';
+    if (!e) return null; // not in this test data set: the event page says it doesn't exist
     var my = S.my[id];
     if (S.loading === id) return 'loading';
-    if (my === 'signed' || my === 'waiting' || my === 'held') return my;
+    if (my === 'signed' || my === 'waiting' || my === 'held' || my === 'checkedin') return my;
     if (e.locked) return 'locked';
     if (e.signed >= e.cap) return 'full';
     return 'none';
@@ -66,13 +90,15 @@ window.DEMO = (function () {
   function evMerge(st, x, keepOverlay) { for (var k in x || {}) if (keepOverlay || k !== 'overlay') st[k] = x[k]; return st; }
   function screen() {
     var r = S.route, p = S.params, ov = S.overlay;
-    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, navMini: S.navMini, navPeek: S.navPeek };
+    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, navMini: S.navMini, navPeek: S.navPeek, inSetup: !!D.inSetup };
     var id = r, st = {};
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
       case 'home': st = evMerge({ order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }, S.rs.home); break; // + My progress's sort (S.rs.home.psort, pmenu)
       case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto }; break;
-      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]); break;
+      case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]);
+        var evd = D.events.filter(function (x) { return x.id === p.id; })[0]; if (evd && evd.cancelled) st.cancelled = true; // an event's own state (test data: Edge cases)
+        break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
       case 'settings': st = { tf: S.set.tf, push: S.set.push, gc: S.gc !== 'none', rec: S.set.rec, google: S.set.google, flash: S.set.flash }; break;
       case 'set-account': st = { google: S.set.google, tf: S.set.tf, flash: S.set.flash, overlay: ['gdisc', 'tfchange', 'tfsetup', 'tfcodes', 'tfoff'].indexOf(ov) >= 0 ? ov : null }; break;
@@ -101,8 +127,8 @@ window.DEMO = (function () {
       case 'backup-codes': st = { ticked: S.ticked }; break;
       case 'onboarding': st = { step: S.onb }; break;
       default:
-        if (!PLACEHOLDER[r]) st = evMerge({}, S.rs[r], true); // screens from settings.js, remaining.js and events.js keep their state in S.rs
-        if (PLACEHOLDER[r]) { id = 'placeholder'; st = { title: PLACEHOLDER[r][0], nav: r, sys: S.role === 'sysadmin', text: null }; }
+        if (!ph(r)) st = evMerge({}, S.rs[r], true); // screens from settings.js, remaining.js and events.js keep their state in S.rs
+        if (ph(r)) { id = 'placeholder'; st = { title: ph(r)[0], nav: r, sys: S.role === 'sysadmin', text: null }; }
     }
     if (ov && ov.indexOf('ev-') === 0 && r !== 'event') st.overlay = ov.slice(3); // events.js overlays
     var fnName = { 'ev-org': 'evOrg', 'ev-member': 'evMember', 'cal-share': 'calShare', 'profile-edit': 'profileEdit', 'announcement-form': 'announcementForm', closing: 'closingQueue', 'roster-check': 'rosterCheck', 'event-form': 'eventForm', 'setup-2fa': 'setup2fa', 'backup-codes': 'backupCodes', chapter: 'chapterSettings' }[id] || id;
@@ -147,6 +173,7 @@ window.DEMO = (function () {
     // Opens time grids at 7 AM (or keeps the hour), and puts the event, day, Calendars and color popovers beside their controls.
     if (window.CAL) CAL.scroll7(device, hoursTop);
     if (window.REQ) REQ.tabsIntoView(device);
+    ntPaging();
     renderNote();
     renderPanel();
   }
@@ -184,7 +211,13 @@ window.DEMO = (function () {
     var m = /^#demo\/(.+)$/.exec(location.hash || '');
     if (!m) return false;
     var asked = decodeURIComponent(m[1]);
-    if ('#demo/' + asked === hashOf()) return false;
+    // ?data=busy|new|edge|typical after the screen: switch the test data, then open the screen without it.
+    var dq = /\?(?:.*&)?data=(typical|busy|new|edge)\b/.exec(asked);
+    if (asked.indexOf('?') >= 0) asked = asked.slice(0, asked.indexOf('?'));
+    if (dq && (dq[1] !== DATASET || !dataReady)) { dataReady = true; setData(dq[1], { quiet: true }); }
+    if (/[?&]popups=seen/.test(m[1])) S.mr = null; // ?popups=seen: the set's pop-ups count as seen (for screenshots of what's under them)
+    if (m[1].indexOf('?') >= 0) { try { history.replaceState(null, '', '#demo/' + asked); } catch (e) { /* file:// */ } }
+    if ('#demo/' + asked === hashOf()) { if (m[1].indexOf('?') >= 0) { render(false); return true; } return false; }
     // Only a screen the demo knows, and the demo's own copy of its name: anything else opens Home.
     var target = knownTarget(asked) || knownTarget(asked.replace(/^sys:/, '')) || 'home';
     var top = S.stack[S.stack.length - 1];
@@ -210,7 +243,7 @@ window.DEMO = (function () {
     var customize = r === 'customize'; if (customize) r = 'home'; // the demo's jump to Customize home: home with the dialog open
     if (r === 'mustread') { S.mr = { i: 0 }; r = 'home'; } // the demo's "Pop-ups on opening HQ": home, with the pop-up window over it
     if (r === 'ann-scheduled') { S.rs.announcements = { tab: 'scheduled' }; r = 'announcements'; } // Announcements on its Scheduled tab
-    if (r === 'search' && !S.rs.search) S.rs.search = { q: 'an' }; // the jump list's Search results page: a search to start from
+    if (r === 'search' && !S.rs.search) S.rs.search = { q: window.TD ? TD.get('search.q', 'an') : 'an' }; // the jump list's Search results page: a search to start from
     if ((r === 'blog-post' || r === 'blog-editor') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a post's own state (an open menu, a dialog, the editor's fields)
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
     if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
@@ -222,10 +255,12 @@ window.DEMO = (function () {
     if (S.route === 'set-account' && r !== 'set-account') S.set.flash = null; // a page's flash goes when the member leaves it
     S.route = r; S.params = id ? { id: id } : {};
     if (r === 'import' && !opt.keep) S.imp = { step: 1, file: 'none', tab: 'all' };
+    // The test data's starting state for a new event form (Edge cases: every error at once), until the form is changed.
+    if (r === 'event-form' && window.TD && TD.has('eventForm.st')) { var rf0 = S.rs['event-form'] || {}; if (!Object.keys(rf0).filter(function (k) { return k !== 'mode'; }).length && rf0.mode !== 'edit') { var d0 = TD.get('eventForm.st'); rf0 = {}; for (var k0 in d0) rf0[k0] = d0[k0]; S.rs['event-form'] = rf0; } }
     if (r === 'onboarding' && !opt.keep) S.onb = 1;
     if (r === 'notifications') openNotifications();
     S.overlay = customize ? 'customize' : null; S.navPeek = false; S.note = null; S.nt.menu = null; S.hc.menu = null; S.hc.picked = null;
-    if (PLACEHOLDER[r]) S.note = { html: esc(PLACEHOLDER[r][0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
+    if (ph(r)) S.note = { html: esc(ph(r)[0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
     if (!opt.fromHash) syncHash(false);
     render(false);
   }
@@ -262,8 +297,29 @@ window.DEMO = (function () {
       case 'nt-toggle': if (n) S.nt.read[v] = ntUnread(n); break;
       case 'nt-off': S.nt.menu = null; go('set-notifications'); return true;
       case 'nt-allread': D.notifications.forEach(function (x) { S.nt.read[x.id] = true; }); break;
+      // The "3 new notifications" pill: the new ones are at the top, and the list goes there.
+      case 'nt-top': { var rn = S.rs.notifications = S.rs.notifications || {}; rn.arrived = (rn.arrived || 0) + (+rn.incoming || 0); rn.incoming = 0; S.nt.menu = null; render(false); return true; }
     }
     S.nt.menu = null;
+  }
+
+  // One endless list (Bell and notifications): with a test data set's long list, 50 show at first, skeleton rows under them; nearing
+  // the end loads 50 more after a moment. Once the member has loaded more than one page, 3 new ones arrive (the pill counts them).
+  var ntLoading = null;
+  function ntPaging() {
+    if (S.route !== 'notifications' || !window.TD || !TD.has('notifications.page')) return;
+    var sc = device.querySelector('.main-scroll'); if (!sc) return;
+    sc.addEventListener('scroll', function () {
+      var rn = S.rs.notifications = S.rs.notifications || {}, per = TD.get('notifications.page'), shown = +rn.pages || 1;
+      if (ntLoading || S.route !== 'notifications' || shown * per >= D.notifications.length) return;
+      if (sc.scrollTop + sc.clientHeight < sc.scrollHeight - 400) return;
+      ntLoading = setTimeout(function () {
+        ntLoading = null; if (S.route !== 'notifications') return;
+        rn.pages = shown + 1;
+        if (rn.pages === 2 && !rn.arrived && !rn.incoming && TD.get('notifications.incoming')) rn.incoming = TD.get('notifications.incoming').length;
+        render(true);
+      }, 600);
+    });
   }
 
   /* ---------- Customize home (DESIGN.md › Page patterns › Home) ---------- */
@@ -481,7 +537,7 @@ window.DEMO = (function () {
       case 'blog': if (window.BLOG && window.BLOG.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; break;
       // A row opens the details panel (tablet and desktop): panel:<page>:<row id>; Up and Down send the next row's.
       case 'panel': { var pi = v.indexOf(':'); S.panel = { route: v.slice(0, pi), id: v.slice(pi + 1) }; if (S.panel.route === 'notifications') S.nt.read[S.panel.id] = true; break; }
-      case 'nt-open': case 'nt-accept': case 'nt-decline': case 'nt-done': case 'nt-menu': case 'nt-toggle': case 'nt-off': case 'nt-allread':
+      case 'nt-open': case 'nt-accept': case 'nt-decline': case 'nt-done': case 'nt-menu': case 'nt-toggle': case 'nt-off': case 'nt-allread': case 'nt-top':
         if (ntAct(k, v)) return; break;
       case 'hc-open': case 'hc-done': case 'hc-reset': case 'hc-up': case 'hc-down': case 'hc-menu': case 'hc-pick': case 'hc-toggle':
         hcAct(k, v); break;
@@ -734,7 +790,7 @@ window.DEMO = (function () {
   }
 
   /* ---------- Public ---------- */
-  var mounted = false;
+  var mounted = false, dataReady = false;
   function show() {
     if (!mounted) {
       stage = document.querySelector('#stage'); device = document.querySelector('#device'); panel = document.querySelector('#demo-left'); noteEl = document.querySelector('#demo-note');
@@ -773,14 +829,28 @@ window.DEMO = (function () {
       if (window.ResizeObserver) new ResizeObserver(fitDevice).observe(stage);
       mounted = true;
     }
+    // The remembered test data set: applied when the demo first opens (as opening HQ: its pop-ups show), and again after the
+    // design file's canvas (which always draws Typical).
+    if (window.TD) { if (!dataReady) { dataReady = true; DATASET = TD.fromAddress() || DATASET; setData(DATASET, { quiet: true }); } else if (TD.active() !== DATASET) TD.apply(DATASET); }
     // #demo/<screen> opens that screen (a link, or Back and Forward); plain #demo shows the current one and names it.
     if (!fromHash()) { syncHash(true); render(true); }
   }
   function toolbar() {
     return U.segs([['Phone', 'smartphone'], ['Tablet', 'tablet'], ['Desktop', 'monitor']], ['phone', 'tablet', 'desktop'].indexOf(S.size), { act: 'demo-size', aria: 'Width', alwaysIcon: true });
   }
+  // The test data control (js/testdata.js), drawn by the viewer next to Light and Dark.
+  function dataBar() {
+    if (!window.TD) return '';
+    // A segmented control; on a narrow window each segment keeps a short word (the top bar's other controls go icon-only there).
+    var SHORT = { typical: 'Typical', busy: 'Busy', 'new': 'New', edge: 'Edge' };
+    return '<span class="vw-data"><span class="vw-data-l t-small muted">Test data</span><div class="segs" role="radiogroup" aria-label="Test data">' + TD.SETS.map(function (x, i) {
+      var on = x[0] === DATASET;
+      return '<button type="button" role="radio" aria-checked="' + on + '" aria-label="' + esc(x[1]) + '" class="seg' + (on ? ' sel' : '') + '" data-act="demo-data:' + i + '"><span class="lt">' + esc(x[1]) + '</span><span class="sh" aria-hidden="true">' + SHORT[x[0]] + '</span></button>';
+    }).join('') + '</div></span>';
+  }
   function chromeAct(a) {
     if (a.indexOf('demo-size:') === 0) { S.size = ['phone', 'tablet', 'desktop'][+a.split(':')[1]]; S.overlay = null; remember(); render(true); window.VIEWER.topBar('demo'); }
+    if (a.indexOf('demo-data:') === 0 && window.TD) { setData(TD.SETS[+a.split(':')[1]][0]); window.VIEWER.topBar('demo'); }
   }
-  return { refresh: function () { render(true); }, show: show, tag: tag, toolbar: toolbar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
+  return { refresh: function () { render(true); }, show: show, tag: tag, toolbar: toolbar, dataBar: dataBar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
 })();

@@ -124,16 +124,17 @@
   // st.owe: default | many | none | loading | failed
   function homeBlock(ctx, st) {
     st = st || {};
-    var s = st.owe || (st.empty ? 'none' : st.loading ? 'loading' : 'default');
+    var tdItems = window.TD && !st.owe ? TD.get('owe.items', null) : null; // a test data set's own (js/testdata.js)
+    var s = st.owe || (st.empty || (tdItems && !tdItems.length) ? 'none' : st.loading ? 'loading' : 'default');
     var see = '<a href="#" data-go="owe">See all</a>', body;
     if (s === 'loading') body = U.skelRows(2);
     else if (s === 'failed') body = '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load what you owe.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md', act: 'toast:Loaded.' }) + '</div>' }) + '</div>';
     else if (s === 'none') body = U.emptyRow('You don’t owe anything.');
     else {
-      var items = aliceItems(s === 'many' ? 'overdue' : 'default'), shown = items.slice(0, 3);
+      var items = tdItems || aliceItems(s === 'many' ? 'overdue' : 'default'), shown = items.slice(0, 3);
       body = shown.map(function (it) { return payRow(it, { narrow: true, allLinks: true, go: 'owe' }); }).join('') +
         (items.length > 3 ? U.row({ title: '<span class="muted" style="font-weight:400">' + (items.length - 3) + ' more</span>', link: true, go: 'owe' }) : '') +
-        totalRow('Total', s === 'many' ? '$210.00' : '$115.00');
+        totalRow('Total', tdItems ? TD.get('owe.total') : s === 'many' ? '$210.00' : '$115.00');
     }
     return U.box({ title: 'What I owe', aside: s === 'loading' || s === 'failed' ? '' : see, body: body, cls: 'mn-home' });
   }

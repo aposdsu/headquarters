@@ -167,9 +167,16 @@
   };
 
   // An admin's home page until setup is finished: the setup box comes first.
+  // The box: how many of the 5 required steps are done (test data: TD 'setup.done'; 3 to start) and the next one.
+  S.setupBox = function () {
+    var done = window.TD ? TD.get('setup.done', 3) : 3, req = STEPS.filter(function (s) { return !s[5]; }), next = req[Math.min(done, req.length - 1)];
+    var go = { 'Chapter details': 'ch-general', Terms: 'ch-terms', 'Account types': 'ch-types', 'Groups and positions': 'groups', 'Executive board and Treasurer': 'setup' }[next[0]] || 'setup';
+    return U.box({ title: 'Set up APO HQ', aside: done + ' of ' + req.length + ' done', body: '<div class="row" style="display:block"><div class="pbar meter" style="margin:4px 0 0"><i style="width:' + Math.round(done / req.length * 100) + '%"></i></div></div>' +
+      U.fact('circle', '<span class="row-title">Next: ' + esc(next[0]) + '</span>', esc(next[1]), { link: true, act: 'go:' + go }) + '<a class="row row-link" href="#" style="color:var(--link)" data-go="setup">See all steps</a>' });
+  };
   S.setupHome = function (ctx) {
-    var box = U.box({ title: 'Set up APO HQ', aside: '3 of 5 done', body: '<div class="row" style="display:block"><div class="pbar meter" style="margin:4px 0 0"><i style="width:60%"></i></div></div>' +
-      U.fact('circle', '<span class="row-title">Next: Groups and positions</span>', 'Your executive board, committees and the positions in each.', { link: true, act: 'go:groups' }) + '<a class="row row-link" href="#" style="color:var(--link)" data-go="setup">See all steps</a>' });
+    if (D.inSetup) return S.home(ctx, {}); // home already shows the box while setup isn't finished (test data: New chapter)
+    var box = S.setupBox(ctx);
     // The member home (header line with Customize, then the blocks), with the setup box first: across both columns on tablet and desktop.
     var r = S.home(ctx, {});
     r.body = r.body.replace(/(<div class="home-term">[\s\S]*?<\/div>)/, '$1<div class="su-home">' + box + '</div>');

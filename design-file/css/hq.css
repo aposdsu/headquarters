@@ -2943,3 +2943,11 @@
 /* Headings that receive focus when a dialog opens (for screen readers) draw no focus ring */
 .hq [tabindex="-1"]:focus:not(:focus-visible), .hq h1[tabindex="-1"]:focus, .hq h2[tabindex="-1"]:focus, .hq h3[tabindex="-1"]:focus { outline: none; }
 .hq .mr-title:focus { outline: none; }
+
+/* Long unbroken words in member-written text (a pasted link, a long file name) wrap instead of pushing the page sideways (test data: Edge cases). */
+.hq .nt-text, .hq .ann-b, .hq .mr-text, .hq .mr-title, .hq .bn-t, .hq h1.t-page, .hq .row-title { overflow-wrap: break-word; }
+/* The poster line flows as one piece of text, so a long name wraps without leaving " · 1h ago" to start a line on its own. */
+.hq .mr-wt { flex: 1 1 0; min-width: 0; }
+/* A tablet's home column is as narrow as a phone's page, so an announcement's labels wrap under its name line there too, never squeezing the name (Announcements › The labels; Page patterns › Home). */
+.hq.sz-tablet .home-cols .ann-h { flex-wrap: wrap; row-gap: 8px; }
+.hq.sz-tablet .home-cols .ann-lbls { flex-basis: 100%; padding-left: 44px; }

@@ -133,8 +133,8 @@
     st = st || {};
     var r = baseHome(ctx, st);
     if (st.loading || st.empty || st.taskFail) return r;
-    var open = TASKS.todo.slice(0, 5);
-    var box = U.box({ title: 'My tasks', counter: TASKS.todo.length, aside: '<a href="#" data-go="tasks">See all</a>', body: taskRows(open, { ticked: (st.ticked || window.REQ_TICKED || {}) }) });
+    var todo = window.TD ? TD.get('tasks.todo', TASKS.todo) : TASKS.todo, open = todo.slice(0, 5); // test data sets give their own (js/testdata.js)
+    var box = U.box({ title: 'My tasks', counter: todo.length, aside: todo.length ? '<a href="#" data-go="tasks">See all</a>' : '', body: todo.length ? taskRows(open, { ticked: (st.ticked || window.REQ_TICKED || {}) }) : U.emptyRow('No tasks right now.') });
     r.body = r.body.replace(/<section class="box"><div class="box-h"><h2 class="t-section">My tasks<\/h2>[\s\S]*?<\/section>/, box);
     return r;
   };

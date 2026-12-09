@@ -684,7 +684,8 @@
   // The home page's "Recently shared files" block, drawn alone. st.empty
   S.filesBlock = function (ctx, st) {
     st = st || {};
-    var rows = st.empty ? U.emptyRow('No shared files yet.') : FILES.slice(0, 3).map(function (f) {
+    var files = window.TD ? TD.get('files.shared', FILES) : FILES; // a test data set's own (js/testdata.js)
+    var rows = st.empty || !files.length ? U.emptyRow('No shared files yet.') : files.slice(0, 3).map(function (f) {
       var ext = f.site && !/google\.com$/.test(f.site); // a link outside Drive opens in a new tab
       return '<a class="row row-link" href="#" aria-label="' + esc(f.name) + (ext ? ', opens in a new tab" data-act="toast:Opens in a new tab."' : ', opens in Google Drive"' + DRIVE) + '>' + sq(f.kind, 32, false, f.th) + '<div class="row-main"><div class="row-title">' + esc(f.name) + '</div><div class="row-meta">Added ' + esc(f.added) + ' by ' + who(f.by) + '</div></div>' + I('external-link', 16, 'chev') + '</a>';
     }).join('');
