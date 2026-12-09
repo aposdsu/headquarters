@@ -818,11 +818,11 @@ window.DEMO = (function () {
       stage = document.querySelector('#stage'); device = document.querySelector('#device'); panel = document.querySelector('#demo-left'); noteEl = document.querySelector('#demo-note');
       device.addEventListener('click', onClick); noteEl.addEventListener('click', onClick);
       device.addEventListener('input', onInput); device.addEventListener('keydown', onKey);
-      // Phones: a swipe right from the left edge opens the menu drawer; a swipe left on the open drawer closes it (Kingsley, 2026-12-09).
-      // The menu button is the way everyone can see; the swipe is a shortcut.
+      // Phones: a swipe left on the open menu drawer closes it. Nothing opens it but the menu button (Kingsley, 2026-12-09: the screen's
+      // left edge is the phone's Back gesture).
       var sw = null;
-      device.addEventListener('pointerdown', function (e) { var app = device.querySelector('.hq.app'); if (S.size !== 'phone' || !app || !/^#demo/.test(location.hash)) return; var r = app.getBoundingClientRect(), open = S.overlay === 'more'; if (open ? !e.target.closest('.drawer, .backdrop') : e.clientX - r.left > 24 || S.overlay) { sw = null; return; } sw = { x: e.clientX, y: e.clientY, open: open }; });
-      device.addEventListener('pointermove', function (e) { if (!sw) return; var dx = e.clientX - sw.x, dy = Math.abs(e.clientY - sw.y); if (dy > 40) { sw = null; return; } if (!sw.open && dx > 48) { sw = null; act('more'); render(true); } else if (sw.open && dx < -48) { sw = null; S.overlay = null; render(true); } });
+      device.addEventListener('pointerdown', function (e) { sw = S.size === 'phone' && S.overlay === 'more' && e.target.closest('.drawer') ? { x: e.clientX, y: e.clientY } : null; });
+      device.addEventListener('pointermove', function (e) { if (!sw) return; var dx = e.clientX - sw.x; if (Math.abs(e.clientY - sw.y) > 40) { sw = null; return; } if (dx < -48) { sw = null; S.overlay = null; render(true); } });
       device.addEventListener('pointerup', function () { sw = null; });
       device.addEventListener('mouseover', onHover); device.addEventListener('mouseleave', function () { if (S.navPeek) { clearTimeout(peekTimer); peekTimer = setTimeout(function () { S.navPeek = false; render(true); }, 300); } });
       device.addEventListener('focusin', function (e) { if (S.navMini && !S.navPeek && S.size === 'desktop' && e.target.closest('.sidebar.mini')) { S.navPeek = true; render(true); } });
