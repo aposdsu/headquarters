@@ -810,7 +810,7 @@ window.SCR = (function () {
   S.profileEdit = function (ctx, st) {
     st = st || {};
     var mm = ME();
-    var photo = '<div style="display:flex;gap:16px;align-items:center">' + U.av(mm, 96) + '<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">' + U.btn('Change photo', { act: 'crop' }) + U.btn('Remove photo', { v: 'danger-outline' }) + '</div></div>';
+    var photo = '<div style="display:flex;gap:16px;align-items:center">' + U.av(mm, 96) + '<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">' + U.btn(window.HQ_ME_PHOTO ? 'Change photo' : 'Add photo', { act: 'crop' }) + (window.HQ_ME_PHOTO ? U.btn('Remove photo', { v: 'danger-outline', act: 'ask:Remove your photo?~Your initials show in its place.~Remove photo~photo-clear' }) : '') + '</div></div>';
     var form = '<div class="field"><div class="f-label">Profile photo<span class="opt">Optional</span></div>' + photo + '</div>' +
       '<div class="form-section"><h2 class="t-section">Name</h2>' + U.field({ label: 'First name', inp: { value: mm.fullFirst } }) + U.field({ label: 'Middle name', opt: true, inp: {} }) + U.field({ label: 'Last name', inp: { value: mm.last } }) + U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in HQ.', inp: { value: mm.first } }) +
       '<div class="field"><div class="f-label">Pronouns<span class="opt">Optional</span></div><div class="radios">' + U.radio(true, 'He/him') + U.radio(false, 'She/her') + U.radio(false, 'They/them') + U.radio(false, 'Something else') + '</div></div></div>' +
@@ -820,6 +820,11 @@ window.SCR = (function () {
     return { nav: 'home', back: 'Profile', width: 'form', body: pageHead(ctx, 'Edit profile') + '<div class="form">' + form + buttons + '</div>', actionBar: U.btn('Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'profile:' + D.me }), overlay: overlay, toast: st.toast };
   };
   function cropModal(ctx) {
+    if (window.CROP) {
+      var cb = window.CROP.body(), pick = U.btn('Choose another photo', { v: 'invisible', act: 'crop-pick', cls: 'crop-pick' });
+      return isD(ctx) ? dialog(ctx, { title: 'Crop your photo', body: cb, foot: pick + U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save photo', { v: 'primary', act: 'save-photo' }) })
+        : sheet(ctx, { title: 'Crop your photo', body: cb, foot: U.btn('Save photo', { v: 'primary', size: 'lg', act: 'save-photo' }) + U.btn('Choose another photo', { size: 'lg', act: 'crop-pick' }) + U.btn('Cancel', { v: 'invisible', size: 'lg', act: 'close-overlay' }), stack: true, cls: 'tall' });
+    }
     var body = '<div class="stage" tabindex="0" aria-label="Photo. Drag to move it."><div class="photo">' + I('image', 32) + '<span class="t-small" style="margin-top:-40%">Placeholder photo</span></div><div class="dim"><div class="circ"></div></div></div>' +
       '<div class="slider">' + U.btn('', { v: 'icon', icon: 'zoom-out', aria: 'Zoom out', size: 'md' }) + '<div class="trk"><i style="width:40%"></i><span class="knob" style="left:40%" role="slider" aria-label="Zoom" aria-valuenow="40"></span></div>' + U.btn('', { v: 'icon', icon: 'zoom-in', aria: 'Zoom in', size: 'md' }) + '</div>' +
       '<p class="t-small muted" style="margin-top:12px">Drag to move the photo. The corners don’t show where HQ shows it as a circle.</p>';

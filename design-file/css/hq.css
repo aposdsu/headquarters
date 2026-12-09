@@ -2548,3 +2548,20 @@
 .hq .cm-hrow > .btn .lt { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; } /* "Opening Google Drive…" and its spinner are wider than half a 390px phone */
 .hq .cm-upbar { margin: 0 0 8px; } /* the meter, 8px, accent-emphasis */
 .hq .ad-attn { color: var(--attention-fg); margin: 0; }
+
+/* Profile photo cropping (2026-12-08): a circle the photo always covers; what's inside it is the photo */
+.hq .crop-stage { touch-action: none; cursor: grab; user-select: none; }
+.hq .crop-stage.dragging { cursor: grabbing; }
+.hq .crop-stage:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.hq .crop-img { position: absolute; max-width: none; pointer-events: none; }
+.hq .crop-ring { position: absolute; inset: 24px; border-radius: 9999px; border: 2px solid #FFFFFF; box-shadow: 0 0 0 9999px rgba(1,4,9,0.6); pointer-events: none; }
+.hq .crop-range { flex: 1; height: 20px; margin: 0; -webkit-appearance: none; appearance: none; background: transparent; --fill: 0%; }
+.hq .crop-range::-webkit-slider-runnable-track { height: 4px; border-radius: 9999px; background: linear-gradient(var(--accent-emphasis), var(--accent-emphasis)) 0 / var(--fill) 100% no-repeat, var(--progress-track); }
+.hq .crop-range::-moz-range-track { height: 4px; border-radius: 9999px; background: var(--progress-track); }
+.hq .crop-range::-moz-range-progress { height: 4px; border-radius: 9999px; background: var(--accent-emphasis); }
+.hq .crop-range::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 9999px; background: #FFFFFF; border: 1px solid var(--border-field); box-shadow: 0 1px 3px rgba(31,35,40,0.2); }
+.hq .crop-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 9999px; background: #FFFFFF; border: 1px solid var(--border-field); box-shadow: 0 1px 3px rgba(31,35,40,0.2); }
+.hq .crop-range:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 9999px; }
+.hq .dialog .crop-pick { margin-right: auto; }
+.hq .av.has-photo { overflow: hidden; padding: 0; }
+.hq .av.has-photo img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }

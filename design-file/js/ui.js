@@ -11,6 +11,8 @@ window.U = (function () {
     size = size || 40;
     if (opt.icon) return '<span class="av sq s' + size + '" aria-hidden="true">' + I(opt.icon, 16) + '</span>';
     var mm = typeof x === 'string' ? D.member(x) : x;
+    // The demo member's own photo, once they've saved one in Crop your photo (kept in this page only).
+    if (mm && mm.id === D.me && window.HQ_ME_PHOTO) return '<span class="av s' + size + ' has-photo" role="img" aria-label="' + esc(name(mm)) + '"><img src="' + window.HQ_ME_PHOTO + '" alt=""></span>';
     return '<span class="av s' + size + '" role="img" aria-label="' + esc(name(mm)) + '"><span class="lt">' + initials(mm) + '</span></span>';
   }
   // The color of a requirement or calendar, found from a name that starts with it ("Service 3h", "Service calendar").

@@ -366,6 +366,7 @@ window.DEMO = (function () {
     });
     if (x.zoom) device.querySelectorAll('.slider').forEach(function (sl) { var z = Math.max(0, Math.min(100, 40 + 20 * x.zoom)), fill = sl.querySelector('.trk i'), knob = sl.querySelector('.knob'); if (fill) fill.style.width = z + '%'; if (knob) { knob.style.left = z + '%'; knob.setAttribute('aria-valuenow', z); } });
     tag(device);
+    if (window.CROP) window.CROP.init(device); // Crop your photo, when it's open
     if (x.sort) {
       var tbl = device.querySelectorAll('table')[x.sort.t], body = tbl && tbl.tBodies[0];
       if (body) {
@@ -541,8 +542,12 @@ window.DEMO = (function () {
       case 'import-next': if (S.imp.step < 4) S.imp.step++; break;
       case 'import-back': if (S.imp.step > 1) S.imp.step--; break;
       case 'event-picker': S.overlay = 'picker'; break;
-      case 'crop': S.overlay = 'crop'; break;
-      case 'save-photo': S.overlay = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; toast('Saved.'); break;
+      case 'crop': if (window.CROP) window.CROP.clear(); S.overlay = 'crop'; break;
+      // Crop your photo (crop.js): the zoom buttons and "Choose another photo" act on the stage without drawing the page again.
+      case 'crop-zoom': if (window.CROP) window.CROP.step(+v); return;
+      case 'crop-pick': if (window.CROP) window.CROP.pick(device); return;
+      case 'save-photo': { var pic = window.CROP && window.CROP.save(); if (pic) window.HQ_ME_PHOTO = pic; S.overlay = null; if (Object.prototype.hasOwnProperty.call(S.rs, S.route)) S.rs[S.route].overlay = null; toast('Photo saved.'); break; }
+      case 'photo-clear': window.HQ_ME_PHOTO = null; toast('Photo removed.'); break;
       case 'signin': {
         var pw = device.querySelector('input[type=password]');
         if (pw && !pw.value) { S.signinError = true; break; }
@@ -744,5 +749,5 @@ window.DEMO = (function () {
   function chromeAct(a) {
     if (a.indexOf('demo-size:') === 0) { S.size = ['phone', 'tablet', 'desktop'][+a.split(':')[1]]; S.overlay = null; remember(); render(true); window.VIEWER.topBar('demo'); }
   }
-  return { show: show, tag: tag, toolbar: toolbar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
+  return { refresh: function () { render(true); }, show: show, tag: tag, toolbar: toolbar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
 })();

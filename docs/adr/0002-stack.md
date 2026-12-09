@@ -68,7 +68,7 @@ Like a social network, HQ never stores an original image. Every image uploaded a
 
 | Upload | Level | Longest side | Typical result from a 4 to 20 MB original |
 |---|---|---|---|
-| Profile photo | Photo | Cropped square, saved twice: 512 and 128 pixels | About 60 KB for both |
+| Profile photo | Not compressed beyond the crop (client decision, 2026-12-08): saved at quality 92 so faces stay sharp | The circle the member chose, as a square, saved twice: 512 and 128 pixels | About 120 KB for both |
 | Check-in photo | Photo | 1,280 pixels | About 150 KB, deleted when the event closes |
 | Event photos | Photo | 1,600 pixels | 200 to 400 KB |
 | Announcement images, flyers, event flyers, blog-style images | Graphic | 2,048 pixels | 400 KB to 1 MB |
