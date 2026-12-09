@@ -53,7 +53,7 @@
     function search(re) {
       var m, hit = null, count = 0;
       while ((m = re.exec(html))) {
-        var text = m[3].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        var text = window.U.plain(m[3].replace(/></g, '> <')).replace(/\s+/g, ' ').trim();
         if (!text) { var al = /aria-label="([^"]*)"/.exec(m[2]); text = al ? al[1] : ''; } // an icon button: its label
         if (text.indexOf(label) >= 0 && text.length <= label.length + 160) {
           hit = m; count++;

@@ -326,7 +326,7 @@
     if (st.fstatus) groups = groups.map(function (g) { return g.key !== 'members' ? g : { key: g.key, title: g.title, rows: g.rows.filter(function (r) { return r.html.indexOf('>' + st.fstatus + '<') >= 0; }) }; });
     if (st.fdate === 'last') groups = groups.map(function (g) { return g.key === 'events' || g.key === 'ann' || g.key === 'blog' ? { key: g.key, title: g.title, rows: [] } : g; });
     groups = groups.filter(function (g) { return g.rows.length; });
-    if (st.sort === 'az') groups.forEach(function (g) { g.rows = g.rows.slice().sort(function (a, b) { return a.html.replace(/<[^>]*>/g, '').localeCompare(b.html.replace(/<[^>]*>/g, '')); }); });
+    if (st.sort === 'az') groups.forEach(function (g) { g.rows = g.rows.slice().sort(function (a, b) { return U.plain(a.html).localeCompare(U.plain(b.html)); }); });
     if (st.sort === 'old') groups.forEach(function (g) { g.rows = g.rows.slice().reverse(); });
     var total = 0; groups.forEach(function (g) { total += g.rows.length; });
     var active = F.filter(function (f) { return st[f[0]]; });
@@ -374,7 +374,7 @@
     var title = typed.title != null ? typed.title : st.title != null ? st.title : p ? p.title : '';
     var cats = st.cats != null ? String(st.cats).split(',').filter(Boolean) : p ? p.cats.slice() : [];
     var hasCover = st.cover ? st.cover === 'set' : !!(p && p.cover);
-    var errs = !!st.errs, eTitle = errs && !title, eCats = errs && !cats.length, eText = errs && !(typed.html != null ? typed.html.replace(/<[^>]*>|&nbsp;/g, '').trim() : p);
+    var errs = !!st.errs, eTitle = errs && !title, eCats = errs && !cats.length, eText = errs && !(typed.html != null ? U.plain(typed.html).trim() : p);
     var save = st.savefail ? '<span class="bl-savefail">' + I('circle-alert', 16) + 'Couldn’t save. HQ keeps trying.</span>' : st.saving ? 'Draft · Saving…' : p ? (published ? 'Published · your changes are a draft until you ' + (pub ? 'publish them' : 'they’re approved') : 'Draft · Saved a moment ago') : 'Draft';
     if (st.sched && !published) save = 'Scheduled · publishes ' + (st.schedD || 'Fri, Mar 19') + ', ' + (st.schedT || '9:00 AM');
     var hist = p ? U.btn('History', { v: 'invisible', icon: 'history', size: d ? 'sm' : 'md', act: 'blog:history', cls: 'bl-hist' }) : '';
@@ -604,7 +604,7 @@
         var tp = x.split(':'), how = tp[0], pid = tp[1], ed = rs('blog-editor'), post = pid !== 'new' ? find(pid) : null;
         var tt = DRAFT.id === (ed.id || '') && DRAFT.title != null ? DRAFT.title : ed.title != null ? ed.title : post ? post.title : '';
         var cs = ed.cats != null ? String(ed.cats).split(',').filter(Boolean) : post ? post.cats : [];
-        var tx = DRAFT.id === (ed.id || '') && DRAFT.html != null ? DRAFT.html.replace(/<[^>]*>|&nbsp;/g, '').trim() : post ? 'x' : '';
+        var tx = DRAFT.id === (ed.id || '') && DRAFT.html != null ? U.plain(DRAFT.html).trim() : post ? 'x' : '';
         if (!tt.trim() || !cs.length || !tx) { ed.errs = true; ed.catOpen = ''; break; }
         ed.errs = false; DRAFT = {};
         if (pid === 'new') { // the demo's new post, published or waiting

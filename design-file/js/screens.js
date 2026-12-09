@@ -1067,7 +1067,7 @@ window.SCR = (function () {
     // Details panel (tablet and desktop): a notification about an event or a task opens it in the panel.
     var pl = shown.filter(function (n) { return /^(event:|task)/.test(n.go || ''); }), np = null;
     if (d) pl.forEach(function (n) { body = body.replace('data-act="nt-open:' + n.id + '"', 'data-act="panel:notifications:' + n.id + '"' + (n.id === st.panel ? ' data-dp-on=""' : '')); if (n.id === st.panel) np = n; });
-    var ntOv = np ? pagePanel(ctx, np.go === 'task' ? 'task' : np.go, { title: np.html.replace(/<[^>]+>/g, ''), list: pl.map(function (n) { return n.id; }), key: np.id, at: 'notifications' }) : '';
+    var ntOv = np ? pagePanel(ctx, np.go === 'task' ? 'task' : np.go, { title: U.plain(np.html), list: pl.map(function (n) { return n.id; }), key: np.id, at: 'notifications' }) : '';
     // A top-level page: no back link or breadcrumb (Layout › Page patterns › Breadcrumbs and back links).
     var fSheet = !d && st.fopen ? fPanel : ''; // phones: the filter is a sheet
     return { nav: 'notifications', back: null, body: head + tabs + body, toast: st.toast, overlay: ntOv || fSheet || undefined };

@@ -1,6 +1,9 @@
 /* Component builders. Each returns an HTML string styled by css/hq.css. */
 window.U = (function () {
   var D = window.DATA, I = window.I;
+  // The text of a bit of markup, read by the browser's own parser in an inert <template> (nothing runs, nothing loads),
+  // so tags are removed reliably; non-breaking spaces become ordinary spaces.
+  function plain(html) { var t = document.createElement('template'); t.innerHTML = String(html == null ? '' : html); return (t.content.textContent || '').replace(/\u00a0/g, ' '); }
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var attrs = function (o) { var s = ''; for (var k in o || {}) if (o[k] != null && o[k] !== false) s += ' ' + k + (o[k] === true ? '' : '="' + esc(o[k]) + '"'); return s; };
   var name = function (mm) { return mm.first + ' ' + mm.last; };
@@ -506,7 +509,7 @@ window.U = (function () {
     });
   }
 
-  return { esc: esc, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
+  return { esc: esc, plain: plain, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
     progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, banner: banner, toast: toast,
     fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
     selectBtn: selectBtn, selectItems: selectItems, pager: pager, descSelect: descSelect, duration: duration, readDuration: readDuration, linkMeta: linkMeta, linkCard: linkCard, linkText: linkText, annCards: annCards, isUrl: lpIsUrl };
