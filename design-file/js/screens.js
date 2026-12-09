@@ -226,7 +226,7 @@ window.SCR = (function () {
   // A form page: its save bar plus a form body (Page patterns › 4. Form page). Detail pages with a sticky action (Sign up) keep the tab bar.
   function formPage(p) { return !!p.actionBar && (p.form || />Cancel</.test(p.actionBar) && (p.width === 'form' || /class="(form|evf)[" ]/.test(p.body || ''))); }
   function toastSlot(ctx, p) {
-    var bottom = ctx.size === 'phone' ? (formPage(p) ? 0 : 56 + 8 + 8) + (p.actionBar ? 69 + 8 : 0) : ctx.size === 'tablet' ? (p.actionBar ? 69 + 8 : 24) : 24; // Toast › Position: tablet bottom right, 24px, or 8px above the action bar
+    var bottom = ctx.size === 'phone' ? (formPage(p) ? 0 : 48 + 8) + (p.actionBar ? 69 + 8 : 0) : ctx.size === 'tablet' ? (p.actionBar ? 69 + 8 : 24) : 24; // Toast › Position: tablet bottom right, 24px, or 8px above the action bar
     return '<div class="toast-slot open-in" style="bottom:' + bottom + 'px">' + p.toast + '</div>';
   }
 

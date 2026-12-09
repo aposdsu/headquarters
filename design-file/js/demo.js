@@ -145,7 +145,9 @@ window.DEMO = (function () {
     if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
     if (ov === 'ask' && S.ask) page.overlay = askDialog(ctx); // a control's confirmation (ask: acts)
     // An urgent announcement's banner on every page (Kingsley, 2026-12-08), one at a time, until each is dismissed; never on bare pages.
-    if (S.role !== 'sysadmin' && !page.bare && !page.sys) page.urgent = SCR.urgentBanner(S.urgentOff || [], ctx, S.bnAt || 0);
+    // Phones: on Events the banner hides once the calendar scrolls, for the rest of that visit (Kingsley, 2026-12-09); S.bnHideEv.
+    if (r !== 'events' && r !== 'calendar') S.bnHideEv = false;
+    if (S.role !== 'sysadmin' && !page.bare && !page.sys && !(S.bnHideEv && S.size === 'phone')) page.urgent = SCR.urgentBanner(S.urgentOff || [], ctx, S.bnAt || 0);
     // Pop-ups open in one window when HQ is opened (Components › Announcement pop-ups): S.mr.i, the one showing; Close, the x or Escape closes it.
     if (S.mr && window.BLOG && !page.bare) page.overlay = BLOG.mustRead(ctx, S.mr.i);
     if (S.toast) page.toast = U.toast(S.toast.text, S.toast.kind, S.toast.undo ? 'Undo' : null);
@@ -661,10 +663,10 @@ window.DEMO = (function () {
       case 'onb-next': if (S.onb < 3) S.onb++; else { go('home'); return; } break;
       case 'onb-back': if (S.onb > 1) S.onb--; break;
       case 'demo-note-close': S.note = null; renderNote(); return;
-      // Events: the view switch (its segments differ by width: 3 days on phones, Week elsewhere), Previous, Next and Today.
-      case 'calview': S.cal.view = isNaN(+v) ? v : window.CAL.viewAt(S.size, +v); S.cal.pop = S.cal.dayPop = null; break;
+      // Events: the view (phones: List, Day, Month in View and filter; tablet and desktop: the switch, with Week), Previous, Next and Today.
+      case 'calview': S.cal.view = isNaN(+v) ? v : window.CAL.viewAt(S.size, +v); S.cal.pop = S.cal.dayPop = null; if (isNaN(+v) && S.overlay === 'cals') S.overlay = null; break; // a phone's View and filter sheet closes on choosing a view
       case 'calprev': case 'calnext': {
-        var cv = S.cal.view || (S.size === 'phone' ? 'list' : 'month'); if (cv === 'week' && S.size === 'phone') cv = '3day'; if (cv === '3day' && S.size !== 'phone') cv = 'week';
+        var cv = S.cal.view || (S.size === 'phone' ? 'list' : 'month'); if ((cv === 'week' || cv === '3day') && S.size === 'phone') cv = 'day'; if (cv === '3day' && S.size !== 'phone') cv = 'week';
         S.cal.date = window.CAL.step(cv, S.cal.date, k === 'calnext' ? 1 : -1); if (cv === 'month') S.cal.sel = window.CAL.selFor(S.cal.date);
         S.cal.early = false; S.cal.pop = S.cal.dayPop = null; break;
       }
@@ -674,7 +676,7 @@ window.DEMO = (function () {
       case 'caltoday': S.cal.early = false; S.cal.date = window.CAL.TODAY; S.cal.sel = window.CAL.TODAY; S.cal.pop = S.cal.dayPop = null; break;
       case 'calpopclose': S.cal.pop = S.cal.dayPop = null; break;
       case 'calcals': S.overlay = 'cals'; break;
-      // Your sign-ups and Fits your free time (phones and tablets): the button opens its list, again closes it; its Show on calendar chooses that Show and closes it.
+      // Your sign-ups and Fits your free time (tablets): the button opens its list, again closes it; its Show on calendar chooses that Show and closes it.
       case 'callist': S.overlay = S.overlay === 'cal' + v ? null : 'cal' + v; break;
       case 'callistshow': S.cal.show = v; S.cal.pop = S.cal.dayPop = null; S.overlay = null; break;
       case 'caltoggle': var hi = S.cal.hidden.indexOf(v); if (hi >= 0) S.cal.hidden.splice(hi, 1); else S.cal.hidden.push(v); break;
@@ -824,6 +826,20 @@ window.DEMO = (function () {
       device.addEventListener('pointerdown', function (e) { sw = S.size === 'phone' && S.overlay === 'more' && e.target.closest('.drawer') ? { x: e.clientX, y: e.clientY } : null; });
       device.addEventListener('pointermove', function (e) { if (!sw) return; var dx = e.clientX - sw.x; if (Math.abs(e.clientY - sw.y) > 40) { sw = null; return; } if (dx < -48) { sw = null; S.overlay = null; render(true); } });
       device.addEventListener('pointerup', function () { sw = null; });
+      // Phones: in Events' Day and Month views (which fill the screen, so nothing scrolls the banner away), the first scroll, wheel or
+      // drag over the calendar folds the banner up and it stays hidden for the rest of the visit (Kingsley, 2026-12-09).
+      var bnUser = 0; // a scroll counts only after the member touches or clicks the calendar, not the grid opening at 7 AM
+      device.addEventListener('pointerdown', function (e) { if (e.target.closest && e.target.closest('.cal-view')) bnUser = Date.now(); }, true);
+      var bnFold = function (e) {
+        if (e.type === 'scroll' && Date.now() - bnUser > 1500) return;
+        if (S.size !== 'phone' || S.bnHideEv || (S.route !== 'events' && S.route !== 'calendar') || !e.target.closest || !e.target.closest('.cal-view')) return;
+        var bn = device.querySelector('.bn-urgent'); if (!bn || !device.querySelector('.ev-page.fill')) return;
+        S.bnHideEv = true;
+        if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { bn.remove(); return; }
+        bn.style.height = bn.offsetHeight + 'px'; void bn.offsetHeight; bn.classList.add('bn-fold'); bn.style.height = '0px';
+        setTimeout(function () { if (bn.parentNode) bn.remove(); }, 220);
+      };
+      device.addEventListener('scroll', bnFold, true); device.addEventListener('wheel', bnFold, { passive: true }); device.addEventListener('touchmove', bnFold, { passive: true });
       device.addEventListener('mouseover', onHover); device.addEventListener('mouseleave', function () { if (S.navPeek) { clearTimeout(peekTimer); peekTimer = setTimeout(function () { S.navPeek = false; render(true); }, 300); } });
       device.addEventListener('focusin', function (e) { if (S.navMini && !S.navPeek && S.size === 'desktop' && e.target.closest('.sidebar.mini')) { S.navPeek = true; render(true); } });
       document.addEventListener('keydown', globalKey);
