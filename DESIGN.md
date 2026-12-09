@@ -359,7 +359,7 @@ The chapter's identity lives only in its logo mark and app icon. HQ is neutral b
 - System fonts, flat surfaces, 6px corners, 1px borders.
 - Light and dark mode follow the device, each a full palette.
 
-**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page (with Customize home), the event page with sign-up, the roster, and Events with its calendar views, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). The family tree, the free-time heat map (on its own page and on the create-event form), the setup checklist, and the installed app's icon. Eight page patterns (home, list, detail, form, table, settings, confirmation, steps) and the components inside them, with their states and copy, including the parts many screens share: pickers, file uploads, the step indicator, meters and filters. The screens built on those parts are designed too: two-step sign-in setup, onboarding, the System page, the member profile, importing a spreadsheet, the officer table in Members and invitations, closing an event, the waiting list, linked events and announcements (with their banners, pop-ups and scheduling), and the chapter blog, built in Spring. Every other screen is built from the patterns. Screens that need their own design before they're built are listed at the end of Layout.
+**What this file covers so far.** The shell and navigation on phone, tablet and desktop. The member home page (with Customize home), the event page with sign-up, Members, and Events with its calendar views, designed screen by screen. The sign-in page and the public reading pages (`/about`, `/privacy`). The family tree, the free-time heat map (on its own page and on the create-event form), the setup checklist, and the installed app's icon. Eight page patterns (home, list, detail, form, table, settings, confirmation, steps) and the components inside them, with their states and copy, including the parts many screens share: pickers, file uploads, the step indicator, meters and filters. The screens built on those parts are designed too: two-step sign-in setup, onboarding, the System page, the member profile, importing a spreadsheet, the officer table in Members and invitations, closing an event, the waiting list, linked events and announcements (with their banners, pop-ups and scheduling), and the chapter blog, built in Spring. Every other screen is built from the patterns. Screens that need their own design before they're built are listed at the end of Layout.
 
 ## Colors
 
@@ -681,7 +681,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 - **No top bar.** The content area starts with the page's own header row (see Page patterns › Page header): 48px tall and 4px from the top of the window, so its middle lines up with the middle of the sidebar's 56px top row. The title, the page's tabs, its search and filters and its actions all sit in that row.
 - **The way back.** Which pages have one is in Page patterns › Breadcrumbs and back links. A page that has a back button in the phone and tablet app bar ("Money", "Groups and positions", an event's name) shows the same way back on desktop, where there's no app bar: a link at the start of the header row, before the title and separated from it by a `fg-muted` "/" 8px either side ("‹ Requirements / Service"), `chevron-left` (16px) and the parent's name in small type, `link` color, going back to the same tab the member came from.
 - **Page width** (Kingsley, 2026-12-07, modelled on Monarch), replacing the one page width of 2026-12-06. Every page starts at the same left edge, 16px right of the sidebar, so the header never moves between pages. How far it goes depends on what the page holds:
-  - **The whole width** right of the sidebar, less 16px each side: tables (the roster, Shared files, an officer's progress table, the ledger, Who owes what, the closing list, Reports, the audit log), the calendar's Month, Week and Day views, and the home page's blocks. Wider windows show more columns and days.
+  - **The whole width** right of the sidebar, less 16px each side: tables (Members, Shared files, an officer's progress table, the ledger, Who owes what, the closing list, Reports, the audit log), the calendar's Month, Week and Day views, and the home page's blocks. Wider windows show more columns and days.
   - **Up to 1280px**, on the left edge: lists of rows (Events in its List view, Notifications, Tasks, Announcements), detail pages and Settings.
   - **640px** for form fields and their sections, and **720px** for paragraphs of reading text, because long lines are hard to read and fill in. Both on the left edge.
 - No bottom bar and no sticky action bar. Primary actions sit in the page header or the detail page's right column.
@@ -1413,7 +1413,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   - **A row per kind:** the kind in body type (it wraps), an optional second line in small `fg-muted`, and a checkbox per channel, centred in its column. 12px 16px padding.
   - **Columns:** each channel column is 52px on phones and tablets (each checkbox keeps a 44px tap target) and 72px on desktop. The kind takes the rest. It fits from 360px wide. Narrower, it scrolls sideways with the kind column sticky, as tables do.
   - **Saving:** each checkbox saves when it changes, like a switch. One toast, "Saved.", which restarts its 4 seconds while changes keep coming. Failure: the checkbox goes back, with the error toast "Couldn't save. Try again."
-  - **Every push and email checkbox is the member's choice.** None is locked.
+  - **Every push and email checkbox is the member's choice,** with one exception: an announcement with an Urgent banner always comes as push to installed phones, whatever they chose (the brief: urgent announcements always go to phones). Its row says so in small `fg-muted`: "Urgent banners always come as push."
   - **For officers** shows only the kinds the member's permissions can receive. So does "A file you shared stopped opening", only for people who add shared files.
 - **The kinds and their starting values** (Push, Email):
 
@@ -1433,12 +1433,12 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   | Chapter news | An announcement is posted | One with an Urgent banner always comes as push. | Off | Off |
   | Chapter news | A blog post is published (built in Spring) | | Off | Off |
   | Chapter news | Your blog post is published or sent back (built in Spring) | | On | On |
-  | For officers | A blog post is waiting for your approval (built in Spring; with "Publish blog posts") | | On | Off |
   | Chapter news | Meeting minutes are posted or updated | | Off | Off |
   | Chapter news | A file is added to shared files | | Off | Off |
   | Chapter news | A file you shared stopped opening | | On | On |
   | For officers | An event is waiting for you to close it | | On | Off |
   | For officers | A form is waiting for your approval | | On | Off |
+  | For officers | A blog post is waiting for your approval (built in Spring; with "Publish blog posts") | | On | Off |
 
   "An event you signed up for is deleted" goes only to members who were signed up.
 
@@ -3098,14 +3098,14 @@ HQ uses lucide icons for these, never Google's product icons. A link to a file e
 - **Phone and tablet rows** (one box of rows): a 40px preview square (6px radius, `canvas-subtle`, 1px inner `border-muted` outline, as in the file upload field) holding the file's thumbnail, or the kind's icon when it has none (Components › File preview › Thumbnails); the name in item title type (two lines at most, then an ellipsis); a small `fg-muted` line, "Google Doc · Updated Mar 10"; and a second, "Added by Priya Raman, Mar 2". A link has no "Updated": its first line is the kind and the site, "Web page · canva.com" or "PDF · dropbox.com". The row ends with its "…" when it has one (below), and with nothing otherwise: it opens a preview in HQ, not a new tab, so there's no `external-link` glyph.
 - **Desktop:** a table in the box. Columns: Name (the kind's 16px icon, then the name as a link; the table keeps icons, and the preview shows the file), Kind, Added by (24px avatar and name), Added, Last updated (a link's cell shows "–" in `fg-muted`, with "Not known" for screen readers), and, for people who manage shared files, a 44px column of "…" buttons. Name, Added and Last updated are sortable. Dates never wrap.
 - **Opening a file** (Kingsley, 2026-12-08): the row, the tile, or the name on desktop opens the file's preview (Components › File preview), with Previous and Next moving through the list as it's sorted and filtered. Its accessible name says so: "Rush week schedule, Google Doc, opens a preview". The preview's "Open in Google Drive" or "Open link" opens it in a new tab.
-- **"…" (with "manage shared files"):** a 32px icon button (40px on phones), `aria-label` "More for Rush week schedule", opening a menu: "Rename…", then a divider and "Remove…" in `danger-fg`. On phones and tablets the button sits inside the row, at its end, level with the name's first line.
+- **"…" (with "manage shared files"):** a 32px icon button (40px on phones), `aria-label` "More for Rush week schedule", opening a menu: "Upload a new version…" (uploaded files only; see Adding a file › Upload), "Rename…", then a divider and "Remove…" in `danger-fg`. On phones and tablets the button sits inside the row, at its end, level with the name's first line.
 
-**Menus:** on tablet and desktop every menu here ("…", Sort, the position accounts) opens under its own button, 4px below it, right-aligned to buttons on the right, as does the tablet's filter panel; on phones they're sheets, so the long position account items and the filter fields get the width.
+**Menus:** on tablet and desktop every menu here ("…", Sort) opens under its own button, 4px below it, right-aligned to buttons on the right, as does the tablet's filter panel; on phones they're sheets, so the filter fields get the width. The position accounts' menu is the exception: it opens inside the Add file dialog, so it's a popover at every size (Adding a file › Link).
 
 **Large-icon view:** as Components › Large-icon view: the tile's preview area holds the thumbnail, or the kind's 32px icon. A link's tile reads "Web page · canva.com" where others read "Updated Mar 2". The tile's "…" holds the same menu.
 
 **A file that no longer opens** (marked by the daily check)
-- **Row:** the preview square turns `danger-muted` with a `danger-fg` `circle-alert` icon. The name is plain text, not a link, and the row has no `external-link` icon. The first metadata line becomes a danger "No longer available" label followed by "Added by Priya Raman, Mar 2" in small `fg-muted`.
+- **Row:** the preview square turns `danger-muted` with a `danger-fg` `circle-alert` icon. The name is plain text, not a link. The first metadata line becomes a danger "No longer available" label followed by "Added by Priya Raman, Mar 2" in small `fg-muted`.
 - **For the person who added it and for people who manage shared files**, a second line in small `fg-muted`: "Google can't open it anymore. Fix its sharing in Drive, or remove it." For a link outside Drive: "The link doesn't open anymore. Ask its owner to share it again, or remove it." Their "…" menu starts with "Open in Google Drive" (or "Open link"), for an owner who can still reach it.
 - **No preview:** the row isn't a link, so it opens nothing, and Previous and Next in the preview skip it.
 - **Links too** (Kingsley, 2026-12-08): the daily check opens every link as a stranger would. A link that asks people to sign in, or that's gone, is marked the same way.
@@ -3129,7 +3129,7 @@ HQ uses lucide icons for these, never Google's product icons. A link to a file e
 *Upload* (into the chapter's Drive, in HQ shared files)
 1. **To start:** the file upload field for one file, with the hint "PDFs, images, and Word, Excel and PowerPoint files, up to 50 MB." Choosing a file starts its upload at once.
 2. **Uploading:** in the field's place, the file as a row: the preview square with the kind's icon, the name, and the kind and size in small `fg-muted` ("PDF · 2.4 MB"). Under it, 16px down, a progress bar (the meter from Components, `accent-emphasis`, 8px) and "Uploading… 45%" in small `fg-muted`; done, a `success-fg` `check` icon and "Uploaded to the chapter's Drive". Then:
-   - the field "Name in HQ", filled with the file's name without its extension, with the hint "This is also its name in Drive.";
+   - the field "Name in HQ", filled with the file's name without its extension, with the hint "Its name in Drive starts the same. Renaming it later changes only its name in HQ.";
    - in small `fg-muted`: "HQ keeps it in HQ shared files, in the chapter's Drive, where anyone with the link can open it. Every member gets a notification.";
    - green "Add file", disabled until the upload finishes ("Adding…" while it saves), and default "Cancel". Cancel stops the upload and HQ deletes the half-made file.
 3. **Added:** the dialog closes, the toast says "Added Spring formal flyer. Members were notified.", and the file is at the top of the list. "Added by" is the officer who uploaded it.
@@ -3171,15 +3171,15 @@ HQ uses lucide icons for these, never Google's product icons. A link to a file e
 
 **Renaming**: "Rename…" opens a dialog (a sheet on phones) titled "Rename file": the field "Name in HQ", focused with its text selected, and under it, small `fg-muted`, "Name in Drive: Rush_schedule_FINAL_v3". Green "Save" and default "Cancel". Empty: "Give the file a name." Saved: the toast "Renamed."
 
-**Removing**: the confirmation pattern, without the affected box. "Remove Rush week schedule?", "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified.", red "Remove file". Done: the toast "Removed from the list." An uploaded file also stays in Drive, in HQ shared files ("The file stays in HQ shared files in the chapter's Drive").
+**Removing**: the confirmation pattern, without the affected box. "Remove Rush week schedule?", "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified.", red "Remove file". Done: the toast "Removed from the list." An uploaded file also stays in Drive, in HQ shared files ("The file stays in HQ shared files in the chapter's Drive"). A linked file from outside Drive says "The page or file at the link isn't changed." instead (2026-12-08).
 
-**On the home page:** the "Recently shared files" block (either column on tablet and desktop; see Page patterns › Home) is a box with that title, the 3 newest files as rows (the 32px preview square, the name, and "Added Mar 2 by Priya Raman" in small `fg-muted`), each opening the file in Google, and on the right of the box header an "All files" link to the page. With no files: one muted row, "No shared files yet."
+**On the home page:** the "Recently shared files" block (either column on tablet and desktop; see Page patterns › Home) is a box with that title, the 3 newest files as rows (the 32px preview square, the name, and "Added Mar 2 by Priya Raman" in small `fg-muted`), each opening the file's preview (Components › File preview), and on the right of the box header an "All files" link to the page. With no files: one muted row, "No shared files yet."
 
 **Notifications** (the bell, the notifications page, and the email's subject)
 
 | What happened | Icon | In HQ | Email subject | Opens |
 |---|---|---|---|---|
-| A file was added | `folder` | **Priya Raman** added **Rush week schedule** to shared files. | Rush week schedule was added to shared files | The file, in Google |
+| A file was added | `folder` | **Priya Raman** added **Rush week schedule** to shared files. | Rush week schedule was added to shared files | The file's preview, in Shared files |
 | A file stopped opening | `circle-alert` | **Rush week schedule** stopped opening. Fix its sharing in Drive, or remove it. | Rush week schedule stopped opening | Shared files, filtered to files that no longer open |
 | Minutes were linked | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 are posted. | Minutes are posted: Chapter meeting, Sun, Mar 14 | The event page |
 | Minutes changed in Drive | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 were updated. | Minutes were updated: Chapter meeting, Sun, Mar 14 | The event page |
@@ -3207,7 +3207,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **Linked** (everyone who can see the event)
 - **Where:** a box titled "Minutes", 16px under the facts box on phones and tablets. On desktop, at the top of the main column's content: after the title, labels and any flash, before About.
-- **The row:** the 40px preview square with `file-text` (32px on desktop), the Doc's name in item title type, then two small `fg-muted` lines: "Google Doc · Updated Mon, Mar 15 at 9:40 AM" (on phones "Google Doc · Updated Mar 15"; a date and its time never break apart) and "Linked by Jordan Lee". It ends with the 16px `external-link` icon (left out when the row has a "…", as in shared files) and opens the Doc in Google in a new tab.
+- **The row:** the 40px preview square with `file-text` (32px on desktop), the Doc's name in item title type, then two small `fg-muted` lines: "Google Doc · Updated Mon, Mar 15 at 9:40 AM" (on phones "Google Doc · Updated Mar 15"; a date and its time never break apart) and "Linked by Jordan Lee". It ends with the 16px `external-link` icon (left out when the row has a "…") and opens the Doc in Google in a new tab.
 - **"…" for people who can link minutes:** "Change minutes…", then a divider and "Unlink…" in `danger-fg`.
 - **No longer opens:** the row is drawn as a shared file that no longer opens: the danger square, the name as plain text, and a danger "No longer available" label. People who can link minutes also see "Google can't open it anymore. Fix its sharing in Drive, or change the minutes."
 
@@ -3215,7 +3215,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Google's picker shows only Google Docs, titled "Choose the minutes".
 - The dialog is titled "Link minutes". Its checks:
   - "A Google Doc" (failed: "Minutes have to be a Google Doc." / "Pick a Doc, or make one from this file in Google Drive.");
-  - "Owned by aposdsu.org", or "In the Exec board shared drive" (failed: as for shared files);
+  - "Owned by aposdsu.org", or "In the Exec board shared drive". Minutes must live in the chapter's Drive, because HQ watches the Doc for changes (2026-12-08: unlike shared files, there's no warning-only case). Failed: "Owned by marcus.brown@gmail.com, outside aposdsu.org" with "Minutes must be in the chapter's Drive. Move the Doc to a chapter shared drive, or make a copy in your position account's Drive, then pick that.";
   - "Anyone with the link can open it" (failed: as for shared files).
 - No name field: HQ shows the Doc's own name.
 - Under the checks, in small `fg-muted`: "52 members who can see this event get a notification."
@@ -3429,7 +3429,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 | Variant | Words |
 |---|---|
 | success | On pace, Approved, Paid, Sent, Accepted, Connected, On, Within budget, Checked in, On (two-step sign-in), Ready, Within limit |
-| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Urgent, Banner (an Urgent banner) |
+| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Banner (an Urgent banner) |
 | attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending, Expired, Near the limit, Not paid, To review, Clash, Missing fields, Important (an announcement), Banner (a Warning banner) |
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You, Current, Public (a blog post), Featured (a blog post), Banner (a Notice banner) |
@@ -3614,14 +3614,13 @@ Used wherever a form picks people or events: position holders, grants, admins, e
 - **A wrong address:** stays in the list, with a `danger-muted` square holding a `danger-fg` circle-alert icon, and "Not an email address." under it in small `danger-fg`. The form won't send until it's fixed or removed (see Forms).
 
 ### File upload field
-- **Phone and tablet:** under the label and hint, a default button with the upload icon: "Choose file" or "Choose files". Full width on phones; at its natural width, left-aligned, on tablets.
-- **Tablet:** the same button at its natural width, left-aligned under the hint (a 640px bar would read as a banner). The hint says what's allowed: "Flyers and photos (PNG or JPG), or PDFs up to 10 MB."
+- **Phones:** under the label and hint, a full-width default button with the upload icon: "Choose file" or "Choose files". The hint says what's allowed: "Flyers and photos (PNG or JPG), or PDFs up to 10 MB."
 - **Tablet and desktop:** a drop area instead (an iPad and a laptop can both drag files). 1px dashed `border-field`, 6px radius, `canvas-subtle` background and 24px padding, with, centred: a 24px upload icon in `fg-muted`, "Drag files here or **choose files**" (the last two words a link), and the hint under it in small `fg-muted`. While a file is dragged over it: `accent-muted` background, a solid 1px `accent-emphasis` border, and the text "Drop to upload".
 - **Files:** listed in a box under the field, one row each:
   - a 40px preview square (6px radius, `canvas-subtle`, 1px inner `border-muted` outline): the image's own thumbnail, or a 16px file-type icon in `fg-muted` (`file-text` for PDFs, `file-spreadsheet` for CSVs);
   - the file name in item title type, cut short with an ellipsis. Once uploaded, the whole row opens the file, not just its name; the trash button keeps its own target on the right;
   - a small muted line: "PNG · 820 KB";
-  - on the right, a trash icon button, `aria-label` "Remove Flyer.png". Removing a file that's already saved uses the confirmation pattern ("Remove Flyer.png?"), because it's deleted.
+  - on the right, a trash icon button, `aria-label` "Remove Flyer.png". Removing a file that's already saved uses the confirmation pattern ("Remove Flyer.png?"), because it's deleted. A link has nothing to delete, so removing one asks nothing: it goes at once with the toast "Link removed." and Undo (2026-12-08).
 - **Uploading:** starts as soon as a file is chosen. The row shows "1.2 of 3.4 MB" and a 4px bar (`progress-track` filled with `accent-emphasis`), and an x icon button cancels. While anything uploads, the form's submit button is disabled and reads "Uploading…".
 - **Errors:** the row stays, with a `danger-muted` square holding a circle-alert icon, and the message in small `danger-fg`:
   - wrong kind: "HQ can't use this kind of file. Choose a PNG, JPG or PDF.";
@@ -3689,7 +3688,7 @@ How a file shows what's in it before it's opened: a thumbnail in lists and tiles
 - **Buttons:** the green button names the next step ("Preview import"), with a default "Back" (on step 1, an invisible "Cancel" instead; see Steps). On phones and tablets they're in the sticky bar. On desktop they're at the bottom of the form.
 
 ### Segmented control (one choice from 2 to 4, all shown at once)
-Used for the decision on each person when closing an event, for view switches (Shared files' List and Large icons, the roster's List and Cards, the family tree's Tree and List), and for the Add file dialog's Upload and Link (File upload field).
+Used for the decision on each person when closing an event, for view switches (Shared files' List and Large icons, Members' List and Cards, the family tree's Tree and List), and for the Add file dialog's Upload and Link (File upload field).
 - **Built from:** shadcn `ToggleGroup` with one choice, or `RadioGroup` restyled. Either way it's announced as a radio group.
 - **Shape:** a `control-hover` track, 6px radius, no border. Segments share the width equally: 40px tall on phones and tablets and 32px on desktop, each with a 44px tap area on phones and tablets, body text in `fg-default`, icons in `fg-muted`, 4px before the word. 8px side padding inside each segment.
 - **Selected:** a 1px border, the segment's own background, and 600 weight.
@@ -3733,7 +3732,7 @@ Used for the decision on each person when closing an event, for view switches (S
   - **Under it:** the name in small type, 600, at most 2 lines, then "Updated Mar 2" in small `fg-muted`, with a 32px "…" icon button on the right for Rename and Remove (with permission). This part has 8px padding (4px on the right, beside the button) and 4px between the text and the button.
 - **Sorting:** a "Sort" default button (arrow-up-down icon) beside the search opens a menu with Name, Date added and Last updated as radio items. The box header shows the current sort in small `fg-muted`.
 
-### Member cards (the roster's Cards view)
+### Member cards (Members' Cards view)
 Added 2026-12-08 (Kingsley: the roster gets a Cards view with large photos). A face-first way to browse members, for putting names to faces.
 - **Grid:** two columns on phones, 12px apart; on tablet and desktop as many columns as fit at 184px or wider, 16px apart. Cards in a row share its height.
 - **A card:** `canvas`, 1px `border-default`, 6px radius, padding 20px 12px 16px (16px 8px 12px on phones), everything centred. The 96px photo (Avatar), 12px gap, then the preferred first name and last name in body type 600 (wrapping, never cut), the pronouns in small `fg-muted`, the PNM class in small `fg-muted` ("Fall 2025 PNM class"), and the position as a default label 8px below ("Secretary"), left out when they hold none. Pronouns and class lines are cut short with "…" if they can't fit.
@@ -3816,7 +3815,7 @@ Three kinds, told apart by fill, border and weight, never by color alone and nev
 
 ### Banner
 (Kingsley, 2026-12-07, modelled on Monarch). A full-width strip under the page header for something that concerns the whole page or the whole chapter: an announcement's banner, an admin warning (Google disconnected), the empty-positions warning.
-- **Shape:** the flash's variant colors (attention for warnings, danger for an urgent announcement, info otherwise), no radius, a 1px border on its bottom only, running edge to edge of the content area (through the page padding). At least 40px tall, 4px 16px padding (24px on tablets); 12px padding on phones.
+- **Shape:** the flash's variant colors (attention for admin warnings; an announcement's banner takes its tone's, below), no radius, a 1px border on its bottom only, running edge to edge of the content area (through the page padding). At least 40px tall, 4px 16px padding (24px on tablets); 12px padding on phones.
 - **Content:** the variant's 16px icon (an announcement: `megaphone`), then the text in body type with the lead in 600 ("**Diego Flores:** Sunday's chapter meeting moves to Room 220…"), then its link 8px after it ("Read it", "Reconnect", "Fill them"). On phones the link goes to its own line under the text. One line on desktop; it wraps on smaller screens, never cut short.
 - **The x:** an invisible 32px icon button on the right (`aria-label` "Dismiss"), for an announcement's banner only. Dismissing it hides it for that member on every device. Admin warnings have no x: they stay until what they warn about is fixed.
 - **Where:** straight under the header row (16px of the header's own spacing comes after the banner instead). On a page with no header row of its own (home), at the top of the content. Admin warnings show on every page.
@@ -3902,7 +3901,7 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
 
 ### Filter panel, filter chips and saved filters
 - **The Filter button:** in the list page's search row, with a counter for the filters that are on ("Filter 2").
-- **The panel:** a sheet on phones, titled after the tab ("Filter actives"), and a 360px popover under the button on tablet and desktop (on a tablet with 40px fields, and "Clear all" keeps a 44px tap area). On tablet and desktop the popover opens directly under the Filter button, 4px below it and right-aligned to its right edge, wherever the button is (the page header row on desktop, the search row elsewhere), and stays tied to it as the page scrolls (Kingsley, 2026-12-08: the roster's opened far down the page). Pressing Filter again, Escape or a click outside closes it. The list behind it changes as filters change.
+- **The panel:** a sheet on phones, titled after the tab ("Filter actives"), and a 360px popover under the button on tablet and desktop (on a tablet with 40px fields, and "Clear all" keeps a 44px tap area). On tablet and desktop the popover opens directly under the Filter button, 4px below it and right-aligned to its right edge, wherever the button is (the page header row on desktop, the search row elsewhere), and stays tied to it as the page scrolls (Kingsley, 2026-12-08: the Members page's opened far down the page). Pressing Filter again, Escape or a click outside closes it. The list behind it changes as filters change.
   - **Which control** (Kingsley, 2026-12-08, the rule for every form): a select for one of three or more fixed choices; a combobox with search for a long or growing list (PNM classes, members, positions once there are more than about 10); a checkbox for each yes-or-no filter or option ("Group by PNM class" on Leaderboards).
   - At the top, a "Saved filters" select, shown only when there are any. Choosing one sets the filters below it.
   - Then one field per filter, each with its label above: selects for choices ("PNM class", "Position") and checkboxes for yes-or-no filters. Only fields the viewer may see are offered. The officer table builds its filters from its columns instead (Members and access › The officer table › Filter).
@@ -3985,7 +3984,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Dues or late fee | Dues coming due, 7 days before | `wallet` | **Spring 2027 dues** of $85.00 are due Fri, Mar 19. | Spring 2027 dues are due Fri, Mar 19 | What I owe |
 | Dues or late fee | A late fee is added | `wallet` | A **$10.00 late fee** was added to Spring 2027 dues. | A late fee was added | What I owe |
 | Store order paid | | `shopping-bag` | Your order of **Chapter hoodie** ($35.00) is marked paid. | Your store order is paid | The order |
-| Announcement | Posted | `megaphone` | **Diego Flores** posted an announcement. An urgent one reads "**Diego Flores** posted an urgent announcement: {its first line}", and an important one "**Diego Flores** posted an important announcement: {its first line}". One with an Urgent banner reads "posted an urgent announcement". Rows are styled by the banner's tone or the priority, with "Banner", "Pop-up" and "Exec board" labels as they apply (Bell and notifications). A scheduled one notifies when it posts. | New announcement from Diego Flores. With an Urgent banner: "Urgent: {its first line}"; for the executive board only, "Exec board: " before it | Announcements, at that one |
+| Announcement | Posted | `megaphone` | **Diego Flores** posted an announcement. One with an Urgent banner reads "**Diego Flores** posted an urgent announcement: {its first line}", and an Important one "**Diego Flores** posted an important announcement: {its first line}". Rows are styled by the banner's tone or the priority, with "Banner", "Pop-up" and "Exec board" labels as they apply (Bell and notifications). A scheduled one notifies when it posts. | New announcement from Diego Flores. With an Urgent banner: "Urgent: {its first line}"; for the executive board only, "Exec board: " before it | Announcements, at that one |
 | Blog post (built in Spring) | Published, for members as they choose | `newspaper` | New blog post: **Beach cleanup recap** by Jordan Lee. | New blog post: Beach cleanup recap | The post |
 | Blog post (built in Spring) | Submitted, for people with "Publish blog posts" | `newspaper` | **Jordan Lee** submitted **Beach cleanup recap** for approval. | Beach cleanup recap is waiting for approval | The post, with Approve and publish |
 | Blog post (built in Spring) | Published, for its author | `circle-check` | Your post **Beach cleanup recap** was published. | Your post was published: Beach cleanup recap | The post |
@@ -4020,7 +4019,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **In the row:** 12px under the text, the full width of the row's content, at the image's own shape, up to 320px tall. A taller image is fitted inside a `canvas-subtle` area of that height. 6px radius and a 1px inner `border-muted` outline.
 - **Opening:** tapping opens it full size: a full-screen sheet on phones, a dialog up to 960px wide on desktop, with an x. Tablets get the desktop's dialog, as wide as the area right of the rail allows (up to 600px at 768), never a sheet over the rail.
 - **On phones** only the name line sits beside the avatar; the text and the image start under the avatar's left edge and use the row's full width.
-- **On desktop** a row's content (the name line, the text and the image) stops at 720px, so "Urgent" stays near the name.
+- **On desktop** a row's content (the name line, the text and the image) stops at 720px, so its labels stay near the name.
 - **Description:** whenever there's an image, the announcement form asks for an "Image description" (hint: "For members who use a screen reader."), which becomes its alt text.
 - **Labels:** an announcement's "Important", "Banner" and "Pop-up" labels sit on the right of its first line (Announcements › The labels).
 

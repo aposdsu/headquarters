@@ -243,10 +243,10 @@
   // A file uploaded through HQ (Shared files › Adding a file › Upload). st.uploaded: true (just now) | 'earlier' (Mar 5, for the new-version frames)
   function upFile(st) { var early = st.uploaded === 'earlier'; return { id: 'fu', name: 'Spring formal flyer', kind: 'pdf', added: early ? 'Mar 5' : 'Mar 15', by: D.me, updated: early && !st.newver ? 'Mar 5' : 'Mar 15', uploaded: true, th: 'poster' }; }
   var OPEN = null; // the files menu open while S.files draws (tablet and desktop draw it under its trigger)
-  function menuOpen(ctx, f) { return ctx.size !== 'phone' && ((OPEN === 'rowmenu' && f.name === 'Rush week schedule') || (OPEN === 'gonemenu' && f.gone) || (OPEN === 'upmenu' && f.uploaded)); }
+  function menuOpen(ctx, f) { return ctx.size !== 'phone' && ((OPEN === 'rowmenu' && f.name === 'Rush week schedule') || (OPEN === 'gonemenu' && f.gone) || (OPEN === 'upmenu' && f.uploaded) || (OPEN === 'linkmenu' && f.id === 'f8')); }
   function more(ctx, f, act) {
-    var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: isD(ctx) ? 'md' : 'lg', act: act || (f.uploaded ? 'rs:files:overlay:upmenu' : 'rs:files:overlay:rowmenu'), cls: 'cm-more' });
-    return menuOpen(ctx, f) ? anchor(b, rowMenu(ctx, !!f.gone, !!f.uploaded), { cls: 'cm-more' }) : b;
+    var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: isD(ctx) ? 'md' : 'lg', act: act || (f.uploaded ? 'rs:files:overlay:upmenu' : f.site ? 'rs:files:overlay:linkmenu' : 'rs:files:overlay:rowmenu'), cls: 'cm-more' });
+    return menuOpen(ctx, f) ? anchor(b, rowMenu(ctx, !!f.gone, !!f.uploaded, false, !!f.site), { cls: 'cm-more' }) : b;
   }
   function fileRow(ctx, f, manage, hl) {
     var meta = f.gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '<span>Added by ' + who(f.by) + ', ' + esc(f.added) + '</span></div>' + (manage ? '<div class="row-meta">' + GONE_LINE + '</div>' : '')
@@ -373,7 +373,7 @@
           var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>' + (o.ev ? 'Uploaded' : 'Uploaded to the chapter’s Drive') + '</div></div>'
             : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading ' + esc(file[1]) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
           body += '<div class="af-side">' + fileR + '<div style="margin-top:16px">' + status + '</div>' +
-            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'This is also its name in Drive.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Its name in Drive starts the same. Renaming it later changes only its name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
               '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
           primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !done, loading: u === 'adding', loadingText: 'Adding…' });
           busy = u === 'adding';
@@ -504,12 +504,13 @@
   });
   window.ADDFILE = { dialog: addFileDialog, act: afAct, thumb: THUMB };
 
-  function rowMenu(ctx, gone, up, inPreview) {
+  // link: a link from outside Drive (removing it says the page at the link isn't changed, 2026-12-08).
+  function rowMenu(ctx, gone, up, inPreview, link) {
     // An uploaded file's menu starts with "Upload a new version…": the file chooser (the demo skips it), then the upload dialog.
     var items = (gone ? '<a href="#" class="menu-item"' + DRIVE + '>' + I('external-link', 16) + 'Open in Google Drive</a><div class="menu-div"></div>' : '') +
       (up ? '<a href="#" class="menu-item" data-act="fup:ver">' + I('upload', 16) + 'Upload a new version…</a>' : '') +
-      '<a href="#" class="menu-item" data-act="rs:files:overlay:' + (up ? 'renameup' : 'rename') + '">' + I('pencil', 16) + 'Rename…</a><div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rs:files:overlay:' + (up ? 'removeup' : 'remove') + '">' + I('trash-2', 16) + 'Remove…</a>';
-    var name = gone ? 'Service partner contacts' : up ? 'Spring formal flyer' : 'Rush week schedule';
+      '<a href="#" class="menu-item" data-act="rs:files:overlay:' + (up ? 'renameup' : link ? 'renamelink' : 'rename') + '">' + I('pencil', 16) + 'Rename…</a><div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rs:files:overlay:' + (up ? 'removeup' : link ? 'removelink' : 'remove') + '">' + I('trash-2', 16) + 'Remove…</a>';
+    var name = gone ? 'Service partner contacts' : up ? 'Spring formal flyer' : link ? 'Service project ideas' : 'Rush week schedule';
     // Inside the preview it's a popover under its button at every size: a choice inside a dialog never opens another sheet.
     if (ctx.size === 'phone' && !inPreview) return SCR.sheet(ctx, { title: name, body: '<div class="more-list">' + items + '</div>' });
     return pop(items, { right: true });
@@ -585,7 +586,7 @@
   // Renaming is the whole task, so its phone sheet keeps focus in the field: drawn with the keyboard up (Dialog and sheet › With the keyboard up).
   function kbd(ctx, html) { return ctx.size === 'phone' ? html + '<div class="cm-kb" aria-hidden="true">Keyboard</div>' : html; }
   function renameDialog(ctx, st, name, drive) {
-    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + '<p class="t-small muted" style="margin-top:8px">Name in Drive: ' + esc(drive) + '</p>', foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
+    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
   }
   // "New version of Spring formal flyer" (Shared files › Adding a file › Upload › A new version): 480px on tablet and desktop, a sheet on phones. The demo skips the
   // device's file chooser and opens this at once. st.up: progress | done | adding | big | kind | stopped | gdown | nosetup ; st.pct ; st.ver (a new version)
@@ -612,7 +613,7 @@
       var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>Uploaded to the chapter’s Drive</div></div>'
         : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading Spring_formal_flyer.pdf" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
       body = fileR + '<div style="margin-top:16px">' + status + '</div>' +
-        (ver ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'This is also its name in Drive.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+        (ver ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Its name in Drive starts the same. Renaming it later changes only its name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
           '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
       var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
         : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members were notified.';
@@ -643,7 +644,7 @@
     var next = U.btn('', { v: phone ? null : 'invisible', icon: 'chevron-right', aria: 'Next file', size: bs, act: go(Math.min(list.length - 1, i + 1)), disabled: i === list.length - 1, attrs: { 'data-pv': 'next' } });
     var open = U.btn(other ? 'Open link' : 'Open in Google Drive', { icon: 'external-link', size: bs, full: phone, cls: phone ? 'grow' : '', act: other ? 'toast:Opens in a new tab.' : 'toast:Opens in Google Drive.' });
     var mb = manage ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: bs, act: 'rsm:files:pvm=' + (st.pvm ? '' : 'true') }) : '';
-    if (mb && st.pvm) mb = anchor(mb, rowMenu(ctx, false, !!f.uploaded, true));
+    if (mb && st.pvm) mb = anchor(mb, rowMenu(ctx, false, !!f.uploaded, true, !!f.site));
     var close = U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: bs, act: 'close-overlay' });
     var meta = kindLine(f) + ' · Added by ' + who(f.by) + ', ' + esc(f.added);
     var head = '<div class="fp-h"><div class="fp-h-t"><h2 class="t-section fp-name">' + esc(f.name) + '</h2><div class="t-small muted fp-meta">' + meta + '</div></div>' +
@@ -665,12 +666,15 @@
       case 'preview': return previewDialog(ctx, st, (st.role || 'manager') !== 'member');
       case 'rowmenu': return ctx.size === 'phone' ? rowMenu(ctx, false) : '';
       case 'upmenu': return ctx.size === 'phone' ? rowMenu(ctx, false, true) : '';
+      case 'linkmenu': return ctx.size === 'phone' ? rowMenu(ctx, false, false, false, true) : '';
       case 'upload': return uploadDialog(ctx, st);
       case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring formal flyer.pdf');
       case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. The file stays in HQ shared files in the chapter’s Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'gonemenu': return ctx.size === 'phone' ? rowMenu(ctx, true) : '';
       case 'rename': return renameDialog(ctx, st, 'Rush week schedule', 'Rush_schedule_FINAL_v3');
+      case 'renamelink': return renameDialog(ctx, st, 'Service project ideas', null); // a link has no name in Drive
       case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. The file stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in HQ anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'filter': return ctx.size === 'phone' ? filterSheet(ctx) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
     }
