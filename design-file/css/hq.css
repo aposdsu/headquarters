@@ -876,6 +876,7 @@
 .hq .menu-who { padding: 4px 8px; }
 .hq .acct-menu { min-width: 240px; max-width: 320px; }
 .hq .acct-menu .row-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hq .acct-menu .menu-who .row-title { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; } /* the whole name, wrapping to at most 2 lines, then an ellipsis (2026-12-08) */
 .hq .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* The notification settings table: channel columns 52px (72px on desktop); fits from 360px, scrolls sideways below that */
 .hq .ntbl { width: 100%; min-width: 326px; }
@@ -1291,7 +1292,7 @@
 .hq .cm-check > .skel { flex: none; }
 .hq .cm-check .t-small { margin-top: 2px; }
 .hq .cm-file { display: flex; gap: 12px; align-items: center; }
-.hq .cm-name { white-space: normal; }
+.hq .cm-name, .hq .tbl .who.cm-name { white-space: normal; overflow-wrap: anywhere; } /* Shared files' Name: text cells wrap (Table page pattern), a long name with no spaces too */
 .hq .cm-mail .fact-l, .hq .cm-kv { padding: 8px 16px; border-top: 1px solid var(--border-muted); }
 .hq .cm-mail .fact-l:first-child, .hq .cm-mail .cm-kv:first-child { border-top: 0; }
 .hq .cm-kv .k { margin-bottom: 2px; }
@@ -1635,7 +1636,7 @@
 .hq .mb-editwrap { margin-top: 16px; }
 .hq .mb-contact { margin-top: 16px; }
 .hq .mb-see { display: block; }
-.hq .mb-fv > span { min-width: 0; }
+.hq .mb-fv > span { min-width: 0; overflow-wrap: anywhere; } /* a value with no spaces (a long town name, an address) wraps inside its row */
 /* Edit profile: who can see each field, 8px under it */
 .hq .mb-chap { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .hq .mb-chap .i { color: var(--fg-muted); flex: none; }
@@ -2137,7 +2138,8 @@
 .hq .sum-fig { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 600; font-variant-numeric: tabular-nums; }
 .hq .sum-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; font-variant-numeric: tabular-nums; }
 .hq .sum-row + .sum-row { border-top: 1px solid var(--border-muted); }
-.hq .sum-row .k { color: var(--fg-muted); }
+.hq .sum-row .k { color: var(--fg-muted); min-width: 0; }
+.hq .sum-row > .k + * { flex: none; text-align: right; white-space: nowrap; } /* a long name wraps; its figure (a date, an amount) stays on one line */
 .hq .sum-pad { padding: 12px 16px; }
 
 /* Details panel (desktop and tablet): 480px from the right over the dimmed list */
@@ -2439,8 +2441,9 @@
 .hq .box-h .pg-sort .btn { margin-block: -4px; }
 .hq .menu-h { padding: 4px 8px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; color: var(--fg-muted); }
 /* Tasks and requirements: two equal columns on desktop, requirements first everywhere else */
-.hq .tr-cols { display: grid; grid-template-columns: 1fr; gap: 24px; }
-.hq.sz-desktop .tr-cols { grid-template-columns: 1fr 1fr; align-items: start; }
+/* minmax(0, 1fr): a column never grows past the page to fit its tab row (the tabs scroll inside it), so the page never scrolls sideways */
+.hq .tr-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.hq.sz-desktop .tr-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 .hq .tr-h { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-bottom: 8px; }
 .hq .tr-h .t-section { margin: 0; }
 .hq .tr-h .aside { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
@@ -2889,13 +2892,14 @@
 .hq .bl-fig figcaption { margin-top: 8px; }
 .hq .bl-tags { margin-top: 24px; }
 .hq .bl-arow { display: flex; gap: 8px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-muted); }
+.hq .bl-ccount { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; color: var(--fg-muted); } /* comments off: the count as plain muted text after the icon (Blog › action row, 2026-12-08) */
 .hq .bl-like.on .i { color: var(--danger-fg); fill: currentColor; }
 .hq .bl-cmts { margin-top: 24px; display: flex; flex-direction: column; gap: 16px; }
 .hq .bl-cmts > h2 { display: flex; align-items: center; gap: 8px; }
 .hq .bl-c { display: flex; gap: 12px; align-items: flex-start; }
 .hq .bl-c.reply { margin-left: 44px; }
 .hq .bl-cb { flex: 1; min-width: 0; }
-.hq .bl-cb p { margin-top: 4px; }
+.hq .bl-cb p { margin-top: 4px; overflow-wrap: anywhere; } /* a pasted link in a comment wraps instead of pushing the page sideways */
 .hq .bl-ch { display: flex; align-items: center; gap: 4px; }
 .hq .bl-cn { font-weight: 600; color: var(--fg-default); text-decoration: none; font-size: var(--fs-small); }
 .hq .bl-cmore { margin-left: auto; }
@@ -2926,6 +2930,7 @@
 .hq .bl-pre { color: var(--fg-muted); white-space: nowrap; }
 .hq .bl-web { border: 1px solid var(--border-default); border-radius: 6px; padding: 16px; display: flex; flex-direction: column; gap: 16px; margin: 0; }
 .hq .bl-web legend { padding: 0 4px; }
+.hq .bl-web { min-width: 0; } .hq .bl-slug input { min-width: 0; } /* a fieldset is as wide as its content by default: on phones the address field pushed the page 8px sideways */
 .hq .bl-web .field { margin: 0; }
 .hq .bl-rte { min-height: 120px; }
 .hq .bl-del { margin-top: 24px; }
@@ -2951,3 +2956,16 @@
 /* A tablet's home column is as narrow as a phone's page, so an announcement's labels wrap under its name line there too, never squeezing the name (Announcements › The labels; Page patterns › Home). */
 .hq.sz-tablet .home-cols .ann-h { flex-wrap: wrap; row-gap: 8px; }
 .hq.sz-tablet .home-cols .ann-lbls { flex-basis: 100%; padding-left: 44px; }
+/* Home's Announcements (2026-12-08): each cut to 3 lines, then Read more. */
+.hq .ann-clamp { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hq .ann-more { display: inline-block; margin-top: 4px; }
+.hq .ann-more[hidden] { display: none; }
+/* Events over several days in Week and 3 days (2026-12-08): one bar across the days, above the single-day all-day entries. */
+.hq .cal-allday > div.cal-span { border-left: 0; padding: 2px 2px 0; z-index: 1; min-width: 0; }
+/* Crowded hours (2026-12-08): the "+N more" chip at the foot of the last column's block, which opens the day popover. */
+.hq .cal-morechip { position: absolute; z-index: 5; max-width: calc(100% - 8px); overflow: hidden; height: 20px; padding: 0 6px; border-radius: 9999px; background: var(--counter-bg); color: var(--fg-default); font-size: var(--fs-small); line-height: 20px; font-weight: 600; white-space: nowrap; text-decoration: none; box-shadow: 0 0 0 1px var(--canvas); }
+.hq .cal-morechip:hover { background: var(--control-hover); text-decoration: none; }
+.hq .cal-line.cont { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -4px; padding-left: 8px; } /* a later day of an event over several days carries on from the day before (Calendar month grid, 2026-12-08) */
+.hq .pos-lbls { display: inline-flex; flex-wrap: nowrap; gap: 4px; align-items: center; max-width: 100%; } /* a member with several positions in a list: the first and "+2" (2026-12-08) */
+.hq .pos-lbls > .lbl:first-child { min-width: 0; }
+.hq .lbl.pos-more { flex: none; cursor: default; }

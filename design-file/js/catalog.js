@@ -120,6 +120,8 @@ window.CATALOG = (function () {
 
   /* ---------- Frame helpers ---------- */
   function hqRoot(theme, size, inner, pad) { return '<div class="hq t-' + theme + ' sz-' + size + ' spec-root" style="padding:' + (pad == null ? 24 : pad) + 'px">' + inner + '</div>'; }
+  // A live frame: its controls work on the canvas (the QA scenarios page's Open buttons), so it isn't inert.
+  function liveFrame(name, fn, w) { return { name: name, w: w || 1280, kind: 'doc', live: true, render: function (theme) { return hqRoot(theme, 'desktop', fn(theme), 48); } }; }
   function docFrame(name, fn, w) { return { name: name, w: w || 1280, kind: 'doc', render: function (theme) { return hqRoot(theme, 'desktop', fn(theme), 48); } }; }
   function screenFrames(id, st, o) {
     o = o || {};
@@ -563,6 +565,7 @@ window.CATALOG = (function () {
           sr('On your own profile', 'profile', { id: 'ak' })])
       ];
     })() },
+    { id: 's-qa', title: 'QA scenarios', icon: 'list-checks', groups: [g('QA scenarios', 'The QA plan (2026-12-08): each scenario with its test data set; Open starts the demo there', [r('Scenarios', [liveFrame('QA scenarios', function () { return window.QA ? QA.doc() : ''; }, 1280)])])] },
     { id: 'patterns', title: 'Page patterns', icon: 'layout-grid', groups: [
       g('1. Home', 'Page patterns › Home', [sr('Blocks: one column on phones, then two equal columns on tablet and desktop, the blocks alternating', 'home', {})]),
       g('2. List page', 'Page patterns › List page', [sr('Members', 'roster', {})]),

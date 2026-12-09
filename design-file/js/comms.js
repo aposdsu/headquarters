@@ -212,6 +212,8 @@
     { id: 'f5', name: 'Service partner contacts', kind: 'sheet', added: 'Jan 30', by: 'ak', updated: 'Mar 10', gone: true },
     { id: 'f6', name: 'Bylaws', kind: 'pdf', added: 'Jan 18', by: 'df', updated: 'Jan 18' }
   ];
+  // The list Shared files shows: a test data set's own (js/testdata.js 'files.shared'), else the files above.
+  function filesAll() { return window.TD ? TD.get('files.shared', FILES) : FILES; }
   // Opening a file opens its preview (Components › File preview); the preview's button opens it in a new tab, and the demo says so.
   var DRIVE = ' data-act="toast:Opens in Google Drive."';
   var GONE_LINE = 'Google can’t open it anymore. Fix its sharing in Drive, or remove it.';
@@ -542,11 +544,11 @@
     OPEN = st.overlay;
     var acts = manage ? '<div class="ph-acts">' + addBtn + '</div>' : '';
     var header = head(ctx, 'Shared files', null, inl ? acts : '') + (!inl && manage ? '<div style="margin:-4px 0 16px">' + addBtn + '</div>' : '');
-    var DD = { fkind: ['Any kind', 'Google Docs', 'Google Sheets', 'Google Slides', 'PDFs', 'Images', 'Web pages', 'Other files'], fby: ['Anyone'].concat(FILES.map(function (f) { return U.name(D.member(f.by)); }).filter(function (n, i, a) { return a.indexOf(n) === i; })), fst: ['Any', 'Opens', 'No longer available'] };
+    var DD = { fkind: ['Any kind', 'Google Docs', 'Google Sheets', 'Google Slides', 'PDFs', 'Images', 'Web pages', 'Other files'], fby: ['Anyone'].concat(filesAll().map(function (f) { return U.name(D.member(f.by)); }).filter(function (n, i, a) { return a.indexOf(n) === i; })), fst: ['Any', 'Opens', 'No longer available'] };
     var KIND_AT = ['', 'doc', 'sheet', 'slides', 'pdf', 'image', 'web', 'other'];
     var ddAt = function (k) { return k === 'fst' && st.filter ? 2 : +String(st[k] || '0').replace(':', '') || 0; };
     var stAt = ddAt('fst'), stGone = stAt === 2, fk = ddAt('fkind'), fb = ddAt('fby');
-    var files = FILES.filter(function (f) { return (!stAt || stGone === !!f.gone) && (!fk || f.kind === KIND_AT[fk]) && (!fb || U.name(D.member(f.by)) === DD.fby[fb]); });
+    var files = filesAll().filter(function (f) { return (!stAt || stGone === !!f.gone) && (!fk || f.kind === KIND_AT[fk]) && (!fb || U.name(D.member(f.by)) === DD.fby[fb]); });
     var fEmpty = !!st.filterEmpty || !files.length; // the catalogue's frame, or filters that leave nothing
     // A link just added (Shared files › Adding a file › Link): at the top, with its kind and site.
     var fa = st.added ? FOUND[st.added] || FOUND.doc : null;
@@ -568,7 +570,7 @@
     var sw = U.segs([['List', 'list'], ['Large icons', 'layout-grid']], view === 'grid' ? 1 : 0, { icons: true, aria: 'View', act: 'rs:files:view' });
     var inner;
     if (st.failed) return { nav: 'files', body: header + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) };
-    if (st.empty) {
+    if (st.empty || (!filesAll().length && !st.added && !st.uploaded)) { // nothing shared yet (New chapter's data too)
       inner = U.empty({ icon: 'folder', title: 'No shared files yet', text: canAdd ? 'Files the chapter needs, like schedules and handbooks, live here.' : 'Files your officers share show up here.' }); // the header's button is right above
       return { nav: 'files', width: d ? 'wide' : '', body: header + U.box({ body: inner }), overlay: overlayFor(ctx, st), toast: st.toast };
     }
@@ -586,7 +588,7 @@
   // Renaming is the whole task, so its phone sheet keeps focus in the field: drawn with the keyboard up (Dialog and sheet › With the keyboard up).
   function kbd(ctx, html) { return ctx.size === 'phone' ? html + '<div class="cm-kb" aria-hidden="true">Keyboard</div>' : html; }
   function renameDialog(ctx, st, name, drive) {
-    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
+    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px;overflow-wrap:anywhere">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
   }
   // "New version of Spring formal flyer" (Shared files › Adding a file › Upload › A new version): 480px on tablet and desktop, a sheet on phones. The demo skips the
   // device's file chooser and opens this at once. st.up: progress | done | adding | big | kind | stopped | gdown | nosetup ; st.pct ; st.ver (a new version)
@@ -629,12 +631,14 @@
   var PV_LIST = FILES.filter(function (f) { return !f.gone; });
   function linkCard(f) {
     // The reader's link preview card (Components › Link preview card), its image on top: a large share image.
-    // Its image is the same share image the row's thumbnail shows.
+    // Its image is the same share image the row's thumbnail shows. A page that gives no image: the text takes the full width.
+    if (!f.th) return U.linkCard({ kind: 'web', site: f.site, fav: f.site.charAt(0).toUpperCase(), title: f.name, desc: f.desc, url: 'https://' + f.site + '/' });
     return U.linkCard({ kind: 'web', site: f.site, fav: f.site.charAt(0).toUpperCase(), title: f.name, desc: f.desc, img: 'top', alt: 'The page’s preview image', url: 'https://' + f.site + '/' })
       .replace(/(<span class="lp-im top"[^>]*>)<svg[\s\S]*?<\/svg>/, '$1<img class="fp-lpimg" src="' + THUMB[f.th || 'web'] + '" alt="">');
   }
   function previewDialog(ctx, st, manage) {
-    var list = PV_LIST.length ? PV_LIST : FILES.filter(function (f) { return !f.gone; });
+    var list = PV_LIST.length ? PV_LIST : filesAll().filter(function (f) { return !f.gone; });
+    if (!list.length) return '';
     var i = 0; list.forEach(function (f, k) { if (f.id === st.pv) i = k; });
     var f = list[i], phone = ctx.size === 'phone', d = isD(ctx), bs = d ? 'md' : 'lg';
     var other = f.site && !/google\.com$/.test(f.site); // a link outside Drive opens as a link
@@ -671,7 +675,7 @@
       case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring formal flyer.pdf');
       case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. The file stays in HQ shared files in the chapter’s Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'gonemenu': return ctx.size === 'phone' ? rowMenu(ctx, true) : '';
-      case 'rename': return renameDialog(ctx, st, 'Rush week schedule', 'Rush_schedule_FINAL_v3');
+      case 'rename': return renameDialog(ctx, st, st.rnName || 'Rush week schedule', st.rnName ? st.rnDrive || null : 'Rush_schedule_FINAL_v3'); // rnName: another file's (the QA page's Edge case)
       case 'renamelink': return renameDialog(ctx, st, 'Service project ideas', null); // a link has no name in Drive
       case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. The file stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in HQ anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });

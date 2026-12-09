@@ -142,3 +142,9 @@ body { overflow: hidden; }
 @media (max-width: 1180px) { .vw-data-l { display: none; } }
 @media (max-width: 1080px) { .vw-top .vw-data .seg .lt { display: none; } .vw-top .vw-data .seg .sh { display: inline; } }
 @media (max-width: 720px) { .vw-top .vw-data .seg { font-size: var(--fs-small); width: auto; padding: 0 8px; } }
+/* The QA scenarios page (js/qa.js): a set label, the scenario, and its Open button on each row. */
+.qa-doc .doc-h2 { display: flex; align-items: center; gap: 8px; }
+.qa-doc .qa-row { align-items: center; gap: 16px; }
+.qa-doc .qa-set { flex: none; width: 112px; }
+.qa-doc .qa-open { flex: none; }
+.vw-fbody[data-live] [data-act] { cursor: pointer; }

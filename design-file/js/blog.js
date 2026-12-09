@@ -43,7 +43,17 @@
     b2: { tags: ['treasurer'], views: 188, likes: 22 }, b3: { tags: ['retreat', 'leadership'], views: 140, likes: 9 }, b4: { tags: ['food-bank'], views: 97, likes: 4 },
     b5: { tags: ['social', 'skating'], views: 161, likes: 18, edited: 'Feb 20' }, b6: { tags: ['pnm-class'], views: 230, likes: 31 }
   };
-  function ex(p) { return EXTRA[p.id] || { tags: [], views: p.reads || 0, likes: 0 }; }
+  function ex(p) { var E = window.TD ? TD.get('blog.extra', {}) : {}; return E[p.id] || EXTRA[p.id] || { tags: [], views: p.reads || 0, likes: 0 }; }
+  // A test data set's own (js/testdata.js): older posts, the archive's months, each post's comments, posts with comments off, the featured
+  // post, and per (the endless feed's batch: the set's posts load that many at a time).
+  function older() { return window.TD ? TD.get('blog.older', OLDER) : OLDER; }
+  function months() { return window.TD ? TD.get('blog.months', MONTHS) : MONTHS; }
+  // How many comments a post has, replies included (the Comment button and the Comments counter show the same number).
+  function cmtCount(list) { return list.reduce(function (n, c) { return n + 1 + (c.replies || []).length; }, 0); }
+  function cmtsOf(p) { var C = window.TD ? TD.get('blog.comments', {}) : {}; return C[p.id] ? C[p.id].slice() : p.id === 'b1' ? COMMENTS.slice() : []; }
+  function featDefault() { return window.TD ? TD.get('blog.featured', 'b1') : 'b1'; }
+  function perBatch() { return window.TD ? TD.get('blog.per', 0) : 0; }
+  function sched() { return window.TD ? TD.get('blog.sched', SCHED) : SCHED; }
   // A scheduled post of the demo member's (Your drafts › Scheduled).
   var SCHED = [{ id: 'b10', title: 'Spring retreat packing list', by: 'ak', date: 'Mar 19', full: 'Fri, Mar 19, 2027', min: 2, cats: ['fellowship'], pub: true, reads: 0, cover: 'forest', st: 'scheduled', edited: 'Publishes Fri, Mar 19, 9:00 AM', excerpt: 'Sleeping bag, a warm layer, a water bottle and your HQ sign-up. Here’s the full list.' }];
   // Comments on the first post (members only; replies one level deep).
@@ -55,9 +65,9 @@
   var BIOS = { jl: 'Historian. Takes the photos, writes the recaps, and keeps the chapter scrapbook.', hp: 'VP Fellowship. Plans the socials and the formal.', pr: 'VP Service. Finds the projects and the partners.', am: 'VP Leadership. Runs the workshops and the retreat.', en: 'Active since Spring 2024. Always on the carpool list.', df: 'President. Chairs the chapter meeting every Sunday.', ak: 'Secretary. Keeps the minutes and the calendar.' };
   // The archive by month: [key, name, count].
   var MONTHS = [['2027-03', 'March 2027', 4], ['2027-02', 'February 2027', 3], ['2026-12', 'December 2026', 1], ['2026-11', 'November 2026', 2], ['2026-10', 'October 2026', 2]];
-  function monthOf(p) { var m = /^(\w{3}) \d+(?:, (\d{4}))?/.exec(p.date) || []; var y = m[2] || '2027'; return y + '-' + { Jan: '01', Feb: '02', Mar: '03', Oct: '10', Nov: '11', Dec: '12' }[m[1]]; }
+  function monthOf(p) { var m = /^(\w{3}) \d+(?:, (\d{4}))?/.exec(p.date) || []; var y = m[2] || '2027'; return y + '-' + { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' }[m[1]]; }
   function catName(k) { var c = (D.blogCats || []).filter(function (x) { return x[0] === k; })[0]; return c ? c[1] : k; }
-  function allPosts() { return DEMO.created.concat(D.blog || [], SCHED, OLDER); }
+  function allPosts() { return DEMO.created.concat(D.blog || [], sched(), older()); }
   function find(id) { return allPosts().filter(function (p) { return p.id === id; })[0]; }
   function status(p, ctx) { var x = dm(ctx); if (x.del[p.id]) return 'deleted'; if (x.unpub[p.id]) return 'draft'; if (x.sent[p.id]) return 'sent'; if (x.approved[p.id]) return 'published'; return p.st || 'published'; }
   function canPublish(ctx) { return ctx.role !== 'member'; } // "Publish blog posts": the executive board, to start
@@ -78,14 +88,14 @@
   function feedList(ctx, st) {
     var x = dm(ctx), list = x.created.concat(D.blog || []).filter(function (p) { var s = status(p, ctx); return s === 'published'; });
     if (x.approved.b7 && !x.del.b7) list = [find('b7')].concat(list.filter(function (p) { return p.id !== 'b7'; }));
-    if (+st.batch >= 2 || st.fmonth || st.ftag) list = list.concat(OLDER);
+    if (+st.batch >= 2 || st.fmonth || st.ftag) list = list.concat(older());
     var q = String(st.q || '').trim().toLowerCase();
     list = list.filter(function (p) {
       if (st.fcat && (p.cats || []).indexOf(st.fcat) < 0) return false;
       if (st.fauth && p.by !== st.fauth) return false;
       if (st.fwho === 'public' && !p.pub) return false;
       if (st.fwho === 'members' && p.pub) return false;
-      if (st.fdate === '30' && !IN30[p.id]) return false;
+      if (st.fdate === '30' && !IN30[p.id] && !p.in30) return false;
       if (st.fdate === 'last') return false;
       if (st.fmonth && monthOf(p) !== st.fmonth) return false;
       if (st.ftag && ex(p).tags.indexOf(st.ftag) < 0) return false;
@@ -122,7 +132,7 @@
     var cats = [['', 'Any category']].concat((D.blogCats || []).map(function (c) { return [c[0], c[1]]; }));
     var auth = [['', 'Anyone']].concat(AUTHORS.map(function (a) { return [a, nm(a)]; }));
     var body = fSelect(st, 'fcat', 'Category', cats) + fSelect(st, 'fauth', 'Author', auth) + fSelect(st, 'fwho', 'Who can read it', WHO) + fSelect(st, 'fdate', 'Date', DATES) +
-      (isD(ctx) ? '' : fSelect(st, 'fmonth', 'Month', [['', 'Any month']].concat(MONTHS.map(function (m) { return [m[0], m[1]]; })))) +
+      (isD(ctx) || !months().length ? '' : fSelect(st, 'fmonth', 'Month', [['', 'Any month']].concat(months().map(function (m) { return [m[0], m[1]]; })))) +
       (st.fdate === 'custom' ? '<div class="bl-dates">' + U.field({ label: 'From', inp: { value: 'Mar 1, 2027', icon: 'calendar' } }) + U.field({ label: 'To', inp: { value: 'Mar 15, 2027', icon: 'calendar' } }) + '</div>' : '');
     var CLEAR = 'rsm:blog:fcat=|fauth=|fwho=|fdate=|fmonth=|ftag=|dd=|batch=1';
     if (!isP(ctx)) return '<div class="popover open-in bl-fpop" role="dialog" aria-label="Filter posts">' + body + '<div class="bl-fpop-f"><a href="#" data-act="' + CLEAR + '">Clear all</a></div></div>';
@@ -136,7 +146,7 @@
   }
   function myDrafts(ctx) {
     var x = dm(ctx);
-    return x.created.filter(function (p) { return p.st === 'waiting'; }).concat(SCHED.filter(function (p) { return !x.approved[p.id] && !x.del[p.id]; }), (D.blog || []).filter(function (p) { return p.by === D.me && !x.del[p.id] && !x.approved[p.id]; }))
+    return x.created.filter(function (p) { return p.st === 'waiting'; }).concat(sched().filter(function (p) { return !x.approved[p.id] && !x.del[p.id]; }), (D.blog || []).filter(function (p) { return p.by === D.me && !x.del[p.id] && !x.approved[p.id]; }))
       .concat(Object.keys(x.unpub).filter(function (k) { return x.unpub[k] && find(k) && find(k).by !== D.me; }).map(find));
   }
   function waiting(ctx) { var x = dm(ctx); return x.created.concat(D.blog || []).filter(function (p) { return p.st === 'waiting' && !x.approved[p.id] && !x.sent[p.id] && !x.del[p.id]; }); }
@@ -168,26 +178,28 @@
     var row = '<div class="searchrow bl-sr">' + search + (inl && st.overlay === 'filter' ? anchor(fb, filterPanel(ctx, st, list.length)) : fb) + (inl && st.overlay === 'sort' ? anchor(sb, sortMenu(ctx, st)) : sb) + '</div>';
     var chip = function (label, val, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + label + ' ' + esc(val) + '" data-act="' + act + '">' + label + ' <b>' + esc(val) + '</b>' + I('x', 16) + '</button>'; };
     var lbl = function (opts, k) { return (opts.filter(function (o) { return o[0] === k; })[0] || ['', k])[1]; };
-    var chips = n ? '<div class="chips">' + (st.fcat ? chip('Category', catName(st.fcat), 'rsm:blog:fcat=|batch=1') : '') + (st.ftag ? chip('Tag', st.ftag, 'rsm:blog:ftag=|batch=1') : '') + (st.fmonth ? chip('Month', lbl(MONTHS, st.fmonth), 'rsm:blog:fmonth=|batch=1') : '') + (st.fauth ? chip('Author', nm(st.fauth), 'rsm:blog:fauth=|batch=1') : '') + (st.fwho ? chip('Who can read it', lbl(WHO, st.fwho), 'rsm:blog:fwho=|batch=1') : '') + (st.fdate ? chip('Date', lbl(DATES, st.fdate), 'rsm:blog:fdate=|batch=1') : '') +
+    var chips = n ? '<div class="chips">' + (st.fcat ? chip('Category', catName(st.fcat), 'rsm:blog:fcat=|batch=1') : '') + (st.ftag ? chip('Tag', st.ftag, 'rsm:blog:ftag=|batch=1') : '') + (st.fmonth ? chip('Month', lbl(months(), st.fmonth), 'rsm:blog:fmonth=|batch=1') : '') + (st.fauth ? chip('Author', nm(st.fauth), 'rsm:blog:fauth=|batch=1') : '') + (st.fwho ? chip('Who can read it', lbl(WHO, st.fwho), 'rsm:blog:fwho=|batch=1') : '') + (st.fdate ? chip('Date', lbl(DATES, st.fdate), 'rsm:blog:fdate=|batch=1') : '') +
       '<a href="#" data-act="rsm:blog:fcat=|fauth=|fwho=|fdate=|fmonth=|ftag=|batch=1">Clear filters</a></div>' : '';
     var feed;
     if (st.loading) feed = skelCard(ctx) + skelCard(ctx) + skelCard(ctx);
     else if (st.empty) feed = U.box({ body: U.empty({ icon: 'newspaper', title: 'No posts yet', text: 'Recaps, spotlights and stories from the chapter show up here.', btn: U.btn('Write a post', { size: bsz(ctx), go: 'blog-editor' }) }) });
+    else if (!n && !st.q && !list.length && !feedList(ctx, {}).length) feed = U.box({ body: U.empty({ icon: 'newspaper', title: 'No posts yet', text: 'Recaps, spotlights and stories from the chapter show up here.', btn: U.btn('Write a post', { size: bsz(ctx), go: 'blog-editor' }) }) }); // nothing published yet (New chapter)
     else if (!list.length && st.q) feed = U.box({ body: U.empty({ icon: 'search', title: 'No posts match “' + String(st.q) + '”.', btn: U.btn('Clear search', { size: bsz(ctx), act: 'rsm:blog:q=|batch=1' }) }) });
     else if (!list.length) feed = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:blog:fcat=|fauth=|fwho=|fdate=|batch=1' }) }) });
     else {
-      var end = +st.batch >= 2 || n || st.q;
+      var per = perBatch(), end = per ? n || st.q || list.length <= per * (+st.batch || 1) : +st.batch >= 2 || n || st.q;
+      if (per && !n && !st.q) list = list.slice(0, per * (+st.batch || 1)); // a set's long feed: per posts at a time
       // The endless list (as the notifications page's): the next batch loads near the end; three skeleton cards while it comes.
       // The featured post first, on the plain feed only (no search, no filters, Newest).
-      var featId = DEMO.featured !== undefined && ctx.demo ? DEMO.featured : 'b1', featOn = featId && !n && !st.q && (st.sort || 'new') === 'new' && list.some(function (p) { return p.id === featId; });
+      var featId = DEMO.featured !== undefined && ctx.demo ? DEMO.featured : featDefault(), featOn = featId && !n && !st.q && (st.sort || 'new') === 'new' && list.some(function (p) { return p.id === featId; });
       if (featOn) list = [find(featId)].concat(list.filter(function (p) { return p.id !== featId; }));
       feed = list.map(function (p) { return card(ctx, p, featOn && p.id === featId); }).join('') + (st.more ? skelCard(ctx) + skelCard(ctx) + skelCard(ctx) : '') +
         (end ? '<p class="bl-end t-small muted">That’s every post.</p>' : '<div class="bl-sentinel" data-blog-more aria-hidden="true"></div>');
     }
-    var live = '<span class="sr-only" aria-live="polite">' + (+st.batch >= 2 && !st.more ? 'Loaded 5 more posts.' : '') + '</span>';
-    var overlay = ph && st.overlay === 'filter' ? filterPanel(ctx, st, list.length) : ph && st.overlay === 'sort' ? sortMenu(ctx, st) : '';
+    var live = '<span class="sr-only" aria-live="polite">' + (+st.batch >= 2 && !st.more ? 'Loaded ' + (perBatch() || 5) + ' more posts.' : '') + '</span>';
+    var overlay = ph && st.overlay === 'filter' ? filterPanel(ctx, st, feedList(ctx, st).length) : ph && st.overlay === 'sort' ? sortMenu(ctx, st) : '';
     // Desktop: the archive by month in a 256px right column (phones and tablets have it as the Filter panel's Month).
-    var arch = isD(ctx) ? '<aside class="bl-arch">' + U.box({ title: 'Archive', body: MONTHS.map(function (m) { var on = st.fmonth === m[0]; return '<a href="#" class="row row-link bl-mo' + (on ? ' cur' : '') + '" data-act="rsm:blog:fmonth=' + (on ? '' : m[0]) + '|batch=2"' + (on ? ' aria-current="true"' : '') + '><div class="row-main"><div class="row-title">' + m[1] + '</div></div>' + U.counter(m[2]) + '</a>'; }).join('') }) + '</aside>' : '';
+    var arch = isD(ctx) && months().length ? '<aside class="bl-arch">' + U.box({ title: 'Archive', body: months().map(function (m) { var on = st.fmonth === m[0]; return '<a href="#" class="row row-link bl-mo' + (on ? ' cur' : '') + '" data-act="rsm:blog:fmonth=' + (on ? '' : m[0]) + '|batch=2"' + (on ? ' aria-current="true"' : '') + '><div class="row-main"><div class="row-title">' + m[1] + '</div></div>' + U.counter(m[2]) + '</a>'; }).join('') }) + '</aside>' : '';
     var feedHtml = '<div class="bl-feed" aria-busy="' + !!st.more + '">' + feed + '</div>';
     return { nav: 'blog', body: head + tabs + row + chips + (arch ? '<div class="bl-cols">' + feedHtml + arch + '</div>' : feedHtml) + live, overlay: overlay, toast: st.toast };
   };
@@ -209,6 +221,7 @@
   S['blog-post'] = function (ctx, st) {
     st = st || {};
     var p = find(st.id || 'b1');
+    if (p && st.coff == null && window.TD && TD.get('blog.coff', {})[p.id]) st.coff = 'true'; // a test data set's post with comments off
     var back = { nav: 'blog', back: 'Blog' };
     if (!p || st.notfound || status(p, ctx) === 'deleted') return { nav: 'blog', back: 'Blog', body: '<h1 class="t-page">Post not found</h1>' + U.box({ body: U.empty({ icon: 'newspaper', title: 'This post doesn’t exist or was deleted.', btn: U.btn('Back to Blog', { size: bsz(ctx), go: 'blog' }) }) }) };
     if (st.loading) return { nav: 'blog', back: 'Blog', body: '<article class="bl-post" aria-busy="true"><div class="bl-pcover skel-block"></div><span class="skel" style="width:60%;height:20px;margin-top:20px"></span><span class="skel" style="width:35%;margin-top:16px"></span>' + [90, 95, 80, 92, 70].map(function (w) { return '<span class="skel" style="width:' + w + '%;margin-top:16px"></span>'; }).join('') + '</article>' };
@@ -248,12 +261,14 @@
   };
 
   /* ---------- The end of a post: tags, likes, comments, share, previous and next, related (What every blog has) ---------- */
-  function featured(ctx) { return ctx.demo && DEMO.featured !== undefined ? DEMO.featured : 'b1'; }
+  function featured(ctx) { return ctx.demo && DEMO.featured !== undefined ? DEMO.featured : featDefault(); }
   function tagsLine(p) { var t = ex(p).tags; return t.length ? '<div class="labels bl-tags">' + t.map(function (g) { return '<a href="#" class="lbl bl-cat" data-act="blog:tag:' + g + '" aria-label="Show posts tagged ' + esc(g) + '"><span class="lt">#' + esc(g) + '</span></a>'; }).join('') + '</div>' : ''; }
   function actionRow(ctx, st, p) {
-    var liked = !!st.liked, n = ex(p).likes + (liked ? 1 : 0), bs = bsz(ctx), nc = COMMENTS.length + (st.posted ? 1 : 0) - (st.cgone ? 1 : 0);
+    var liked = !!st.liked, n = ex(p).likes + (liked ? 1 : 0), bs = bsz(ctx), nc = cmtCount(cmtsOf(p)) + (st.posted ? 1 : 0) - (st.cgone ? 1 : 0);
     var like = '<button type="button" class="btn ' + bs + ' bl-like' + (liked ? ' on' : '') + '" aria-pressed="' + liked + '" aria-label="Like, ' + n + ' likes" data-act="rsm:blog-post:liked=' + (liked ? '' : 'true') + '">' + I('heart', 16) + '<span class="lt tnum">' + n + '</span></button>';
-    var cm = U.btn(String(p.id === 'b1' ? nc : 0), { icon: 'message-circle', size: bs, aria: 'Comments, ' + (p.id === 'b1' ? nc : 0) + '. Write one', act: 'blog:focuscomment' });
+    // Comments off: no Comment button; the count stays, as plain muted text after the icon, so earlier comments are still counted.
+    var cm = st.coff ? '<span class="bl-ccount muted" aria-label="' + nc + (nc === 1 ? ' comment' : ' comments') + '">' + I('message-circle', 16) + '<span class="tnum" aria-hidden="true">' + nc + '</span></span>'
+      : U.btn(String(nc), { icon: 'message-circle', size: bs, aria: 'Comments, ' + nc + '. Write one', act: 'blog:focuscomment' });
     var share = ctx.size === 'phone' ? U.btn('Share', { icon: 'share-2', size: bs, act: 'toast:Opens your phone’s share sheet.' })
       : '<span class="menu-anchor bl-anchor">' + U.btn('Share', { icon: 'share-2', size: bs, act: 'rsm:blog-post:share=' + (st.share ? '' : 'true') }) + (st.share ? '<div class="popover menu open-in bl-smenu" role="menu" aria-label="Share"><a href="#" class="menu-item" role="menuitem" data-act="rsm:blog-post:share=|toast=Link copied.">' + I('copy', 16) + 'Copy link</a></div>' : '') + '</span>';
     return '<div class="bl-arow">' + like + cm + share + '</div>';
@@ -266,15 +281,15 @@
       (reply ? '' : U.btn('Reply', { v: 'invisible', size: 'sm', act: 'blog:focuscomment' })) + '</div></div>' + (c.replies || []).map(function (r) { return cmt(r, true, canDel, st); }).join('');
   }
   function comments(ctx, st, p, canDel) {
-    var list = p.id === 'b1' ? COMMENTS.slice() : [];
+    var list = cmtsOf(p);
     if (st.posted) list.push({ id: 'cn', by: D.me, when: 'Just now', text: st.posted });
     var body = st.cfail ? U.flash('danger', 'Couldn’t load the comments.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:blog-post:cfail=' }) + '</div>' })
       : (list.length ? list.map(function (c) { return cmt(c, false, canDel, st); }).join('') : '<p class="t-small muted bl-cnone">No comments yet. Be the first.</p>') +
         (st.coff ? '<p class="t-small muted bl-coff">Comments are off for this post.</p>' : '<div class="bl-cnew"><textarea class="ta" id="bl-cnew" rows="2" aria-label="Add a comment" placeholder="Add a comment"></textarea><div class="btn-row" style="margin-top:8px">' + U.btn('Comment', { v: 'primary', size: bsz(ctx), act: 'blog:comment' }) + '</div></div>');
-    return '<section class="bl-cmts" aria-label="Comments"><h2 class="t-section">Comments ' + U.counter(list.length - (st.cgone ? 1 : 0)) + '</h2>' + body + '</section>';
+    return '<section class="bl-cmts" aria-label="Comments"><h2 class="t-section">Comments ' + U.counter(cmtCount(list) - (st.cgone ? 1 : 0)) + '</h2>' + body + '</section>';
   }
   // Previous and Next by publishing date among what the member can read; Related: sharing a category or tag.
-  function readable(ctx) { return (D.blog || []).filter(function (q) { return status(q, ctx) === 'published'; }).concat(OLDER); }
+  function readable(ctx) { return (D.blog || []).filter(function (q) { return status(q, ctx) === 'published'; }).concat(older()); }
   function prevNext(ctx, p) {
     var l = readable(ctx), i = l.map(function (q) { return q.id; }).indexOf(p.id); if (i < 0) return '';
     var box = function (q, label, cls) { return q ? '<a href="#" class="bl-pn ' + cls + '" data-go="blog-post:' + q.id + '"><span class="t-small muted">' + label + '</span><span class="bl-pnt">' + esc(q.title) + '</span></a>' : '<span class="bl-pn none"></span>'; };
@@ -522,8 +537,10 @@
     var list = open ? '<div class="popover menu open-in sel-menu tp-list" role="listbox" aria-label="' + esc(label) + '">' + QUARTERS.slice(28, 92).map(function (t) { var on = t === v; return '<a href="#" class="menu-item sel-opt tnum' + (on ? ' tp-on' : '') + '" role="option" aria-selected="' + on + '" data-act="rsm:' + R + ':tp=|' + key + '=' + t + '">' + t + '</a>'; }).join('') + '</div>' : '';
     return '<span class="sel-anchor tp-a">' + b + list + '</span>';
   }
-  function when(R, st, key, label, date, time) {
-    return '<div class="field ax-when"><div class="f-label"><span>' + label + '</span></div><div class="ax-dt">' + U.input({ value: st[key + 'D'] || date, icon: 'calendar', cls: 'ax-date' }) + tpick(R, st, key + 'T', label + ' time', time) + '</div></div>';
+  // err: the field's error (the date left empty), shown under it.
+  function when(R, st, key, label, date, time, err) {
+    return '<div class="field ax-when' + (err ? ' has-err" id="ax-' + key.toLowerCase() : '') + '"><div class="f-label"><span>' + label + '</span></div><div class="ax-dt">' + U.input({ value: err ? '' : st[key + 'D'] || date, ph: err ? 'Choose a date' : '', icon: 'calendar', cls: 'ax-date', state: err ? 'error' : null }) + tpick(R, st, key + 'T', label + ' time', time) + '</div>' +
+      (err ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>' + esc(err) + '</span></div>' : '') + '</div>';
   }
   function annSections(ctx, st) {
     var R = 'announcement-form', first = 'Spring formal tickets are on sale until Fri, Mar 26.', tone = st.bnTone || 'warning';
@@ -534,19 +551,22 @@
     // The banner: text (up to 120), tone, Show from and Until, and its live preview.
     var bn = '';
     if (st.bn) {
-      var bt = st.bnText != null ? st.bnText : first;
+      // st.errs (every error at once, the QA page's Edge case): a banner text over 120 characters and no Until date.
+      var bt = st.bnText != null ? st.bnText : st.errs ? 'Sunday’s chapter meeting moves to Room 220 in the student union, same time 6:00 PM, and dinner is provided once it ends tonight.' : first, bOver = bt.length > 120;
       var segs = '<div class="segs ax-tones" role="radiogroup" aria-label="Tone">' + TONES.map(function (t) { var on = t[0] === tone; return '<button type="button" role="radio" aria-checked="' + on + '" class="seg ax-tone t-' + t[2] + (on ? ' sel' : '') + '" data-act="rsm:' + R + ':bnTone=' + t[0] + '"><span class="lt">' + t[1] + '</span></button>'; }).join('') + '</div>';
       var prev = '<div class="ax-prev"><div class="ax-ph">What members see</div><div class="ax-page">' + U.banner({ urgent: 'danger', warning: 'attention', notice: 'info' }[tone], '<b>' + esc(nm(D.me)) + ':</b> ' + esc(bt) + ' <a href="#" data-act="toast:The preview’s link does nothing.">Read it</a>', { icon: 'megaphone', dismiss: true, dismissAct: 'toast:The preview’s x does nothing.' }) + '<div class="ax-ghost" aria-hidden="true"><span class="skel" style="width:30%"></span><span class="skel" style="width:70%"></span></div></div></div>';
-      bn = '<div class="ax-body">' + '<div class="field"><div class="f-label"><span>Banner text</span><span class="right t-small muted tnum">' + bt.length + ' / 120</span></div><div class="inp"><input type="text" id="ax-bntext" maxlength="120" value="' + esc(bt) + '" aria-label="Banner text"></div></div>' +
+      bn = '<div class="ax-body">' + '<div class="field' + (bOver ? ' has-err' : '') + '"><div class="f-label"><span>Banner text</span><span class="right t-small muted tnum">' + bt.length + ' / 120</span></div><div class="inp' + (bOver ? ' error' : '') + '"><input type="text" id="ax-bntext"' + (bOver ? '' : ' maxlength="120"') + ' value="' + esc(bt) + '" aria-label="Banner text"></div>' +
+          (bOver ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Keep the banner to 120 characters.</span></div>' : '') + '</div>' +
         '<div class="field"><div class="f-label"><span>Tone</span></div>' + segs + '</div>' +
-        '<div class="ax-pair">' + when(R, st, 'bnFrom', 'Show from', 'Today', '9:00 AM') + when(R, st, 'bnUntil', 'Until', 'Fri, Mar 19', '5:00 PM') + '</div>' + prev + '</div>';
+        '<div class="ax-pair">' + when(R, st, 'bnFrom', 'Show from', 'Today', '9:00 AM') + when(R, st, 'bnUntil', 'Until', 'Fri, Mar 19', '5:00 PM', st.errs ? 'Choose when the banner ends.' : null) + '</div>' + prev + '</div>';
     }
     // The pop-up: title, text, Show from and Until, and a small rendition of its window.
     var pp = '';
     if (st.pop) {
-      var ptitle = st.popTitle != null ? st.popTitle : 'Spring formal tickets are on sale';
+      var ptitle = st.popTitle != null ? st.popTitle : st.errs ? '' : 'Spring formal tickets are on sale';
       var mini = '<div class="ax-prev"><div class="ax-ph">What members see</div><div class="ax-stage"><div class="ax-mini" aria-hidden="true"><div class="ax-mh">' + I('megaphone', 16) + '<span>News from the chapter</span>' + I('x', 16) + '</div><div class="ax-mb"><div class="ax-mt">' + esc(ptitle) + '</div><div class="t-small muted">' + esc(nm(D.me)) + ' · Today</div><p>' + esc(first) + ' Pay for yours on What I owe.</p></div><div class="ax-mf"><span class="btn sm">Close</span></div></div></div></div>';
-      pp = '<div class="ax-body">' + '<div class="field"><div class="f-label"><span>Title</span></div><div class="inp"><input type="text" id="ax-poptitle" value="' + esc(ptitle) + '" aria-label="Title"></div></div>' +
+      pp = '<div class="ax-body">' + '<div class="field' + (st.errs && !ptitle ? ' has-err' : '') + '"><div class="f-label"><span>Title</span></div><div class="inp' + (st.errs && !ptitle ? ' error' : '') + '"><input type="text" id="ax-poptitle" value="' + esc(ptitle) + '" aria-label="Title"></div>' +
+          (st.errs && !ptitle ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Give the pop-up a title.</span></div>' : '') + '</div>' +
         '<div class="field"><div class="f-label"><span>Text</span></div><textarea class="ta" rows="3" aria-label="Pop-up text">' + esc(first + ' Pay for yours on What I owe.') + '</textarea></div>' +
         '<div class="ax-pair">' + when(R, st, 'popFrom', 'Show from', 'Today', '9:00 AM') + when(R, st, 'popUntil', 'Until', 'Fri, Mar 19', '5:00 PM') + '</div>' + mini + '</div>';
     }
@@ -584,12 +604,12 @@
       case 'axbn': rs('announcement-form').bnText = x; break; // the banner text: its live preview and counter follow
       case 'axpop': rs('announcement-form').popTitle = x; break;
       case 'tag': { var bt = rs('blog'); bt.ftag = x; bt.tab = 'feed'; bt.overlay = ''; api.go('blog'); return true; }
-      case 'feature': { var pf = rs('blog-post'); pf.menu = ''; var on = (DEMO.featured !== undefined ? DEMO.featured : 'b1') === x; DEMO.featured = on ? '' : x; api.toast(on ? 'Stopped featuring it.' : 'Featured at the top of the Blog.'); break; }
-      case 'focuscomment': { var f = document.querySelector('#device #bl-cnew'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } return true; }
+      case 'feature': { var pf = rs('blog-post'); pf.menu = ''; var on = (DEMO.featured !== undefined ? DEMO.featured : featDefault()) === x; DEMO.featured = on ? '' : x; api.toast(on ? 'Stopped featuring it.' : 'Featured at the top of the Blog.'); break; }
+      case 'focuscomment': { var f = document.querySelector('#device #bl-cnew'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } else { var cs = document.querySelector('#device .bl-cmts'); if (cs) { cs.setAttribute('tabindex', '-1'); cs.scrollIntoView({ block: 'start' }); cs.focus(); } } return true; } // comments off: goes to the comments and their "Comments are off" line
       case 'comment': { var c = document.querySelector('#device #bl-cnew'); if (!c || !c.value.trim()) { if (c) c.focus(); return true; } rs('blog-post').posted = c.value.trim(); break; }
       case 'history': rs('blog-editor').overlay = 'history'; break;
       case 'restore': rs('blog-editor').overlay = ''; api.toast('Restored the version from ' + x + '.'); break;
-      case 'more': { var bm = rs('blog'); if (bm.more || +bm.batch >= 2) return true; bm.more = true; api.render(); clearTimeout(moreTimer); moreTimer = setTimeout(function () { var b2 = rs('blog'); b2.more = false; b2.batch = 2; if (St.route === 'blog') api.render(); }, 900); return true; }
+      case 'more': { var bm = rs('blog'), per = perBatch(), nb = (+bm.batch || 1) + 1; if (bm.more || (per ? (nb - 1) * per >= feedList({ demo: true }, {}).length : +bm.batch >= 2)) return true; bm.more = true; api.render(); clearTimeout(moreTimer); moreTimer = setTimeout(function () { var b2 = rs('blog'); b2.more = false; b2.batch = per ? nb : 2; if (St.route === 'blog') api.render(); }, 900); return true; }
       case 'approve': { var bp = rs('blog-post'); bp.approving = true; api.render(); setTimeout(function () { bp.approving = false; DEMO.approved[x] = true; api.toast('Published. ' + nm(find(x).by) + ' and members were notified.'); api.render(); }, 700); return true; }
       case 'sendback': {
         var note = document.querySelector('#device #bl-note'), bs = rs('blog-post');

@@ -418,6 +418,7 @@ window.SCR = (function () {
   function spots(e) { return e.signed + ' of ' + e.cap + ' spots' + (e.waiting ? ' · ' + e.waiting + ' waiting' : ''); }
   function myLabel(e) {
     if (e.my === 'signed') return U.lbl('accent', 'Signed up');
+    if (e.my === 'checkedin') return U.lbl('success', 'Checked in'); // the member checked in (Components › Label, 2026-12-08)
     if (e.my === 'waiting') return U.lbl('attention', 'Waiting list');
     return '';
   }
@@ -447,17 +448,19 @@ window.SCR = (function () {
     D.announcements.forEach(function (a, i) { out.push(a); (D.annMore || []).forEach(function (x) { if (x.after === i) out.push(x); }); });
     return out.filter(function (a) { return !(a.exec && ((ctx && ctx.role === 'member') || D.viewerOffExec)); });
   }
+  // Home's Announcements cut each to 3 lines with Read more (2026-12-08). Read more shows only when the text is actually cut: it's
+  // drawn hidden, and after drawing DEMO.tag measures the text (scrollHeight past clientHeight) and shows it.
   function annRow(a, o) {
     o = o || {};
     var mm = D.member(a.who);
     var img = a.img && !o.noImg ? '<div class="ann-img" style="height:' + a.img.h + 'px" role="img" aria-label="' + esc(a.img.alt) + ' (placeholder image)">' + I('image', 24) + '<span class="t-small">Placeholder image</span></div>' : '';
     // The avatar sits beside the name line (DESIGN.md › Avatar: in a tall row); on phones the text and image use the full row.
     return '<div class="row ann-row"><div class="ann-h">' + U.av(mm, 32) + '<div class="ann-who"><div class="row-title">' + esc(U.name(mm)) + '</div><div class="row-meta">' + esc(a.when + ' · ' + a.aud) + '</div></div>' +
-      annLabels(a) + '</div><div class="ann-b"><p style="margin-top:8px" class="measure">' + esc(a.text) + '</p>' + (a.links && !o.noImg ? '<div class="lp-read">' + U.linkText(a.links) + '</div>' : '') + img + '</div></div>'; // its links' preview cards (Components › Link preview card), not on home
+      annLabels(a) + '</div><div class="ann-b"><p style="margin-top:8px" class="measure' + (o.clamp ? ' ann-clamp' : '') + '">' + esc(a.text) + '</p>' + (o.clamp ? '<a href="#" class="ann-more" data-go="announcements" hidden>Read more</a>' : '') + (a.links && !o.noImg ? '<div class="lp-read">' + U.linkText(a.links) + '</div>' : '') + img + '</div></div>'; // its links' preview cards (Components › Link preview card), not on home
   }
   function memberRow(mm) {
     // The name alone on its line; pronouns join the PNM class under it, so a long name beside a position label never wraps.
-    return U.row({ lead: U.av(mm, 40), title: esc(U.name(mm)), meta: esc((mm.pronouns ? mm.pronouns + ' · ' : '') + mm.cls), link: false, go: 'profile:' + mm.id, cls: 'row-link', right: mm.pos ? U.lbl('', mm.pos) : '' });
+    return U.row({ lead: U.av(mm, 40), title: esc(U.name(mm)), meta: esc((mm.pronouns ? mm.pronouns + ' · ' : '') + mm.cls), link: false, go: 'profile:' + mm.id, cls: 'row-link', right: U.posLbl(mm) });
   }
   function nd(title) {
     return '<div class="nd"><div class="t-section" style="color:var(--fg-default)">' + esc(title) + '</div><p style="margin-top:8px">Not designed yet. DESIGN.md lists it under “Not designed yet”.</p></div>';
@@ -493,8 +496,8 @@ window.SCR = (function () {
     var me = ME();
     // The viewer's own figures when the sample has them (a member drawn as the viewer), so home matches their profile.
     var myProg = (D.progressBy || {})[D.me] || D.progress;
-    var behind = myProg.filter(function (p) { return p.status === 'behind'; }).length;
-    var pace = myProg.length - behind;
+    var behind = myProg.filter(function (p) { return p.status === 'behind' || p.status === 'cant'; }).length; // Met counts as on pace, Can't meet as behind, so the two add up (2026-12-08)
+    var pace = myProg.filter(function (p) { return p.status !== 'count'; }).length - behind; // a plain counter (no target) is neither on pace nor behind
     // My progress (Kingsley, 2026-12-08): every requirement, no cap, with what's signed up for; sorted from its "…" menu.
     var progress = st.owesNothing || !myProg.length ? U.box({ title: 'My progress', body: U.emptyRow('You don’t owe any requirements this term.') }) : U.box({ title: 'My progress', aside: progAside(ctx, st, pace, behind, 'home'), body: st.loading ? U.skelRows(3) : sortProg(myProg, st.psort).map(U.progRow).join('') + U.row({ title: 'See all in Tasks and requirements', link: true, go: 'tasks', cls: 'pg-all' }) });
     var open = D.tasks.filter(function (t) { return !t.done; });
@@ -504,12 +507,12 @@ window.SCR = (function () {
     var mine = D.events.filter(function (e) { return e.my === 'signed' || e.my === 'waiting'; });
     var upcoming = U.box({ title: 'My upcoming events', body: st.loading ? U.skelRows(3) : st.empty || !mine.length
       ? '<div class="row-empty">You’re not signed up for anything.<div style="margin-top:8px">' + U.btn('Browse events', { go: 'events', size: 'md' }) + '</div></div>'
-      : mine.map(function (e) { return eventRow(e, { credit: false, clash: false, meta: e.date + ' · ' + e.time }); }).join('') });
+      : mine.slice(0, 5).map(function (e) { return eventRow(e, { credit: false, clash: false, meta: e.date + ' · ' + e.time }); }).join('') + seeAll(mine) });
     var open2 = D.events.filter(function (e) { return e.my === 'none' && e.signed < e.cap && !e.locked; });
-    var signup = U.box({ title: 'Events you can sign up for', body: st.loading ? U.skelRows(3) : st.empty || !open2.length ? U.emptyRow('No events open for sign-up.') : open2.map(function (e) {
-      return eventRow(e, { credit: false, meta: e.credit[0] + ' · ' + e.signed + ' of ' + e.cap + ' spots' });
-    }).join('') });
-    var ann = U.box({ title: 'Announcements', aside: '<a href="#" data-go="announcements">See all announcements</a>', body: st.loading ? U.skelRows(3) : st.empty || !annAll(ctx).length ? U.emptyRow('No announcements.') : annAll(ctx).slice(0, 3).map(function (a) { return annRow(a, { noImg: true }); }).join('') });
+    var signup = U.box({ title: 'Events you can sign up for', body: st.loading ? U.skelRows(3) : st.empty || !open2.length ? U.emptyRow('No events open for sign-up.') : open2.slice(0, 5).map(function (e) {
+      return eventRow(e, { credit: false, meta: (e.credit[0] && !/ 0$/.test(e.credit[0]) ? e.credit[0] : 'No credit') + ' · ' + e.signed + ' of ' + e.cap + ' spots' });
+    }).join('') + seeAll(open2) });
+    var ann = U.box({ title: 'Announcements', aside: '<a href="#" data-go="announcements">See all announcements</a>', body: st.loading ? U.skelRows(3) : st.empty || !annAll(ctx).length ? U.emptyRow('No announcements.') : annAll(ctx).slice(0, 3).map(function (a) { return annRow(a, { noImg: true, clamp: ctx.size }); }).join('') });
     var owe = window.MONEY ? window.MONEY.homeBlock(ctx, st) : '';
     var files = filesBlock(ctx, st);
     var blocks = { progress: progress, announcements: ann, tasks: tasks, owe: owe, upcoming: upcoming, signup: signup, files: files };
@@ -531,6 +534,8 @@ window.SCR = (function () {
     if (D.inSetup && S.setupBox && !st.loading && ctx.role !== 'member') body = body.replace(/(<div class="home-term">[\s\S]*?<\/div>)/, '$1<div class="su-home">' + S.setupBox(ctx) + '</div>');
     return { nav: 'home', body: body, toast: st.toast, overlay: st.overlay === 'customize' ? customizeHome(ctx, st) : null };
   };
+  // A long event block (2026-12-08, found with the Busy and Edge test data): the next 5, then a See all link row to Events.
+  function seeAll(list) { return list.length > 5 ? U.row({ title: 'See all', link: true, go: 'events', cls: 'pg-all' }) : ''; }
   // Sorting the member's progress rows: Most behind first (the starting sort), Most still needed, Name.
   var PSORTS = [['behind', 'Most behind first'], ['needed', 'Most still needed'], ['name', 'Name']];
   function sortProg(list, by) {
@@ -652,7 +657,8 @@ window.SCR = (function () {
     // The event being closed: its sign-up list is the closing page's attendance list.
     if (e.id === 'p1' && D.attendance) people = D.attendance.map(function (a) { return D.member(a.id); }).slice(0, signedN);
     if (my === 'signed') people = [ME()].concat(people);
-    var list = signupList(ctx, { title: 'Sign-up list', counter: signedN, body: people.map(function (x) {
+    // Nobody yet (2026-12-08, found with the Busy and Edge test data): one muted row (the organiser's page, events.js, adds Share event).
+    var list = !people.length ? U.box({ title: 'Sign-up list', counter: 0, body: U.emptyRow('No one has signed up yet.') }) : signupList(ctx, { title: 'Sign-up list', counter: signedN, body: people.map(function (x) {
       return U.row({ lead: U.av(x, isD(ctx) ? 32 : 40), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', meta: esc(x.cls), right: x.id === D.me ? U.lbl('accent', 'You') : '' });
     }).join('') });
     var listBlock = '<div style="margin-top:24px">' + list + '</div>';
@@ -731,7 +737,9 @@ window.SCR = (function () {
     st = st || {};
     var tab = st.tab || 'Active';
     var q = st.q || '';
-    var people = D.members.filter(function (x) { return x.type === tab; });
+    // A test data set's whole chapter (roster.people, js/testdata.js: Busy's 600), drawn a page at a time.
+    var everyone = window.TD ? TD.get('roster.people', D.members) : D.members;
+    var people = everyone.filter(function (x) { return x.type === tab; });
     if (q) people = people.filter(function (x) { return (U.name(x) + ' ' + x.pos + ' ' + x.cls).toLowerCase().indexOf(q.toLowerCase()) >= 0; });
     // A directory, not an audit (Kingsley, 2026-12-08): the only filters are PNM class, Position and Family (S.rs.roster fCls, fPos, fFam).
     // st.filtered (older frames): PNM class Fall 2025.
@@ -746,6 +754,10 @@ window.SCR = (function () {
     var rSort = st.sort === 'cls' ? 'cls' : 'name', rDir = st.dir || (rSort === 'cls' ? 'desc' : 'asc');
     var rTerm = function (c) { var p = String(c).split(' '); return +p[1] * 2 + (p[0] === 'Fall' ? 1 : 0); };
     people = people.slice().sort(function (a, b) { var s = rDir === 'desc' ? -1 : 1; return s * (rSort === 'cls' ? rTerm(a.cls) - rTerm(b.cls) : U.name(a).localeCompare(U.name(b))) || U.name(a).localeCompare(U.name(b)); });
+    // The page drawn: Typical draws its sample; a set's long list shows Rows per page (desktop: 50 to start, or All) or, on phones
+    // and tablets, 50 and then 100 with Show more.
+    var shown = people;
+    if (window.TD && TD.has('roster.people') && !q && !nFilters) { var rPer = isD(ctx) ? (window.HQ_PG && window.HQ_PG.per) || 50 : st.more ? 100 : 50; if (rPer !== 'All') shown = people.slice(0, rPer); }
     var roSort = function (k, label) { var on = rSort === k, next = on ? (rDir === 'asc' ? 'desc' : 'asc') : (k === 'cls' ? 'desc' : 'asc'); return '<button class="sort' + (on ? ' on' : '') + '" type="button" data-act="rsm:roster:sort=' + k + '|dir=' + next + '">' + label + ' ' + I(on ? (rDir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button>'; };
     var roMore = '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:roster:more:true' }) + '</div>';
     var fs = { cls: fCls, pos: fPos, fam: fFam, list: st.fl || '', tab: tab, n: nFilters || q ? people.length : D.counts[tab] };
@@ -763,25 +775,27 @@ window.SCR = (function () {
       body = U.box({ body: U.empty({ icon: 'search', title: q ? 'No members match “' + q + '”.' : 'Nothing matches these filters.', btn: U.btn(q ? 'Clear search' : 'Clear filters', { act: q ? 'clear-search' : RO_CLEAR, size: isD(ctx) ? 'md' : 'lg' }) }) });
     } else if (cards) {
       // Cards (Kingsley, 2026-12-08; DESIGN.md › Components › Member cards): a 96px photo, the name, pronouns, PNM class and position.
-      var cardsH = people.map(function (x) {
+      var cardsH = shown.map(function (x) {
         return '<a href="#" class="ro-card" data-go="profile:' + x.id + '">' + U.av(x, 96) + '<span class="ro-cn">' + esc(U.name(x)) + '</span>' +
           (x.pronouns ? '<span class="ro-cm">' + esc(x.pronouns) + '</span>' : '') + '<span class="ro-cm">' + esc(x.cls) + ' PNM class</span>' +
-          (x.pos ? '<span class="ro-cp">' + U.lbl('', x.pos) + '</span>' : '') + '</a>';
+          (x.pos ? '<span class="ro-cp">' + U.posLbl(x) + '</span>' : '') + '</a>';
       }).join('');
       // No Copy emails or Copy phones here (Kingsley, 2026-12-08: a directory); officers copy from the officer table.
       body = '<div class="ro-cards-h"><h2 class="t-section">' + (st.filtered ? people.length : D.counts[tab]) + ' members</h2></div>' +
         '<div class="ro-cards">' + cardsH + '</div>' + (st.filtered ? '' : isD(ctx) ? U.pager({ total: D.counts[tab] }) : roMore);
     } else if (isD(ctx)) {
-      var rowsH = people.map(function (x) {
-        return '<tr class="link" data-go="profile:' + x.id + '"><td><span class="who">' + U.av(x, 24) + '<span><span class="strong">' + esc(U.name(x)) + '</span> <span class="muted t-small">' + esc(x.pronouns) + '</span></span></span></td><td>' + (x.pos ? U.lbl('', x.pos) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(x.cls) + '</td>' +
-          '<td class="nw"><a href="#" data-act="toast:Copied." title="Copy">' + esc(x.phone) + '</a></td><td><a href="#" data-act="toast:Copied." title="Copy">' + esc(x.email) + '</a></td></tr>';
+      // An empty phone or email (Edge cases: missing required fields) is an empty cell, "—" in fg-muted, with nothing to copy.
+      var copyCell = function (v, cls) { return '<td' + cls + '>' + (v ? '<a href="#" data-act="toast:Copied." title="Copy">' + esc(v) + '</a>' : '<span class="muted">—</span>') + '</td>'; };
+      var rowsH = shown.map(function (x) {
+        return '<tr class="link" data-go="profile:' + x.id + '"><td><span class="who">' + U.av(x, 24) + '<span><span class="strong">' + esc(U.name(x)) + '</span> <span class="muted t-small">' + esc(x.pronouns) + '</span></span></span></td><td>' + (x.pos ? U.posLbl(x) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(x.cls) + '</td>' +
+          copyCell(x.phone, ' class="nw"') + copyCell(x.email, '') + '</tr>';
       }).join('');
       body = U.box({ head: '<h2 class="t-section">' + (st.filtered ? people.length + ' members' : D.counts[tab] + ' members') + '</h2>',
         body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + roSort('name', 'Name') + '</th><th>Position</th><th>' + roSort('cls', 'PNM class') + '</th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' }) +
         U.pager({ total: D.counts[tab] });
     } else {
       // Phones and tablets: rows (no copy buttons: the directory doesn't copy contacts).
-      body = U.box({ body: people.map(memberRow).join('') }) + (st.filtered ? '' : roMore);
+      body = U.box({ body: shown.map(memberRow).join('') }) + (st.filtered ? '' : roMore);
     }
     var overlay = fOpen && ctx.size === 'phone' ? filterPanel(ctx, fs) : ''; // tablet and desktop: the popover sits under the Filter button
     // Kingsley, 2026-12-08: no drawer and no full profile beside the list. On desktop a row (or card) picks the member and the
@@ -814,7 +828,7 @@ window.SCR = (function () {
   function filterPanel(ctx, fs) {
     fs = fs || { list: '', tab: 'Active', n: 0 };
     var classes = [], positions = [];
-    D.members.forEach(function (x) { if (classes.indexOf(x.cls) < 0) classes.push(x.cls); if (x.pos && positions.indexOf(x.pos) < 0) positions.push(x.pos); });
+    (window.TD ? TD.get('roster.people', D.members) : D.members).forEach(function (x) { if (classes.indexOf(x.cls) < 0) classes.push(x.cls); if (x.pos && positions.indexOf(x.pos) < 0) positions.push(x.pos); });
     var termN = function (c) { var p = String(c).split(' '); return +p[1] * 2 + (p[0] === 'Fall' ? 1 : 0); };
     classes.sort(function (a, b) { return termN(b) - termN(a); }); positions.sort();
     var inner = roCombo('PNM class', 'Any PNM class', 'fCls', fs.list, fs.cls, classes) + roCombo('Position', 'Any position', 'fPos', fs.list, fs.pos, positions) +
@@ -857,7 +871,7 @@ window.SCR = (function () {
     // right-aligned, 4px below the app bar. Desktop: above the sidebar's account button, left-aligned, 4px above it.
     var me = ME();
     ctx.acctOpen = true;
-    var items = '<div class="menu-who"><div class="row-title">' + esc(U.name(me)) + '</div><div class="row-meta">' + esc(me.email) + '</div></div><div class="menu-div"></div>' +
+    var items = '<div class="menu-who"><div class="row-title" title="' + esc(U.name(me)) + '">' + esc(U.name(me)) + '</div><div class="row-meta">' + esc(me.email) + '</div></div><div class="menu-div"></div>' +
       '<a href="#" class="menu-item" role="menuitem" data-go="profile:' + D.me + '">' + I('user', 16) + 'Your profile</a><a href="#" class="menu-item" role="menuitem" data-go="settings">' + I('settings', 16) + 'Settings</a><div class="menu-div"></div><a href="#" class="menu-item" role="menuitem" data-go="signin">' + I('log-out', 16) + 'Sign out</a>';
     var pos = isD(ctx) ? (ctx.navMini ? 'left:8px' : 'left:16px') + ';bottom:60px' : 'top:60px;right:12px'; // desktop: the sidebar's padding (8px in the collapsed strip); 16px + the 40px button + 4px from the bottom
     return '<div class="backdrop clear" data-act="close-overlay"></div><div class="popover menu acct-menu open-in' + (isD(ctx) ? ' up' : '') + '" style="' + pos + '" role="menu" aria-label="Account">' + items + '</div>';
@@ -949,6 +963,9 @@ window.SCR = (function () {
     return A;
   }
   function annText(ctx, st) {
+    // st.errs (every error at once): the text left empty (Forms, 2026-12-08: "Write the announcement before posting it.").
+    if (st.errs) return '<div class="field has-err"><div class="f-label"><span>Text</span></div><textarea class="ta lp-ta error" id="ann-text" data-lp-ta aria-label="Text" aria-invalid="true" rows="3"></textarea>' +
+      '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Write the announcement before posting it.</span></div></div>';
     var A = annLinks(ctx, st);
     return '<div class="field"><div class="f-label"><span>Text</span></div><textarea class="ta lp-ta" id="ann-text" data-lp-ta aria-label="Text" rows="' + Math.max(3, A.text.split('\n').length + 1) + '">' + esc(A.text) + '</textarea>' +
       '<div class="lp-list">' + U.annCards(A, true) + '</div>' + (A.limit ? '<div class="lp-note">Only the first 3 links get a preview.</div>' : '') + '</div>';
@@ -970,7 +987,12 @@ window.SCR = (function () {
     // Post: a green split button, "Post" with Post now or Schedule… (blog.js › annExtras).
     var px = window.ANN_X ? window.ANN_X.post(ctx, st) : { desk: '', bar: '', overlay: '' };
     var buttons = isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + px.desk + U.btn('Cancel', { v: 'invisible', go: 'announcements' }) + '</div>' : '';
-    return { nav: 'announcements', back: 'Announcements', width: 'form', body: pageHead(ctx, 'New announcement') + '<div class="form">' + form + buttons + '</div>', overlay: px.overlay,
+    // st.errs: Post with every problem at once (Forms: two or more errors get a danger flash at the top listing each, linked to its field).
+    var probs = !st.errs ? [] : [['#ann-text', 'Write the announcement before posting it.'], st.aud === 'types' && !String(st.types == null ? 'act' : st.types).split(',').filter(Boolean).length ? ['#ann-types', 'Choose at least one account type.'] : null,
+      st.bn && st.bnText == null ? ['#ax-bntext', 'Keep the banner to 120 characters.'] : null, st.bn ? ['#ax-bnuntil', 'Choose when the banner ends.'] : null,
+      st.pop && !st.popTitle ? ['#ax-poptitle', 'Give the pop-up a title.'] : null].filter(Boolean);
+    var errFlash = probs.length > 1 ? U.flash('danger', 'Fix ' + probs.length + ' problems before posting.', probs.map(function (x) { return '<a href="' + x[0] + '" class="ul">' + esc(x[1]) + '</a>'; }).join('<br>')) + '<div style="height:16px"></div>' : '';
+    return { nav: 'announcements', back: 'Announcements', width: 'form', body: pageHead(ctx, 'New announcement') + errFlash + '<div class="form">' + form + buttons + '</div>', overlay: px.overlay,
       actionBar: px.bar + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'announcements' }) };
   };
   // Priority: two levels (Kingsley, 2026-12-08), each described under the select. Banners and pop-ups are the form's optional sections.
@@ -1140,7 +1162,7 @@ window.SCR = (function () {
   // Closing an event. st.decisions overrides; st.overlay: confirm | credit | menu
   S.close = function (ctx, st) {
     st = st || {};
-    var e = findEvent(st.id || 'p1');
+    var e = findEvent(st.id || 'p1') || (window.TD ? TD.typical('past').filter(function (x) { return x.id === (st.id || 'p1'); })[0] : null); // New chapter has no past events: the sample one
     var rows = D.attendance.map(function (a, i) { var d = st.decisions ? st.decisions[i] : a.d; return { a: a, d: d, m: D.member(a.id) }; });
     // Extra credit (decided 2026-12-06): with st.extra, the event gives its chair and its drivers 1h on top, named under their names.
     var XC = st.extra ? { nw: 'Chair · +1h', mb: 'Drove · +1h', gl: 'Drove · +1h' } : {};

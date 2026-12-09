@@ -214,17 +214,28 @@ window.DEMO = (function () {
     // ?data=busy|new|edge|typical after the screen: switch the test data, then open the screen without it.
     var dq = /\?(?:.*&)?data=(typical|busy|new|edge)\b/.exec(asked);
     if (asked.indexOf('?') >= 0) asked = asked.slice(0, asked.indexOf('?'));
-    if (dq && (dq[1] !== DATASET || !dataReady)) { dataReady = true; setData(dq[1], { quiet: true }); }
+    // The QA scenarios page's Open links (js/qa.js): &fresh starts the set over (as if just switched to, from no screen),
+    // &size= picks the width, and &s= is a JSON patch merged into the demo's state once the screen is open (a view, a tab, a dialog).
+    var qs = m[1].indexOf('?') >= 0 ? new URLSearchParams(m[1].slice(m[1].indexOf('?') + 1)) : null, patch = null, qsize = qs && qs.get('size');
+    if (qs && qs.get('s')) { try { patch = JSON.parse(qs.get('s')); } catch (e) { patch = null; } }
+    if (qs && qs.has('fresh')) { dataReady = true; setData(dq ? dq[1] : DATASET, { quiet: true }); S.stack = []; S.route = '__qa'; S.params = {}; S.overlay = null; S.panel = null; }
+    else if (dq && (dq[1] !== DATASET || !dataReady)) { dataReady = true; setData(dq[1], { quiet: true }); }
+    if (qsize && SIZES[qsize]) { S.size = qsize; remember(); }
     if (/[?&]popups=seen/.test(m[1])) S.mr = null; // ?popups=seen: the set's pop-ups count as seen (for screenshots of what's under them)
+    var after = function () { if (patch) { merge(S, patch); render(false); } };
     if (m[1].indexOf('?') >= 0) { try { history.replaceState(null, '', '#demo/' + asked); } catch (e) { /* file:// */ } }
-    if ('#demo/' + asked === hashOf()) { if (m[1].indexOf('?') >= 0) { render(false); return true; } return false; }
+    if ('#demo/' + asked === hashOf()) { if (m[1].indexOf('?') >= 0) { render(false); after(); return true; } return false; }
     // Only a screen the demo knows, and the demo's own copy of its name: anything else opens Home.
+    if (qs && qs.has('fresh')) knowTarget(asked); // the QA page's own links name screens the jump list doesn't (a Busy member's profile)
     var target = knownTarget(asked) || knownTarget(asked.replace(/^sys:/, '')) || 'home';
     var top = S.stack[S.stack.length - 1];
-    go(target, { fromHash: true, pop: !!top && key(top.route, top.params) === target.replace(/^sys:/, '') });
+    go(target, { fromHash: true, replace: !!(qs && qs.has('fresh')), pop: !!top && key(top.route, top.params) === target.replace(/^sys:/, '') });
     if (target !== asked) syncHash(true); // an unknown address shows Home, and says so
+    after();
     return true;
   }
+  // Merges a plain-object patch into the demo's state: objects merge key by key; anything else (arrays too) replaces.
+  function merge(to, from) { for (var k in from) { var v = from[k]; if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object' && !Array.isArray(to[k])) merge(to[k], v); else to[k] = v; } return to; }
   function go(target, opt) {
     opt = opt || {};
     // The officer table with unsaved cells asks first (Members and access › The officer table › Editing; Table › Editable cells).
@@ -383,6 +394,8 @@ window.DEMO = (function () {
   // design file's canvas runs it on every frame, so a frame shows the same wiring the demo uses.
   function tag(root) {
     var tables = root.querySelectorAll('table');
+    // Home's Announcements: "Read more" only where the text is really cut at 3 lines (measured after drawing, not guessed).
+    root.querySelectorAll('.ann-clamp').forEach(function (p) { var m = p.parentNode.querySelector('.ann-more'); if (m && p.clientHeight) m.hidden = !(p.scrollHeight > p.clientHeight + 1); });
     root.querySelectorAll('button, a, [role=button]').forEach(function (el) {
       if (!dxFree(el)) return;
       var lab = el.getAttribute('aria-label') || '', txt = el.textContent.trim().replace(/\s+/g, ' ');
@@ -579,7 +592,7 @@ window.DEMO = (function () {
         S.loading = id; render(true);
         setTimeout(function () { S.loading = null; S.my[id] = 'signed'; toast('Signed up.', 'ok', { type: 'signup', id: id }); render(true); }, 700);
         return;
-      case 'undo': var u = S.toast && S.toast.undo; S.toast = null; if (u && u.type === 'signup') S.my[u.id] = 'none'; if (u && u.type === 'cancel') S.my[u.id] = 'signed'; if (u && u.type === 'tick' && S.rs.tasks && S.rs.tasks.ticked) S.rs.tasks.ticked[u.id] = false; break;
+      case 'undo': var u = S.toast && S.toast.undo; S.toast = null; if (u && u.fn) u.fn(); if (u && u.type === 'signup') S.my[u.id] = 'none'; if (u && u.type === 'cancel') S.my[u.id] = 'signed'; if (u && u.type === 'tick' && S.rs.tasks && S.rs.tasks.ticked) S.rs.tasks.ticked[u.id] = false; break;
       case 'cancel-signup': S.my[id] = 'none'; toast('Removed from the list.', 'ok', { type: 'cancel', id: id }); break;
       case 'waitsheet': S.overlay = 'waitsheet'; break;
       case 'wait-auto': S.waitAsk = false; break;
@@ -662,8 +675,9 @@ window.DEMO = (function () {
       case 'calshowall': S.cal.hidden = []; break;
       case 'calclear': S.cal.hidden = []; S.cal.show = 'all'; break; // the filter panel's Clear all
       case 'calsel': S.cal.sel = +v; break;
-      case 'calday': S.cal.dayPop = +v; S.cal.pop = null; break;
-      case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone') { go('event:' + en.id); return; } S.cal.pop = v; S.cal.dayPop = null; break;
+      case 'calday': S.cal.dayPop = v.indexOf(':') >= 0 ? v : +v; S.cal.pop = null; break; // a crowded hour's chip: "day:hour-end", only that hour's events
+      case 'caldayview': { var cdv = v.split(':'); S.cal.view = 'day'; S.cal.date = S.cal.sel = +cdv[0]; S.cal.pop = S.cal.dayPop = null; if (cdv[1] && window.CAL.scrollOnce) window.CAL.scrollOnce(+cdv[1].split('-')[0]); render(); return; } // phones have no day popover: a crowded hour's "+N more" opens that day
+      case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone') { S.cal.dayPop = null; go('event:' + en.id); return; } S.cal.pop = v; S.cal.dayPop = null; break;
       // The event popover's actions, as on the event page. S.cal.over keeps the member's changes without touching data.js.
       case 'calsignup': case 'calaccept': { var ce = window.CAL.findEntry(S.cal.pop); if (ce) { S.cal.over[S.cal.pop] = { k: 's', held: false, full: false, waiting: false }; if (S.my[ce.id] !== undefined) S.my[ce.id] = 'signed'; } S.cal.pop = null; toast(S.gc !== 'none' && S.gcAuto ? 'Signed up. Added to Google Calendar.' : 'Signed up.'); break; }
       case 'calcancel': { var cx = window.CAL.findEntry(S.cal.pop); if (cx) { S.cal.over[S.cal.pop] = { k: 'c', held: false }; if (S.my[cx.id] !== undefined) S.my[cx.id] = 'none'; } S.cal.pop = null; toast('Removed from the list.'); break; }

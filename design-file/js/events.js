@@ -24,7 +24,8 @@
   var CAR_ROW = { none: 'No one’s driving yet', riding: 'You’re riding with Jordan Lee', driving: 'You’re driving · 1 seat left', stopped: 'You don’t have a seat' };
 
   /* ---------- Shared pieces ---------- */
-  function findEvent(id) { var all = D.events.concat(D.past); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return D.events[1]; }
+  // A sample screen's event (e1, p1) that a test data set doesn't have (New chapter has none) comes from Typical.
+  function findEvent(id) { var all = D.events.concat(D.past); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; if (window.TD && TD.active() !== 'typical') { all = TD.typical('events').concat(TD.typical('past')); for (i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return D.events[1] || D.events[0] || TD.typical('events')[1]; } return D.events[1]; }
   // A sheet's or dialog's buttons: phones and tablets list the main button first (tablets reverse it on screen), desktop puts Cancel first.
   function foot(ctx, main, other) { return isD(ctx) ? (other ? other('md') : '') + main('md') : main('lg') + (other ? other('lg') : ''); }
   function cancelBtn(text) { return function (size) { return U.btn(text || 'Cancel', { size: size, act: 'close-overlay', attrs: { 'data-autofocus': '' } }); }; }
@@ -67,7 +68,8 @@
   function upRows(st, trash) {
     var h = '', i;
     for (i = 0; i < Math.min(+st.up || 0, UPLOADS.length); i++) { var u = UPLOADS[i]; if (!fileGone(st, u[0])) h += fileLink(u[0], u[1], u[2], trash ? trash(u[0]) : ''); }
-    for (i = 0; i < Math.min(+st.links || 0, LINKS.length); i++) { var k = LINKS[i]; if (!fileGone(st, k[0])) h += fileLink(k[0], k[1], k[2], trash ? trash(k[0]) : '', k[3]); }
+    // A link has nothing to delete, so removing one asks nothing: it goes at once, with "Link removed." and Undo (File upload field, 2026-12-08).
+    for (i = 0; i < Math.min(+st.links || 0, LINKS.length); i++) { var k = LINKS[i]; if (!fileGone(st, k[0])) h += fileLink(k[0], k[1], k[2], trash ? trash(k[0]).replace(/data-act="[^"]*"/, 'data-act="ev:frm:' + U.esc(k[0]) + ':link"') : '', k[3]); }
     return h;
   }
   function upping(st) { return st.uploading === true ? U.fileRow({ name: UPLOADS[(+st.up || 0) % UPLOADS.length][0], uploading: '1.2 of 3.4 MB', pct: 35 }) : ''; }
@@ -352,7 +354,7 @@
     var serr = !!st.seriesErr;
     var ends = function (inSheet) {
       var by = st.endsBy || 'on', bad = serr && !inSheet;
-      return '<div class="evf-ends">' + radios('Ends', ['<div class="check-row ev-endrow"><span data-act="ev:set:endsBy:on" class="rb' + (by === 'on' ? ' on' : '') + '" role="radio" aria-checked="' + (by === 'on') + '" aria-label="On a date"></span><span>On</span>' + dateCtl(ctx, st, inSheet ? 'dend2' : 'dend', bad ? 16 : f.dend, { aria: 'Last date', err: bad }) + '</div>' + (bad ? '<div class="f-err ev-enderr">' + I('circle-alert', 16) + '<span>Choose an end date after the event’s date.</span></div>' : ''),
+      return '<div class="evf-ends">' + radios('Ends', ['<div class="check-row ev-endrow"><span data-act="ev:set:endsBy:on" class="rb' + (by === 'on' ? ' on' : '') + '" role="radio" aria-checked="' + (by === 'on') + '" aria-label="On a date"></span><span>On</span>' + dateCtl(ctx, st, inSheet ? 'dend2' : 'dend', bad ? 16 : f.dend, { aria: 'Last date', err: bad }) + '</div>' + (bad ? '<div class="f-err ev-enderr">' + I('circle-alert', 16) + '<span>Pick an end date after the first one.</span></div>' : ''),
         '<div class="check-row ev-endrow"><span data-act="ev:set:endsBy:after" class="rb' + (by === 'after' ? ' on' : '') + '" role="radio" aria-checked="' + (by === 'after') + '" aria-label="After a number of events"></span><span>After</span>' + liveIn('endsN', f.endsN, { w: 72, cls: 'ev-num', aria: 'How many events', num: true }) + '<span class="muted">events</span></div>']) +
         (inSheet || bad ? '' : '<div class="t-small muted" style="margin-top:8px">' + (f.rep === 'rule' ? 'Every 2 weeks on Tuesday and Thursday, 8 events, until Thu, May 6.' : f.rep === 'day' ? 'Every day, 8 events, until ' + dayLbl(f.ds + 7) + '.' : f.rep === 'month' ? 'Every month, 8 events, until ' + dayLbl(f.ds + 7 * 35) + '.' : 'Every ' + WDL[wdOf(f.ds)] + ', 8 events, until ' + dayLbl(f.ds + 49) + '.') + '</div>') + '</div>';
     };
@@ -425,7 +427,7 @@
     var probs = [];
     if (errTitle) probs.push(['#evf-title', 'Title: add a title.']);
     if (errEnd) probs.push(['#evf-e', 'Ends: enter an end time after the start time.']);
-    if (serr && f.rep !== 'none') probs.push(['#', 'Ends: choose an end date after the event’s date.']);
+    if (serr && f.rep !== 'none') probs.push(['#', 'Ends: pick an end date after the first one.']);
     if (cerr) probs.push(['#ev-checkin', 'Check-in closes: keep check-in open for at least 30 minutes.']);
     if (st.audErr && someSign) probs.push(['#', 'Who can sign up: PNMs can’t see this event.']);
     if (st.linkErr) probs.push(['#', 'Linked events: make the shares add up to 100%.']);
@@ -610,7 +612,7 @@
     }).join('');
     var noone = !signedN && !guests.length;
     // Guests first, so the organiser's guest menu opens near the top of the scrolling list.
-    var list = noone ? U.box({ title: 'Sign-up list', counter: 0, body: U.emptyRow('No one has signed up yet.') })
+    var list = noone ? U.box({ title: 'Sign-up list', counter: 0, body: '<div class="row-empty">No one has signed up yet.' + (org ? ' <a href="#" data-act="ev:ov:share">Share event</a>' : '') + '</div>' }) // Nobody yet (2026-12-08): the organiser gets Share event
       : SCR.signupList(ctx, { cls: st.overlay === 'guestmenu' ? 'ev-ovf' : '', title: 'Sign-up list', counter: signedN + guests.length, aside: guests.length ? signedN + ' members · ' + guests.length + ' guests' : '', body: listRows });
     var listBlock = '<div style="margin-top:24px">' + list + '</div>';
 
@@ -997,7 +999,12 @@
       case 'fpick': { var rp = routeSt(), pq = b.split(':'); ensure(rp); rp.ds = rp.de = +a; rp.s = 7 + pq[0] / 2; rp.e = 7 + pq[1] / 2; rp.allDay = false; rp.terr = null; rp.open = null; break; }
       case 'pview': routeSt().photo = a; routeSt().pmenu = ''; Sd.overlay = 'ev-photo'; break;
       case 'fupload': { var ru = routeSt(); if (ru.uploading === true) return true; ru.uploading = true; api.render(); setTimeout(function () { ru.uploading = false; ru.up = (+ru.up || 0) + 1; api.render(); }, 1200); return true; }
-      case 'frm': { var rm = routeSt(); rm.gone = (rm.gone ? rm.gone + '|' : '') + a; rm.pmenu = ''; Sd.overlay = null; if (b !== 'quiet') api.toast('Removed.'); break; }
+      case 'frm': {
+        var rm = routeSt(), was = rm.gone; rm.gone = (rm.gone ? rm.gone + '|' : '') + a; rm.pmenu = ''; Sd.overlay = null;
+        if (b === 'link') api.toast('Link removed.', 'ok', { fn: function () { rm.gone = was; } }); // Undo puts it back
+        else if (b !== 'quiet') api.toast('Removed.');
+        break;
+      }
       case 'fweek': routeSt().hw = a === '0' ? 0 : (+routeSt().hw || 0) + (+a); break;
       case 'fsave': {
         var rf = routeSt(), fe = rf.mode === 'edit'; ensure(rf);

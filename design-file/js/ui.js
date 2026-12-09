@@ -24,7 +24,8 @@ window.U = (function () {
     Object.keys(D.calColors || {}).forEach(function (k) { if (name.indexOf(k) === 0 && (!m || k.length > m.length)) m = k; });
     return m ? D.calColors[m] : null;
   }
-  function reqLbl(text) { var c = colorOf(text); return c ? '<span class="lbl req c-' + c + '"><span class="lt">' + esc(text) + '</span></span>' : lbl('', text); }
+  // A credit of 0 (an event that counts but gives no credit) reads "No credit", a default label (Components › Label, 2026-12-08).
+  function reqLbl(text) { if (/ 0$/.test(String(text))) return lbl('', 'No credit'); var c = colorOf(text); return c ? '<span class="lbl req c-' + c + '"><span class="lt">' + esc(text) + '</span></span>' : lbl('', text); }
   function calDot(name, big) { var c = colorOf(name); return c ? '<i class="cdot c-' + c + (big ? ' d10' : '') + '" aria-hidden="true"></i>' : ''; }
   function swatches(name, o) {
     o = o || {}; var cur = o.cur || colorOf(name); // o.cur: a color just chosen
@@ -34,6 +35,14 @@ window.U = (function () {
     }).join('') + '</div>';
   }
   function lbl(v, text, icon) { return '<span class="lbl' + (v ? ' ' + v : '') + '">' + (icon ? I(icon, 16) : '') + '<span class="lt">' + esc(text) + '</span></span>'; }
+  // A member's position in a list (2026-12-08): with several, the first (the chapter's position order) and a "+2" label after it
+  // counting the rest; the label's tooltip has the full list (the profile lists them all). m.positions: [[position, group]].
+  function posLbl(m, pos) {
+    var ps = m && m.positions;
+    if (ps && ps.length > 1) return '<span class="pos-lbls">' + lbl('', ps[0][0]) + '<span class="lbl pos-more" title="' + esc(ps.map(function (p) { return p[0]; }).join(', ')) + '" aria-label="' + esc((ps.length - 1) + ' more positions: ' + ps.slice(1).map(function (p) { return p[0]; }).join(', ')) + '"><span class="lt">+' + (ps.length - 1) + '</span></span></span>';
+    pos = pos != null ? pos : m && m.pos;
+    return pos ? lbl('', pos) : '';
+  }
   function counter(n) { return '<span class="counter"><span class="lt">' + esc(n) + '</span></span>'; }
   // The drawn HQ monogram (DESIGN.md › Logo mark and app icon), 68% of the square at these sizes.
   var MONO = '<svg viewBox="0 0 512 512" aria-hidden="true"><g fill="currentColor" transform="translate(256 256) scale(1.36) translate(-256 -256)"><path d="M127 196H151V245H199V196H223V316H199V267H151V316H127Z"/><path fill-rule="evenodd" d="M249 256a63.5 63.5 0 1 0 127 0a63.5 63.5 0 1 0-127 0ZM274 256a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0-77 0Z"/><path d="M334.8 271.2L382.8 319.2L365.2 336.8L317.2 288.8Z"/></g></svg>';
@@ -509,7 +518,7 @@ window.U = (function () {
     });
   }
 
-  return { esc: esc, plain: plain, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
+  return { esc: esc, plain: plain, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, posLbl: posLbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
     progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, banner: banner, toast: toast,
     fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
     selectBtn: selectBtn, selectItems: selectItems, pager: pager, descSelect: descSelect, duration: duration, readDuration: readDuration, linkMeta: linkMeta, linkCard: linkCard, linkText: linkText, annCards: annCards, isUrl: lpIsUrl };

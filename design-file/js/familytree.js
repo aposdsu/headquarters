@@ -44,10 +44,25 @@
   var typeWord = function (mm) { return mm.type === 'Alum' ? 'Alumni' : mm.type; };
   // Drawn under a big: their littles by first big, and the littles who have them as a second, official big.
   var KIDS = {};
-  Object.keys(BIG).forEach(function (k) { (KIDS[BIG[k]] = KIDS[BIG[k]] || []).push(k); });
-  Object.keys(BIG2).forEach(function (k) { BIG2[k].forEach(function (b) { if (b[1] === 'official') (KIDS[b[0]] = KIDS[b[0]] || []).push(k); }); });
-  // Littles sit in PNM class order, oldest first, then by first name.
-  Object.keys(KIDS).forEach(function (b) { KIDS[b].sort(function (x, y) { var a = M(x), c = M(y); return termN(a.cls) - termN(c.cls) || a.first.localeCompare(c.first); }); });
+  function buildKids() {
+    KIDS = {};
+    Object.keys(BIG).forEach(function (k) { (KIDS[BIG[k]] = KIDS[BIG[k]] || []).push(k); });
+    Object.keys(BIG2).forEach(function (k) { BIG2[k].forEach(function (b) { if (b[1] === 'official') (KIDS[b[0]] = KIDS[b[0]] || []).push(k); }); });
+    // Littles sit in PNM class order, oldest first, then by first name.
+    Object.keys(KIDS).forEach(function (b) { KIDS[b].sort(function (x, y) { var a = M(x), c = M(y); return termN(a.cls) - termN(c.cls) || a.first.localeCompare(c.first); }); });
+  }
+  buildKids();
+  // The test data sets (js/testdata.js) give their own tree: tree.big, tree.big2, tree.fams, tree.nofam. Each screen and
+  // FAMTREE call starts with sync(), which swaps the tree in (or Typical's back) when the set changed.
+  var BASE = { big: BIG, big2: BIG2, fams: FAMS, nofam: NOFAM }, synced = 'typical';
+  function sync() {
+    var T = window.TD, now = T ? T.active() : 'typical';
+    if (now === synced) return;
+    synced = now;
+    BIG = T ? T.get('tree.big', BASE.big) : BASE.big; BIG2 = T ? T.get('tree.big2', BASE.big2) : BASE.big2;
+    FAMS = T ? T.get('tree.fams', BASE.fams) : BASE.fams; NOFAM = T ? T.get('tree.nofam', BASE.nofam) : BASE.nofam;
+    buildKids();
+  }
   var kids = function (id) { return KIDS[id] || []; };
   // Every big and every little, each with its kind of link: [[id, 'official' | 'unofficial']].
   function bigsOf(id) { return (BIG[id] ? [[BIG[id], 'official']] : []).concat(BIG2[id] || []); }
@@ -324,10 +339,11 @@
   // may edit the tree but not manage families. st.overlay: picker | person | person-menu | family | edit | loop | edit-start | littles.
   // st.fit (drawn fitted). st.loading, st.empty, st.error.
   S.familyTree = function (ctx, st) {
+    sync();
     st = st || {};
     var view = st.view || 'member', perms = permsOf(st), d = isD(ctx), ph = isP(ctx);
     var list = st.mode === 'list' || st.mode === '1';
-    var chosen = st.sel || null;
+    var chosen = st.sel && M(st.sel) ? st.sel : null; // someone this data set doesn't have: nobody chosen
     var sel = chosen || (view === 'start' ? 'cw' : D.me); // the List view always has a member; the Tree view centres on them
     var fam = view === 'all' ? null : view === 'family' ? (st.fam || 'Phoenix') : famOf(sel);
     if (view === 'family' && famMembers(fam).indexOf(sel) < 0) { sel = null; chosen = null; } // a family on its own: nobody chosen until a person is
@@ -337,7 +353,7 @@
     var wide = !ph; // the List view's detail layout: tablet and desktop
     var page = function (b) { return { nav: 'roster', back: 'Members', body: b, overlay: overlay, toast: st.toast }; };
 
-    if (st.empty) {
+    if (st.empty || (!FAMS.length && !NOFAM.length)) { // a chapter with no bigs on record yet (test data: New chapter)
       main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: perms.edit ? 'Find a member above, then add their big. Bigs can also be added from a member’s profile.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
       return page(body + main);
     }
@@ -452,8 +468,9 @@
   // Everyone in a family (the family facts' link row): one box per line, its members grouped by PNM class, newest first.
   // Someone an official big brings in from another family is listed under that big's line, saying which family is their own.
   S.familyMembers = function (ctx, st) {
+    sync();
     st = st || {};
-    var fam = st.fam || 'Phoenix', c = famCounts(fam), d = isD(ctx);
+    var fam = st.fam || (FAMS[0] ? FAMS[0][0] : 'No family'), c = famCounts(fam), d = isD(ctx);
     var boxes = linesOf(fam).map(function (r) {
       var ids = under(r), by = {};
       ids.forEach(function (id) { (by[M(id).cls] = by[M(id).cls] || []).push(id); });
@@ -475,6 +492,7 @@
 
   // Manage families: the list page pattern. Only with "Manage families".
   S.families = function (ctx, st) {
+    sync();
     st = st || {};
     var act = !isP(ctx) ? U.btn('New family', { v: 'primary', size: 'lg', go: 'family-form' }) : U.btn('', { v: 'icon', icon: 'plus', aria: 'New family', size: 'lg', go: 'family-form' });
     var nf = famCounts('No family');
@@ -486,30 +504,34 @@
 
   // A family's form: name, the lines in it, and deleting it.
   S.familyForm = function (ctx, st) {
+    sync();
     st = st || {};
-    var d = isD(ctx), c = famCounts('Phoenix');
-    var lines = linesOf('Phoenix').map(function (r) { return U.chosen({ lead: U.av(M(r), 32), name: lineName(r), meta: plural(under(r).length, 'member', 'members') + ' · starts ' + M(r).cls }); }).join('');
-    var body = '<h1 class="t-page" style="margin-bottom:8px">Phoenix family</h1>' +
-      U.field({ label: 'Name', inp: { value: 'Phoenix' } }) +
+    // st.fam: which family (the first, to start). With no families yet (test data: New chapter) it's the New family form.
+    var fam = st.fam || (FAMS[0] ? FAMS[0][0] : ''), d = isD(ctx), c = famCounts(fam);
+    var lines = linesOf(fam).map(function (r) { return U.chosen({ lead: U.av(M(r), 32), name: lineName(r), meta: plural(under(r).length, 'member', 'members') + ' · starts ' + M(r).cls }); }).join('');
+    var body = '<h1 class="t-page" style="margin-bottom:8px">' + (fam ? esc(fam) + ' family' : 'New family') + '</h1>' +
+      U.field({ label: 'Name', inp: { value: fam, ph: fam ? '' : 'Family name' } }) +
       U.field({ label: 'Lines', hint: 'Search for the member each line starts with. A line moved here leaves its old family.', inp: { icon: 'search', ph: 'Search members who start a line' } }) +
-      '<div class="box" style="margin-top:8px">' + lines + '</div><p class="t-small muted" style="margin-top:8px">' + c.n + ' members in ' + c.lines + ' lines</p>' +
-      '<div style="margin-top:32px">' + U.btn('Delete family…', { v: 'danger-outline', size: d ? 'md' : 'lg', act: 'rs:family-form:overlay:delete' }) + '</div>';
-    var foot = d ? '<div class="btn-row" style="margin-top:24px">' + U.btn('Save changes', { v: 'primary', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', go: 'families' }) + '</div>' : '';
-    var overlay = st.overlay === 'delete' ? SCR.modal(ctx, { title: 'Delete the Phoenix family?', body: '<p>Its ' + c.lines + ' lines move to No family. Nobody’s bigs or littles change.</p>', stack: !d,
-      foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Delete family', { v: 'danger', act: 'toast:Deleted the Phoenix family.' }) : U.btn('Delete family', { v: 'danger', size: 'lg', act: 'toast:Deleted the Phoenix family.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
-    return { nav: 'roster', back: 'Families', width: 'form', body: body + foot, actionBar: d ? null : U.btn('Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'families' }), overlay: overlay, toast: st.toast };
+      (lines ? '<div class="box" style="margin-top:8px">' + lines + '</div><p class="t-small muted" style="margin-top:8px">' + c.n + ' members in ' + c.lines + ' lines</p>' : '') +
+      (fam ? '<div style="margin-top:32px">' + U.btn('Delete family…', { v: 'danger-outline', size: d ? 'md' : 'lg', act: 'rs:family-form:overlay:delete' }) + '</div>' : '');
+    var foot = d ? '<div class="btn-row" style="margin-top:24px">' + U.btn(fam ? 'Save changes' : 'Create family', { v: 'primary', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', go: 'families' }) + '</div>' : '';
+    var overlay = st.overlay === 'delete' ? SCR.modal(ctx, { title: 'Delete the ' + esc(fam) + ' family?', body: '<p>Its ' + c.lines + ' lines move to No family. Nobody’s bigs or littles change.</p>', stack: !d,
+      foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Delete family', { v: 'danger', act: 'toast:Deleted the ' + fam + ' family.' }) : U.btn('Delete family', { v: 'danger', size: 'lg', act: 'toast:Deleted the ' + fam + ' family.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
+    return { nav: 'roster', back: 'Families', width: 'form', body: body + foot, actionBar: d ? null : U.btn(fam ? 'Save changes' : 'Create family', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'families' }), overlay: overlay, toast: st.toast };
   };
 
   // The facts row on a member's profile (DESIGN.md › Family tree › Where it lives).
   window.FAMTREE = {
     profileFact: function (ctx, mm) {
+      sync();
       var id = mm.id, big = BIG[id], fam = famOf(id);
       if (!big && !kids(id).length) return ''; // not in the tree yet
       var first = famTitle(fam) + ' · ' + lineName(rootOf(id));
       var bigs = bigsOf(id);
       return U.fact('network', esc(first), bigs.length ? (bigs.length > 1 ? 'Bigs: ' : 'Big: ') + esc(bigs.map(function (b) { return nm(b[0]); }).join(', ')) : 'No big on record', { link: true }).replace('<a class="fact row-link" href="#"', '<a class="fact row-link" href="#" data-act="rsm:family-tree:view=member|sel=' + id + '|mode=|overlay=|hide="');
     },
-    big: function (id) { return BIG[id]; }, kids: kids, famOf: famOf
+    big: function (id) { sync(); return BIG[id]; }, kids: function (id) { sync(); return kids(id); }, famOf: function (id) { sync(); return famOf(id); },
+    base: function () { return BASE; } // Typical's tree, for the test data sets to build on
   };
 
   var NAMES = { 'family-tree': 'familyTree', families: 'families', 'family-form': 'familyForm', 'family-members': 'familyMembers' };

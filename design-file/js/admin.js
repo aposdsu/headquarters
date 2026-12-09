@@ -446,8 +446,11 @@
     boxes.push(U.box({ title: 'Email', aside: 'Gmail, through the sending account', body: U.meterRow(email, st.loading) }));
     boxes.push(U.box({ title: 'Background jobs', aside: 'Upstash QStash free plan', body: U.meterRow({ name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 4:00 PM', aria: 'Jobs run today, 40 of 1,000, within limit' }, st.loading) }));
     // In the demo, the figure follows what the system admin deleted on Stored files (window.HQ_SF).
-    var sf = ctx.demo && window.HQ_SF ? window.HQ_SF : { fig: '1.4 of 10 GB', pct: 14, norec: 3 };
-    var files = st.near ? nearRow({ name: 'Files stored', pct: 86, fig: '8.6 of 10 GB', note: '86% used', cost: 'Past 10 GB, R2 charges about $0.015 per GB a month.', aria: 'Files stored, 8.6 of 10 GB, near the limit' })
+    // A test data set's own figure (js/testdata.js 'stored.meter'); what was deleted counts only within the same set.
+    var sfSet = window.TD ? TD.active() : 'typical';
+    var sf = ctx.demo && window.HQ_SF && (window.HQ_SF.set || 'typical') === sfSet ? window.HQ_SF : window.TD ? TD.get('stored.meter', { fig: '1.4 of 10 GB', pct: 14, norec: 3 }) : { fig: '1.4 of 10 GB', pct: 14, norec: 3 };
+    // From 80% the meter says Near the limit (System page › File storage).
+    var files = st.near || sf.pct >= 80 ? nearRow({ name: 'Files stored', pct: st.near ? 86 : Math.round(sf.pct), fig: st.near ? '8.6 of 10 GB' : sf.fig, note: (st.near ? 86 : Math.round(sf.pct)) + '% used', cost: 'Past 10 GB, R2 charges about $0.015 per GB a month.', aria: 'Files stored, 8.6 of 10 GB, near the limit' })
       : U.meterRow({ name: 'Files stored', state: 'ok', pct: sf.pct, fig: sf.fig, note: 'No monthly reset', aria: 'Files stored, ' + sf.fig + ', within limit' }, st.loading);
     // The system admin: a "Stored files" link in the aside (2026-12-08), and a last row when the daily check found files HQ has no record of.
     var SF_OPEN = 'rsm:stored-files:kind=|status=|before=|q=|fo=|sel=|more=|overlay=|tip=';
@@ -466,6 +469,7 @@
     if (st.emailOut) { look.push('Emails run out around 8 PM'); danger = true; }
     if (st.fail) look.push('Emails sent today couldn’t be read');
     if (st.near) look.push('File storage is 86% used');
+    else if (sf.pct >= 80) { var nearLook = 'File storage is ' + Math.round(sf.pct) + '% used'; LOOK_TO[nearLook] = 'Files stored'; look.push(nearLook); } // a test data set's (Busy: 86%)
     if (gb) { look.push('Sending account disconnected'); danger = true; }
     if (st.overdue) { look.push('Backup overdue'); danger = true; }
     var summary = st.loading ? '' : look.length ? U.flash(danger ? 'danger' : 'attention', look.length === 1 ? '1 thing needs a look' : look.length + ' things need a look', null, { extra: '<ul class="ad-look">' + look.map(function (t) { return '<li><a href="#" data-act="dx-jump" data-to="' + esc(LOOK_TO[t] || '') + '">' + esc(t) + '</a></li>'; }).join('') + '</ul>' }) : '<p class="t-small muted">Everything is within its limit.</p>';
@@ -657,15 +661,15 @@
      busy (Deleting…) ; empty (nothing stored yet) ; loading. */
   var SF = 'stored-files';
   // The By kind box: [key, name, icon, count, MB]. Placeholder totals: 657 files, 1,433.6 MB (1.4 GB).
-  var SF_KINDS = [['photo', 'Profile photos', 'user', 212, 84], ['ann', 'Announcement images', 'megaphone', 46, 61], ['desc', 'Images in descriptions', 'image', 88, 37],
+  var SF_KINDS0 = [['photo', 'Profile photos', 'user', 212, 84], ['ann', 'Announcement images', 'megaphone', 46, 61], ['desc', 'Images in descriptions', 'image', 88, 37],
     ['event', 'Event files', 'file-text', 134, 198], ['checkin', 'Check-in photos', 'camera', 57, 142], ['task', 'Task uploads', 'list-checks', 71, 44],
     ['store', 'Store photos', 'shopping-bag', 18, 23], ['logo', 'Logo', 'frame', 1, 0.2], ['backup', 'Backups', 'archive', 30, 844.4]];
-  var SF_KIND = {}; SF_KINDS.forEach(function (k) { SF_KIND[k[0]] = k; });
+  var SF_KINDS = SF_KINDS0, SF_KIND = {}; SF_KINDS.forEach(function (k) { SF_KIND[k[0]] = k; });
   // Belongs to: [what, where it goes, its group in What changes (past: a past event)]
   var SF_P1 = ['Blood drive volunteers, Sat, Mar 13', 'event:p1', 'past'], SF_P2 = ['Coffee social, Wed, Mar 10', 'event:p2', 'past'], SF_P3 = ['Park cleanup at Balboa, Sat, Mar 6', 'event:p3', 'past'];
   var SF_E1 = ['Beach cleanup at Mission Bay, Sat, Mar 20', 'ev-org', 'event'], SF_BK = ['Backups', 'sys:system', 'backup'];
   // [id, name, kind, belongs (null: Nothing), MB, uploaded, by (a member id, 'HQ', or '' when nobody knows), status, deleted [date, by]]
-  var SF_FILES = [
+  var SF_FILES0 = [
     ['bk15', 'hq-backup-2027-03-15.sql.gz', 'backup', SF_BK, 28.4, '2027-03-15', 'HQ', 'use'], ['bk14', 'hq-backup-2027-03-14.sql.gz', 'backup', SF_BK, 28.3, '2027-03-14', 'HQ', 'use'],
     ['cd', 'Blood drive consent form.pdf', 'event', SF_P1, 6.2, '2027-03-08', 'pr', 'use'], ['bm', 'Balboa park map.pdf', 'event', SF_P3, 5.6, '2027-03-01', 'pr', 'use'],
     ['bs', 'Blood drive sign-up sheet.pdf', 'event', SF_P1, 4.8, '2027-03-08', 'pr', 'use'], ['ur1', 'upload-7f3a2c.jpg', 'photo', null, 4.1, '2027-03-11', '', 'norec'],
@@ -686,11 +690,22 @@
   var SF_TWELVE = 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob';
   // The event page shows "Removed to save space Mar 15" in place of these (events.js reads window.HQ_SF.freed in the demo).
   var SF_ON_EVENT = { bf: 'Beach cleanup flyer.png', cv: 'Conservancy waiver.pdf' };
-  var SF_TOTAL = SF_KINDS.reduce(function (n, k) { return n + k[3]; }, 0), SF_MB = SF_KINDS.reduce(function (n, k) { return n + k[4]; }, 0);
+  var SF_FILES = SF_FILES0, SF_TOTAL = SF_KINDS.reduce(function (n, k) { return n + k[3]; }, 0), SF_MB = SF_KINDS.reduce(function (n, k) { return n + k[4]; }, 0);
+  // A test data set's records and kinds (js/testdata.js 'stored.files', 'stored.kinds'), else the ones above.
+  function sfUse() {
+    var f = window.TD ? TD.get('stored.files', SF_FILES0) : SF_FILES0, k = window.TD ? TD.get('stored.kinds', SF_KINDS0) : SF_KINDS0, x = window.TD ? TD.get('stored.extra', null) : null;
+    if (x && SF_FILES.__x === x) return; // 'stored.extra': records added in front of the rest, their kinds counted too
+    if (x) { f = x.concat(f); f.__x = x; k = k.map(function (kk) { var add = x.filter(function (r) { return r[2] === kk[0]; }); return [kk[0], kk[1], kk[2], kk[3] + add.length, kk[4] + add.reduce(function (s, r) { return s + r[4]; }, 0)]; }); }
+    else if (f === SF_FILES && k === SF_KINDS) return;
+    SF_FILES = f; SF_KINDS = k; SF_KIND = {}; SF_KINDS.forEach(function (x) { SF_KIND[x[0]] = x; });
+    SF_TOTAL = SF_KINDS.reduce(function (n, x) { return n + x[3]; }, 0); SF_MB = SF_KINDS.reduce(function (n, x) { return n + x[4]; }, 0);
+  }
   var SF_STATUS = { use: ['', 'In use'], unused: ['attention', 'Not in use'], norec: ['danger', 'No record'] };
   var SF_SORTS = [['name', 'Name', 'asc'], ['kind', 'Kind', 'asc'], ['belongs', 'Belongs to', 'asc'], ['size', 'Size', 'desc'], ['up', 'Uploaded', 'desc'], ['status', 'Status', 'asc']];
   var SF_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function sfSize(v) { if (v < 1) return Math.round(v * 1000) + ' KB'; if (v < 10) return (Math.round(v * 10) / 10) + ' MB'; if (v < 1000) return Math.round(v).toLocaleString('en-US') + ' MB'; return (Math.round(v / 100) / 10) + ' GB'; }
+  // The storage meter's figure (2026-12-08): GB from 1 GB ("1.4 of 10 GB"), MB under it ("840 MB of 10 GB"), KB under 1 MB; never "0.00 GB".
+  function sfFig(mb) { mb = Math.max(0, mb); var v = mb >= 1024 ? String(+(mb / 1024).toFixed(2)) : mb >= 1 ? (mb < 10 ? String(Math.round(mb * 10) / 10) : Math.round(mb).toLocaleString('en-US')) + ' MB' : Math.round(mb * 1000) + ' KB'; return v + ' of 10 GB'; }
   function sfDay(iso) { return SF_MON[+iso.slice(5, 7) - 1] + ' ' + (+iso.slice(8)); }
   function sfBy(f) { return f[6] === 'HQ' ? 'HQ' : f[6] ? nm(f[6]) : 'Not known'; }
   function sfList(v) { return String(v || '').split(',').filter(Boolean); }
@@ -706,7 +721,7 @@
     sfList(st.gone).forEach(function (id) { var f = sfFile(id); if (!f || f[8]) return; kinds[f[2]][0]--; kinds[f[2]][1] -= f[4]; n--; mbs -= f[4]; });
     if (st.empty) { n = 0; mbs = 0; SF_KINDS.forEach(function (k) { kinds[k[0]] = [0, 0]; }); }
     var gb = mbs / 1024;
-    return { kinds: kinds, n: n, gb: gb, fig: String(+gb.toFixed(2)) + ' of 10 GB', pct: Math.round(gb * 100) / 10 };
+    return { kinds: kinds, n: n, gb: gb, fig: sfFig(mbs), pct: Math.round(gb * 100) / 10 };
   }
   function sfFile(id) { return SF_FILES.filter(function (f) { return f[0] === id; })[0]; }
   function sfFilters(st) { return (st.kind ? 1 : 0) + (st.status ? 1 : 0) + (st.before ? 1 : 0); }
@@ -811,11 +826,13 @@
   S.storedFiles = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), p = isP(ctx), rowsView = !d, size = d ? 'md' : 'lg';
+    sfUse();
     var tot = sfTotals(st);
     // In the demo, the System page's meter and No record row, and the event page's files, follow what was deleted here.
-    if (ctx.demo) window.HQ_SF = { fig: tot.fig, pct: tot.pct, norec: SF_FILES.filter(function (f) { return f[7] === 'norec' && !sfGone(st, f); }).length, freed: sfList(st.gone).map(function (id) { return SF_ON_EVENT[id]; }).filter(Boolean) };
+    if (ctx.demo) window.HQ_SF = { set: window.TD ? TD.active() : 'typical', fig: tot.fig, pct: tot.pct, norec: SF_FILES.filter(function (f) { return f[7] === 'norec' && !sfGone(st, f); }).length, freed: sfList(st.gone).map(function (id) { return SF_ON_EVENT[id]; }).filter(Boolean) };
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Stored files</h1><div class="ph-sub">Everything HQ keeps in Cloudflare R2. Files in use show where; delete them there unless you mean to.</div></div></div>';
-    var meter = U.box({ cls: 'sf-meter', body: U.meterRow({ name: 'Files stored', state: 'ok', pct: tot.pct, fig: tot.fig, note: 'No monthly reset', aria: 'Files stored, ' + tot.fig + ', within limit' }, st.loading) });
+    var meter = U.box({ cls: 'sf-meter', body: tot.pct >= 80 && !st.loading ? nearRow({ name: 'Files stored', pct: Math.round(tot.pct), fig: tot.fig, note: Math.round(tot.pct) + '% used', cost: 'Past 10 GB, R2 charges about $0.015 per GB a month.', aria: 'Files stored, ' + tot.fig + ', near the limit' })
+      : U.meterRow({ name: 'Files stored', state: 'ok', pct: tot.pct, fig: tot.fig, note: 'No monthly reset', aria: 'Files stored, ' + tot.fig + ', within limit' }, st.loading) });
     if (st.empty) return { sys: true, nav: 'system', back: 'System', width: d ? 'wide' : '', body: head + meter + '<div class="sf-gap"></div>' + U.box({ body: U.empty({ icon: 'archive', title: 'Nothing stored yet.' }) }) };
     // By kind: each row filters the table to that kind (pressing the current kind again shows every kind).
     var kinds = U.box({ title: 'By kind', cls: 'sf-kinds', body: '<div class="sf-kgrid">' + SF_KINDS.map(function (k) {

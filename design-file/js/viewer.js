@@ -52,7 +52,7 @@
             V.items.push({ f: f, theme: t, row: r.name, group: g.title, ref: g.ref, g: gi });
             var tLabel = t === 'dark' ? 'Dark' : 'Light';
             h += '<div class="vw-frame" data-i="' + idx + '" style="--fw:' + f.w + 'px"><div class="vw-flabel"><b>' + esc(r.name) + '</b><span>' + esc(f.name) + ' · ' + tLabel + '</span>' + (f.placeholder ? '<span class="lbl"><span class="lt">Placeholder data</span></span>' : '') + (f.viewport ? '<span class="lbl"><span class="lt">Viewport height</span></span>' : '') + '</div>' +
-              '<div class="vw-fbody" style="width:' + f.w + 'px' + (f.h ? ';height:' + f.h + 'px' : '') + '" inert>' + f.render(t) + '</div></div>';
+              '<div class="vw-fbody" style="width:' + f.w + 'px' + (f.h ? ';height:' + f.h + 'px' : '') + '"' + (f.live ? ' data-live' : ' inert') + '>' + f.render(t) + '</div></div>';
           });
         });
         h += '</div></div>';
@@ -96,6 +96,7 @@
   var drag = null, pointers = {};
   canvas.addEventListener('pointerdown', function (e) {
     if (e.button !== 0 && e.button !== 1) return;
+    if (e.target.closest && e.target.closest('[data-live] [data-act]')) return; // a live frame's controls (QA scenarios) click as usual
     pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
     var ids = Object.keys(pointers);
     if (ids.length === 2) { var a = pointers[ids[0]], b = pointers[ids[1]]; drag = { pinch: Math.hypot(a.x - b.x, a.y - b.y), z: V.zoom }; return; }
@@ -174,6 +175,7 @@
     if (act === 'fit-width') return fit('width');
     if (act === 'fit-all') return fit('all');
     if (act === 'open-demo') { location.hash = 'demo'; return; }
+    if (act.indexOf('qa-open:') === 0 && window.QA) { var qh = QA.href(+act.split(':')[1]); if (qh) location.hash = qh.slice(1); return; } // QA scenarios: the demo at that screen, state and data set
     if (act === 'leave-demo') { location.hash = V.page; return; }
     if (act.indexOf('goto-group:') === 0) { root.classList.remove('left-open'); var gEl = world.querySelector('.vw-group[data-g="' + act.split(':')[1] + '"]'); if (gEl) gotoEl(gEl); return; }
     if (act === 'f-close') return closeFocus();

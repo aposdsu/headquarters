@@ -101,19 +101,24 @@
 
   /* ================= What I owe (member) ================= */
   // st.state: default | overdue | changed | none | loading | failed | store
+  // A test data set's own value (js/testdata.js), or Typical's.
+  function td(key, typical) { return window.TD ? TD.get(key, typical) : typical; }
   S.owe = function (ctx, st) {
     st = st || {};
-    var s = st.state || 'default', body;
+    // A test data set's own items, total, history and due dates (owe.items, owe.total, owe.hist, owe.due); none owed is the empty state.
+    var tdItems = !st.state ? td('owe.items', null) : null, tdHist = tdItems ? td('owe.hist', null) : null;
+    var s = st.state || (tdItems && !tdItems.length ? 'none' : 'default'), body;
     var gap = '<div class="mn-gap"></div>';
     if (s === 'loading') body = U.box({ title: 'To pay', body: U.skelRows(3) }) + gap + U.box({ title: 'History', body: U.skelRows(3) });
     else if (s === 'failed') body = U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:owe:state:default' }) + '</div>' });
-    else if (s === 'none') body = U.box({ title: 'To pay', body: U.empty({ icon: 'wallet', title: 'You don’t owe anything', text: 'Dues, fees and store orders show here when there’s something to pay.' }) }) + gap +
-      U.box({ title: 'History', body: [{ t: 'Payment', date: 'Fri, Mar 12', meta: 'Recorded by Maya Chen · Cash', amt: MINUS + '$85.00' }, { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00' }].map(function (h) { return histRow(h); }).join('') });
+    // Nothing owed: the empty state, History still under it ("Nothing yet this term or last." when it's empty).
+    else if (s === 'none') body = U.box({ title: 'To pay', body: U.empty({ icon: 'wallet', title: 'You don’t owe anything', text: 'Dues, fees and store orders show here when there’s something to pay.' }) }) +
+      gap + U.box({ title: 'History', body: tdHist && !tdHist.length ? U.emptyRow('Nothing yet this term or last.') : (tdHist || [{ t: 'Payment', date: 'Fri, Mar 12', meta: 'Recorded by Maya Chen · Cash', amt: MINUS + '$85.00' }, { t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00' }]).map(function (h) { return histRow(h); }).join('') });
     else {
-      var items = aliceItems(s), tot = ALEX_TOTAL[s] || ALEX_TOTAL.default;
-      var hist = U.box({ title: 'History', body: (s === 'changed' ? [{ t: 'Spring 2027 dues changed', date: 'Wed, Mar 10', meta: '$85.00 to $45.00', amt: MINUS + '$40.00' }].concat(ALEX_HIST) : ALEX_HIST).concat(st.earlier ? EARLIER : []).map(function (h) { return histRow(h); }).join('') + (st.earlier ? '' : U.row({ title: '<span class="linkish">Show earlier</span>', link: true, act: 'rs:owe:earlier:true' })) });
+      var items = tdItems || aliceItems(s), tot = tdItems ? td('owe.total') : ALEX_TOTAL[s] || ALEX_TOTAL.default;
+      var hist = U.box({ title: 'History', body: (tdHist || (s === 'changed' ? [{ t: 'Spring 2027 dues changed', date: 'Wed, Mar 10', meta: '$85.00 to $45.00', amt: MINUS + '$40.00' }].concat(ALEX_HIST) : ALEX_HIST)).concat(st.earlier ? EARLIER : []).map(function (h) { return histRow(h); }).join('') + (st.earlier ? '' : U.row({ title: '<span class="linkish">Show earlier</span>', link: true, act: 'rs:owe:earlier:true' })) });
       // Summary column (DESIGN.md › Page patterns › Summary column): How to pay and the due dates beside the list (above it on phones).
-      var hid = !!st.sumHidden, dues = [['Spring 2027 dues', s === 'overdue' ? '<span class="ad-bad">Overdue</span>' : 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26']];
+      var hid = !!st.sumHidden, dues = tdItems ? td('owe.due', []) : [['Spring 2027 dues', s === 'overdue' ? '<span class="ad-bad">Overdue</span>' : 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26']];
       var dueBox = U.box({ title: 'Due dates', body: dues.map(function (r) { return '<div class="sum-row"><span class="k">' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join('') });
       return { nav: 'owe', body: head(ctx, 'What I owe', null, SCR.hideSummaryBtn(ctx, hid, 'rs:owe:sumHidden:' + !hid)) + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [howToPay(tot)] : [howToPay(tot), dueBox], hid), toast: st.toast };
     }
@@ -147,7 +152,7 @@
     ['ed', 'Potential New Member', 60, 0, 0, 'Fri, Mar 19', 'attention'], ['en', 'Active', 0, 40, 0, 'Fri, Mar 26', '']
   ];
   function tabsFor(ctx, cur, role) {
-    var all = [['owes', 'Who owes what', 8], ['dues', 'Dues and fees'], ['ledger', 'Ledger'], ['budgets', 'Budgets']];
+    var all = [['owes', 'Who owes what', td('money.owers', OWERS).length], ['dues', 'Dues and fees'], ['ledger', 'Ledger'], ['budgets', 'Budgets']];
     if (role === 'viewer') return '';
     return '<div class="bleed">' + U.tabs(all.map(function (t) { return { t: t[1], n: t[2], cur: t[0] === cur, act: 'rs:money:tab:' + t[0] }; })) + '</div>' + (ctx.size === 'phone' ? '<div style="height:16px"></div>' : '');
   }
@@ -168,7 +173,7 @@
   var MN_STATUSES = ['Active', 'Potential New Member', 'Associate', 'Alumni'];
   var MN_CLEAR = 'rsm:money:fStatus=|overdue=false|filtered=false|fsel=';
   function owesFilters(st) { return { status: st.fStatus || '', overdue: !!(st.overdue || (st.filtered && st.overdue == null)) }; }
-  function owesRows(f) { return OWERS.filter(function (r) { return (!f.status || r[1] === f.status) && (!f.overdue || r[6] === 'danger'); }); }
+  function owesRows(f) { return td('money.owers', OWERS).filter(function (r) { return (!f.status || r[1] === f.status) && (!f.overdue || r[6] === 'danger'); }); }
   function owesFilterBody(ctx, st, f) {
     var open = !!st.fsel, cur = f.status || 'Any status';
     var items = open ? '<div class="popover menu open-in sel-menu" role="listbox" aria-label="Status">' + ['Any status'].concat(MN_STATUSES).map(function (t) {
@@ -185,18 +190,21 @@
   function whoOwes(ctx, st) {
     var d = isD(ctx), sel = st.show || 'owe';
     var f = owesFilters(st), nOn = (f.status ? 1 : 0) + (f.overdue ? 1 : 0);
-    var rows = owesRows(f);
+    var rows = owesRows(f), mc = td('money.counts', null); // a test data set's own (js/testdata.js)
     if (nOn && !rows.length) st.nomatch = true;
+    if (!nOn && !rows.length) st.nobody = true;
+    // 50 rows, then pagination on desktop and Show more on phones and tablets (DESIGN.md › Who owes what › Rows)
+    var shownRows = rows.length > 50 && !st.more ? rows.slice(0, 50) : rows;
     var sum = function (i) { return rows.reduce(function (a, r) { return a + r[i]; }, 0); };
     var cell = function (v) { return v ? money(v) : DASH; };
     // Columns in the order DESIGN.md › Who owes what gives at every width: the money right after the name, Account type last.
-    var tr = rows.map(function (r) {
+    var tr = shownRows.map(function (r) {
       var owes = r[2] + r[3] + r[4];
       return '<tr class="link' + (st.hitRow === r[0] ? ' fl-hit' : '') + '" data-go="money-member"><td class="sticky-col mn-who"><span class="who">' + U.av(M(r[0]), 24) + '<span class="strong">' + esc(nm(r[0])) + '</span></span></td><td class="r strong">' + money(owes) + '</td><td class="nw"><span class="mn-due">' + r[5] + (r[6] ? U.lbl(r[6], r[6] === 'danger' ? 'Overdue' : 'Due soon') : '') + '</span></td><td class="r">' + cell(r[2]) + '</td><td class="r">' + cell(r[3]) + '</td><td class="r">' + cell(r[4]) + '</td><td class="nw">' + r[1] + '</td></tr>';
     }).join('');
     var total = sum(2) + sum(3) + sum(4);
     var tcell = function (v) { return '<td class="r strong">' + (v ? money(v) : DASH) + '</td>'; };
-    var showSel = U.input({ value: { owe: 'Owe (' + (st.nobody ? 0 : rows.length) + ')', paid: 'Paid up (62)', all: 'Everyone (70)' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
+    var showSel = U.input({ value: { owe: 'Owe (' + (st.nobody ? 0 : rows.length) + ')', paid: 'Paid up (' + (mc ? mc.paid : 62) + ')', all: 'Everyone (' + (mc ? mc.all : 70) + ')' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
     var aside = (ctx.size !== 'phone' && !st.nobody ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + rows.length + ' emails.' }) : '') + '<span class="t-small muted">Show</span>' + showSel;
     var heads = '<th class="r">Owes</th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th>';
     var table;
@@ -212,7 +220,7 @@
     var fOpen = st.overlay === 'filter';
     return searchRow(ctx, 'Search members', chips, { n: nOn, open: fOpen, pop: fOpen && ctx.size !== 'phone' ? owesFilterPanel(ctx, st, f, rows.length) : '' }) +
       U.box({ head: '<h2 class="t-section">' + title + '</h2>', aside: st.loading ? '' : aside, body: table }) +
-      (!st.loading && !st.nobody && !st.nomatch ? (d ? U.pager({ total: rows.length }) : '') : '');
+      (!st.loading && !st.nobody && !st.nomatch ? (d ? U.pager({ total: rows.length }) : rows.length > shownRows.length ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:money:more:true' }) + '</div>' : '') : '');
   }
 
   function duesTab(ctx, st) {
@@ -353,6 +361,8 @@
   // st.tab: owes | dues | ledger | budgets ; st.overlay ; st.role: 'viewer' (sees some budgets only) ; tab-specific flags
   S.money = function (ctx, st) {
     st = st || {};
+    // A new chapter (test data): no dues, fees, ledger entries or budgets yet; each tab shows its empty state.
+    if (td('money.none', false)) { var s0 = {}; for (var k0 in st) s0[k0] = st[k0]; s0.none = s0.noFees = s0.empty = true; st = s0; }
     var tab = st.role === 'viewer' ? 'budgets' : (st.tab || 'owes'), d = isD(ctx), a = ACTION[tab];
     if (st.role === 'viewer') tab = 'budgets';
     var action = st.role === 'viewer' ? '' : headAction(ctx, a[0], a[1], a[2]);
@@ -390,13 +400,15 @@
   }
   function owesSummary(ctx, st) {
     var csv = '<div class="sum-pad">' + U.btn('Download CSV', { icon: 'download', size: isD(ctx) ? 'md' : 'lg', full: true, act: 'toast:Downloaded who-owes-spring-2027.csv.' }) + '</div>';
+    var ms = td('money.sum', null); // a test data set's own figures (js/testdata.js)
+    if (ms) return [sumBox('Spring 2027', [['Billed', ms.billed], ['Paid', ms.paid], ['Still owed', ms.owed, 'strong']], csv)].concat(ms.due.length ? [sumBox('Due dates', ms.due)] : []).concat([sumBox('Overdue', [['Members', ms.overdueN], ['Owed', ms.overdue, 'strong']])]);
     return [sumBox('Spring 2027', [['Billed', '$6,380.00'], ['Paid', '$5,452.50'], ['Still owed', st.nobody ? '$0.00' : '$927.50', 'strong']], csv),
       sumBox('Due dates', [['Dues', 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26'], ['Retreat bus fee', 'Fri, Apr 2']]),
       sumBox('Overdue', [['Members', '3'], ['Owed', '$255.00', 'strong']])];
   }
   function duesSummary(ctx, st) {
-    return [sumBox('Spring 2027', [['Dues billed', st.none ? '$0.00' : '$5,510.00'], ['Fees billed', st.noFees ? '$0.00' : '$1,230.00'], ['Paid in full', st.fresh ? '0 of 70' : '52 of 70', 'strong']]),
-      sumBox('Due dates', [['Dues', 'Fri, Mar 19'], ['Late fees start', st.lateOn ? 'Fri, Mar 26' : 'Off']].concat(st.noFees ? [] : [['Retreat bus fee', 'Fri, Apr 2']]))];
+    return [sumBox('Spring 2027', [['Dues billed', st.none ? '$0.00' : '$5,510.00'], ['Fees billed', st.noFees ? '$0.00' : '$1,230.00'], ['Paid in full', td('money.paidFull', st.fresh ? '0 of 70' : '52 of 70'), 'strong']]),
+      sumBox('Due dates', (td('money.none', false) ? [] : [['Dues', 'Fri, Mar 19']]).concat([['Late fees start', st.lateOn ? 'Fri, Mar 26' : 'Off']]).concat(st.noFees ? [] : [['Retreat bus fee', 'Fri, Apr 2']]))];
   }
   // The details panel for a ledger entry (tablet and desktop): its facts, then Edit and Delete.
   function ledgerPanel(ctx, i) {
