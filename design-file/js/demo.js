@@ -44,7 +44,7 @@ window.DEMO = (function () {
     ['Requirements, credit and tasks', [['Requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Tasks and requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['Members and access', [['Members and invitations', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
     ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Google connection', 'ch-google'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
-    ['System admin login', [['System page', 'sys:system'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]],
+    ['System admin login', [['System page', 'sys:system'], ['Stored files', 'sys:files'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]],
     ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: grouped by PNM class', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
   ];
   var PLACEHOLDER = {
@@ -158,7 +158,8 @@ window.DEMO = (function () {
      Every screen has its own address, #demo/<route>[:<id>] (#demo/sys:<route> for the system admin), so the browser's
      Back and Forward step through the screens like real pages and a copied link opens the same screen. */
   function key(route, params) { return route + (params && params.id ? ':' + params.id : ''); }
-  function hashOf() { return '#demo/' + (S.role === 'sysadmin' && S.route !== 'signin' ? 'sys:' : '') + key(S.route, S.params); }
+  // The system admin's Stored files is /system/files: its address is sys:files, though the demo's route is stored-files (files is Shared files).
+  function hashOf() { return '#demo/' + (S.role === 'sysadmin' && S.route !== 'signin' ? 'sys:' : '') + (S.route === 'stored-files' ? 'files' : key(S.route, S.params)); }
   // The screens an address may open: the jump list's, plus each one this visit has put in the address.
   var KNOWN = [];
   function knowTarget(t) { if (KNOWN.indexOf(t) < 0) KNOWN.push(t); }
@@ -201,7 +202,8 @@ window.DEMO = (function () {
     S.panel = null; // so does the details panel ("Open full page" goes to the row's page)
     var customize = r === 'customize'; if (customize) r = 'home'; // the demo's jump to Customize home: home with the dialog open
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
-    else if (S.role === 'sysadmin' && ['system', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
+    if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
+    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
     if (opt.pop) S.stack.pop();
     else if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
@@ -218,6 +220,7 @@ window.DEMO = (function () {
   }
   // In-app back (the app bar's back button) goes to the parent like a link: a new history entry, so Back returns here.
   function back() {
+    if (S.route === 'stored-files') { go('sys:system'); return; } // Stored files' way back is always its parent, the System page
     var prev = S.stack.pop();
     if (!prev) { go('home', { replace: true }); return; }
     S.route = prev.route; S.params = prev.params; S.overlay = null; S.note = null;

@@ -433,7 +433,8 @@
       '<div class="pbar meter" role="meter" aria-valuenow="' + mt.pct + '" aria-valuemin="0" aria-valuemax="100" aria-valuetext="' + esc(mt.aria) + '"><i style="width:' + mt.pct + '%"></i></div>' +
       '<div class="prog-bot"><span>' + esc(mt.fig) + '</span><span class="need ad-warn">' + esc(mt.note) + '</span></div><div class="prog-note">' + esc(mt.cost) + '</div></div>';
   }
-  // st.member (an admin given the permission) ; st.gbroken ; st.near ; st.fail ; st.loading ; st.emailOut ; st.overdue (no backup for 48 hours)
+  // st.member (an admin given the permission) ; st.gbroken ; st.near ; st.fail ; st.loading ; st.emailOut ; st.overdue (no backup for 48 hours) ;
+  // st.clean (the daily check found no files HQ has no record of)
   S.system = function (ctx, st) {
     st = st || {};
     var sysadmin = !st.member;
@@ -444,9 +445,14 @@
     var email = st.fail ? { name: 'Emails sent today', state: 'fail', service: 'Gmail' } : st.emailOut ? { name: 'Emails sent today', state: 'out', pct: 82, fig: '1,640 of 2,000', note: 'Runs out around 8 PM at this pace', aria: 'Emails sent today, 1,640 of 2,000, runs out early' } : { name: 'Emails sent today', state: 'ok', pct: 6, fig: '120 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 120 of 2,000, within limit' };
     boxes.push(U.box({ title: 'Email', aside: 'Gmail, through the sending account', body: U.meterRow(email, st.loading) }));
     boxes.push(U.box({ title: 'Background jobs', aside: 'Upstash QStash free plan', body: U.meterRow({ name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 4:00 PM', aria: 'Jobs run today, 40 of 1,000, within limit' }, st.loading) }));
+    // In the demo, the figure follows what the system admin deleted on Stored files (window.HQ_SF).
+    var sf = ctx.demo && window.HQ_SF ? window.HQ_SF : { fig: '1.4 of 10 GB', pct: 14, norec: 3 };
     var files = st.near ? nearRow({ name: 'Files stored', pct: 86, fig: '8.6 of 10 GB', note: '86% used', cost: 'Past 10 GB, R2 charges about $0.015 per GB a month.', aria: 'Files stored, 8.6 of 10 GB, near the limit' })
-      : U.meterRow({ name: 'Files stored', state: 'ok', pct: 14, fig: '1.4 of 10 GB', note: 'No monthly reset', aria: 'Files stored, 1.4 of 10 GB, within limit' }, st.loading);
-    boxes.push(U.box({ title: 'File storage', aside: 'Cloudflare R2 free plan', body: files }));
+      : U.meterRow({ name: 'Files stored', state: 'ok', pct: sf.pct, fig: sf.fig, note: 'No monthly reset', aria: 'Files stored, ' + sf.fig + ', within limit' }, st.loading);
+    // The system admin: a "Stored files" link in the aside (2026-12-08), and a last row when the daily check found files HQ has no record of.
+    var SF_OPEN = 'rsm:stored-files:kind=|status=|before=|q=|fo=|sel=|more=|overlay=|tip=';
+    var norec = sysadmin && !st.loading && !st.clean && sf.norec ? '<a href="#" class="row row-link ad-norec" data-act="' + SF_OPEN.replace('status=|', 'status=norec|') + '"><div class="row-main">' + sf.norec + (sf.norec === 1 ? ' file' : ' files') + ' in R2 that HQ has no record of</div>' + I('chevron-right', 16, 'chev') + '</a>' : '';
+    boxes.push(U.box({ title: 'File storage', aside: sysadmin ? '<span>Cloudflare R2 free plan</span><a href="#" data-act="' + SF_OPEN + '">Stored files</a>' : 'Cloudflare R2 free plan', body: files + norec }));
     var gb = st.gbroken;
     var waiting = '<div class="row">' + ic('inbox') + '<div class="row-main"><div class="row-title">Waiting to go out</div><div class="row-meta">' + (gb ? '37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM' : 'Nothing waiting') + '</div></div></div>';
     boxes.push(U.box({ title: 'Google connection', aside: sysadmin ? '' : '<a href="#" data-go="ch-google">Google connection</a>', body: gAccount(ctx, 'send', gb ? 'broken' : 'connected', true) + gAccount(ctx, 'cal', 'connected', true) + waiting + (sysadmin ? '<div class="row t-small muted">An admin reconnects it in Chapter settings.</div>' : '') }));
@@ -642,7 +648,262 @@
     return r;
   };
 
-  var NAMES = { 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-google': 'chGoogle',
+  /* ================= Stored files (system admin) (DESIGN.md › Stored files (system admin), 2026-12-08) =================
+     Every file HQ keeps in Cloudflare R2, with its record. /system/files; the demo's address is #demo/sys:files.
+     State (S.rs['stored-files']): q (search) ; kind ; status (use | unused | norec) ; before (Uploaded before, 2027-03-dd) ; showDel ;
+     sort, dir ; sel (selected ids, a comma list) ; gone (ids deleted here, a comma list) ; more (phones: the rest of the rows) ;
+     overlay: filter | sort | menu | del1 | delN ; fo (the Filter panel's open list: kind | status | before) ; mon (the month calendar,
+     0 = March 2027) ; who (the row whose … menu or confirmation is open) ; tip (the row whose disabled checkbox shows its tooltip) ;
+     busy (Deleting…) ; empty (nothing stored yet) ; loading. */
+  var SF = 'stored-files';
+  // The By kind box: [key, name, icon, count, MB]. Placeholder totals: 657 files, 1,433.6 MB (1.4 GB).
+  var SF_KINDS = [['photo', 'Profile photos', 'user', 212, 84], ['ann', 'Announcement images', 'megaphone', 46, 61], ['desc', 'Images in descriptions', 'image', 88, 37],
+    ['event', 'Event files', 'file-text', 134, 198], ['checkin', 'Check-in photos', 'camera', 57, 142], ['task', 'Task uploads', 'list-checks', 71, 44],
+    ['store', 'Store photos', 'shopping-bag', 18, 23], ['logo', 'Logo', 'frame', 1, 0.2], ['backup', 'Backups', 'archive', 30, 844.4]];
+  var SF_KIND = {}; SF_KINDS.forEach(function (k) { SF_KIND[k[0]] = k; });
+  // Belongs to: [what, where it goes, its group in What changes (past: a past event)]
+  var SF_P1 = ['Blood drive volunteers, Sat, Mar 13', 'event:p1', 'past'], SF_P2 = ['Coffee social, Wed, Mar 10', 'event:p2', 'past'], SF_P3 = ['Park cleanup at Balboa, Sat, Mar 6', 'event:p3', 'past'];
+  var SF_E1 = ['Beach cleanup at Mission Bay, Sat, Mar 20', 'ev-org', 'event'], SF_BK = ['Backups', 'sys:system', 'backup'];
+  // [id, name, kind, belongs (null: Nothing), MB, uploaded, by (a member id, 'HQ', or '' when nobody knows), status, deleted [date, by]]
+  var SF_FILES = [
+    ['bk15', 'hq-backup-2027-03-15.sql.gz', 'backup', SF_BK, 28.4, '2027-03-15', 'HQ', 'use'], ['bk14', 'hq-backup-2027-03-14.sql.gz', 'backup', SF_BK, 28.3, '2027-03-14', 'HQ', 'use'],
+    ['cd', 'Blood drive consent form.pdf', 'event', SF_P1, 6.2, '2027-03-08', 'pr', 'use'], ['bm', 'Balboa park map.pdf', 'event', SF_P3, 5.6, '2027-03-01', 'pr', 'use'],
+    ['bs', 'Blood drive sign-up sheet.pdf', 'event', SF_P1, 4.8, '2027-03-08', 'pr', 'use'], ['ur1', 'upload-7f3a2c.jpg', 'photo', null, 4.1, '2027-03-11', '', 'norec'],
+    ['bfl', 'Blood drive flyer.png', 'event', SF_P1, 3.9, '2027-03-05', 'pr', 'use'], ['cf', 'Coffee social flyer.png', 'event', SF_P2, 3.4, '2027-03-03', 'hp', 'use'],
+    ['ci', 'IMG_4821.jpg', 'checkin', SF_P1, 3.1, '2027-03-13', 'en', 'use'], ['bcf', 'Balboa cleanup flyer.png', 'event', SF_P3, 2.9, '2027-03-01', 'jl', 'use'],
+    ['ur2', 'upload-91be04.pdf', 'event', null, 2.7, '2027-03-09', '', 'norec'], ['srf', 'Spring rush flyer.png', 'ann', null, 2.6, '2027-03-02', 'hp', 'unused'],
+    ['bf', 'Beach cleanup flyer.pdf', 'event', SF_E1, 2.4, '2027-03-09', 'pr', 'use'], ['ski', 'Ski trip flyer.pdf', 'event', null, 2.3, '2027-03-01', 'hp', 'unused', ['Mar 10', 'the system admin']],
+    ['mx', 'Mixer flyer.pdf', 'event', null, 2.2, '2027-03-04', 'hp', 'unused'], ['cm', 'Coffee social menu.pdf', 'event', SF_P2, 2.1, '2027-03-03', 'hp', 'use'],
+    ['hf', 'Hoodie front.jpg', 'store', null, 1.9, '2027-03-02', 'mc', 'unused'], ['sff', 'Spring formal flyer.png', 'ann', ['Announcement by Hannah Park, Mar 14', 'announcements', 'ann'], 1.6, '2027-03-14', 'hp', 'use'],
+    ['cw', 'Crewneck front.jpg', 'store', ['Crewneck sweatshirt in the store', 'store-item', 'store'], 1.4, '2027-03-06', 'mc', 'use'], ['bw', 'Balboa cleanup waiver.pdf', 'event', SF_P3, 1.3, '2027-03-01', 'pr', 'use'],
+    ['cv', 'Conservancy waiver.pdf', 'event', SF_E1, 1.2, '2027-03-09', 'pr', 'use'], ['ob', 'Old banner.png', 'desc', null, 1.1, '2027-03-02', 'df', 'unused'],
+    ['tm', 'Trivia night map.png', 'desc', ['Trivia night, Fri, Mar 19', 'event:e3', 'event'], 0.8, '2027-03-12', 'hp', 'use'], ['vr', 'Venmo receipt.png', 'task', ['Spring dues task, Jordan Lee', 'submission', 'task'], 0.6, '2027-03-10', 'jl', 'use'],
+    ['ak', 'alex-kim.jpg', 'photo', ['Alex Kim’s profile', 'profile:ak', 'profile'], 0.4, '2027-03-07', 'ak', 'use'], ['prold', 'priya-raman.jpg', 'photo', null, 0.4, '2027-03-02', 'pr', 'unused', ['Mar 12', 'HQ']],
+    ['jlp', 'jordan-lee.jpg', 'photo', ['Jordan Lee’s profile', 'profile:jl', 'profile'], 0.3, '2027-03-12', 'jl', 'use'], ['logo', 'apo-logo.png', 'logo', ['Chapter settings', 'ch-general', 'logo'], 0.2, '2027-03-01', 'df', 'use'],
+    ['tp', 'test.png', 'desc', null, 0.1, '2027-03-12', '', 'norec']
+  ];
+  // The selection a bulk deletion starts from (the catalog and the flow): 8 files from 3 past events and 4 not in use, 38 MB.
+  var SF_TWELVE = 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob';
+  // The event page shows "Removed to save space Mar 15" in place of these (events.js reads window.HQ_SF.freed in the demo).
+  var SF_ON_EVENT = { bf: 'Beach cleanup flyer.png', cv: 'Conservancy waiver.pdf' };
+  var SF_TOTAL = SF_KINDS.reduce(function (n, k) { return n + k[3]; }, 0), SF_MB = SF_KINDS.reduce(function (n, k) { return n + k[4]; }, 0);
+  var SF_STATUS = { use: ['', 'In use'], unused: ['attention', 'Not in use'], norec: ['danger', 'No record'] };
+  var SF_SORTS = [['name', 'Name', 'asc'], ['kind', 'Kind', 'asc'], ['belongs', 'Belongs to', 'asc'], ['size', 'Size', 'desc'], ['up', 'Uploaded', 'desc'], ['status', 'Status', 'asc']];
+  var SF_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function sfSize(v) { if (v < 1) return Math.round(v * 1000) + ' KB'; if (v < 10) return (Math.round(v * 10) / 10) + ' MB'; if (v < 1000) return Math.round(v).toLocaleString('en-US') + ' MB'; return (Math.round(v / 100) / 10) + ' GB'; }
+  function sfDay(iso) { return SF_MON[+iso.slice(5, 7) - 1] + ' ' + (+iso.slice(8)); }
+  function sfBy(f) { return f[6] === 'HQ' ? 'HQ' : f[6] ? nm(f[6]) : 'Not known'; }
+  function sfList(v) { return String(v || '').split(',').filter(Boolean); }
+  function sfPl(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  // Why a file can't be selected here (its tooltip), or null when it can be deleted.
+  function sfLock(f) { return f[2] === 'logo' ? 'Change it in Chapter settings.' : f[2] === 'photo' && f[7] === 'use' ? 'Remove it from the profile.' : f[2] === 'backup' ? 'Backups delete themselves after 30 days.' : null; }
+  function sfGone(st, f) { return !!f[8] || sfList(st.gone).indexOf(f[0]) >= 0; }
+  function sfDeletedLine(st, f) { return f[8] ? 'Deleted ' + f[8][0] + ' by ' + f[8][1] : 'Deleted Mar 15 by the system admin'; }
+  // What's left after this visit's deletions: the meter's figure and each kind's count and size.
+  function sfTotals(st) {
+    var kinds = {}, n = SF_TOTAL, mbs = SF_MB;
+    SF_KINDS.forEach(function (k) { kinds[k[0]] = [k[3], k[4]]; });
+    sfList(st.gone).forEach(function (id) { var f = sfFile(id); if (!f || f[8]) return; kinds[f[2]][0]--; kinds[f[2]][1] -= f[4]; n--; mbs -= f[4]; });
+    if (st.empty) { n = 0; mbs = 0; SF_KINDS.forEach(function (k) { kinds[k[0]] = [0, 0]; }); }
+    var gb = mbs / 1024;
+    return { kinds: kinds, n: n, gb: gb, fig: String(+gb.toFixed(2)) + ' of 10 GB', pct: Math.round(gb * 100) / 10 };
+  }
+  function sfFile(id) { return SF_FILES.filter(function (f) { return f[0] === id; })[0]; }
+  function sfFilters(st) { return (st.kind ? 1 : 0) + (st.status ? 1 : 0) + (st.before ? 1 : 0); }
+  function sfRows(st) {
+    var q = String(st.q || '').toLowerCase(), key = st.sort || 'size', dir = st.dir || (key === 'size' ? 'desc' : 'asc'), sgn = dir === 'asc' ? 1 : -1;
+    var ORDER = { use: 0, unused: 1, norec: 2 };
+    var val = function (f) { return key === 'name' ? f[1].toLowerCase() : key === 'kind' ? SF_KIND[f[2]][1] : key === 'belongs' ? (f[3] && f[7] === 'use' ? f[3][0] : 'zzzz') : key === 'size' ? f[4] : key === 'up' ? f[5] : (sfGone(st, f) ? 3 : ORDER[f[7]]); };
+    return SF_FILES.filter(function (f) {
+      if (sfGone(st, f) && !st.showDel) return false;
+      if (st.kind && f[2] !== st.kind) return false;
+      if (st.status && (f[7] !== st.status || sfGone(st, f))) return false;
+      if (st.before && f[5] >= st.before) return false;
+      if (q && f[1].toLowerCase().indexOf(q) < 0 && (!f[3] || f[3][0].toLowerCase().indexOf(q) < 0)) return false;
+      return true;
+    }).sort(function (a, b) { var x = val(a), y = val(b); return sgn * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y))) || b[4] - a[4]; });
+  }
+  // A select drawn as the field, its list under it while open (the officer table's pattern). items: [[text, act, on]]
+  function sfSelect(aria, value, open, openAct, items) {
+    var b = '<button type="button" class="inp select selbtn' + (open ? ' focus' : '') + '" aria-haspopup="listbox" aria-expanded="' + open + '" aria-label="' + esc(aria) + '" data-act="' + openAct + '"><span class="v"><span class="vt">' + esc(value) + '</span></span>' + I('chevron-down', 16) + '</button>';
+    return '<span class="sel-anchor sf-sel">' + b + (open ? '<div class="popover menu open-in sel-menu sf-list" role="listbox" aria-label="' + esc(aria) + '">' + items.map(function (it) {
+      return '<a href="#" class="menu-item sel-opt" role="option" aria-selected="' + !!it[2] + '" data-act="' + it[1] + '"><span class="sel-ck">' + (it[2] ? I('check', 16) : '') + '</span><span class="sel-t">' + esc(it[0]) + '</span></a>';
+    }).join('') + '</div>' : '') + '</span>';
+  }
+  // Uploaded before: the date picker (Components › Date picker), its month calendar under the field.
+  function sfDate(ctx, st) {
+    var open = st.fo === 'before', mon = +st.mon || 0, first = new Date(Date.UTC(2027, 2 + mon, 1)), mm = first.getUTCMonth(), yy = first.getUTCFullYear();
+    var len = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate(), lead = first.getUTCDay(), cells = '';
+    var label = function (dt) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getUTCDay()] + ', ' + SF_MON[dt.getUTCMonth()] + ' ' + dt.getUTCDate(); };
+    var iso = function (dt) { return dt.toISOString().slice(0, 10); };
+    for (var i = 0; i < Math.ceil((lead + len) / 7) * 7; i++) {
+      var dt = new Date(Date.UTC(yy, mm, 1 - lead + i)), x = iso(dt), on = x === st.before;
+      cells += '<button type="button" class="evf-day' + (dt.getUTCMonth() !== mm ? ' out' : '') + (on ? ' on' : '') + (x === '2027-03-15' ? ' today' : '') + '" data-act="rsm:' + SF + ':before=' + x + '|fo=|mon=" aria-label="' + label(dt) + '"' + (on ? ' aria-pressed="true"' : '') + '>' + dt.getUTCDate() + '</button>';
+    }
+    var cur = st.before ? new Date(st.before + 'T00:00:00Z') : null;
+    var b = '<button type="button" class="inp evf-date sf-date' + (open ? ' focus' : '') + '" data-act="rsm:' + SF + ':fo=' + (open ? '' : 'before') + '|mon=" aria-haspopup="dialog" aria-expanded="' + open + '" aria-label="Uploaded before, ' + (cur ? label(cur) : 'any date') + '"><span class="v">' + (cur ? '<span class="vt">' + label(cur) + '</span>' : '<span class="ph-text">Any date</span>') + '</span>' + I('calendar', 16) + '</button>';
+    var pop = open ? '<div class="popover menu open-in evf-pop evf-cal" role="dialog" aria-label="Choose a date"><div class="evf-mh"><span class="evf-mt">' + ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][mm] + ' ' + yy + '</span>' +
+      U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous month', act: 'rs:' + SF + ':mon:' + (mon - 1), size: 'md' }) + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next month', act: 'rs:' + SF + ':mon:' + (mon + 1), size: 'md' }) + '</div>' +
+      '<div class="evf-grid">' + 'SMTWTFS'.split('').map(function (c, j) { return '<span class="evf-wd" aria-hidden="true" title="' + ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][j] + '">' + c + '</span>'; }).join('') + cells + '</div></div>' : '';
+    var clear = cur ? U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Uploaded before', size: isD(ctx) ? 'md' : 'lg', act: 'rsm:' + SF + ':before=|fo=' }) : '';
+    return '<div class="sf-daterow"><span class="evf-anchor grow">' + b + pop + '</span>' + clear + '</div>';
+  }
+  var SF_CLEAR = 'rsm:' + SF + ':kind=|status=|before=|q=|fo=|sel=|more=';
+  function sfFilterBody(ctx, st) {
+    var kindItems = [['Any kind', 'rsm:' + SF + ':kind=|fo=|sel=', !st.kind]].concat(SF_KINDS.map(function (k) { return [k[1], 'rsm:' + SF + ':kind=' + k[0] + '|fo=|sel=', st.kind === k[0]]; }));
+    var stItems = [['Any status', 'rsm:' + SF + ':status=|fo=|sel=', !st.status]].concat(['use', 'unused', 'norec'].map(function (s) { return [SF_STATUS[s][1], 'rsm:' + SF + ':status=' + s + '|fo=|sel=', st.status === s]; }));
+    var tog = function (k) { return 'rsm:' + SF + ':fo=' + (st.fo === k ? '' : k); };
+    return U.field({ label: 'Kind', input: sfSelect('Kind', st.kind ? SF_KIND[st.kind][1] : 'Any kind', st.fo === 'kind', tog('kind'), kindItems) }) +
+      U.field({ label: 'Status', input: sfSelect('Status', st.status ? SF_STATUS[st.status][1] : 'Any status', st.fo === 'status', tog('status'), stItems) }) +
+      U.field({ label: 'Uploaded before', input: sfDate(ctx, st) });
+  }
+  function sfCbx(on, label, act) { return '<span class="cb' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + !!on + '" aria-label="' + esc(label) + '" data-act="' + act + '" tabindex="0">' + (on ? I('check', 16) : '') + '</span>'; }
+  // A file that can't be selected: the checkbox is disabled, and its tooltip says why (on hover or focus; a tap shows it on touch).
+  function sfLockedCbx(st, f, why) {
+    var show = st.tip === f[0];
+    return '<span class="sf-tipw"><span class="cb sf-dis" role="checkbox" aria-checked="false" aria-disabled="true" aria-label="Select ' + esc(f[1]) + '" aria-describedby="sf-tip-' + f[0] + '" tabindex="0" data-act="rs:' + SF + ':tip:' + (show ? '' : f[0]) + '"></span>' +
+      '<span class="tip sf-tip' + (show ? ' show' : '') + '" role="tooltip" id="sf-tip-' + f[0] + '">' + esc(why) + '</span></span>';
+  }
+  function sfMenu(ctx, st, f) {
+    var open = st.overlay === 'menu' && st.who === f[0], lock = sfLock(f);
+    var openIt = f[3] && f[7] === 'use' ? 'go:' + f[3][1] : 'toast:Opens ' + f[1] + ' in a new tab.';
+    var items = lock ? [['Open', openIt]] : [['Open', openIt], '-', ['Delete file…', 'rsm:' + SF + ':overlay=del1|who=' + f[0] + '|tip=', true]];
+    var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f[1], size: isD(ctx) ? 'sm' : 'lg', act: open ? 'rsm:' + SF + ':overlay=|who=' : 'rsm:' + SF + ':overlay=menu|who=' + f[0] + '|tip=', attrs: { 'aria-expanded': open ? 'true' : 'false' } });
+    return anchoredMenu(b, 'More for ' + f[1], items, open);
+  }
+  // A deleted record keeps what it belonged to as plain text: there's nothing there to open any more.
+  function sfBelongs(st, f) { return f[3] && f[7] === 'use' ? (sfGone(st, f) ? esc(f[3][0]) : '<a href="#" data-go="' + f[3][1] + '">' + esc(f[3][0]) + '</a>') : '<span class="muted">Nothing</span>'; }
+  function sfStatus(st, f) { return sfGone(st, f) ? '<span class="t-small muted">' + esc(sfDeletedLine(st, f)) + '</span>' : U.lbl(SF_STATUS[f[7]][0], SF_STATUS[f[7]][1]); }
+  // What a deletion changes: where the files disappear from, grouped (Confirmation › What changes).
+  function sfWhatChanges(ids) {
+    var groups = {}, order = [], add = function (g, f) { if (!groups[g]) { groups[g] = { n: 0, places: [] }; order.push(g); } groups[g].n++; var p = f[3] ? f[3][0].split(',')[0] : ''; if (p && groups[g].places.indexOf(p) < 0) groups[g].places.push(p); };
+    ids.forEach(function (id) { var f = sfFile(id); if (!f) return; add(f[7] === 'use' ? f[3][2] : f[7], f); });
+    var LINE = {
+      past: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'past event', 'past events'), 'calendar-days']; },
+      event: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'event', 'events'), 'calendar-days']; },
+      ann: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'announcement', 'announcements'), 'megaphone']; },
+      task: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'task', 'tasks'), 'list-checks']; },
+      store: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'store item', 'store items'), 'shopping-bag']; },
+      unused: function (x) { return [x.n + ' not in use', 'archive']; },
+      norec: function (x) { return [x.n + ' with no record in HQ', 'circle-alert']; }
+    };
+    var join = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
+    return U.box({ title: 'What changes', body: order.map(function (g) { var l = LINE[g](groups[g]), p = groups[g].places; return U.fact(l[1], esc(l[0]), p.length && g !== 'unused' && g !== 'norec' ? esc(join(p)) : ''); }).join('') });
+  }
+  // The confirmation, for one file or several. The danger button reads "Deleting…" while it works, then the toast.
+  function sfConfirm(ctx, st) {
+    var ids = st.overlay === 'del1' ? [st.who || 'bf'] : sfList(st.sel), n = ids.length, busy = !!st.busy, size = isD(ctx) ? 'md' : 'lg';
+    var mbs = ids.reduce(function (s, id) { var f = sfFile(id); return s + (f ? f[4] : 0); }, 0), f1 = sfFile(ids[0]) || sfFile('bf');
+    var gone = sfList(st.gone).concat(ids).join(',');
+    var done = 'seq:rsm:' + SF + ':busy=true~700~rsm:' + SF + ':busy=|overlay=|who=|sel=|gone=' + gone + '|toast=Deleted ' + (n === 1 ? f1[1] : n + ' files') + '. ' + sfSize(mbs) + ' freed.';
+    var title, body, label;
+    if (n === 1) {
+      title = 'Delete ' + f1[1] + '?'; label = 'Delete file';
+      body = '<p>' + (f1[7] === 'use' ? 'It disappears from ' + esc(f1[3][0]) + '.' : f1[7] === 'norec' ? 'HQ has no record of it, so nothing in HQ uses it.' : 'Nothing in HQ uses it anymore.') + ' This can’t be undone.</p>';
+    } else {
+      title = 'Delete ' + n + ' files?'; label = 'Delete ' + n + ' files';
+      body = sfWhatChanges(ids) + '<p style="margin-top:16px">This can’t be undone.</p>';
+    }
+    var main = U.btn(busy ? 'Deleting…' : label, { v: 'danger', size: size, act: busy ? null : done, loading: busy, loadingText: 'Deleting…' });
+    var cancel = U.btn('Cancel', { act: 'rsm:' + SF + ':overlay=|busy=', size: size, disabled: busy, attrs: { 'data-autofocus': '' } });
+    return isP(ctx) ? SCR.sheet(ctx, { title: title, body: body, foot: main + cancel, stack: true }) : SCR.dialog(ctx, { title: title, body: body, foot: cancel + main });
+  }
+  S.storedFiles = function (ctx, st) {
+    st = st || {};
+    var d = isD(ctx), p = isP(ctx), rowsView = !d, size = d ? 'md' : 'lg';
+    var tot = sfTotals(st);
+    // In the demo, the System page's meter and No record row, and the event page's files, follow what was deleted here.
+    if (ctx.demo) window.HQ_SF = { fig: tot.fig, pct: tot.pct, norec: SF_FILES.filter(function (f) { return f[7] === 'norec' && !sfGone(st, f); }).length, freed: sfList(st.gone).map(function (id) { return SF_ON_EVENT[id]; }).filter(Boolean) };
+    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Stored files</h1><div class="ph-sub">Everything HQ keeps in Cloudflare R2. Files in use show where; delete them there unless you mean to.</div></div></div>';
+    var meter = U.box({ cls: 'sf-meter', body: U.meterRow({ name: 'Files stored', state: 'ok', pct: tot.pct, fig: tot.fig, note: 'No monthly reset', aria: 'Files stored, ' + tot.fig + ', within limit' }, st.loading) });
+    if (st.empty) return { sys: true, nav: 'system', back: 'System', width: d ? 'wide' : '', body: head + meter + '<div class="sf-gap"></div>' + U.box({ body: U.empty({ icon: 'archive', title: 'Nothing stored yet.' }) }) };
+    // By kind: each row filters the table to that kind (pressing the current kind again shows every kind).
+    var kinds = U.box({ title: 'By kind', cls: 'sf-kinds', body: '<div class="sf-kgrid">' + SF_KINDS.map(function (k) {
+      var on = st.kind === k[0], t = tot.kinds[k[0]];
+      return '<a href="#" class="row row-link sf-kind' + (on ? ' on' : '') + '" data-act="rsm:' + SF + ':kind=' + (on ? '' : k[0]) + '|sel=|more="' + (on ? ' aria-current="true"' : '') + '>' + I(k[2], 16) + '<span class="sf-kn">' + esc(k[1]) + '</span><span class="tnum muted sf-kc">' + t[0].toLocaleString('en-US') + '</span><span class="tnum sf-ks">' + sfSize(Math.max(0, t[1])) + '</span></a>';
+    }).join('') + '</div>' });
+    // The search row: Search files, then (phones and tablets) Sort, then Filter with its counter.
+    var nf = sfFilters(st), fOpen = st.overlay === 'filter', sOpen = st.overlay === 'sort';
+    var fBtn = '<button type="button" class="btn' + (d ? '' : ' lg') + (fOpen ? ' is-open' : '') + '" aria-haspopup="dialog" aria-expanded="' + fOpen + '" data-act="rsm:' + SF + ':overlay=' + (fOpen ? '' : 'filter') + '|fo=|mon=|tip=">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button>';
+    var sortKey = st.sort || 'size', sortDir = st.dir || (sortKey === 'size' ? 'desc' : 'asc');
+    var sortItems = SF_SORTS.map(function (s) {
+      var on = s[0] === sortKey, next = on ? (sortDir === 'asc' ? 'desc' : 'asc') : s[2];
+      return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + on + '" data-act="rsm:' + SF + ':sort=' + s[0] + '|dir=' + next + '|overlay="><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span>' + s[1] + '</span>' + (on ? I(sortDir === 'asc' ? 'arrow-up' : 'arrow-down', 16, 'cm-dir') : '') + '</a>';
+    }).join('');
+    var sBtn = rowsView ? (p ? U.btn('', { v: 'icon', icon: 'arrow-up-down', aria: 'Sort', size: 'lg', cls: 'cm-ib', act: 'rsm:' + SF + ':overlay=' + (sOpen ? '' : 'sort') + '|tip=' }) : U.btn('Sort', { icon: 'arrow-up-down', size: 'lg', act: 'rsm:' + SF + ':overlay=' + (sOpen ? '' : 'sort') + '|tip=' })) : '';
+    if (sBtn && sOpen && !p) sBtn = '<span class="menu-anchor r">' + sBtn + '<div class="popover menu open-in sf-sortpop" role="menu" aria-label="Sort files"><div class="menu-h">Sort</div>' + sortItems + '</div></span>';
+    var search = '<div class="searchrow sf-search">' + U.input({ icon: 'search', ph: 'Search files', aria: 'Search files', value: st.q || '', live: !!ctx.demo, id: 'sf-q', clear: !!st.q, clearAct: 'rsm:' + SF + ':q=|sel=' }) + sBtn +
+      '<span class="menu-anchor r ro-fanchor">' + fBtn + (fOpen && !p ? '<div class="popover menu open-in ro-fpop sf-fpop" role="dialog" aria-label="Filter files">' + sfFilterBody(ctx, st) + '<div class="sf-pop-end"><a href="#" data-act="' + SF_CLEAR + '|overlay=">Clear all</a></div></div>' : '') + '</span></div>';
+    var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="' + act + '">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
+    var chips = (st.kind ? chip('Kind', SF_KIND[st.kind][1], 'rsm:' + SF + ':kind=|sel=') : '') + (st.status ? chip('Status', SF_STATUS[st.status][1], 'rsm:' + SF + ':status=|sel=') : '') + (st.before ? chip('Uploaded before', sfDay(st.before), 'rsm:' + SF + ':before=|sel=') : '');
+    if (chips) chips = '<div class="chips">' + chips + '<a href="#" data-act="' + SF_CLEAR + '">Clear filters</a></div>';
+    // The rows: all that match, sorted; a page of them on tablet and desktop (Rows per page, with All), 20 then Show more on phones.
+    var all = sfRows(st), flagged = !!(nf || st.q);
+    var g = window.HQ_PG || {}, per = g.per === 'All' ? Infinity : +(g.per || 50);
+    var rows = p ? (st.more ? all : all.slice(0, 20)) : all.slice(0, per);
+    var sel = sfList(st.sel).filter(function (id) { var f = sfFile(id); return f && !sfGone(st, f) && !sfLock(f); });
+    var pick = rows.filter(function (f) { return !sfGone(st, f) && !sfLock(f); }).map(function (f) { return f[0]; });
+    var pageSel = pick.length && pick.every(function (id) { return sel.indexOf(id) >= 0; });
+    var toggle = function (id) { var on = sel.indexOf(id) >= 0; return 'rsm:' + SF + ':sel=' + (on ? sel.filter(function (x) { return x !== id; }) : sel.concat([id])).join(',') + '|tip='; };
+    var allAct = 'rsm:' + SF + ':sel=' + (pageSel ? '' : pick.join(',')) + '|tip=';
+    var cbFor = function (f) { if (sfGone(st, f)) return '<span class="sf-cbgap" aria-hidden="true"></span>'; var why = sfLock(f); return why ? sfLockedCbx(st, f, why) : sfCbx(sel.indexOf(f[0]) >= 0, 'Select ' + f[1], toggle(f[0])); };
+    var nameH = function (f, icon) { var gone = sfGone(st, f); return '<span class="sf-nm' + (gone ? ' muted' : '') + '">' + (icon ? I(SF_KIND[f[2]][2], 16) : '') + (gone ? '<span>' + esc(f[1]) + '</span>' : '<a href="#" class="strong" data-act="toast:Opens ' + esc(f[1]) + ' in a new tab.">' + esc(f[1]) + '</a>') + '</span>'; };
+    var body;
+    if (st.loading) body = U.skelRows(5);
+    else if (!all.length) body = U.empty({ icon: 'search', title: 'No files match these filters.', btn: U.btn('Clear filters', { size: size, act: SF_CLEAR }) });
+    else if (rowsView) {
+      body = rows.map(function (f) {
+        var gone = sfGone(st, f), on = sel.indexOf(f[0]) >= 0;
+        return '<div class="row sf-row' + (on ? ' sf-on' : '') + (gone ? ' sf-del' : '') + '">' + cbFor(f) + '<span class="sf-ic">' + I(SF_KIND[f[2]][2], 16) + '</span>' +
+          '<div class="row-main"><div class="row-title">' + nameH(f, false) + '</div><div class="row-meta">' + sfBelongs(st, f) + '</div>' +
+          '<div class="row-meta">' + esc(SF_KIND[f[2]][1]) + ' · <span class="tnum">' + sfSize(f[4]) + '</span> · ' + sfDay(f[5]) + ', ' + esc(sfBy(f)) + '</div><div class="labels sf-lbl">' + sfStatus(st, f) + '</div></div>' +
+          (gone ? '' : sfMenu(ctx, st, f)) + '</div>';
+      }).join('');
+    } else {
+      var th = function (k, label, right) {
+        var s = SF_SORTS.filter(function (x) { return x[0] === k; })[0], on = sortKey === k, next = on ? (sortDir === 'asc' ? 'desc' : 'asc') : s[2];
+        return '<th' + (right ? ' class="r"' : '') + ' aria-sort="' + (on ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button class="sort' + (on ? ' on' : '') + '" type="button" data-act="rsm:' + SF + ':sort=' + k + '|dir=' + next + '">' + esc(label) + ' ' + I(on ? (sortDir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button></th>';
+      };
+      body = '<div class="tbl-wrap"><table class="tbl sf-tbl"><thead><tr><th class="cbcol">' + sfCbx(pageSel, 'Select all', allAct) + '</th>' + th('name', 'Name') + th('kind', 'Kind') + th('belongs', 'Belongs to') + th('size', 'Size', true) + th('up', 'Uploaded') + th('status', 'Status') + '<th><span class="sr-only">Actions</span></th></tr></thead><tbody>' +
+        rows.map(function (f) {
+          var gone = sfGone(st, f), on = sel.indexOf(f[0]) >= 0;
+          return '<tr class="' + (on ? 'mb-on' : '') + (gone ? ' sf-del' : '') + '"><td class="cbcol">' + cbFor(f) + '</td><td>' + nameH(f, true) + '</td><td class="nw">' + esc(SF_KIND[f[2]][1]) + '</td><td>' + sfBelongs(st, f) + '</td><td class="r nw tnum">' + sfSize(f[4]) + '</td>' +
+            '<td class="nw">' + sfDay(f[5]) + '<div class="t-small muted">' + esc(sfBy(f)) + '</div></td><td>' + sfStatus(st, f) + '</td><td class="r">' + (gone ? '' : sfMenu(ctx, st, f)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    // The box header: how many files; with rows selected, the bulk bar in its place.
+    var count = st.kind && !st.status && !st.before && !st.q ? tot.kinds[st.kind][0] : flagged ? all.filter(function (f) { return !sfGone(st, f); }).length : tot.n;
+    var headH;
+    if (sel.length) headH = '<div class="bulk-bar sf-bulk">' + (rowsView ? sfCbx(true, 'Clear selection', 'rsm:' + SF + ':sel=|tip=') : '') + '<b>' + sel.length + ' selected</b><span style="flex:1"></span>' + U.btn('Delete ' + sfPl(sel.length, 'file', 'files') + '…', { icon: 'trash-2', size: 'sm', act: 'rsm:' + SF + ':overlay=delN|tip=' }) + '</div>';
+    else headH = '<h2 class="t-section">' + sfPl(count, 'file', 'files').replace(/^\d+/, function (x) { return (+x).toLocaleString('en-US'); }) + '</h2><div class="aside">' + U.check(!!st.showDel, 'Show deleted', null, 'rsm:' + SF + ':showDel=' + !st.showDel + '|sel=') + '</div>';
+    var menuOpen = st.overlay === 'menu';
+    var box = '<section class="box sf-box' + (menuOpen || st.tip ? ' ad-open' : '') + '"><div class="box-h"' + (sel.length ? ' style="padding:0"' : '') + '>' + headH + '</div>' + body + '</section>';
+    var pager = !all.length || st.loading ? '' : !p ? U.pager({ total: flagged || st.kind ? count : tot.n }) : !st.more && all.length > 20 ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:' + SF + ':more:true' }) + '</div>' : '';
+    // Overlays: phones get the Filter and Sort sheets and the confirmations. A popover or menu open on the page closes on a click
+    // outside it (the listener below), as the officer table's do.
+    var overlay = '';
+    if (st.overlay === 'filter' && p) overlay = SCR.sheet(ctx, { title: 'Filter files', body: sfFilterBody(ctx, st), cls: 'tall', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: SF_CLEAR }) + U.btn('Show ' + sfPl(count, 'file', 'files'), { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:' + SF + ':overlay=|fo=', attrs: { style: 'flex:1' } }) });
+    else if (st.overlay === 'sort' && p) overlay = SCR.sheet(ctx, { title: 'Sort files', body: '<div class="more-list">' + sortItems + '</div>' });
+    else if (st.overlay === 'del1' || st.overlay === 'delN') overlay = sfConfirm(ctx, st);
+    var gap = '<div class="sf-gap"></div>';
+    var top = d ? '<div class="sf-top">' + meter + kinds + '</div>' : meter + gap + kinds;
+    return { sys: true, nav: 'system', back: 'System', width: d ? 'wide' : '', body: head + top + search + chips + box + pager, overlay: overlay, toast: st.toast };
+  };
+  function sfFire(from, act) {
+    var root = from && from.closest ? from.closest('.hq') : null; if (!root) return;
+    var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', act); root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b);
+  }
+  // Search files: the table follows what's typed (the demo).
+  document.addEventListener('input', function (e) { if (e.target && e.target.id === 'sf-q') sfFire(e.target, 'rsm:' + SF + ':q=' + e.target.value.replace(/[|=]/g, ' ') + '|sel=|more='); });
+  // A click outside the open Filter panel, Sort menu, a row's … menu or the month calendar closes it.
+  document.addEventListener('click', function (e) {
+    var dev = e.target.closest && e.target.closest('#device'); if (!dev || !dev.querySelector('.sf-search')) return;
+    if (e.target.closest('[data-act], [data-go], .popover, .sheet, .dialog, input, label')) return;
+    if (dev.querySelector('.sf-fpop, .sf-sortpop, .sf-box .ad-amenu, .sf-tip.show')) sfFire(dev.querySelector('.sf-search'), 'rsm:' + SF + ':overlay=|fo=|who=|tip=');
+  }, true);
+  window.ADMIN_SF = { twelve: SF_TWELVE };
+
+  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-google': 'chGoogle',
     'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();

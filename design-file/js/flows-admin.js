@@ -304,6 +304,29 @@
         { label: 'No backup for 48 hours', from: 'sy', act: 'Opens the page', steps: [st('system', { overdue: true }, 'Backup overdue', 'The Backups box: the last backup was 52 hours ago.', null, null, at(SA, 950))] },
         { label: 'An admin given the System page', steps: [st('system', { member: true, gbroken: true }, 'System, in the Admin group', 'They see the numbers but can’t change the system admin’s settings.', null, null, D)] }
       ] },
+    { page: 'Chapter and system admin', id: 'adm-sys-files', title: 'Freeing up storage', who: ['System admin'], ref: 'Stored files (system admin); System page: email, jobs, storage and Google',
+      intro: 'Every file HQ keeps in R2 has a record, so the system admin sees what each file belongs to before deleting it. Current profile photos, the logo and backups can’t be deleted here.',
+      lanes: [
+        { label: 'Clearing old event files', steps: [
+          st('system', {}, 'System', 'The File storage box has a Stored files link.', 'Taps <b>Stored files</b>', 'Stored files', at(sa('sf'), 300)),
+          st('stored-files', {}, 'Stored files', 'Biggest first. By kind shows where the space goes.', 'Ticks the old event files and what’s not in use', null, SA),
+          st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob' }, '12 selected', 'The bulk bar replaces the box header.', 'Taps <b>Delete 12 files…</b>', 'Delete 12 files…', SA),
+          st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN' }, 'Delete 12 files?', 'What changes: 8 from 3 past events, 4 not in use.', 'Taps <b>Delete 12 files</b>', 'Delete 12 files', SAL),
+          st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN', busy: true }, 'Deleting…', null, null, null, SA),
+          st('stored-files', { gone: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', toast: U.toast('Deleted 12 files. 38 MB freed.') }, 'Deleted', '“Deleted 12 files. 38 MB freed.” The meter and By kind shrink; each deletion is in the audit log.', null, null, SA)] },
+        { label: 'One file still in use', from: 'sf', act: 'Searches “Beach cleanup”', steps: [
+          st('stored-files', { q: 'Beach cleanup' }, 'Beach cleanup flyer.pdf', 'In use: it belongs to Beach cleanup at Mission Bay.', 'Taps <b>…</b>', 'More for Beach cleanup flyer.pdf', SA),
+          st('stored-files', { q: 'Beach cleanup', overlay: 'menu', who: 'bf' }, 'Its … menu', null, 'Taps <b>Delete file…</b>', 'Delete file…', SA),
+          st('stored-files', { q: 'Beach cleanup', overlay: 'del1', who: 'bf' }, 'Delete Beach cleanup flyer.pdf?', '“It disappears from Beach cleanup at Mission Bay, Sat, Mar 20.”', 'Taps <b>Delete file</b>', 'Delete file', SAL),
+          st('ev-org', { freed: 'Beach cleanup flyer.png' }, 'The event page', '“Removed to save space Mar 15” where the file was.', null, null, at(D, 1150))] },
+        { label: 'Files HQ has no record of', steps: [
+          st('system', {}, 'System', 'The daily check found 3 files in R2 with no record.', 'Taps <b>3 files in R2 that HQ has no record of</b>', '3 files in R2 that HQ has no record of', at(SA, 300)),
+          st('stored-files', { status: 'norec' }, 'No record', 'Uploads that never finished, or something added outside HQ.', null, null, SA)] },
+        { label: 'A photo someone is using', steps: [
+          st('stored-files', { kind: 'photo', tip: 'ak' }, 'Profile photos', 'A current photo’s checkbox is disabled: “Remove it from the profile.” Its … menu has only Open.', null, null, SA)] },
+        { label: 'What went, and when', steps: [
+          st('stored-files', { showDel: true, sort: 'up', dir: 'desc' }, 'Show deleted', 'Each record stays, marked who deleted it and when.', null, null, SA)] }
+      ] },
     { page: 'Chapter and system admin', id: 'adm-sys-admins', title: 'Adding and removing admins as the system admin', who: ['System admin'], ref: 'System admin: Admins and Settings › Admins',
       intro: 'The system admin adds the chapter’s first admin, who sets the chapter up from there. HQ always keeps at least one admin.',
       lanes: [

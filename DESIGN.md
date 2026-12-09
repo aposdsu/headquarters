@@ -2146,7 +2146,7 @@ Designed 2026-12-04: the boxes the System page (see Screens designed so far) gai
 1. **Database** (as in Screens designed so far › System page).
 2. **Email**, aside "Gmail, through the sending account": the meter "Emails sent today", "120 of 2,000", note "Counted since midnight". HQ stops sending at the limit and queues the rest, so on pace to pass it the label is danger "Runs out early" with "Runs out around 8 PM at this pace".
 3. **Background jobs**, aside "Upstash QStash free plan": "Jobs run today", "40 of 1,000", note "Resets at 4:00 PM" (QStash's day ends at midnight UTC, shown in the chapter's time zone).
-4. **File storage**, aside "Cloudflare R2 free plan": "Files stored", "1.4 of 10 GB", note "No monthly reset". It doesn't run out by date, so from 80% it gets a new status, attention "Near the limit", with the note in `attention-fg` 600 ("86% used") and a small muted line under the row: "Past 10 GB, R2 charges about $0.015 per GB a month." The bar stays `accent-emphasis`.
+4. **File storage**, aside "Cloudflare R2 free plan": "Files stored", "1.4 of 10 GB", note "No monthly reset". It doesn't run out by date, so from 80% it gets a new status, attention "Near the limit", with the note in `attention-fg` 600 ("86% used") and a small muted line under the row: "Past 10 GB, R2 charges about $0.015 per GB a month." The bar stays `accent-emphasis`. The box header's aside gains a "Stored files" link (2026-12-08) to the page below, for the system admin. When the daily check finds files in R2 that HQ has no record of, a last row says so in `attention-fg`: "3 files in R2 that HQ has no record of", linking to that filter.
 5. **Google connection:** the two accounts as rows, as on the Google connection page, read only: the account's name and address, and its label. A broken one adds "Google ended HQ's access on Mar 14 at 9:20 AM." Then a last row, `inbox` icon, "Waiting to go out", with "37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM", or "Nothing waiting" in `fg-muted`. Admins who can manage it get a "Google connection" link in the box header's aside. The system admin, who isn't a member, gets a small muted line under the rows instead: "An admin reconnects it in Chapter settings."
 6. **Backups** (as in Screens designed so far › System page).
 7. **Usage elsewhere:** link rows that open in a new tab, each with the `external-link` icon on the right in place of the chevron: "PostHog" ("Errors and recordings") and "Vercel" ("Hosting").
@@ -2162,6 +2162,32 @@ Designed 2026-12-04: the boxes the System page (see Screens designed so far) gai
 **Don't**
 - Don't read these counts in the background or on a timer. The page reads them when it opens and on "Read again".
 - Don't color a meter green because it's low. Using something isn't good or bad.
+
+### Stored files (system admin)
+
+Designed 2026-12-08 (Kingsley: "we still need to log each file in R2, because we don't want to accidentally delete an old profile photo"). Every file HQ keeps in Cloudflare R2 has a record: what kind it is, what it belongs to, its size, who uploaded it and when. HQ adds and deletes files only through those records, never by hand in Cloudflare, so this page is the one place to see and clear storage. Only the system admin sees it.
+
+- **Where it is:** `/system/files`, from the "Stored files" link on the System page's File storage box. The way back: "System".
+- **Header:** "Stored files", then a small `fg-muted` line: "Everything HQ keeps in Cloudflare R2. Files in use show where; delete them there unless you mean to." Under it, the storage meter from the System page ("1.4 of 10 GB").
+- **By kind** (a box, "By kind"): one row per kind with its count and size, right-aligned, tabular: Profile photos, Announcement images, Images in descriptions, Event files, Check-in photos, Task uploads, Store photos, Logo, Backups. Each row filters the table below to that kind.
+- **The table** (table page pattern; on phones and tablets, rows): **Name** (the kind's icon and the file name), **Kind**, **Belongs to** (a link to its place: "Alex Kim's profile", "Beach cleanup at Mission Bay, Sat, Mar 20", "Spring dues task, Jordan Lee"; "Nothing" in `fg-muted` when what it belonged to is gone), **Size** (right), **Uploaded** (date, and who in small `fg-muted`), **Status** (default "In use", attention "Not in use", danger "No record"), and "…". Sorts by every column; Size, largest first, to start. Search finds names and what files belong to. Filter: Kind, Status, "Uploaded before" (a date). Rows per page with All.
+- **Status:**
+  - **In use:** it belongs to something that still exists.
+  - **Not in use:** what it belonged to was deleted or removed (an announcement, an event, a store item). HQ keeps these until someone deletes them here.
+  - **No record:** the daily check found it in R2 with no record in HQ (an upload that never finished, or something added outside HQ). Shown so nothing is deleted by guesswork.
+- **What can be deleted here:**
+  - **Current profile photos and the chapter logo can't be.** Their "…" holds only "Open" (the profile or Chapter settings), and selecting them is disabled with the tooltip "Remove it from the profile." / "Change it in Chapter settings." So a photo someone is using is never deleted by accident.
+  - **Backups** can't be: their checkbox is disabled with the tooltip "Backups delete themselves after 30 days."
+  - **Everything else** can, one at a time from "…" ("Delete file…") or by selecting rows ("Delete 12 files…" in the bulk bar).
+  - **The confirmation** says where each disappears from. One file: "Delete Beach cleanup flyer.png?", "It disappears from Beach cleanup at Mission Bay, Sat, Mar 20. This can't be undone." Several: "Delete 12 files?", the box "What changes" listing what they belong to ("8 from 3 past events", "4 not in use"), "This can't be undone.", a danger "Delete 12 files" ("Deleting…"). Done: the toast "Deleted 12 files. 38 MB freed." (one file: "Deleted Beach cleanup flyer.png. 2.4 MB freed.")
+  - In use, it leaves a line where it was: an event file shows "Removed to save space Mar 15" in small `fg-muted` in place of the file.
+- **The log:** every deletion is an audit log entry ("deleted Beach cleanup flyer.png from Beach cleanup at Mission Bay to save space"), and the record stays, marked "Deleted Mar 15 by the system admin", so the table's "Show deleted" checkbox lists what went and when. Files HQ deleted on its own read "Deleted Mar 12 by HQ".
+- **Files HQ deletes on its own,** each logged the same way: the old profile photo the moment a new one is saved (so old profile photos never pile up), a removed photo, check-in photos when their event closes, task uploads after approval (or when the task closes), an upload that never finished after a day, and backups after 30 days.
+- **Empty:** "Nothing stored yet." **Filters with no results:** "No files match these filters." with "Clear filters".
+
+**Don't**
+- Don't delete files in Cloudflare's dashboard: HQ's records would point at nothing. Delete them here.
+- Don't offer to delete a profile photo in use or the logo from this page.
 
 ### System admin: Admins and Settings
 

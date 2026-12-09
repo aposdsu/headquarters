@@ -2565,3 +2565,55 @@
 .hq .dialog .crop-pick { margin-right: auto; }
 .hq .av.has-photo { overflow: hidden; padding: 0; }
 .hq .av.has-photo img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+
+/* 2026-12-08: stored files */
+.hq .sf-gap { height: 16px; }
+.hq .sf-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px; align-items: start; } /* desktop: the meter beside By kind */
+.hq .sf-kgrid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.hq.sz-desktop .sf-kgrid, .hq.sz-tablet .sf-kgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0; }
+.hq.sz-desktop .sf-kgrid .sf-kind:nth-child(2n), .hq.sz-tablet .sf-kgrid .sf-kind:nth-child(2n) { border-left: 1px solid var(--border-muted); }
+.hq.sz-desktop .sf-kgrid .sf-kind:nth-child(-n+2), .hq.sz-tablet .sf-kgrid .sf-kind:nth-child(-n+2) { border-top: 0; }
+.hq .sf-kgrid .sf-kind:first-child { border-top: 0; }
+.hq .sf-kind { align-items: center; gap: 8px; min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+.hq .sf-kind > .i { color: var(--fg-muted); flex: none; }
+.hq .sf-kind .sf-kn { flex: 1; min-width: 0; }
+.hq .sf-kind .sf-kc { min-width: 40px; text-align: right; }
+.hq .sf-kind .sf-ks { min-width: 64px; text-align: right; }
+.hq .sf-kind.on { background: var(--control-hover); font-weight: 600; }
+.hq .sf-search { margin-top: 24px; }
+.hq .sf-search .menu-anchor { flex: none; }
+.hq .sf-fpop .field:first-child { margin-top: 0; }
+.hq .sf-pop-end { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-muted); font-size: var(--fs-small); }
+.hq:not(.sz-desktop) .sf-pop-end a { display: inline-flex; align-items: center; min-height: 44px; }
+.hq .sf-sel { display: block; position: relative; }
+.hq .sf-sel .selbtn { width: 100%; }
+.hq .sf-list { left: 0; right: 0; top: calc(100% + 4px); max-height: 280px; overflow-y: auto; z-index: 42; }
+.hq .sf-daterow { display: flex; align-items: center; gap: 8px; }
+.hq .inp.sf-date { width: 100%; }
+.hq .sf-daterow .evf-pop { z-index: 42; }
+.hq .sf-sortpop { right: 0; left: auto; min-width: 220px; }
+.hq .sf-box .box-h .aside .check-row { margin: 0; min-height: 0; color: var(--fg-default); }
+.hq .sf-nm { display: inline-flex; align-items: flex-start; gap: 8px; }
+.hq .sf-nm > .i { flex: none; margin-top: calc((var(--lh-body) - 16px) / 2); color: var(--fg-muted); }
+.hq .sf-nm a { overflow-wrap: anywhere; }
+.hq .sf-tbl td { vertical-align: top; }
+.hq .sf-tbl .cbcol .cb, .hq .sf-tbl .cbcol .sf-tipw { margin-top: calc((var(--lh-body) - 16px) / 2); }
+.hq .sf-del td, .hq .sf-row.sf-del .row-meta { color: var(--fg-muted); }
+.hq .sf-cbgap { display: inline-block; width: 16px; height: 16px; flex: none; }
+/* A file that can't be deleted here: the checkbox disabled, its tooltip above it on hover, focus or tap */
+.hq .cb.sf-dis { background: var(--canvas-subtle); border-color: var(--border-muted); cursor: not-allowed; }
+.hq .sf-tipw { position: relative; display: inline-flex; flex: none; vertical-align: top; }
+.hq .sf-tip { position: absolute; left: -8px; bottom: calc(100% + 6px); width: max-content; z-index: 30; visibility: hidden; opacity: 0; transition: opacity 80ms 400ms; pointer-events: none; }
+.hq .sf-tipw:hover .sf-tip, .hq .sf-tipw:focus-within .sf-tip, .hq .sf-tip.show { visibility: visible; opacity: 1; }
+.hq .sf-tip.show { transition: none; }
+/* Phones and tablets: rows. The checkbox, the kind's icon, the name and where it belongs, size and upload, the label, then … */
+.hq .sf-row { align-items: flex-start; }
+.hq .sf-row > .cb, .hq .sf-row > .sf-tipw, .hq .sf-row > .sf-cbgap { margin-top: 12px; }
+.hq .sf-row .sf-ic { width: 40px; height: 40px; flex: none; border-radius: 6px; background: var(--canvas-subtle); box-shadow: inset 0 0 0 1px var(--border-muted); display: grid; place-items: center; color: var(--fg-muted); }
+.hq .sf-row .row-title { overflow-wrap: anywhere; }
+.hq .sf-row .sf-lbl { margin-top: 8px; }
+.hq .sf-bulk .cb { margin-right: 4px; }
+/* System page: the File storage box's last row when files have no record; the event page's line where a deleted file was */
+.hq .ad-norec { align-items: center; color: var(--attention-fg); }
+.hq .ad-norec:hover { color: var(--attention-fg); }
+.hq .ev-freed { min-height: 0; padding-top: 12px; padding-bottom: 12px; }

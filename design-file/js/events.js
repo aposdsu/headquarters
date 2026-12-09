@@ -548,7 +548,12 @@
     if (st.files === 'some') {
       var add = org && big ? U.btn('Add files', { icon: 'upload', size: d ? 'sm' : 'lg', act: 'ev:fupload' }) : '';
       var saved = [['Beach cleanup flyer.png', 'PNG · 184 KB', 'image'], ['Conservancy waiver.pdf', 'PDF · 1.2 MB', 'file-text']].filter(function (f) { return !fileGone(st, f[0]); });
+      // A file the system admin deleted to save space leaves a line in its place (Stored files (system admin)); st.freed names it,
+      // and in the demo, so does a deletion on Stored files (window.HQ_SF).
+      var freed = function (n) { return st.freed === n || (ctx.demo && window.HQ_SF && window.HQ_SF.freed.indexOf(n) >= 0); };
+      var nFreed = saved.filter(function (f) { return freed(f[0]); }).length;
       var frows = saved.map(function (f) {
+        if (freed(f[0])) return '<div class="file-row ev-freed"><span class="t-small muted">Removed to save space Mar 15</span></div>';
         return fileLink(f[0], f[1], f[2], org ? U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + f[0], act: 'ask:Remove ' + f[0] + '?~It’s deleted for everyone.~Remove file~ev:frm:' + f[0], size: d ? 'md' : 'lg' }) : '');
       }).join('') + upRows(st, org ? function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n, act: 'ask:Remove ' + n + '?~It’s deleted for everyone.~Remove file~ev:frm:' + n, size: d ? 'md' : 'lg' }); } : null) + upping(st) +
         (org && !big ? '<div class="row">' + U.btn('Add files', { icon: 'upload', full: true, size: 'lg', act: 'ev:fupload' }) + '</div>' : '');
@@ -558,7 +563,7 @@
         var mb = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t, size: 'md', cls: 'ev-tilemenu', act: 'ev:set:pmenu:' + (st.pmenu === t ? '' : t) });
         return '<div class="tile ev-tile" tabindex="0" role="button" aria-label="' + esc(t) + ' (placeholder photo)" data-act="ev:pview:' + esc(t) + '"><div class="tile-prev">' + I('image', 24) + '</div>' + (org ? anchor(mb, st.pmenu === t, [{ t: 'Remove photo…', icon: 'trash-2', danger: true, act: 'ask:Remove this photo?~It’s deleted for everyone.~Remove photo~ev:frm:' + t }], true) : '') + '</div>';
       }).join('') + '</div>';
-      fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', counter: saved.length + upCount(st), aside: add, body: frows || U.emptyRow('No files yet.') }) + '</div>' + (photos.length ? '<div style="margin-top:24px">' + U.box({ title: 'Photos', counter: photos.length, cls: 'ev-photos' + (st.pmenu ? ' ev-pmenu-open' : ''), body: tiles }) + '</div>' : '');
+      fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', counter: saved.length - nFreed + upCount(st), aside: add, body: frows || U.emptyRow('No files yet.') }) + '</div>' + (photos.length ? '<div style="margin-top:24px">' + U.box({ title: 'Photos', counter: photos.length, cls: 'ev-photos' + (st.pmenu ? ' ev-pmenu-open' : ''), body: tiles }) + '</div>' : '');
     } else if (st.files === 'none' && org) {
       var ups = upRows(st, function (n) { return U.btn('', { v: 'icon', icon: 'trash-2', aria: 'Remove ' + n, act: 'ask:Remove ' + n + '?~It’s deleted for everyone.~Remove file~ev:frm:' + n, size: d ? 'md' : 'lg' }); }) + upping(st);
       fileBoxes = '<div style="margin-top:24px">' + U.box({ title: 'Files', counter: upCount(st) || null, aside: big ? U.btn('Add files', { icon: 'upload', size: d ? 'sm' : 'lg', act: 'ev:fupload' }) : '', body: (ups || U.emptyRow('No files yet.')) + (big ? '' : '<div class="row">' + U.btn('Add files', { icon: 'upload', full: true, size: 'lg', act: 'ev:fupload' }) + '</div>') }) + '</div>';
