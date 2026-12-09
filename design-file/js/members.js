@@ -393,7 +393,7 @@
     }
     var box = '<section class="box ot-box' + (nSel ? ' ot-sel' : '') + '"><div class="box-h"' + (nSel ? ' style="padding:0"' : '') + '>' + headH + (aside ? '<div class="aside">' + aside + '</div>' : '') + '</div>' + body + '</section>';
     var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved. Your other changes are still here.', '<a href="#" data-act="rsm:members:failed=fixed">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
-    var pager = !rows.length ? '' : !p ? U.pager({ total: flagged ? rows.length : OT_TOTAL }) : flagged ? '' : '<div style="text-align:center;margin-top:16px">' + (st.more ? '<p class="t-small muted" style="margin-bottom:8px">Showing ' + Math.max(100, shownRows.length) + ' of ' + OT_TOTAL + '</p>' : '') + (shownRows.length < rows.length || shownRows === rows ? U.btn('Show more', { size: 'lg', act: 'rs:members:more:true' }) : '') + '</div>';
+    var pager = !rows.length ? '' : !p ? U.pager({ total: flagged ? rows.length : OT_TOTAL }) : flagged ? '' : U.showMore({ shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
     return search + flash + box + pager;
   }
 

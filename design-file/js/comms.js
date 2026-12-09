@@ -174,7 +174,7 @@
     var buttons = d ? '<div class="btn-row" style="margin-top:32px">' + U.btn('Send', { v: 'primary', act: sendAct }) + U.btn('Preview', { icon: 'eye', act: 'rs:email-new:overlay:preview' }) + U.btn('Cancel', { v: 'invisible', go: 'group-email' }) + '</div>' : '';
     var overlay = st.overlay === 'picker' && !d ? audPicker(ctx) : st.overlay === 'preview' ? emailPreview(ctx, st) : st.overlay === 'confirm' || st.overlay === 'sending' ? sendConfirm(ctx, st) : '';
     return { nav: 'group-email', back: 'Group email', width: 'form', body: head(ctx, 'New email') + flashes + '<div class="form">' + to + subject + message + from + buttons + '</div>',
-      actionBar: U.btn('Send', { v: 'primary', size: 'bar', cls: 'grow', act: sendAct }) + U.btn('Preview', { size: 'bar', icon: 'eye', act: 'rs:email-new:overlay:preview' }), overlay: overlay,
+      form: true, actionBar: U.btn('Send', { v: 'primary', size: 'bar', cls: 'grow', act: sendAct }) + U.btn('Preview', { size: 'bar', icon: 'eye', act: 'rs:email-new:overlay:preview' }), overlay: overlay,
       toast: st.discarded ? U.toast('Draft discarded.', 'ok', 'Undo') : st.toast };
   };
 

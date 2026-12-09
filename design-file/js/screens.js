@@ -215,15 +215,18 @@ window.SCR = (function () {
     var main = '<main class="main main-scroll">' + contentWrap(ctx, p) + '</main>';
     var bar = p.actionBar && !isD(ctx) ? '<div class="actionbar">' + p.actionBar + '</div>' : '';
     if (ctx.size === 'phone') {
-      return '<div class="' + cls + '"' + style + '>' + appbar(ctx, p) + gflash + main + bar + tabbar(ctx, p) + ov + '</div>';
+      // Form pages hide the tab bar on phones (The shell: their save bar is the way out, Kingsley 2026-12-09).
+      return '<div class="' + cls + '"' + style + '>' + appbar(ctx, p) + gflash + main + bar + (formPage(p) ? '' : tabbar(ctx, p)) + ov + '</div>';
     }
     if (ctx.size === 'tablet') {
       return '<div class="' + cls + '"' + style + '>' + appbar(ctx, p) + gflash + '<div class="body-row">' + rail(ctx, p) + '<div class="main-col">' + main + bar + '</div></div>' + ov + '</div>';
     }
     return '<div class="' + cls + '"' + style + '><div class="body-row">' + sidebar(ctx, p) + '<div class="main-col">' + gflash + main + '</div></div>' + ov + '</div>';
   }
+  // A form page: its save bar plus a form body (Page patterns › 4. Form page). Detail pages with a sticky action (Sign up) keep the tab bar.
+  function formPage(p) { return !!p.actionBar && (p.form || />Cancel</.test(p.actionBar) && (p.width === 'form' || /class="(form|evf)[" ]/.test(p.body || ''))); }
   function toastSlot(ctx, p) {
-    var bottom = ctx.size === 'phone' ? 56 + 8 + 8 + (p.actionBar ? 69 + 8 : 0) : ctx.size === 'tablet' ? (p.actionBar ? 69 + 8 : 24) : 24; // Toast › Position: tablet bottom right, 24px, or 8px above the action bar
+    var bottom = ctx.size === 'phone' ? (formPage(p) ? 0 : 56 + 8 + 8) + (p.actionBar ? 69 + 8 : 0) : ctx.size === 'tablet' ? (p.actionBar ? 69 + 8 : 24) : 24; // Toast › Position: tablet bottom right, 24px, or 8px above the action bar
     return '<div class="toast-slot open-in" style="bottom:' + bottom + 'px">' + p.toast + '</div>';
   }
 
@@ -788,12 +791,12 @@ window.SCR = (function () {
     var rSort = st.sort === 'cls' ? 'cls' : 'name', rDir = st.dir || (rSort === 'cls' ? 'desc' : 'asc');
     var rTerm = function (c) { var p = String(c).split(' '); return +p[1] * 2 + (p[0] === 'Fall' ? 1 : 0); };
     people = people.slice().sort(function (a, b) { var s = rDir === 'desc' ? -1 : 1; return s * (rSort === 'cls' ? rTerm(a.cls) - rTerm(b.cls) : U.name(a).localeCompare(U.name(b))) || U.name(a).localeCompare(U.name(b)); });
-    // The page drawn: Typical draws its sample; a set's long list shows Rows per page (desktop: 50 to start, or All) or, on phones
-    // and tablets, 50 and then 100 with Show more.
-    var shown = people;
-    if (window.TD && TD.has('roster.people') && !q && !nFilters) { var rPer = isD(ctx) ? (window.HQ_PG && window.HQ_PG.per) || 50 : st.more ? 100 : 50; if (rPer !== 'All') shown = people.slice(0, rPer); }
+    // How a list loads more (DESIGN.md › Page patterns): a tab sized by the actives shows everyone at every width (rule A); only a long
+    // tab (Alum, 531) pages: Rows per page on desktop, the count and Show 50 more on phones and tablets, whose list is rows (rule B).
+    var longTab = tab === 'Alum', shown = people; // Alum grows every year; every other tab grows only with the actives
+    if (longTab && window.TD && TD.has('roster.people') && !q && !nFilters) { var rPer = isD(ctx) ? (window.HQ_PG && window.HQ_PG.per) || 50 : st.more ? 100 : 50; if (rPer !== 'All') shown = people.slice(0, rPer); }
     var roSort = function (k, label) { var on = rSort === k, next = on ? (rDir === 'asc' ? 'desc' : 'asc') : (k === 'cls' ? 'desc' : 'asc'); return '<button class="sort' + (on ? ' on' : '') + '" type="button" data-act="rsm:roster:sort=' + k + '|dir=' + next + '">' + label + ' ' + I(on ? (rDir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button>'; };
-    var roMore = '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:roster:more:true' }) + '</div>';
+    var roMore = longTab ? U.showMore({ shown: st.more ? 100 : 50, total: nOf(tab), act: 'rs:roster:more:true' }) : '';
     var fs = { cls: fCls, pos: fPos, fam: fFam, list: st.fl || '', tab: tab, n: nFilters || q ? people.length : nOf(tab), noFam: !famOn };
     // Kingsley, 2026-12-08: the filter panel opens under its button (4px below, right-aligned), and List / Cards switch the view.
     var fOpen = st.overlay === 'filter', cards = st.view === 'cards' || st.view === '1';
@@ -821,7 +824,7 @@ window.SCR = (function () {
       }).join('');
       // No Copy emails or Copy phones here (Kingsley, 2026-12-08: a directory); officers copy from the officer table.
       body = '<div class="ro-cards-h"><h2 class="t-section">' + (st.filtered ? people.length : nOf(tab)) + ' members</h2></div>' +
-        '<div class="ro-cards">' + cardsH + '</div>' + (st.filtered ? '' : isD(ctx) ? U.pager({ total: nOf(tab) }) : roMore);
+        '<div class="ro-cards">' + cardsH + '</div>' + (st.filtered || !longTab ? '' : isD(ctx) ? U.pager({ total: nOf(tab) }) : roMore);
     } else if (isD(ctx)) {
       // An empty phone or email (Edge cases: missing required fields) is an empty cell, "—" in fg-muted, with nothing to copy.
       var copyCell = function (v, cls) { return '<td' + cls + '>' + (v ? '<a href="#" data-act="toast:Copied." title="Copy">' + esc(v) + '</a>' : '<span class="muted">—</span>') + '</td>'; };
@@ -831,7 +834,7 @@ window.SCR = (function () {
       }).join('');
       body = U.box({ head: '<h2 class="t-section">' + (st.filtered ? people.length + ' members' : nOf(tab) + ' members') + '</h2>',
         body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + roSort('name', 'Name') + '</th><th>Position</th><th>' + roSort('cls', 'PNM class') + '</th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' }) +
-        U.pager({ total: nOf(tab) });
+        (longTab ? U.pager({ total: nOf(tab) }) : '');
     } else {
       // Phones and tablets: rows (no copy buttons: the directory doesn't copy contacts).
       body = U.box({ body: shown.map(memberRow).join('') }) + (st.filtered ? '' : roMore);

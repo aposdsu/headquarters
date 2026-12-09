@@ -565,7 +565,7 @@
         var n = counts[show];
         var tbl = '<div style="position:relative"><div class="tbl-wrap"><table class="tbl rc-tbl"><thead><tr>' + headH + '</tr></thead><tbody>' + tr + tot + '</tbody></table></div>' + (p ? '<span class="fade-edge"></span>' : '') + '</div>';
         var boxH = U.box({ head: '<h2 class="t-section">' + num(n) + ' members</h2>', aside: n && !p ? rcCopy(ctx, n) : '', body: (p && n ? rcCopy(ctx, n, true) : '') + (list.length ? tbl : U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: sz, act: 'rsm:reports:show=' }) })) });
-        body = search + line + boxH + (list.length && n > 12 ? (d ? U.pager({ to: Math.min(50, n), total: n }) : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>') : '');
+        body = search + line + boxH; // every member on one page (How a list loads more, rule A)
       }
     } else if (tab === 'profiles') {
       var pf = rcProfiles(), fix = '<a href="#" data-go="members">Fix in Membership</a>';
@@ -655,7 +655,7 @@
       var rq = !isP(ctx);
       var tr = ms.map(function (m, i) { return '<tr><td class="sticky-col' + (rq ? ' nw' : '') + '"><span class="who">' + U.av(m, 24) + '<span class="strong">' + esc(U.name(m)) + '</span></span></td>' + (rq ? '<td>' + U.reqLbl('Service') + '</td>' : '') + '<td class="r tnum">' + fmtH(HOURS[i]) + '</td><td class="r tnum">' + [9, 8, 7, 6, 6, 5, 4, 3][i] + '</td></tr>'; }).join('');
       box = U.box({ cls: 'rp-box', head: '<h2 class="t-section">52 rows</h2>', body: '<div class="tbl-wrap" style="position:relative"><table class="tbl rp-tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th>' + (rq ? '<th>Requirement</th>' : '') + '<th class="r"><button class="sort on" type="button">Hours ' + I('arrow-down', 16) + '</button></th><th class="r">Events</th></tr></thead><tbody>' + tr + '<tr class="tot"><td class="sticky-col strong">Total</td>' + (rq ? '<td></td>' : '') + '<td class="r tnum strong">1,204h 30m</td><td class="r tnum strong">286</td></tr></tbody></table></div>' }) +
-        (d ? U.pager({ total: 52 }) : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>');
+        ''; // 52 rows: all on one page (How a list loads more, rule A)
     }
     var overlay = '';
     if (st.overlay === 'save') overlay = SCR.modal(ctx, { title: 'Save report', body: U.field({ label: 'Name', inp: { value: 'Credit, Mar 15', state: 'focus' } }), foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save report', { v: 'primary', act: 'toast:Saved.' }) : U.btn('Save report', { v: 'primary', size: 'lg', act: 'toast:Saved.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });

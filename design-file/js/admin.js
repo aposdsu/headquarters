@@ -410,7 +410,7 @@
         // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
         var w = auditWho(a[0], 32), tag = a[6] ? 'div' : 'a';
         return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#" data-go="' + recGo(a) + '"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b> ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
-      }).join('') }) + (st.loading ? '' : '<div class="ad-more">' + U.btn('Show more', { size: 'lg' }) + '</div>');
+      }).join('') }) + (st.loading ? '' : U.showMore({ shown: Math.min(50, st.filtered ? 38 : 2184), total: st.filtered ? 38 : 2184 }));
     }
     var overlay = '';
     if (st.overlay === 'filter' && !d) {
@@ -896,7 +896,7 @@
     else headH = '<h2 class="t-section">' + sfPl(count, 'file', 'files').replace(/^\d+/, function (x) { return (+x).toLocaleString('en-US'); }) + '</h2><div class="aside">' + U.check(!!st.showDel, 'Show deleted', null, 'rsm:' + SF + ':showDel=' + !st.showDel + '|sel=') + '</div>';
     var menuOpen = st.overlay === 'menu';
     var box = '<section class="box sf-box' + (menuOpen || st.tip ? ' ad-open' : '') + '"><div class="box-h"' + (sel.length ? ' style="padding:0"' : '') + '>' + headH + '</div>' + body + '</section>';
-    var pager = !all.length || st.loading ? '' : !p ? U.pager({ total: flagged || st.kind ? count : tot.n }) : !st.more && all.length > 20 ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:' + SF + ':more:true' }) + '</div>' : '';
+    var pager = !all.length || st.loading ? '' : !p ? U.pager({ total: flagged || st.kind ? count : tot.n }) : U.showMore({ shown: st.more ? all.length : Math.min(20, all.length), total: all.length, step: 20, act: 'rs:' + SF + ':more:true' });
     // Overlays: phones get the Filter and Sort sheets and the confirmations. A popover or menu open on the page closes on a click
     // outside it (the listener below), as the officer table's do.
     var overlay = '';

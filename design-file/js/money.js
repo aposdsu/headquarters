@@ -193,7 +193,7 @@
     var rows = owesRows(f), mc = td('money.counts', null); // a test data set's own (js/testdata.js)
     if (nOn && !rows.length) st.nomatch = true;
     if (!nOn && !rows.length) st.nobody = true;
-    // 50 rows, then pagination on desktop and Show more on phones and tablets (DESIGN.md › Who owes what › Rows)
+    // Every member who owes, on one page at every width (DESIGN.md › Who owes what › Rows; How a list loads more, rule A)
     var shownRows = rows.length > 50 && !st.more ? rows.slice(0, 50) : rows;
     var sum = function (i) { return rows.reduce(function (a, r) { return a + r[i]; }, 0); };
     var cell = function (v) { return v ? money(v) : DASH; };
@@ -220,7 +220,7 @@
     var fOpen = st.overlay === 'filter';
     return searchRow(ctx, 'Search members', chips, { n: nOn, open: fOpen, pop: fOpen && ctx.size !== 'phone' ? owesFilterPanel(ctx, st, f, rows.length) : '' }) +
       U.box({ head: '<h2 class="t-section">' + title + '</h2>', aside: st.loading ? '' : aside, body: table }) +
-      (!st.loading && !st.nobody && !st.nomatch ? (d ? U.pager({ total: rows.length }) : rows.length > shownRows.length ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:money:more:true' }) + '</div>' : '') : '');
+      ''; // every member who owes, on one page at every width (Page patterns › How a list loads more, rule A)
   }
 
   function duesTab(ctx, st) {

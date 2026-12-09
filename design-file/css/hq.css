@@ -3204,3 +3204,10 @@
 .hq .drawer .more-search { margin: 0 0 8px; }
 .hq .drawer .nav-item { height: 40px; } /* touch rows: 40px (Visual rules: 40px touch controls) */
 .hq .drawer .more-search + .sb-group { margin-top: 8px; }
+
+/* Show more (Page patterns › How a list loads more, rule B): the count over the button, centred 16px under the box. */
+.hq .more-row { text-align: center; margin-top: 16px; }
+.hq .more-row > p { margin: 0 0 8px; }
+.hq .more-end { text-align: center; margin: 16px 0 0; }
+/* The floating tab bar turns solid when the phone asks for less transparency or more contrast (Do's and Don'ts). */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .hq.sz-phone > .tabbar { background: var(--canvas); -webkit-backdrop-filter: none; backdrop-filter: none; } }

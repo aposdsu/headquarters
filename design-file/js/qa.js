@@ -102,12 +102,12 @@ window.QA = (function () {
   var ALL_COLS = 'status,cls,pos,pronouns,full,email,phone,bday,grad,natid,family,big,major,hometown,service,owes,last,tfa,bounces,missing';
   add('Members, officer table, family tree, profiles', [
     ['busy', 'Members: Cards', 'The directory as 600 cards, 50 to a page with Rows per page under them; the tabs count 417, 120 and 62.', 'roster', { rs: { roster: { view: 'cards' } } }, 'desktop'],
-    ['busy', 'Members on a phone', 'The Actives list: 50 rows, then Show more; long lists never scroll sideways.', 'roster', null, 'phone'],
+    ['busy', 'Members on a phone', 'The Actives list: every member on one page (no Show more); long lists never scroll sideways.', 'roster', null, 'phone'],
     ['busy', 'Officer table: Rows per page, All', 'All 600 rows in one table; the Name column stays put while the columns scroll.', 'members', { pg: { route: 'members', per: 'All', open: false } }, 'desktop'],
     ['busy', 'Officer table: every column, sorted by Service', 'Every column on, the table scrolling sideways inside its box; Service sorted most behind first.', 'members', { rs: { members: { cols: ALL_COLS, sort: 'service', dir: 'asc' } } }, 'desktop'],
     ['busy', 'Membership: everyday filters and filter rows', 'Status Active and PNM, Last signed in “Not in the last 30 days”, and Major and Family rows under More filters; the counter at 4 and the chips under the search.', 'members', { rs: { members: { overlay: 'filter', fStatus: 'Active/Potential New Member', fLast: 'Not in the last 30 days', frows: 'major~is empty~;family~is~Phoenix' } } }, 'desktop'],
     ['busy', 'Officer table: Edit… on 50 selected', 'The page’s 50 rows selected, “Select all 600” in the bulk bar, and the Edit 50 members dialog.', 'members', { rs: { members: { sel: 'page', overlay: 'bulkedit' } } }, 'desktop'],
-    ['busy', 'Officer table on a phone', '600 members, 50 rows and Show more; the Filter and Columns buttons keep to one line.', 'members', null, 'phone'],
+    ['busy', 'Officer table on a phone', '600 members: 50 rows, then “50 of 615” and Show 50 more; the Filter and Columns buttons keep to one line.', 'members', null, 'phone'],
     ['busy', 'Invitations', '40 invitations with Show at All (40): every status label, the bouncing ones with Fix email.', 'members', { rs: { members: { tab: 'invitations', show: 'all' } } }, 'desktop'],
     ['busy', 'Removed', '12 removed, one with Account deleted and no Restore.', 'members', { rs: { members: { tab: 'removed' } } }, 'phone'],
     ['edge', 'Members: the directory', 'José Ñúñez-García, Zoë O’Connor-Łukasiewicz, a 40-character name and no pronouns; Mai Ng’s missing phone and email show “—”.', 'roster', null, 'desktop'],
@@ -164,7 +164,7 @@ window.QA = (function () {
     ['busy', 'What I owe', '6 things owed with a $315.00 total, a 6-row History and four due dates.', 'owe', null, 'desktop'],
     ['busy', 'Money: Who owes what', '60 members owe $7,106.00: 50 rows, then pagination; the summary column in the thousands.', 'money', null, 'desktop'],
     ['busy', 'Leaderboards', 'About 540 members ranked, 50 a page with Rows per page; 12 board tabs.', 'leaderboards', null, 'desktop'],
-    ['busy', 'Leaderboards on a phone', '50 rows, then Show more; the 12 board tabs scroll sideways.', 'leaderboards', null, 'phone'],
+    ['busy', 'Leaderboards on a phone', 'Every member on one page, the member’s own row included; the 12 board tabs scroll sideways.', 'leaderboards', null, 'phone'],
     ['busy', 'Leaderboards grouped by PNM class', 'One row per PNM class, ranked by average; the chip “Grouped by PNM class”.', 'leaderboards', { rs: { leaderboards: { group: true } } }, 'tablet'],
     ['busy', 'Leaderboards: 12 tabs on a tablet', 'The tabs that fit, then More; its menu lists the rest with nothing cut off. Filter sits on the title row at its right end, never alone on a row under the tabs.', 'leaderboards', null, 'tablet'],
     ['busy', 'Leaderboards: a tab from the More menu', 'Picking Workshops makes it current; it takes the row’s last place and the tab that was there moves into More.', 'leaderboards', { rs: { leaderboards: { req: 'Workshops' } } }, 'desktop'],

@@ -37,7 +37,8 @@
   function who(m, size) { return '<span class="who">' + U.av(m, size || 24) + '<span class="strong">' + esc(U.name(m)) + '</span></span>'; }
   function dash() { return '<span class="muted">–</span>'; }
   function miniBar(pct, bad, w) { return '<span class="rq-mini' + (bad ? ' behind' : '') + '" style="width:' + w + 'px" aria-hidden="true"><i style="width:' + pct + '%"></i></span>'; }
-  function pager(ctx, shown, total) { return isD(ctx) ? U.pager(shown === 50 ? { total: total } : { to: shown, total: total }) : '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg' }) + '</div>'; }
+  // Long lists only (How a list loads more, rule B): pagination on tablet and desktop, the count and Show 50 more on phones.
+  function pager(ctx, shown, total) { return !isP(ctx) ? U.pager(shown === 50 ? { total: total } : { to: shown, total: total }) : U.showMore({ shown: shown, total: total }); }
   function statusLbl(s) { return { pace: U.lbl('success', 'On pace'), behind: U.lbl('danger', 'Behind'), met: U.lbl('done', 'Met', 'check'), cant: U.lbl('danger', 'Can’t meet') }[s] || ''; }
   // Hours are one duration field (DESIGN.md › Components › Duration field, Kingsley 2026-12-08), never an h box and an m box.
   function amountFields(ctx, value, o) {
@@ -297,7 +298,7 @@
       var order = d ? ['mem', 'type', 'prog', 'tgt', 'need', 'stat'] : t ? ['mem', 'prog', 'tgt', 'need', 'stat'] : ['mem', 'prog', 'stat', 'tgt', 'need', 'type'];
       return '<tr class="link" data-go="req-member">' + order.map(function (k) { return cells[k]; }).join('') + '</tr>';
     }).join('');
-    return search + summary + U.box({ body: tableBox({ head: headCells.join(''), rows: tr, fade: isP(ctx), cls: 'rq-prog' }) }) + (st.filtered || (rs && rs.members <= rows.length) ? '' : pager(ctx, 50, rs ? rs.members : pct || st.name ? 70 : 52));
+    return search + summary + U.box({ body: tableBox({ head: headCells.join(''), rows: tr, fade: isP(ctx), cls: 'rq-prog' }) }); // every member on one page (How a list loads more, rule A)
   }
   function creditRow(ctx, c, o) {
     o = o || {};
@@ -592,7 +593,7 @@
     var box;
     if (!rows.length) box = U.box({ body: U.emptyRow(empties[tab] || 'No one is overdue.') });
     else box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr class="link" data-go="submission"><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: isP(ctx) }) });
-    return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box + (tab === 'all' && !st.loading && (!tm || tc.all > rows.length) ? pager(ctx, tm ? rows.length : 10, tm ? tc.all : 48) : ''), toast: st.toast };
+    return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box, toast: st.toast }; // every member on one page (How a list loads more, rule A)
   };
 
   /* ================= Leaderboards ================= */
@@ -728,7 +729,7 @@
     var mine = rows.filter(function (r) { return r.m.id === D.me; })[0];
     var aside = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : '';
     var perRaw = String(st.per || 50), per = perRaw.charAt(0) === ':' ? LB_PER[+perRaw.slice(1)] : +perRaw;
-    var page = +(st.page || 1), from = (page - 1) * per, shown = d ? rows.slice(from, from + per) : rows.slice(0, st.more ? 100 : 50);
+    var page = +(st.page || 1), from = (page - 1) * per, shown = rows; // a board is as long as the actives: everyone on one page at every width (How a list loads more, rule A)
     var fig = function (r, cls) { return task ? '<span class="' + cls + ' tnum ' + (r.v != null ? 'strong' : 'muted') + '">' + (r.v != null ? lbDay(r.v) : 'Not yet') + '</span>' : '<span class="' + cls + ' tnum ' + (r.v ? 'strong' : 'muted') + '">' + lbFig(r.v, hours) + '</span>'; };
     var boxT = task ? task[0] : req, figTh = task ? lbTh('Done on', 'credit', st, DEF, 'asc', true) : lbTh('Credit', 'credit', st, DEF, 'desc', true);
     var body;
@@ -736,13 +737,11 @@
     else if (st.empty) body = U.box({ title: req, body: U.emptyRow('No ' + req + ' credit yet this term.') });
     else if (compare) body = lbCompare(ctx, req, hours, st);
     else if (!isP(ctx)) {
-      // Tablet: the desktop's table at touch sizes, with Show more under it as on phones.
+      // Tablet and desktop: the table, every member (rule A).
       var tr = shown.map(function (r) { var me = r.m.id === D.me; return '<tr' + (me ? ' class="rq-me"' : '') + '><td class="r rq-rank">' + r.rank + '</td><td><span class="who">' + U.av(r.m, 24) + '<span class="strong">' + esc(U.name(r.m)) + '</span>' + (me ? U.lbl('accent', 'You') : '') + '</span></td><td class="nw">' + esc(r.m.cls) + '</td><td class="r">' + fig(r, '') + '</td></tr>'; }).join('');
-      body = U.box({ title: boxT, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + figTh, rows: tr }) }) + (!d ? (shown.length < total ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:leaderboards:more:true' }) + '</div>' : '') :
-        U.pager({ from: from + 1, to: Math.min(from + per, total), total: total, per: per, open: st.overlay === 'per', openAct: 'rs:leaderboards:overlay:' + (st.overlay === 'per' ? '' : 'per'), pickAct: 'rsm:leaderboards:overlay=|page=1|per=', prevAct: 'rs:leaderboards:page:' + (page - 1), nextAct: 'rs:leaderboards:page:' + (page + 1) }));
+      body = U.box({ title: boxT, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + figTh, rows: tr }) });
     } else {
-      body = U.box({ title: boxT, aside: aside, body: shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join('') }) +
-        (shown.length < total ? '<div style="text-align:center;margin-top:16px">' + U.btn('Show more', { size: 'lg', act: 'rs:leaderboards:more:true' }) + '</div>' : '');
+      body = U.box({ title: boxT, aside: aside, body: shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join('') });
     }
     // Phones: the Filter panel is a sheet, its footer "Clear all" beside a green "Show 18 members" with the live count.
     var nShow = compare ? classes.length : total;
