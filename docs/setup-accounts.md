@@ -13,7 +13,7 @@ Pick these once and use them everywhere:
 | `<domain>` | Your chapter's own domain, primary in its Google Workspace | `aposdsu.org` |
 | `<Chapter>` | The chapter's short name, for organization names | `APOSDSU` |
 | `<slug>` | A lowercase name for projects | `aposdsu-app` |
-| `<site>` | The app's web address | `hq.aposdsu.org` |
+| `<site>` | The app's web address | `app.aposdsu.org` |
 
 Don't put the app's working name in any of them: the name may change, and some IDs (Google Cloud project IDs, Neon regions) can never be changed.
 
@@ -25,7 +25,7 @@ As a Workspace admin, in the Google Admin console:
 
 1. **Check the primary domain.** Under **Account › Domains › Manage domains**, `<domain>` should be the primary domain. Google Cloud's organization takes the primary domain's name. If it isn't primary, and it's listed as a secondary domain, choose **Make primary**. Existing accounts keep their addresses; new ones default to the new domain. The Google Cloud organization's name follows within a few days. If it's a domain alias, there's no **Make primary**: an alias has to be removed and added back as a secondary domain first, which stops mail to its addresses meanwhile.
 2. **Add `app.<domain>` as a secondary domain** (not an alias), on the same page. It's a subdomain that doesn't name the app, so its addresses never need renaming. Google shows a verification record: add it in your DNS.
-3. **Set up email for `app.<domain>`:** Google's MX record (`smtp.google.com`), an SPF record (`v=spf1 include:_spf.google.com ~all`), DKIM (**Apps › Google Workspace › Gmail › Authenticate email**, then add the record and press **Start authentication**) and a DMARC record. The website's own address is a different subdomain, so its DNS record isn't touched.
+3. **Set up email for `app.<domain>`:** Google's MX record (`smtp.google.com`), an SPF record (`v=spf1 include:_spf.google.com ~all`), DKIM (**Apps › Google Workspace › Gmail › Authenticate email**, then add the record and press **Start authentication**) and a DMARC record. If the website uses `app.<domain>` too, as APOSDSU's does, its record must be Vercel's A record, never a CNAME, which can't sit beside MX records.
 4. **Create four users** on `app.<domain>`: `services@`, `notifications@`, `calendar@` and `files@`. Turn on two-step sign-in for each, and keep their passwords in the chapter's password manager.
    - `services@` is the login for every outside service except Vercel. It's the position account of whoever maintains the app, so the whole setup changes hands with it, and nothing has to move at handover.
    - `notifications@` sends the app's email, `calendar@` owns its calendars, and `files@` uploads shared files (section 9).

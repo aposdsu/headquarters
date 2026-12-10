@@ -41,7 +41,7 @@ What HQ sends:
 | `services@app.aposdsu.org` | The login for HQ's outside services except Vercel (Neon, Cloudflare, Upstash, PostHog, Google Cloud). Sends no email for HQ | Not used as a sender |
 
 - The addresses and the sender name are settings, so other chapters use their own.
-- `app.aposdsu.org` is added to the chapter's Workspace as a secondary domain, with MX, SPF, DKIM and DMARC records. It doesn't name the app, so the accounts never need renaming when the name is settled (Kingsley's decision, 2026-12-09, replacing `hq.aposdsu.org`). The website stays on `hq.aposdsu.org`, so its DNS record isn't affected by the mail records.
+- `app.aposdsu.org` is added to the chapter's Workspace as a secondary domain, with MX, SPF, DKIM and DMARC records. It doesn't name the app, so the accounts never need renaming when the name is settled (Kingsley's decision, 2026-12-09, replacing `hq.aposdsu.org`). The website is on `app.aposdsu.org` too (decided later the same day). It uses Vercel's A record, because a CNAME can't sit beside the mail records, so the two don't interfere.
 - How HQ signs in as these accounts is in "How HQ signs in to Google".
 
 ### Split by job, not by volume

@@ -36,7 +36,7 @@ The app isn't called HQ for good, so every service uses "APOSDSU" or "aposdsu-ap
 | Upstash (QStash) | Signed up as `services@`. No "team": a team's owner can never be changed | The QStash token and signing keys | Nothing |
 | PostHog | Organization **APOSDSU**, owned by `services@`, project **aposdsu-app**, US Cloud, Free plan with no card. Products: Product Analytics, Session Replay, Web Analytics and Error Tracking. Feature Flags off: the app's feature switches live in its own database. Settings below. Kingsley's personal login is an **Admin** | The project token (write-only, safe in public code) | Nothing |
 | Google Cloud | Two projects in the chapter's organization, created as `services@`: **APOSDSU App internal** (ID `aposdsu-app-internal`) and **APOSDSU App members** (ID `aposdsu-app-members`). `services@` and `kingsleyramos@aposdsu.com` are each Owner of both, so one account having a problem can't lock anyone out. No billing account. IDs can't change; display names can | Google sign-in ids and secrets, the API key | Nothing |
-| Google Search Console | Domain property `aposdsu.org`, verified by a DNS TXT record on 2026-12-09, with `services@` as its verified owner. It covers `hq.aposdsu.org`, which Google's branding check needs | Nothing | Nothing |
+| Google Search Console | Domain property `aposdsu.org`, verified by a DNS TXT record on 2026-12-09, with `services@` as its verified owner. It covers `app.aposdsu.org`, which Google's branding check needs | Nothing | Nothing |
 
 ### Not confirmed yet
 
@@ -68,7 +68,7 @@ The app's project stays on Kingsley's own Vercel account, because if it outgrows
 
 ## When the name and address are final
 
-The app's name and its website address (`hq.aposdsu.org` for now) may change. The email addresses stay on `app.aposdsu.org` whatever the name. The app keeps the name and address in settings, never in its code, a check in CI (added with the project setup, #21) fails if anyone writes the address into the code, and the reviewer checks the name always comes from settings. Changing them later:
+The app's name and its website address (`app.aposdsu.org` for now, decided 2026-12-09 in place of `hq.aposdsu.org`) may change. The email addresses stay on `app.aposdsu.org` whatever the name. The website shares that name with the email records, so its DNS record is Vercel's **A record**, never a CNAME, which can't sit beside MX records. The app keeps the name and address in settings, never in its code, a check in CI (added with the project setup, #21) fails if anyone writes the address into the code, and the reviewer checks the name always comes from settings. Changing them later:
 
 1. In Vercel, add the new address to the project and set the old one to redirect to it.
 2. Update the app's settings and environment: its address, its name, and the Google sign-in return addresses in both Google Cloud projects.

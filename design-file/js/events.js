@@ -742,7 +742,7 @@
         return SCR.modal(ctx, { title: 'Submit attendance', body: b, foot: foot(ctx, green(ov === 'attendedit' ? 'Save changes' : 'Submit attendance', 'ev:attendsent', { disabled: closedNow }), cancelBtn()), stack: true });
       }
       case 'share': {
-        var b2 = U.field({ label: 'Link for members', hint: 'Opens the event in HQ, for members who can see it.', input: code('hq.aposdsu.org/events/beach-cleanup-mar-18', 'link for members') }) +
+        var b2 = U.field({ label: 'Link for members', hint: 'Opens the event in HQ, for members who can see it.', input: code('app.aposdsu.org/events/beach-cleanup-mar-18', 'link for members') }) +
           (st.org ? U.field({ label: 'Public link', hint: 'Anyone with this link can see the title, time, place and description, and save it to their own calendar.', input: code('calendar.google.com/calendar/event?eid=YmVhY2gtY2xlYW51cA', 'public link') }) : '') +
           (ctx.size === 'phone' ? '<div style="margin-top:16px">' + U.btn('Share with another app', { icon: 'share', full: true, size: 'lg', act: 'toast:Opens the phone’s share sheet.' }) + '</div>' : '');
         return SCR.modal(ctx, { title: 'Share event', body: b2 });
@@ -972,8 +972,8 @@
       '<div style="margin-top:16px">' + U.box({ title: 'Shared with', counter: 2, body: ['ic.service@apo-region.org', 'kappa.chapter@gmail.com'].map(function (a) { return '<div class="chosen">' + U.av(null, 32, { icon: 'mail' }) + '<div class="row-main"><div class="row-title">' + esc(a) + '</div><div class="row-meta">Can see all event details</div></div>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Stop sharing with ' + a, act: 'ev:toast:Stopped sharing with ' + a + '.' }) + '</div>'; }).join('') }) + '</div></div>';
     var sub = '<div class="form-section"' + (can ? '' : ' style="margin-top:0"') + '><h2 class="t-section">Subscribe</h2>' +
       (st.adding !== false ? U.flash('attention', 'You already add events you sign up for to Google Calendar. Subscribing as well shows them twice.', null, { extra: '<div style="margin-top:8px">' + U.btn('Turn off adding', { size: 'sm', act: 'ev:toast:Saved. HQ no longer adds the events you sign up for.' }) + '</div>' }) + '<div style="height:16px"></div>' : '') +
-      U.field({ label: 'Public URL to this calendar', input: code('calendar.google.com/calendar/embed?src=service%40hq.aposdsu.org', 'public URL') }) +
-      U.field({ label: 'Public address in iCal format', input: code('calendar.google.com/calendar/ical/service%40hq.aposdsu.org/public/basic.ics', 'iCal address') }) +
+      U.field({ label: 'Public URL to this calendar', input: code('calendar.google.com/calendar/embed?src=calendar%40app.aposdsu.org', 'public URL') }) +
+      U.field({ label: 'Public address in iCal format', input: code('calendar.google.com/calendar/ical/calendar%40app.aposdsu.org/public/basic.ics', 'iCal address') }) +
       '<p class="t-small muted" style="margin-top:12px">In Google Calendar, choose Other calendars, then From URL, and paste the iCal address. In Apple Calendar, choose File, then New Calendar Subscription.</p>' +
       (ctx.size === 'phone' ? '<div class="ev-2" style="margin-top:16px">' + U.btn('Add to Google Calendar', { size: 'lg', full: true, act: 'toast:Opens in Google Calendar.' }) + U.btn('Add to Apple Calendar', { size: 'lg', full: true, act: 'toast:Opens in Apple Calendar.' }) + '</div>' : '') + '</div>';
     var n = st.typed ? 2 : 0;
