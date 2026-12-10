@@ -117,6 +117,24 @@ async function world() {
     insert(s.positions, { groupId, name });
   const hold = (positionId: string, memberId: string, termId: string) =>
     insert(s.positionHolders, { positionId, memberId, termId });
+  /** Removes a holder row, which is keyed by position, member and term. */
+  const release = async (
+    positionId: string,
+    memberId: string,
+    termId: string,
+  ) => {
+    const { and } = await load("drizzle-orm");
+    const table = s.positionHolders;
+    await db
+      .delete(table)
+      .where(
+        and(
+          eq(table.positionId, positionId),
+          eq(table.memberId, memberId),
+          eq(table.termId, termId),
+        ),
+      );
+  };
   const accountType = (memberId: string, termId: string, typeId: string) =>
     insert(s.memberAccountTypes, { memberId, termId, accountTypeId: typeId });
 
@@ -155,6 +173,7 @@ async function world() {
     member,
     position,
     hold,
+    release,
     accountType,
     setSwitch,
     changeState,
@@ -341,14 +360,12 @@ describe("Some people follow changes without editing the switch (criterion 3)", 
     await w.audience({ positionId: pos.id });
     const oldHolder = await w.member();
     const newHolder = await w.member();
-    const row = await w.hold(pos.id, oldHolder.id, w.terms.current.id);
+    await w.hold(pos.id, oldHolder.id, w.terms.current.id);
 
     expect(await w.isOn(oldHolder.id)).toBe(true);
     expect(await w.isOn(newHolder.id)).toBe(false);
 
-    await w.db
-      .delete(w.s.positionHolders)
-      .where(w.eq(w.s.positionHolders.id, row.id));
+    await w.release(pos.id, oldHolder.id, w.terms.current.id);
     await w.hold(pos.id, newHolder.id, w.terms.current.id);
 
     expect(await w.isOn(oldHolder.id)).toBe(false);
@@ -380,14 +397,12 @@ describe("Some people follow changes without editing the switch (criterion 3)", 
     const pos = await w.position(w.groups.committee.id, "Member");
     const leaver = await w.member();
     const joiner = await w.member();
-    const row = await w.hold(pos.id, leaver.id, w.terms.current.id);
+    await w.hold(pos.id, leaver.id, w.terms.current.id);
 
     expect(await w.isOn(leaver.id)).toBe(true);
     expect(await w.isOn(joiner.id)).toBe(false);
 
-    await w.db
-      .delete(w.s.positionHolders)
-      .where(w.eq(w.s.positionHolders.id, row.id));
+    await w.release(pos.id, leaver.id, w.terms.current.id);
     await w.hold(pos.id, joiner.id, w.terms.current.id);
 
     expect(await w.isOn(leaver.id)).toBe(false);
