@@ -110,13 +110,13 @@ The app only ever sees the files it uploads or that someone picks for it, never 
 
 ## 10. Keys: in Vercel, and on your computer
 
-Each service's keys go into Vercel's environment variables: the production database and keys for **Production**, the `<slug>-dev` database for **Preview**. Mark each one **Sensitive** if Vercel offers it.
+Each service's keys go into Vercel's environment variables, under **Settings › Environment Variables › Add Environment Variable**: the production values for **Production**, the `<slug>-dev` values for **Preview**. Passwords, keys and tokens are type **Secret**; names and IDs that aren't secret (`NEON_PROJECT_ID`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `NEXT_PUBLIC_POSTHOG_HOST`) are type **Config**. Development values aren't kept in Vercel: each person puts them in their own `.env.local`.
 
 To run the app on your own computer, copy `.env.example` to `.env.local` and fill in only what the feature you're working on needs, always with development values: the `<slug>-dev` database, never production. Tests don't need any keys: they run on PGlite, a database inside the test process. PostHog doesn't load on your computer at all. Run `python3 scripts/agency/check_env.py` to see which names are still missing.
 
 The names, decided 2026-12-09 so keys can go in before the code that reads them. They're each provider's usual names. Code reads these names and no others; a ticket that needs a new one adds it here and to `.env.example` in the same pull request.
 
-| Variable | What it is | Where to find it | Production | Preview and Development |
+| Variable | What it is | Where to find it | Production | Preview |
 |---|---|---|---|---|
 | `DATABASE_URL` | Pooled database address | Neon › project › **Connect**, pooling on | `<slug>` | `<slug>-dev` |
 | `DATABASE_URL_UNPOOLED` | Direct database address, for migrations | Neon › **Connect**, pooling off | `<slug>` | `<slug>-dev` |
