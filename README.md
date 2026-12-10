@@ -13,18 +13,30 @@ The project's commands live in `agency.json` under `commands`. Run them with pnp
 | `pnpm lint` | ESLint, Prettier's format check, and the address check (`scripts/check-address.ts`) |
 | `pnpm format` | Formats the code with Prettier and its Tailwind plugin |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit` | Type checks app, scripts and tests, in strict mode |
-| `pnpm test` | Unit and integration tests (Vitest) in `tests/unit/` and `tests/integration/` |
+| `pnpm test` | Unit and integration tests (Vitest) in `tests/unit/` and `tests/integration/`, plus acceptance tests for criteria with no screen (`tests/acceptance/*.test.ts`). Database tests run on PGlite, so they need no keys and no Docker |
 | `pnpm e2e` | The end-to-end suite (Playwright) in `tests/acceptance/`, at phone and desktop width, against a production build. Downloads Chromium the first time |
 | `pnpm build` | Builds the app |
 
 CI runs every one of them on each pull request, and a pull request can't merge until they pass.
 
+### Database
+
+| Command | What it does |
+|---|---|
+| `pnpm db:generate` | Writes a SQL migration in `drizzle/` from the changes in `server/db/schema.ts`. Commit it with the schema change |
+| `pnpm db:migrate` | Applies the migrations in `drizzle/` to `DATABASE_URL_UNPOOLED` (or `DATABASE_URL`) |
+| `pnpm db:seed` | Fills an empty, migrated database with the same made-up chapter every time. Never run it on production |
+
+On your own computer these use the development database from `.env.local` (`docs/setup-accounts.md`, section 10), which they load themselves; variables already set (as in CI) win. Migrations are expand-then-contract: the code already deployed must keep working against the new schema.
+
 ## Where things go
 
 - `app/`: pages and route handlers. They hold no business rules; they call the actions below.
 - `server/actions/`: every business action, one server-side function each, taking who is asking and what they sent. It checks the input with zod, checks permission and does the work in one transaction. Pages, Server Actions, route handlers and a later phone app's API all call these (`docs/adr/0011-ready-for-a-phone-app-without-building-its-api-now.md`).
+- `server/db/`: the database connection (`getDb()`), the schema and the seed.
+- `server/clock.ts`: the only place server code reads the current time (`now()`), so tests can pin it.
 - `lib/`: shared helpers that aren't actions.
 - `tests/acceptance/`: end-to-end tests, written from each ticket before the code. Specs import `test` from `tests/support/test.ts`, which checks every page they visit with axe (WCAG 2.2 AA).
-- `tests/unit/`: Vitest tests.
+- `tests/unit/`: Vitest tests. `tests/support/db.ts` gives each test its own fresh PGlite database with every migration applied.
 
 The app's name and address come only from settings, never from the code: `pnpm lint` fails if the chapter's domain appears in code (`docs/accounts.md`).
