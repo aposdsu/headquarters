@@ -555,6 +555,11 @@
           st('home', { taskFail: true }, 'Couldn’t load your tasks', 'The rest of the page works.', 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'An action fails', steps: [
           st('toastDemo', { error: true }, 'Couldn’t sign you up', 'An error toast stays until dismissed. The button is back to normal.', null, null, M)] },
+        { label: 'Something goes wrong in HQ', steps: [
+          st('errors', { kind: 'crash', title: 'Members', nav: 'roster' }, 'Something went wrong on this page', 'Reported automatically. The menu still works.', 'Taps <b>Reload page</b>', 'Reload page', M)] },
+        { label: 'Signed out while saving', steps: [
+          st('errors', { kind: 'signedout' }, 'You’re signed out', 'What was typed is kept.', 'Taps <b>Sign in</b>', 'Sign in', M),
+          st('signin', {}, 'Sign in', 'Then back to the form, filled in as it was.', null, null, M)] },
         { label: 'No permission', steps: [
           st('errors', { kind: 'permission', title: 'Money', nav: 'money' }, 'You don’t have permission to see this', 'Ask an admin if you think you should.', null, null, M)] },
         { label: 'Not found', steps: [

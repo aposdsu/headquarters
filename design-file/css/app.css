@@ -419,6 +419,13 @@
 .app-ui .popover { position: absolute; z-index: 41; }
 .app-ui .open-in { animation: app-in 200ms var(--ease); }
 @keyframes app-in { from { opacity: 0; transform: translateY(8px); } }
+/* Components › Motion: a phone sheet slides up from the bottom edge and the drawer in from the left; the backdrop fades with them */
+.app-ui .sheet.open-in { animation: app-sheet 200ms var(--ease); }
+@keyframes app-sheet { from { transform: translateY(100%); } }
+.app-ui .sheet.left.open-in { animation-name: app-drawer; }
+@keyframes app-drawer { from { transform: translateX(-100%); } }
+.app-ui .backdrop { animation: app-fade 200ms var(--ease); }
+@keyframes app-fade { from { opacity: 0; } }
 .app-ui .dialog.open-in { animation: app-in-d 200ms var(--ease); }
 @keyframes app-in-d { from { opacity: 0; transform: translate(-50%, calc(-50% + 8px)); } }
 
