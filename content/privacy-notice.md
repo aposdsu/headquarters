@@ -1,6 +1,6 @@
 # Privacy notice
 
-Last updated: [date published]
+Last updated: December 10, 2026
 
 HQ is the website the Alpha Phi Omega chapter at San Diego State University uses to run each semester: members, requirements, events, tasks and dues. The chapter runs HQ for its own members. San Diego State University and Alpha Phi Omega's national office don't run it.
 

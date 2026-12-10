@@ -1,26 +1,193 @@
 @import "tailwindcss";
 
+/* DESIGN.md › Colors › Tokens for shadcn/ui: light here, dark below. Only the
+   tokens a built screen uses so far; add the rest as screens need them. */
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #1f2328;
+  --canvas: #ffffff;
+  --canvas-subtle: #f6f8fa;
+  --border-default: #d1d9e0;
+  --border-muted: #dee3e8;
+  --fg-default: #1f2328;
+  --fg-muted: #59636e;
+  --link: #0969da;
+  --focus-ring: #0969da;
+  --chapter: #003087;
+  --on-chapter: #ffffff;
+  --logo-outline: rgba(31, 35, 40, 0.15);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0d1117;
+    --foreground: #f0f6fc;
+    --canvas: #0d1117;
+    --canvas-subtle: #151b23;
+    --border-default: #3d444d;
+    --border-muted: #2f353d;
+    --fg-default: #f0f6fc;
+    --fg-muted: #9198a1;
+    --link: #4493f8;
+    --focus-ring: #1f6feb;
+    --logo-outline: rgba(255, 255, 255, 0.15);
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-canvas: var(--canvas);
+  --color-canvas-subtle: var(--canvas-subtle);
+  --color-border-default: var(--border-default);
+  --color-border-muted: var(--border-muted);
+  --color-fg-default: var(--fg-default);
+  --color-fg-muted: var(--fg-muted);
+  --color-link: var(--link);
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica,
+    Arial, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono",
+    monospace;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
+
+/* DESIGN.md › Logo mark: a 6px-radius square with a 1px inner outline. */
+.logo-mark {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.logo-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--logo-outline);
+}
+
+/* DESIGN.md › Reading pages (/about, /privacy): styled like a GitHub README. */
+.reading-text {
+  font-size: 16px;
+  line-height: 24px;
+}
+.reading-text > * + * {
+  margin-top: 16px;
+}
+.reading-text > :is(h2, h3):not(:first-child) {
+  margin-top: 24px;
+}
+.reading-text > :is(h1, h2, h3) + * {
+  margin-top: 8px;
+}
+.reading-text :is(h1, h2, h3) {
+  font-weight: 600;
+}
+.reading-text :is(h1, h2) {
+  border-bottom: 1px solid var(--border-muted);
+  padding-bottom: 8px;
+}
+.reading-text h1 {
+  font-size: 24px;
+  line-height: 32px;
+}
+.reading-text h2 {
+  font-size: 20px;
+  line-height: 28px;
+}
+.reading-text h3 {
+  font-size: 20px;
+  line-height: 25px;
+}
+@media (min-width: 768px) {
+  .reading-text h1 {
+    font-size: 32px;
+    line-height: 40px;
+  }
+  .reading-text h2 {
+    font-size: 24px;
+    line-height: 30px;
+  }
+}
+.reading-text :is(p, ul, ol) {
+  max-width: 70ch;
+}
+.reading-text ul {
+  padding-left: 2em;
+  list-style: disc;
+}
+.reading-text ol {
+  padding-left: 2em;
+  list-style: decimal;
+}
+.reading-text a,
+.reading-small a {
+  text-decoration: underline;
+}
+.reading-text a {
+  color: var(--link);
+}
+.reading-text code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+/* DESIGN.md › Table, inside a box. */
+.reading-text table {
+  width: 100%;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+}
+.reading-text th {
+  height: 36px;
+  padding: 0 16px;
+  background: var(--canvas-subtle);
+  border-bottom: 1px solid var(--border-default);
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: left;
+}
+.reading-text td {
+  height: 44px;
+  padding: 8px 16px;
+  vertical-align: top;
+}
+.reading-text tr + tr td {
+  border-top: 1px solid var(--border-muted);
+}
+
+/* Small type in fg-muted: phone 13/18, tablet 14/20, desktop 12/18. */
+.reading-small {
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+@media (min-width: 768px) {
+  .reading-small {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+@media (min-width: 1024px) {
+  .reading-small {
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
+.reading-small a {
+  color: inherit;
 }
