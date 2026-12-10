@@ -1,3 +1,4 @@
+import { totalmem } from "node:os";
 import { defineConfig } from "vitest/config";
 
 // Unit and integration tests. End-to-end tests are Playwright's (playwright.config.ts).
@@ -7,9 +8,10 @@ export default defineConfig({
     // Each PGlite database takes a few seconds to start and migrate.
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    // Each PGlite database is a Postgres in WebAssembly with its own memory;
-    // more files at once than this can run an 8 GB laptop out of memory.
-    maxWorkers: 2,
+    // Each PGlite database is a Postgres in WebAssembly with its own memory.
+    // One file at a time below 12 GB (an 8 GB laptop also running the e2e
+    // server and browsers runs out otherwise), two on CI's 16 GB runners.
+    maxWorkers: totalmem() < 12 * 2 ** 30 ? 1 : 2,
     include: [
       "tests/unit/**/*.test.ts",
       "tests/integration/**/*.test.ts",

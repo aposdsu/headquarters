@@ -32,7 +32,7 @@ On your own computer these use the development database from `.env.local` (`docs
 ## Where things go
 
 - `app/`: pages and route handlers. They hold no business rules; they call the actions below.
-- `server/actions/`: every business action, one server-side function each, taking who is asking and what they sent. It checks the input with zod, checks permission and does the work in one transaction. Pages, Server Actions, route handlers and a later phone app's API all call these (`docs/adr/0011-ready-for-a-phone-app-without-building-its-api-now.md`).
+- `server/actions/`: every change in HQ, one action each, taking who is asking and what they sent. Each is defined with `defineAction` (`define.ts`): input checked with zod, permission checked, then the work and one audit log entry in one transaction. `getActor(headers)` (`actor.ts`) gives the signed-in member to pass in. How to add one: `.claude/skills/actions/SKILL.md`.
 - `server/db/`: the database connection (`getDb()`), the schema and the seed.
 - `server/auth.ts`, `server/accounts.ts`, `server/session.ts`: sign-in with Better Auth. Public sign-up is off; accounts are made only by `createAccount` (invitations, the recovery command). `getSignedInAccount(headers)` says who is signed in, from the signed cookie for up to 5 minutes.
 - `server/permissions/`: HQ's fixed list of permissions (`list.ts`) and the one permission check (`check.ts`): `loadAccess(db, memberId)` reads a member's admin role, positions, account type and grants for today once per request (the term whose dates include today decides, not the term marked current), then `can(access, permission)` and `listPermissions(access)` answer without the database.
