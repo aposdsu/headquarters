@@ -47,7 +47,10 @@ async function world() {
   const accountsRows = async () => db.select().from(s.accounts);
   const methodFor = async (id: string) =>
     (
-      await db.select().from(s.signInMethods).where(eq(s.signInMethods.userId, id))
+      await db
+        .select()
+        .from(s.signInMethods)
+        .where(eq(s.signInMethods.userId, id))
     ).find((m: { providerId: string }) => m.providerId === "credential");
   const audit = async () => db.select().from(s.auditLog);
   const snapshot = async () =>
@@ -58,7 +61,17 @@ async function world() {
       await db.select().from(s.sessions),
       await db.select().from(s.auditLog),
     ]);
-  return { s, db, recover, RecoveryError, verifyPassword, accountsRows, methodFor, audit, snapshot };
+  return {
+    s,
+    db,
+    recover,
+    RecoveryError,
+    verifyPassword,
+    accountsRows,
+    methodFor,
+    audit,
+    snapshot,
+  };
 }
 
 /** Create the admin, then give it two-step sign-in and a session, as if in use. */
@@ -147,7 +160,10 @@ describe("#33 recovery command", () => {
       await w.verifyPassword({ hash: method.password, password: r.password }),
     ).toBe(true);
     expect(
-      await w.verifyPassword({ hash: method.password, password: first.password }),
+      await w.verifyPassword({
+        hash: method.password,
+        password: first.password,
+      }),
     ).toBe(false);
 
     const [account] = await w.accountsRows();
