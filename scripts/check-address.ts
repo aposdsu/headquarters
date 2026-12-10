@@ -3,11 +3,12 @@
 // from settings, never from the code (docs/accounts.md, docs/adr/0002-stack.md).
 //
 // Usage: node scripts/check-address.ts [dir]
-// Without a directory it checks the repository's tracked files. Prints
-// `path:line: text` for each hit and exits 1, or exits 0 when there are none.
+// Without a directory it checks the repository's files that git doesn't ignore,
+// new ones included. Prints `path:line: text` for each hit and exits 1, or
+// exits 0 when there are none.
 
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const WORD = /aposdsu/i;
@@ -53,19 +54,23 @@ function walk(root: string, dir = ""): string[] {
   );
 }
 
-function trackedFiles(root: string): string[] {
-  return execFileSync("git", ["ls-files", "-z"], {
-    cwd: root,
-    encoding: "utf8",
-  })
+function repoFiles(root: string): string[] {
+  return execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  )
     .split("\0")
-    .filter(Boolean);
+    .filter((f) => f && existsSync(path.join(root, f)));
 }
 
 function main() {
   const dir = process.argv[2];
   const root = path.resolve(dir ?? ".");
-  const files = dir ? walk(root) : trackedFiles(root);
+  const files = dir ? walk(root) : repoFiles(root);
   const hits = files
     .filter((f) => !isAllowed(f))
     .flatMap((f) => findHits(f, readFileSync(path.join(root, f), "utf8")));
