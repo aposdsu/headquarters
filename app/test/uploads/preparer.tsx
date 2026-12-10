@@ -10,7 +10,11 @@ export function Preparer({ settings }: { settings: UploadSettings }) {
     null,
   );
 
-  async function prepare(form: FormData) {
+  // onSubmit rather than a form action, which would clear the chosen file
+  // and level after each run.
+  async function prepare(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
     const file = form.get("file");
     if (!(file instanceof File) || !file.name) return;
     if (result && "href" in result && result.href) {
@@ -30,7 +34,7 @@ export function Preparer({ settings }: { settings: UploadSettings }) {
 
   return (
     <>
-      <form action={prepare} className="flex flex-col items-start gap-2">
+      <form onSubmit={prepare} className="flex flex-col items-start gap-2">
         <label htmlFor="file">Choose a file</label>
         <input id="file" name="file" type="file" />
         <label htmlFor="level">Level</label>
