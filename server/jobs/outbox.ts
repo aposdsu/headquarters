@@ -25,6 +25,11 @@ export const DELIVER_PATH = "/api/jobs/deliver";
 // gone and another may take the row over.
 const CLAIM_MS = 10 * 60 * 1000;
 
+// QStash's clock and ours can differ by a moment, so a job counts as due this
+// close to its slot. Otherwise its own call could find it not yet due, and it
+// would wait for the next sweep.
+const DUE_EARLY_MS = 60 * 1000;
+
 // Transactions that queued work, so defineAction knows to ask for a delivery
 // once they commit.
 const queuedIn = new WeakSet<object>();
@@ -152,7 +157,12 @@ async function queueDueJobs(db: Database): Promise<void> {
     const due = await tx
       .update(scheduledJob)
       .set({ queuedAt: now() })
-      .where(and(isNull(scheduledJob.queuedAt), lte(scheduledJob.runAt, now())))
+      .where(
+        and(
+          isNull(scheduledJob.queuedAt),
+          lte(scheduledJob.runAt, new Date(now().getTime() + DUE_EARLY_MS)),
+        ),
+      )
       .returning({
         key: scheduledJob.key,
         kind: scheduledJob.kind,

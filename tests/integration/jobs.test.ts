@@ -274,3 +274,43 @@ it("reports a daily task that fails with a 500 and still runs the others", async
   expect(res.status).toBe(500);
   expect(ran).toEqual(["second"]);
 });
+
+it("runs a job when QStash calls a moment before its slot, since its clock and ours differ", async () => {
+  const qstash = createFakeQstash();
+  const ran: unknown[] = [];
+  const handlers = {
+    reminder: async ({ payload }: { payload: unknown }) => {
+      ran.push(payload);
+    },
+  };
+  await scheduleJob(t.db, qstash, {
+    key: "reminder:1",
+    kind: "reminder",
+    payload: { eventId: "e1" },
+    timing: "reminder",
+    due: new Date("2027-02-10T21:07:00Z"),
+  });
+
+  pinClock(new Date("2027-02-10T20:59:59Z"));
+  await handleDeliver(qstashRequest("/api/jobs/deliver"), {
+    db: t.db,
+    qstash,
+    handlers,
+  });
+  expect(ran).toEqual([{ eventId: "e1" }]);
+});
+
+it("rounds a delay up to whole seconds, so QStash never calls before the slot", async () => {
+  useRealQStash();
+  const fetch = vi.fn(async () => new Response("{}"));
+  vi.stubGlobal("fetch", fetch);
+  await getQStash()!.publish({
+    url: `${ORIGIN}/x`,
+    body: {},
+    delaySeconds: 60.2,
+  });
+  expect(fetch.mock.calls[0]).toMatchObject([
+    expect.any(String),
+    { headers: { "Upstash-Delay": "61s" } },
+  ]);
+});

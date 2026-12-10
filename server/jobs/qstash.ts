@@ -57,6 +57,7 @@ export function getQStash(): QStashClient | null {
 
   return {
     async publish({ url, body, delaySeconds, deduplicationId }) {
+      // Whole seconds, rounded up so QStash never calls before the slot.
       // One try with a timeout: if QStash is slow or down, the work stays in
       // the outbox for the next delivery or the daily sweep.
       const response = await fetch(`${QSTASH_URL}/v2/publish/${url}`, {
@@ -65,7 +66,7 @@ export function getQStash(): QStashClient | null {
           Authorization: `Bearer ${QSTASH_TOKEN}`,
           "Content-Type": "application/json",
           ...(delaySeconds
-            ? { "Upstash-Delay": `${Math.max(0, Math.round(delaySeconds))}s` }
+            ? { "Upstash-Delay": `${Math.max(0, Math.ceil(delaySeconds))}s` }
             : {}),
           ...(deduplicationId
             ? { "Upstash-Deduplication-Id": deduplicationId }
