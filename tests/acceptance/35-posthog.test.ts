@@ -1,0 +1,406 @@
+// Acceptance tests for ticket #35: error tracking and recordings with PostHog.
+// The ticket has no screen, so these are Vitest integration tests (PGlite),
+// with a fake PostHog client at the edge HQ doesn't own.
+//
+// Public surface these tests build to (nothing else is assumed):
+//
+//   lib/posthog.ts  (pure, no I/O)
+//     posthogBrowserConfig(env, member): BrowserConfig | null
+//       env    { VERCEL_ENV?, NEXT_PUBLIC_POSTHOG_KEY?, NEXT_PUBLIC_POSTHOG_HOST? }
+//       member { recordVisits: boolean } for a signed-in member, null if nobody is
+//       -> null unless VERCEL_ENV === "production", the key is set, and a member
+//          is signed in. Otherwise { apiKey, apiHost, options } where options
+//          are posthog-js init options: ip: false, person_profiles:
+//          "identified_only", capture_exceptions: true,
+//          disable_session_recording: !member.recordVisits,
+//          session_recording: { maskAllInputs: true, maskTextSelector: "*" }.
+//     startBrowserPostHog({ config, ready, load }): Promise<void>
+//       waits for `ready` (a promise: the page is ready), only then calls
+//       `load()` (resolves to a posthog-js-like { init(key, options), identify? })
+//       and init(config.apiKey, config.options). Never calls identify.
+//
+//   server/recording.ts
+//     getRecordVisits(db, accountId): Promise<boolean>   (true by default)
+//     setRecordVisits(db, accountId, on: boolean): Promise<void>  (stored in the db)
+//     posthogConfigForRequest({ headers, db, auth, env }): Promise<BrowserConfig | null>
+//       decides from the session cookie + the stored setting only, never a path.
+//
+//   server/errors.ts
+//     createOnRequestError({ client, env }) -> (error, request, context) => Promise<void>
+//       reports through client.captureException(error, distinctId?, properties?)
+//       only when env.VERCEL_ENV === "production"; sends no body, headers,
+//       cookies, query string, or member identity.
+//     watchBackgroundFailures(client, emitter = process): reports
+//       "unhandledRejection" and "uncaughtException" through the client.
+//   instrumentation.ts exports register and onRequestError.
+//
+//   server/csp.ts
+//     contentSecurityPolicy({ nonce? }): string
+//   proxy.ts sets that header as `content-security-policy` on every page.
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function load(specifier: string): Promise<any> {
+  const target = specifier.startsWith("@root/")
+    ? "../../" + specifier.slice("@root/".length)
+    : specifier;
+  return import(/* @vite-ignore */ target);
+}
+void root;
+
+const KEY = "phc_testkey123";
+const HOST = "https://us.i.posthog.com";
+const LIVE = {
+  VERCEL_ENV: "production",
+  NEXT_PUBLIC_POSTHOG_KEY: KEY,
+  NEXT_PUBLIC_POSTHOG_HOST: HOST,
+};
+const MEMBER = { recordVisits: true };
+
+describe("Nothing loads outside the live build (criterion 1)", () => {
+  it.each(["development", "preview", undefined])(
+    "Confirm a %s build gets no PostHog config, so posthog-js isn't loaded and nothing is sent",
+    async (vercelEnv) => {
+      const { posthogBrowserConfig } = await load("@root/lib/posthog.ts");
+      const env = { ...LIVE, VERCEL_ENV: vercelEnv };
+      expect(posthogBrowserConfig(env, MEMBER)).toBeNull();
+    },
+  );
+
+  it("Confirm the error hook sends nothing in development, preview or CI", async () => {
+    const { createOnRequestError } = await load("@root/server/errors.ts");
+    for (const vercelEnv of ["development", "preview", undefined]) {
+      const client = { captureException: vi.fn() };
+      const handler = createOnRequestError({
+        client,
+        env: { VERCEL_ENV: vercelEnv },
+      });
+      await handler(new Error("boom"), REQUEST, CONTEXT);
+      expect(client.captureException).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe("Signed-in member on the live build (criterion 2)", () => {
+  it("Confirm the config masks all text and inputs, keeps no IP addresses and records", async () => {
+    const { posthogBrowserConfig } = await load("@root/lib/posthog.ts");
+    const config = posthogBrowserConfig(LIVE, MEMBER);
+    expect(config.apiKey).toBe(KEY);
+    expect(config.apiHost).toBe(HOST);
+    expect(config.options.ip).toBe(false);
+    expect(config.options.disable_session_recording).toBe(false);
+    expect(config.options.session_recording).toMatchObject({
+      maskAllInputs: true,
+      maskTextSelector: "*",
+    });
+    expect(config.options.person_profiles).toBe("identified_only");
+  });
+
+  it("Confirm posthog-js is loaded only after the page is ready, and no member is identified", async () => {
+    const { posthogBrowserConfig, startBrowserPostHog } = await load(
+      "@root/lib/posthog.ts",
+    );
+    const config = posthogBrowserConfig(LIVE, MEMBER);
+    const posthog = { init: vi.fn(), identify: vi.fn() };
+    const load_ = vi.fn(async () => posthog);
+    let pageReady!: () => void;
+    const ready = new Promise<void>((r) => (pageReady = r));
+
+    const started = startBrowserPostHog({ config, ready, load: load_ });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(load_).not.toHaveBeenCalled();
+
+    pageReady();
+    await started;
+    expect(posthog.init).toHaveBeenCalledWith(KEY, config.options);
+    expect(posthog.identify).not.toHaveBeenCalled();
+    expect(JSON.stringify(config)).not.toMatch(/@|distinct_id|bootstrap/);
+  });
+});
+
+describe("Recording follows the session, never the address (criterion 3)", () => {
+  async function setup() {
+    const { createTestDb } = await load("@root/tests/support/db.ts");
+    const { createAuth } = await load("@root/server/auth.ts");
+    const { createAccount } = await load("@root/server/accounts.ts");
+    const t = await createTestDb();
+    opened.push(t);
+    const auth = createAuth(t.db);
+    const { id } = await createAccount(t.db, {
+      email: "pat@example.org",
+      password: "a-long-enough-password-1",
+      name: "Pat Member",
+    });
+    const res: Response = await auth.handler(
+      new Request("http://localhost:3000/api/auth/sign-in/email", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          "x-forwarded-for": "203.0.113.35",
+        },
+        body: JSON.stringify({
+          email: "pat@example.org",
+          password: "a-long-enough-password-1",
+        }),
+      }),
+    );
+    const cookie = res.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    return { ...t, auth, id, cookie };
+  }
+
+  it("Confirm someone who isn't signed in gets no recording, on any page", async () => {
+    const { posthogConfigForRequest } = await load("@root/server/recording.ts");
+    const { db, auth } = await setup();
+    for (const path of ["/", "/about", "/privacy", "/reset-password"]) {
+      const headers = new Headers({ "x-invoke-path": path });
+      expect(
+        await posthogConfigForRequest({ headers, db, auth, env: LIVE }),
+      ).toBeNull();
+    }
+  });
+
+  it("Confirm a signed-in member is recorded on the page at `/` too", async () => {
+    const { posthogConfigForRequest } = await load("@root/server/recording.ts");
+    const { db, auth, cookie } = await setup();
+    const headers = new Headers({ cookie, "x-invoke-path": "/" });
+    const config = await posthogConfigForRequest({
+      headers,
+      db,
+      auth,
+      env: LIVE,
+    });
+    expect(config).not.toBeNull();
+    expect(config.options.disable_session_recording).toBe(false);
+  });
+});
+
+describe("A member who turned recording off (criterion 4)", () => {
+  it("Confirm recording is on by default and the setting is stored", async () => {
+    const { getRecordVisits, setRecordVisits } = await load(
+      "@root/server/recording.ts",
+    );
+    const { createTestDb } = await load("@root/tests/support/db.ts");
+    const { createAccount } = await load("@root/server/accounts.ts");
+    const t = await createTestDb();
+    opened.push(t);
+    const { id } = await createAccount(t.db, {
+      email: "lee@example.org",
+      password: "a-long-enough-password-1",
+      name: "Lee Member",
+    });
+    expect(await getRecordVisits(t.db, id)).toBe(true);
+    await setRecordVisits(t.db, id, false);
+    expect(await getRecordVisits(t.db, id)).toBe(false);
+    await setRecordVisits(t.db, id, true);
+    expect(await getRecordVisits(t.db, id)).toBe(true);
+  });
+
+  it("Confirm their visits aren't recorded but the browser still reports errors", async () => {
+    const { posthogBrowserConfig } = await load("@root/lib/posthog.ts");
+    const config = posthogBrowserConfig(LIVE, { recordVisits: false });
+    expect(config).not.toBeNull();
+    expect(config.options.disable_session_recording).toBe(true);
+    expect(config.options.capture_exceptions).toBe(true);
+  });
+
+  it("Confirm the stored setting is honoured when the config is made for a request", async () => {
+    const { posthogConfigForRequest, setRecordVisits } = await load(
+      "@root/server/recording.ts",
+    );
+    // Same set-up as above, repeated so each test stands alone.
+    const { createTestDb } = await load("@root/tests/support/db.ts");
+    const { createAuth } = await load("@root/server/auth.ts");
+    const { createAccount } = await load("@root/server/accounts.ts");
+    const t = await createTestDb();
+    opened.push(t);
+    const auth = createAuth(t.db);
+    const { id } = await createAccount(t.db, {
+      email: "sam@example.org",
+      password: "a-long-enough-password-1",
+      name: "Sam Member",
+    });
+    const res: Response = await auth.handler(
+      new Request("http://localhost:3000/api/auth/sign-in/email", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          "x-forwarded-for": "203.0.113.36",
+        },
+        body: JSON.stringify({
+          email: "sam@example.org",
+          password: "a-long-enough-password-1",
+        }),
+      }),
+    );
+    const cookie = res.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    await setRecordVisits(t.db, id, false);
+    const config = await posthogConfigForRequest({
+      headers: new Headers({ cookie }),
+      db: t.db,
+      auth,
+      env: LIVE,
+    });
+    expect(config.options.disable_session_recording).toBe(true);
+    expect(config.options.capture_exceptions).toBe(true);
+  });
+
+  it("Confirm the server error hook reports errors whatever any member's setting", async () => {
+    const { createOnRequestError } = await load("@root/server/errors.ts");
+    const client = { captureException: vi.fn() };
+    await createOnRequestError({ client, env: LIVE })(
+      new Error("boom"),
+      REQUEST,
+      CONTEXT,
+    );
+    expect(client.captureException).toHaveBeenCalledTimes(1);
+  });
+});
+
+const REQUEST = {
+  path: "/members/42/edit?email=pat@example.org&token=secret-token-123",
+  method: "POST",
+  headers: {
+    cookie: "better-auth.session_token=cookie-secret-456",
+    authorization: "Bearer bearer-secret-789",
+    "content-type": "application/x-www-form-urlencoded",
+  },
+};
+const CONTEXT = {
+  routerKind: "App Router",
+  routePath: "/members/[id]/edit",
+  routeType: "action",
+  renderSource: "react-server-components",
+  revalidateReason: undefined,
+};
+
+describe("Errors reach PostHog without personal data (criterion 5)", () => {
+  it.each(["render", "action", "route"])(
+    "Confirm an error in a %s is sent once, with no cookies, headers, query string or form values",
+    async (routeType) => {
+      const { createOnRequestError } = await load("@root/server/errors.ts");
+      const client = { captureException: vi.fn() };
+      const error = new Error("Could not save the event");
+      await createOnRequestError({ client, env: LIVE })(error, REQUEST, {
+        ...CONTEXT,
+        routeType,
+      });
+      expect(client.captureException).toHaveBeenCalledTimes(1);
+      const [sent, ...rest] = client.captureException.mock.calls[0];
+      expect(sent).toBe(error);
+      const everything = JSON.stringify(rest);
+      for (const secret of [
+        "cookie-secret-456",
+        "bearer-secret-789",
+        "secret-token-123",
+        "pat@example.org",
+        "session_token",
+      ]) {
+        expect(everything).not.toContain(secret);
+      }
+      // The route pattern is useful and holds no ids.
+      expect(everything).toContain("/members/[id]/edit");
+    },
+  );
+
+  it("Confirm failures that no code catches are reported too", async () => {
+    const { watchBackgroundFailures } = await load("@root/server/errors.ts");
+    const { EventEmitter } = await import("node:events");
+    const emitter = new EventEmitter();
+    const client = { captureException: vi.fn() };
+    watchBackgroundFailures(client, emitter);
+    const a = new Error("late rejection");
+    const b = new Error("thrown in a timer");
+    emitter.emit("unhandledRejection", a);
+    emitter.emit("uncaughtException", b);
+    expect(client.captureException.mock.calls.map((c) => c[0])).toEqual([
+      a,
+      b,
+    ]);
+  });
+
+  it("Confirm instrumentation.ts exports Next.js's onRequestError hook", async () => {
+    const instrumentation = await load("@root/instrumentation.ts");
+    expect(typeof instrumentation.onRequestError).toBe("function");
+    expect(typeof instrumentation.register).toBe("function");
+  });
+});
+
+describe("Content security policy (criterion 6)", () => {
+  function parse(policy: string) {
+    return Object.fromEntries(
+      policy
+        .split(";")
+        .map((d) => d.trim().split(/\s+/))
+        .filter((d) => d[0])
+        .map(([name, ...sources]) => [name, sources]),
+    ) as Record<string, string[]>;
+  }
+  const ALLOWED = new Set([
+    "'self'",
+    "'none'",
+    "'unsafe-inline'",
+    "'strict-dynamic'",
+    "data:",
+    "blob:",
+    "https://us.i.posthog.com",
+    "https://us-assets.i.posthog.com",
+  ]);
+
+  it("Confirm the policy allows HQ's own addresses and PostHog's, and nothing else", async () => {
+    const { contentSecurityPolicy } = await load("@root/server/csp.ts");
+    const directives = parse(contentSecurityPolicy({ nonce: "abc123" }));
+    expect(directives["default-src"]).toBeDefined();
+    for (const [name, sources] of Object.entries(directives)) {
+      for (const source of sources) {
+        const ok = ALLOWED.has(source) || /^'nonce-[\w+/=-]+'$/.test(source);
+        expect(ok, `${name} allows ${source}`).toBe(true);
+      }
+    }
+    expect(directives["script-src"]).toContain("https://us-assets.i.posthog.com");
+    expect(directives["connect-src"]).toContain("https://us.i.posthog.com");
+    expect(directives["connect-src"]).toContain("https://us-assets.i.posthog.com");
+    expect(directives["connect-src"]).toContain("'self'");
+    expect(directives["script-src"].join(" ")).not.toContain("unsafe-eval");
+  });
+
+  it("Confirm every page is served with the policy header, whatever its address", async () => {
+    const { NextRequest } = await import("next/server");
+    const { unstable_doesMiddlewareMatch } = await import(
+      "next/experimental/testing/server"
+    );
+    const proxyModule = await load("@root/proxy.ts");
+    const { contentSecurityPolicy } = await load("@root/server/csp.ts");
+    for (const path of ["/", "/about", "/privacy", "/members/42"]) {
+      const matched = unstable_doesMiddlewareMatch({
+        config: proxyModule.config,
+        url: `http://localhost:3000${path}`,
+      });
+      expect(matched, `${path} reaches the proxy`).toBe(true);
+      const response = await proxyModule.proxy(
+        new NextRequest(`http://localhost:3000${path}`),
+      );
+      const header = response.headers.get("content-security-policy");
+      expect(header, `${path} has a policy`).toBeTruthy();
+      // The same sources as the function makes (a nonce may differ).
+      const strip = (p: string) => p.replace(/'nonce-[^']+'/g, "'nonce'");
+      expect(strip(header)).toBe(strip(contentSecurityPolicy({ nonce: "x" })));
+    }
+  });
+});
+
+const opened: { close: () => Promise<void> }[] = [];
+afterEach(async () => {
+  while (opened.length) await opened.pop()!.close();
+});
