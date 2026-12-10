@@ -48,7 +48,7 @@ It's working when:
 - **Events happen in person and online.** Members check in on their phone by scanning a QR code that changes, or with a photo when that fails. At online events the organiser shows the code on their screen during the call. Service events are often outdoors.
 - **Closing is a queue.** Officers work through events waiting to be closed, one list of people per event, approving, rejecting or excusing each person.
 - **Notifications reach people where they are:** a bell in HQ, push to phones with the app installed, and email. Members choose which kinds they get.
-- **Members already know what HQ is.** `hq.aposdsu.org` opens straight to a plain sign-in screen with no explanation of HQ. Information about HQ and the privacy notice are separate public pages, `/about` and `/privacy`, linked from the sign-in screen (decided 2026-12-03).
+- **Members already know what HQ is.** `app.aposdsu.org` opens straight to a plain sign-in screen with no explanation of HQ. Information about HQ and the privacy notice are separate public pages, `/about` and `/privacy`, linked from the sign-in screen (decided 2026-12-03).
 - **Features arrive behind switches.** Each feature is switched on first for testers, officers chosen to try it early, and then for everyone.
 - **Times are the chapter's.** Dates and times follow the chapter's timezone setting (Pacific for this chapter).
 - **Visits are recorded to find problems,** with every name, number and anything typed hidden. Members can turn this off.

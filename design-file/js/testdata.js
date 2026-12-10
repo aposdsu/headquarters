@@ -255,7 +255,7 @@ window.TD = (function () {
     var TT = ['Sign up for a spring interview slot', 'Pay spring dues', 'Submit attendance for Park cleanup at Balboa', 'Close Senior center bingo', 'Sign the risk waiver', 'Read the chapter bylaws', 'Spring transcript', 'Update your emergency contact',
       'Sign the photo release', 'Submit your service reflection', 'Bring a canned food item to chapter', 'RSVP for the spring formal', 'Pick a big–little family', 'Take the chapter survey', 'Upload your volunteer waiver'];
     var ST = ['overdue', 'due', 'none', 'none', 'waiting', 'none', 'none', 'sentback', 'due', 'none', 'overdue', 'none', 'due', 'none', 'none'];
-    var todo = TT.map(function (t, i) { return { id: 't-b' + i, how: ['tick', 'auto', 'hq', 'form'][i % 4], title: t, meta: ST[i] === 'overdue' ? 'Was due Fri, Mar 12' : 'Due ' + day(17 + i * 2), st: ST[i] }; });
+    var todo = TT.map(function (t, i) { return { id: 't-b' + i, how: ['tick', 'auto', 'app', 'form'][i % 4], title: t, meta: ST[i] === 'overdue' ? 'Was due Fri, Mar 12' : 'Due ' + day(17 + i * 2), st: ST[i] }; });
     var items = [{ t: 'Fall 2026 dues', lbl: ['danger', 'Overdue'], meta: 'Due Fri, Oct 16, 2026', metaShort: 'Fri, Oct 16, 2026', amt: '$85.00' }, { t: 'Late fee', meta: 'Fall 2026 dues not paid by Fri, Oct 23, 2026', amt: '$10.00' },
       { t: 'Spring 2027 dues', lbl: ['attention', 'Due soon'], meta: '$85.00 · Due Fri, Mar 19', metaShort: 'Fri, Mar 19', amt: '$85.00' }, { t: 'Spring formal ticket', meta: 'Due Fri, Mar 26', amt: '$40.00' },
       { t: 'Chapter hoodie, M', meta: 'Store order 1042 · Pay on Venmo', metaShort: 'Store order 1042', amt: '$35.00', link: true, go: 'store-order' }, { t: 'Retreat fee', meta: 'Due Fri, Mar 26', amt: '$60.00' }];
@@ -437,7 +437,7 @@ window.TD = (function () {
         : { id: m.id, amt: ['3h', '2h', '4h'][i % 3], part: ['Community', 'Campus', 'Chapter'][i % 3], from: ['Red Cross blood drive', 'Park cleanup at Balboa', 'Senior center bingo'][i % 3], date: 'Mar ' + (15 - (i >> 1)) };
     });
     var done = ['Submit attendance for Chapter meeting', 'Update your contact details', 'Fall transcript', 'Sign the photo release', 'Pick a committee', 'Read the risk policy', 'RSVP for the winter retreat', 'Upload your volunteer waiver']
-      .map(function (t, i) { return { id: 't-bd' + i, how: ['hq', 'tick', 'form', 'tick'][i % 4], title: t, meta: 'Done ' + H.day(14 - i), st: 'done', go: i % 4 === 2 ? 'task-form' : i % 4 === 0 ? 'event:b0' : undefined }; });
+      .map(function (t, i) { return { id: 't-bd' + i, how: ['app', 'tick', 'form', 'tick'][i % 4], title: t, meta: 'Done ' + H.day(14 - i), st: 'done', go: i % 4 === 2 ? 'task-form' : i % 4 === 0 ? 'event:b0' : undefined }; });
     var closed = ['Fall service reflection', 'Fall chapter survey', 'Winter retreat carpool form'].map(function (t, i) { return { id: 't-bc' + i, how: i === 2 ? 'form' : 'tick', title: t, meta: 'Closed Fri, Dec ' + (18 - i), st: 'closed', go: i === 2 ? 'task-form' : undefined }; });
     var managing = [['Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, PNMs · 412 of 476 done', 'waiting', 'form'], ['Read the chapter bylaws', 'Due Fri, Apr 2 · For PNMs · 18 of 64 done', 'none', 'tick'],
       ['Sign up for a spring interview slot', 'Was due Fri, Mar 12 · For PNMs · 51 of 64 done', 'overdue', 'tick'], ['Submit your service reflection', 'Due Fri, Apr 30 · For Actives · 0 of 412 done', 'none', 'form'],
@@ -498,7 +498,7 @@ window.TD = (function () {
       { id: 't-e2', how: 'form', title: 'Upload a photo of your driver’s license, your insurance card and the signed carpool waiver before the first service drive of the term', meta: 'Due Wed, Mar 17', st: 'due', go: 'task-form' },
       { id: 't-e3', how: 'form', title: 'Thecarpoolwaiverathttps://docs.google.com/forms/d/carpool-waiver-spring-2027', meta: 'Sent back Mon, Mar 15', st: 'sentback', go: 'task-form' },
       { id: 't-e4', how: 'form', title: 'Sign the risk waiver', meta: 'Sent Mon, Mar 8', st: 'waiting', go: 'task-form' },
-      { id: 't-e5', how: 'hq', title: 'Submit attendance for Mission Bay shoreline cleanup, native dune replanting, and a picnic with a bay conservancy', meta: 'Added by HQ · Ticks off when you submit attendance', st: 'none', go: 'event:x1' },
+      { id: 't-e5', how: 'app', title: 'Submit attendance for Mission Bay shoreline cleanup, native dune replanting, and a picnic with a bay conservancy', meta: 'Added by HQ · Ticks off when you submit attendance', st: 'none', go: 'event:x1' },
       { id: 't-e6', how: 'auto', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', st: 'due' },
       { id: 't-e7', how: 'tick', title: 'Read', meta: 'Due Fri, May 14', st: 'none' }
     ];

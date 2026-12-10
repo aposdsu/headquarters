@@ -25,7 +25,7 @@ describe("liveDemoHtml", () => {
 
   it("stretches the app over the whole window", () => {
     assert.match(html, /#device \{ position: fixed !important; inset: 0;/);
-    assert.match(html, /<title>HQ demo<\/title>/);
+    assert.match(html, /<title>App demo<\/title>/);
   });
 
   it("fails loudly if index.html stops loading js/viewer.js", () => {

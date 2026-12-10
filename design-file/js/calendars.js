@@ -11,7 +11,7 @@
   var isD = function (ctx) { return ctx.size === 'desktop'; };
   var isP = function (ctx) { return ctx.size === 'phone'; };
   var bsz = function (ctx) { return isD(ctx) ? 'md' : 'lg'; };
-  var CALA = 'calendar@hq.aposdsu.org';
+  var CALA = 'calendar@app.aposdsu.org';
 
   // The group, before Google connection (where DESIGN.md puts a group added later), and its summary line on phones.
   if (window.CH_GROUPS && !window.CH_GROUPS.some(function (g) { return g[0] === 'calendars'; })) {

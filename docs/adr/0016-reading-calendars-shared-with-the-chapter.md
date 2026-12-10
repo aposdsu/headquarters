@@ -8,7 +8,7 @@
 
 Kingsley wants admins, or anyone on exec with "Manage calendars", to add a Google calendar from outside HQ, such as another chapter's whole calendar, and give it its own name in HQ without renaming it in Google. HQ calls this a **subscribed calendar**.
 
-HQ reads a subscribed calendar as its own calendar account, `calendar@hq.aposdsu.org`. The other chapter either makes its calendar public or shares it with that address, and an officer pastes the calendar's ID or link into HQ. HQ keeps a copy of its events, refreshed through the day, and shows them on the Events page in the calendar's color, read-only: nobody signs up for them in HQ.
+HQ reads a subscribed calendar as its own calendar account, `calendar@app.aposdsu.org`. The other chapter either makes its calendar public or shares it with that address, and an officer pastes the calendar's ID or link into HQ. HQ keeps a copy of its events, refreshed through the day, and shows them on the Events page in the calendar's color, read-only: nobody signs up for them in HQ.
 
 To read a calendar it didn't create, the calendar account needs one more permission, read-only: "View events on all your calendars" (`calendar.events.readonly`). It's added to HQ's internal Google project, which Google doesn't review, so it doesn't touch the review of members' calendar reading or its timing. Because it's a new Google permission, Kingsley decides it.
 
@@ -26,8 +26,8 @@ To read a calendar it didn't create, the calendar account needs one more permiss
 
 ## Decision
 
-- **Permission:** add `calendar.events.readonly` to `calendar@hq.aposdsu.org` in the internal project, once Kingsley agrees. An admin reconnects the calendar account once on HQ's Google connection screen to grant it. Members' permissions and the external project don't change.
-- **Which calendars:** any Google calendar the calendar account can read: a public one, or one shared with `calendar@hq.aposdsu.org` with "See all event details". The officer pastes its calendar ID, its public link, its embed code or its iCal address, and HQ takes the calendar ID from it. HQ never asks anyone for a password or a secret iCal address.
+- **Permission:** add `calendar.events.readonly` to `calendar@app.aposdsu.org` in the internal project, once Kingsley agrees. An admin reconnects the calendar account once on HQ's Google connection screen to grant it. Members' permissions and the external project don't change.
+- **Which calendars:** any Google calendar the calendar account can read: a public one, or one shared with `calendar@app.aposdsu.org` with "See all event details". The officer pastes its calendar ID, its public link, its embed code or its iCal address, and HQ takes the calendar ID from it. HQ never asks anyone for a password or a secret iCal address.
 - **What HQ keeps:** one record per subscribed calendar (the calendar ID, its name in Google, its name in HQ, its color, who can see it, and the sync token) and a copy of its events from 30 days ago to 6 months ahead: title, times, place, description and the event's Google link. Guests, attachments and reminders aren't read.
 - **When HQ reads it:**
   - in full when it's added;

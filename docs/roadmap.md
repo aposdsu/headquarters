@@ -64,7 +64,7 @@ The order inside the milestone, so that each step stands on the one before:
    - Error tracking and recordings of visits with PostHog on the live site, with details hidden, including the check that every kind of error arrives (`docs/adr/0015-recording-how-members-use-hq.md`), so officers' testing in December is recorded from the start.
    - The PWA shell (with its search, bell, settings button and collapsible sidebar, client decision 2026-12-06) and the bug report button.
 2. **Google's app approval, worked on alongside steps 3 to 6 so it can be sent as soon as possible:**
-   - The About page (`/about`, the home page address Google is given) and the privacy notice on `hq.aposdsu.org`, both linked from the sign-in screen at `hq.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
+   - The About page (`/about`, the home page address Google is given) and the privacy notice on `app.aposdsu.org`, both linked from the sign-in screen at `app.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
    - A first working version of calendar reading, live on the real web address behind its feature switch: connect a Google Calendar on Google's permission screen, see your own events in HQ (the Events page's List view), show or hide each of your calendars, and disconnect. The heat map moved to milestone 2 (client decision, 2026-12-04). The review should ask for every calendar permission HQ will need, including adding the events members sign up for, for the tech lead to confirm.
    - A short video of that flow, then Google's permission review, sent by about December 10. Google says the review can take up to 10 days.
 3. **Chapter settings and the setup checklist,** with terms, account types (National ID and graduation class are built-in profile fields) and the Menu group (which pages show, their order and the chapter's links; client decision, 2026-12-06).
@@ -76,7 +76,7 @@ The order inside the milestone, so that each step stands on the one before:
 5. **Members:**
    - Profiles and profile fields with who can see them, decided by the chapter or chosen by each member (client decision, 2026-12-06).
    - The invitation list, the spreadsheet and APOonline imports, and records without an email.
-   - Invitation email from `notifications@hq.aposdsu.org`, through the outbox and QStash, with bounces read back.
+   - Invitation email from `notifications@app.aposdsu.org`, through the outbox and QStash, with bounces read back.
    - Onboarding.
    - Members changing their own sign-in email (after disconnecting Google sign-in), and officers changing it for them.
 6. **Roster tools:**
@@ -107,6 +107,6 @@ Broken into tickets right after milestone 1, so any ticket with nothing blocking
 | Neon's free plan only restores the last 6 hours | Nightly backup to private storage, kept for 30 days |
 | Neon's free plan allows about 13 awake hours a day on average. If members use HQ from morning to midnight, the month's compute-hours could run out, and then all of HQ stops until the next month | The rules in `docs/adr/0004-keeping-the-database-inside-its-free-hours.md`: smallest size, a separate Neon project for development and previews, no polling, public pages that don't use the database, background jobs in fixed slots, and an alert at 50% of the month's hours. Usage is measured from officer testing in December. If it's still too close, HQ emails the client, who switches to Neon's paid plan for the rest of the month, approved in advance (question 20): billed only for hours after the switch, about $2 for the last 5 days of a month, and back to free on the 1st |
 | Google revokes HQ's own sign-in to its Google accounts, for example after a password change | Email and calendar changes wait in the outbox, admins see "Reconnect" on HQ's Google screen, and an error alert goes to the channel the client picked (`docs/adr/0006-how-hq-signs-in-to-google.md`) |
-| Outside services start on Kingsley's own accounts, and he graduates or steps back | HQ is kept separate inside each service (its own project, organization or login), so it moves to a chapter services account without touching his. The move steps are in `docs/accounts.md`, and the move happens once the name and subdomain are final |
+| Kingsley graduates or steps back | Every outside service except Vercel is on `services@app.aposdsu.org` from the start, a position account that changes hands through the transition task. Vercel moves to it at handover, or it joins Kingsley's Pro team. The steps are in `docs/accounts.md` |
 | Vercel Hobby allows one person per account | Only the client manages Vercel until a chapter account or Pro ($20 a month per seat, with the client's approval) is needed |
 | Cloudflare R2 has no spending cap, so a bug or abuse could run up a bill | Upload size and type limits, uploads only by signed-in members, a $1 budget alert by email, and a monthly usage check. HQ's expected use is well under the free tier |
