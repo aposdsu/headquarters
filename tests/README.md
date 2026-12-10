@@ -34,3 +34,7 @@ Pictures depend on the operating system's fonts, so they're only taken on Linux.
 3. Check the changed `.png` files in the pull request's diff, and commit them.
 
 On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On Windows and macOS `scripts/on-linux.ts` runs the same command inside Playwright's Linux image, so Docker must be running. It rewrites only the pictures that changed.
+
+## Rules from later tickets
+
+- #35: PostHog loads only when `VERCEL_ENV=production` and a member is signed in (never decided by page address). Every page carries the content security policy from `server/csp.ts`; a new outside address needs its ticket to change that test's allowed list. The public surface is in the header of `acceptance/35-posthog.test.ts`.

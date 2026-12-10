@@ -63,6 +63,8 @@ export const accounts = pgTable(
     // The system admin login (GLOSSARY): outside the chapter's roles, made
     // and reset only by the recovery command (scripts/recover.ts).
     isSystemAdmin: boolean("is_system_admin").notNull().default(false),
+    // "Record my visits" (docs/adr/0015): on until the member turns it off.
+    recordVisits: boolean("record_visits").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()

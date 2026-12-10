@@ -66,6 +66,7 @@ As a Workspace admin, in the Google Admin console:
    - Search **IP**, and turn on discarding client IP data.
    - **Session replay**: console log capture off, canvas capture off, minimum duration 2 seconds. Under privacy and masking, set web to mask all text and inputs, and turn on both "always mask" switches for mobile apps. Leave trigger groups and the URL blocklist empty; the app's code decides which pages are recorded.
    - **Organization › Members**: invite the maintainer's own login as Admin, and anyone else who should watch recordings as Member.
+   - **Personal API keys** (under your account's settings): create one named `<slug>-sourcemaps`, scoped to this project, with only **Error tracking: Write**. It goes into Vercel as `POSTHOG_API_KEY`, and the project's number from **Settings › Project** as `POSTHOG_PROJECT_ID`, both for Production. Each production build uses them to upload source maps, so errors point to the right line of code.
 9. Later, once the site is live: pick the 3 heat map pages, and the channel for error alerts.
 
 ## 5. Upstash (background jobs)
@@ -118,7 +119,7 @@ The app only ever sees the files it uploads or that someone picks for it, never 
 
 ## 10. Keys: in Vercel, and on your computer
 
-Each service's keys go into Vercel's environment variables, under **Settings › Environment Variables › Add Environment Variable**: the production values for **Production**, the `<slug>-dev` values for **Preview**. Passwords, keys and tokens are type **Secret**; names and IDs that aren't secret (`NEON_PROJECT_ID`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `NEXT_PUBLIC_POSTHOG_HOST`) are type **Config**. Development values aren't kept in Vercel: each person puts them in their own `.env.local`.
+Each service's keys go into Vercel's environment variables, under **Settings › Environment Variables › Add Environment Variable**: the production values for **Production**, the `<slug>-dev` values for **Preview**. Passwords, keys and tokens are type **Secret**; names and IDs that aren't secret (`NEON_PROJECT_ID`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `NEXT_PUBLIC_POSTHOG_HOST`, `POSTHOG_PROJECT_ID`) are type **Config**. Development values aren't kept in Vercel: each person puts them in their own `.env.local`.
 
 To run the app on your own computer, copy `.env.example` to `.env.local` and fill in only what the feature you're working on needs, always with development values: the `<slug>-dev` database, never production. Tests don't need any keys: they run on PGlite, a database inside the test process. PostHog doesn't load on your computer at all. Run `python3 scripts/agency/check_env.py` to see which names are still missing. Put `.env.local` in the main checkout: `.worktreeinclude` copies it into every new worktree an agent works in. `vercel env pull` can't fill it: Secret-type values can't be read back out of Vercel, and development values aren't kept there.
 
@@ -149,10 +150,12 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 | `R2_BUCKET` | The files bucket | The bucket's name | `<slug>-files` | `<slug>-files-dev` |
 | `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token (public) | PostHog › **Settings › Project** | Yes | No: PostHog only runs on the live site |
 | `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` | Fixed for US Cloud | Yes | No |
+| `POSTHOG_API_KEY` | Personal key that uploads source maps at each production build (secret) | PostHog › your account › **Personal API keys**, scoped to the project with only Error tracking: Write | Yes | No: only production builds upload |
+| `POSTHOG_PROJECT_ID` | Which PostHog project the source maps go to | PostHog › **Settings › Project**, the project's number | Yes | No |
 | `CHAPTER_NAME` | The chapter's short name; the app is called "<name> HQ" on the About page and privacy notice. Type **Config** | Your choice, such as `APO` | Yes: the live site won't build without it | Yes, the same value |
 | `CHAPTER_CONTACT_EMAIL` | The address the About page and privacy notice give for questions and deletion requests. Type **Config** | The support Google Group (decision 22 in the Decisions needed issue) | Yes: the live site won't build without it | Yes, the same value |
 
-Still to name when their tickets come: Google's sign-in ids and secrets (they need the app's return addresses first), the encryption key for Google tokens, the backup bucket's key, and PostHog's key for uploading source maps.
+Still to name when their tickets come: Google's sign-in ids and secrets (they need the app's return addresses first), the encryption key for Google tokens, and the backup bucket's key.
 
 ## 11. Design file password (`DESIGN_PASSWORD`)
 
