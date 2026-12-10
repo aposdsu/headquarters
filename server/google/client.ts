@@ -177,10 +177,7 @@ async function call(
 
 async function isRevoked(response: Response): Promise<boolean> {
   if (response.status !== 400) return false;
-  const answer: unknown = await response
-    .clone()
-    .json()
-    .catch(() => null);
+  const answer: unknown = await response.json().catch(() => null);
   return (
     typeof answer === "object" &&
     answer !== null &&
