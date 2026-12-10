@@ -22,7 +22,8 @@ export type ActionResult<T> =
       error: "invalid-input";
       fieldErrors: Record<string, string[]>;
     }
-  | { ok: false; error: "forbidden" };
+  | { ok: false; error: "forbidden" }
+  | { ok: false; error: "not-found" };
 
 /** What the audit log keeps: words and the record's id and name, never the input. */
 export type AuditEntry = {
@@ -32,12 +33,27 @@ export type AuditEntry = {
   recordName: string;
 };
 
+/**
+ * Thrown by an action's work when something its input points at doesn't
+ * exist (another officer just deleted it, say). The transaction is undone
+ * and the action returns `{ ok: false, error: "not-found" }`.
+ */
+export class NotFound extends Error {
+  constructor(what: string) {
+    super(`${what} doesn't exist.`);
+    this.name = "NotFound";
+  }
+}
+
 export type ActionSpec<S extends z.ZodType, T> = {
   /** Area and verb, such as "groups.rename". Stored in the audit log. */
   name: string;
   input: S;
   permission: Permission;
-  /** The work. Runs inside the transaction; throw to undo everything. */
+  /**
+   * The work. Runs inside the transaction; throw to undo everything. Throw
+   * `NotFound` for a record that doesn't exist, to refuse instead of failing.
+   */
   run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
   audit: (input: z.output<S>, result: T) => AuditEntry;
 };
@@ -73,16 +89,21 @@ export function defineAction<S extends z.ZodType, T>(
     const access = await loadAccess(db, actor.memberId);
     if (!can(access, spec.permission)) return { ok: false, error: "forbidden" };
 
-    const data = await db.transaction(async (tx) => {
-      const result = await spec.run({ tx, actor, input });
-      await tx.insert(auditLog).values({
-        at: now(),
-        actorMemberId: actor.memberId,
-        action: spec.name,
-        ...spec.audit(input, result),
+    try {
+      const data = await db.transaction(async (tx) => {
+        const result = await spec.run({ tx, actor, input });
+        await tx.insert(auditLog).values({
+          at: now(),
+          actorMemberId: actor.memberId,
+          action: spec.name,
+          ...spec.audit(input, result),
+        });
+        return result;
       });
-      return result;
-    });
-    return { ok: true, data };
+      return { ok: true, data };
+    } catch (error) {
+      if (error instanceof NotFound) return { ok: false, error: "not-found" };
+      throw error;
+    }
   };
 }

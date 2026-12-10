@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { groups } from "../db/schema.ts";
-import { defineAction } from "./define.ts";
+import { defineAction, NotFound } from "./define.ts";
 
 /** Renames a group. The example action that proves the pattern (#26). */
 export const renameGroup = defineAction({
@@ -17,7 +17,7 @@ export const renameGroup = defineAction({
       .set({ name: input.name })
       .where(eq(groups.id, input.groupId))
       .returning({ id: groups.id, name: groups.name });
-    if (!group) throw new Error("That group doesn't exist.");
+    if (!group) throw new NotFound("That group");
     return group;
   },
   audit: (_input, group) => ({

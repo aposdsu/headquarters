@@ -10,18 +10,19 @@ Every change in HQ is an action (`docs/adr/0011`). An action is the only place a
 `defineAction` in `server/actions/define.ts` does the checks in this order, then runs your work:
 
 1. Nobody signed in: returns `{ ok: false, error: "not-signed-in" }`.
-2. Input fails the schema: returns `{ ok: false, error: "invalid-input", fieldErrors }`, keyed by field name, for the form to show.
+2. Input fails the schema: returns `{ ok: false, error: "invalid-input", fieldErrors }`, keyed by field name, for the form to show. Errors about the input as a whole (it isn't an object, or an object-level `refine` fails) are under the key `""`; show them above the form.
 3. The member lacks the permission today (`server/permissions/check.ts`): returns `{ ok: false, error: "forbidden" }`.
 4. Otherwise it opens one transaction, runs your work, writes one audit log entry, and returns `{ ok: true, data }`.
+5. If your work throws `NotFound` (from `define.ts`), everything is undone and it returns `{ ok: false, error: "not-found" }`.
 
-Refusals are returned and change nothing. If your work throws, the change and the audit entry are both undone and the error is rethrown.
+Refusals are returned and change nothing. If your work throws anything else, the change and the audit entry are both undone and the error is rethrown: that's a bug, and the member sees "Something went wrong".
 
 ## Steps
 
 1. **Put it in `server/actions/<area>.ts`**, next to the other actions for that area. Name the export with a verb: `renameGroup`, `closeEvent`, `signUpForEvent`.
 2. **Write the input schema with zod**, next to the action. Trim strings and give every string a maximum length. Use `z.uuid()` for ids. Don't accept anything the action doesn't use. The schema is the contract a later API reuses.
 3. **Pick one permission** from `server/permissions/list.ts`. If none fits, the list changes first, and its label and heading come from `DESIGN.md` › HQ's list of permissions. Never decide from a position's or group's name.
-4. **Write `run`** using only `tx`, never `getDb()`, so everything is in the one transaction. Read times with `now()` from `server/clock.ts`. Throw when something the input points at doesn't exist.
+4. **Write `run`** using only `tx`, never `getDb()`, so everything is in the one transaction. Read times with `now()` from `server/clock.ts`. When something the input points at doesn't exist, `throw new NotFound("That group")`: it's an ordinary refusal (a stale form), not a bug. An action that creates something takes an idempotency key in its input (`docs/engineering-principles.md`), so a double-submitted form makes one record.
 5. **Write `audit`**: a short `summary` in words ("Renamed a group"), the `recordType`, and the record's `recordId` and `recordName`. Never put input values, passwords, tokens, emails, phone numbers or other personal details in the summary. The record's name is the only detail kept.
 6. **Name it** `"<area>.<verb>"`, such as `"groups.rename"`. It's stored in the audit log.
 7. **Call it** from a page or Server Action with the signed-in member:
@@ -57,7 +58,7 @@ export const renameGroup = defineAction({
       .set({ name: input.name })
       .where(eq(groups.id, input.groupId))
       .returning({ id: groups.id, name: groups.name });
-    if (!group) throw new Error("That group doesn't exist.");
+    if (!group) throw new NotFound("That group");
     return group;
   },
   audit: (_input, group) => ({

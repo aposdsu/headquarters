@@ -1,5 +1,5 @@
 {
-  "id": "d728b566-9870-47d7-9c6c-51818e96ba60",
+  "id": "079625a2-09b4-4903-b596-5746dcb6bdc1",
   "prevId": "1ffe17cf-0814-4688-91e2-695549f0b5d8",
   "version": "7",
   "dialect": "postgresql",
@@ -277,7 +277,7 @@
           "tableTo": "members",
           "columnsFrom": ["actor_member_id"],
           "columnsTo": ["id"],
-          "onDelete": "set null",
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },

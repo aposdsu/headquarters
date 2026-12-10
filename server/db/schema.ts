@@ -323,9 +323,10 @@ export const auditLog = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
-    // Null when a developer ran a command (ADR 0013).
+    // Null only when a developer ran a command (ADR 0013). A member with
+    // entries can't be deleted, so their changes never read as a developer's.
     actorMemberId: uuid("actor_member_id").references(() => members.id, {
-      onDelete: "set null",
+      onDelete: "restrict",
     }),
     action: text("action").notNull(),
     summary: text("summary").notNull(),
