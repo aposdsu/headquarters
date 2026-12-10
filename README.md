@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# headquarters
 
-## Getting Started
+The chapter's web app: Next.js 16 (App Router) on Vercel. The brief is in `docs/brief.md`, the plan in `docs/roadmap.md`, and the decisions behind it in `docs/adr/`.
 
-First, run the development server:
+## Commands
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+The project's commands live in `agency.json` under `commands`. Run them with pnpm (Node.js 24):
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Command | What it does |
+|---|---|
+| `pnpm install --frozen-lockfile` | Installs the packages in `pnpm-lock.yaml` |
+| `pnpm dev` | Runs the app at http://localhost:3000 |
+| `pnpm lint` | ESLint, Prettier's format check, and the address check (`scripts/check-address.ts`) |
+| `pnpm format` | Formats the code with Prettier and its Tailwind plugin |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit` | Type checks app, scripts and tests, in strict mode |
+| `pnpm test` | Unit and integration tests (Vitest) in `tests/unit/` and `tests/integration/` |
+| `pnpm e2e` | The end-to-end suite (Playwright) in `tests/acceptance/`, at phone and desktop width, against a production build. Downloads Chromium the first time |
+| `pnpm build` | Builds the app |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+CI runs every one of them on each pull request, and a pull request can't merge until they pass.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Where things go
 
-## Learn More
+- `app/`: pages and route handlers. They hold no business rules; they call the actions below.
+- `server/actions/`: every business action, one server-side function each, taking who is asking and what they sent. It checks the input with zod, checks permission and does the work in one transaction. Pages, Server Actions, route handlers and a later phone app's API all call these (`docs/adr/0011-ready-for-a-phone-app-without-building-its-api-now.md`).
+- `lib/`: shared helpers that aren't actions.
+- `tests/acceptance/`: end-to-end tests, written from each ticket before the code. Specs import `test` from `tests/support/test.ts`, which checks every page they visit with axe (WCAG 2.2 AA).
+- `tests/unit/`: Vitest tests.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The app's name and address come only from settings, never from the code: `pnpm lint` fails if the chapter's domain appears in code (`docs/accounts.md`).

@@ -16,7 +16,7 @@
     "typecheck": "pnpm exec next typegen && pnpm exec tsc --noEmit",
     "test": "pnpm test",
     "build": "pnpm build",
-    "e2e": "",
+    "e2e": "pnpm e2e",
     "start": "pnpm start"
   },
   "environments": {

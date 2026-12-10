@@ -1,0 +1,14 @@
+# Prettier also skips everything in .gitignore.
+pnpm-lock.yaml
+# Prose is written by hand: docs, page content, the design file and agent notes.
+*.md
+docs/
+content/
+design-file/
+.claude/
+.impeccable/
+public/
+test-results/
+playwright-report/
+# CI and issue templates are reviewed by the repo owner (CODEOWNERS).
+.github/
