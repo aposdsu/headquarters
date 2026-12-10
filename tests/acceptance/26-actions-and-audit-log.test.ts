@@ -411,12 +411,12 @@ describe("The audit write fails (criterion 5, same transaction)", () => {
           .where(eq(w.s.groups.id, input.groupId));
         return { id: input.groupId };
       },
-      // Postgres refuses a NUL character in a text column.
+      // The NUL (\u0000) is intentional: Postgres can't store it in a text column.
       audit: (_input: unknown, result: { id: string }) => ({
         summary: "Changed a group",
         recordType: "group",
         recordId: result.id,
-        recordName: "bad name",
+        recordName: "bad\u0000name",
       }),
     });
 
