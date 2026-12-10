@@ -84,6 +84,7 @@ Sign in at console.cloud.google.com as `services@`. Don't start the free trial o
 1. Create a project named **`<Chapter>` App internal**, ID `<slug>-internal`, with the chapter's organization selected (never "No organization": an internal project only works inside it). It holds the app's own accounts.
 2. Create **`<Chapter>` App members**, ID `<slug>-members`, in the same organization. It's for members signing in with Google and connecting their calendars, and it goes through Google's branding check.
 3. In each project, under **IAM & Admin › IAM › Grant access**, add the maintainer's own chapter account with the role **Owner**, so one account having a problem can't lock anyone out.
+4. Under **APIs & Services › Library**, enable the **Gmail API**, **Google Calendar API**, **Google Drive API** and **Google Picker API** in the internal project, and the **Google Calendar API** in the members project. Only a project owner can do this; the app's own Google accounts aren't needed until they're connected in the app.
 
 If Google won't let `services@` create projects in the organization, a Workspace admin gives it the **Project Creator** role on the organization (**IAM & Admin › IAM**, with the organization selected).
 
