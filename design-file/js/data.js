@@ -243,10 +243,18 @@ window.DATA = (function () {
 
     // Calendar. Day numbers are March 2027 (Mar 1 is a Monday); 32+ means April.
     // k: 'c' chapter, 's' signed up (or held), 'g' the member's own Google event. s/e: start and end in hours.
-    calendars: ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Potential New Member program'],
+    calendars: ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Potential New Member program', 'Exec board'],
+    // Who can see a chapter calendar that's for some people (Kingsley, 2026-12-09). Members without access never see it or its events.
+    calRestricted: { 'Exec board': 'Executive board' },
+    // Subscribed calendars (Kingsley, 2026-12-09): Google calendars from outside HQ, read-only. k: 'x'. pub: the calendar is public in Google.
+    subCals: ['Gamma Omicron'],
+    subEvents: [
+      { d: 20, s: 10, e: 14, k: 'x', t: 'Inter-chapter service day', cal: 'Gamma Omicron', place: 'Chicano Park', pub: true, desc: 'Every chapter in the section is welcome. We’re repainting the kiosk murals and clearing the planters. Bring water and closed-toe shoes.' },
+      { d: 26, s: 18, e: 21, k: 'x', t: 'Gamma Omicron chartering banquet', cal: 'Gamma Omicron', place: 'Town and Country, Atlas Ballroom', pub: true, desc: 'Our 40th chartering banquet. Tickets for visiting brothers are $35 at the door.' }
+    ],
     googleCals: ['Personal', 'CS classes', 'Holidays in United States'],
     // Requirement and calendar colors (DESIGN.md): requirements first (Service, Fellowship, Leadership, Chapter meetings), then other calendars.
-    calColors: { 'Service': 'blue', 'Fellowship': 'green', 'Leadership': 'purple', 'Chapter meetings': 'orange', 'Socials': 'pink', 'Potential New Member program': 'yellow' },
+    calColors: { 'Service': 'blue', 'Fellowship': 'green', 'Leadership': 'purple', 'Chapter meetings': 'orange', 'Socials': 'pink', 'Potential New Member program': 'yellow', 'Exec board': 'red', 'Gamma Omicron': 'gray' },
     colorOrder: ['gray', 'blue', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'],
     calEvents: [
       { d: 6, s: 9, e: 12, k: 's', t: 'Park cleanup at Balboa', id: 'p3', cal: 'Service', place: 'Balboa Park' },
@@ -257,7 +265,7 @@ window.DATA = (function () {
       { d: 16, s: 15, e: 17, k: 's', t: 'Library book sale setup', id: 'e7', cal: 'Service', place: 'Love Library, Room 430' },
       { d: 17, s: 18, e: 19, k: 'c', t: 'Potential New Member study hall', id: 'e8', cal: 'Potential New Member program', place: 'Love Library, 2nd floor' },
       { d: 18, s: 14, e: 17, k: 'c', t: 'Beach cleanup at Mission Bay', id: 'e1', cal: 'Service', place: 'De Anza Cove, Mission Bay', clash: true },
-      { d: 18, s: 20, e: 21, k: 'c', t: 'Exec board meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 210' },
+      { d: 18, s: 20, e: 21, k: 'c', t: 'Exec board meeting', id: 'e4', cal: 'Exec board', place: 'Student union, Room 210' },
       { d: 19, s: 19, e: 20.5, k: 's', t: 'Trivia night', id: 'e3', cal: 'Fellowship', place: 'Student union, Room 220', held: true },
       { d: 20, s: 9, e: 12, k: 'c', t: 'Food bank sorting shift', id: 'e2', cal: 'Service', place: 'San Diego Food Bank', full: true },
       { d: 21, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },

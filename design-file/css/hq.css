@@ -3271,3 +3271,16 @@
 /* The banner folds up once the calendar scrolls (phones, Events' Day and Month) */
 .hq .bn-urgent.bn-fold { overflow: hidden; transition: height 0.2s ease; }
 .hq .cal-chip[hidden] { display: none; }
+/* Calendars (Settings › Chapter › Calendars, and on Events: Kingsley, 2026-12-09) */
+.hq .cl-lock { display: inline-flex; vertical-align: -3px; margin-left: 4px; color: var(--fg-muted); }
+.hq .cl-lockm { display: inline-flex; vertical-align: -3px; margin-right: 4px; color: var(--fg-muted); }
+.hq .cl-dot { display: inline-flex; align-items: center; width: 16px; justify-content: center; }
+.hq .cl-always { margin: 8px 0 0; }
+.hq .cl-under { margin: 8px 0 24px; }
+.hq .cl-sharep { margin: 12px 16px 0; }
+.hq .row-meta.mono { font-family: var(--mono); font-size: var(--fs-mono); }
+.hq .cl-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hq .cl-bad { color: var(--attention-fg); }
+.hq .cl-code .row-meta { color: var(--fg-default); }
+.hq .cl-desc { margin: 12px 0 0; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.hq .cl-desc.all { display: block; -webkit-line-clamp: unset; line-clamp: unset; }

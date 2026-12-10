@@ -103,15 +103,19 @@ _Avoid_: To-do, assignment, checklist item
 ## Events
 
 **Event**:
-A dated chapter activity with one **Main requirement** and any number of extra requirements.
+A dated chapter activity with one **Main requirement** and any number of extra requirements. An event on a **Calendar** that isn't a requirement's needs no requirement (2026-12-09).
 
 **Main requirement**:
-The **Requirement** that decides an **Event**'s type, its calendar, and who manages it.
+The **Requirement** that decides an **Event**'s type, its calendar (unless the organiser puts it on a calendar that isn't a requirement's), and who manages it.
 _Avoid_: Event type (as a separate list), primary
 
 **Calendar**:
-A set of chapter **Event**s published as a Google calendar owned by HQ's calendar account: a **Main requirement**'s calendar, or another kind, such as a meetings calendar. Members choose which calendars to show; nobody follows or unfollows one. Calendars can be shared outside the chapter.
-_Avoid_: follow, subscribe (inside HQ)
+A set of chapter **Event**s published as a Google calendar owned by HQ's calendar account: a **Main requirement**'s calendar, or another kind, such as a meetings calendar or an Exec calendar. A calendar that isn't a requirement's has its own "Who can see it": everyone in the chapter, or any mix of **Groups**, **Account types**, **Positions** and single **Members**. Members choose which calendars to show; nobody follows or unfollows one. Calendars can be shared outside the chapter.
+_Avoid_: follow; subscribe for anything a member does (members show or hide calendars)
+
+**Subscribed calendar**:
+A Google **Calendar** from outside HQ, such as another chapter's, that people with "Manage calendars" add to HQ. It has its own name in HQ, which never changes its name in Google, and its events are read-only: no sign-ups, check-in or **Credit**. Added 2026-12-09.
+_Avoid_: external calendar, imported calendar, shared calendar (sharing is HQ's own calendars going out)
 
 **Guest**:
 A person outside the chapter on an **Event**'s **Sign-up list**, added by email or through a shared link. A guest has no HQ account and never earns **Credit**.

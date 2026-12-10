@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Decided by:** tech lead, in the plan review, updated with the client's answers to questions 18 and 19 on 2026-12-03, and with the client's calendar decisions (questions 26 to 34) on 2026-12-04
-- **Date:** 2026-12-02, updated 2026-12-03 and 2026-12-04
+- **Date:** 2026-12-02, updated 2026-12-03, 2026-12-04 and 2026-12-09 (who can see a calendar, and subscribed calendars)
 
 ## In plain English
 
@@ -28,7 +28,10 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 - Each main requirement has one secondary calendar owned by `calendar@hq.aposdsu.org`. HQ creates it with the requirement and deletes it with the requirement, through the outbox.
 - HQ's event record is the master copy. Every change is sent to Google through the outbox, using a Google event id made from HQ's id, so a retry never creates a second copy.
 - A daily check compares HQ's events with Google's and puts Google back in line with HQ if they differ.
-- **Other calendars** (client decision, 2026-12-04): a calendar doesn't have to be a requirement's. People with a new "Manage calendars" permission (the executive board group by default, as the client asked on 2026-12-04, granted as in `docs/adr/0010-permissions-with-defaults.md`) make others, such as a meetings calendar. Each is the same kind of public secondary calendar owned by `calendar@`. An event goes on its main requirement's calendar unless its organiser picks another calendar on the event form. Deleting a calendar says which events are on it and moves them back to their main requirement's calendar.
+- **Other calendars** (client decision, 2026-12-04): a calendar doesn't have to be a requirement's. People with a new "Manage calendars" permission (the executive board group by default, as the client asked on 2026-12-04, granted as in `docs/adr/0010-permissions-with-defaults.md`) make others, such as a meetings calendar. Each is the same kind of public secondary calendar owned by `calendar@`. An event goes on its main requirement's calendar unless its organiser picks another calendar on the event form. Deleting a calendar says which events are on it and moves them back to their main requirement's calendar, or to a calendar the person deleting it picks for events with no requirement.
+- **Who can see a calendar** (Kingsley, 2026-12-09): a calendar that isn't a requirement's can be seen by everyone in the chapter (to start) or by any mix of groups, account types, positions and single members, such as an Exec calendar for the executive board, or a Potential New Member calendar for Potential New Members and their educators. People with "Manage calendars" always see every calendar. A member sees an event only if they can see its calendar, and the event's own "Who can see it" narrows that further. An event on a calendar that isn't a requirement's doesn't need a requirement.
+- **A calendar for some people is private in Google.** HQ creates it without public access, so it has no public link or iCal address, and its events have no public link. People with "Share calendars" can still share it by email, which is their choice. A calendar that changes between everyone and some people has its public access turned on or off in Google through the outbox. Members' own copies of events they signed up for are theirs and stay.
+- **Subscribed calendars** (Kingsley, 2026-12-09): Google calendars from outside HQ, such as another chapter's, read-only in HQ. How HQ reads them is in `docs/adr/0016-reading-calendars-shared-with-the-chapter.md`.
 - **Colors** (client decision, 2026-12-04): every calendar has one of eight colors, kept in HQ's calendar record. A requirement's calendar uses the requirement's color, set with the requirement; another calendar's is set by people with "Manage calendars". The color is HQ's own and isn't sent to Google, because Google lets each person choose their own color for a calendar they see.
 
 ### Members' signed-up events in their own Google Calendar (client decision, 2026-12-04)
@@ -48,7 +51,7 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 
 ### Public calendars
 
-- Every requirement calendar is public in Google. An event's public link is how people outside the chapter see it and save it to their own calendar. Viewing or saving doesn't put anyone on the guest list.
+- Every requirement calendar is public in Google, and so is every other calendar everyone in the chapter can see. A calendar only some people can see is private (see Other calendars above). An event's public link is how people outside the chapter see it and save it to their own calendar. Viewing or saving doesn't put anyone on the guest list.
 - Every event on a public calendar shows its title and details to anyone (the client's answer, 2026-12-03: nothing needs hiding). Who can see an event inside HQ is separate.
 - Calendars can still be shared with specific people by email.
 
