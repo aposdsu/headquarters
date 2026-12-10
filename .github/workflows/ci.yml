@@ -33,6 +33,10 @@ jobs:
     env:
       DATABASE_URL: postgres://app:app@localhost:5432/app
       DATABASE_URL_UNPOOLED: postgres://app:app@localhost:5432/app
+      # Made-up chapter details, built into /about and /privacy; the same as
+      # playwright.config.ts gives the e2e server.
+      CHAPTER_NAME: APO
+      CHAPTER_CONTACT_EMAIL: contact@example.org
     steps:
       - uses: actions/checkout@v5
         with:
