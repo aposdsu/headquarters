@@ -27,8 +27,7 @@ import {
 const fileId = z.object({ fileId: z.uuid() });
 
 const uploadInput = z.object({
-  // Backups are stored by the nightly workflow, never from a browser.
-  kind: z.enum(STORED_FILE_KINDS).exclude(["backup"]),
+  kind: z.enum(STORED_FILE_KINDS),
   contentType: z.enum(UPLOAD_TYPES),
   size: z.int().positive(),
   belongsToType: z.string().trim().min(1).max(40),
@@ -207,14 +206,13 @@ export async function getDownloadLink(
 }
 
 // Who can open what. Task uploads are private to the member and whoever
-// approves the task (docs/brief.md › Tasks), and backups to admins.
+// approves the task (docs/brief.md › Tasks).
 // ponytail: approvers join when tasks are built; until then, admins.
 async function canSee(
   db: Database,
   actor: Actor,
   file: { kind: string; uploadedBy: string | null },
 ): Promise<boolean> {
-  if (file.kind === "backup") return isAdmin(db, actor);
   if (file.kind === "task-upload") {
     return file.uploadedBy === actor.memberId || isAdmin(db, actor);
   }
