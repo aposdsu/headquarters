@@ -4,6 +4,8 @@ import {
   accounts,
   accountTypes,
   admins,
+  featureSwitchAudience,
+  featureSwitches,
   grants,
   groups,
   memberAccountTypes,
@@ -14,6 +16,7 @@ import {
   roles,
   signInMethods,
   terms,
+  TESTERS_GROUP_ID,
 } from "./schema.ts";
 
 // The same made-up chapter every time: fixed ids and fixed times, never the
@@ -148,6 +151,8 @@ export const seedPositions = {
     groupId: seedGroups.service.id,
     name: "Service Chair",
   },
+  // In the Testers group, which the migration creates.
+  tester: { id: fixedId(4, 5), groupId: TESTERS_GROUP_ID, name: "Tester" },
   alumniPresident: {
     id: fixedId(4, 4),
     groupId: seedGroups.alumni.id,
@@ -198,7 +203,8 @@ export const seedAccounts = seedMembers.map((m, i) => ({
  * executive board, Sam is Service Chair, Riley is an admin, Taylor is the
  * Alumni Association's "President" (no grants), and Jamie, a Potential New
  * Member, holds Event organiser by name. Morgan was President last term and
- * Casey is next term's.
+ * Casey is next term's. Sam is also a Tester, and calendar reading is on for
+ * the Testers group.
  */
 export async function seed(db: Database): Promise<void> {
   const { spring2026, fall2026, spring2027 } = seedTerms;
@@ -243,7 +249,7 @@ export async function seed(db: Database): Promise<void> {
 
     await tx.insert(groups).values(Object.values(seedGroups));
     await tx.insert(positions).values(Object.values(seedPositions));
-    const { president, treasurer, serviceChair, alumniPresident } =
+    const { president, treasurer, serviceChair, alumniPresident, tester } =
       seedPositions;
     await tx.insert(positionHolders).values([
       { positionId: president.id, memberId: morgan.id, termId: spring2026.id },
@@ -256,6 +262,7 @@ export async function seed(db: Database): Promise<void> {
         termId: fall2026.id,
       },
       { positionId: president.id, memberId: casey.id, termId: spring2027.id },
+      { positionId: tester.id, memberId: sam.id, termId: fall2026.id },
     ]);
 
     await tx
@@ -324,5 +331,17 @@ export async function seed(db: Database): Promise<void> {
       },
     ]);
     await tx.insert(admins).values({ memberId: riley.id, addedAt: SEEDED_AT });
+
+    // Calendar reading is being tested: on for the Testers group only.
+    await tx.insert(featureSwitches).values({
+      name: "calendar-reading",
+      state: "some",
+      changedAt: SEEDED_AT,
+    });
+    await tx.insert(featureSwitchAudience).values({
+      id: fixedId(7, 1),
+      switchName: "calendar-reading",
+      groupId: TESTERS_GROUP_ID,
+    });
   });
 }

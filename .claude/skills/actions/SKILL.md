@@ -10,6 +10,7 @@ Every change in HQ is an action (`docs/adr/0011`). An action is the only place a
 `defineAction` in `server/actions/define.ts` does the checks in this order, then runs your work:
 
 1. Nobody signed in: returns `{ ok: false, error: "not-signed-in" }`.
+   - If the action names a `feature` and its switch is off for this member, it returns `{ ok: false, error: "not-found" }`, as if the action didn't exist.
 2. Input fails the schema: returns `{ ok: false, error: "invalid-input", fieldErrors }`, keyed by field name, for the form to show. Errors about the input as a whole (it isn't an object, or an object-level `refine` fails) are under the key `""`; show them above the form.
 3. The member lacks the permission today (`server/permissions/check.ts`): returns `{ ok: false, error: "forbidden" }`.
 4. Otherwise it opens one transaction, runs your work, writes one audit log entry, and returns `{ ok: true, data }`.
@@ -24,23 +25,24 @@ Refusals are returned and change nothing. If your work throws anything else, the
 3. **Pick one permission** from `server/permissions/list.ts`. If none fits, the list changes first, and its label and heading come from `DESIGN.md` › HQ's list of permissions. Never decide from a position's or group's name.
 4. **Write `run`** using only `tx`, never `getDb()`, so everything is in the one transaction. Read times with `now()` from `server/clock.ts`. When something the input points at doesn't exist, `throw new NotFound("That group")`: it's an ordinary refusal (a stale form), not a bug. An action that creates something takes an idempotency key in its input (`docs/engineering-principles.md`), so a double-submitted form makes one record.
 5. **Write `audit`**: a short `summary` in words ("Renamed a group"), the `recordType`, and the record's `recordId` and `recordName`. Never put input values, passwords, tokens, emails, phone numbers or other personal details in the summary. The record's name is the only detail kept.
-6. **Name it** `"<area>.<verb>"`, such as `"groups.rename"`. It's stored in the audit log.
-7. **Call it** from a page or Server Action with the signed-in member:
+6. **Put it behind its feature's switch** while the feature is being built: `feature: "calendar-reading"`, a name from `server/features/list.ts` (add one there for a new feature). Its pages live under the paths listed for the feature in `list.ts` (add them to `proxy.ts`'s matcher too; a test checks), so the proxy answers 404 while the switch is off. The pages also call `requireFeature(feature)` from `server/features/page.ts` first and export `instant = false`, for a switch that's on for some people. Remove all of it once the switch is removed.
+7. **Name it** `"<area>.<verb>"`, such as `"groups.rename"`. It's stored in the audit log.
+8. **Call it** from a page or Server Action with the signed-in member:
 
    ```ts
    "use server";
-   import { headers } from "next/headers";
-   import { getActor } from "@/server/actions/actor";
    import { renameGroup } from "@/server/actions/groups";
    import { getDb } from "@/server/db";
+   import { getRequestActor } from "@/server/request";
 
    export async function rename(input: unknown) {
-     const db = getDb();
-     return renameGroup(db, await getActor(await headers(), db), input);
+     return renameGroup(getDb(), await getRequestActor(), input);
    }
    ```
 
-8. **Test it** with Vitest and PGlite (`createTestDb()` from `tests/support/db.ts`): a refusal for each check, the change and its one audit entry on success, and nothing saved when the work throws.
+   `getRequestActor()` and `getRequestAccess()` (`server/request.ts`) read who's signed in once per request, so a page and its feature switch check share one read while the page renders. An action is its own request, so it reads once for itself.
+
+9. **Test it** with Vitest and PGlite (`createTestDb()` from `tests/support/db.ts`): a refusal for each check, the change and its one audit entry on success, and nothing saved when the work throws.
 
 ## Example
 
@@ -72,5 +74,4 @@ export const renameGroup = defineAction({
 
 ## Not here yet
 
-- Refusing an action behind a switched-off feature: the feature switch ticket adds it to `defineAction`.
 - Emails, calendar changes and jobs: they go through the outbox, with the `side-effects` skill once it's written.
