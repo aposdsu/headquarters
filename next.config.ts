@@ -1,3 +1,4 @@
+import { withPostHogConfig } from "@posthog/nextjs-config";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -26,4 +27,18 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Production builds upload source maps to PostHog, so its errors point to
+// the right line, then delete them so they aren't served (docs/adr/0015).
+// POSTHOG_API_KEY is a personal key allowed to write error tracking, and
+// POSTHOG_PROJECT_ID the project's number; both live in Vercel's Production
+// environment only. Previews and local builds skip this.
+const { VERCEL_ENV, POSTHOG_API_KEY, POSTHOG_PROJECT_ID } = process.env;
+
+export default VERCEL_ENV === "production" && POSTHOG_API_KEY
+  ? withPostHogConfig(nextConfig, {
+      personalApiKey: POSTHOG_API_KEY,
+      projectId: POSTHOG_PROJECT_ID,
+      // A failed upload is logged, not a failed release.
+      sourcemaps: { failOnError: false },
+    })
+  : nextConfig;

@@ -72,6 +72,12 @@ async function world() {
       id: string;
     };
 
+  // The chapter sets its time zone, as a real chapter would.
+  await insert(s.chapterSettings, {
+    name: "timeZone",
+    value: "America/Los_Angeles",
+  });
+
   const last = await insert(s.terms, { ...TERMS.last, isCurrent: false });
   const current = await insert(s.terms, { ...TERMS.current, isCurrent: true });
   const next = await insert(s.terms, { ...TERMS.next, isCurrent: false });

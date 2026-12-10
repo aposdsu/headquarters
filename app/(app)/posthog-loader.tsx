@@ -1,0 +1,37 @@
+"use client";
+
+import type { PostHog } from "posthog-js";
+import { useEffect } from "react";
+import { startBrowserPostHog, type BrowserConfig } from "@/lib/posthog";
+
+let started: Promise<PostHog> | undefined;
+
+/**
+ * Starts PostHog in the browser for a signed-in member on the live site
+ * (docs/adr/0015). The layout renders it only then, so if the member signs
+ * out without a full page load it unmounts and recording stops.
+ */
+export function PostHogLoader({ config }: { config: BrowserConfig }) {
+  useEffect(() => {
+    const first = !started;
+    started ??= startBrowserPostHog({
+      config,
+      ready: pageLoaded(),
+      // A separate chunk, fetched only here, so it isn't in the first load.
+      load: () => import("posthog-js").then((m) => m.default),
+    });
+    if (!first && !config.options.disable_session_recording) {
+      void started.then((posthog) => posthog.startSessionRecording());
+    }
+    return () =>
+      void started?.then((posthog) => posthog.stopSessionRecording());
+  }, [config]);
+  return null;
+}
+
+function pageLoaded(): Promise<void> {
+  if (document.readyState === "complete") return Promise.resolve();
+  return new Promise((resolve) =>
+    window.addEventListener("load", () => resolve(), { once: true }),
+  );
+}

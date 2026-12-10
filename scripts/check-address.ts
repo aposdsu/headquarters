@@ -14,13 +14,15 @@ import path from "node:path";
 const WORD = /aposdsu/i;
 const SELF = "scripts/check-address.ts";
 
-// Docs, the design file and page content may name the chapter; so may test data.
+// Docs, the design file and page content may name the chapter; so may test data
+// and agency.json, which records the live address for the agents, not the app.
 export function isAllowed(file: string): boolean {
   const p = file.replaceAll("\\", "/");
   return (
     p === SELF ||
     p.endsWith(".md") ||
     path.posix.basename(p) === ".env.example" ||
+    p === "agency.json" ||
     /^(docs|design-file|content)\//.test(p) ||
     /(^|\/)tests\/(.*\/)?fixtures\//.test(p)
   );
