@@ -324,10 +324,7 @@ describe("Errors reach PostHog without personal data (criterion 5)", () => {
     const b = new Error("thrown in a timer");
     emitter.emit("unhandledRejection", a);
     emitter.emit("uncaughtException", b);
-    expect(client.captureException.mock.calls.map((c) => c[0])).toEqual([
-      a,
-      b,
-    ]);
+    expect(client.captureException.mock.calls.map((c) => c[0])).toEqual([a, b]);
   });
 
   it("Confirm instrumentation.ts exports Next.js's onRequestError hook", async () => {
@@ -368,18 +365,21 @@ describe("Content security policy (criterion 6)", () => {
         expect(ok, `${name} allows ${source}`).toBe(true);
       }
     }
-    expect(directives["script-src"]).toContain("https://us-assets.i.posthog.com");
+    expect(directives["script-src"]).toContain(
+      "https://us-assets.i.posthog.com",
+    );
     expect(directives["connect-src"]).toContain("https://us.i.posthog.com");
-    expect(directives["connect-src"]).toContain("https://us-assets.i.posthog.com");
+    expect(directives["connect-src"]).toContain(
+      "https://us-assets.i.posthog.com",
+    );
     expect(directives["connect-src"]).toContain("'self'");
     expect(directives["script-src"].join(" ")).not.toContain("unsafe-eval");
   });
 
   it("Confirm every page is served with the policy header, whatever its address", async () => {
     const { NextRequest } = await import("next/server");
-    const { unstable_doesMiddlewareMatch } = await import(
-      "next/experimental/testing/server"
-    );
+    const { unstable_doesMiddlewareMatch } =
+      await import("next/experimental/testing/server");
     const proxyModule = await load("@root/proxy.ts");
     const { contentSecurityPolicy } = await load("@root/server/csp.ts");
     for (const path of ["/", "/about", "/privacy", "/members/42"]) {
