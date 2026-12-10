@@ -10,6 +10,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "e2e": "playwright install --only-shell chromium && playwright test",
+    "screenshots": "playwright install --only-shell chromium && playwright test -c playwright.screenshots.config.ts",
+    "screenshots:update": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/on-linux.ts playwright test -c playwright.screenshots.config.ts --update-snapshots",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.ts",
     "db:seed": "node --env-file-if-exists=.env.local scripts/seed.ts"
