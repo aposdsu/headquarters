@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { googleConnections } from "../db/schema.ts";
@@ -68,29 +68,44 @@ export async function getGoogleConnection(
   };
 }
 
-/** The account's refresh token, or null if it isn't connected or is broken. */
+/**
+ * The account's refresh token, and the stored (encrypted) form that names
+ * this connection, or null if it isn't connected or is broken.
+ */
 export async function readRefreshToken(
   db: Database,
   account: GoogleAccount,
   env: Env = process.env,
-): Promise<string | null> {
+): Promise<{ refreshToken: string; stored: string } | null> {
   const [row] = await db
     .select()
     .from(googleConnections)
     .where(eq(googleConnections.account, account));
   if (!row || row.brokenAt) return null;
-  return decrypt(row.refreshToken, key(env));
+  return {
+    refreshToken: decrypt(row.refreshToken, key(env)),
+    stored: row.refreshToken,
+  };
 }
 
-/** Records that Google revoked the account's token. */
+/**
+ * Records that Google revoked the token `stored` (from readRefreshToken). If
+ * an admin has reconnected since, the new connection is left alone.
+ */
 export async function markGoogleConnectionBroken(
   db: Database,
   account: GoogleAccount,
+  stored: string,
 ): Promise<void> {
   await db
     .update(googleConnections)
     .set({ brokenAt: now() })
-    .where(eq(googleConnections.account, account));
+    .where(
+      and(
+        eq(googleConnections.account, account),
+        eq(googleConnections.refreshToken, stored),
+      ),
+    );
 }
 
 function key(env: Env): Buffer {

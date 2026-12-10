@@ -95,8 +95,8 @@ export async function googleRequest<T>(
   const errors = deps.errors ?? defaultErrors();
 
   // A broken account makes no call at all until it's reconnected.
-  const refreshToken = await readRefreshToken(db, account, env);
-  if (!refreshToken) throw new GoogleConnectionBroken(account);
+  const connection = await readRefreshToken(db, account, env);
+  if (!connection) throw new GoogleConnectionBroken(account);
 
   // ponytail: a new access token for every request; cache it until it
   // expires if token calls ever show up in Google's quota.
@@ -107,7 +107,7 @@ export async function googleRequest<T>(
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         grant_type: "refresh_token",
-        refresh_token: refreshToken,
+        refresh_token: connection.refreshToken,
         client_id: env.GOOGLE_INTERNAL_CLIENT_ID ?? "",
         client_secret: env.GOOGLE_INTERNAL_CLIENT_SECRET ?? "",
       }).toString(),
@@ -115,13 +115,13 @@ export async function googleRequest<T>(
     deps,
     errors,
   );
-  if (await isRevoked(tokenResponse)) {
-    await markGoogleConnectionBroken(db, account);
+  if (isRevoked(tokenResponse)) {
+    await markGoogleConnectionBroken(db, account, connection.stored);
     const error = new GoogleConnectionBroken(account);
     errors.captureException(error, { properties: { account } });
     throw error;
   }
-  const { access_token } = await checked(tokenResponse, TokenAnswer);
+  const { access_token } = checked(tokenResponse, TokenAnswer);
 
   const response = await call(
     url,
@@ -141,33 +141,40 @@ export async function googleRequest<T>(
 
 const TokenAnswer = z.object({ access_token: z.string().min(1) });
 
-/** One call, retried with growing waits while Google answers 429 or 5xx. */
+type Answer = { status: number; json: unknown };
+
+/**
+ * One call, retried with growing waits while Google answers 429 or 5xx. The
+ * timeout covers reading the answer too, so a stalled body is a timeout.
+ */
 async function call(
   url: string,
   init: RequestInit,
   deps: GoogleDeps,
   errors: ErrorClient,
-): Promise<Response> {
+): Promise<Answer> {
   const fetchFn = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
 
   for (let attempt = 0; ; attempt++) {
-    let response: Response;
+    let answer: Answer;
     try {
-      response = await fetchFn(url, {
+      const response = await fetchFn(url, {
         ...init,
         signal: AbortSignal.timeout(timeoutMs),
       });
+      const text = await response.text();
+      answer = { status: response.status, json: parseJson(text) };
     } catch (error) {
       if (error instanceof DOMException && error.name === "TimeoutError") {
         throw new GoogleTimeout(timeoutMs);
       }
       throw error;
     }
-    if (response.status !== 429 && response.status < 500) return response;
+    if (answer.status !== 429 && answer.status < 500) return answer;
     if (attempt === RETRIES) {
-      const error = new GoogleUnavailable(response.status);
+      const error = new GoogleUnavailable(answer.status);
       errors.captureException(error);
       throw error;
     }
@@ -175,23 +182,27 @@ async function call(
   }
 }
 
-async function isRevoked(response: Response): Promise<boolean> {
-  if (response.status !== 400) return false;
-  const answer: unknown = await response.json().catch(() => null);
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined; // not JSON: the schema check refuses it
+  }
+}
+
+function isRevoked({ status, json }: Answer): boolean {
   return (
-    typeof answer === "object" &&
-    answer !== null &&
-    "error" in answer &&
-    answer.error === "invalid_grant"
+    status === 400 &&
+    typeof json === "object" &&
+    json !== null &&
+    "error" in json &&
+    json.error === "invalid_grant"
   );
 }
 
-async function checked<T>(
-  response: Response,
-  schema: z.ZodType<T>,
-): Promise<T> {
-  if (!response.ok) throw new GoogleRequestFailed(response.status);
-  const parsed = schema.safeParse(await response.json().catch(() => undefined));
+function checked<T>({ status, json }: Answer, schema: z.ZodType<T>): T {
+  if (status < 200 || status > 299) throw new GoogleRequestFailed(status);
+  const parsed = schema.safeParse(json);
   if (!parsed.success) throw new GoogleBadResponse(parsed.error.issues);
   return parsed.data;
 }
