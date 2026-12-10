@@ -181,8 +181,19 @@ test("Confirm a 4 MB phone photo with GPS data is sent no longer than the photo 
   // The bytes that would be sent hold no location data.
   const sent = await downloadPrepared(page);
   expect(sent.length).toBe(size);
-  expect(sent.includes("GPS")).toBe(false);
-  expect(sent.includes("Exif")).toBe(false);
+  expect(sent.includes(GPS_MARKER)).toBe(false);
+  expect(sent.includes("GPSLatitude")).toBe(false);
+  expect(sent.includes("Exif\0\0")).toBe(false);
+  // No EXIF chunk in the WebP container either (walk the chunks, don't search
+  // the pixel data, where any four letters can turn up by chance).
+  expect(sent.toString("ascii", 0, 4)).toBe("RIFF");
+  expect(sent.toString("ascii", 8, 12)).toBe("WEBP");
+  const chunks: string[] = [];
+  for (let at = 12; at + 8 <= sent.length;) {
+    chunks.push(sent.toString("ascii", at, at + 4));
+    at += 8 + sent.readUInt32LE(at + 4) + (sent.readUInt32LE(at + 4) % 2);
+  }
+  expect(chunks).not.toContain("EXIF");
   await page.screenshot({ path: testInfo.outputPath("photo-prepared.png") });
 });
 
