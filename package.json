@@ -9,20 +9,29 @@
     "lint": "eslint && prettier --check . && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-address.ts",
     "format": "prettier --write .",
     "test": "vitest run",
-    "e2e": "playwright install --only-shell chromium && playwright test"
+    "e2e": "playwright install --only-shell chromium && playwright test",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.ts",
+    "db:seed": "node --env-file-if-exists=.env.local scripts/seed.ts"
   },
   "dependencies": {
+    "@vercel/functions": "^3.12.2",
+    "drizzle-orm": "^0.45.4",
     "next": "16.4.5",
+    "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "1.65.2",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.3",
     "prettier": "^3.10.2",
