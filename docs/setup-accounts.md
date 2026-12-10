@@ -122,7 +122,7 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 | `DATABASE_URL_UNPOOLED` | Direct database address, for migrations | Neon › **Connect**, pooling off | `<slug>` | `<slug>-dev` |
 | `NEON_API_KEY` | Reads the database's compute hours for the System page and the hours alert | Neon › project settings › **API keys**, a key for the production project only | Yes | No |
 | `NEON_PROJECT_ID` | Which project the hours alert watches | Neon › production project › **Settings** | Yes | No |
-| `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Background jobs | Upstash › **QStash**, shown together | Yes | No: previews don't run scheduled jobs |
+| `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Background jobs | Upstash › **QStash › US Region** (pick the region next to the database), shown together; `QSTASH_URL` isn't secret | Yes | No: previews don't run scheduled jobs |
 | `R2_ACCOUNT_ID` | Cloudflare account | Cloudflare › **R2** overview | Yes | Yes |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | An account-level R2 token with Object Read & Write on the app's buckets only | Cloudflare › **R2 › Manage API tokens** (the secret is shown once) | Yes | Yes |
 | `R2_BUCKET` | The files bucket | The bucket's name | `<slug>-files` | `<slug>-files-dev` |
