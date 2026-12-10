@@ -752,6 +752,13 @@
 .hq .cal-blk .tt { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; overflow-wrap: normal; word-break: normal; }
 .hq .cal-blk .t1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hq .cal-blk .tm-in { font-weight: 400; color: var(--fg-muted); }
+/* Calendar entry › the two marks: signed up starts a block's title; in your Google Calendar starts its time line, and ends a List row's labels */
+.hq .cal-blk .ok-mark { color: var(--success-fg); vertical-align: -2px; margin-right: 2px; }
+.hq .g-mark { display: inline-flex; color: var(--fg-muted); vertical-align: -2px; }
+.hq .cal-blk .g-mark { margin-right: 3px; }
+.hq .row-meta .g-mark { margin-right: 4px; vertical-align: -2px; }
+.hq .g-line .i { vertical-align: -3px; margin-right: 4px; }
+.hq .float-tip { position: absolute; z-index: 60; pointer-events: none; white-space: nowrap; }
 .hq .cal-blk .tm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hq .cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent-emphasis); z-index: 2; pointer-events: none; }
 .hq .cal-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 9999px; background: var(--accent-emphasis); }
@@ -2239,7 +2246,8 @@
 /* Month on tablet and desktop fills the height left: the weeks share it, each at least 96px, and the grid scrolls inside its box when they don't fit */
 .hq.sz-tablet .ev-page.fill .cal-month , .hq.sz-desktop .ev-page.fill .cal-month { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .hq.sz-tablet .ev-page.fill .cal-month > .cal-wd , .hq.sz-desktop .ev-page.fill .cal-month > .cal-wd { flex: none; }
-.hq.sz-tablet .ev-page.fill .cal-month > .cal-week , .hq.sz-desktop .ev-page.fill .cal-month > .cal-week { flex: 1 0 96px; }
+.hq.sz-tablet .ev-page.fill .cal-weeks , .hq.sz-desktop .ev-page.fill .cal-weeks { flex: 1 0 auto; display: flex; flex-direction: column; }
+.hq.sz-tablet .ev-page.fill .cal-weeks > .cal-week , .hq.sz-desktop .ev-page.fill .cal-weeks > .cal-week { flex: 1 0 96px; }
 .hq.sz-tablet .ev-page.fill .cal-month .cal-day , .hq.sz-desktop .ev-page.fill .cal-month .cal-day { min-height: 0; }
 /* The page header row wraps a page with its own header in .no-ph: keep the height chain, so the hours scroll inside their box */
 .hq .content > .no-ph:has(.ev-page.fill) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -3256,7 +3264,14 @@
 /* Month: it fills the screen; each day shows up to three titles, cut at the cell's edge */
 .hq.sz-phone .ev-page.fill .cal-month { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .hq.sz-phone .ev-page.fill .cal-month > .cal-wd { flex: none; height: 24px; font-size: 11px; }
-.hq.sz-phone .ev-page.fill .cal-month > .cal-week { flex: 1 1 0; min-height: 0; }
+.hq.sz-phone .ev-page.fill .cal-weeks { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hq.sz-phone .ev-page.fill .cal-weeks > .cal-week { flex: 1 1 0; min-height: 0; }
+/* Events › Swiping (phones): the browser keeps vertical scrolling of the hours; sideways (and Month's up and down) is the swipe */
+.hq.sz-phone .ev-page.v-day .cal-tg, .hq.sz-phone .ev-strip { touch-action: pan-y; }
+.hq.sz-phone .ev-page.v-month .cal-weeks { touch-action: none; }
+.hq .sw-clip { position: relative; overflow: hidden; }
+.hq .sw-peer { position: absolute; margin: 0; pointer-events: none; }
+.sw-drag, .sw-drag * { user-select: none !important; -webkit-user-select: none !important; }
 .hq.sz-phone .cal-day { min-height: 0; padding: 2px 1px 0; align-items: stretch; gap: 1px; overflow: hidden; cursor: pointer; }
 .hq.sz-phone .cal-day .cal-num { align-self: center; min-width: 22px; height: 22px; margin: 0 0 1px; font-size: 12px; }
 .hq.sz-phone .cal-day:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

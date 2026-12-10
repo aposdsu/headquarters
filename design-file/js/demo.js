@@ -788,7 +788,27 @@ window.DEMO = (function () {
   }
   // Sliding out: resting on the collapsed strip for 150ms brings out the full sidebar; leaving it for 300ms puts it back.
   var peekTimer = null;
+  // Components › Tooltip for marks drawn inside something that clips (a calendar block): [data-tip] shows HQ's tooltip above it after
+  // the pointer rests 400ms, drawn over the page so the block's edges don't cut it off.
+  var tipTimer = null;
+  function tipHover(e) {
+    var t = e.target.closest && e.target.closest('[data-tip]'), old = device.querySelector('.float-tip');
+    clearTimeout(tipTimer);
+    if (!t) { if (old) old.remove(); return; }
+    if (old && old.getAttribute('data-for') === t.getAttribute('data-tip')) return;
+    if (old) old.remove();
+    tipTimer = setTimeout(function () {
+      var app = t.closest('.hq'); if (!app) return;
+      var br = app.getBoundingClientRect(), tr = t.getBoundingClientRect(), k = br.width / app.offsetWidth || 1;
+      var tip = document.createElement('div'); tip.className = 'tip float-tip'; tip.setAttribute('role', 'tooltip'); tip.setAttribute('data-for', t.getAttribute('data-tip')); tip.textContent = t.getAttribute('data-tip');
+      app.appendChild(tip);
+      var left = (tr.left - br.left) / k + tr.width / (2 * k) - tip.offsetWidth / 2, top = (tr.top - br.top) / k - tip.offsetHeight - 6;
+      tip.style.left = Math.round(Math.max(8, Math.min(left, app.offsetWidth - tip.offsetWidth - 8))) + 'px';
+      tip.style.top = Math.round(top < 8 ? (tr.bottom - br.top) / k + 6 : top) + 'px';
+    }, 400);
+  }
   function onHover(e) {
+    tipHover(e);
     if (!S.navMini || S.size !== 'desktop') return;
     var onStrip = !!e.target.closest('.sidebar.mini'), onFly = !!e.target.closest('.sidebar.fly');
     clearTimeout(peekTimer);
@@ -896,5 +916,9 @@ window.DEMO = (function () {
     if (a.indexOf('demo-size:') === 0) { S.size = ['phone', 'tablet', 'desktop'][+a.split(':')[1]]; S.overlay = null; remember(); render(true); window.VIEWER.topBar('demo'); }
     if (a.indexOf('demo-data:') === 0 && window.TD) { setData(TD.SETS[+a.split(':')[1]][0]); window.VIEWER.topBar('demo'); }
   }
-  return { refresh: function () { render(true); }, show: show, tag: tag, toolbar: toolbar, dataBar: dataBar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
+  // Events › Swiping (cal-swipe.js): calPeek draws the page as it would be after a change to the calendar's state, without keeping it,
+  // so a swipe can show the next day, week or month beside the current one; calSet makes the change and redraws, keeping the hour.
+  function calPeek(fn) { var keep = S.cal, c = JSON.parse(JSON.stringify(S.cal)); fn(c); S.cal = c; try { return screen(); } finally { S.cal = keep; } }
+  function calSet(fn) { fn(S.cal); S.cal.pop = S.cal.dayPop = null; S.cal.early = false; render(true); }
+  return { refresh: function () { render(true); }, show: show, calPeek: calPeek, calSet: calSet, size: function () { return S.size; }, calDate: function () { return S.cal.date; }, tag: tag, toolbar: toolbar, dataBar: dataBar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
 })();
