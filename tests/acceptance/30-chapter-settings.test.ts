@@ -85,7 +85,11 @@ async function world() {
     const m = await member();
     const role = await insert(s.roles, { name: `Role for ${permission}` });
     await insert(s.rolePermissions, { roleId: role.id, permission });
-    await insert(s.grants, { roleId: role.id, termId: term.id, memberId: m.id });
+    await insert(s.grants, {
+      roleId: role.id,
+      termId: term.id,
+      memberId: m.id,
+    });
     return m;
   };
   const auditRows = async () =>
@@ -108,8 +112,8 @@ describe("Defaults (criterion 1)", () => {
     for (const key of KEYS) expect(settings[key]).not.toBeUndefined();
 
     // The default time zone is one the platform really knows.
-    expect(() =>
-      new Intl.DateTimeFormat("en", { timeZone: settings.timeZone }),
+    expect(
+      () => new Intl.DateTimeFormat("en", { timeZone: settings.timeZone }),
     ).not.toThrow();
   });
 
@@ -117,9 +121,9 @@ describe("Defaults (criterion 1)", () => {
     const { appName, CHAPTER_SETTING_DEFAULTS } = await load(
       "@root/server/chapter-settings.ts",
     );
-    expect(appName({ ...CHAPTER_SETTING_DEFAULTS, name: "Delta Chapter" })).toBe(
-      "Delta Chapter HQ",
-    );
+    expect(
+      appName({ ...CHAPTER_SETTING_DEFAULTS, name: "Delta Chapter" }),
+    ).toBe("Delta Chapter HQ");
     expect(appName(CHAPTER_SETTING_DEFAULTS)).toBe(
       `${CHAPTER_SETTING_DEFAULTS.name} HQ`,
     );
@@ -135,7 +139,10 @@ describe("Defaults (criterion 1)", () => {
     for (const value of Object.values(CHAPTER_SETTING_DEFAULTS)) {
       if (typeof value === "string") expect(value).not.toMatch(chapterSpecific);
     }
-    for (const file of ["server/chapter-settings.ts", "server/chapter-time.ts"]) {
+    for (const file of [
+      "server/chapter-settings.ts",
+      "server/chapter-time.ts",
+    ]) {
       const source = await readFile(
         new URL(`../../${file}`, import.meta.url),
         "utf8",
