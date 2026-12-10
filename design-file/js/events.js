@@ -400,8 +400,15 @@
     var checkin = fld('Check-in opens', selCtl(ctx, st, 'opens', [['30 minutes before the start (' + tLbl(f.s - 0.5) + ')', 'before'], ['At the start (' + tLbl(f.s) + ')', 'start']], cerr ? 'start' : f.opens, { aria: 'Check-in opens' })) +
       fld('Check-in closes', selCtl(ctx, st, 'closes', closeItems, closesCur, { aria: 'Check-in closes', err: cerr, act: phone ? 'ev:ov:closes' : null }), { id: 'ev-checkin', err: cerr ? 'Check-in has to be open for at least 30 minutes. Choose a later time.' : null }) +
       (cerr ? '' : '<div class="t-small muted">Members can check in from ' + tLbl(open0) + ' to ' + tLbl(closeAt) + '. You can check people in by hand at any time, even after it closes.</div>');
+    // Calendar (Kingsley, 2026-12-09): the main requirement's calendar, or one of the chapter's own. A calendar for some people
+    // caps who can see the event; one that isn't a requirement's makes credit optional.
+    var mainReq = (f.credit && f.credit[0] && f.credit[0].r) || 'Service';
+    var chapCals = ['Socials', 'Potential New Member program', 'Exec board'];
+    var onChap = chapCals.indexOf(f.cal) >= 0, calLimit = (D.calRestricted || {})[f.cal];
+    var calCtl = fld('Calendar', selCtl(ctx, st, 'cal', [[mainReq + ' (the main requirement’s)', 'Service']].concat(chapCals.map(function (c) { return [c, c]; })), onChap ? f.cal : 'Service', { aria: 'Calendar',
+      help: !onChap ? 'Shows on the ' + mainReq + ' calendar.' : calLimit ? 'Shows on ' + f.cal + '. Only the executive board can see it.' : 'Shows on ' + f.cal + '. Everyone in the chapter can see it.' }));
     var details = locField(ctx, st, f) + rte(ctx, f) + files +
-      sec('Credit', credRows(ctx, st, f, 'credit', 'Credit for attending', 'The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.') +
+      sec('Credit', credRows(ctx, st, f, 'credit', 'Credit for attending', onChap ? f.cal + ' isn’t a requirement’s calendar, so credit is optional. The first row is the main requirement.' : 'The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.') +
         credRows(ctx, st, f, 'extra', 'Extra credit for running it', 'The organiser and chairs get this on top of the event’s credit when it closes.') +
         (st.carpools === 'off' ? '' : credRows(ctx, st, f, 'drivers', 'Credit for drivers', 'Members who drive in a carpool get this on top. Shown only while carpools are on.'))) +
       sec('Check-in', checkin) + sec('Linked events', linked);
@@ -412,9 +419,8 @@
       return '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions' }) + (chosen.length ? '<div class="box" style="margin-top:8px">' + chosen.map(function (c) { return U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: c[0] }), name: c[1], meta: c[2] }); }).join('') + '</div>' : '') + (covers ? '<div class="t-small muted" style="margin-top:8px">' + covers + '</div>' : '') + '</div>';
     };
     var signPick = !someSign ? '' : st.audErr ? '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'error' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 52 members' }) + U.chosen({ lead: '<span class="av sq s' + (d ? 24 : 32) + ' ev-bad" aria-hidden="true">' + I('circle-alert', 16) + '</span>', name: 'PNMs', meta: 'Account type · 18 members', err: 'PNMs can’t see this event. Add them to who can see it first.' }) + '</div></div>' : picker([AUD[0]], 'Covers 52 members');
-    var calIdx = D.calendars.map(function (c) { return [c, c]; });
     var org = D.member(f.organiser);
-    var side = sec('Who can see and sign up', fld('Who can see it', selCtl(ctx, st, 'see', [['Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? 'Only the account types, groups and positions you choose.' : 'Every member can see it and its details.' })) + (someSee ? picker(AUD, 'Covers 58 members') : '') +
+    var side = sec('Who can see and sign up', calCtl + fld('Who can see it', selCtl(ctx, st, 'see', [[calLimit ? 'Everyone who can see ' + f.cal : 'Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? (calLimit ? 'Only the people you choose from the executive board.' : 'Only the account types, groups and positions you choose.') : calLimit ? 'Covers 11 members.' : 'Every member can see it and its details.' })) + (someSee ? picker(AUD, 'Covers 58 members') : '') +
         fld('Who can sign up', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Who can sign up', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers 70 members.' })) + signPick) +
       sec('Organiser and chairs', fld('Organiser', st.orgClear ? U.input({ icon: 'search', ph: 'Search members' }) : '<div class="inp ev-one">' + U.av(org, 24) + '<span class="v"><span class="vt">' + esc(U.name(org)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear organiser', size: 'md', cls: 'clear', act: 'ev:set:orgClear:true' }) + '</div>') +
         fld('Event chairs', U.input({ icon: 'search', ph: 'Search members' }) + (f.chairs.length ? '<div class="box" style="margin-top:8px">' + f.chairs.map(function (c) { return U.chosen({ lead: U.av(D.member(c), d ? 24 : 32), name: U.name(D.member(c)), meta: 'Member' }); }).join('') + '</div>' : ''), { opt: true, hint: 'Chairs can edit the event, run check-in, add guests and close it.' }) + peopleExtras(ctx, st)) +
@@ -992,6 +998,7 @@
     var r = baseEvents(ctx, st);
     if (r.overlay && st && st.overlay === 'cals') {
       r.overlay = r.overlay.replace(/<button class="([^"]*cal-pal[^"]*)" type="button" data-act="calcolor:([^"]+)"/g, function (m, cls, name) {
+        if (/cl-subpal/.test(cls)) return m; // a subscribed calendar isn't HQ's to share
         return U.btn('', { v: 'icon', icon: 'share', aria: 'Share ' + name + ' calendar', act: 'ev:go:cal-share', size: 'md', cls: 'cal-share' }) + m;
       });
     }

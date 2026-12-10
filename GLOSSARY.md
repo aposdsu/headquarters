@@ -59,7 +59,14 @@ An action taken by someone whose **Grant** needs approval, waiting until its app
 A person with an HQ account (any account type, including alumni) who holds the admin role, which includes the permission to change permissions. Given by name, not through a **Position**, and not tied to a **Term**.
 
 **System admin**:
-A separate login, outside the chapter's roles, used to set up the app and recover access.
+A separate login, outside the chapter's roles, used to set up the app and recover access. It also changes **Feature switches**.
+
+**Feature switch**:
+Hides one feature that's still being built until it's ready: off, on for some people (groups such as **Testers**, **Positions**, **Account types** or individual members), or on for everyone. Changed by the **System admin**, and by an **Admin** only if the system admin gives them "Change feature switches". Not for features a chapter turns on or off for good: those are chapter settings.
+_Avoid_: feature flag, toggle
+
+**Testers**:
+An ordinary **Group** of officers who try features on the live site before everyone else and report bugs. A **Feature switch** that's on for some people starts with this group chosen.
 
 **Big** and **Little**:
 Another **Member** recorded as a member's big by an officer with "Edit the family tree". A member usually has one big but can have more, from the same **Family** or another. Each big is **official** (the member belongs to that big's **Line** and **Family**, drawn with a solid line) or **unofficial** (drawn with a dotted line, and it doesn't change the member's line). A member's littles are the members whose big they are. The words stay Big and Little.
@@ -103,15 +110,19 @@ _Avoid_: To-do, assignment, checklist item
 ## Events
 
 **Event**:
-A dated chapter activity with one **Main requirement** and any number of extra requirements.
+A dated chapter activity with one **Main requirement** and any number of extra requirements. An event on a **Calendar** that isn't a requirement's needs no requirement (2026-12-09).
 
 **Main requirement**:
-The **Requirement** that decides an **Event**'s type, its calendar, and who manages it.
+The **Requirement** that decides an **Event**'s type, its calendar (unless the organiser puts it on a calendar that isn't a requirement's), and who manages it.
 _Avoid_: Event type (as a separate list), primary
 
 **Calendar**:
-A set of chapter **Event**s published as a Google calendar owned by HQ's calendar account: a **Main requirement**'s calendar, or another kind, such as a meetings calendar. Members choose which calendars to show; nobody follows or unfollows one. Calendars can be shared outside the chapter.
-_Avoid_: follow, subscribe (inside HQ)
+A set of chapter **Event**s published as a Google calendar owned by HQ's calendar account: a **Main requirement**'s calendar, or another kind, such as a meetings calendar or an Exec calendar. A calendar that isn't a requirement's has its own "Who can see it": everyone in the chapter, or any mix of **Groups**, **Account types**, **Positions** and single **Members**. Members choose which calendars to show; nobody follows or unfollows one. Calendars can be shared outside the chapter.
+_Avoid_: follow; subscribe for anything a member does (members show or hide calendars)
+
+**Subscribed calendar**:
+A Google **Calendar** from outside HQ, such as another chapter's, that people with "Manage calendars" add to HQ. It has its own name in HQ, which never changes its name in Google, and its events are read-only: no sign-ups, check-in or **Credit**. Added 2026-12-09.
+_Avoid_: external calendar, imported calendar, shared calendar (sharing is HQ's own calendars going out)
 
 **Guest**:
 A person outside the chapter on an **Event**'s **Sign-up list**, added by email or through a shared link. A guest has no HQ account and never earns **Credit**.

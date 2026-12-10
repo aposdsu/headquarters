@@ -3293,3 +3293,19 @@
 /* The banner folds up once the calendar scrolls (phones, Events' Day and Month) */
 .app-ui .bn-urgent.bn-fold { overflow: hidden; transition: height 0.2s ease; }
 .app-ui .cal-chip[hidden] { display: none; }
+/* Calendars (Settings › Chapter › Calendars, and on Events: Kingsley, 2026-12-09) */
+.app-ui .cl-lock { display: inline-flex; vertical-align: -3px; margin-left: 4px; color: var(--fg-muted); }
+.app-ui .cl-lockm { display: inline-flex; vertical-align: -3px; margin-right: 4px; color: var(--fg-muted); }
+.app-ui .cl-dot { display: inline-flex; align-items: center; width: 16px; justify-content: center; }
+.app-ui .cl-always { margin: 8px 0 0; }
+.app-ui .cl-under { margin: 8px 0 24px; }
+.app-ui .cl-sharep { margin: 12px 16px 0; }
+.app-ui .row-meta.mono { font-family: var(--mono); font-size: var(--fs-mono); }
+.app-ui .cl-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-ui .cl-bad { color: var(--attention-fg); }
+.app-ui .cl-code .row-meta { color: var(--fg-default); }
+.app-ui .cl-desc { margin: 12px 0 0; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.app-ui .cl-desc.all { display: block; -webkit-line-clamp: unset; line-clamp: unset; }
+
+/* Feature switches (2026-12-09): who sees it, indented under "Some people" */
+.ad-fsw-who { margin: 4px 0 12px 32px; }

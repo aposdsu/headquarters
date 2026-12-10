@@ -65,8 +65,8 @@ window.DEMO = (function () {
     ['Money', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget']]],
     ['Requirements, credit and tasks', [['Manage requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['Members and access', [['Membership', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
-    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Google connection', 'ch-google'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
-    ['System admin login', [['System page', 'sys:system'], ['Stored files', 'sys:files'], ['Admins', 'sys:admins'], ['Settings', 'sys:sysset']]],
+    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Calendars', 'ch-calendars'], ['Chapter settings: New calendar', 'ch-calendar'], ['Chapter settings: Add subscribed calendar', 'ch-subscribe'], ['Chapter settings: Subscribed calendar', 'ch-subcal'], ['Chapter settings: Google connection', 'ch-google'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
+    ['System admin login', [['System page', 'sys:system'], ['Stored files', 'sys:files'], ['Admins', 'sys:admins'], ['Feature switches', 'sys:switches'], ['A feature switch', 'sys:fswitch:blog'], ['Settings', 'sys:sysset']]],
     ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: grouped by PNM class', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
   ];
   var PLACEHOLDER = {
@@ -116,6 +116,7 @@ window.DEMO = (function () {
       case 'blog-post': st = evMerge({}, S.rs['blog-post'], true); st.id = p.id; break; // blog.js: one post (go() resets its state for another post)
       case 'blog-editor': st = evMerge({}, S.rs['blog-editor'], true); st.id = p.id || ''; break;
       case 'blog-author': st = evMerge({}, S.rs['blog-author'], true); st.id = p.id; break; // an author's page // a new post, or blog-editor:<id> to edit one
+      case 'fswitch': st = evMerge({}, S.rs.fswitch, true); st.id = p.id; break; // one feature switch
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', extra: true, decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
       case 'import': st = { step: S.imp.step, file: S.imp.file, tab: S.imp.tab }; break;
@@ -280,7 +281,7 @@ window.DEMO = (function () {
     if ((r === 'blog-post' || r === 'blog-editor') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a post's own state (an open menu, a dialog, the editor's fields)
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
     if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
-    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
+    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
     if (opt.pop) S.stack.pop();
     else if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
@@ -576,7 +577,7 @@ window.DEMO = (function () {
         if (ntAct(k, v)) return; break;
       case 'hc-open': case 'hc-done': case 'hc-reset': case 'hc-up': case 'hc-down': case 'hc-menu': case 'hc-pick': case 'hc-toggle':
         hcAct(k, v); break;
-      case 'close-overlay': S.panel = null; S.hc.menu = null; S.hc.picked = null; rsClear(S.route); if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
+      case 'close-overlay': S.panel = null; S.hc.menu = null; S.hc.picked = null; rsClear(S.route); if (S.size === 'phone' && S.cal) S.cal.pop = null; // the subscribed event's sheet if (S.overlay === 'bug') S.rs.bug = {}; // rs: screens keep their overlay in S.rs
         if (S.overlay === 'leave' && el && el.textContent.trim() === 'Leave') { S.check.mode = ''; var t = S.pending; S.pending = null; S.overlay = null; go(t, { force: true }); return; } S.overlay = null; break;
       case 'leave-go': { var lr = rsOf(S.route); if (lr) { lr.chg = ''; lr.failed = ''; lr.overlay = null; } var lg = S.pending; S.pending = null; go(lg || 'home', { force: true }); return; } // Leave without saving? › Leave
       case 'toast': toast(v); rsClear(S.route); break;
@@ -702,7 +703,8 @@ window.DEMO = (function () {
       case 'calsel': S.cal.sel = +v; break;
       case 'calday': S.cal.dayPop = +v; S.cal.pop = null; break; // Month's "N more" (and a tablet's day cell): the day popover
       case 'caldayview': { var cdv = v.split(':'); S.cal.view = 'day'; S.cal.date = S.cal.sel = +cdv[0]; S.cal.pop = S.cal.dayPop = null; if (cdv[1] && window.CAL.scrollOnce) window.CAL.scrollOnce(+cdv[1].split('-')[0]); render(); return; } // a day's header in Week or 3 days opens that day in Day view
-      case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone') { S.cal.dayPop = null; go('event:' + en.id); return; } S.cal.pop = v; S.cal.dayPop = null; break;
+      case 'calpop': var en = window.CAL.findEntry(v); if (!en) return; if (S.size === 'phone' && en.k !== 'x') { S.cal.dayPop = null; go('event:' + en.id); return; } // a subscribed calendar's event opens as a sheet
+ S.cal.pop = v; S.cal.dayPop = null; break;
       // The event popover's actions, as on the event page. S.cal.over keeps the member's changes without touching data.js.
       case 'calsignup': case 'calaccept': { var ce = window.CAL.findEntry(S.cal.pop); if (ce) { S.cal.over[S.cal.pop] = { k: 's', held: false, full: false, waiting: false }; if (S.my[ce.id] !== undefined) S.my[ce.id] = 'signed'; } S.cal.pop = null; toast(S.gc !== 'none' && S.gcAuto ? 'Signed up. Added to Google Calendar.' : 'Signed up.'); break; }
       case 'calcancel': { var cx = window.CAL.findEntry(S.cal.pop); if (cx) { S.cal.over[S.cal.pop] = { k: 'c', held: false }; if (S.my[cx.id] !== undefined) S.my[cx.id] = 'none'; } S.cal.pop = null; toast('Removed from the list.'); break; }

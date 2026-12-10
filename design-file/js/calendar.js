@@ -83,8 +83,11 @@
     st = st || {};
     var hid = st.hidden || [], over = st.over || {}, out = [];
     if (st.emptyPeriod) return out;
-    D.calEvents.forEach(function (e0) {
-      if (e0.d !== d || hid.indexOf(e0.cal) >= 0) return;
+    // A calendar for some people (Kingsley, 2026-12-09): a member who can't see it never sees its events. Subscribed calendars'
+    // events (k 'x') join the chapter's, read-only; a brand-new chapter (no events at all) has none yet.
+    var subs = st.noSub || !D.calEvents.length ? [] : (D.subEvents || []);
+    D.calEvents.concat(subs).forEach(function (e0) {
+      if (e0.d !== d || hid.indexOf(e0.cal) >= 0 || !canSee(e0.cal, st)) return;
       var e = mix(e0, over[key(e0)]);
       if (st.gShow === false) e.clash = false;
       e._inG = inGoogle(e, st);
@@ -103,10 +106,16 @@
   // Show (DESIGN.md › Events and the calendar › Show): Signed up is sign-ups, held spots and waiting-list places;
   // Fits your free time is open events from today on that the member can sign up for and that don't clash.
   function mine(e) { return e.k === 's' || e.waiting || e.held; }
-  function fits(e, st) { return e.k !== 'p' && st.gc !== false && e.d >= TODAY && !mine(e) && !e.full && !e.cancelled && !e.clash; }
+  // Who sees a calendar: everyone, unless it's for some people (data.js calRestricted) and the viewer is a plain member.
+  function canSee(cal, st) { return !(st.role === 'member' && (D.calRestricted || {})[cal]); }
+  // The calendars this person has on Events: HQ's (the ones they can see), then subscribed ones.
+  function hqCals(st) { return D.calendars.filter(function (c) { return canSee(c, st); }); }
+  function subCals(st) { return st.noSub || !D.calEvents.length ? [] : (D.subCals || []).filter(function (c) { return canSee(c, st); }); }
+  function fits(e, st) { return e.k !== 'p' && e.k !== 'x' && st.gc !== false && e.d >= TODAY && !mine(e) && !e.full && !e.cancelled && !e.clash; }
   function kindLabel(e) {
     if (e.k === 'g') return 'Your Google Calendar: ';
     if (e.k === 'p') return 'Suggested, waiting for approval: ';
+    if (e.k === 'x') return e.cal + ', subscribed calendar: ';
     return (e.cancelled ? 'Cancelled: ' : '') + (e.held ? 'Spot held for you: ' : e.k === 's' ? 'Signed up: ' : '') + (e.clash ? 'Clashes with your calendar: ' : '') + (e._inG ? 'In Google Calendar: ' : '');
   }
   // Events over several days (2026-12-08): one entry a day, same id. multi(e) is { i: which day, n: how many, first: its first day }, or null.
@@ -251,7 +260,7 @@
   function credits(e) { return ((e.k === 'g' ? null : evOf(e).credit) || []).map(function (c) { return U.reqLbl(c); }).join(''); }
   // Cancelled and Clash come first; In Google Calendar is a mark at the start of the time line, not a label (DESIGN.md › Calendar entry).
   function labelsFor(e, o) {
-    if (e.k === 'g') return '';
+    if (e.k === 'g' || e.k === 'x') return '';
     o = o || {};
     var mine = o.past ? (e.k === 's' ? (e.d === 7 ? U.lbl('', 'Didn’t attend') : U.lbl('done', 'Attended')) : '')
       : (e.k === 's' ? (evOf(e).my === 'checkedin' ? U.lbl('success', 'Checked in') : U.lbl('accent', 'Signed up')) : '') + (e.waiting ? U.lbl('attention', 'Waiting list') : '') + (e.full ? U.lbl('', 'Full') : '');
@@ -266,6 +275,8 @@
     var inner = (PHONE ? '' : '<span class="when">' + when + '</span>') + (e.k === 'g' ? '<i class="cdot ring" aria-hidden="true"></i>' : U.calDot(e.cal)) +
       '<div class="row-main"><div class="row-title">' + esc(e.t) + '</div><div class="row-meta">' + meta + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div>';
     if (e.k === 'g') return '<div class="cal-lrow g">' + inner + '</div>';
+    // A subscribed calendar's event has no event page: its row opens the popover (a sheet on phones), with no chevron.
+    if (e.k === 'x') return '<a class="cal-lrow" href="#" role="button" data-act="calpop:' + key(e) + '" aria-label="' + esc(kindLabel(e) + e.t) + '">' + inner + '</a>';
     return '<a class="cal-lrow" href="#" data-go="' + goTo(e) + '">' + inner + I('chevron-right', 16, 'chev') + '</a>';
   }
   function dayBox(d, st) {
@@ -415,7 +426,18 @@
     return entries(d, mix(st, { hidden: [], emptyPeriod: false, show: 'all' })).filter(function (e) { return e.k !== 'g' && e.t.replace(/[^a-z]/gi, '') === p[1]; })[0];
   }
   // The event popover (DESIGN.md › Calendar entry): one fact per line, one status in words, the buttons together at the bottom.
+  // A subscribed calendar's event (Kingsley, 2026-12-09): not an HQ event, so a plain title, its description, and only
+  // "Open in Google Calendar" when the calendar is public. o.sheet: drawn inside the phone's sheet (the sheet has the title and x).
+  function subInner(ctx, e, o) {
+    var sz = ctx.size === 'desktop' ? 'md' : 'lg';
+    var top = o && o.sheet ? '' : '<div class="pop-top">' + U.calDot(e.cal, true) + '<h2 class="t-section">' + esc(e.t) + '</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', act: 'calpopclose', size: 'md' }) + '</div>';
+    return top + '<div class="pop-facts"><div>' + dayName(e.d) + ', ' + range(e) + '</div>' + (e.place ? '<div>' + esc(e.place) + '</div>' : '') + '<div>' + esc(e.cal) + ' calendar · Subscribed</div></div>' +
+      (e.desc ? '<p class="t-small cl-desc' + (o && o.sheet ? ' all' : '') + '">' + esc(e.desc) + '</p>' : '') +
+      '<p class="pop-status muted">This event isn’t run in HQ, so there’s nothing to sign up for here.</p>' +
+      (e.pub ? '<div class="pop-btns">' + U.btn('Open in Google Calendar', { size: sz, icon: 'external-link', act: 'toast:Opens Google Calendar in a new tab.' }) + '</div>' : '');
+  }
   function popInner(ctx, e, st) {
+    if (e.k === 'x') return subInner(ctx, e);
     var ev = evOf(e), sz = ctx.size === 'desktop' ? 'md' : 'lg', act = '', s;
     if (e.k === 'p') s = 'Waiting for approval.';
     else if (e.cancelled) s = 'Cancelled.';
@@ -436,6 +458,11 @@
       '<div class="pop-facts"><div>' + when + '</div>' + (e.place ? '<div>' + esc(e.place) + '</div>' : '') + '<div>' + esc(e.cal) + ' calendar</div></div>' +
       '<p class="pop-status">' + status + '</p>' + (cr ? '<div class="labels pop-credit">' + cr + '</div>' : '') +
       '<div class="pop-btns">' + U.btn('Open event', { size: sz, go: goTo(e) }) + act + '</div>';
+  }
+  // Phones: a subscribed calendar's event has no event page, so tapping it opens the popover's content as a sheet.
+  function subSheet(ctx, st) {
+    var e = findEntry(st.pop, st); if (!e || e.k !== 'x') return '';
+    return SCR.sheet(ctx, { title: e.t, body: subInner(ctx, e, { sheet: true }) });
   }
   function popover(ctx, st) {
     var e = findEntry(st.pop, st); if (!e) return '';
@@ -473,11 +500,19 @@
   }
   function calendarsList(ctx, st) {
     var hid = st.hidden || [];
-    var chap = '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">HQ calendars</div>' + D.calendars.map(function (c) {
-      var row = U.check(hid.indexOf(c) < 0, c, null, 'caltoggle:' + c).replace('<span><span>', '<span><span>' + U.calDot(c, true) + ' ');
+    // A calendar for some people has a lock after its name (Kingsley, 2026-12-09), with its tooltip on tablet and desktop.
+    var lock = function (c) { var r = (D.calRestricted || {})[c]; return r ? '<span class="cl-lock" title="Only some members can see ' + esc(c) + '">' + I('lock', 16) + '<span class="sr-only">, only some members can see it</span></span>' : ''; };
+    var chap = '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">HQ calendars</div>' + hqCals(st).map(function (c) {
+      var row = U.check(hid.indexOf(c) < 0, c, null, 'caltoggle:' + c).replace('<span><span>', '<span><span>' + U.calDot(c, true) + ' ').replace(esc(c) + '</span>', esc(c) + lock(c) + '</span>');
       // Members get the Share button only (DESIGN.md › Sharing calendars: everyone sees it); color-setters also get the color button, and events.js puts Share before it.
       if (ctx.role === 'member') return row.replace(/<\/label>$/, U.btn('', { v: 'icon', icon: 'share', aria: 'Share ' + c + ' calendar', act: 'ev:go:cal-share', size: 'md', cls: 'cal-share' }) + '</label>');
       return row.replace(/<\/label>$/, U.btn('', { v: 'icon', icon: 'palette', aria: 'Color for ' + c, act: 'calcolor:' + c, size: 'md', cls: 'cal-pal' }) + '</label>');
+    }).join('') + '</div>';
+    // Subscribed calendars: their own group, no Share button (they aren't HQ's to share); the color button for Manage calendars.
+    var subs = subCals(st);
+    if (subs.length) chap += '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">Subscribed calendars</div>' + subs.map(function (c) {
+      var row = U.check(hid.indexOf(c) < 0, c, null, 'caltoggle:' + c).replace('<span><span>', '<span><span>' + U.calDot(c, true) + ' ');
+      return ctx.role === 'member' ? row : row.replace(/<\/label>$/, U.btn('', { v: 'icon', icon: 'palette', aria: 'Color for ' + c, act: 'calcolor:' + c, size: 'md', cls: 'cal-pal cl-subpal' }) + '</label>');
     }).join('') + '</div>';
     var goog = st.gc === false
       ? '<div class="cal-grp" style="margin-top:8px"><div class="pick-h">Your Google calendars</div><div style="padding:12px 16px"><p class="t-small muted" style="margin-bottom:8px">See your own events next to the chapter’s.</p>' + U.btn('Connect Google Calendar', { go: 'gcal' }) + '</div></div>'
@@ -509,6 +544,7 @@
   // noMonth (month-calendar off: List only), m1, loading, emptyPeriod, later (an empty July), gfail, gend, failed, tz, scrollPage.
   S.events = function (ctx, st) {
     st = mix(st);
+    st.role = ctx.role; // a calendar for some people isn't there for a plain member
     PHONE = !big(ctx);
     if (st.later) st.date = num(2027, 6, 1);
     st.view = st.noMonth ? 'list' : normView(ctx, st.view);
@@ -521,7 +557,7 @@
     var per = period(st.view, st.date), fill = !st.failed && (['day', '3day', 'week', 'month'].indexOf(st.view) >= 0 || side);
     var hb = big(ctx) ? headBig(ctx, st, per) : null, head = hb ? hb.bar : headPhone(ctx, st, per);
     // Lines under the header: hidden calendars, nothing in the period, the timezone, Google's flashes.
-    var hiddenN = (st.hidden || []).length, total = D.calendars.length + D.googleCals.length, notes = '';
+    var hiddenN = (st.hidden || []).length, total = hqCals(st).length + subCals(st).length + D.googleCals.length, notes = '';
     if (hiddenN) notes += '<p class="cal-note">Showing ' + (total - hiddenN) + ' of ' + total + ' calendars. <a href="#" data-act="calshowall">Show all</a></p>';
     if (st.view !== 'list' && !st.loading && !st.failed) {
       // An empty grid says it's empty by itself, and a Show filter's chip or the hidden-calendars line says why (Kingsley, 2026-12-09:
@@ -536,7 +572,7 @@
     else if (st.view === 'month') view = month(ctx, st);
     else if (st.view === 'list') view = list(ctx, st, per);
     else { var days = []; for (var x = per.from; x <= per.to; x++) days.push(x); view = timegrid(ctx, st, days, st.view); }
-    var overlay = st.overlay === 'color' ? colorMenu(ctx, st) : st.overlay === 'cals' ? calendarsOverlay(ctx, st) : (st.overlay === 'calmine' || st.overlay === 'calfits') && ctx.size !== 'desktop' ? listPanel(ctx, st, st.overlay.slice(3)) : st.pop && big(ctx) ? popover(ctx, st) : st.dayPop && big(ctx) ? dayPopover(ctx, st) : '';
+    var overlay = st.overlay === 'color' ? colorMenu(ctx, st) : st.overlay === 'cals' ? calendarsOverlay(ctx, st) : (st.overlay === 'calmine' || st.overlay === 'calfits') && ctx.size !== 'desktop' ? listPanel(ctx, st, st.overlay.slice(3)) : st.pop && big(ctx) ? popover(ctx, st) : st.pop ? subSheet(ctx, st) : st.dayPop && big(ctx) ? dayPopover(ctx, st) : '';
     var inner = head + notes + '<div class="cal-view">' + view + '</div>';
     // Desktop: Your lists beside the view, unless hidden (DESIGN.md › Events and the calendar › Your lists, desktop).
     if (side) inner ='<div class="ev-cols"><div class="ev-main">' + inner + '</div><aside class="ev-side" aria-label="Your sign-ups and what fits your free time">' + (st.loading ? '' : sideBoxes(ctx, st, counts(st)).join('')) + '</aside></div>';
