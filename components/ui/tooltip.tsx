@@ -1,0 +1,38 @@
+"use client";
+
+import { Tooltip as TooltipPrimitive } from "radix-ui";
+import type { ReactNode } from "react";
+
+// shadcn/ui's Tooltip, styled from DESIGN.md › Tooltip: inverted, small
+// type, 400ms delay, for naming icon-only buttons.
+
+export const TooltipProvider = ({ children }: { children: ReactNode }) => (
+  <TooltipPrimitive.Provider delayDuration={400}>
+    {children}
+  </TooltipPrimitive.Provider>
+);
+
+export function Tooltip({
+  label,
+  side = "bottom",
+  children,
+}: {
+  label: string;
+  side?: "bottom" | "right";
+  children: ReactNode;
+}) {
+  return (
+    <TooltipPrimitive.Root>
+      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Content
+          side={side}
+          sideOffset={side === "right" ? 8 : 4}
+          className="z-50 max-w-[250px] rounded-md bg-fg-default px-2 py-1 text-xs leading-[18px] text-canvas duration-80 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 motion-reduce:animate-none"
+        >
+          {label}
+        </TooltipPrimitive.Content>
+      </TooltipPrimitive.Portal>
+    </TooltipPrimitive.Root>
+  );
+}

@@ -1,4 +1,7 @@
+import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
+import { PATH_HEADER } from "@/app/(app)/_shell/path-header";
+import { isSignedInPath } from "@/server/menu";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
 import { featureGate } from "@/server/features/gate";
@@ -24,6 +27,15 @@ async function route(request: NextRequest): Promise<Response> {
     return response;
   }
 
+  // Signed-in pages send a visitor with no session cookie to sign in (`/`),
+  // remembering the page. Only the cookie is checked here, never the
+  // database; the page itself checks the session.
+  if (isSignedInPath(pathname) && !getSessionCookie(request)) {
+    const signIn = new URL("/", request.url);
+    signIn.searchParams.set("next", pathname + request.nextUrl.search);
+    return NextResponse.redirect(signIn);
+  }
+
   // Test-only pages and switched-off features answer 404 before they render.
   if ((await featureGate(pathname, request.headers)) === "not-found") {
     // Next's own not-found route: it renders app's not-found page with a 404.
@@ -31,7 +43,10 @@ async function route(request: NextRequest): Promise<Response> {
     // checks the 404, so a Next upgrade that changes it fails CI.
     return NextResponse.rewrite(new URL("/_not-found", request.url));
   }
-  return NextResponse.next();
+  // Overwritten on every request, so a visitor can't supply their own.
+  const forwarded = new Headers(request.headers);
+  forwarded.set(PATH_HEADER, pathname + request.nextUrl.search);
+  return NextResponse.next({ request: { headers: forwarded } });
 }
 
 export const config = {

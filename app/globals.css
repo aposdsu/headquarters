@@ -1,49 +1,137 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
-/* DESIGN.md › Colors › Tokens for shadcn/ui: light here, dark below. Only the
+/* DESIGN.md › Colors › Tokens for shadcn/ui: light here, dark below, so HQ
+   follows the device. The shadcn variables, then HQ's own tokens. Only the
    tokens a built screen uses so far; add the rest as screens need them. */
 :root {
+  color-scheme: light dark;
   --background: #ffffff;
   --foreground: #1f2328;
+  --card: #ffffff;
+  --card-foreground: #1f2328;
+  --popover: #ffffff;
+  --popover-foreground: #1f2328;
+  --primary: #1f883d;
+  --primary-foreground: #ffffff;
+  --secondary: #f6f8fa;
+  --secondary-foreground: #25292e;
+  --muted: #f6f8fa;
+  --muted-foreground: #59636e;
+  --accent: #eff2f5;
+  --accent-foreground: #1f2328;
+  --destructive: #cf222e;
+  --border: #d1d9e0;
+  --input: #818b98;
+  --ring: #0969da;
+  --radius: 6px;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1f2328;
+  --sidebar-accent: #eff2f5;
+  --sidebar-border: #d1d9e0;
   --canvas: #ffffff;
   --canvas-subtle: #f6f8fa;
+  --control-hover: #eff2f5;
   --border-default: #d1d9e0;
   --border-muted: #dee3e8;
+  --border-field: #818b98;
   --fg-default: #1f2328;
   --fg-muted: #59636e;
   --link: #0969da;
+  --accent-emphasis: #0969da;
+  --avatar-bg: #ebeef1;
+  --tab-indicator: #e16f24;
   --focus-ring: #0969da;
   --chapter: #003087;
   --on-chapter: #ffffff;
   --logo-outline: rgba(31, 35, 40, 0.15);
+  /* DESIGN.md › Elevation & Depth › Overlay. */
+  --shadow-overlay: 0 8px 24px rgba(140, 149, 159, 0.2);
+  --backdrop: rgba(31, 35, 40, 0.5);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0d1117;
     --foreground: #f0f6fc;
+    --card: #0d1117;
+    --card-foreground: #f0f6fc;
+    --popover: #151b23;
+    --popover-foreground: #f0f6fc;
+    --primary: #238636;
+    --primary-foreground: #ffffff;
+    --secondary: #212830;
+    --secondary-foreground: #f0f6fc;
+    --muted: #151b23;
+    --muted-foreground: #9198a1;
+    --accent: #262c36;
+    --accent-foreground: #f0f6fc;
+    --destructive: #da3633;
+    --border: #3d444d;
+    --input: #656c76;
+    --ring: #1f6feb;
+    --sidebar: #0d1117;
+    --sidebar-foreground: #f0f6fc;
+    --sidebar-accent: #262c36;
+    --sidebar-border: #3d444d;
     --canvas: #0d1117;
     --canvas-subtle: #151b23;
+    --control-hover: #262c36;
     --border-default: #3d444d;
     --border-muted: #2f353d;
+    --border-field: #656c76;
     --fg-default: #f0f6fc;
     --fg-muted: #9198a1;
     --link: #4493f8;
+    --accent-emphasis: #1f6feb;
+    --avatar-bg: #212830;
+    --tab-indicator: #f78166;
     --focus-ring: #1f6feb;
     --logo-outline: rgba(255, 255, 255, 0.15);
+    --shadow-overlay: 0 8px 24px rgba(1, 4, 9, 0.6);
+    --backdrop: rgba(1, 4, 9, 0.8);
   }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
   --color-canvas: var(--canvas);
   --color-canvas-subtle: var(--canvas-subtle);
+  --color-control-hover: var(--control-hover);
   --color-border-default: var(--border-default);
   --color-border-muted: var(--border-muted);
+  --color-border-field: var(--border-field);
   --color-fg-default: var(--fg-default);
   --color-fg-muted: var(--fg-muted);
   --color-link: var(--link);
+  --color-accent-emphasis: var(--accent-emphasis);
+  --color-avatar-bg: var(--avatar-bg);
+  --color-tab-indicator: var(--tab-indicator);
+  --color-backdrop: var(--backdrop);
+  --shadow-overlay: var(--shadow-overlay);
+  --radius-md: var(--radius);
+  --radius-lg: 12px;
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica,
     Arial, sans-serif;
