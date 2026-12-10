@@ -153,10 +153,16 @@ export const terms = pgTable(
     startsOn: date("starts_on", { mode: "string" }).notNull(),
     // The term's last day, inclusive. Admins can change it.
     endsOn: date("ends_on", { mode: "string" }).notNull(),
+    // The term screens show and edit by default (#48). Permissions don't read
+    // it: a term's dates decide whether its positions and grants count today.
     isCurrent: boolean("is_current").notNull().default(false),
   },
   (t) => [
     check("terms_dates_in_order", sql`${t.endsOn} >= ${t.startsOn}`),
+    // Terms never overlap, so at most one term includes any day: the
+    // permission check relies on it. Drizzle can't express an exclusion
+    // constraint, so "terms_no_overlap" is added by hand at the end of
+    // drizzle/0002_permissions.sql.
     uniqueIndex("terms_one_current")
       .on(t.isCurrent)
       .where(sql`${t.isCurrent}`),
