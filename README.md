@@ -29,6 +29,17 @@ CI runs every one of them on each pull request, and a pull request can't merge u
 
 On your own computer these use the development database from `.env.local` (`docs/setup-accounts.md`, section 10), which they load themselves; variables already set (as in CI) win. Migrations are expand-then-contract: the code already deployed must keep working against the new schema.
 
+### Recovering the system admin login
+
+When nobody can sign in as the system admin, someone with the production database's address runs the recovery command from their own computer (`docs/adr/0012`). It doesn't read `.env.local`, so it only touches the database you name:
+
+| Command | What it does |
+|---|---|
+| `pnpm recover --email <address>` | Creates the system admin login, when there isn't one. The email can't belong to a chapter account |
+| `pnpm recover --reset` | Resets the system admin login after a lost password or authenticator: new password, two-step sign-in removed, every session signed out |
+
+Set `DATABASE_URL` to the database's address in the same terminal first (PowerShell: `$env:DATABASE_URL = "<address>"`; macOS or Linux: `export DATABASE_URL="<address>"`). Without it the command stops and changes nothing. It prints a one-time password once; the system admin signs in with it and must set up an authenticator app before going any further. Each run adds an entry to the audit log saying the recovery command made the change.
+
 ## Where things go
 
 - `app/`: pages and route handlers. They hold no business rules; they call the actions below.

@@ -40,8 +40,22 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1796935071901,
-      "tag": "0005_background_jobs",
+      "when": 1796934946249,
+      "tag": "0005_system_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796936056257,
+      "tag": "0006_chapter_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796936384574,
+      "tag": "0007_background_jobs",
       "breakpoints": true
     }
   ]
