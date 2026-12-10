@@ -1,0 +1,121 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+// The reading pages (/about, /privacy) are built from the approved text in
+// content/ when the app is built, so they're static and never touch the
+// database. The chapter's details come from the environment, never the code.
+
+// ponytail: handles only the Markdown the content files use (headings,
+// paragraphs, - and 1. lists, tables, links, **bold**, `code`). Swap for a
+// Markdown package if the content outgrows it.
+
+const escape = (s: string) =>
+  s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+// GitHub's heading anchors, so links such as
+// /privacy#your-google-calendar-if-you-connect-it keep working.
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/\s/g, "-");
+
+function inline(text: string): string {
+  return escape(text)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+}
+
+const cells = (row: string) =>
+  row
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((c) => inline(c.trim()));
+
+const LIST = /^(- |\d+\. )/;
+const BLOCK_START = /^(#{1,3} |\||- |\d+\. )/;
+
+export function markdownToHtml(md: string): string {
+  const lines = md.split(/\r?\n/);
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const heading = /^(#{1,3}) (.*)$/.exec(line);
+    if (!line.trim()) {
+      i++;
+    } else if (heading) {
+      const n = heading[1].length;
+      out.push(`<h${n} id="${slug(heading[2])}">${inline(heading[2])}</h${n}>`);
+      i++;
+    } else if (line.startsWith("|")) {
+      const rows: string[] = [];
+      while (lines[i]?.startsWith("|")) rows.push(lines[i++]);
+      const [head, , ...body] = rows; // the second row is the --- divider
+      const th = cells(head).map((c) => `<th scope="col">${c}</th>`);
+      const trs = body.map(
+        (r) =>
+          `<tr>${cells(r)
+            .map((c) => `<td>${c}</td>`)
+            .join("")}</tr>`,
+      );
+      out.push(
+        `<table><thead><tr>${th.join("")}</tr></thead><tbody>${trs.join("")}</tbody></table>`,
+      );
+    } else if (LIST.test(line)) {
+      const marker = line.startsWith("- ") ? /^- / : /^\d+\. /;
+      const tag = line.startsWith("- ") ? "ul" : "ol";
+      const items: string[] = [];
+      while (lines[i] !== undefined && marker.test(lines[i]))
+        items.push(`<li>${inline(lines[i++].replace(LIST, ""))}</li>`);
+      out.push(`<${tag}>${items.join("")}</${tag}>`);
+    } else {
+      const para = [line];
+      i++;
+      while (lines[i]?.trim() && !BLOCK_START.test(lines[i]))
+        para.push(lines[i++]);
+      out.push(`<p>${inline(para.join(" "))}</p>`);
+    }
+  }
+  return out.join("\n");
+}
+
+export type ReadingPage = {
+  appName: string;
+  title: string;
+  html: string;
+  footerHtml: string;
+};
+
+export function readingPage(
+  file: "about-page.md" | "privacy-notice.md",
+  env: Record<string, string | undefined> = process.env,
+): ReadingPage {
+  const name = env.CHAPTER_NAME;
+  const contact = env.CHAPTER_CONTACT_EMAIL;
+  // The live site must never show "[contact address]" to Google's reviewers.
+  if (env.VERCEL_ENV === "production" && !(name && contact))
+    throw new Error(
+      "Set CHAPTER_NAME and CHAPTER_CONTACT_EMAIL (docs/setup-accounts.md) to build the About page and privacy notice.",
+    );
+
+  let md = readFileSync(path.join(process.cwd(), "content", file), "utf8");
+  if (name) md = md.replaceAll("[Chapter name]", name);
+  if (contact)
+    md = md.replaceAll("[contact address]", `[${contact}](mailto:${contact})`);
+  const [body, footer = ""] = md.split("<!-- Footer -->");
+
+  return {
+    appName: `${name ?? "[Chapter name]"} HQ`,
+    title: /^# (.*)$/m.exec(body)?.[1] ?? "",
+    html: markdownToHtml(body),
+    footerHtml: markdownToHtml(footer),
+  };
+}
