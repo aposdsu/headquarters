@@ -27,13 +27,7 @@ export const IMAGE_TYPES = ["image/webp", "image/jpeg", "image/png"] as const;
 // ponytail: PDFs only; Word, Excel and so on join when a screen needs them.
 export const DOCUMENT_TYPES = ["application/pdf"] as const;
 
-export type UploadType =
-  (typeof IMAGE_TYPES)[number] | (typeof DOCUMENT_TYPES)[number];
-
-export const UPLOAD_TYPES: readonly UploadType[] = [
-  ...IMAGE_TYPES,
-  ...DOCUMENT_TYPES,
-];
+export const UPLOAD_TYPES = [...IMAGE_TYPES, ...DOCUMENT_TYPES] as const;
 
 export const isImageType = (type: string) =>
   (IMAGE_TYPES as readonly string[]).includes(type);

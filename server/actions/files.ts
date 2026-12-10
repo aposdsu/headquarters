@@ -26,15 +26,10 @@ import {
 
 const fileId = z.object({ fileId: z.uuid() });
 
-/** Backups are stored by the nightly workflow, never from a browser. */
-const UPLOAD_KINDS = STORED_FILE_KINDS.filter((k) => k !== "backup") as [
-  string,
-  ...string[],
-];
-
 const uploadInput = z.object({
-  kind: z.enum(UPLOAD_KINDS),
-  contentType: z.enum(UPLOAD_TYPES as [string, ...string[]]),
+  // Backups are stored by the nightly workflow, never from a browser.
+  kind: z.enum(STORED_FILE_KINDS).exclude(["backup"]),
+  contentType: z.enum(UPLOAD_TYPES),
   size: z.int().positive(),
   belongsToType: z.string().trim().min(1).max(40),
   belongsToId: z.uuid(),
