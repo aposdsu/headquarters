@@ -33,7 +33,7 @@ Checked on Google's own pages, 2026-12-02:
   | Account | Permissions | For |
   |---|---|---|
   | `notifications@app.aposdsu.org` | Send email (`gmail.send`); read its own mailbox (`gmail.readonly`) | All app email; reading bounces |
-  | `calendar@app.aposdsu.org` | Manage the calendars HQ creates (`calendar.app.created`) and share them (`calendar.acls`) | One calendar per requirement, invitations, sharing |
+  | `calendar@app.aposdsu.org` | Manage the calendars HQ creates (`calendar.app.created`) and share them (`calendar.acls`). Once Kingsley agrees, also read events on calendars shared with it (`calendar.events.readonly`, proposed 2026-12-09) | One calendar per requirement, invitations, sharing; subscribed calendars (`docs/adr/0016-reading-calendars-shared-with-the-chapter.md`) |
 
   These are the narrowest calendar permissions on paper. The first calendar ticket confirms they cover everything; if not, the calendar account gets the full `calendar` permission, which is still limited to that one account. The calendar account also gets read-only access to file details (`drive.metadata.readonly`), but only if the daily shared-file check can't work with an API key (see "Shared files").
 - Officers picking shared files from the chapter's Drive with their chapter accounts (`drive.file`). See "Shared files".

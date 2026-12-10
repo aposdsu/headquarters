@@ -1510,6 +1510,15 @@ window.SCR = (function () {
       return { nav: 'none', body: pageHead(ctx, st.title || 'Events') + U.box({ body: U.empty({ icon: 'lock', title: 'You don’t have permission to see this.', text: 'Ask an admin if you think you should.' }) }) };
     }
     else if (st.kind === 'notfound') b = U.box({ body: U.empty({ icon: 'search', title: 'This event doesn’t exist or was deleted.', btn: U.btn('Back to Events', { size: isD(ctx) ? 'md' : 'lg', go: 'events' }) }) });
+    // Something went wrong (Error states): a mistake in HQ's own code, caught as close to it as possible and reported with no detail shown.
+    else if (st.kind === 'crash') b = U.flash('danger', 'Something went wrong on this page. Reload it to try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Reload page', { size: isD(ctx) ? 'md' : 'lg' }) + '</div>' });
+    else if (st.kind === 'crashapp') return auth(ctx, U.mark(48) + '<h1>Something went wrong</h1><p class="muted" style="margin-top:8px;text-align:center">Reload HQ to try again. If it keeps happening, tell an officer.</p><div style="margin-top:24px;width:100%">' + U.btn('Reload HQ', { full: true, size: 'lg' }) + '</div>');
+    else if (st.kind === 'signedout') {
+      // Signed out while working: the save didn't go through and what was typed is kept for after signing in.
+      var rf = S.eventForm(ctx, { mode: 'edit' });
+      rf.overlay = modal(ctx, { title: 'You’re signed out', body: '<p>Your session ended, so this wasn’t saved. Sign in again and HQ brings you back here with what you typed.</p>', foot: U.btn('Sign in', { v: 'primary', size: isD(ctx) ? 'md' : 'lg', go: 'signin' }) + U.btn('Not now', { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay' }), stack: true });
+      return rf;
+    }
     else if (st.kind === 'google') {
       var r = S.home(ctx, {});
       // An admin warning: a banner under the page header, with no x (Components › Banner).

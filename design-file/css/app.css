@@ -419,6 +419,13 @@
 .app-ui .popover { position: absolute; z-index: 41; }
 .app-ui .open-in { animation: app-in 200ms var(--ease); }
 @keyframes app-in { from { opacity: 0; transform: translateY(8px); } }
+/* Components › Motion: a phone sheet slides up from the bottom edge and the drawer in from the left; the backdrop fades with them */
+.app-ui .sheet.open-in { animation: app-sheet 200ms var(--ease); }
+@keyframes app-sheet { from { transform: translateY(100%); } }
+.app-ui .sheet.left.open-in { animation-name: app-drawer; }
+@keyframes app-drawer { from { transform: translateX(-100%); } }
+.app-ui .backdrop { animation: app-fade 200ms var(--ease); }
+@keyframes app-fade { from { opacity: 0; } }
 .app-ui .dialog.open-in { animation: app-in-d 200ms var(--ease); }
 @keyframes app-in-d { from { opacity: 0; transform: translate(-50%, calc(-50% + 8px)); } }
 
@@ -752,6 +759,13 @@
 .app-ui .cal-blk .tt { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; overflow-wrap: normal; word-break: normal; }
 .app-ui .cal-blk .t1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-ui .cal-blk .tm-in { font-weight: 400; color: var(--fg-muted); }
+/* Calendar entry › the two marks: signed up starts a block's title; in your Google Calendar starts its time line, and ends a List row's labels */
+.app-ui .cal-blk .ok-mark { color: var(--success-fg); vertical-align: -2px; margin-right: 2px; }
+.app-ui .g-mark { display: inline-flex; color: var(--fg-muted); vertical-align: -2px; }
+.app-ui .cal-blk .g-mark { margin-right: 3px; }
+.app-ui .row-meta .g-mark { margin-right: 4px; vertical-align: -2px; }
+.app-ui .g-line .i { vertical-align: -3px; margin-right: 4px; }
+.app-ui .float-tip { position: absolute; z-index: 60; pointer-events: none; white-space: nowrap; }
 .app-ui .cal-blk .tm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-ui .cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent-emphasis); z-index: 2; pointer-events: none; }
 .app-ui .cal-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 9999px; background: var(--accent-emphasis); }
@@ -2239,7 +2253,8 @@
 /* Month on tablet and desktop fills the height left: the weeks share it, each at least 96px, and the grid scrolls inside its box when they don't fit */
 .app-ui.sz-tablet .ev-page.fill .cal-month , .app-ui.sz-desktop .ev-page.fill .cal-month { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .app-ui.sz-tablet .ev-page.fill .cal-month > .cal-wd , .app-ui.sz-desktop .ev-page.fill .cal-month > .cal-wd { flex: none; }
-.app-ui.sz-tablet .ev-page.fill .cal-month > .cal-week , .app-ui.sz-desktop .ev-page.fill .cal-month > .cal-week { flex: 1 0 96px; }
+.app-ui.sz-tablet .ev-page.fill .cal-weeks , .app-ui.sz-desktop .ev-page.fill .cal-weeks { flex: 1 0 auto; display: flex; flex-direction: column; }
+.app-ui.sz-tablet .ev-page.fill .cal-weeks > .cal-week , .app-ui.sz-desktop .ev-page.fill .cal-weeks > .cal-week { flex: 1 0 96px; }
 .app-ui.sz-tablet .ev-page.fill .cal-month .cal-day , .app-ui.sz-desktop .ev-page.fill .cal-month .cal-day { min-height: 0; }
 /* The page header row wraps a page with its own header in .no-ph: keep the height chain, so the hours scroll inside their box */
 .app-ui .content > .no-ph:has(.ev-page.fill) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -3256,7 +3271,14 @@
 /* Month: it fills the screen; each day shows up to three titles, cut at the cell's edge */
 .app-ui.sz-phone .ev-page.fill .cal-month { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .app-ui.sz-phone .ev-page.fill .cal-month > .cal-wd { flex: none; height: 24px; font-size: 11px; }
-.app-ui.sz-phone .ev-page.fill .cal-month > .cal-week { flex: 1 1 0; min-height: 0; }
+.app-ui.sz-phone .ev-page.fill .cal-weeks { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.app-ui.sz-phone .ev-page.fill .cal-weeks > .cal-week { flex: 1 1 0; min-height: 0; }
+/* Events › Swiping (phones): the browser keeps vertical scrolling of the hours; sideways (and Month's up and down) is the swipe */
+.app-ui.sz-phone .ev-page.v-day .cal-tg, .app-ui.sz-phone .ev-strip { touch-action: pan-y; }
+.app-ui.sz-phone .ev-page.v-month .cal-weeks { touch-action: none; }
+.app-ui .sw-clip { position: relative; overflow: hidden; }
+.app-ui .sw-peer { position: absolute; margin: 0; pointer-events: none; }
+.sw-drag, .sw-drag * { user-select: none !important; -webkit-user-select: none !important; }
 .app-ui.sz-phone .cal-day { min-height: 0; padding: 2px 1px 0; align-items: stretch; gap: 1px; overflow: hidden; cursor: pointer; }
 .app-ui.sz-phone .cal-day .cal-num { align-self: center; min-width: 22px; height: 22px; margin: 0 0 1px; font-size: 12px; }
 .app-ui.sz-phone .cal-day:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
@@ -3271,6 +3293,19 @@
 /* The banner folds up once the calendar scrolls (phones, Events' Day and Month) */
 .app-ui .bn-urgent.bn-fold { overflow: hidden; transition: height 0.2s ease; }
 .app-ui .cal-chip[hidden] { display: none; }
+/* Calendars (Settings › Chapter › Calendars, and on Events: Kingsley, 2026-12-09) */
+.app-ui .cl-lock { display: inline-flex; vertical-align: -3px; margin-left: 4px; color: var(--fg-muted); }
+.app-ui .cl-lockm { display: inline-flex; vertical-align: -3px; margin-right: 4px; color: var(--fg-muted); }
+.app-ui .cl-dot { display: inline-flex; align-items: center; width: 16px; justify-content: center; }
+.app-ui .cl-always { margin: 8px 0 0; }
+.app-ui .cl-under { margin: 8px 0 24px; }
+.app-ui .cl-sharep { margin: 12px 16px 0; }
+.app-ui .row-meta.mono { font-family: var(--mono); font-size: var(--fs-mono); }
+.app-ui .cl-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-ui .cl-bad { color: var(--attention-fg); }
+.app-ui .cl-code .row-meta { color: var(--fg-default); }
+.app-ui .cl-desc { margin: 12px 0 0; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.app-ui .cl-desc.all { display: block; -webkit-line-clamp: unset; line-clamp: unset; }
 
 /* Feature switches (2026-12-09): who sees it, indented under "Some people" */
 .ad-fsw-who { margin: 4px 0 12px 32px; }
