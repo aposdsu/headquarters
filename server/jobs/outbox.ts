@@ -26,8 +26,9 @@ export const DELIVER_PATH = "/api/jobs/deliver";
 const CLAIM_MS = 10 * 60 * 1000;
 
 // QStash's clock and ours can differ by a moment, so a job counts as due this
-// close to its slot. Otherwise its own call could find it not yet due, and it
-// would wait for the next sweep.
+// close to its slot when the call is its own. Otherwise that call could find
+// it not yet due, and it would wait for the next sweep. Any other call waits
+// for the slot itself, so a deadline never passes early.
 const DUE_EARLY_MS = 60 * 1000;
 
 // Transactions that queued work, so defineAction knows to ask for a delivery
@@ -71,15 +72,19 @@ export async function deliverSoon(
  * every pending row, oldest first. A row whose work fails stays pending and
  * counts in `failed`; it never stops the rows after it.
  *
+ * `forJob` is the key of the scheduled job QStash is calling for, if any.
  * `maxAttempts` leaves rows that have failed that often to the daily sweep,
  * so one broken row can't make every delivery fail and spend QStash retries.
  */
 export async function processOutbox(
   db: Database,
   handlers: Handlers,
-  { maxAttempts = Infinity }: { maxAttempts?: number } = {},
+  {
+    maxAttempts = Infinity,
+    forJob,
+  }: { maxAttempts?: number; forJob?: string } = {},
 ): Promise<{ processed: number; failed: number }> {
-  await queueDueJobs(db);
+  await queueDueJobs(db, forJob);
 
   const pending = await db
     .select({ id: outbox.id })
@@ -152,7 +157,7 @@ export async function processOutbox(
   return { processed, failed };
 }
 
-async function queueDueJobs(db: Database): Promise<void> {
+async function queueDueJobs(db: Database, forJob?: string): Promise<void> {
   await db.transaction(async (tx) => {
     const due = await tx
       .update(scheduledJob)
@@ -160,7 +165,18 @@ async function queueDueJobs(db: Database): Promise<void> {
       .where(
         and(
           isNull(scheduledJob.queuedAt),
-          lte(scheduledJob.runAt, new Date(now().getTime() + DUE_EARLY_MS)),
+          or(
+            lte(scheduledJob.runAt, now()),
+            forJob === undefined
+              ? undefined
+              : and(
+                  eq(scheduledJob.key, forJob),
+                  lte(
+                    scheduledJob.runAt,
+                    new Date(now().getTime() + DUE_EARLY_MS),
+                  ),
+                ),
+          ),
         ),
       )
       .returning({

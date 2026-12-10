@@ -291,12 +291,17 @@ it("runs a job when QStash calls a moment before its slot, since its clock and o
     due: new Date("2027-02-10T21:07:00Z"),
   });
 
+  // The job's own call, which names it, a second early.
+  expect(qstash.published[0].body).toEqual({ job: "reminder:1" });
   pinClock(new Date("2027-02-10T20:59:59Z"));
-  await handleDeliver(qstashRequest("/api/jobs/deliver"), {
-    db: t.db,
-    qstash,
-    handlers,
-  });
+  await handleDeliver(
+    qstashRequest("/api/jobs/deliver", { job: "reminder:1" }),
+    {
+      db: t.db,
+      qstash,
+      handlers,
+    },
+  );
   expect(ran).toEqual([{ eventId: "e1" }]);
 });
 
@@ -313,4 +318,30 @@ it("rounds a delay up to whole seconds, so QStash never calls before the slot", 
     expect.any(String),
     { headers: { "Upstash-Delay": "61s" } },
   ]);
+});
+
+it("never runs a deadline early for a delivery that isn't its own", async () => {
+  const qstash = createFakeQstash();
+  const ran: unknown[] = [];
+  const handlers = {
+    "hold-ends": async ({ payload }: { payload: unknown }) => {
+      ran.push(payload);
+    },
+  };
+  await scheduleJob(t.db, qstash, {
+    key: "hold:1",
+    kind: "hold-ends",
+    payload: { holdId: "h1" },
+    timing: "deadline",
+    due: new Date("2027-02-10T21:00:00Z"),
+  });
+
+  // Another action's delivery, half a minute before the slot.
+  pinClock(new Date("2027-02-10T20:59:30Z"));
+  await handleDeliver(qstashRequest("/api/jobs/deliver"), {
+    db: t.db,
+    qstash,
+    handlers,
+  });
+  expect(ran).toEqual([]);
 });

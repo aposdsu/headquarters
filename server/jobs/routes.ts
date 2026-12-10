@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { jobCalls } from "../db/schema.ts";
@@ -16,6 +17,9 @@ type Deps = {
   handlers: Handlers;
 };
 
+// What a delivery's body may say: the scheduled job it's for (schedule.ts).
+const DeliveryBody = z.object({ job: z.string().max(500).optional() });
+
 // A row that has failed this often waits for the daily sweep, so one broken
 // row can't fail every delivery and spend QStash's retries.
 const DELIVERY_MAX_ATTEMPTS = 5;
@@ -29,8 +33,10 @@ export async function handleDeliver(
   await countCall(db);
   // Every pending row, not only the action's, so work a lost message left
   // behind goes out with this one.
+  const body = DeliveryBody.safeParse(await request.json().catch(() => null));
   const { failed } = await processOutbox(db, handlers, {
     maxAttempts: DELIVERY_MAX_ATTEMPTS,
+    forJob: body.success ? body.data.job : undefined,
   });
   // A failure answers 500, so QStash calls again with growing waits.
   return failed ? text("Some work failed", 500) : text("OK", 200);
