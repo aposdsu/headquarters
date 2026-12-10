@@ -248,7 +248,7 @@ test("Confirm a PDF over 10 MB or a video is refused before uploading, with the 
     if (r.method() !== "GET") uploads.push(`${r.method()} ${r.url()}`);
   });
   await page.goto("/test/uploads");
-  const alert = page.getByRole("alert");
+  const alert = page.getByRole("alert").filter({ hasText: /\S/ });
 
   await page.getByLabel("Choose a file").setInputFiles({
     name: "handbook.pdf",
