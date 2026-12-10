@@ -1,0 +1,164 @@
+import { and, eq, gte, inArray, lte, or, type SQL } from "drizzle-orm";
+import { chapterToday } from "../chapter-time.ts";
+import type { Database } from "../db/index.ts";
+import {
+  admins,
+  grants,
+  memberAccountTypes,
+  positionHolders,
+  positions,
+  rolePermissions,
+  roles,
+  terms,
+} from "../db/schema.ts";
+import { isPermission, PERMISSIONS, type Permission } from "./list.ts";
+
+/** Where one of a member's permissions comes from. */
+export type Source =
+  | { kind: "admin" }
+  | {
+      kind: "group" | "position" | "account-type" | "member";
+      roleId: string;
+      roleName: string;
+      termId: string;
+      groupId?: string;
+      positionId?: string;
+      accountTypeId?: string;
+    };
+
+/**
+ * Everything the permission check needs about one member today, read once
+ * per request. Feature switches reuse the groups, positions and account type
+ * so they add no database read (#27).
+ */
+export type Access = {
+  memberId: string;
+  isAdmin: boolean;
+  /** Groups of the positions they hold in a term that includes today. */
+  groupIds: string[];
+  /** Positions they hold in a term that includes today. */
+  positionIds: string[];
+  /** Their account type in the term that includes today, if recorded. */
+  accountTypeId: string | null;
+  permissions: Map<Permission, Source[]>;
+};
+
+/**
+ * Reads a member's access for today (in the chapter's time zone). A position
+ * counts from its term's first day to its last; transitions, which can move
+ * that earlier, come later. Grants count only during their term, and grants
+ * that need approval aren't used yet.
+ */
+export async function loadAccess(
+  db: Database,
+  memberId: string,
+): Promise<Access> {
+  const today = chapterToday();
+  const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+
+  const [admin, held, accountType] = await Promise.all([
+    db
+      .select({ memberId: admins.memberId })
+      .from(admins)
+      .where(eq(admins.memberId, memberId)),
+    db
+      .select({
+        positionId: positionHolders.positionId,
+        groupId: positions.groupId,
+      })
+      .from(positionHolders)
+      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+      .innerJoin(terms, eq(terms.id, positionHolders.termId))
+      .where(and(eq(positionHolders.memberId, memberId), termToday)),
+    db
+      .select({ accountTypeId: memberAccountTypes.accountTypeId })
+      .from(memberAccountTypes)
+      .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+      .where(and(eq(memberAccountTypes.memberId, memberId), termToday)),
+  ]);
+
+  const positionIds = unique(held.map((h) => h.positionId));
+  const groupIds = unique(held.map((h) => h.groupId));
+  const accountTypeId = accountType[0]?.accountTypeId ?? null;
+
+  const reaches: SQL[] = [eq(grants.memberId, memberId)];
+  if (groupIds.length) reaches.push(inArray(grants.groupId, groupIds));
+  if (positionIds.length) reaches.push(inArray(grants.positionId, positionIds));
+  if (accountTypeId) reaches.push(eq(grants.accountTypeId, accountTypeId));
+
+  const granted = await db
+    .select({
+      permission: rolePermissions.permission,
+      roleId: roles.id,
+      roleName: roles.name,
+      termId: grants.termId,
+      groupId: grants.groupId,
+      positionId: grants.positionId,
+      accountTypeId: grants.accountTypeId,
+      memberId: grants.memberId,
+    })
+    .from(grants)
+    .innerJoin(terms, eq(terms.id, grants.termId))
+    .innerJoin(roles, eq(roles.id, grants.roleId))
+    .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+    .where(and(termToday, eq(grants.needsApproval, false), or(...reaches)));
+
+  const permissions = new Map<Permission, Source[]>();
+  const add = (permission: Permission, source: Source) =>
+    permissions.set(permission, [
+      ...(permissions.get(permission) ?? []),
+      source,
+    ]);
+
+  if (admin.length) {
+    for (const { name } of PERMISSIONS) add(name, { kind: "admin" });
+  }
+  for (const g of granted) {
+    // A name dropped from the list in code no longer means anything.
+    if (!isPermission(g.permission)) continue;
+    const base = { roleId: g.roleId, roleName: g.roleName, termId: g.termId };
+    if (g.groupId)
+      add(g.permission, { kind: "group", ...base, groupId: g.groupId });
+    else if (g.positionId)
+      add(g.permission, {
+        kind: "position",
+        ...base,
+        positionId: g.positionId,
+      });
+    else if (g.accountTypeId)
+      add(g.permission, {
+        kind: "account-type",
+        ...base,
+        accountTypeId: g.accountTypeId,
+      });
+    else add(g.permission, { kind: "member", ...base });
+  }
+
+  return {
+    memberId,
+    isAdmin: admin.length > 0,
+    groupIds,
+    positionIds,
+    accountTypeId,
+    permissions,
+  };
+}
+
+/** Whether the member may take an action that needs this permission. */
+export function can(access: Access, permission: Permission): boolean {
+  return access.permissions.has(permission);
+}
+
+/** Every permission the member has, in HQ's list order, with where each comes from. */
+export function listPermissions(
+  access: Access,
+): { permission: Permission; sources: Source[] }[] {
+  return PERMISSIONS.filter((e) => access.permissions.has(e.name)).map((e) => ({
+    permission: e.name,
+    sources: access.permissions.get(e.name)!,
+  }));
+}
+
+function unique<T>(values: T[]): T[] {
+  return [...new Set(values)];
+}

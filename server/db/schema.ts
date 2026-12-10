@@ -1,10 +1,14 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
+  check,
+  date,
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -27,6 +31,10 @@ export const members = pgTable(
     lastName: text("last_name").notNull(),
     // Officers can add a member who has no email yet (#50).
     email: text("email"),
+    // The account they sign in with, once they have one (GLOSSARY: Account).
+    accountId: text("account_id")
+      .unique()
+      .references((): AnyPgColumn => accounts.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -130,4 +138,167 @@ export const rateLimits = pgTable("rate_limit", {
   key: text("key").notNull().unique(),
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
+// Terms, groups, positions and permissions (#25, docs/adr/0010). A member's
+// account type and every position are recorded per term, so past terms can
+// still be reported on. Permissions come only from grants and the admin role,
+// never from a position's or group's name.
+
+export const terms = pgTable(
+  "terms",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull().unique(),
+    startsOn: date("starts_on", { mode: "string" }).notNull(),
+    // The term's last day, inclusive. Admins can change it.
+    endsOn: date("ends_on", { mode: "string" }).notNull(),
+    isCurrent: boolean("is_current").notNull().default(false),
+  },
+  (t) => [
+    check("terms_dates_in_order", sql`${t.endsOn} >= ${t.startsOn}`),
+    uniqueIndex("terms_one_current")
+      .on(t.isCurrent)
+      .where(sql`${t.isCurrent}`),
+  ],
+);
+
+export const accountTypes = pgTable("account_types", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  buildsOnId: uuid("builds_on_id").references(
+    (): AnyPgColumn => accountTypes.id,
+  ),
+});
+
+export const memberAccountTypes = pgTable(
+  "member_account_types",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    accountTypeId: uuid("account_type_id")
+      .notNull()
+      .references(() => accountTypes.id),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.termId] })],
+);
+
+export const groups = pgTable(
+  "groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull().unique(),
+    // The group whose position holders are the chapter's officers.
+    isExecutiveBoard: boolean("is_executive_board").notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex("groups_one_executive_board")
+      .on(t.isExecutiveBoard)
+      .where(sql`${t.isExecutiveBoard}`),
+  ],
+);
+
+export const positions = pgTable(
+  "positions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    name: text("name").notNull(),
+  },
+  (t) => [uniqueIndex("positions_name_in_group").on(t.groupId, t.name)],
+);
+
+export const positionHolders = pgTable(
+  "position_holders",
+  {
+    positionId: uuid("position_id")
+      .notNull()
+      .references(() => positions.id),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.positionId, t.memberId, t.termId] }),
+    index("position_holders_member_idx").on(t.memberId),
+  ],
+);
+
+export const roles = pgTable("roles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+});
+
+export const rolePermissions = pgTable(
+  "role_permissions",
+  {
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    // A name from server/permissions/list.ts.
+    permission: text("permission").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permission] })],
+);
+
+/** A role given to one group, position, account type or member, for one term. */
+export const grants = pgTable(
+  "grants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    groupId: uuid("group_id").references(() => groups.id, {
+      onDelete: "cascade",
+    }),
+    positionId: uuid("position_id").references(() => positions.id, {
+      onDelete: "cascade",
+    }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id, {
+      onDelete: "cascade",
+    }),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+    // Grants "with approval" come later, with proposals; stored now so they
+    // need no migration then. The check ignores them.
+    needsApproval: boolean("needs_approval").notNull().default(false),
+    approverMemberId: uuid("approver_member_id").references(() => members.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "grants_one_holder",
+      sql`num_nonnulls(${t.groupId}, ${t.positionId}, ${t.accountTypeId}, ${t.memberId}) = 1`,
+    ),
+    index("grants_term_idx").on(t.termId),
+  ],
+);
+
+/** The admin role: given by name, to anyone with an account, with no term. */
+export const admins = pgTable("admins", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  addedByMemberId: uuid("added_by_member_id").references(() => members.id),
+  addedAt: timestamp("added_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
 });
