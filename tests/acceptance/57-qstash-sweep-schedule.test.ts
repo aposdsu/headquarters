@@ -171,7 +171,7 @@ describe("One schedule calls the sweep at 6:00 am chapter time (criterion 2)", (
 
     await w.setZone("Asia/Tokyo");
     const queued = (await w.outboxRows()).filter(
-      (r) => r.kind === "sweep-schedule",
+      (r: { kind: string }) => r.kind === "sweep-schedule",
     );
     expect(queued).toHaveLength(1);
 
@@ -201,7 +201,9 @@ describe("One schedule calls the sweep at 6:00 am chapter time (criterion 2)", (
     );
     expect(r.ok).toBe(true);
     expect(
-      (await w.outboxRows()).filter((r) => r.kind === "sweep-schedule"),
+      (await w.outboxRows()).filter(
+        (r: { kind: string }) => r.kind === "sweep-schedule",
+      ),
     ).toHaveLength(0);
   });
 
@@ -217,7 +219,9 @@ describe("One schedule calls the sweep at 6:00 am chapter time (criterion 2)", (
       "sweep-schedule": sched.createSweepScheduleHandler(() => null),
     });
     expect(result.failed).toBe(1);
-    const row = (await w.outboxRows()).find((r) => r.kind === "sweep-schedule");
+    const row = (await w.outboxRows()).find(
+      (r: { kind: string }) => r.kind === "sweep-schedule",
+    );
     expect(row?.doneAt).toBeNull();
   });
 });
