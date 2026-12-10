@@ -118,6 +118,7 @@ What your computer needs, and when:
 
 - **Nothing yet.** No code reads these keys until the database ticket lands, and tests never need them.
 - **Database:** `DATABASE_URL` and `DATABASE_URL_UNPOOLED` from `<slug>-dev`, copied from Neon's **Connect** box the same way as for Vercel.
+- **Sign-in:** `BETTER_AUTH_SECRET`, any random value of your own (`openssl rand -base64 32`), and `BETTER_AUTH_URL=http://localhost:3000`.
 - **Background jobs:** none. Run QStash's local server (`npx @upstash/qstash-cli dev`), which prints its own `QSTASH_URL`, token and signing keys.
 - **Files:** when the uploads ticket lands, make a second R2 Account API token limited to `<slug>-files-dev` only, so a laptop can never touch the production bucket, with `R2_BUCKET=<slug>-files-dev`.
 - **PostHog:** none.
@@ -128,6 +129,8 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 |---|---|---|---|---|
 | `DATABASE_URL` | Pooled database address | Neon › project › **Connect**, pooling on | `<slug>` | `<slug>-dev` |
 | `DATABASE_URL_UNPOOLED` | Direct database address, for migrations | Neon › **Connect**, pooling off | `<slug>` | `<slug>-dev` |
+| `BETTER_AUTH_SECRET` | Signs session cookies. Changing it signs everyone out | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | Yes |
+| `BETTER_AUTH_URL` | The app's address, for sign-in links and cookies | The production address; for Preview, leave it unset and Better Auth uses the address of the request | Yes | No |
 | `NEON_API_KEY` | Reads the database's compute hours for the System page and the hours alert | Neon › project settings › **API keys**, a key for the production project only | Yes | No |
 | `NEON_PROJECT_ID` | Which project the hours alert watches | Neon › production project › **Settings** | Yes | No |
 | `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Background jobs | Upstash › **QStash › US Region** (pick the region next to the database), shown together; `QSTASH_URL` isn't secret | Yes | No: previews don't run scheduled jobs |
@@ -137,7 +140,7 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 | `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token (public) | PostHog › **Settings › Project** | Yes | No: PostHog only runs on the live site |
 | `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` | Fixed for US Cloud | Yes | No |
 
-Still to name when their tickets come: Google's sign-in ids and secrets (they need the app's return addresses first), the encryption key for Google tokens, Better Auth's secret, the backup bucket's key, and PostHog's key for uploading source maps.
+Still to name when their tickets come: Google's sign-in ids and secrets (they need the app's return addresses first), the encryption key for Google tokens, the backup bucket's key, and PostHog's key for uploading source maps.
 
 ## 11. Design file password (`DESIGN_PASSWORD`)
 

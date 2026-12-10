@@ -34,9 +34,11 @@ On your own computer these use the development database from `.env.local` (`docs
 - `app/`: pages and route handlers. They hold no business rules; they call the actions below.
 - `server/actions/`: every business action, one server-side function each, taking who is asking and what they sent. It checks the input with zod, checks permission and does the work in one transaction. Pages, Server Actions, route handlers and a later phone app's API all call these (`docs/adr/0011-ready-for-a-phone-app-without-building-its-api-now.md`).
 - `server/db/`: the database connection (`getDb()`), the schema and the seed.
+- `server/auth.ts`, `server/accounts.ts`, `server/session.ts`: sign-in with Better Auth. Public sign-up is off; accounts are made only by `createAccount` (invitations, the recovery command). `getSignedInAccount(headers)` says who is signed in, from the signed cookie for up to 5 minutes.
 - `server/clock.ts`: the only place server code reads the current time (`now()`), so tests can pin it.
 - `lib/`: shared helpers that aren't actions.
 - `tests/acceptance/`: end-to-end tests, written from each ticket before the code. Specs import `test` from `tests/support/test.ts`, which checks every page they visit with axe (WCAG 2.2 AA).
+- `tests/support/auth.ts`: `signIn(context, email)` signs an end-to-end test's browser in as a seeded account in one step. Seeded accounts use the members' emails in `server/db/seed.ts` and the password `SEED_PASSWORD`.
 - `tests/unit/`: Vitest tests. `tests/support/db.ts` gives each test its own fresh PGlite database with every migration applied.
 
 The app's name and address come only from settings, never from the code: `pnpm lint` fails if the chapter's domain appears in code (`docs/accounts.md`).

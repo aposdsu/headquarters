@@ -12,6 +12,10 @@ _Avoid_: Brother, user (in product docs)
 The first name a **Member** wants to be called. HQ shows it everywhere in place of their first name.
 _Avoid_: Nickname, display name
 
+**Account**:
+A sign-in to HQ: an email with a password, and later Google. Made only by HQ's own code (invitations and the recovery command), never by signing up. A **Member** can have one; a member who hasn't signed in yet has none.
+_Avoid_: User (in product docs), login
+
 **Account type**:
 HQ's record of a **Member**'s **Status**, defined by the chapter (Potential New Member, Active, Associate, Alumni) and recorded per **Term**. One account type can build on another. Use it where HQ is being set up: Chapter settings, required amounts and dues by account type, who can see or sign up, permissions and email pickers.
 _Avoid_: membership level
