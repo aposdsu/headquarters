@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { markdownToHtml, readingPage } from "@/lib/reading-page";
+
+describe("markdownToHtml", () => {
+  it("renders the Markdown the content files use", () => {
+    const html = markdownToHtml(
+      [
+        "# About <HQ>",
+        "Line one",
+        "line two with **bold**, `code` and [a link](/privacy#x).",
+        "- one",
+        "- two",
+        "1. first",
+        "| A | B |",
+        "|---|---|",
+        "| a | b |",
+        "## Your Google Calendar, if you connect it",
+      ].join("\n"),
+    );
+    expect(html).toBe(
+      [
+        '<h1 id="about-hq">About &lt;HQ&gt;</h1>',
+        '<p>Line one line two with <strong>bold</strong>, <code>code</code> and <a href="/privacy#x">a link</a>.</p>',
+        "<ul><li>one</li><li>two</li></ul>",
+        "<ol><li>first</li></ol>",
+        '<table><thead><tr><th scope="col">A</th><th scope="col">B</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>',
+        '<h2 id="your-google-calendar-if-you-connect-it">Your Google Calendar, if you connect it</h2>',
+      ].join("\n"),
+    );
+  });
+});
+
+describe("readingPage", () => {
+  it("fills in the chapter's name and contact address", () => {
+    const page = readingPage("about-page.md", {
+      CHAPTER_NAME: "XYZ",
+      CHAPTER_CONTACT_EMAIL: "help@example.org",
+    });
+    expect(page.appName).toBe("XYZ HQ");
+    expect(page.title).toBe("About XYZ HQ");
+    expect(page.html + page.footerHtml).toContain(
+      '<a href="mailto:help@example.org">help@example.org</a>',
+    );
+    expect(page.html + page.footerHtml).not.toMatch(/\[[a-z ]+\]/i);
+  });
+
+  it("refuses to build the live site without them", () => {
+    expect(() =>
+      readingPage("privacy-notice.md", { VERCEL_ENV: "production" }),
+    ).toThrow(/CHAPTER_NAME/);
+  });
+});
