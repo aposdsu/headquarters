@@ -1,67 +1,93 @@
 # Accounts, and handing them over
 
-Who owns each outside service HQ uses, and what changes when HQ is handed over. Names only: no keys, passwords or card numbers ever go in this file. Update it the same day a service is added or changes hands.
+What APOSDSU's copy of the app actually has: who owns each outside service, what each one is called, how it's set, and what changes when the app is handed over. Names only: no keys, passwords or card numbers ever go in this file. Update it the same day a service is added, changes a setting or changes hands.
 
-## HQ's own accounts
+To set up a new chapter's copy from scratch, follow `docs/setup-accounts.md`. This file is the record of what that guide produced for APOSDSU.
 
-HQ's Google accounts live on `app.aposdsu.org`, a subdomain that doesn't name the app, so they never need renaming when the app's name is settled (decided 2026-12-09). They are:
+## The chapter's Google Workspace
+
+- The Workspace's primary domain is `aposdsu.org`. It was `aposdsu.com` until 2026-12-09, when Kingsley made `aposdsu.org` primary. Existing accounts kept their addresses: Kingsley's chapter account is still `kingsleyramos@aposdsu.com`.
+- Google Cloud's organization is the Workspace's, so it's the same one either way. Its display name follows the primary domain and can take several days to change from `aposdsu.com` to `aposdsu.org`. Nothing inside it needs redoing.
+- `app.aposdsu.org` is a secondary domain in the same Workspace, so its accounts count as the chapter's own users.
+
+## The app's own accounts
+
+The app's Google accounts live on `app.aposdsu.org`, a subdomain that doesn't name the app, so they never need renaming when the app's name is settled (decided 2026-12-09). They are:
 
 - `notifications@app.aposdsu.org` sends all app email.
 - `calendar@app.aposdsu.org` owns the chapter's Google calendars.
 - `files@app.aposdsu.org` uploads shared files to the chapter's shared drive.
-- `services@app.aposdsu.org` is the login for every outside service except Vercel. HQ's code never signs in as it.
+- `services@app.aposdsu.org` is the login for every outside service except Vercel. The app's code never signs in as it. Its display name is "Services Alpha Delta App".
 
-`services@` is the position account of whoever maintains HQ, so it changes hands through the transition task, like any position account. Because the services are on it from the start, nothing needs moving when Kingsley hands HQ over. One login opens every service, so it always has two-step sign-in on, and its password lives in the chapter's password manager.
+`services@` is the position account of whoever maintains the app, so it changes hands through the transition task, like any position account. Because the services are on it from the start, nothing needs moving when Kingsley hands the app over. One login opens every service, so it always has two-step sign-in on, and its password lives in the chapter's password manager.
 
 Kingsley's card pays for any paid plan for now. Billing is separate from the login, so the card is swapped as its own step at handover.
 
-| Service | Set up for launch | What HQ stores (names only) | At handover |
+The app isn't called HQ for good, so every service uses "APOSDSU" or "aposdsu-app" in its names, never "HQ".
+
+## Each service
+
+| Service | APOSDSU's setup (as of 2026-12-09) | What the app stores (names only) | At handover |
 |---|---|---|---|
-| GitHub | Already owned by the `aposdsu` organization | The GitHub App's id and private key | Nothing |
-| Vercel | A project on Kingsley's own account, connected to the chapter's GitHub repo. See "Vercel" below | Every environment variable HQ needs lives here | See "Vercel" below |
-| Neon | Signed up as `services@`, directly with Neon (never through Vercel's marketplace, which can't move). Two projects: production and "dev" | The database addresses, a Neon API key | Swap the card, if it's on the paid plan |
-| Cloudflare (R2, and private messages later) | Signed up as `services@`. Keys are account-level API tokens, not personal ones | The account id, R2 access keys | Swap the card |
+| GitHub | Owned by the `aposdsu` organization | The GitHub App's id and private key | Nothing |
+| Vercel | The project stays on Kingsley's own account, connected to the chapter's GitHub repo. `services@` has its own free Hobby account, with no projects yet. See "Vercel" below | Every environment variable the app needs lives here | See "Vercel" below |
+| Neon | Organization **APOSDSU**, signed up as `services@`, directly with Neon (never through Vercel's marketplace, which can't move). Two projects in **AWS US East 1 (N. Virginia)**, next to Vercel's default region (a project's region can't change later): **aposdsu-app** (production) and **aposdsu-app-dev** (local development and previews). Each has Postgres 18 and a database named `hq`. Production compute is fixed at 0.25 minimum and 0.25 maximum. Neon's extra services (object storage, functions, AI gateway, realtime, its hosted Better Auth) are all off: the app runs Better Auth itself and keeps files in R2 | The database addresses, a Neon API key | Swap the card, if it's on the paid plan |
+| Cloudflare (R2, and private messages later) | Signed up as `services@`, which owns the account. Kingsley's personal login is a member as **Super Administrator**, so he can manage it, including billing, from his own login. Kingsley's card is on it. Keys are account-level API tokens, not personal ones | The account id, R2 access keys | Swap the card. Kingsley leaves, if he no longer needs it |
 | Upstash (QStash) | Signed up as `services@`. No "team": a team's owner can never be changed | The QStash token and signing keys | Nothing |
-| PostHog | An organization owned by `services@`, US hosting. Kingsley and the admins he chooses join with their own logins | The project key | Nothing |
-| Google Cloud | The two projects, created as `services@` inside the chapter's Google Workspace (the internal project has to be inside it). Kingsley's own `@aposdsu.org` account is a second owner of both, so one account having a problem can't lock anyone out | Google sign-in ids and secrets, the API key | Nothing |
+| PostHog | Organization **APOSDSU**, owned by `services@`, project **aposdsu-app**, US Cloud, Free plan with no card. Products: Product Analytics, Session Replay, Web Analytics and Error Tracking. Feature Flags off: the app's feature switches live in its own database. Settings below. Kingsley's personal login is an **Admin** | The project token (write-only, safe in public code) | Nothing |
+| Google Cloud | Two projects in the chapter's organization, created as `services@`: **APOSDSU App internal** (ID `aposdsu-app-internal`) and **APOSDSU App members** (ID `aposdsu-app-members`). `services@` and `kingsleyramos@aposdsu.com` are each Owner of both, so one account having a problem can't lock anyone out. No billing account. IDs can't change; display names can | Google sign-in ids and secrets, the API key | Nothing |
+| Google Search Console | Domain property `aposdsu.org`, verified by a DNS TXT record on 2026-12-09, with `services@` as its verified owner. It covers `hq.aposdsu.org`, which Google's branding check needs | Nothing | Nothing |
+
+### PostHog settings
+
+Set at sign-up, before any data arrives, as `docs/adr/0015-recording-how-members-use-hq.md` requires:
+
+- Autocapture and heat maps on. Web vitals off: not part of the plan, and it adds a script and events.
+- Session replay on. Console log capture off: the browser console can hold personal data. Canvas capture off.
+- Minimum visit length 2 seconds.
+- Masking: web set to mask all text and inputs; mobile set to always mask all text and all images.
+- Client IP addresses discarded.
+- No data sources connected, and the setup wizard and GitHub connection skipped: the engineers add PostHog by hand with the privacy rules.
+- Still to set once the live site exists: the 3 heat map pages, and the channel for error alerts.
 
 ### Vercel
 
-HQ's project stays on Kingsley's own Vercel account, because if HQ outgrows the free Hobby plan, he pays for Pro.
+The app's project stays on Kingsley's own Vercel account, because if it outgrows the free Hobby plan, he pays for Pro.
 
-- `services@` has its own free Vercel account from the start. Hobby has no teams, so it can't be a member of Kingsley's project while HQ is on Hobby. It's used once, early on, to test with an empty project whether Vercel's transfer request works between two free accounts; Vercel's docs don't say.
-- **If HQ stays within Hobby,** the project transfers to `services@` at handover. If the test showed transfers don't work, the project is recreated there instead: connect the same GitHub repo, re-enter the environment variables, add the domain. That takes about 30 minutes and loses nothing, because HQ's code lives in GitHub and its data in Neon and R2.
-- **If HQ outgrows Hobby,** it moves to Kingsley's Pro team, and `services@` joins that team as a Viewer, which is free and read-only, so the chapter can always see what's running. At handover it becomes an Owner ($20 a month for that seat) and Kingsley leaves. If Kingsley's Pro team holds his own projects too, HQ's project moves into a chapter-owned Pro team instead.
+- `services@` has its own free Vercel account from the start. Hobby has no teams, so it can't be a member of Kingsley's project while the app is on Hobby. It's used once, early on, to test with an empty project whether Vercel's transfer request works between two free accounts; Vercel's docs don't say.
+- **If the app stays within Hobby,** the project transfers to `services@` at handover. If the test showed transfers don't work, the project is recreated there instead: connect the same GitHub repo, re-enter the environment variables, add the domain. That takes about 30 minutes and loses nothing, because the code lives in GitHub and the data in Neon and R2.
+- **If the app outgrows Hobby,** it moves to Kingsley's Pro team, and `services@` joins that team as a Viewer, which is free and read-only, so the chapter can always see what's running. At handover it becomes an Owner ($20 a month for that seat) and Kingsley leaves. If Kingsley's Pro team holds his own projects too, the project moves into a chapter-owned Pro team instead.
 - Kingsley's own Vercel login never changes.
 
 ## When the name and address are final
 
-The app's name and its website address (`hq.aposdsu.org` for now) may change. HQ's email addresses stay on `app.aposdsu.org` whatever the name. HQ keeps the name and address in settings, never in its code, a check in CI (added with the project setup, #21) fails if anyone writes the address into the code, and the reviewer checks the name always comes from settings. Changing them later:
+The app's name and its website address (`hq.aposdsu.org` for now) may change. The email addresses stay on `app.aposdsu.org` whatever the name. The app keeps the name and address in settings, never in its code, a check in CI (added with the project setup, #21) fails if anyone writes the address into the code, and the reviewer checks the name always comes from settings. Changing them later:
 
 1. In Vercel, add the new address to the project and set the old one to redirect to it.
-2. Update HQ's settings and environment: its address, its name, and the Google sign-in return addresses in both Google Cloud projects.
+2. Update the app's settings and environment: its address, its name, and the Google sign-in return addresses in both Google Cloud projects.
 3. Send Google's branding check again (a new name, home page or privacy notice address all need it). It usually takes 2 to 3 business days, and the approved version stays live meanwhile, so members never see Google's warning screen.
 
 None of this needs to wait for the name: Google's first branding check goes ahead now under the current name.
 
-## Handing HQ over
+## Handing the app over
 
-When someone else takes over maintaining HQ:
+When someone else takes over maintaining the app:
 
 1. Hand over `services@` through its position's transition task: the incoming maintainer changes its backup phone, backup email, two-step sign-in and password.
 2. Swap the card on each paid service.
 3. Move Vercel as "Vercel" above says.
-4. Kingsley leaves PostHog's organization and the Google Cloud projects' owners, if he no longer needs them.
+4. Kingsley leaves Cloudflare, PostHog, Neon and the Google Cloud projects' owners, if he no longer needs them.
 5. Update this file: who owns each service now.
 
 ## Sources
 
-Checked on the providers' own pages, 2026-12-04:
+Checked on the providers' own pages, 2026-12-04, and the Google Workspace and Google Cloud pages on 2026-12-09:
 
 - [Vercel: transferring projects](https://vercel.com/docs/projects/transferring-projects), [claiming deployments](https://vercel.com/docs/deployments/claim-deployments), [Hobby plan](https://vercel.com/docs/plans/hobby), [Pro plan seats](https://vercel.com/docs/plans/pro-plan), [redirecting domains](https://vercel.com/docs/domains/working-with-domains/deploying-and-redirecting)
 - [Neon: transferring projects](https://neon.com/docs/manage/orgs-project-transfer), [organizations](https://neon.com/docs/manage/orgs-manage)
 - [Cloudflare: changing the Super Administrator](https://developers.cloudflare.com/fundamentals/subscriptions-and-billing/change-super-admin/), [account-owned tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)
 - [Upstash: teams](https://upstash.com/docs/common/account/teams)
 - [PostHog: access control](https://posthog.com/docs/settings/access-control)
-- [Google Workspace: adding a secondary domain](https://knowledge.workspace.google.com/admin/domains/add-a-user-alias-domain-or-secondary-domain)
+- [Google Workspace: adding a secondary domain](https://knowledge.workspace.google.com/admin/domains/add-a-user-alias-domain-or-secondary-domain), [changing the primary domain](https://support.google.com/a/answer/7009324)
+- [Google Cloud: the organization's display name follows the primary domain](https://docs.cloud.google.com/resource-manager/reference/rest/v3/organizations)
 - [Google: brand verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification), [OAuth app branding](https://support.google.com/cloud/answer/13464018)

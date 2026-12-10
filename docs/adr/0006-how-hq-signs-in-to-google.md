@@ -24,9 +24,9 @@ Checked on Google's own pages, 2026-12-02:
 
 ## Decision
 
-- Both projects are created as `services@app.aposdsu.org`, so they sit inside the chapter's Google Workspace organization, which an internal project requires, and the chapter's Workspace administrator can always reach them. Kingsley's own `@aposdsu.org` account is a second owner of both, so one account having a problem can't lock anyone out (`docs/accounts.md`, decided 2026-12-09, replacing creating them with Kingsley's account).
+- Both projects are created as `services@app.aposdsu.org`, so they sit inside the chapter's Google Workspace organization, which an internal project requires, and the chapter's Workspace administrator can always reach them. Kingsley's own chapter account (`kingsleyramos@aposdsu.com`) is a second owner of both, so one account having a problem can't lock anyone out (`docs/accounts.md`, decided 2026-12-09, replacing creating them with Kingsley's account).
 
-### Project "HQ internal" (internal)
+### Project "APOSDSU App internal" (`aposdsu-app-internal`, internal)
 
 - HQ's own accounts, each connected once by an admin on HQ's Google connection screen:
 
@@ -39,7 +39,7 @@ Checked on Google's own pages, 2026-12-02:
 - Officers picking shared files from the chapter's Drive with their chapter accounts (`drive.file`). See "Shared files".
 - An API key for the daily shared-file check.
 
-### Project "HQ members" (external, verified)
+### Project "APOSDSU App members" (`aposdsu-app-members`, external, verified)
 
 - Sign in with Google: name, email and profile only.
 - Members' own calendars, behind the feature switch: the list of their calendars (`calendar.calendarlist.readonly`) and their events (`calendar.events.readonly`). HQ works out busy times from the events, so it doesn't ask for a separate free/busy permission.

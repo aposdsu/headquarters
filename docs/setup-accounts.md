@@ -1,15 +1,115 @@
-# Setting up HQ's accounts and secrets
+# Setting up a chapter's accounts and secrets
 
-Steps for each outside account and secret HQ needs. Names only: values go straight into Vercel, or into your own `.env.local` when running HQ on your computer, and never into git, a ticket, a pull request or a chat. `docs/accounts.md` says who owns each account and how to move it later.
+Step-by-step setup of every outside account the app needs, written so any chapter can follow it for its own copy. Each step says what to choose and why. APOSDSU's actual names and settings are in `docs/accounts.md`; use it as a worked example.
 
-To see which variables are missing on your computer, run `python3 scripts/agency/check_env.py`. It prints names only, never values.
+Names only: values go straight into Vercel, or into your own `.env.local` when running the app on your computer, and never into git, a ticket, a pull request or a chat. To see which variables are missing on your computer, run `python3 scripts/agency/check_env.py`. It prints names only, never values.
 
-## Design file password (`DESIGN_PASSWORD`)
+## Before you start
+
+Pick these once and use them everywhere:
+
+| Placeholder | What it is | APOSDSU's |
+|---|---|---|
+| `<domain>` | Your chapter's own domain, primary in its Google Workspace | `aposdsu.org` |
+| `<Chapter>` | The chapter's short name, for organization names | `APOSDSU` |
+| `<slug>` | A lowercase name for projects | `aposdsu-app` |
+| `<site>` | The app's web address | `hq.aposdsu.org` |
+
+Don't put the app's working name in any of them: the name may change, and some IDs (Google Cloud project IDs, Neon regions) can never be changed.
+
+You need: a Google Workspace admin login for the chapter, access to the chapter's DNS, and a card for the services that ask for one (Cloudflare does). Allow about two hours, in this order. Google Cloud and Search Console can come last, but Google's branding check waits on them, so don't leave them long.
+
+## 1. Google Workspace: domain and the app's accounts
+
+As a Workspace admin, in the Google Admin console:
+
+1. **Check the primary domain.** Under **Account › Domains › Manage domains**, `<domain>` should be the primary domain. Google Cloud's organization takes the primary domain's name. If it isn't primary, and it's listed as a secondary domain, choose **Make primary**. Existing accounts keep their addresses; new ones default to the new domain. The Google Cloud organization's name follows within a few days. If it's a domain alias, there's no **Make primary**: an alias has to be removed and added back as a secondary domain first, which stops mail to its addresses meanwhile.
+2. **Add `app.<domain>` as a secondary domain** (not an alias), on the same page. It's a subdomain that doesn't name the app, so its addresses never need renaming. Google shows a verification record: add it in your DNS.
+3. **Set up email for `app.<domain>`:** Google's MX record (`smtp.google.com`), an SPF record (`v=spf1 include:_spf.google.com ~all`), DKIM (**Apps › Google Workspace › Gmail › Authenticate email**, then add the record and press **Start authentication**) and a DMARC record. The website's own address is a different subdomain, so its DNS record isn't touched.
+4. **Create four users** on `app.<domain>`: `services@`, `notifications@`, `calendar@` and `files@`. Turn on two-step sign-in for each, and keep their passwords in the chapter's password manager.
+   - `services@` is the login for every outside service except Vercel. It's the position account of whoever maintains the app, so the whole setup changes hands with it, and nothing has to move at handover.
+   - `notifications@` sends the app's email, `calendar@` owns its calendars, and `files@` uploads shared files (section 9).
+
+## 2. Cloudflare (file storage, and private messages later)
+
+1. Sign up at dash.cloudflare.com as `services@`. It owns the account.
+2. Under **Manage account › Members**, invite the maintainer's own login with **Super Administrator** on the entire account. Super Administrator is the only role that can manage billing and members, so the maintainer can run everything from their own login.
+3. From the maintainer's login, add the card under **Billing**. R2 asks for one even on the free allowance.
+4. Make API tokens at the **account** level (**Manage account › Account API tokens**), never under a person's profile, so they keep working when people leave.
+
+## 3. Neon (the database)
+
+1. Sign up at neon.com as `services@`, directly with Neon. Never create it through Vercel's marketplace: a database made there can't be moved to another account.
+2. Organization name: `<Chapter>`. The purpose question only tailors Neon's onboarding.
+3. Create the production project:
+   - Name `<slug>`.
+   - Region **AWS US East 1 (N. Virginia)**, next to Vercel's default region. A project's region can't be changed later.
+   - Postgres on, database name `hq`, the newest Postgres version offered.
+   - Leave every other service off (object storage, functions, AI gateway, realtime, Better Auth). The app runs Better Auth itself and keeps files in Cloudflare R2.
+4. In the production project's compute settings, set both the minimum and maximum size to **0.25**, so it can't use up the free plan's hours faster.
+5. Create a second project, `<slug>-dev`, with the same choices. It serves local development and Vercel previews, so they never spend production's hours.
+6. Optionally, invite the maintainer's own login to the organization.
+
+## 4. PostHog (how members use the app, and errors)
+
+1. Sign up at posthog.com as `services@`, on **US Cloud**. Organization `<Chapter>`, project `<slug>`.
+2. Products: **Product Analytics**, **Session Replay**, **Web Analytics** and **Error Tracking**. Leave Feature Flags off: the app's feature switches live in its own database.
+3. Skip the setup wizard and don't connect GitHub. The wizard would add PostHog's default setup, without the app's privacy rules.
+4. Configuration: autocapture and heat maps on, web vitals off.
+5. Enable Session Replay.
+6. Skip connecting data sources. Connecting the database would copy members' names into PostHog, which the app never tells who a member is.
+7. Plan: **Free**, with no card. It stops collecting at an allowance and never charges.
+8. Then, in **Settings**:
+   - Search **IP**, and turn on discarding client IP data.
+   - **Session replay**: console log capture off, canvas capture off, minimum duration 2 seconds. Under privacy and masking, set web to mask all text and inputs, and turn on both "always mask" switches for mobile apps. Leave trigger groups and the URL blocklist empty; the app's code decides which pages are recorded.
+   - **Organization › Members**: invite the maintainer's own login as Admin, and anyone else who should watch recordings as Member.
+9. Later, once the site is live: pick the 3 heat map pages, and the channel for error alerts.
+
+## 5. Upstash (background jobs)
+
+Sign up at upstash.com as `services@`. Don't create a team: a team's owner can never be changed. Nothing else: QStash comes with the account, and the engineers set it up when the app needs it.
+
+## 6. Vercel (hosting)
+
+1. The app's project goes on the maintainer's own account, connected to the chapter's GitHub repository, because the maintainer pays for Pro if the app ever outgrows the free plan.
+2. Also sign up a free Hobby account as `services@`, and skip importing a project. It's where the project moves at handover (`docs/accounts.md`, "Vercel").
+
+## 7. Google Cloud (signing in with Google, email, calendars)
+
+Sign in at console.cloud.google.com as `services@`. Don't start the free trial or add billing; nothing here needs it.
+
+1. Create a project named **`<Chapter>` App internal**, ID `<slug>-internal`, with the chapter's organization selected (never "No organization": an internal project only works inside it). It holds the app's own accounts.
+2. Create **`<Chapter>` App members**, ID `<slug>-members`, in the same organization. It's for members signing in with Google and connecting their calendars, and it goes through Google's branding check.
+3. In each project, under **IAM & Admin › IAM › Grant access**, add the maintainer's own chapter account with the role **Owner**, so one account having a problem can't lock anyone out.
+
+If Google won't let `services@` create projects in the organization, a Workspace admin gives it the **Project Creator** role on the organization (**IAM & Admin › IAM**, with the organization selected).
+
+## 8. Google Search Console (proof the chapter owns its domain)
+
+Google's branding check needs the domain verified by an owner of the members project.
+
+1. Go to search.google.com/search-console as `services@`, choose **Add a website**, then **Domain**, and enter `<domain>`. One domain property covers every subdomain, the app's address included.
+2. Under **Instructions for**, choose **Any DNS provider**. Copy the TXT record into your DNS, then press **Verify**. If it doesn't verify straight away, try again later; DNS can take a while.
+
+Don't use the shortcut that signs in to your DNS provider for you: it gives Google access to that whole account.
+
+## 9. The files account and shared drive (shared file uploads)
+
+The app uploads shared files into the chapter's Google Drive as its own account. As a Workspace admin:
+
+1. Give `files@app.<domain>` the first name "HQ" and the last name "Files" (or the app's name). Nobody signs in to it day to day.
+2. In Google Drive, create a shared drive (or use an existing chapter shared drive) and add `files@app.<domain>` as a **Content manager**.
+3. Check that link sharing outside the chapter is allowed: in the Admin console, **Apps › Google Workspace › Drive and Docs › Sharing settings**, sharing outside `<domain>` must be on, with "anyone with the link" allowed. Shared files already need this.
+4. Once the app is running, sign in as the system admin, open **Settings › Uploads**, and under "Shared file uploads" choose **Choose folder…**. Sign in to Google as `files@app.<domain>` and pick (or create) the shared files folder in that shared drive. Until then, uploading to shared files says it isn't set up; picking files from Drive still works.
+
+The app only ever sees the files it uploads or that someone picks for it, never the rest of the chapter's Drive.
+
+## 10. Design file password (`DESIGN_PASSWORD`)
 
 Opens the design file inside the app: `/design` shows every screen, and `/design/live` opens straight into the clickable demo. Both work on a desktop and a phone. Without this variable both addresses show "Not found". Search engines are told to skip them, and nothing in the app links to them.
 
 1. Choose a password you can type on a phone, such as four random words.
-2. In Vercel, open the HQ project, then **Settings**, then **Environment Variables**.
+2. In Vercel, open the project, then **Settings**, then **Environment Variables**.
 3. Add a variable named `DESIGN_PASSWORD` with the password as its value, for **Production** and **Preview**. If Vercel offers **Sensitive**, turn it on so the value can't be read back later.
 4. Redeploy: a changed variable only reaches new deployments. Under **Deployments**, open the latest one and choose **Redeploy**.
 5. Open `/design` on the site. The browser asks for a username and a password: type anything as the username (for example `hq`) and the password.
@@ -18,32 +118,6 @@ To change the password, edit the value and redeploy. To take the design file off
 
 To use it on your own computer, add `DESIGN_PASSWORD=` with a password of your choice to `.env.local`, then run `pnpm dev` and open `http://localhost:3000/design`.
 
-## HQ's subdomain and Google accounts
+## When you're done
 
-HQ's Google accounts live on `app.aposdsu.org`, a subdomain that doesn't name the app (`docs/accounts.md`). Do this once, as a Google Workspace admin for `aposdsu.org`.
-
-1. In the Google Admin console, open **Account › Domains › Manage domains** and add `app.aposdsu.org` as a secondary domain. Google shows a verification record: add it wherever `aposdsu.org`'s DNS is managed.
-2. Set up email for it, all on `app.aposdsu.org`: Google's MX records, an SPF record, DKIM (**Apps › Google Workspace › Gmail › Authenticate email**) and a DMARC record. The website stays on `hq.aposdsu.org`, so its DNS record isn't touched.
-3. Create the users `services@app.aposdsu.org`, `notifications@app.aposdsu.org` and `calendar@app.aposdsu.org` (`files@` is in the next section). Turn on two-step sign-in for each and keep their passwords in the chapter's password manager.
-
-## HQ's outside services
-
-Sign up for each as `services@app.aposdsu.org`, except Vercel. Your card goes on any that ask for one.
-
-- **Neon:** sign up at neon.com directly, never through Vercel's marketplace. Create two projects: production and "dev".
-- **Cloudflare:** turning on R2 asks for a card. Make API tokens at the account level, not your user's.
-- **Upstash:** don't create a team.
-- **PostHog:** US hosting. Then invite your own login, and any admins you choose.
-- **Google Cloud:** create both projects (the internal one and the external one) inside the chapter's Workspace, then add your own `@aposdsu.org` account as an Owner of both.
-- **Vercel:** HQ's project stays on your own account. Also create a free Vercel account for `services@`, for the handover later (`docs/accounts.md`).
-
-## HQ's files account and shared drive (shared file uploads)
-
-HQ uploads shared files into the chapter's Google Drive as its own account. Do this once, as a Google Workspace admin for `aposdsu.org`.
-
-1. In the Google Admin console, create the user `files@app.aposdsu.org` (first name "HQ", last name "Files"). Turn on two-step sign-in for it and keep its password in the chapter's password manager. Nobody signs in to it day to day.
-2. In Google Drive, create a shared drive named "HQ" (or use an existing chapter shared drive) and add `files@app.aposdsu.org` as a **Content manager**.
-3. Check that link sharing outside the chapter is allowed: in the Admin console, **Apps › Google Workspace › Drive and Docs › Sharing settings**, sharing outside `aposdsu.org` must be on, with "anyone with the link" allowed. Shared files already need this.
-4. Once HQ is running, sign in to HQ as the system admin, open **Settings › Uploads**, and under "Shared file uploads" choose **Choose folder…**. Sign in to Google as `files@app.aposdsu.org` and pick (or create) the "HQ shared files" folder in that shared drive. Until then, uploading to shared files says it isn't set up; picking files from Drive still works.
-
-HQ only ever sees the files it uploads or that someone picks for it, never the rest of the chapter's Drive.
+Write your chapter's names and settings into its own copy of `docs/accounts.md`, the same day.
