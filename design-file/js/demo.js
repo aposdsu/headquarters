@@ -209,17 +209,25 @@ window.DEMO = (function () {
     try { history[replace ? 'replaceState' : 'pushState'](null, '', h); } catch (e) { if (!replace) location.hash = h; } // pushState can be refused on some file:// pages
   }
   // Back or Forward in the browser (or a #demo/... link opened): go to the screen the address names, without a new history entry.
+  // Text from the address never carries markup, so a crafted link can't put HTML into a screen: the screen's name and every string
+  // in the &s= patch lose < > " ' and ` (no QA link uses them). The patch is cleaned before parsing and again after, for \u escapes.
+  function plain(v) {
+    if (typeof v === 'string') return v.replace(/[<>"'`]/g, '');
+    if (Array.isArray(v)) return v.map(plain);
+    if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (k) { if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') o[plain(k)] = plain(v[k]); }); return o; }
+    return v;
+  }
   function fromHash() {
     var m = /^#demo\/(.+)$/.exec(location.hash || '');
     if (!m) return false;
-    var asked = decodeURIComponent(m[1]);
+    var asked = plain(decodeURIComponent(m[1]));
     // ?data=busy|new|edge|typical after the screen: switch the test data, then open the screen without it.
     var dq = /\?(?:.*&)?data=(typical|busy|new|edge)\b/.exec(asked);
     if (asked.indexOf('?') >= 0) asked = asked.slice(0, asked.indexOf('?'));
     // The QA scenarios page's Open links (js/qa.js): &fresh starts the set over (as if just switched to, from no screen),
     // &size= picks the width, and &s= is a JSON patch merged into the demo's state once the screen is open (a view, a tab, a dialog).
     var qs = m[1].indexOf('?') >= 0 ? new URLSearchParams(m[1].slice(m[1].indexOf('?') + 1)) : null, patch = null, qsize = qs && qs.get('size');
-    if (qs && qs.get('s')) { try { patch = JSON.parse(qs.get('s')); } catch (e) { patch = null; } }
+    if (qs && qs.get('s')) { try { patch = plain(JSON.parse(qs.get('s').replace(/[<>`]/g, ''))); } catch (e) { patch = null; } }
     if (qs && qs.has('fresh')) { dataReady = true; setData(dq ? dq[1] : DATASET, { quiet: true }); S.stack = []; S.route = '__qa'; S.params = {}; S.overlay = null; S.panel = null; }
     else if (dq && (dq[1] !== DATASET || !dataReady)) { dataReady = true; setData(dq[1], { quiet: true }); }
     if (qsize && SIZES[qsize]) { S.size = qsize; remember(); }
