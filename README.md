@@ -29,6 +29,8 @@ CI runs every one of them on each pull request, and a pull request can't merge u
 
 On your own computer these use the development database from `.env.local` (`docs/setup-accounts.md`, section 10), which they load themselves; variables already set (as in CI) win. Migrations are expand-then-contract: the code already deployed must keep working against the new schema.
 
+Vercel applies the migrations before each build (`buildCommand` in `vercel.json`): production's to the production database, a preview's to the development database. If a migration fails, the build fails and the last deployment keeps serving.
+
 ## Where things go
 
 - `app/`: pages and route handlers. They hold no business rules; they call the actions below.

@@ -2,7 +2,14 @@
 // Usage: pnpm db:migrate
 // Uses the direct address (DATABASE_URL_UNPOOLED), because Neon's pooled
 // address can't hold the session a migration needs; falls back to DATABASE_URL
-// for a plain Postgres such as CI's.
+// for a plain Postgres such as CI's. Vercel runs it before every build
+// (vercel.json).
+//
+// ponytail: every preview migrates the one development database, and Drizzle
+// only applies migrations newer than the last one it ran. If a preview applies
+// a migration dated after one that merges later, the development database
+// skips the later one: reset it from Neon. A Neon branch per preview would
+// remove this, if it starts happening often.
 
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
