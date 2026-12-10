@@ -381,7 +381,10 @@ describe("Work that fails halfway (criterion 5)", () => {
     ).rejects.toThrow("The work failed halfway");
 
     expect(await w.groupName()).toBe("Service Committee");
-    const groups = await w.db.select().from(w.s.groups);
+    // HQ's own Testers group (#27) exists in every database; ignore it.
+    const groups = (await w.db.select().from(w.s.groups)).filter(
+      (g: { isTesters?: boolean }) => !g.isTesters,
+    );
     expect(groups.map((g: { name: string }) => g.name)).toEqual([
       "Service Committee",
     ]);
