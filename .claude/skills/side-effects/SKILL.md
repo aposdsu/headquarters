@@ -42,7 +42,7 @@ The code is in `server/jobs/`:
    };
    ```
 
-   The handler gets `{ payload, step }`. Validate the payload with zod first, since it's whatever was stored.
+   The handler gets `{ payload, step, db }`. Validate the payload with zod first, since it's whatever was stored.
 
 3. **Wrap each outside call in a `step`** with a name that's unique within the row:
 
