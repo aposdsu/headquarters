@@ -4,14 +4,13 @@ import { defineConfig, devices } from "@playwright/test";
 // the production build at phone width and at desktop width (docs/adr/0014).
 // Specs import `test` from tests/support/test.ts, which checks every page with axe.
 
-// E2E_PORT lets two worktrees run the suite at once without sharing a server.
-const PORT = Number(process.env.E2E_PORT ?? 3100);
+const PORT = 3100;
 const baseURL = `http://localhost:${PORT}`;
 // A second server with every feature switch off, for the short set of tests
 // that check switched-off features are hidden (docs/adr/0013). Those specs
 // (*.switches-off.spec.ts) point themselves at it with test.use({ baseURL }),
 // so they still run at both widths like every other test.
-const OFF_PORT = PORT + 1;
+const OFF_PORT = 3101;
 const offURL = `http://localhost:${OFF_PORT}`;
 const ci = Boolean(process.env.CI);
 
