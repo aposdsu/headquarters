@@ -114,7 +114,22 @@ Each service's keys go into Vercel's environment variables: the production datab
 
 To run the app on your own computer, copy `.env.example` to `.env.local` and fill in only what the feature you're working on needs, always with development values: the `<slug>-dev` database, never production. Tests don't need any keys: they run on PGlite, a database inside the test process. PostHog doesn't load on your computer at all. Run `python3 scripts/agency/check_env.py` to see which names are still missing.
 
-Each ticket that adds a service adds its variable names to `.env.example` and this guide in the same pull request.
+The names, decided 2026-12-09 so keys can go in before the code that reads them. They're each provider's usual names. Code reads these names and no others; a ticket that needs a new one adds it here and to `.env.example` in the same pull request.
+
+| Variable | What it is | Where to find it | Production | Preview and Development |
+|---|---|---|---|---|
+| `DATABASE_URL` | Pooled database address | Neon › project › **Connect**, pooling on | `<slug>` | `<slug>-dev` |
+| `DATABASE_URL_UNPOOLED` | Direct database address, for migrations | Neon › **Connect**, pooling off | `<slug>` | `<slug>-dev` |
+| `NEON_API_KEY` | Reads the database's compute hours for the System page and the hours alert | Neon › project settings › **API keys**, a key for the production project only | Yes | No |
+| `NEON_PROJECT_ID` | Which project the hours alert watches | Neon › production project › **Settings** | Yes | No |
+| `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Background jobs | Upstash › **QStash**, shown together | Yes | No: previews don't run scheduled jobs |
+| `R2_ACCOUNT_ID` | Cloudflare account | Cloudflare › **R2** overview | Yes | Yes |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | An account-level R2 token with Object Read & Write on the app's buckets only | Cloudflare › **R2 › Manage API tokens** (the secret is shown once) | Yes | Yes |
+| `R2_BUCKET` | The files bucket | The bucket's name | `<slug>-files` | `<slug>-files-dev` |
+| `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token (public) | PostHog › **Settings › Project** | Yes | No: PostHog only runs on the live site |
+| `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` | Fixed for US Cloud | Yes | No |
+
+Still to name when their tickets come: Google's sign-in ids and secrets (they need the app's return addresses first), the encryption key for Google tokens, Better Auth's secret, the backup bucket's key, and PostHog's key for uploading source maps.
 
 ## 11. Design file password (`DESIGN_PASSWORD`)
 
