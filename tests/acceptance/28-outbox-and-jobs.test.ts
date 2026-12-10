@@ -8,7 +8,11 @@
 // chapter time = 14:00Z.
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createFakeQstash, qstashRequest } from "./28-fake-qstash.ts";
+import {
+  createFakeQstash,
+  qstashRequest,
+  type Published,
+} from "./28-fake-qstash.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -220,16 +224,17 @@ describe("Slots and scheduling (criterion 5)", () => {
     expect(slotFor("deadline", at("09:30"))).toEqual(at("09:30"));
     // Rolls over the hour and the day.
     expect(slotFor("deadline", at("09:46"))).toEqual(at("10:00"));
-    expect(
-      slotFor("deadline", new Date("2027-02-13T23:50:00Z")),
-    ).toEqual(new Date("2027-02-14T00:00:00Z"));
+    expect(slotFor("deadline", new Date("2027-02-13T23:50:00Z"))).toEqual(
+      new Date("2027-02-14T00:00:00Z"),
+    );
   });
 
   it("Confirm a reminder and a deadline due in 3 days go to QStash with their slot's delay, and a job due in 10 days waits for the sweep", async () => {
     const w = await world();
     const { scheduleJob } = await load("@root/server/jobs/schedule.ts");
     const due = new Date("2027-02-13T09:07:00Z"); // 3 days away
-    const slot9 = (new Date("2027-02-13T09:00:00Z").getTime() - NOW.getTime()) / 1000;
+    const slot9 =
+      (new Date("2027-02-13T09:00:00Z").getTime() - NOW.getTime()) / 1000;
 
     await scheduleJob(w.db, w.qstash, {
       key: "reminder:1",
@@ -246,9 +251,13 @@ describe("Slots and scheduling (criterion 5)", () => {
       due,
     });
     expect(w.qstash.published).toHaveLength(2);
-    expect(w.qstash.published.map((p) => p.delaySeconds).sort((a, b) => a - b))
-      .toEqual([slot9, slot9 + 15 * 60]);
-    for (const p of w.qstash.published) expect(p.url).toMatch(/\/api\/jobs\/deliver$/);
+    expect(
+      w.qstash.published
+        .map((p: Published) => p.delaySeconds)
+        .sort((a: number, b: number) => a - b),
+    ).toEqual([slot9, slot9 + 15 * 60]);
+    for (const p of w.qstash.published as Published[])
+      expect(p.url).toMatch(/\/api\/jobs\/deliver$/);
 
     await scheduleJob(w.db, w.qstash, {
       key: "reminder:2",
