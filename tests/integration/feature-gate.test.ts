@@ -20,7 +20,12 @@ afterEach(async () => {
   process.env = { ...saved };
   await t.close();
 });
-const gate = (path: string) => featureGate(path, () => t.db);
+// A request carrying Better Auth's session cookie, as a signed-in browser's does.
+const signedIn = new Headers({ cookie: "better-auth.session_token=any" });
+const gate = (path: string) => featureGate(path, signedIn, () => t.db);
+const noDatabase = () => {
+  throw new Error("read the database");
+};
 
 it("answers 404 for test pages unless APP_TEST_PAGES=1", async () => {
   delete process.env.APP_TEST_PAGES;
@@ -46,10 +51,12 @@ it("follows APP_SWITCHES when it's set", async () => {
 });
 
 it("lets every other path through without reading switches", async () => {
+  expect(await featureGate("/", signedIn, noDatabase)).toBe("pass");
+});
+
+it("lets a request with no session cookie through without reading switches", async () => {
   expect(
-    await featureGate("/", () => {
-      throw new Error("read the database");
-    }),
+    await featureGate("/test/feature-switch", new Headers(), noDatabase),
   ).toBe("pass");
 });
 

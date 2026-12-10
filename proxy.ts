@@ -18,8 +18,10 @@ export async function proxy(request: NextRequest) {
   }
 
   // Test-only pages and switched-off features answer 404 before they render.
-  if ((await featureGate(pathname)) === "not-found") {
-    // No page lives here, so Next renders its not-found page with a 404.
+  if ((await featureGate(pathname, request.headers)) === "not-found") {
+    // Next's own not-found route: it renders app's not-found page with a 404.
+    // It isn't a documented rewrite target, but the switches-off e2e spec
+    // checks the 404, so a Next upgrade that changes it fails CI.
     return NextResponse.rewrite(new URL("/_not-found", request.url));
   }
   return NextResponse.next();
