@@ -24,7 +24,7 @@ export function createErrorClient(env: PostHogEnv): ErrorClient {
   const key = env.NEXT_PUBLIC_POSTHOG_KEY;
   if (!isLive(env) || !key) return { captureException() {} };
   return new PostHog(key, {
-    host: env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+    host: env.NEXT_PUBLIC_POSTHOG_HOST,
     flushAt: 1,
     flushInterval: 0,
     waitUntil,

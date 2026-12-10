@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
+  isLive,
   posthogBrowserConfig,
   type BrowserConfig,
   type PostHogEnv,
@@ -54,7 +55,7 @@ export async function posthogConfigForRequest({
   env: PostHogEnv;
 }): Promise<BrowserConfig | null> {
   // Outside the live site nothing loads, so skip the session lookup.
-  if (posthogBrowserConfig(env, { recordVisits: false }) === null) return null;
+  if (!isLive(env) || !env.NEXT_PUBLIC_POSTHOG_KEY) return null;
   const account = await getSignedInAccount(headers, auth);
   if (!account) return null;
   const recordVisits = await getRecordVisits(db, account.id);
