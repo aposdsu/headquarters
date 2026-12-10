@@ -40,6 +40,18 @@ When nobody can sign in as the system admin, someone with the production databas
 
 Set `DATABASE_URL` to the database's address in the same terminal first (PowerShell: `$env:DATABASE_URL = "<address>"`; macOS or Linux: `export DATABASE_URL="<address>"`). Without it the command stops and changes nothing. It prints a one-time password once; the system admin signs in with it and must set up an authenticator app before going any further. Each run adds an entry to the audit log saying the recovery command made the change.
 
+### Restoring a backup
+
+Every night `.github/workflows/backup.yml` dumps the production database, encrypts it and uploads it to the private backup bucket, which deletes backups after 30 days (`docs/adr/0005`). The same run then downloads the backup and restores it into a throwaway database, so each night's run checks that backup restores. To run it now, open **Actions › backup › Run workflow**. The daily sweep reports to error tracking when the newest backup is more than 48 hours old.
+
+To restore one yourself, on Linux, macOS or WSL with bash, `gpg` and the Postgres 18 client tools (`psql`, `pg_restore`):
+
+1. In Cloudflare, open **R2 › `<slug>-backups`** and download the backup you want. Each backup is named after the time it was made, in UTC.
+2. Make an empty database to restore into. To test, run a throwaway one: `docker run --rm -d --name hq-restore -e POSTGRES_PASSWORD=restore -p 5433:5432 postgres:18` gives `postgres://postgres:restore@localhost:5433/postgres`. In a disaster, make a new empty Neon project or branch instead.
+3. Type the backup passphrase (`BACKUP_PASSPHRASE`, in the chapter's password manager) without it showing or going into your shell history: `read -rs BACKUP_PASSPHRASE && export BACKUP_PASSPHRASE`.
+4. Run `bash scripts/backup/restore.sh <downloaded file> <empty database address>`. It decrypts the file, restores it and compares every table's row count with the count saved when the backup was made. "Row counts match" means the restore is complete. Otherwise it names the tables that differ.
+5. In a disaster, point the app's `DATABASE_URL` and `DATABASE_URL_UNPOOLED` in Vercel at the restored database and redeploy. To clean up after a test, run `docker stop hq-restore`.
+
 ## Where things go
 
 - `app/`: pages and route handlers. They hold no business rules; they call the actions below.

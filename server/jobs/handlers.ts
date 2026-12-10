@@ -1,4 +1,6 @@
+import { checkBackupAge } from "../backups.ts";
 import type { Database } from "../db/index.ts";
+import { createErrorClient } from "../errors.ts";
 import type { Handlers } from "./outbox.ts";
 import type { QStashClient } from "./qstash.ts";
 
@@ -17,4 +19,6 @@ export type DailyTask = (ctx: {
  * Work the daily sweep does after handing over jobs and retrying the outbox.
  * Each task must be safe to run twice: QStash repeats a sweep that fails.
  */
-export const dailyTasks: DailyTask[] = [];
+export const dailyTasks: DailyTask[] = [
+  checkBackupAge(createErrorClient(process.env)),
+];

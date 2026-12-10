@@ -64,6 +64,13 @@
       "when": 1796937159215,
       "tag": "0008_record_visits",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796941703059,
+      "tag": "0009_backups",
+      "breakpoints": true
     }
   ]
 }
