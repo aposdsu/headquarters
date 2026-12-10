@@ -32,6 +32,7 @@ Stack-neutral rules every role follows. Stack packs add language and framework r
 
 - Every call has a timeout and a plan for when the service is slow, down or rate-limited.
 - Ask for the narrowest permission or scope that works. A new scope is a decision record and a client decision.
+- "HQ" is a working name, not the product's final name. Names that outlive a rename stay generic: services, projects, buckets, databases, workers, accounts, environment variables, cookies, packages and code identifiers use `app` (for example `aposdsu-app`, `app-messages`, `APP_`), never `hq`. Words people read on screen come from the app's name setting.
 
 ## Security
 
