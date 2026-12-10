@@ -24,14 +24,14 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 
 ### Setup
 
-- PostHog Cloud, US hosting, in an organization just for HQ. For launch it's on Kingsley's own account, and he is its Owner; the chapter's services account becomes an Owner when services move, then he leaves (`docs/accounts.md`, decided 2026-12-04).
+- PostHog Cloud, US hosting, in an organization just for HQ. It's owned by `services@app.aposdsu.org`, and Kingsley joins with his own login (`docs/accounts.md`, decided 2026-12-09).
 - `posthog-js` in the browser, loaded after the page is ready. Its size counts in the performance budget (`docs/adr/0002-stack.md`). `posthog-node` on the server, for errors only, called from Next.js's own error hook. `@posthog/nextjs-config` uploads source maps at build time.
 - No card at first. If the client later adds one for heat maps on every page, a billing limit is set on every product first, at $0 if PostHog allows it and otherwise at $1, before anything else changes.
 - People get their own logins at the Member level. Only people who should watch recordings are invited: the client and the admins the client chooses. Agents never get a PostHog login; they read PostHog through its read-only MCP server (below).
 
 ### What is recorded
 
-- Only on the live site (`hq.aposdsu.org`). PostHog doesn't load in development, preview deployments or CI.
+- Only on the live site (`app.aposdsu.org`). PostHog doesn't load in development, preview deployments or CI.
 - Only signed-in pages. The sign-in screen, the About page, the privacy notice and the other sign-in pages aren't recorded.
 - Visits shorter than a few seconds are skipped, so they don't count toward the allowance.
 - Click events, page views and recordings. Heat maps on the 3 pages the client picks, starting with the home screen, an event page and the calendar.

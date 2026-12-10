@@ -99,7 +99,7 @@
   /* ---------- The flows ---------- */
   var FLOWS = [
     { page: 'Getting in', id: 'signin', title: 'Signing in', who: ['Every member'], ref: 'Layout › Sign-in page; Forgot password, setting a new one, and emailed codes',
-      intro: 'hq.aposdsu.org opens straight to sign-in. Two-step sign-in only appears when the system admin made it Optional (and the member turned it on) or Required.',
+      intro: 'app.aposdsu.org opens straight to sign-in. Two-step sign-in only appears when the system admin made it Optional (and the member turned it on) or Required.',
       lanes: [
         { label: 'Email and password, then two-step', steps: [
           st('signin', { filled: true }, 'Sign in', 'Email and password filled in.', 'Taps <b>Sign in</b>', 'Sign in', { id: 'si' }),
