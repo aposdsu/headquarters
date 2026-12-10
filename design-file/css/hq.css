@@ -419,6 +419,13 @@
 .hq .popover { position: absolute; z-index: 41; }
 .hq .open-in { animation: hq-in 200ms var(--ease); }
 @keyframes hq-in { from { opacity: 0; transform: translateY(8px); } }
+/* Components › Motion: a phone sheet slides up from the bottom edge and the drawer in from the left; the backdrop fades with them */
+.hq .sheet.open-in { animation: hq-sheet 200ms var(--ease); }
+@keyframes hq-sheet { from { transform: translateY(100%); } }
+.hq .sheet.left.open-in { animation-name: hq-drawer; }
+@keyframes hq-drawer { from { transform: translateX(-100%); } }
+.hq .backdrop { animation: hq-fade 200ms var(--ease); }
+@keyframes hq-fade { from { opacity: 0; } }
 .hq .dialog.open-in { animation: hq-in-d 200ms var(--ease); }
 @keyframes hq-in-d { from { opacity: 0; transform: translate(-50%, calc(-50% + 8px)); } }
 

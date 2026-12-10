@@ -3579,7 +3579,41 @@ Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows
 
 ## Components
 
-Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch sizes and mouse sizes:** where a component gives a phone size and a desktop size, the phone size is the touch size, and tablets use it too (Layout › Touch targets, Tablets). A touch screen 1024px or wider (`pointer: coarse`) keeps the touch sizes while its layout follows the width. Each component below names its tablet size. Icons come from `lucide-react` (already approved), with stroke width 1.75: 16px inline, 20px in the app bar, 24px in the tab bar. Every interactive element shows the focus ring on keyboard focus: a 2px `focus-ring` outline with a 2px offset, following the element's radius. Hover changes only the background, so nothing moves. Motion: hover and selection changes take 80ms. Sheets, dialogs and menus open in 200ms with an ease-out curve (`cubic-bezier(0.16, 1, 0.3, 1)`) and close in 150ms. With "reduce motion" on, everything changes instantly, and nothing loops: skeletons hold still and spinners stop, while the words ("Saving…", "Still loading…") say that something is happening.
+Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch sizes and mouse sizes:** where a component gives a phone size and a desktop size, the phone size is the touch size, and tablets use it too (Layout › Touch targets, Tablets). A touch screen 1024px or wider (`pointer: coarse`) keeps the touch sizes while its layout follows the width. Each component below names its tablet size. Icons come from `lucide-react` (already approved), with stroke width 1.75: 16px inline, 20px in the app bar, 24px in the tab bar. Every interactive element shows the focus ring on keyboard focus: a 2px `focus-ring` outline with a 2px offset, following the element's radius. Hover changes only the background, so nothing moves. How things move is in Motion, next.
+
+### Motion
+(Kingsley, 2026-12-09: "when and how to use different types of motion and transitions".) HQ is opened between classes to do one thing, so motion is there only to say where something came from or went. It never decorates, never makes anyone wait, and never runs when the page first loads.
+
+**Four kinds, and when each is used:**
+- **Feedback** (hover, press, a chosen segment, a switch, a checkbox): 80ms on color, background and border only. Nothing moves or changes size, except a switch's knob, which slides across in the same 80ms.
+- **Coming and going** (anything that opens over the page): it enters from where it lives and leaves the same way. 200ms to open with an ease-out curve (`cubic-bezier(0.16, 1, 0.3, 1)`, fast then settling), 150ms to close with an ease-in curve (`cubic-bezier(0.4, 0, 1, 1)`), since leaving should get out of the way faster than arriving. Only position and opacity animate.
+- **Changing size** (something on the page grows, shrinks or appears in a list): 200ms on height with the ease-out curve, the content inside fading in over the last 100ms. Used for an optional form section opening, the calendar's banner folding away, a new notification row arriving at the top. A row that's removed collapses its height in 150ms.
+- **Changing content**: instant. Switching a tab, a view, a period, a filter, a sort or a page, and content replacing its skeleton, happen in one frame with no fade or slide. The member asked for that content; animating it only delays it, and a list that slides on every filter tap feels slow by the third tap.
+
+**What comes from where:**
+
+| What | Opens | Closes |
+|---|---|---|
+| Menu, popover, select list, date picker | Fades in and moves 8px from its button: down when it opens below, up when above (the desktop account menu) | Fades out, 150ms |
+| Dialog (tablet and desktop) | Fades in, rising 8px into the centre | Fades out |
+| Phone sheet | Slides up from the bottom edge, its full height | Slides back down |
+| Phone menu drawer | Slides in from the left edge, its full width | Slides back out to the left |
+| Desktop sidebar sliding out from the icon strip | Slides in from the left over the page | Slides back to the strip |
+| Details panel (desktop's notifications and similar, from the right) | Fades in, moving 24px from the right | Fades out |
+| Desktop Search | Fades in, rising 8px into place | Fades out |
+| Backdrop behind any of these | Fades in over the same 200ms | Fades out with it |
+| Toast | Fades in, rising 8px | Fades out, 150ms |
+| Tooltip | Fades in over 80ms after the pointer rests 400ms; on keyboard focus at once | Disappears at once |
+
+- **Following the finger:** a phone sheet can be dragged down by its grab handle or its header, and the drawer dragged left. Each follows the finger with no lag. Let go past a third of its size, or with a quick flick, and it closes in 150ms; otherwise it slides back in 200ms. A sheet with unsaved changes asks first (Dialog and sheet › Typing is never lost).
+- **Pinning and collapsing the desktop sidebar** is instant. It changes the width of the whole page, so animating it would rewrap every line and table many times over 200ms, which stutters on an older laptop. The sidebar sliding out over the page from the icon strip does animate, since nothing under it moves.
+- **Nothing waits for motion.** A tap during an opening or closing animation goes through: tapping a menu item as it opens chooses it, and the page under a closing sheet takes taps at once. Pressing Back mid-animation closes it.
+- **Scroll-linked changes** follow the scroll, not a clock: the line under a pinned header fades in over the first 8px scrolled, and the fade at the edge of a scrolling tab row shows only while more is past it.
+- **Loops are only for waiting:** the skeleton's pulse (1.5s), a button's spinner (one turn every 0.8s) and the bar under a check-in code that shrinks as its 20 seconds run out. Nothing else repeats.
+
+**Reduce motion** (the phone's or computer's setting): every transition and animation is instant, slides included, so a sheet or drawer simply appears with its backdrop. Skeletons hold still and spinners stop, and the words ("Saving…", "Still loading…") say something is happening. Dragging a sheet or drawer still follows the finger, since the member is moving it.
+
+**Never:** bounce or overshoot, parallax, a page sliding in when it opens, motion longer than 300ms (loops aside), animating a page's width or anything that makes text rewrap, or motion that's the only sign something happened (the toast or the change itself says it).
 
 ### Box (shadcn `Card`)
 - **Shape:** 1px `border-default`, 6px radius, `canvas` background, no shadow.
@@ -4368,7 +4402,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **Box lists:** 3 skeleton rows.
 - **Tables:** the header row plus 5 skeleton rows.
 - **Images:** a `canvas-subtle` block of the image's size.
-- **Over 10 seconds:** a muted line under the skeleton: "Still loading…".
+- **Over 10 seconds:** a muted line under the skeleton: "Still loading…". **At 15 seconds** HQ stops waiting and shows the page or box failed state with "Try again" (Error states), so nothing loads forever.
 - **Only after 300ms** (Kingsley, 2026-12-09): a skeleton appears only when loading takes longer than 300ms. Faster than that, the page shows nothing new until the content arrives, since a skeleton that flashes and vanishes reads as a flicker.
 - **Coming back to HQ** (Kingsley, 2026-12-09): when the member returns to HQ after more than a minute away (switching back to the app or the tab), it refreshes the page's data in place, with no reload, no jump in scroll and no spinner unless it takes over a second. Spots left, the sign-up list, What I owe and the closing queue are never a morning old. HQ has no pull-to-refresh of its own: the browser has one, and a second fights it.
 - **After a tap** (Kingsley, 2026-12-09): a tap that changes only the member's own things and almost never fails (ticking their own task, starring a file, Like, a settings switch, reordering home's boxes) shows its result at once; if saving fails, the control goes back and an error toast says so. Anything other people compete for, or that involves money, waits for the server with the button's loading state: signing up (a spot may be gone), Accept spot, recording a payment, closing an event. HQ never shows "Signed up" for a sign-up that hasn't gone through.
@@ -4380,6 +4414,13 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **Not found:** "This {event} doesn't exist or was deleted.", with a default button back to the list ("Back to Events"), as the offline page has "Try again".
 - **Offline:** an attention flash under the app bar: "You're offline. Changes won't save until you reconnect." The offline page (installed app) is a whole-page empty state: "You're offline", "HQ needs a connection to load this page.", "Try again".
 - **An action failed:** an error toast: "Couldn't sign you up. Try again." The button returns to its normal state, and what was typed stays.
+- **An action took too long** (no answer in 15 seconds): the same error toast with the connection named, "Couldn't sign you up. Check your connection and try again.", and the button back to normal. **Trying again is always safe:** if the first try did reach HQ, the second one finds it done and says so ("Signed up."), never signing up, paying or posting twice.
+- **Pressing twice:** while an action is sending, its button shows its loading state ("Signing up…") and ignores more taps, clicks and Enter, so a double tap does it once.
+- **Something went wrong** (Kingsley, 2026-12-09: "how to catch errors gracefully"): a mistake in HQ's own code, not a lost connection. It's caught as close as possible to where it happened, so the rest of HQ keeps working, and it's reported to us automatically (no technical detail is ever shown to the member: no error message, code or "stack"):
+  - **In one box** (a home block, a box on a page): the box shows "Couldn't load your tasks." with "Try again", as when it fails to load.
+  - **In a page:** the page's content becomes a danger flash, "Something went wrong on this page. Reload it to try again.", with a default "Reload page". The app bar, tab bar, sidebar and menu still work, so the member can go elsewhere.
+  - **In HQ itself** (the frame around every page): a plain page with no app bar or menu, the chapter's 48px logo mark, "Something went wrong" (as the sign-in page's heading), "Reload HQ to try again. If it keeps happening, tell an officer." in `fg-muted`, and a full-width default "Reload HQ".
+- **Signed out while working** (the session ended, the password was changed on another device, or an admin signed them out): the next thing that saves doesn't fail silently and doesn't throw away what was typed. A dialog (a sheet on phones), "You're signed out", says "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed." with a green "Sign in" and a default "Not now". Signing in returns to the same page with the form filled in as it was; then the member presses Save again. "Not now" leaves the page as it is, and the next save asks again. Passwords are never kept this way.
 
 ### Family tree diagram
 The family tree's Tree view (see Screens designed so far › Family tree). Laid out the way family trees are drawn on paper and on APOonline: top to bottom, one generation per level.
