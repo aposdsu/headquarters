@@ -741,7 +741,18 @@ describe("The test-only setting (criteria 8 and 9)", () => {
     expect(() =>
       checkTestSettings({ VERCEL_ENV: "production", APP_SWITCHES: "off" }),
     ).toThrow();
-    expect(() => checkTestSettings({ VERCEL_ENV: "production" })).not.toThrow();
+    // #56 also makes production require its variables, so supply them here.
+    expect(() =>
+      checkTestSettings({
+        VERCEL_ENV: "production",
+        DATABASE_URL: "x",
+        DATABASE_URL_UNPOOLED: "x",
+        BETTER_AUTH_SECRET: "x",
+        BETTER_AUTH_URL: "x",
+        NEON_API_KEY: "x",
+        NEON_PROJECT_ID: "x",
+      }),
+    ).not.toThrow();
     expect(() => checkTestSettings({})).not.toThrow();
     expect(() =>
       checkTestSettings({ VERCEL_ENV: "preview", APP_SWITCHES: "on" }),

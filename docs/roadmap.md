@@ -68,7 +68,7 @@ The order inside the milestone, so that each step stands on the one before:
    - The About page (`/about`, the home page address Google is given) and the privacy notice on `app.aposdsu.org`, both linked from the sign-in screen at `app.aposdsu.org`, then Google's branding check, sent by about December 5. This also covers sign in with Google, which needs no other review.
    - A first working version of calendar reading, live on the real web address behind its feature switch: connect a Google Calendar on Google's permission screen, see your own events in HQ (the Events page's List view), show or hide each of your calendars, and disconnect. The heat map moved to milestone 2 (client decision, 2026-12-04). The review should ask for every calendar permission HQ will need, including adding the events members sign up for, for the tech lead to confirm.
    - A short video of that flow, then Google's permission review, sent by about December 10. Google says the review can take up to 10 days.
-3. **Chapter settings and the setup checklist,** with terms, account types (National ID and graduation class are built-in profile fields) and the Menu group (which pages show, their order and the chapter's links; client decision, 2026-12-06).
+3. **Chapter settings and the setup checklist,** with terms, account types (National ID, graduation class and the fields taken from APOonline are built-in profile fields) and the Menu group (which pages show, their order and the chapter's links; client decision, 2026-12-06).
 4. **Groups, positions, roles and grants** (with one page to assign every position, and the empty-positions warning, client decision 2026-12-06):
    - The position picker lists only people already in HQ, current members before alumni, with no inviting from it, and a position can be moved to another group without making it again, from the current term onward, with past terms keeping the old group (Kingsley's decisions, 2026-12-09).
    - Last-admin protection.
@@ -76,7 +76,7 @@ The order inside the milestone, so that each step stands on the one before:
    - The screen that shows where each permission comes from.
 5. **Members:**
    - Profiles and profile fields with who can see them, decided by the chapter or chosen by each member (client decision, 2026-12-06).
-   - The invitation list, the spreadsheet and APOonline imports, and records without an email.
+   - The invitation list, the spreadsheet and APOonline imports, and records without an email. The APOonline import fills the built-in fields taken from APOonline: nickname, maiden name, suffix, chapter ID number, APOonline ID and the two APOonline dates (client decision, 2026-12-10).
    - Invitation email from `notifications@app.aposdsu.org`, through the outbox and QStash, with bounces read back.
    - Onboarding.
    - Members changing their own sign-in email (after disconnecting Google sign-in), and officers changing it for them.

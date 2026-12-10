@@ -1,4 +1,5 @@
 import { and, eq, gte, inArray, lte, or, type SQL } from "drizzle-orm";
+import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -55,7 +56,7 @@ export async function loadAccess(
   db: Database,
   memberId: string,
 ): Promise<Access> {
-  const today = chapterToday();
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
 
   const [admin, held, accountType] = await Promise.all([

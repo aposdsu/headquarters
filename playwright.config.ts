@@ -23,6 +23,9 @@ const E2E_ENV = {
   BETTER_AUTH_URL: baseURL,
   // Test-only: every feature switch on, so the suite tests unfinished features.
   APP_SWITCHES: "on",
+  // Made-up chapter details for the reading pages (/about, /privacy).
+  CHAPTER_NAME: "APO",
+  CHAPTER_CONTACT_EMAIL: "contact@example.org",
 };
 // Set here so the web server and the test workers both inherit them.
 Object.assign(process.env, E2E_ENV);
