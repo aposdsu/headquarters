@@ -35,7 +35,10 @@ As a Workspace admin, in the Google Admin console:
 1. Sign up at dash.cloudflare.com as `services@`. It owns the account.
 2. Under **Manage account › Members**, invite the maintainer's own login with **Super Administrator** on the entire account. Super Administrator is the only role that can manage billing and members, so the maintainer can run everything from their own login.
 3. From the maintainer's login, add the card under **Billing**. R2 asks for one even on the free allowance.
-4. Make API tokens at the **account** level (**Manage account › Account API tokens**), never under a person's profile, so they keep working when people leave.
+4. Under **Account settings › General**, rename the account to `<Chapter>`. Otherwise it shows as "Services@…'s Account" next to the maintainer's own accounts.
+5. If `services@` signed up with a password rather than through Google, turn on two-step sign-in under its **User settings › Authentication**.
+6. Turn on R2, then set a **$1 budget alert** under **Billing**. R2 has no spending cap, so the alert is how you find out it has started charging. Alerts go to `services@`'s inbox, so forward them to the maintainer.
+7. Make API tokens at the **account** level (**Manage account › Account API tokens**), never under a person's profile, so they keep working when people leave.
 
 ## 3. Neon (the database)
 
@@ -104,7 +107,15 @@ The app uploads shared files into the chapter's Google Drive as its own account.
 
 The app only ever sees the files it uploads or that someone picks for it, never the rest of the chapter's Drive.
 
-## 10. Design file password (`DESIGN_PASSWORD`)
+## 10. Keys: in Vercel, and on your computer
+
+Each service's keys go into Vercel's environment variables: the production database and keys for **Production**, the `<slug>-dev` database for **Preview**. Mark each one **Sensitive** if Vercel offers it.
+
+To run the app on your own computer, copy `.env.example` to `.env.local` and fill in only what the feature you're working on needs, always with development values: the `<slug>-dev` database, never production. Tests don't need any keys: they run on PGlite, a database inside the test process. PostHog doesn't load on your computer at all. Run `python3 scripts/agency/check_env.py` to see which names are still missing.
+
+Each ticket that adds a service adds its variable names to `.env.example` and this guide in the same pull request.
+
+## 11. Design file password (`DESIGN_PASSWORD`)
 
 Opens the design file inside the app: `/design` shows every screen, and `/design/live` opens straight into the clickable demo. Both work on a desktop and a phone. Without this variable both addresses show "Not found". Search engines are told to skip them, and nothing in the app links to them.
 

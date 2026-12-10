@@ -38,6 +38,17 @@ The app isn't called HQ for good, so every service uses "APOSDSU" or "aposdsu-ap
 | Google Cloud | Two projects in the chapter's organization, created as `services@`: **APOSDSU App internal** (ID `aposdsu-app-internal`) and **APOSDSU App members** (ID `aposdsu-app-members`). `services@` and `kingsleyramos@aposdsu.com` are each Owner of both, so one account having a problem can't lock anyone out. No billing account. IDs can't change; display names can | Google sign-in ids and secrets, the API key | Nothing |
 | Google Search Console | Domain property `aposdsu.org`, verified by a DNS TXT record on 2026-12-09, with `services@` as its verified owner. It covers `hq.aposdsu.org`, which Google's branding check needs | Nothing | Nothing |
 
+### Not confirmed yet
+
+Steps suggested during setup that nobody has confirmed. Tick them off here once done:
+
+- Cloudflare: rename the account from "Services@app.aposdsu.org's Account" to "APOSDSU", so it's easy to spot in Kingsley's account list.
+- Cloudflare: two-step sign-in on `services@`'s Cloudflare login (only needed if it signs in with a password rather than through Google).
+- Cloudflare: R2 turned on, and a $1 budget alert set in billing. R2 has no spending cap, so the alert is how anyone finds out it has started charging. Alerts go to `services@`'s inbox, so forward them to the maintainer.
+- Gmail: DKIM signing started for `app.aposdsu.org` (**Start authentication** in the Admin console). The key is published in DNS, but whether signing is on can't be seen from outside.
+- Optional: a DMARC record of its own for `app.aposdsu.org` (TXT `_dmarc.app`, `v=DMARC1; p=none`). Without it, it uses `aposdsu.org`'s record, which already works.
+- Optional: Kingsley's personal login invited to Neon's APOSDSU organization.
+
 ### PostHog settings
 
 Set at sign-up, before any data arrives, as `docs/adr/0015-recording-how-members-use-hq.md` requires:
