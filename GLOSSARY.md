@@ -62,6 +62,9 @@ An action taken by someone whose **Grant** needs approval, waiting until its app
 **Admin**:
 A person with an HQ account (any account type, including alumni) who holds the admin role, which includes the permission to change permissions. Given by name, not through a **Position**, and not tied to a **Term**.
 
+**Audit log**:
+The record of every change made in HQ: who made it (or "a developer", for a command), what they did, to which record, and when. It keeps the record's name but never passwords, tokens or other personal details. Read by people with "See the audit log".
+
 **System admin**:
 A separate login, outside the chapter's roles, used to set up the app and recover access. It also changes **Feature switches**.
 

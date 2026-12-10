@@ -302,3 +302,33 @@ export const admins = pgTable("admins", {
     .defaultNow()
     .$defaultFn(now),
 });
+
+/**
+ * Who changed what, and when (#26). One entry per action, written in the
+ * same transaction as the change. It holds the record's id and name and a
+ * summary in words, never the action's input, so no password, token or
+ * personal detail can end up here.
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    // Null when a developer ran a command (ADR 0013).
+    actorMemberId: uuid("actor_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    action: text("action").notNull(),
+    summary: text("summary").notNull(),
+    recordType: text("record_type").notNull(),
+    recordId: text("record_id").notNull(),
+    recordName: text("record_name").notNull(),
+  },
+  (t) => [
+    index("audit_log_at_idx").on(t.at),
+    index("audit_log_record_idx").on(t.recordType, t.recordId),
+  ],
+);

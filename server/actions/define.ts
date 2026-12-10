@@ -1,0 +1,88 @@
+import { z } from "zod";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { auditLog } from "../db/schema.ts";
+import { can, loadAccess } from "../permissions/check.ts";
+import type { Permission } from "../permissions/list.ts";
+
+// Every change in HQ is an action (docs/adr/0011): it checks who is asking,
+// their input and their permission, then does its work and writes one audit
+// log entry in one transaction. Pages, Server Actions and route handlers only
+// call actions, so a phone app's API can call the same ones later. How to add
+// one: .claude/skills/actions/SKILL.md.
+
+/** The signed-in member an action runs for. */
+export type Actor = { memberId: string };
+
+export type ActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: "not-signed-in" }
+  | {
+      ok: false;
+      error: "invalid-input";
+      fieldErrors: Record<string, string[]>;
+    }
+  | { ok: false; error: "forbidden" };
+
+/** What the audit log keeps: words and the record's id and name, never the input. */
+export type AuditEntry = {
+  summary: string;
+  recordType: string;
+  recordId: string;
+  recordName: string;
+};
+
+export type ActionSpec<S extends z.ZodType, T> = {
+  /** Area and verb, such as "groups.rename". Stored in the audit log. */
+  name: string;
+  input: S;
+  permission: Permission;
+  /** The work. Runs inside the transaction; throw to undo everything. */
+  run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
+  audit: (input: z.output<S>, result: T) => AuditEntry;
+};
+
+export type Action<T> = (
+  db: Database,
+  actor: Actor | null,
+  input: unknown,
+) => Promise<ActionResult<T>>;
+
+export function defineAction<S extends z.ZodType, T>(
+  spec: ActionSpec<S, T>,
+): Action<T> {
+  return async (db, actor, raw) => {
+    if (!actor) return { ok: false, error: "not-signed-in" };
+
+    const parsed = spec.input.safeParse(raw);
+    if (!parsed.success) {
+      const { fieldErrors, formErrors } = z.flattenError(parsed.error);
+      return {
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: {
+          ...(formErrors.length ? { "": formErrors } : {}),
+          ...(fieldErrors as Record<string, string[]>),
+        },
+      };
+    }
+    const input = parsed.data;
+
+    // Refusals happen before the transaction, so they never hold a connection
+    // open or change anything.
+    const access = await loadAccess(db, actor.memberId);
+    if (!can(access, spec.permission)) return { ok: false, error: "forbidden" };
+
+    const data = await db.transaction(async (tx) => {
+      const result = await spec.run({ tx, actor, input });
+      await tx.insert(auditLog).values({
+        at: now(),
+        actorMemberId: actor.memberId,
+        action: spec.name,
+        ...spec.audit(input, result),
+      });
+      return result;
+    });
+    return { ok: true, data };
+  };
+}
