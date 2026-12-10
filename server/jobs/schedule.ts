@@ -77,7 +77,7 @@ async function handOver(
   try {
     await qstash.publish({
       url: appUrl(DELIVER_PATH),
-      body: {},
+      body: { job: job.key },
       delaySeconds: (job.runAt.getTime() - now().getTime()) / 1000,
       deduplicationId: `job-${job.key}`,
     });
