@@ -51,7 +51,11 @@ export type ActionSpec<S extends z.ZodType, T> = {
   /** Area and verb, such as "groups.rename". Stored in the audit log. */
   name: string;
   input: S;
-  permission: Permission;
+  /**
+   * The permission it needs, or "any-member" for something every signed-in
+   * member may do, such as uploading a file a later action attaches.
+   */
+  permission: Permission | "any-member";
   /**
    * The feature switch this action is behind, while the feature is being
    * built. When it's off for the member, the action answers not found.
@@ -101,8 +105,12 @@ export function defineAction<S extends z.ZodType, T>(
 
     // Refusals happen before the transaction, so they never hold a connection
     // open or change anything.
-    access ??= await loadAccess(db, actor.memberId);
-    if (!can(access, spec.permission)) return { ok: false, error: "forbidden" };
+    if (spec.permission !== "any-member") {
+      access ??= await loadAccess(db, actor.memberId);
+      if (!can(access, spec.permission)) {
+        return { ok: false, error: "forbidden" };
+      }
+    }
 
     try {
       const data = await db.transaction(async (tx) => {
