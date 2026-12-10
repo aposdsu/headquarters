@@ -6,6 +6,7 @@ import { can, loadAccess } from "../permissions/check.ts";
 import type { Permission } from "../permissions/list.ts";
 import { isOn } from "../features/check.ts";
 import type { Feature } from "../features/list.ts";
+import { deliverSoon, queuedWorkIn } from "../jobs/outbox.ts";
 
 // Every change in HQ is an action (docs/adr/0011): it checks who is asking,
 // their input and their permission, then does its work and writes one audit
@@ -105,6 +106,7 @@ export function defineAction<S extends z.ZodType, T>(
     if (!can(access, spec.permission)) return { ok: false, error: "forbidden" };
 
     try {
+      let queued = false;
       const data = await db.transaction(async (tx) => {
         const result = await spec.run({ tx, actor, input });
         await tx.insert(auditLog).values({
@@ -113,8 +115,11 @@ export function defineAction<S extends z.ZodType, T>(
           action: spec.name,
           ...spec.audit(input, result),
         });
+        queued = queuedWorkIn(tx);
         return result;
       });
+      // Work queued in the outbox goes out once the change has committed.
+      if (queued) await deliverSoon();
       return { ok: true, data };
     } catch (error) {
       if (error instanceof NotFound) return { ok: false, error: "not-found" };

@@ -17,6 +17,7 @@
     "db:seed": "node --env-file-if-exists=.env.local scripts/seed.ts"
   },
   "dependencies": {
+    "@upstash/qstash": "^2.13.0",
     "@vercel/functions": "^3.12.2",
     "better-auth": "1.7.30",
     "drizzle-orm": "^0.45.4",
