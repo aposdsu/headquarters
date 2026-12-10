@@ -35,7 +35,10 @@ test("Confirm a phone shows an app bar with Open menu, the logo linking home, th
   const logo = page.getByRole("link", { name: /HQ, home/ });
   await expect(logo).toBeVisible();
   const logoBox = (await logo.boundingBox())!;
-  expect(Math.abs(logoBox.x + logoBox.width / 2 - 195), "logo centred").toBeLessThan(12);
+  expect(
+    Math.abs(logoBox.x + logoBox.width / 2 - 195),
+    "logo centred",
+  ).toBeLessThan(12);
   await expect(control(page, /notifications/i).first()).toBeVisible();
   await expect(control(page, /account|Avery/i).first()).toBeVisible();
   await shot(page, testInfo, "phone-app-bar");
@@ -56,7 +59,12 @@ test("Confirm a desktop has no top bar, a sidebar top row with Search, the bell,
     if (box) expect(box.width, "no full-width bar").toBeLessThan(600);
   }
   // The sidebar's top row.
-  for (const name of [/^Search/, /Notifications/, /^Settings$/, /^Collapse sidebar$/]) {
+  for (const name of [
+    /^Search/,
+    /Notifications/,
+    /^Settings$/,
+    /^Collapse sidebar$/,
+  ]) {
     const box = await control(page, name).first().boundingBox();
     expect(box, `${name} is in the sidebar's top row`).not.toBeNull();
     expect(box!.x).toBeLessThan(280);
@@ -149,12 +157,15 @@ test("Confirm the menu shows an Officer page only to a member with its permissio
   await page.goto("/");
   const menu = await openMenu(page);
   await expectMenuOrder(page, menu, [heading("Officer"), link("Money")]);
+  // Jordan's Treasurer position is in the Executive Board group, so the
+  // executive board's permissions come too (Reports, Closing queue, ...).
+  await expectMenuOrder(page, menu, [link("Closing queue"), link("Reports")]);
   await expectNotInMenu(page, menu, [
     heading("Admin"),
     link("Permissions"),
     link("Audit log"),
     link("Setup checklist"),
-    link("Closing queue"),
+    link("Manage shared files"),
     link("Groups and positions"),
   ]);
 });
@@ -191,11 +202,18 @@ test("Confirm the phone's tab bar holds the top group in order, as equal tabs, w
     const box = await item.boundingBox();
     if (!box || box.y < height - 80) continue;
     const name =
-      (await item.getAttribute("aria-label")) ?? ((await item.innerText()) || "");
+      (await item.getAttribute("aria-label")) ??
+      ((await item.innerText()) || "");
     tabs.push({ name: name.trim(), width: box.width });
   }
-  expect(tabs.map((t) => t.name)).toEqual(["Home", "Events", "Requirements", "What I owe"]);
-  for (const t of tabs) expect(Math.abs(t.width - tabs[0].width)).toBeLessThan(1.5);
+  expect(tabs.map((t) => t.name)).toEqual([
+    "Home",
+    "Events",
+    "Requirements",
+    "What I owe",
+  ]);
+  for (const t of tabs)
+    expect(Math.abs(t.width - tabs[0].width)).toBeLessThan(1.5);
   await shot(page, testInfo, "tab-bar");
 });
 
@@ -219,7 +237,9 @@ test("Confirm the account menu holds Your profile, Settings and Sign out", async
 }, testInfo) => {
   await signIn(context, SEEDED.exec);
   await page.goto("/");
-  await click(control(page, isPhone(page) ? /account|Avery/i : /Avery/).first());
+  await click(
+    control(page, isPhone(page) ? /account|Avery/i : /Avery/).first(),
+  );
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
   for (const name of ["Your profile", "Settings", "Sign out"]) {
@@ -255,7 +275,10 @@ test("Confirm a keyboard user reaches a Skip to content link first, every top-gr
     seen.add(info.name);
   }
   for (const name of ["Home", "Events", "Requirements", "What I owe"]) {
-    expect([...seen].some((n) => n === name), `Tab reaches "${name}"`).toBe(true);
+    expect(
+      [...seen].some((n) => n === name),
+      `Tab reaches "${name}"`,
+    ).toBe(true);
   }
   // Using the skip link moves focus to the page's title.
   await page.reload();
@@ -273,4 +296,3 @@ test("Confirm a page behind sign-in sends a signed-out visitor to the sign-in ad
   expect(new URL(page.url()).pathname).toBe("/");
   expect(decodeURIComponent(new URL(page.url()).search)).toContain("/tasks");
 });
-

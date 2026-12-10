@@ -24,7 +24,10 @@ export function needsDatabase() {
     if (process.env.CI) {
       expect(process.env.DATABASE_URL, "CI must set DATABASE_URL").toBeTruthy();
     } else {
-      test.skip(!process.env.DATABASE_URL, "Needs DATABASE_URL (a seeded Postgres).");
+      test.skip(
+        !process.env.DATABASE_URL,
+        "Needs DATABASE_URL (a seeded Postgres).",
+      );
     }
   });
 }
@@ -43,9 +46,7 @@ export async function click(target: Locator) {
 }
 
 export const control = (scope: Page | Locator, name: string | RegExp) =>
-  scope
-    .getByRole("button", { name })
-    .or(scope.getByRole("link", { name }));
+  scope.getByRole("button", { name }).or(scope.getByRole("link", { name }));
 
 /**
  * The menu: the drawer opened by "Open menu" on a phone, the sidebar on a
@@ -86,22 +87,37 @@ export const link = (name: string): Entry => [name, "link"];
 export const heading = (name: string): Entry => [name, "text"];
 
 /** Every entry is in the menu, from top to bottom in the order given. */
-export async function expectMenuOrder(page: Page, scope: Locator, entries: Entry[]) {
+export async function expectMenuOrder(
+  page: Page,
+  scope: Locator,
+  entries: Entry[],
+) {
   let previous = -1;
   for (const [name, kind] of entries) {
     await expect
-      .poll(() => yOf(page, scope, name, kind), { message: `"${name}" in the menu` })
+      .poll(() => yOf(page, scope, name, kind), {
+        message: `"${name}" in the menu`,
+      })
       .not.toBeNull();
     const y = (await yOf(page, scope, name, kind))!;
-    expect(y, `"${name}" comes after the entry before it`).toBeGreaterThan(previous);
+    expect(y, `"${name}" comes after the entry before it`).toBeGreaterThan(
+      previous,
+    );
     previous = y;
   }
 }
 
 /** None of these is in the menu. */
-export async function expectNotInMenu(page: Page, scope: Locator, entries: Entry[]) {
+export async function expectNotInMenu(
+  page: Page,
+  scope: Locator,
+  entries: Entry[],
+) {
   for (const [name, kind] of entries) {
-    expect(await yOf(page, scope, name, kind), `"${name}" is not in the menu`).toBeNull();
+    expect(
+      await yOf(page, scope, name, kind),
+      `"${name}" is not in the menu`,
+    ).toBeNull();
   }
 }
 
