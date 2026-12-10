@@ -59,7 +59,14 @@ An action taken by someone whose **Grant** needs approval, waiting until its app
 A person with an HQ account (any account type, including alumni) who holds the admin role, which includes the permission to change permissions. Given by name, not through a **Position**, and not tied to a **Term**.
 
 **System admin**:
-A separate login, outside the chapter's roles, used to set up the app and recover access.
+A separate login, outside the chapter's roles, used to set up the app and recover access. It also changes **Feature switches**.
+
+**Feature switch**:
+Hides one feature that's still being built until it's ready: off, on for some people (groups such as **Testers**, **Positions**, **Account types** or individual members), or on for everyone. Changed by the **System admin**, and by an **Admin** only if the system admin gives them "Change feature switches". Not for features a chapter turns on or off for good: those are chapter settings.
+_Avoid_: feature flag, toggle
+
+**Testers**:
+An ordinary **Group** of officers who try features on the live site before everyone else and report bugs. A **Feature switch** that's on for some people starts with this group chosen.
 
 **Big** and **Little**:
 Another **Member** recorded as a member's big by an officer with "Edit the family tree". A member usually has one big but can have more, from the same **Family** or another. Each big is **official** (the member belongs to that big's **Line** and **Family**, drawn with a solid line) or **unofficial** (drawn with a dotted line, and it doesn't change the member's line). A member's littles are the members whose big they are. The words stay Big and Little.

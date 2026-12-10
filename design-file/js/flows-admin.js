@@ -272,11 +272,17 @@
         { label: 'The only admin', steps: [st('permissions', { tab: 'admins', only: true }, 'No Remove button', '“Add another admin before removing them.”', null, null, D)] }
       ] },
 
-    /* ---------- Feature switches (set in code, no screen; Kingsley, 2026-12-08) and the audit log ---------- */
-    { page: 'Chapter and system admin', id: 'adm-switches', title: 'A feature on for testers', who: ['Tester'], ref: 'Feature switches and testers',
-      intro: 'HQ’s developers set each feature Off, Testers or Everyone in code. There’s no screen for it and nothing in the menu.',
+    /* ---------- Feature switches (the system admin's; Kingsley, 2026-12-09) and the audit log ---------- */
+    { page: 'Chapter and system admin', id: 'adm-switches', title: 'Switching on a feature still being built', who: ['System admin', 'Tester'], ref: 'Feature switches',
+      intro: 'Each feature still being built is Off, on for some people, or on for everyone. Admins can only change them once the system admin gives them “Change feature switches”.',
       lanes: [
-        { label: 'What testers see', steps: [st('reports-testers', {}, 'A Testers label', 'Reports, on for testers only, has it after its title. Nav items get no label.', null, null, D)] }
+        { label: 'On for some people', steps: [st('switches', {}, 'Feature switches', 'Every switch, with who sees it.', 'Taps <b>Blog</b>', null, SA),
+          st('fswitch', { id: 'blog' }, 'Blog', 'Some people: Testers and Diego Flores.', 'Taps <b>See who</b>', null, sa('blog')),
+          st('fswitch', { id: 'blog', overlay: 'who' }, '7 people see Blog', 'Everyone it reaches, each person once.', null, null, SA)] },
+        { label: 'On for everyone', from: 'blog', act: 'Picks <b>Everyone</b>', steps: [st('fswitch', { id: 'blog', state: 2 }, 'Everyone picked', 'Nothing changes until it’s saved.', 'Taps <b>Save changes</b>', null, SA),
+          st('fswitch', { id: 'blog', state: 2, overlay: 'everyone' }, 'Turn on Blog for everyone?', 'Every member sees it within a minute.', null, null, SA)] },
+        { label: 'Giving an admin the page', steps: [st('admins', {}, 'Admins', 'Nobody but the system admin can change switches to start.', 'Adds Priya Raman', null, SA), st('admins', { swOn: true, toast: U.toast('Saved.', 'ok') }, 'Saved', 'Priya finds Feature switches in her Admin menu.', null, null, SA)] },
+        { label: 'What testers see', steps: [st('reports-testers', {}, 'A Testing label', 'Reports, on for some people only, has it after its title. Nav items get no label.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-audit', title: 'Reading the audit log', who: ['Admin'], ref: 'Audit log',
       intro: 'Every change in HQ, newest first, in the chapter’s time zone. The log only reads: the record link opens the record.',

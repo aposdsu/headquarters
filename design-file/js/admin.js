@@ -355,13 +355,84 @@
   var errors0 = S.errors;
   S.errors = function (ctx, st) { if (st && st.kind === 'google') return S.googleWarn(ctx, { which: 'send' }); return errors0(ctx, st); };
 
-  /* Feature switches have no screen (Kingsley, 2026-12-08): developers set each feature Off, Testers or Everyone in HQ's
-     code, with the testers' emails beside them (DESIGN.md › Feature switches and testers). */
+  /* ================= Feature switches (Kingsley, 2026-12-09) =================
+     Features still being built: Off, Some people (groups, positions, account types, members) or Everyone. The system admin's
+     page; an admin only once the system admin gives them "Change feature switches" (DESIGN.md › Feature switches). */
+  // [key, name, what it covers, state 0 off | 1 some | 2 everyone, who (some), people reached, last changed]
+  var FSW = [['calendar-reading', 'Calendar reading', 'Members connecting Google Calendar', 1, 'Testers', 6, 'Mar 12 by Priya Raman'],
+    ['check-in', 'Check-in', 'QR check-in at events', 2, '', 0, 'Feb 27 by a developer'],
+    ['two-step-sign-in', 'Two-step sign-in', 'Two-step sign-in for admins and members', 0, '', 0, 'Never changed'],
+    ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 7, 'Mar 10 by System admin'],
+    ['blog', 'Blog', 'Posts, the Blog page and its chapter settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
+    ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
+    ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed']];
+  function fswOf(key) { return FSW.filter(function (s) { return s[0] === key; })[0] || FSW[4]; }
+  function fswLabel(s, v) { return v === 2 ? U.lbl('success', 'Everyone') : v === 1 ? U.lbl('accent', 'Some people') : U.lbl('', 'Off'); }
+  function fswWho(s, v) { return v === 1 ? s[4] + ' · ' + s[5] + ' people' : ''; }
+  // st.loading ; st.empty
+  S.switches = function (ctx, st) {
+    st = st || {};
+    var d = isD(ctx);
+    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Feature switches</h1><div class="ph-sub">Features still being built. Changes reach everyone within a minute.</div></div></div>';
+    var body;
+    if (st.empty) body = U.box({ body: U.empty({ icon: 'toggle-right', title: 'No feature switches', text: 'Every feature is out for everyone.' }) });
+    else if (st.loading) body = U.box({ body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Feature</th><th>Who sees it</th><th>Last changed</th></tr></thead><tbody>' + [60, 45, 70, 50, 65].map(function (w) { return '<tr><td><span class="skel" style="width:' + w + '%"></span></td><td><span class="skel" style="width:60%"></span></td><td><span class="skel" style="width:50%"></span></td></tr>'; }).join('') + '</tbody></table></div>' : U.skelRows(3) });
+    else if (d) body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-sw"><thead><tr><th>Feature</th><th>Who sees it</th><th>Last changed</th></tr></thead><tbody>' + FSW.map(function (s) {
+        var w = fswWho(s, s[3]);
+        return '<tr class="tr-link" data-go="sys:fswitch:' + s[0] + '"><td><a href="#" class="strong" data-go="sys:fswitch:' + s[0] + '">' + esc(s[1]) + '</a><div class="t-small muted">' + esc(s[2]) + '</div></td><td>' + fswLabel(s, s[3]) + (w ? ' <span class="t-small muted">' + esc(w) + '</span>' : '') + '</td><td class="t-small muted nw">' + esc(s[6]) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' });
+    else body = U.box({ body: FSW.map(function (s) {
+        var w = fswWho(s, s[3]);
+        return U.row({ title: s[1] + ' ', link: true, go: 'sys:fswitch:' + s[0], meta: esc(s[2]) + '<br>' + (w ? esc(w) + ' · ' : '') + (s[6] === 'Never changed' ? 'Never changed' : 'Changed ' + esc(s[6])) }).replace('</div>', ' ' + fswLabel(s, s[3]) + '</div>');
+      }).join('') });
+    return { sys: true, nav: 'switches', body: head + body, toast: st.toast };
+  };
+  // One switch. st.id ; st.state (0 | 1 | 2, the radios) ; st.none (some people, nobody chosen) ; st.overlay: everyone | off | who ; st.ready ; st.fail
+  S.fswitch = function (ctx, st) {
+    st = st || {};
+    var s = fswOf(st.id), d = isD(ctx), was = s[3], v = st.state != null ? +st.state : (st.ready ? 2 : was);
+    var radios = '<div class="field" style="margin-top:0"><div class="f-label" id="fsw-who">Who sees it</div><div role="radiogroup" aria-labelledby="fsw-who">' +
+      U.radio(v === 0, 'Off', 'Nobody sees it. Its pages answer not found.', 'rs:fswitch:state:0') +
+      U.radio(v === 1, 'Some people', 'Only the people you choose. Members who aren’t chosen don’t see it.', 'rs:fswitch:state:1');
+    if (v === 1) {
+      var people = st.none ? [] : was === 1 ? [['users', 'Testers', 'Group · 6 people']].concat(s[0] === 'reports' ? [['briefcase', 'VP Service', 'Position · Diego Flores']] : s[0] === 'blog' ? [['@df', 'Diego Flores', 'Active']] : []) : [['users', 'Testers', 'Group · 6 people']];
+      var n = s[5] || 6;
+      radios += '<div class="ad-fsw-who">' + U.input({ icon: 'search', ph: 'Add people, groups, positions or account types', state: st.none ? 'error' : '' }) +
+        (st.none ? '<div class="f-err">Choose at least one person, group, position or account type.</div>' : '<div class="box" style="margin-top:8px">' + people.map(function (p) {
+          var lead = p[0].charAt(0) === '@' ? U.av(who(p[0].slice(1)), d ? 24 : 32) : U.av(null, d ? 24 : 32, { icon: p[0] });
+          return U.chosen({ lead: lead, name: p[1], meta: p[2] }).replace('aria-label="Remove ' + p[1] + '"', 'aria-label="Remove ' + p[1] + '"' + (people.length === 1 ? ' data-act="rs:fswitch:none:true"' : ''));
+        }).join('') + '</div><p class="t-small muted" style="margin-top:8px">' + n + ' people see it. <a href="#" data-act="rs:fswitch:overlay:who">See who</a></p>') + '</div>';
+    }
+    radios += U.radio(v === 2, 'Everyone', 'Every member sees it.', 'rs:fswitch:state:2') + '</div></div>';
+    var save = v === was ? 'toast:Saved.' : v === 2 ? 'rs:fswitch:overlay:everyone' : v === 0 ? 'rs:fswitch:overlay:off' : (st.none ? 'rs:fswitch:none:true' : 'toast:Saved.');
+    if (st.fail) save = 'toast:Couldn’t change ' + s[1] + '. Try again.';
+    var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sys:switches', save);
+    var CH = s[0] === 'check-in' ? [['dev', 'turned it on for everyone.', 'Feb 27, 10:12 AM'], ['sys', 'turned it on for some people (Testers).', 'Feb 20, 3:40 PM']]
+      : s[3] === 0 ? [] : [['sys', 'turned it on for some people (' + s[4] + ').', 'Mar 14, 4:22 PM'], ['pr', 'turned it on for some people (Testers).', 'Mar 3, 11:05 AM'], ['dev', 'turned it off.', 'Mar 1, 9:30 AM']];
+    var chRows = CH.length ? CH.map(function (c) {
+      var lead = c[0] === 'sys' ? U.av(null, 32, { icon: 'shield' }) : c[0] === 'dev' ? U.av(null, 32, { icon: 'user-cog' }) : U.av(who(c[0]), 32);
+      var name = c[0] === 'sys' ? 'System admin' : c[0] === 'dev' ? 'A developer' : nm(c[0]);
+      return '<div class="row">' + lead + '<div class="row-main"><div><b>' + esc(name) + '</b> ' + esc(c[1]) + '</div><div class="row-meta">' + esc(c[2]) + '</div></div></div>';
+    }).join('') : U.emptyRow('Never changed.');
+    var changes = '<div style="margin-top:24px">' + U.box({ title: 'Changes', body: chRows }) + '</div>';
+    var flash = st.ready || (s[0] === 'check-in' && st.state == null) ? U.flash('info', 'On for everyone since Feb 27. A developer can now take this switch out of HQ.') + '<div class="set-gap"></div>' : '';
+    var overlay = '';
+    if (st.overlay === 'everyone') overlay = confirmIt(ctx, { title: 'Turn on ' + s[1] + ' for everyone?', text: 'Every member sees it within a minute.', go: 'Turn on for everyone', green: true, act: 'toast:Saved.' });
+    if (st.overlay === 'off') overlay = confirmIt(ctx, { title: 'Turn off ' + s[1] + '?', text: 'People stop seeing its pages within a minute. Nothing in it is deleted.', go: 'Turn off', act: 'toast:Saved.' });
+    if (st.overlay === 'who') {
+      var list = ['am', 'df', 'hp', 'jl', 'mc', 'mb', 'pr'].slice(0, s[5] || 6).map(function (id) { return who(id); }).sort(function (x, y) { return U.name(x) < U.name(y) ? -1 : 1; });
+      var wb = '<div class="box">' + list.map(function (m) { return '<div class="row">' + U.av(m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + esc(m.pos || m.type || '') + '</div></div></div>'; }).join('') + '</div>';
+      var close = U.btn('Close', { act: 'close-overlay', size: d ? 'md' : 'lg' });
+      overlay = isP(ctx) ? SCR.sheet(ctx, { title: (s[5] || 6) + ' people see ' + s[1], body: wb, foot: close }) : SCR.dialog(ctx, { title: (s[5] || 6) + ' people see ' + s[1], body: wb, foot: close });
+    }
+    var head = '<h1 class="t-page">' + esc(s[1]) + '</h1><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>';
+    return { sys: true, nav: 'switches', back: 'Feature switches', width: 'form', body: head + flash + '<div class="form ad-form">' + radios + '</div>' + (d ? b.deskFoot : '') + changes, actionBar: b.bar, overlay: overlay, toast: st.toast };
+  };
 
   // What testers see: Reports (on for testers only) with the Testers label after its title. remaining.js draws Reports.
   S['reports-testers'] = function (ctx, st) {
     var r = S.reports(ctx, st || {});
-    r.body = r.body.replace('>Reports</h1>', '>Reports ' + U.lbl('', 'Testers') + '</h1>');
+    r.body = r.body.replace('>Reports</h1>', '>Reports ' + U.lbl('', 'Testing') + '</h1>');
     return r;
   };
 
@@ -495,6 +566,9 @@
     var box2 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can see the System page', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find System in their Admin menu. They see the numbers but can’t change these settings.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div></div>' +
       // Its x takes them off at once (adding and removing save at once), with "Saved."
       (st.one || st.seeOff ? U.emptyRow('Only you can see the System page.') : U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' }).replace('aria-label="Remove ' + nm('pr') + '"', 'aria-label="Remove ' + nm('pr') + '" data-act="rsm:admins:seeOff=true|toast=Saved."')) }) + '</div>';
+    // "Who can change feature switches" (Kingsley, 2026-12-09): no admin to start; the system admin adds them here, never on Permissions.
+    var box3 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can change feature switches', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find Feature switches in their Admin menu and can turn features still being built on or off.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div></div>' +
+      (st.swOn ? U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' }).replace('aria-label="Remove ' + nm('pr') + '"', 'aria-label="Remove ' + nm('pr') + '" data-act="rsm:admins:swOn=|toast=Saved."') : U.emptyRow('Only you can change feature switches.')) }) + '</div>';
     var overlay = '';
     if (st.overlay === 'menu') overlay = '<div class="backdrop clear" data-act="close-overlay"></div>'; // the menu sits under its "…" (anchoredMenu)
     if (st.overlay === 'add') {
@@ -505,7 +579,7 @@
     var wn = nm(st.who || 'pr');
     if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + wn + '’s admin role?', text: wn + ' can no longer change permissions. Roles that come from positions stay.', go: 'Remove admin role', act: 'toast:Removed.' });
     if (st.overlay === 'last') overlay = refuse(ctx, 'Priya Raman is the only admin', '<p>HQ needs someone who can change permissions. Add another admin first.</p>');
-    return { sys: true, nav: 'admins', body: head + box1 + box2, overlay: overlay, toast: st.toast };
+    return { sys: true, nav: 'admins', body: head + box1 + box2 + box3, overlay: overlay, toast: st.toast };
   };
 
   /* ================= System admin: Settings ================= */

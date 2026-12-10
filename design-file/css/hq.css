@@ -3271,3 +3271,6 @@
 /* The banner folds up once the calendar scrolls (phones, Events' Day and Month) */
 .hq .bn-urgent.bn-fold { overflow: hidden; transition: height 0.2s ease; }
 .hq .cal-chip[hidden] { display: none; }
+
+/* Feature switches (2026-12-09): who sees it, indented under "Some people" */
+.ad-fsw-who { margin: 4px 0 12px 32px; }

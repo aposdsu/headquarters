@@ -725,10 +725,10 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 - No bottom bar and no sticky action bar. Primary actions sit in the page header or the detail page's right column.
 
 **The system admin login**
-- The system admin isn't a chapter member, so its login has its own short navigation: System (`gauge`), Admins (`shield`) and Settings (`settings`).
-- Phone: a three-tab bottom bar. Tablet: the same three in the rail. Desktop: the same three in the sidebar, with Help and Sign out at the bottom.
+- The system admin isn't a chapter member, so its login has its own short navigation: System (`gauge`), Admins (`shield`), Feature switches (`toggle-right`) and Settings (`settings`).
+- Phone: a four-tab bottom bar. Tablet: the same four in the rail. Desktop: the same four in the sidebar, with Help and Sign out at the bottom.
 - The app bar is unchanged. There are no member pages, no More list and no chapter links.
-- An admin given "see the System page" finds "System" in the Admin group (More on phones, the sidebar on desktop).
+- An admin given "see the System page" finds "System" in the Admin group (More on phones, the sidebar on desktop), and one given "Change feature switches" finds "Feature switches" after it.
 
 - **Skip to content** (Kingsley, 2026-12-09): every page starts with a "Skip to content" link, hidden until it has keyboard focus, that moves focus to the page's title. When HQ moves to another page without a full reload, focus goes to the new page's title (`h1`) and the page's name is announced, so a keyboard or screen reader user never starts again from the top of the sidebar.
 
@@ -2193,7 +2193,7 @@ A group added later goes before Google connection. There is no group for renamin
 - **The menu's groups** (Kingsley, 2026-12-08; The shell › The menu's groups): one box per group, and each page moves and hides **within its group** only. Nothing moves a page to another group.
 - **Above the boxes,** in small `fg-muted`: "Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and every page is in the menu."
 - **"Your pages" box,** with a counter: the top group, in menu order: Home, Events, Requirements, What I owe. Each row, 48px: a drag handle (`grip-vertical`, a 32px button), the page's 16px icon in `fg-muted` and its name in item title type, a small `fg-muted` "Phone tab" line on the three after Home, a "Show" switch, and a "…" icon button with "Move up" and "Move down". Home's row has no handle, switch or menu, and a small `fg-muted` line "Always first".
-- **"Chapter" box:** the same rows for Members, Leaderboards, Shared files, Announcements, Blog and Store. A page whose feature isn't switched on yet (Feature switches and testers) isn't listed.
+- **"Chapter" box:** the same rows for Members, Leaderboards, Shared files, Announcements, Blog and Store. A page whose feature isn't switched on yet (Feature switches) isn't listed.
 - **"Officer" box:** the same rows for Closing queue, Free time, Manage requirements, Money, Reports, Group email, Membership, and Groups and positions. Officers still see only the ones their permissions allow; hiding one hides it from everyone. Membership and Groups and positions move but can't be hidden, because they're how people get their permissions: their switch is on and disabled, with "Always shown, to people with its permission" under the name.
 - **The Admin group isn't here.** It can't be hidden or reordered, so the way back to these settings never disappears.
 - **Hiding a page** takes it out of every menu and takes its home block off every member's home page (What I owe, Announcements, Shared files). Its pages still open from a link, a notification or an email, so nothing breaks. The toast: "Hidden from the menu."
@@ -2250,23 +2250,62 @@ A group added later goes before Google connection. There is no group for renamin
 **States on every group's page:** as Member settings: skeleton rows while loading, the page failed flash with "Try again", the offline flash with every saving control disabled, and "Saved." toasts. A group the person can't open, reached by its address: the no-permission empty state.
 
 **Don't**
-- Don't put the audit log or the System page in Settings. They're their own pages in the Admin group. Feature switches have no page anywhere (Feature switches and testers).
+- Don't put the audit log or the System page in Settings. They're their own pages in the Admin group. Feature switches aren't in Settings either: they're the system admin's own page (Feature switches).
 - Don't save a list group's rows with a Save button. Each add, edit, move or remove saves on its own.
 - Don't show a group to someone who can't change anything in it.
 
-### Feature switches and testers
+### Feature switches
 
-Kingsley, 2026-12-08: feature switches are for developers only. **There's no Feature switches screen, no nav item, no permission for them and no link to them anywhere in HQ.** This replaces the admin page designed on 2026-12-04.
+Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **feature switches hide work that's still being built** until it's ready, so they belong to HQ's developers and the system admin. They are never for features the chapter turns on or off as it likes (the store, leaderboards, or the blog once it's out): those are chapter settings and the Menu's Show switch (Chapter settings › Menu), which admins change. A switch lasts only while its feature is being built and tested.
 
-- **Where they're set:** in HQ's database, changed by a developer with a command (see the feature switches decision record), never on a screen. Each feature is **Off**, **Testers** or **Everyone**, and a change takes effect at once, so a broken feature can be turned off without waiting for a deploy.
-- **Testers** is an ordinary group in Groups and positions (officers Kingsley chooses, who try a feature on the live site and report bugs). Adding or removing a tester is done there like any group.
-- **What testers see:** a page whose feature is on for testers only has a default "Testers" label after its page title, so testers know it isn't out for everyone yet. Nav items get no label.
-- **A switched-off feature** has no nav item, no home block, no links and no notifications, and its pages answer not found (as before). A setting that waits for a switch says so without pointing at a screen: "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready."
-- **Anything a chapter should turn on or off for good** (the store, leaderboards) is a chapter setting or the Menu's Show switch, never a feature switch.
-- **The audit log** records each switch change as "Changed by a developer".
+**Who can change them**
+- **The system admin,** always.
+- **An admin,** only once the system admin gives them "Change feature switches", which **no admin has to start.** It's given on the system admin's Admins page, in a box "Who can change feature switches" built like "Who can see the System page" (System admin: Admins and Settings). It isn't on the Permissions page, because admins can change every permission there and could give it to themselves.
+- **Developers** can also change a switch with a command, for when nobody can sign in (the feature switches decision record).
+
+**Where it is:** "Feature switches" (`toggle-right`), `/system/switches`, and one page per switch, `/system/switches/{name}`.
+- In the system admin's navigation, after Admins: System, Admins, Feature switches, Settings. On phones that makes four tabs.
+- For an admin given it: "Feature switches" in the Admin group, after System (More on phones, the sidebar on desktop).
+
+**The list** (list page pattern, up to 1280px)
+- **Header:** the page title "Feature switches", then a small `fg-muted` line: "Features still being built. Changes reach everyone within a minute."
+- **Desktop:** a table in a box, one row per switch in the code's order, each row a link to the switch's page:
+  - **Feature:** the name in 600 ("Blog") and what it covers in small `fg-muted` under it ("Posts, the Blog page and its chapter settings");
+  - **Who sees it:** "Off" (default label), "Some people" (accent label) with "Testers, Diego Flores · 8 people" in small `fg-muted` after it, or "Everyone" (success label);
+  - **Last changed:** small `fg-muted`, "Mar 12 by Priya Raman", "Mar 12 by a developer", or "Never changed".
+- **Phones and tablets:** one box of link rows: the name in item title type, the who-sees-it label after it, then what it covers and "Changed Mar 12 by Priya Raman" in small `fg-muted`, and the chevron.
+- **Loading:** the header row and 5 skeleton rows (phones: 3). **Empty:** "No feature switches. Every feature is out for everyone." **Failed:** the page failed flash.
+
+**A switch's page** (form page, 640px, back "Feature switches")
+- **Header:** the feature's name as the title, and what it covers under it in small `fg-muted`.
+- **"Who sees it":** radio buttons, all three always shown:
+  - **Off.** "Nobody sees it. Its pages answer not found."
+  - **Some people.** "Only the people you choose. Members who aren't chosen don't see it."
+  - **Everyone.** "Every member sees it."
+- **Choosing who** (only while Some people is picked, indented under it): the picker, placeholder "Add people, groups, positions or account types". It finds four kinds, each with its icon in the results and the chosen list:
+  - a **group** (`users`): "Testers · 6 people";
+  - a **position** (`briefcase`): "VP Service · Diego Flores", meaning whoever holds it, so a new holder gets it and the old one loses it;
+  - an **account type** (`id-card`): "Potential New Member · 18 people";
+  - a **person** (their avatar): "Jordan Lee · Active".
+  - The first time Some people is picked, the Testers group is already chosen.
+  - Under the chosen list, a small `fg-muted` line counts everyone it reaches, each person once: "8 people see it.", with a "See who" link that opens a dialog (a sheet on phones) listing them, A to Z.
+  - Some people with nobody chosen: "Choose at least one person, group, position or account type."
+- **Saving:** a green "Save changes" (the sticky action bar on phones and tablets; under the form on desktop, with "Cancel"), then the toast "Saved."
+  - To Everyone, it asks first: "Turn on Blog for everyone?", "Every member sees it within a minute.", green "Turn on for everyone".
+  - To Off from Some people or Everyone: "Turn off Blog?", "People stop seeing its pages within a minute. Nothing in it is deleted.", danger "Turn off".
+  - Failed: the error toast "Couldn't change Blog. Try again.", and the form keeps what was chosen.
+- **"Changes" box,** under the form: every change to this switch, newest first, as audit log rows: "**Priya Raman** turned it on for some people (Testers).", "Mar 12, 4:22 PM". A developer's change reads "**A developer** turned it off.", with the `user-cog` square; the system admin's, "System admin" with the `shield` square. Ten rows, then "Show more".
+- **Ready to come out:** once a switch has been on for everyone for 14 days, an info flash at the top: "On for everyone since Mar 2. A developer can now take this switch out of HQ."
+
+**What people see**
+- **A feature on for some people** shows a default "Testing" label after its page title, to the people who can see it, so they know it isn't out for everyone yet. Nav items get no label.
+- **A switched-off feature,** or one a member isn't chosen for, has no nav item, no home block, no links and no notifications, and its pages answer not found. A setting that waits for a switch says so without pointing at a screen: "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready."
+- **The audit log** records each change by name ("System admin turned on Blog for some people") or "a developer".
 
 **Don't**
-- Don't draw a screen, a menu item, a settings group or a permission for feature switches.
+- Don't make a chapter feature (the store, leaderboards, the blog once it's out) a feature switch. Admins turn those on and off in Chapter settings.
+- Don't put "Change feature switches" on the Permissions page.
+- Don't use a two-way switch. A feature switch has three states.
 - Don't tell members or officers to "turn it on in Feature switches". Say it isn't switched on yet.
 
 ### Audit log
@@ -2372,7 +2411,7 @@ Designed 2026-12-08 (Kingsley: "we still need to log each file in R2, because we
 
 ### System admin: Admins and Settings
 
-Designed 2026-12-04: the system admin login's other two pages (The shell › The system admin login). Both are in the app shell with the system admin's three items; the account menu holds only "Sign out".
+Designed 2026-12-04: two more of the system admin login's pages (The shell › The system admin login; its third is Feature switches). Both are in the app shell with the system admin's four items; the account menu holds only "Sign out".
 
 **Admins** (`/system/admins`)
 - **Header:** the page title "Admins", then a small `fg-muted` line: "Admins can change every permission in HQ. They don't need a position, and their role has no term." The primary action "Add an admin", the same name as on the chapter's Admins tab (tablet and desktop: green, in the header; phones: the `plus` icon button, `aria-label` "Add an admin").
@@ -2381,6 +2420,7 @@ Designed 2026-12-04: the system admin login's other two pages (The shell › The
 - **Removing:** "Remove Priya Raman's admin role?", "Priya Raman can no longer change permissions. Roles that come from positions stay.", danger "Remove admin role".
 - **The last admin:** the menu item opens a refusing dialog: "Priya Raman is the only admin", "HQ needs someone who can change permissions. Add another admin first.", a default "Close".
 - **"Who can see the System page"**, a second box, 24px below: "These admins find System in their Admin menu. They see the numbers but can't change these settings." Then a picker limited to admins ("Add an admin"), and the chosen list; on tablet and desktop both stop at 640px, as form fields do. Adding and removing save at once ("Saved."). Empty: a muted row, "Only you can see the System page."
+- **"Who can change feature switches"** (Kingsley, 2026-12-09), a third box, 24px below, built the same way: "These admins find Feature switches in their Admin menu and can turn features still being built on or off." The picker is limited to admins ("Add an admin"). Adding and removing save at once ("Saved."). Empty, as it starts: a muted row, "Only you can change feature switches." Removing someone's admin role takes them off this list too.
 - **No admins yet** (a new copy of HQ): the empty state in the box, `shield` icon, "No admins yet", "Add the first admin. They set up the chapter from there."
 
 **Settings** (`/system/settings`): the settings pattern, laid out as Member settings with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`). Summary lines: "Database hours on; 3 off", "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
@@ -2414,7 +2454,7 @@ Designed 2026-12-04: the system admin login's other two pages (The shell › The
 - **While the `two-step-sign-in` switch is off:** an info flash above the form, "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready.", and the fields disabled. The system admin's own two-step sign-in is always on.
 
 **Don't**
-- Don't give the system admin chapter pages. Its login has only System, Admins and Settings.
+- Don't give the system admin chapter pages. Its login has only System, Admins, Feature switches and Settings.
 - Don't save alert levels or upload values as they're typed. They save with the button, because a half-typed value would break uploads.
 
 ### Help page and tooltips
@@ -2438,7 +2478,7 @@ Designed 2026-12-04.
 | Progress rows, the "needed by now" figure | needed by now | Where you'd be if you spread this term's required amount evenly over the term. |
 | Event page, "Excused" | Excused | Excused events don't count for or against you. |
 | Status label "Waiting for approval" in the events list | Waiting for approval | The organiser hasn't closed this event yet, so its credit isn't counted. On an event you suggested: "An officer hasn't approved it yet, so only you and officers can see it." (Kingsley, 2026-12-09) |
-| The "Testers" label after a page title | Testers | Only testers see this page for now. It isn't out for everyone yet. |
+| The "Testing" label after a page title | Testing | Only some people see this page for now. It isn't out for everyone yet. |
 | System page, "Runs out early" | Runs out early | At this month's pace, the free limit runs out before it resets. |
 | Alerts, "First alert at" | Alert levels | HQ checks once a day and emails the people chosen when a meter passes a level. |
 | Closing an event, "Excused" segment | Excused | No credit, and it doesn't count against them. |
@@ -3451,7 +3491,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 ### The chapter blog (built in Spring)
 
-**Designed 2026-12-08, built in Spring** behind its own feature switch, `blog` (Feature switches and testers). Until it's on, nothing here shows: no menu item, no Chapter settings group, no notification kinds. Kingsley, 2026-12-08: "a blog, where exec or anyone in the chapter, after approval from exec, or anyone specifically with approval, can write a blog and it can be private or public. If it's public, our public website should be able to display it. Recaps or anything that can be talked about, not necessarily an important announcement." And: "we should be able to sort, filter, search etc. almost like a news feed kind of feel." It uses parts from Components: the Rich-text editor (with link preview cards), the Filter panel and its chips, the select with descriptions (Fields › Which control to use), the File upload field, the Profile photo's crop (for a 16:9 cover), Underline tabs, and the notifications page's endless list.
+**Designed 2026-12-08, built in Spring** behind its own feature switch, `blog` (Feature switches). Until it's on, nothing here shows: no menu item, no Chapter settings group, no notification kinds. Kingsley, 2026-12-08: "a blog, where exec or anyone in the chapter, after approval from exec, or anyone specifically with approval, can write a blog and it can be private or public. If it's public, our public website should be able to display it. Recaps or anything that can be talked about, not necessarily an important announcement." And: "we should be able to sort, filter, search etc. almost like a news feed kind of feel." It uses parts from Components: the Rich-text editor (with link preview cards), the Filter panel and its chips, the select with descriptions (Fields › Which control to use), the File upload field, the Profile photo's crop (for a 16:9 cover), Underline tabs, and the notifications page's endless list.
 
 **Who does what**
 - **Every member** can write a post, save drafts and submit a post for approval. No permission is needed.
@@ -3658,7 +3698,7 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You, Current, Public (a blog post), Featured (a blog post), Banner (a Notice banner, on Manage announcements) |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
-| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testers, Waiting, Removed, Account deleted, Private, Required, No change, This event, Not yet due, Hand entry off, Not connected, Off, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, No email, Couldn't read, Exec board (an announcement for the executive board only), Pop-up (an announcement, on Manage announcements), Pinned (`pin`, an announcement), For everyone (`star`, a shared file or folder starred for everyone), Scheduled, Members only (a blog post), Draft, a blog post's categories ("Recap") |
+| default | positions ("Treasurer"), Guest, Excused, Full, Sign-ups locked, Testing, Waiting, Removed, Account deleted, Private, Required, No change, This event, Not yet due, Hand entry off, Not connected, Off, Executive board, Built in, Admin, Added (`plus` icon), Taken away (`minus` icon), Next term, Not started, In progress, Hidden, Off (two-step sign-in), In Google Calendar, No email, Couldn't read, Exec board (an announcement for the executive board only), Pop-up (an announcement, on Manage announcements), Pinned (`pin`, an announcement), For everyone (`star`, a shared file or folder starred for everyone), Scheduled, Members only (a blog post), Draft, a blog post's categories ("Recap") |
 
 - **A label is never the only thing a member can tap.** It isn't a button. The one exception is a blog post's category (Kingsley, 2026-12-08: "categories as clickable labels"): a link drawn as the default label, with `control-hover` behind it on hover, the focus ring on focus, and a 44px tap area on phones and tablets, that filters the Blog by that category (The chapter blog).
 - **Clash mark:** when a chapter event overlaps an event in one of the member's shown Google calendars, its row gets an attention "Clash" label, first in its label line. On the event page it's the attention flash (see Event page). In the month calendar, an entry shows a 12px `calendar-x` icon in `attention-fg` before its title, with "Clashes with your calendar" as its accessible text. With calendar reading switched off, there are no marks.

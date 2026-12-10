@@ -24,7 +24,8 @@ The [planning sheet](https://docs.google.com/spreadsheets/d/1hXj6_-TPrSXO767bX9Z
   - If someone is already building it, the tech lead tells them on the ticket, and they adjust before opening their PR.
   - The PR for the earlier change isn't done until this is. Its description lists the tickets it changed.
 - **Every feature has its own switch** (the client's choice on 2026-12-03, Decisions needed question 7). Features are built side by side behind their switches, so one unfinished piece never holds back the rest. How switches work is in `docs/adr/0013-feature-switches.md`.
-  - A switch can be on for named testers only. As soon as a feature is ready to test, it's switched on for the officers testing it and they try it straight away. There is no waiting for a milestone to finish.
+  - A switch can be on for some people only: the Testers group, or any mix of groups, positions, account types and members. As soon as a feature is ready to test, it's switched on for the officers testing it and they try it straight away. There is no waiting for a milestone to finish.
+  - The system admin switches features on the Feature switches page, and admins only if the system admin gives them that permission (client decision, 2026-12-09). Developers keep a command for when nobody can sign in.
   - It's switched on for everyone once it has passed review, QA and the testers' checks, and the client agrees.
   - A feature that isn't ready by January 1 stays off for members until it is.
   - Switches stop releases from waiting on each other. They don't remove real order in the code: a feature that needs another feature's data (check-in needs events) still waits for that work to be merged.
@@ -58,7 +59,7 @@ The order inside the milestone, so that each step stands on the one before:
 1. **Project skeleton:**
    - The project setup, by hand because there's no Next.js stack pack: test tools, the `agency.json` commands and CI (`docs/adr/0002-stack.md`).
    - Next.js with the database and Better Auth.
-   - The one server-side permission check, the audit log and feature switches (`docs/adr/0013-feature-switches.md`).
+   - The one server-side permission check, the audit log and feature switches with their command (`docs/adr/0013-feature-switches.md`). The system admin's Feature switches page follows later in milestone 1.
    - The System page in the system admin's pages, starting with database hours and the last backup, and its alerts, with the database-hours alert (50% and 80%) on by default (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
    - The system admin login and the recovery command.
    - Error tracking and recordings of visits with PostHog on the live site, with details hidden, including the check that every kind of error arrives (`docs/adr/0015-recording-how-members-use-hq.md`), so officers' testing in December is recorded from the start.
