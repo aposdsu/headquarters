@@ -51,7 +51,7 @@ Every name, number, date, place, price and image is a placeholder.
 
 | File | What it holds |
 |---|---|
-| `css/hq.css` | HQ's tokens and components, as `DESIGN.md` specifies them |
+| `css/app.css` | HQ's tokens and components, as `DESIGN.md` specifies them |
 | `css/viewer.css` | The canvas viewer, built from the same tokens |
 | `js/screens.js` | The shell and every screen, drawn for a given width, theme and state. Also Search: its pages list with their everyday words, and the matching that fills its groups; the one-row page header, page widths, banners, the summary column, the details panel and the Settings sub-navigation |
 | `js/specimens.js` | The component sheets |

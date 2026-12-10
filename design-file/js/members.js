@@ -1078,13 +1078,13 @@
   /* ---------- The officer table in the clickable demo: the row menu's place, dragging columns, live search ---------- */
   // Sends a demo action from outside a click (a drop, an arrow key, typing): a hidden button inside the screen, clicked.
   function fire(from, act) {
-    var root = from && from.closest ? from.closest('.hq') : null; if (!root) return;
+    var root = from && from.closest ? from.closest('.app-ui') : null; if (!root) return;
     var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', act); root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b);
   }
   // A row's … menu opens under its button, 4px below, right edges aligned (upward when the row is near the bottom).
   function placeRowMenus() {
     document.querySelectorAll('.ot-rowpop:not([data-placed])').forEach(function (pop) {
-      var app = pop.closest('.hq'), btn = app && app.querySelector('[data-ot-more="' + pop.getAttribute('data-for') + '"]');
+      var app = pop.closest('.app-ui'), btn = app && app.querySelector('[data-ot-more="' + pop.getAttribute('data-for') + '"]');
       if (!btn) return;
       var a = app.getBoundingClientRect(), b = btn.getBoundingClientRect(), s = (a.width / (app.offsetWidth || a.width)) || 1;
       var top = (b.bottom - a.top) / s + 4, h = pop.offsetHeight;

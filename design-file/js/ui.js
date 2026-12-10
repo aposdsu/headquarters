@@ -1,4 +1,4 @@
-/* Component builders. Each returns an HTML string styled by css/hq.css. */
+/* Component builders. Each returns an HTML string styled by css/app.css. */
 window.U = (function () {
   var D = window.DATA, I = window.I;
   // The text of a bit of markup, read by the browser's own parser in an inert <template> (nothing runs, nothing loads),

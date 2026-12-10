@@ -12,7 +12,7 @@ import { timingSafeEqual } from "node:crypto";
 
 export const NOINDEX = { "X-Robots-Tag": "noindex, nofollow" } as const;
 
-const REALM = "HQ design file";
+const REALM = "App design file";
 
 /**
  * Checks a request for /design against the shared password.

@@ -548,7 +548,7 @@
   var NOT_DRAG = '.ft-zoom, .ft-panel, .ft-show';
   function view(dia) { var v = window.FT_VIEW; if (!v || v.key !== dia.getAttribute('data-ftkey')) return null; return v; }
   function apply(dia) { var v = view(dia), cv = dia.querySelector('.ft-cv'); if (v && cv) cv.style.transform = tf(v); }
-  function scaleOf(dia) { var app = dia.closest('.hq.app'); return app ? app.getBoundingClientRect().width / app.offsetWidth : 1; }
+  function scaleOf(dia) { var app = dia.closest('.app-ui.app'); return app ? app.getBoundingClientRect().width / app.offsetWidth : 1; }
   function zoomTo(dia, z) { var v = view(dia); if (!v) return; z = Math.max(0.25, Math.min(2, z)); v.px = v.px * z / v.z; v.py = v.py * z / v.z; v.z = z; apply(dia); }
   function inDemo(el) { return el && el.closest && el.closest('#device'); }
   document.addEventListener('pointerdown', function (e) {
@@ -591,7 +591,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     var exp = document.querySelector('#device .ft-exp'); if (!exp) return;
-    var app = exp.closest('.hq.app'); if (app && app.querySelector('.dialog, .sheet')) return;
+    var app = exp.closest('.app-ui.app'); if (app && app.querySelector('.dialog, .sheet')) return;
     var exit = exp.querySelector('[data-act="rs:family-tree:expand:"]'); if (!exit) return;
     e.preventDefault(); e.stopImmediatePropagation(); exit.click();
   }, true);
