@@ -22,8 +22,9 @@ export async function newestBackupAt(db: Database): Promise<Date | null> {
 }
 
 /**
- * Reports a missing or overdue backup to error tracking. It never throws: a
- * failed task makes QStash repeat the whole sweep, which wouldn't help.
+ * Reports a missing or overdue backup to error tracking, rather than
+ * throwing: a failed task makes QStash repeat the whole sweep, which wouldn't
+ * bring a backup. A database error still throws, so that retry can help.
  */
 export function checkBackupAge(errors: ErrorClient): DailyTask {
   return async ({ db }) => {
