@@ -166,7 +166,14 @@ window.DEMO = (function () {
     var sc = device.querySelector('.main-scroll'), top = keepScroll && sc ? sc.scrollTop : 0;
     var hours = device.querySelector('.cal-scroll'), hoursTop = keepScroll && hours ? hours.scrollTop : null; // a time grid keeps the hour it showed
     var active = document.activeElement, activeId = active && active.id, caret = active && active.selectionStart;
+    // Components › Motion: an overlay animates only when it opens. The demo redraws the whole screen on every tap, so what was already
+    // open (the same sheet, menu or backdrop) is drawn again without its opening animation.
+    var ovSig = function (el) { return el.className.replace(/\s*open-in\s*/, ' ').trim() + '|' + (el.getAttribute('aria-label') || ''); };
+    var wasOpen = {}; device.querySelectorAll('.open-in').forEach(function (el) { wasOpen[ovSig(el)] = 1; });
+    var hadBackdrop = !!device.querySelector('.backdrop');
     device.innerHTML = screen();
+    device.querySelectorAll('.open-in').forEach(function (el) { if (wasOpen[ovSig(el)]) el.style.animation = 'none'; });
+    if (hadBackdrop) device.querySelectorAll('.backdrop').forEach(function (el) { el.style.animation = 'none'; });
     wire(); // controls the screen left unwired get their standard behaviour
     fitDevice();
     var sc2 = device.querySelector('.main-scroll'); if (sc2) sc2.scrollTop = top;
