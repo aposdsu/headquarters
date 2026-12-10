@@ -8,7 +8,7 @@ To set up a new chapter's copy from scratch, follow `docs/setup-accounts.md`. Th
 
 - The Workspace's primary domain is `aposdsu.org`. It was `aposdsu.com` until 2026-12-09, when Kingsley made `aposdsu.org` primary. Existing accounts kept their addresses: Kingsley's chapter account is still `kingsleyramos@aposdsu.com`.
 - Google Cloud's organization is the Workspace's, so it's the same one either way. Its display name follows the primary domain and can take several days to change from `aposdsu.com` to `aposdsu.org`. Nothing inside it needs redoing.
-- `app.aposdsu.org` is a secondary domain in the same Workspace, so its accounts count as the chapter's own users.
+- `app.aposdsu.org` is a secondary domain in the same Workspace, so its accounts count as the chapter's own users. Its email records: Google's MX, SPF, DKIM, and a DMARC record of its own (`_dmarc.app`, `v=DMARC1; p=none`, added 2026-12-09), which can be raised to `p=quarantine` once the app has sent for a few weeks with SPF and DKIM passing.
 
 ## The app's own accounts
 
@@ -43,7 +43,6 @@ The app isn't called HQ for good, so every service uses "APOSDSU" or "aposdsu-ap
 Steps suggested during setup that nobody has confirmed. Tick them off here once done:
 
 - Gmail: DKIM signing started for `app.aposdsu.org` (**Start authentication** in the Admin console). The key is published in DNS, but whether signing is on can't be seen from outside.
-- Optional: a DMARC record of its own for `app.aposdsu.org` (TXT `_dmarc.app`, `v=DMARC1; p=none`). Without it, it uses `aposdsu.org`'s record, which already works.
 - Optional: Kingsley's personal login invited to Neon's APOSDSU organization.
 
 ### PostHog settings
