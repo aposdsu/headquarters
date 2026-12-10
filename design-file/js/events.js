@@ -471,7 +471,7 @@
   /* ---------- The form's demo behaviour: typing, the time fields, the editor's buttons, picking on the map ---------- */
   // A change made outside a click (typing, a drag) reaches the demo as a click on a hidden button carrying its action.
   function fire(from, a) {
-    var root = from && from.closest && from.closest('.hq.app'); if (!root) return;
+    var root = from && from.closest && from.closest('.app-ui.app'); if (!root) return;
     var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', a); root.appendChild(b); b.click(); b.remove();
   }
   if (typeof document !== 'undefined' && !window.__EVF_WIRED) {
@@ -490,11 +490,11 @@
     document.addEventListener('keydown', function (e) {
       var t = e.target;
       if (e.key === 'Enter' && t && t.hasAttribute && (t.hasAttribute('data-evtime') || t.hasAttribute('data-evloc'))) { e.preventDefault(); t.blur(); }
-      if (e.key === 'Escape' && t && t.closest && t.closest('.hq.app') && t.closest('.hq.app').querySelector('.evf-pop:not([hidden])')) fire(t, 'ev:fclose');
+      if (e.key === 'Escape' && t && t.closest && t.closest('.app-ui.app') && t.closest('.app-ui.app').querySelector('.evf-pop:not([hidden])')) fire(t, 'ev:fclose');
     });
     // A click outside an open list or month calendar closes it.
     document.addEventListener('mousedown', function (e) {
-      var t = e.target, app = t.closest && t.closest('.hq.app'); if (!app) return;
+      var t = e.target, app = t.closest && t.closest('.app-ui.app'); if (!app) return;
       var rb = t.closest('[data-rte]');
       if (rb) {
         e.preventDefault();

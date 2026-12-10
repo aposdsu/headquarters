@@ -1,5 +1,5 @@
 /* The design-file viewer: a canvas of frames, built with HQ's own tokens and components.
-   The viewer root is .hq.sz-chrome (desktop sizes) so .hq.sz-desktop rules never leak into the frames inside it. */
+   The viewer root is .app-ui.sz-chrome (desktop sizes) so .app-ui.sz-desktop rules never leak into the frames inside it. */
 .sz-chrome {
   --fs-title: 24px; --lh-title: 32px; --fs-item: 14px; --lh-item: 20px; --fs-body: 14px; --lh-body: 20px;
   --fs-small: 12px; --lh-small: 18px; --fs-label: 12px; --lh-label: 18px; --fs-input: 14px; --lh-input: 20px;
@@ -71,11 +71,11 @@ body { overflow: hidden; }
 .vw-demo[hidden] { display: none; }
 .vw-stage { flex: 1; position: relative; overflow: hidden; background: var(--canvas-subtle); display: grid; place-items: center; }
 .vw-device { position: absolute; left: 50%; top: 24px; transform-origin: 50% 0; border: 1px solid var(--border-default); border-radius: 12px; overflow: hidden; box-shadow: var(--overlay-shadow); background: var(--canvas); }
-.vw-device > .hq.app { height: 100%; }
+.vw-device > .app-ui.app { height: 100%; }
 .vw-note { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: 520px; width: calc(100% - 48px); }
 .vw-ph { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; }
 
-/* Specimen scaffolding (inside .hq frames) */
+/* Specimen scaffolding (inside .app-ui frames) */
 .spec-root { background: var(--canvas); min-height: 100%; }
 .spec-grid { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .cell { flex: 0 1 var(--w); max-width: 100%; min-width: 0; }
@@ -90,7 +90,7 @@ body { overflow: hidden; }
 .spec-note { margin-top: 24px !important; color: var(--fg-muted); font-size: 12px; line-height: 18px; }
 .sheet-static { border: 1px solid var(--border-default); border-radius: 12px 12px 0 0; background: var(--canvas); box-shadow: var(--overlay-shadow); overflow: hidden; }
 .dialog-static { border: 1px solid var(--border-default); border-radius: 12px; background: var(--canvas); box-shadow: var(--overlay-shadow); overflow: hidden; }
-.hq-mini { border: 1px solid var(--border-default); border-radius: 6px; overflow: hidden; }
+.app-mini { border: 1px solid var(--border-default); border-radius: 6px; overflow: hidden; }
 
 /* Documentation frames */
 .doc { max-width: 1184px; }

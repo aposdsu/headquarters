@@ -87,20 +87,20 @@
   var BOARD = [['hp', 1, '16h 30m'], ['pr', 2, '15h'], ['df', 2, '15h'], ['mc', 4, '12h'], ['ak', 5, '9h 30m'], ['gl', 6, '6h'], ['sg', 7, '5h'], ['lp', 7, '5h'], ['jl', 9, '4h 30m'], ['en', 10, '3h 30m'], ['rc', 11, '2h 45m'], ['nw', 12, '2h'], ['kt', 13, '1h 30m'], ['ed', 14, '0h'], ['lr', 14, '0h'], ['zm', 14, '0h']];
   var BOARD_FELLOW = [['hp', 1, '6'], ['ak', 2, '5'], ['jl', 2, '5'], ['df', 4, '4'], ['gl', 5, '3'], ['zm', 5, '3'], ['mc', 7, '2'], ['lp', 8, '1'], ['en', 9, '0'], ['kt', 9, '0'], ['nw', 9, '0']];
 
-  // Tasks. how: tick | form | auto | hq. st: due | overdue | waiting | sentback | done | closed | none
+  // Tasks. how: tick | form | auto | app. st: due | overdue | waiting | sentback | done | closed | none
   var TASKS = {
     todo: [
       { id: 't-int', how: 'tick', title: 'Sign up for a spring interview slot', meta: 'Was due Fri, Mar 12 · Closes Fri, May 14', st: 'overdue' },
       { id: 't-dues', how: 'auto', title: 'Pay spring dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', st: 'due' },
-      { id: 't-att', how: 'hq', title: 'Submit attendance for Blood drive volunteers', meta: 'Added by HQ · Ticks off when you submit attendance', st: 'none', go: 'event:p1' },
-      { id: 't-close', how: 'hq', title: 'Close Blood drive volunteers', meta: 'Added by HQ · Ticks off when it’s closed', st: 'none', go: 'close:p1' },
+      { id: 't-att', how: 'app', title: 'Submit attendance for Blood drive volunteers', meta: 'Added by HQ · Ticks off when you submit attendance', st: 'none', go: 'event:p1' },
+      { id: 't-close', how: 'app', title: 'Close Blood drive volunteers', meta: 'Added by HQ · Ticks off when it’s closed', st: 'none', go: 'close:p1' },
       { id: 't-waiver', how: 'form', title: 'Sign the risk waiver', meta: 'Sent Mon, Mar 8', st: 'waiting', go: 'task-form' },
       { id: 't-bylaws', how: 'tick', title: 'Read the chapter bylaws', meta: 'Due Fri, Apr 2', st: 'none' },
       { id: 't-tr', how: 'form', title: 'Spring transcript', meta: 'Due Fri, May 14', st: 'none', go: 'task-form' }
     ],
     done: [
-      { id: 't-att2', how: 'hq', title: 'Submit attendance for Chapter meeting', meta: 'Done Sun, Mar 14, when you submitted attendance', st: 'done', go: 'event:e4' },
-      { id: 't-prop', how: 'hq', title: 'Approve Hannah Park’s proposal: Add Grace Liu as event chair', meta: 'Done Thu, Mar 11, when Diego Flores decided it', st: 'done', go: 'home' },
+      { id: 't-att2', how: 'app', title: 'Submit attendance for Chapter meeting', meta: 'Done Sun, Mar 14, when you submitted attendance', st: 'done', go: 'event:e4' },
+      { id: 't-prop', how: 'app', title: 'Approve Hannah Park’s proposal: Add Grace Liu as event chair', meta: 'Done Thu, Mar 11, when Diego Flores decided it', st: 'done', go: 'home' },
       { id: 't-contact', how: 'tick', title: 'Update your contact details', meta: 'Done Tue, Feb 2', st: 'done' },
       { id: 't-fall', how: 'form', title: 'Fall transcript', meta: 'Done Mon, Jan 25', st: 'done', go: 'task-form' }
     ],

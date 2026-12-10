@@ -367,7 +367,7 @@
 
   /* ================= Audit log ================= */
   var AUDIT = [['pr', 'changed {r}’s last day from May 15 to May 8.', 'Spring 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s status to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
-    ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Beach cleanup at Mission Bay', 'Event', 'Mar 14, 6:05 PM'], ['hq', 'added a $10.00 late fee for Liam Patel on {r}.', 'Spring dues', 'Dues', 'Mar 14, 12:00 AM'],
+    ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Beach cleanup at Mission Bay', 'Event', 'Mar 14, 6:05 PM'], ['app', 'added a $10.00 late fee for Liam Patel on {r}.', 'Spring dues', 'Dues', 'Mar 14, 12:00 AM'],
     ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'turned on the jobs alert at 80%.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
     ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true]];
   // Filtered to Priya Raman, last 7 days: her two rows above and more of her changes, newest first (38 in all; the newest 10 drawn).
@@ -377,7 +377,7 @@
     ['pr', 'added the profile field {r}.', 'Hometown', 'Profile field', 'Mar 10, 7:55 PM'], ['pr', 'made {r} the executive board.', 'Executive Board', 'Group', 'Mar 9, 1:22 PM']];
   var AUDIT_GO = { Term: 'ch-terms', Event: 'event:p1', Dues: 'money-dues-form', 'System setting': 'system', 'Menu link': 'ch-menu', Position: 'position', 'Account type': 'ch-types', 'Chapter setting': 'ch-general', 'Profile field': 'profile-fields', Group: 'groups' };
   function auditWho(id, size) {
-    if (id === 'hq') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
+    if (id === 'app') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
     if (id === 'sys') return [U.av(null, size, { icon: 'shield' }), 'System admin'];
     return [U.av(who(id), size), nm(id)];
   }
@@ -635,7 +635,7 @@
   // color input is the device's own color picker. A change reaches the demo as a click on a hidden button carrying its action.
   if (typeof document !== 'undefined' && !window.__AD_WIRED) {
     window.__AD_WIRED = true;
-    var fire = function (from, a) { var root = from.closest('.hq.app'); if (!root) return; var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', a); root.appendChild(b); b.click(); b.remove(); };
+    var fire = function (from, a) { var root = from.closest('.app-ui.app'); if (!root) return; var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', a); root.appendChild(b); b.click(); b.remove(); };
     document.addEventListener('keydown', function (e) {
       var g = e.target && e.target.closest && e.target.closest('.ad-grip.is-picked'); if (!g) return;
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); var a = g.getAttribute(e.key === 'ArrowUp' ? 'data-up' : 'data-down'); if (a) fire(g, a); }
@@ -908,7 +908,7 @@
     return { sys: true, nav: 'system', back: 'System', width: d ? 'wide' : '', body: head + top + search + chips + box + pager, overlay: overlay, toast: st.toast };
   };
   function sfFire(from, act) {
-    var root = from && from.closest ? from.closest('.hq') : null; if (!root) return;
+    var root = from && from.closest ? from.closest('.app-ui') : null; if (!root) return;
     var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', act); root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b);
   }
   // Search files: the table follows what's typed (the demo).

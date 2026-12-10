@@ -17,7 +17,7 @@ const STYLE = `<style>
 .vw-top, #canvas-view, #demo-left { display: none !important; }
 .vw-stage { background: var(--canvas); }
 #device { position: fixed !important; inset: 0; width: 100% !important; height: 100% !important; transform: none !important; border: 0; border-radius: 0; box-shadow: none; }
-#device > .hq.app, #device > .hq.app.viewport { height: 100% !important; }
+#device > .app-ui.app, #device > .app-ui.app.viewport { height: 100% !important; }
 </style>`;
 
 const STARTER = `<script>
@@ -53,7 +53,7 @@ export function liveDemoHtml(indexHtml: string): string {
     throw new Error("design-file/index.html no longer loads js/viewer.js the way /design/live expects");
   }
   return html
-    .replace(/<title>[^<]*<\/title>/, "<title>HQ demo</title>")
+    .replace(/<title>[^<]*<\/title>/, "<title>App demo</title>")
     .replace("</head>", `${STYLE}\n</head>`)
     .replace(VIEWER_SCRIPT, STARTER);
 }

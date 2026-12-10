@@ -616,7 +616,7 @@
   }
   // The Link field checks a link when it's pasted, when it loses focus, or on Enter (the demo's stand-in for HQ's check).
   function afFire(input, val) {
-    var root = input.closest('.hq'); if (!root) return;
+    var root = input.closest('.app-ui'); if (!root) return;
     var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', 'af:check:' + input.getAttribute('data-r') + ':' + String(val).trim()); root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b);
   }
   document.addEventListener('paste', function (e) { var t = e.target; if (t && t.id === 'af-url') setTimeout(function () { afFire(t, t.value); }, 0); });
@@ -655,7 +655,7 @@
   document.addEventListener('drop', function (e) {
     var t = dragId && e.target.closest && e.target.closest('[data-fdrop]'); if (!t) return;
     var to = t.getAttribute('data-fdrop'); if (!dropOk(to)) return; e.preventDefault();
-    var root = t.closest('.hq'), b = document.createElement('button'); b.type = 'button'; b.hidden = true;
+    var root = t.closest('.app-ui'), b = document.createElement('button'); b.type = 'button'; b.hidden = true;
     b.setAttribute('data-act', 'af:drop:files-manage:' + dragId + '>' + to); dragId = null; clearDrag();
     if (root) { root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b); }
   });

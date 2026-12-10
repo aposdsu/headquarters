@@ -205,7 +205,7 @@ window.SCR = (function () {
   function pageWidth(id, r) { if (r && r.width === 'wide') r.width = 'full'; if (r && !r.width && (FULL.indexOf(id) >= 0 || /class="cal-(week|day|tg-head)/.test(r.body || ''))) r.width = 'full'; return r; }
   var FULL = ['home', 'roster', 'reqs', 'audit', 'close', 'report', 'members', 'store-orders', 'roster-check'];
   function shell(ctx, p) {
-    var cls = 'hq app t-' + ctx.theme + ' sz-' + ctx.size + (ctx.viewport ? ' viewport' : '');
+    var cls = 'app-ui app t-' + ctx.theme + ' sz-' + ctx.size + (ctx.viewport ? ' viewport' : '');
     var style = ctx.viewport ? ' style="--vh:' + (ctx.vh || VH[ctx.size]) + 'px"' : ' style="min-height:' + VH[ctx.size] + 'px"';
     var ov = (p.overlay || '') + (p.toast ? toastSlot(ctx, p) : '');
     // A bare page (no shell) can still have a sticky action bar on phones and tablets (onboarding): pinned to the bottom of the screen.

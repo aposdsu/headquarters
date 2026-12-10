@@ -85,7 +85,7 @@
       var tail = steps.length && steps[steps.length - 1].st.next ? '<div class="fl-end">' + steps[steps.length - 1].st.next + '</div>' : '';
       return '<section class="fl-lane' + (li ? ' branch' : '') + '"><div class="fl-lane-h">' + from + '<span class="fl-cond">' + lane.label + '</span></div><div class="fl-steps">' + (lane.from ? arrow(lane.act) : '') + body + tail + '</div></section>';
     }).join('');
-    return '<div class="hq t-' + theme + ' fl-root"><div class="fl-head"><h1>' + esc(flow.title) + '</h1><p>' + flow.intro + '</p><div class="fl-who">' + flow.who.map(function (w) { return '<span class="lbl"><span class="lt">' + esc(w) + '</span></span>'; }).join('') +
+    return '<div class="app-ui t-' + theme + ' fl-root"><div class="fl-head"><h1>' + esc(flow.title) + '</h1><p>' + flow.intro + '</p><div class="fl-who">' + flow.who.map(function (w) { return '<span class="lbl"><span class="lt">' + esc(w) + '</span></span>'; }).join('') +
       (flow.ref ? '<span class="t-small muted">DESIGN.md › ' + esc(flow.ref) + '</span>' : '') + '</div></div>' + lanes + '</div>';
   }
   // The frame is as wide as its widest lane: each step's picture, plus 150px for each arrow, plus the page padding.

@@ -1,5 +1,5 @@
 /* Component specimens: every component in DESIGN.md's Components section with its states.
-   Each specimen is function(ctx) -> HTML, rendered inside an .hq root at phone, tablet and desktop width. */
+   Each specimen is function(ctx) -> HTML, rendered inside an .app-ui root at phone, tablet and desktop width. */
 window.SPEC = (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR;
   var isD = function (ctx) { return ctx.size === 'desktop'; };
@@ -309,10 +309,10 @@ window.SPEC = (function () {
   };
 
   C.navparts = function (ctx) {
-    var sh = function (inner, w) { return '<div class="hq-mini" style="max-width:' + w + 'px">' + inner + '</div>'; };
+    var sh = function (inner, w) { return '<div class="app-mini" style="max-width:' + w + 'px">' + inner + '</div>'; };
     var bar = '<header class="appbar"><a class="home" href="#">' + U.mark(28) + '<span class="appname">APO HQ</span></a><div class="end">' + U.bell(3) + U.av(D.member(D.me), 32) + '</div></header>';
     var back = '<header class="appbar"><a class="back" href="#">' + I('chevron-left', 20) + '<span>Events</span></a><div class="end">' + U.bell(3) + U.av(D.member(D.me), 32) + '</div></header>';
-    var tb = '<div class="hq sz-phone" style="position:relative;height:72px"><nav class="tabbar">' + [['Home', 'house', 1], ['Events', 'calendar-days'], ['Members', 'users'], ['Requirements', 'list-checks'], ['More', 'menu']].map(function (t) { return '<a class="tb-item' + (t[2] ? ' cur' : '') + '" title="' + t[0] + '">' + I(t[1], 24) + '<span class="tb-lbl">' + t[0] + '</span></a>'; }).join('') + '</nav></div>';
+    var tb = '<div class="app-ui sz-phone" style="position:relative;height:72px"><nav class="tabbar">' + [['Home', 'house', 1], ['Events', 'calendar-days'], ['Members', 'users'], ['Requirements', 'list-checks'], ['More', 'menu']].map(function (t) { return '<a class="tb-item' + (t[2] ? ' cur' : '') + '" title="' + t[0] + '">' + I(t[1], 24) + '<span class="tb-lbl">' + t[0] + '</span></a>'; }).join('') + '</nav></div>';
     var rail = '<nav class="rail" style="height:auto">' + [['Home', 'house'], ['Events', 'calendar-days', 1], ['Members', 'users'], ['Requirements', 'list-checks'], ['More', 'menu']].map(function (t) { return '<a class="rail-item' + (t[2] ? ' cur' : '') + '">' + I(t[1], 24) + '<span>' + t[0] + '</span></a>'; }).join('') + '</nav>';
     var nav = '<div style="width:280px;border:1px solid var(--border-default);border-radius:6px;padding:8px">' + '<a class="nav-item cur">' + I('house', 16) + 'Home</a><a class="nav-item is-hover">' + I('calendar-days', 16) + 'Events</a><a class="nav-item">' + I('users', 16) + 'Members</a><div class="sb-group"><div class="gh">Officer</div><a class="nav-item">' + I('inbox', 16) + 'Closing queue</a></div></div>';
     return grid([cell('Phone app bar: home, with the bell and the avatar (Search is in More)', sh(bar, 390), 390), cell('App bar: back to the parent', sh(back, 390), 390), cell('Bottom tab bar, Home current', sh(tb, 390), 390),
