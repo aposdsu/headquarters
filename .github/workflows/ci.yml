@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    # Pinned: on ubuntu-latest's newer image (26.04) Playwright can't install
+    # the system fonts it needs, so `playwright install --with-deps` fails.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     # A throwaway Postgres for this run only (docs/adr/0004), reached with the
     # same pg driver as production. Integration tests use PGlite instead.
