@@ -139,6 +139,8 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 | `R2_BUCKET` | The files bucket | The bucket's name | `<slug>-files` | `<slug>-files-dev` |
 | `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token (public) | PostHog › **Settings › Project** | Yes | No: PostHog only runs on the live site |
 | `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` | Fixed for US Cloud | Yes | No |
+| `CHAPTER_NAME` | The chapter's short name; the app is called "<name> HQ" on the About page and privacy notice. Type **Config** | Your choice, such as `APO` | Yes: the live site won't build without it | Yes, the same value |
+| `CHAPTER_CONTACT_EMAIL` | The address the About page and privacy notice give for questions and deletion requests. Type **Config** | The support Google Group (decision 22 in the Decisions needed issue) | Yes: the live site won't build without it | Yes, the same value |
 
 Still to name when their tickets come: Google's sign-in ids and secrets (they need the app's return addresses first), the encryption key for Google tokens, the backup bucket's key, and PostHog's key for uploading source maps.
 
