@@ -41,7 +41,10 @@ async function loadConfig() {
   expect(existsSync(CONFIG), "playwright.screenshots.config.ts exists").toBe(
     true,
   );
-  return (await import(CONFIG)).default as {
+  // Playwright compiles this file to CommonJS, so the config can sit one level
+  // deeper (module.exports.default) than a plain ES import gives.
+  const mod = await import(CONFIG);
+  return (mod.default?.default ?? mod.default) as {
     testDir: string;
     projects: {
       name: string;
@@ -51,6 +54,7 @@ async function loadConfig() {
         screenshot?: unknown;
       };
     }[];
+    use?: { viewport?: { width: number } };
     expect?: { toHaveScreenshot?: { animations?: string } };
   };
 }
@@ -80,7 +84,9 @@ test.describe("Component screenshot tests", () => {
       "dark",
     );
     expect(config.projects).toHaveLength(2);
-    for (const p of config.projects) expect(p.use.viewport?.width).toBe(390);
+    // The width may be set once for all projects (top-level use) or per project.
+    for (const p of config.projects)
+      expect(p.use.viewport?.width ?? config.use?.viewport?.width).toBe(390);
     expect(config.expect?.toHaveScreenshot?.animations).toBe("disabled");
   });
 
