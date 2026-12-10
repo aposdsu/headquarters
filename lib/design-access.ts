@@ -25,7 +25,11 @@ export function guardDesignRequest(
   if (!password) {
     return new Response("Not found", {
       status: 404,
-      headers: { ...NOINDEX, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      headers: {
+        ...NOINDEX,
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
     });
   }
   if (!passwordMatches(authorization, password)) {
@@ -42,7 +46,10 @@ export function guardDesignRequest(
   return null;
 }
 
-function passwordMatches(authorization: string | null, password: string): boolean {
+function passwordMatches(
+  authorization: string | null,
+  password: string,
+): boolean {
   const match = /^Basic\s+(\S+)$/i.exec(authorization ?? "");
   if (!match) return false;
   const decoded = Buffer.from(match[1], "base64").toString("utf8");

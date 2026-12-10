@@ -15,7 +15,10 @@ import { liveDemoHtml } from "@/lib/design-live";
 
 const ROOT = path.join(process.cwd(), "design-file");
 
-export async function GET(request: Request, ctx: RouteContext<"/design/[[...path]]">) {
+export async function GET(
+  request: Request,
+  ctx: RouteContext<"/design/[[...path]]">,
+) {
   const denied = guardDesignRequest(
     request.headers.get("authorization"),
     process.env.DESIGN_PASSWORD,
@@ -27,7 +30,8 @@ export async function GET(request: Request, ctx: RouteContext<"/design/[[...path
   // /design/live is the clickable demo on its own, filling the window.
   const live = parts.length === 1 && parts[0] === "live";
   const file = live ? "index.html" : designFilePath(parts);
-  if (!file) return new Response("Not found", { status: 404, headers: NOINDEX });
+  if (!file)
+    return new Response("Not found", { status: 404, headers: NOINDEX });
 
   let body: string;
   try {

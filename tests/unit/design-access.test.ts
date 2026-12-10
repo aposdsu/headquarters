@@ -3,7 +3,7 @@
 // Run with: pnpm test
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import {
   designFilePath,
   guardDesignRequest,
@@ -26,7 +26,10 @@ describe("guardDesignRequest", () => {
   it("asks for the password (401) when none is given", () => {
     const res = guardDesignRequest(null, "correct horse");
     assert.equal(res?.status, 401);
-    assert.match(res?.headers.get("WWW-Authenticate") ?? "", /^Basic realm="App design file"/);
+    assert.match(
+      res?.headers.get("WWW-Authenticate") ?? "",
+      /^Basic realm="App design file"/,
+    );
     assert.equal(res?.headers.get("X-Robots-Tag"), "noindex, nofollow");
     assert.equal(res?.headers.get("Cache-Control"), "no-store");
   });
@@ -41,13 +44,23 @@ describe("guardDesignRequest", () => {
       "Bearer correct horse",
       "",
     ]) {
-      assert.equal(guardDesignRequest(header, "correct horse")?.status, 401, header);
+      assert.equal(
+        guardDesignRequest(header, "correct horse")?.status,
+        401,
+        header,
+      );
     }
   });
 
   it("lets the right password through with any username", () => {
-    assert.equal(guardDesignRequest(basic("app", "correct horse"), "correct horse"), null);
-    assert.equal(guardDesignRequest(basic("", "correct horse"), "correct horse"), null);
+    assert.equal(
+      guardDesignRequest(basic("app", "correct horse"), "correct horse"),
+      null,
+    );
+    assert.equal(
+      guardDesignRequest(basic("", "correct horse"), "correct horse"),
+      null,
+    );
     assert.equal(guardDesignRequest(basic("a", "pa:ss"), "pa:ss"), null);
   });
 });
@@ -77,7 +90,8 @@ describe("designFilePath", () => {
 
 describe("rewriteIndexLinks", () => {
   it("points index.html's css and js at /design", () => {
-    const html = '<link rel="stylesheet" href="css/app.css"><script src="js/demo.js"></script><a href="#demo">';
+    const html =
+      '<link rel="stylesheet" href="css/app.css"><script src="js/demo.js"></script><a href="#demo">';
     assert.equal(
       rewriteIndexLinks(html),
       '<link rel="stylesheet" href="/design/css/app.css"><script src="/design/js/demo.js"></script><a href="#demo">',

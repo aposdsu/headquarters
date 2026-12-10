@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    # Pinned: on ubuntu-latest's newer image (26.04) Playwright can't install
+    # the system fonts it needs, so `playwright install --with-deps` fails.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -32,13 +34,26 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      # The Linux libraries Playwright's Chromium needs, for the e2e command,
+      # at the version package.json pins. `pnpm e2e` downloads the browser itself.
+      - name: Install Playwright's system libraries
+        run: |
+          v="$(node -p "require('./package.json').devDependencies['@playwright/test']")"
+          pnpm dlx "playwright@$v" install-deps chromium
+      # e2e runs last: its web server serves the build made by the build command.
       - name: Run agency.json commands
         run: |
           set -euo pipefail
-          for key in install lint typecheck test build; do
+          for key in install lint typecheck test build e2e; do
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
-            if [ -z "$cmd" ]; then echo "::notice::$key not set in agency.json, skipped"; continue; fi
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
             echo "::group::$key: $cmd"
             bash -c "$cmd"
             echo "::endgroup::"
           done
+      - name: Keep the e2e traces when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/

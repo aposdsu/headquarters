@@ -50,7 +50,9 @@ const STARTER = `<script>
 export function liveDemoHtml(indexHtml: string): string {
   const html = rewriteIndexLinks(indexHtml);
   if (!html.includes(VIEWER_SCRIPT) || !html.includes("</head>")) {
-    throw new Error("design-file/index.html no longer loads js/viewer.js the way /design/live expects");
+    throw new Error(
+      "design-file/index.html no longer loads js/viewer.js the way /design/live expects",
+    );
   }
   return html
     .replace(/<title>[^<]*<\/title>/, "<title>App demo</title>")

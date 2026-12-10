@@ -45,3 +45,9 @@ next-env.d.ts
 !.env.example
 # No trailing slash, so a symlinked node_modules (git worktrees) is ignored too.
 node_modules
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
