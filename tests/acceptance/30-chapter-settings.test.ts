@@ -134,7 +134,7 @@ describe("Defaults (criterion 1)", () => {
       "@root/server/chapter-settings.ts",
     );
     const chapterSpecific =
-      /\bapo\b|alpha\s*phi\s*omega|sdsu|san\s*diego|aposdsu|los[\s_]angeles|california/i;
+      /\bapo\b|alpha\s*phi\s*omega|sdsu|san\s*diego|los[\s_]angeles|california/i;
 
     for (const value of Object.values(CHAPTER_SETTING_DEFAULTS)) {
       if (typeof value === "string") expect(value).not.toMatch(chapterSpecific);
