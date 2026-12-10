@@ -12,6 +12,25 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # A throwaway Postgres for this run only (docs/adr/0004), reached with the
+    # same pg driver as production. Integration tests use PGlite instead.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://app:app@localhost:5432/app
+      DATABASE_URL_UNPOOLED: postgres://app:app@localhost:5432/app
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,6 +57,13 @@ jobs:
         run: |
           v="$(node -p "require('./package.json').devDependencies['@playwright/test']")"
           pnpm dlx "playwright@$v" install-deps chromium
+      # Migrate and seed before the commands below: tests and e2e expect the
+      # made-up chapter to be there.
+      - name: Set up the throwaway database
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm db:migrate
+          pnpm db:seed
       # e2e runs last: its web server serves the build made by the build command.
       - name: Run agency.json commands
         run: |
