@@ -7,6 +7,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -451,3 +452,79 @@ export const featureSwitchAudience = pgTable(
       .nullsNotDistinct(),
   ],
 );
+
+// Background jobs (#28, docs/adr/0005). How to use them:
+// .claude/skills/side-effects/SKILL.md.
+
+/**
+ * Work outside HQ (an email, a calendar change), written in the same
+ * transaction as the change that caused it and carried out afterwards by the
+ * delivery route, with retries.
+ */
+export const outbox = pgTable(
+  "outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // One row per side effect, such as "invite-email:<invitation id>", so
+    // queueing the same one twice is ignored.
+    key: text("key").notNull().unique(),
+    // Which handler carries it out (server/jobs/handlers.ts).
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    // Steps that already succeeded, so a retry doesn't do them again.
+    doneSteps: text("done_steps")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    // A delivery working on the row holds it until then, so two deliveries
+    // at once don't both carry it out.
+    claimedUntil: timestamp("claimed_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("outbox_pending_idx")
+      .on(t.createdAt)
+      .where(sql`${t.doneAt} is null`),
+  ],
+);
+
+/**
+ * Work for later, such as a reminder, timed to a 15-minute slot
+ * (docs/adr/0004). When its slot comes it moves to the outbox.
+ */
+export const scheduledJob = pgTable(
+  "scheduled_job",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: text("key").notNull().unique(),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    runAt: timestamp("run_at", { withTimezone: true }).notNull(),
+    // When QStash was asked to call HQ at runAt. Jobs more than 7 days out
+    // wait for the daily sweep to do it.
+    handedOverAt: timestamp("handed_over_at", { withTimezone: true }),
+    // When it moved to the outbox.
+    queuedAt: timestamp("queued_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("scheduled_job_waiting_idx")
+      .on(t.runAt)
+      .where(sql`${t.queuedAt} is null`),
+  ],
+);
+
+/** Calls QStash made to HQ each day (UTC, like QStash's own daily limit), for the System page. */
+export const jobCalls = pgTable("job_calls", {
+  day: date("day").primaryKey(),
+  calls: integer("calls").notNull(),
+});
