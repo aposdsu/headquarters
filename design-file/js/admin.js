@@ -17,7 +17,7 @@
   var ic = function (name) { return '<span class="set-ic">' + I(name, 16) + '</span>'; };
   var who = function (id) { return D.member(id); };
   var nm = function (id) { return U.name(who(id)); };
-  var SEND = 'notifications@hq.aposdsu.org', CALA = 'calendar@hq.aposdsu.org';
+  var SEND = 'notifications@app.aposdsu.org', CALA = 'calendar@app.aposdsu.org';
   function failFlash(ctx) { return U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }); }
   function addBtnHead(text, act) { return U.btn(text, { size: 'sm', icon: 'plus', act: act }); }
   // Tablet and desktop: the small default button in the box header (Layout › Tablets); phones: full width under the box.
@@ -367,7 +367,7 @@
 
   /* ================= Audit log ================= */
   var AUDIT = [['pr', 'changed {r}’s last day from May 15 to May 8.', 'Spring 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s status to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
-    ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Beach cleanup at Mission Bay', 'Event', 'Mar 14, 6:05 PM'], ['hq', 'added a $10.00 late fee for Liam Patel on {r}.', 'Spring dues', 'Dues', 'Mar 14, 12:00 AM'],
+    ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Beach cleanup at Mission Bay', 'Event', 'Mar 14, 6:05 PM'], ['app', 'added a $10.00 late fee for Liam Patel on {r}.', 'Spring dues', 'Dues', 'Mar 14, 12:00 AM'],
     ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'turned on the jobs alert at 80%.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
     ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true]];
   // Filtered to Priya Raman, last 7 days: her two rows above and more of her changes, newest first (38 in all; the newest 10 drawn).
@@ -377,7 +377,7 @@
     ['pr', 'added the profile field {r}.', 'Hometown', 'Profile field', 'Mar 10, 7:55 PM'], ['pr', 'made {r} the executive board.', 'Executive Board', 'Group', 'Mar 9, 1:22 PM']];
   var AUDIT_GO = { Term: 'ch-terms', Event: 'event:p1', Dues: 'money-dues-form', 'System setting': 'system', 'Menu link': 'ch-menu', Position: 'position', 'Account type': 'ch-types', 'Chapter setting': 'ch-general', 'Profile field': 'profile-fields', Group: 'groups' };
   function auditWho(id, size) {
-    if (id === 'hq') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
+    if (id === 'app') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
     if (id === 'sys') return [U.av(null, size, { icon: 'shield' }), 'System admin'];
     return [U.av(who(id), size), nm(id)];
   }
@@ -551,11 +551,11 @@
       sec('Size caps', num('Images', e === 'cap' ? '8' : '2', 'MB', '2 MB to start, at most 5.', e === 'cap' ? 'Enter a cap of 5 MB or less. Bigger images fail on phones.' : null) + num('Documents', '10', 'MB', '10 MB to start.')) +
       // Where uploaded shared files go: chosen once in Google's picker, signed in as HQ's files account. Saved at once.
       sec('Shared file uploads', (st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
-        : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive · as files@hq.aposdsu.org') })) +
+        : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive · as files@app.aposdsu.org') })) +
         '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>') +
       '<p class="t-small muted" style="margin-top:24px">Changes apply to new uploads. Files already stored don’t change. <a href="#" data-act="toast:Defaults filled in. Save to use them.">Put back the defaults</a></p>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'rs:ss-uploads:err:quality');
-    var picker = st.overlay === 'folder' ? '<div class="backdrop"></div><div class="cm-google open-in" role="img" aria-label="Google’s own screen opens here"><div class="nd"><div class="t-section" style="color:var(--fg-default)">Google’s folder picker</div><p style="margin-top:8px">Google’s own screen opens here, signed in as files@hq.aposdsu.org, to choose the folder uploads go to. HQ draws nothing of its own while it’s open.</p><div class="btn-row" style="justify-content:center;margin-top:16px">' +
+    var picker = st.overlay === 'folder' ? '<div class="backdrop"></div><div class="cm-google open-in" role="img" aria-label="Google’s own screen opens here"><div class="nd"><div class="t-section" style="color:var(--fg-default)">Google’s folder picker</div><p style="margin-top:8px">Google’s own screen opens here, signed in as files@app.aposdsu.org, to choose the folder uploads go to. HQ draws nothing of its own while it’s open.</p><div class="btn-row" style="justify-content:center;margin-top:16px">' +
       U.btn('Demo: pick a folder', { act: 'rsm:ss-uploads:overlay=|folder=set|toast=Saved.' }) + U.btn('Demo: close it', { act: 'rs:ss-uploads:overlay:' }) + '</div></div></div>' : '';
     return frame(ctx, SYS, 'uploads', 'Uploads', '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast, overlay: picker });
   };
@@ -635,7 +635,7 @@
   // color input is the device's own color picker. A change reaches the demo as a click on a hidden button carrying its action.
   if (typeof document !== 'undefined' && !window.__AD_WIRED) {
     window.__AD_WIRED = true;
-    var fire = function (from, a) { var root = from.closest('.hq.app'); if (!root) return; var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', a); root.appendChild(b); b.click(); b.remove(); };
+    var fire = function (from, a) { var root = from.closest('.app-ui.app'); if (!root) return; var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', a); root.appendChild(b); b.click(); b.remove(); };
     document.addEventListener('keydown', function (e) {
       var g = e.target && e.target.closest && e.target.closest('.ad-grip.is-picked'); if (!g) return;
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); var a = g.getAttribute(e.key === 'ArrowUp' ? 'data-up' : 'data-down'); if (a) fire(g, a); }
@@ -908,7 +908,7 @@
     return { sys: true, nav: 'system', back: 'System', width: d ? 'wide' : '', body: head + top + search + chips + box + pager, overlay: overlay, toast: st.toast };
   };
   function sfFire(from, act) {
-    var root = from && from.closest ? from.closest('.hq') : null; if (!root) return;
+    var root = from && from.closest ? from.closest('.app-ui') : null; if (!root) return;
     var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', act); root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b);
   }
   // Search files: the table follows what's typed (the demo).

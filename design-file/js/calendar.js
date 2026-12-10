@@ -603,7 +603,7 @@
     if (root.querySelector('[data-scroll7]')) once = null;
     root.querySelectorAll('[data-pagescroll]').forEach(function (el) { var sc = el.classList.contains('fill') ? el.querySelector('.cal-daybox') || (el.classList.contains('v-list') ? el.querySelector('.cal-view') : null) : el.closest('.main-scroll'); if (sc) sc.scrollTop = +el.getAttribute('data-pagescroll'); });
     root.querySelectorAll('[data-anchor]').forEach(function (pop) {
-      var app = pop.closest('.hq.app'); if (!app) return;
+      var app = pop.closest('.app-ui.app'); if (!app) return;
       var a = app.querySelector('[data-act="' + pop.getAttribute('data-anchor') + '"]'); if (!a) return;
       var ar = a.getBoundingClientRect(), br = app.getBoundingClientRect(); if (!ar.width || !br.width || !app.offsetWidth) return;
       var k = br.width / app.offsetWidth, W = app.offsetWidth, H = app.offsetHeight, w = pop.offsetWidth, h = pop.offsetHeight;

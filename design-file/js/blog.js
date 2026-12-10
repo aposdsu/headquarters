@@ -492,7 +492,7 @@
     var addr = function (label, url, aria) { return '<div class="row bl-addr"><div class="row-main"><div class="row-title">' + label + '</div><div class="row-meta mono bl-url">' + url + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: aria, size: bsz(ctx), act: 'toast:Copied.' }) + '</div>'; };
     var reb = st.rebuild === 'failed' ? '<div class="bl-reb attn">' + I('circle-alert', 16) + '<span>The last rebuild didn’t finish. HQ tries again in a few minutes.</span></div>' : st.rebuild === 'none' ? '<div class="bl-reb t-small muted">No public posts yet, so both are empty.</div>' : '<div class="bl-reb t-small muted">Last rebuilt Mar 15, 9:41 AM</div>';
     var site = U.box({ title: 'For the chapter website', body: '<p class="t-small muted bl-site-lead">The chapter website reads public posts from these two addresses. Members-only posts and drafts are never in them.</p>' +
-      addr('RSS feed', 'https://hq.aposdsu.org/blog/feed.xml', 'Copy RSS feed address') + addr('JSON list of public posts', 'https://hq.aposdsu.org/blog/posts.json', 'Copy JSON list address') + reb });
+      addr('RSS feed', 'https://app.aposdsu.org/blog/feed.xml', 'Copy RSS feed address') + addr('JSON list of public posts', 'https://app.aposdsu.org/blog/posts.json', 'Copy JSON list address') + reb });
     var overlay = '';
     var cur = by[st.cat] || cats[0];
     if (st.overlay === 'add' || st.overlay === 'rename') {

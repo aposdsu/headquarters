@@ -1,4 +1,4 @@
-# App email: Gmail, from one sending account on hq.aposdsu.org
+# App email: Gmail, from one sending account on app.aposdsu.org
 
 - **Status:** Proposed
 - **Decided by:** tech lead, in the plan review. The client chose Gmail through Workspace and asked the tech lead to name the accounts, say where replies go, and decide how to split them.
@@ -6,7 +6,7 @@
 
 ## In plain English
 
-HQ sends its email through Gmail, from `notifications@hq.aposdsu.org`, with the app's name as the sender. A second account, `calendar@hq.aposdsu.org`, owns the chapter's calendars and sends calendar invitations. Two accounts split by job are enough: one sending account can handle more than twice HQ's busiest expected day.
+HQ sends its email through Gmail, from `notifications@app.aposdsu.org`, with the app's name as the sender. A second account, `calendar@app.aposdsu.org`, owns the chapter's calendars and sends calendar invitations. Two accounts split by job are enough: one sending account can handle more than twice HQ's busiest expected day.
 
 Replies go to a person: to the officer who sent a group email, or to the chapter's contact address for automatic emails. HQ reads delivery failures in its own mailbox, so officers can see when someone's email address doesn't work.
 
@@ -28,7 +28,7 @@ What HQ sends:
 - A busy day might be a group email to 150 members, two rounds of event reminders and the day's notifications: under 900 messages.
 - The biggest one-off is inviting the chapter. About 150 current members, plus any alumni the admins choose to invite.
 
-`hq.aposdsu.org` can be added to the chapter's Workspace as a secondary domain, with its own MX, SPF and DKIM records. Mail from a separate subdomain also keeps HQ's sending reputation apart from people's own `@aposdsu.org` mail.
+`app.aposdsu.org` can be added to the chapter's Workspace as a secondary domain, with its own MX, SPF and DKIM records. Mail from a separate subdomain also keeps HQ's sending reputation apart from people's own `@aposdsu.org` mail.
 
 ## Decision
 
@@ -36,12 +36,12 @@ What HQ sends:
 
 | Account | Job | Sender name |
 |---|---|---|
-| `notifications@hq.aposdsu.org` | Sends all app email. Reads its own inbox for delivery failures | The app's name from settings, for example "APO SDSU HQ" |
-| `calendar@hq.aposdsu.org` | Owns one calendar per requirement and sends invitations through Google Calendar | Each calendar's own name, such as "Service" |
-| `services@hq.aposdsu.org` | Owns HQ's outside services (Vercel, Neon, Cloudflare, Upstash, PostHog). Sends no email for HQ | Not used as a sender |
+| `notifications@app.aposdsu.org` | Sends all app email. Reads its own inbox for delivery failures | The app's name from settings, for example "APO SDSU HQ" |
+| `calendar@app.aposdsu.org` | Owns one calendar per requirement and sends invitations through Google Calendar | Each calendar's own name, such as "Service" |
+| `services@app.aposdsu.org` | The login for HQ's outside services except Vercel (Neon, Cloudflare, Upstash, PostHog, Google Cloud). Sends no email for HQ | Not used as a sender |
 
 - The addresses and the sender name are settings, so other chapters use their own.
-- `hq.aposdsu.org` is added to the chapter's Workspace as a secondary domain, with MX, SPF, DKIM and DMARC records. The website's DNS record for `hq` is an A record, because a CNAME can't sit beside MX records.
+- `app.aposdsu.org` is added to the chapter's Workspace as a secondary domain, with MX, SPF, DKIM and DMARC records. It doesn't name the app, so the accounts never need renaming when the name is settled (Kingsley's decision, 2026-12-09, replacing `hq.aposdsu.org`). The website is on `app.aposdsu.org` too (decided later the same day). It uses Vercel's A record, because a CNAME can't sit beside the mail records, so the two don't interfere.
 - How HQ signs in as these accounts is in "How HQ signs in to Google".
 
 ### Split by job, not by volume
@@ -76,7 +76,7 @@ What HQ sends:
 
 ## Consequences
 
-- The client adds `hq.aposdsu.org` to Workspace and creates the two accounts, from steps in `docs/setup-accounts.md`, before invitation email is tested in milestone 1.
+- Kingsley adds `app.aposdsu.org` to Workspace and creates HQ's accounts, from steps in `docs/setup-accounts.md`, before invitation email is tested in milestone 1.
 - Sending and invitations are tested in the first week, because the Nonprofits limits are unpublished.
 - A new chapter setting: the contact address replies go to.
 

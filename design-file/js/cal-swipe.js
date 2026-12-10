@@ -108,7 +108,7 @@
       return;
     }
     var kind = kindAt(e.target); if (!kind) return;
-    var app = e.target.closest('.hq'), r = app.getBoundingClientRect(), k = r.width / app.offsetWidth || 1;
+    var app = e.target.closest('.app-ui'), r = app.getBoundingClientRect(), k = r.width / app.offsetWidth || 1;
     if (kind !== 'month' && (e.clientX - r.left < EDGE * k || r.right - e.clientX < EDGE * k)) return; // the phone's Back gesture
     g = { kind: kind, app: app, k: k, x0: e.clientX, y0: e.clientY, id: e.pointerId, locked: false, base: 0, samples: [] };
   }, true);

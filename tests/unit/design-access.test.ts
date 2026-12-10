@@ -16,7 +16,7 @@ const basic = (user: string, password: string) =>
 describe("guardDesignRequest", () => {
   it("hides /design (404) when DESIGN_PASSWORD isn't set", () => {
     for (const password of [undefined, ""]) {
-      const res = guardDesignRequest(basic("hq", "anything"), password);
+      const res = guardDesignRequest(basic("app", "anything"), password);
       assert.equal(res?.status, 404);
       assert.equal(res?.headers.get("X-Robots-Tag"), "noindex, nofollow");
       assert.equal(res?.headers.get("WWW-Authenticate"), null);
@@ -26,15 +26,15 @@ describe("guardDesignRequest", () => {
   it("asks for the password (401) when none is given", () => {
     const res = guardDesignRequest(null, "correct horse");
     assert.equal(res?.status, 401);
-    assert.match(res?.headers.get("WWW-Authenticate") ?? "", /^Basic realm="HQ design file"/);
+    assert.match(res?.headers.get("WWW-Authenticate") ?? "", /^Basic realm="App design file"/);
     assert.equal(res?.headers.get("X-Robots-Tag"), "noindex, nofollow");
     assert.equal(res?.headers.get("Cache-Control"), "no-store");
   });
 
   it("refuses a wrong password, a malformed header and other schemes", () => {
     for (const header of [
-      basic("hq", "wrong"),
-      basic("hq", "correct horse "),
+      basic("app", "wrong"),
+      basic("app", "correct horse "),
       basic("correct horse", ""),
       "Basic not-base64-at-all",
       "Basic " + Buffer.from("no colon").toString("base64"),
@@ -46,7 +46,7 @@ describe("guardDesignRequest", () => {
   });
 
   it("lets the right password through with any username", () => {
-    assert.equal(guardDesignRequest(basic("hq", "correct horse"), "correct horse"), null);
+    assert.equal(guardDesignRequest(basic("app", "correct horse"), "correct horse"), null);
     assert.equal(guardDesignRequest(basic("", "correct horse"), "correct horse"), null);
     assert.equal(guardDesignRequest(basic("a", "pa:ss"), "pa:ss"), null);
   });
@@ -55,7 +55,7 @@ describe("guardDesignRequest", () => {
 describe("designFilePath", () => {
   it("serves the viewer and its css and js", () => {
     assert.equal(designFilePath([]), "index.html");
-    assert.equal(designFilePath(["css", "hq.css"]), "css/hq.css");
+    assert.equal(designFilePath(["css", "app.css"]), "css/app.css");
     assert.equal(designFilePath(["js", "viewer.js"]), "js/viewer.js");
   });
 
@@ -67,7 +67,7 @@ describe("designFilePath", () => {
       ["js", "..", "..", "package.json"],
       ["css", "..%2F..%2F.env"],
       ["js", "viewer.js", "x"],
-      ["css", "hq.js"],
+      ["css", "app.js"],
       ["js", ".env"],
     ]) {
       assert.equal(designFilePath(parts), null, parts.join("/"));
@@ -77,10 +77,10 @@ describe("designFilePath", () => {
 
 describe("rewriteIndexLinks", () => {
   it("points index.html's css and js at /design", () => {
-    const html = '<link rel="stylesheet" href="css/hq.css"><script src="js/demo.js"></script><a href="#demo">';
+    const html = '<link rel="stylesheet" href="css/app.css"><script src="js/demo.js"></script><a href="#demo">';
     assert.equal(
       rewriteIndexLinks(html),
-      '<link rel="stylesheet" href="/design/css/hq.css"><script src="/design/js/demo.js"></script><a href="#demo">',
+      '<link rel="stylesheet" href="/design/css/app.css"><script src="/design/js/demo.js"></script><a href="#demo">',
     );
   });
 });
