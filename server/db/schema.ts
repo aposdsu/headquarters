@@ -572,7 +572,7 @@ export const storedFiles = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     key: text("key").notNull().unique(),
     bucket: text("bucket").notNull(),
-    // A name from STORED_FILE_KINDS (server/storage/rules.ts).
+    // A name from STORED_FILE_KINDS (server/storage/files.ts).
     kind: text("kind").notNull(),
     size: integer("size").notNull(),
     contentType: text("content_type").notNull(),

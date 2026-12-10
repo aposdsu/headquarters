@@ -50,6 +50,9 @@ export function getStorage(): Storage {
 }
 
 const UPLOAD_LINK_SECONDS = 15 * 60;
+// Calls that hold a row lock (confirming, deleting) must not wait on R2 forever.
+const R2_TIMEOUT_MS = 10_000;
+const timeout = () => ({ signal: AbortSignal.timeout(R2_TIMEOUT_MS) });
 const DOWNLOAD_LINK_SECONDS = 60 * 60;
 
 function objectUrl(s: Storage, bucket: string, key: string): URL {
@@ -128,7 +131,10 @@ async function send(
   key: string,
 ): Promise<Response> {
   const s = getStorage();
-  return s.fetch(await sign(s, objectUrl(s, bucket, key), { method }));
+  return s.fetch(
+    await sign(s, objectUrl(s, bucket, key), { method }),
+    timeout(),
+  );
 }
 
 /** The object's size, or null when it isn't there. */
@@ -167,7 +173,7 @@ export async function listKeys(): Promise<{ bucket: string; keys: string[] }> {
     const url = new URL(`${s.endpoint}/${s.bucket}`);
     url.searchParams.set("list-type", "2");
     if (token) url.searchParams.set("continuation-token", token);
-    const res = await s.fetch(await sign(s, url, { method: "GET" }));
+    const res = await s.fetch(await sign(s, url, { method: "GET" }), timeout());
     if (!res.ok) throw new Error(`R2 list failed with ${res.status}.`);
     const xml = await res.text();
     for (const m of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) {
