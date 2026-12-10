@@ -10,7 +10,13 @@
 //   next term    2027-08-23 .. 2027-12-17
 // "Today" is pinned to 2027-02-10 (20:00 UTC) unless a test pins another day.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -785,26 +791,20 @@ describe("CI runs every switch on, plus a switched-off set (criterion 9)", () =>
     expect(off!.env?.APP_SWITCHES).toBe("off");
     expect(off!.command).toContain("3101");
 
-    type Project = {
-      name: string;
-      testMatch?: unknown;
-      testIgnore?: unknown;
-      use?: { baseURL?: string; viewport?: { width: number } };
-    };
-    const projects = config.projects as Project[];
-    const offProject = projects.find((p) => p.name === "switches-off");
-    expect(offProject, "a project named switches-off").toBeTruthy();
-    expect(String(offProject!.testMatch)).toContain("switches-off.spec.ts");
-    expect(offProject!.use?.baseURL).toContain(":3101");
-    expect(offProject!.use?.viewport?.width).toBe(1280);
+    const projects = config.projects as { name: string }[];
+    expect(projects.map((p) => p.name).sort()).toEqual(["desktop", "phone"]);
 
-    for (const name of ["phone", "desktop"]) {
-      const p = projects.find((x) => x.name === name);
-      expect(p, name).toBeTruthy();
+    // Every switched-off spec points itself at the second server.
+    const dir = join(root, "tests/acceptance");
+    const offSpecs = readdirSync(dir).filter((f) =>
+      f.endsWith(".switches-off.spec.ts"),
+    );
+    expect(offSpecs.length).toBeGreaterThan(0);
+    for (const file of offSpecs) {
       expect(
-        String(p!.testIgnore),
-        `${name} ignores the switched-off set`,
-      ).toContain("switches-off.spec.ts");
+        readFileSync(join(dir, file), "utf8"),
+        `${file} sets a baseURL on port 3101`,
+      ).toMatch(/baseURL:\s*["'`]http:\/\/localhost:3101/);
     }
   });
 });

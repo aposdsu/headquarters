@@ -1,9 +1,12 @@
 import { test, expect } from "../support/test";
 
-// Ticket 27, criteria 1 and 9: this file runs only in the "switches-off"
-// project, against the second server started with APP_SWITCHES=off. A
+// Ticket 27, criteria 1 and 9: this file runs against the second server started with APP_SWITCHES=off. A
 // switched-off feature's page answers not found. The status is read with a
 // request so the check doesn't depend on how the not-found page looks.
+
+// The normal phone and desktop projects run this file, pointed at the second
+// server (APP_SWITCHES=off, port 3101) instead of the main one.
+test.use({ baseURL: "http://localhost:3101" });
 
 test("Confirm a page behind a switched-off feature answers not found", async ({
   context,
