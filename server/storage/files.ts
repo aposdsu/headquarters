@@ -18,7 +18,6 @@ export const STORED_FILE_KINDS = [
   "task-upload",
   "store-photo",
   "logo",
-  "backup",
 ] as const;
 
 export type StoredFileKind = (typeof STORED_FILE_KINDS)[number];

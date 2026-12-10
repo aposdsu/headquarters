@@ -576,7 +576,7 @@ export const storedFiles = pgTable(
     kind: text("kind").notNull(),
     size: integer("size").notNull(),
     contentType: text("content_type").notNull(),
-    // Null for a file HQ stored itself, such as a backup.
+    // Null once the uploader's member record is deleted.
     uploadedBy: uuid("uploaded_by").references(() => members.id, {
       onDelete: "set null",
     }),
