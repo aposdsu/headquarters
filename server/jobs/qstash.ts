@@ -108,8 +108,8 @@ export function getQStashSchedules(): QStashSchedules | null {
   });
   return {
     list: () => schedules.list(),
-    async create({ scheduleId, destination, cron }) {
-      await schedules.create({ scheduleId, destination, cron });
+    async create(schedule) {
+      await schedules.create(schedule);
     },
     delete: (scheduleId) => schedules.delete(scheduleId),
   };

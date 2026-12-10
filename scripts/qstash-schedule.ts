@@ -8,7 +8,8 @@ import { getDb } from "../server/db/index.ts";
 import { getQStashSchedules } from "../server/jobs/qstash.ts";
 import { syncSweepSchedule } from "../server/jobs/sweep-schedule.ts";
 
-if (!process.env.QSTASH_URL || !process.env.QSTASH_TOKEN) {
+const schedules = getQStashSchedules();
+if (!schedules) {
   console.log(
     "QStash isn't set up here (QSTASH_URL, QSTASH_TOKEN), so skipping the sweep schedule.",
   );
@@ -22,7 +23,7 @@ if (!process.env.BETTER_AUTH_URL) {
 
 const db = getDb();
 try {
-  await syncSweepSchedule(db, getQStashSchedules()!);
+  await syncSweepSchedule(db, schedules);
   console.log("Daily sweep scheduled.");
 } finally {
   await db.$client.end();
