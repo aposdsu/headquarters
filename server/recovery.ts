@@ -48,6 +48,11 @@ export async function recoverSystemAdmin(
     const at = now();
 
     if (options.reset) {
+      if (options.email !== undefined) {
+        throw new RecoveryError(
+          "A reset keeps the login's email. Run it again without --email.",
+        );
+      }
       if (!existing) {
         throw new RecoveryError(
           "There's no system admin login to reset. Run it without --reset to create one.",
