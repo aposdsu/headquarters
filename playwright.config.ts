@@ -8,6 +8,17 @@ const PORT = 3100;
 const baseURL = `http://localhost:${PORT}`;
 const ci = Boolean(process.env.CI);
 
+// Made-up values for the e2e server only; the sign-in helper in
+// tests/support/auth.ts signs cookies with the same secret. The database comes
+// from DATABASE_URL (CI's throwaway Postgres), never production.
+const E2E_ENV = {
+  APP_TEST_PAGES: "1",
+  BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0123456789",
+  BETTER_AUTH_URL: baseURL,
+};
+// Set here so the web server and the test workers both inherit them.
+Object.assign(process.env, E2E_ENV);
+
 export default defineConfig({
   testDir: "tests/acceptance",
   testMatch: "**/*.spec.ts",
