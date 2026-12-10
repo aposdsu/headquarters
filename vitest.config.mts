@@ -8,8 +8,8 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     // Each PGlite database is a Postgres in WebAssembly with its own memory;
-    // more files at once than this can run a laptop out of memory.
-    maxWorkers: 4,
+    // more files at once than this can run an 8 GB laptop out of memory.
+    maxWorkers: 2,
     include: [
       "tests/unit/**/*.test.ts",
       "tests/integration/**/*.test.ts",
