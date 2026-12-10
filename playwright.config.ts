@@ -7,10 +7,11 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 3100;
 const baseURL = `http://localhost:${PORT}`;
 // A second server with every feature switch off, for the short set of tests
-// that check switched-off features are hidden (docs/adr/0013).
+// that check switched-off features are hidden (docs/adr/0013). Those specs
+// (*.switches-off.spec.ts) point themselves at it with test.use({ baseURL }),
+// so they still run at both widths like every other test.
 const OFF_PORT = 3101;
 const offURL = `http://localhost:${OFF_PORT}`;
-const SWITCHES_OFF = "**/*.switches-off.spec.ts";
 const ci = Boolean(process.env.CI);
 
 // Made-up values for the e2e server only; the sign-in helper in
@@ -42,24 +43,13 @@ export default defineConfig({
     {
       // DESIGN.md › Breakpoints: phones are designed at 390px.
       name: "phone",
-      testIgnore: SWITCHES_OFF,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
     {
       name: "desktop",
-      testIgnore: SWITCHES_OFF,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 800 },
-      },
-    },
-    {
-      name: "switches-off",
-      testMatch: SWITCHES_OFF,
-      use: {
-        ...devices["Desktop Chrome"],
-        viewport: { width: 1280, height: 800 },
-        baseURL: offURL,
       },
     },
   ],
