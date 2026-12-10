@@ -209,34 +209,36 @@ window.DEMO = (function () {
     try { history[replace ? 'replaceState' : 'pushState'](null, '', h); } catch (e) { if (!replace) location.hash = h; } // pushState can be refused on some file:// pages
   }
   // Back or Forward in the browser (or a #demo/... link opened): go to the screen the address names, without a new history entry.
-  // Text from the address never carries markup, so a crafted link can't put HTML into a screen: the screen's name and every string
-  // in the &s= patch lose < > " ' and ` (no QA link uses them). The patch is cleaned before parsing and again after, for \u escapes.
-  function plain(v) {
-    if (typeof v === 'string') return v.replace(/[<>"'`]/g, '');
-    if (Array.isArray(v)) return v.map(plain);
-    if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (k) { if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') o[plain(k)] = plain(v[k]); }); return o; }
-    return v;
+  // A link from the QA scenarios page (js/qa.js) is matched to its scenario, and the screen it names and the &s= patch come from
+  // that scenario, never from the address, so a crafted link can't put its own text into a screen. Any other &s= is ignored.
+  function qaScenario(raw) {
+    if (!window.QA || !QA.all) return null;
+    var want = [raw, decodeURIComponent(raw)], hit = null;
+    QA.all().forEach(function (o) { var h = o.href.slice('#demo/'.length); if (!hit && (want.indexOf(h) >= 0 || want.indexOf(decodeURIComponent(h)) >= 0)) hit = o.row; });
+    return hit;
   }
   function fromHash() {
     var m = /^#demo\/(.+)$/.exec(location.hash || '');
     if (!m) return false;
-    var asked = plain(decodeURIComponent(m[1]));
+    var asked = decodeURIComponent(m[1]), qa = qaScenario(m[1]);
     // ?data=busy|new|edge|typical after the screen: switch the test data, then open the screen without it.
-    var dq = /\?(?:.*&)?data=(typical|busy|new|edge)\b/.exec(asked);
+    var dq = /\?(?:.*&)?data=(typical|busy|new|edge)\b/.exec(asked), SETS = { typical: 'typical', busy: 'busy', new: 'new', edge: 'edge' };
+    if (dq) dq = [dq[0], SETS[dq[1]]]; // the set's own name, never the address's text
     if (asked.indexOf('?') >= 0) asked = asked.slice(0, asked.indexOf('?'));
     // The QA scenarios page's Open links (js/qa.js): &fresh starts the set over (as if just switched to, from no screen),
     // &size= picks the width, and &s= is a JSON patch merged into the demo's state once the screen is open (a view, a tab, a dialog).
     var qs = m[1].indexOf('?') >= 0 ? new URLSearchParams(m[1].slice(m[1].indexOf('?') + 1)) : null, patch = null, qsize = qs && qs.get('size');
-    if (qs && qs.get('s')) { try { patch = plain(JSON.parse(qs.get('s').replace(/[<>`]/g, ''))); } catch (e) { patch = null; } }
+    if (qa && qa[4]) patch = JSON.parse(JSON.stringify(qa[4])); // the scenario's own patch, copied
     if (qs && qs.has('fresh')) { dataReady = true; setData(dq ? dq[1] : DATASET, { quiet: true }); S.stack = []; S.route = '__qa'; S.params = {}; S.overlay = null; S.panel = null; }
     else if (dq && (dq[1] !== DATASET || !dataReady)) { dataReady = true; setData(dq[1], { quiet: true }); }
-    if (qsize && SIZES[qsize]) { S.size = qsize; remember(); }
+    var SIZE_NAMES = { phone: 'phone', tablet: 'tablet', desktop: 'desktop' };
+    if (qsize && SIZE_NAMES[qsize]) { S.size = SIZE_NAMES[qsize]; remember(); } // the size's own name, never the address's text
     if (/[?&]popups=seen/.test(m[1])) S.mr = null; // ?popups=seen: the set's pop-ups count as seen (for screenshots of what's under them)
     var after = function () { if (patch) { merge(S, patch); render(false); } };
     if (m[1].indexOf('?') >= 0) { try { history.replaceState(null, '', '#demo/' + asked); } catch (e) { /* file:// */ } }
     if ('#demo/' + asked === hashOf()) { if (m[1].indexOf('?') >= 0) { render(false); after(); return true; } return false; }
     // Only a screen the demo knows, and the demo's own copy of its name: anything else opens Home.
-    if (qs && qs.has('fresh')) knowTarget(asked); // the QA page's own links name screens the jump list doesn't (a Busy member's profile)
+    if (qa) knowTarget(qa[3]); // a QA scenario can name a screen the jump list doesn't (a Busy member's profile)
     var target = knownTarget(asked) || knownTarget(asked.replace(/^sys:/, '')) || 'home';
     var top = S.stack[S.stack.length - 1];
     go(target, { fromHash: true, replace: !!(qs && qs.has('fresh')), pop: !!top && key(top.route, top.params) === target.replace(/^sys:/, '') });

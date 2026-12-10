@@ -105,9 +105,10 @@ window.TD = (function () {
     }
     return active;
   }
+  var SET_NAMES = { typical: 'typical', busy: 'busy', new: 'new', edge: 'edge' };
   function fromAddress() {
     var m = /[?&]data=(typical|busy|new|edge)\b/.exec((location.search || '') + '&' + (location.hash || '').replace(/^[^?]*\?/, ''));
-    return m ? m[1] : null;
+    return m ? SET_NAMES[m[1]] || null : null; // the set's own name, never the address's text
   }
 
   /* =====================================================================================================
