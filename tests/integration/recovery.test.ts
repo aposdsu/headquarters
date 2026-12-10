@@ -23,6 +23,15 @@ test("the system admin login can't reuse a chapter account's email", async () =>
   ).rejects.toThrow(RecoveryError);
 });
 
+test("a reset refuses an email instead of ignoring it", async () => {
+  const t = await createTestDb();
+  close = t.close;
+  await recoverSystemAdmin(t.db, { email: "admin@example.test" });
+  await expect(
+    recoverSystemAdmin(t.db, { reset: true, email: "new@example.test" }),
+  ).rejects.toThrow(RecoveryError);
+});
+
 test("a reset cancels the system admin's password reset links", async () => {
   const t = await createTestDb();
   close = t.close;
