@@ -618,3 +618,16 @@ export const unrecordedFiles = pgTable("unrecorded_files", {
     .defaultNow()
     .$defaultFn(now),
 });
+
+/**
+ * Each nightly backup that reached the backup bucket (#58). The backup
+ * workflow inserts the row with psql (.github/workflows/backup.yml); the
+ * daily sweep and the System page read the newest.
+ */
+export const backups = pgTable("backups", {
+  // The file's name in the bucket.
+  objectKey: text("object_key").primaryKey(),
+  finishedAt: timestamp("finished_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

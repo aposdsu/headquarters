@@ -1,4 +1,6 @@
+import { checkBackupAge } from "../backups.ts";
 import type { Database } from "../db/index.ts";
+import { createErrorClient } from "../errors.ts";
 import { runDailyStorageCheck } from "../storage/check.ts";
 import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
 import type { Handlers } from "./outbox.ts";
@@ -26,4 +28,6 @@ export const dailyTasks: DailyTask[] = [
   // Uploads never confirmed after a day, then files in R2 with no record (#36).
   async ({ db }) => void (await sweepUnconfirmedUploads(db)),
   async ({ db }) => void (await runDailyStorageCheck(db)),
+  // A missing or overdue nightly backup (#58).
+  checkBackupAge(createErrorClient(process.env)),
 ];
