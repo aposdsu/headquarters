@@ -17,6 +17,7 @@ function run(cmd: string, cmdArgs: string[]): never {
 if (process.platform === "linux") run("pnpm", args);
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
+  packageManager: string;
   devDependencies: Record<string, string>;
 };
 const version = pkg.devDependencies["@playwright/test"];
@@ -37,5 +38,8 @@ run("docker", [
   `mcr.microsoft.com/playwright:v${version}-noble`,
   "bash",
   "-c",
-  `corepack enable && pnpm install --frozen-lockfile && pnpm ${args.join(" ")}`,
+  // The image's Node has no corepack, so install the pinned pnpm with npm.
+  // pnpm can't delete the empty _tmp_* files it makes to test linking across
+  // Docker's folder mount on Windows, so remove them, keeping the exit code.
+  `npm install --global --silent ${pkg.packageManager} && pnpm install --frozen-lockfile && pnpm ${args.join(" ")}; code=$?; rm -f _tmp_*; exit $code`,
 ]);
