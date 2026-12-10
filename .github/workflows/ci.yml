@@ -77,6 +77,11 @@ jobs:
             bash -c "$cmd"
             echo "::endgroup::"
           done
+      # Compares each component example with its saved pictures (tests/README.md),
+      # using the build made above.
+      - name: Compare component screenshots
+        run: pnpm screenshots
+      # Also holds a failed screenshot's -diff.png, showing what changed.
       - name: Keep the e2e traces when a test fails
         if: failure()
         uses: actions/upload-artifact@v4

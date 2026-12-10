@@ -1,0 +1,36 @@
+# Tests
+
+- `unit/`, `integration/`: Vitest (`pnpm test`). Integration tests use PGlite (`support/db.ts`).
+- `acceptance/`: written by the test author before each ticket's code. `*.test.ts` run with Vitest, `*.spec.ts` with Playwright (`pnpm e2e`) at phone and desktop width.
+- `screenshots/`: component screenshot tests, below.
+
+## Component screenshots
+
+Each component example on the test-only page `/test/components` (`app/test/components/page.tsx`) has a saved picture at phone width (390px) in light and in dark mode. CI compares every example with its pictures and fails when one looks different, with the difference in the `playwright-traces` artifact (`*-diff.png`).
+
+Pictures depend on the operating system's fonts, so they're only taken on Linux. On Windows and macOS `pnpm screenshots` skips every test with "Screenshots only run in CI on Linux".
+
+### Add an example
+
+1. Add the component to `app/test/components/page.tsx`, once per state, each in an element with its own `data-testid`.
+2. Add a test to a spec in `tests/screenshots/` that imports `test` and `expect` from `./test`:
+
+   ```ts
+   test("primary button", async ({ page }) => {
+     await page.goto("/test/components");
+     await expect(page.getByTestId("button-primary")).toHaveScreenshot(
+       "button-primary.png",
+     );
+   });
+   ```
+
+3. Run `pnpm screenshots:update` to save its pictures.
+4. Commit the new `.png` files in `tests/screenshots/*-snapshots/` with the change.
+
+### Change a picture on purpose
+
+1. Make the change.
+2. Run `pnpm screenshots:update`.
+3. Check the changed `.png` files in the pull request's diff, and commit them.
+
+On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On Windows and macOS `scripts/on-linux.ts` runs the same command inside Playwright's Linux image, so Docker must be running. It rewrites only the pictures that changed.
