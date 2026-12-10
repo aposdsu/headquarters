@@ -29,21 +29,17 @@ const spring = {
 it("refuses a term whose dates overlap another's, by a single day too", async () => {
   await t.db.insert(terms).values(spring);
   await expect(
-    t.db
-      .insert(terms)
-      .values({
-        name: "Overlap",
-        startsOn: "2027-05-14",
-        endsOn: "2027-08-20",
-      }),
+    t.db.insert(terms).values({
+      name: "Overlap",
+      startsOn: "2027-05-14",
+      endsOn: "2027-08-20",
+    }),
   ).rejects.toThrow();
-  await t.db
-    .insert(terms)
-    .values({
-      name: "Fall 2027",
-      startsOn: "2027-05-15",
-      endsOn: "2027-12-17",
-    });
+  await t.db.insert(terms).values({
+    name: "Fall 2027",
+    startsOn: "2027-05-15",
+    endsOn: "2027-12-17",
+  });
   expect(await t.db.select().from(terms)).toHaveLength(2);
 });
 
