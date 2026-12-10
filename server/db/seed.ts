@@ -1,5 +1,20 @@
+import { defaultPermissions, type Permission } from "../permissions/list.ts";
 import type { Database } from "./index.ts";
-import { accounts, members, signInMethods } from "./schema.ts";
+import {
+  accounts,
+  accountTypes,
+  admins,
+  grants,
+  groups,
+  memberAccountTypes,
+  members,
+  positionHolders,
+  positions,
+  rolePermissions,
+  roles,
+  signInMethods,
+  terms,
+} from "./schema.ts";
 
 // The same made-up chapter every time: fixed ids and fixed times, never the
 // clock or random values, so screenshots and tests see identical data
@@ -33,7 +48,134 @@ export const seedMembers = [
     lastName: "Nguyen",
     email: "riley.nguyen@example.test",
   },
+  {
+    id: "00000000-0000-4000-8000-000000000005",
+    firstName: "Morgan",
+    lastName: "Diaz",
+    email: "morgan.diaz@example.test",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000006",
+    firstName: "Casey",
+    lastName: "Patel",
+    email: "casey.patel@example.test",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000007",
+    firstName: "Taylor",
+    lastName: "Brooks",
+    email: "taylor.brooks@example.test",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000008",
+    firstName: "Jamie",
+    lastName: "Chen",
+    email: "jamie.chen@example.test",
+  },
 ] as const;
+
+const [avery, jordan, sam, riley, morgan, casey, taylor, jamie] = seedMembers;
+
+/** A fixed uuid: `kind` tells the tables apart, `n` counts within one. */
+function fixedId(kind: number, n: number): string {
+  return `${kind.toString(16).padStart(8, "0")}-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+}
+
+// Fall 2026 is the current term on the seed date and around December 2026.
+export const seedTerms = {
+  spring2026: {
+    id: fixedId(1, 1),
+    name: "Spring 2026",
+    startsOn: "2026-01-20",
+    endsOn: "2026-05-15",
+    isCurrent: false,
+  },
+  fall2026: {
+    id: fixedId(1, 2),
+    name: "Fall 2026",
+    startsOn: "2026-08-24",
+    endsOn: "2026-12-18",
+    isCurrent: true,
+  },
+  spring2027: {
+    id: fixedId(1, 3),
+    name: "Spring 2027",
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+    isCurrent: false,
+  },
+};
+
+export const seedAccountTypes = {
+  pnm: { id: fixedId(2, 1), name: "Potential New Member", buildsOnId: null },
+  active: { id: fixedId(2, 2), name: "Active", buildsOnId: fixedId(2, 1) },
+  associate: { id: fixedId(2, 3), name: "Associate", buildsOnId: null },
+  alumni: { id: fixedId(2, 4), name: "Alumni", buildsOnId: null },
+};
+
+export const seedGroups = {
+  executiveBoard: {
+    id: fixedId(3, 1),
+    name: "Executive Board",
+    isExecutiveBoard: true,
+  },
+  service: {
+    id: fixedId(3, 2),
+    name: "Service Committee",
+    isExecutiveBoard: false,
+  },
+  // Its position is called "President", but the group has no grants.
+  alumni: {
+    id: fixedId(3, 3),
+    name: "Alumni Association",
+    isExecutiveBoard: false,
+  },
+};
+
+export const seedPositions = {
+  president: {
+    id: fixedId(4, 1),
+    groupId: seedGroups.executiveBoard.id,
+    name: "President",
+  },
+  treasurer: {
+    id: fixedId(4, 2),
+    groupId: seedGroups.executiveBoard.id,
+    name: "Treasurer",
+  },
+  serviceChair: {
+    id: fixedId(4, 3),
+    groupId: seedGroups.service.id,
+    name: "Service Chair",
+  },
+  alumniPresident: {
+    id: fixedId(4, 4),
+    groupId: seedGroups.alumni.id,
+    name: "President",
+  },
+};
+
+const role = (n: number, name: string, permissions: Permission[]) => ({
+  id: fixedId(5, n),
+  name,
+  permissions,
+});
+
+export const seedRoles = {
+  executiveBoard: role(
+    1,
+    "Executive board",
+    defaultPermissions("executive-board"),
+  ),
+  chair: role(2, "Chair", defaultPermissions("chair")),
+  eventOrganiser: role(
+    3,
+    "Event organiser",
+    defaultPermissions("event-organiser"),
+  ),
+  treasurer: role(4, "Treasurer money", defaultPermissions("treasurer")),
+  members: role(5, "Members", ["suggest-events"]),
+};
 
 /** The made-up password every seeded account signs in with. Never a real one. */
 export const SEED_PASSWORD = "made-up-password-for-the-seeded-chapter";
@@ -50,12 +192,17 @@ export const seedAccounts = seedMembers.map((m, i) => ({
   email: m.email,
 }));
 
-/** Fills an empty, migrated database with the made-up chapter, in one transaction. */
+/**
+ * Fills an empty, migrated database with the made-up chapter, in one
+ * transaction. In Fall 2026: Avery is President and Jordan Treasurer on the
+ * executive board, Sam is Service Chair, Riley is an admin, Taylor is the
+ * Alumni Association's "President" (no grants), and Jamie, a Potential New
+ * Member, holds Event organiser by name. Morgan was President last term and
+ * Casey is next term's.
+ */
 export async function seed(db: Database): Promise<void> {
+  const { spring2026, fall2026, spring2027 } = seedTerms;
   await db.transaction(async (tx) => {
-    await tx
-      .insert(members)
-      .values(seedMembers.map((m) => ({ ...m, createdAt: SEEDED_AT })));
     await tx.insert(accounts).values(
       seedAccounts.map((a) => ({
         ...a,
@@ -74,5 +221,108 @@ export async function seed(db: Database): Promise<void> {
         updatedAt: SEEDED_AT,
       })),
     );
+    await tx.insert(members).values(
+      seedMembers.map((m, i) => ({
+        ...m,
+        accountId: seedAccounts[i].id,
+        createdAt: SEEDED_AT,
+      })),
+    );
+
+    await tx.insert(terms).values(Object.values(seedTerms));
+    await tx.insert(accountTypes).values(Object.values(seedAccountTypes));
+    const { pnm, active, alumni } = seedAccountTypes;
+    await tx.insert(memberAccountTypes).values(
+      seedMembers.map((m) => ({
+        memberId: m.id,
+        termId: fall2026.id,
+        accountTypeId:
+          m === jamie ? pnm.id : m === taylor ? alumni.id : active.id,
+      })),
+    );
+
+    await tx.insert(groups).values(Object.values(seedGroups));
+    await tx.insert(positions).values(Object.values(seedPositions));
+    const { president, treasurer, serviceChair, alumniPresident } =
+      seedPositions;
+    await tx.insert(positionHolders).values([
+      { positionId: president.id, memberId: morgan.id, termId: spring2026.id },
+      { positionId: president.id, memberId: avery.id, termId: fall2026.id },
+      { positionId: treasurer.id, memberId: jordan.id, termId: fall2026.id },
+      { positionId: serviceChair.id, memberId: sam.id, termId: fall2026.id },
+      {
+        positionId: alumniPresident.id,
+        memberId: taylor.id,
+        termId: fall2026.id,
+      },
+      { positionId: president.id, memberId: casey.id, termId: spring2027.id },
+    ]);
+
+    await tx
+      .insert(roles)
+      .values(Object.values(seedRoles).map(({ id, name }) => ({ id, name })));
+    await tx
+      .insert(rolePermissions)
+      .values(
+        Object.values(seedRoles).flatMap((r) =>
+          r.permissions.map((permission) => ({ roleId: r.id, permission })),
+        ),
+      );
+    const at = { createdAt: SEEDED_AT };
+    const exec = seedRoles.executiveBoard.id;
+    await tx.insert(grants).values([
+      // The executive board's starter role, every term.
+      {
+        id: fixedId(6, 1),
+        roleId: exec,
+        termId: spring2026.id,
+        groupId: seedGroups.executiveBoard.id,
+        ...at,
+      },
+      {
+        id: fixedId(6, 2),
+        roleId: exec,
+        termId: fall2026.id,
+        groupId: seedGroups.executiveBoard.id,
+        ...at,
+      },
+      {
+        id: fixedId(6, 3),
+        roleId: exec,
+        termId: spring2027.id,
+        groupId: seedGroups.executiveBoard.id,
+        ...at,
+      },
+      // One of each other kind, this term.
+      {
+        id: fixedId(6, 4),
+        roleId: seedRoles.treasurer.id,
+        termId: fall2026.id,
+        positionId: treasurer.id,
+        ...at,
+      },
+      {
+        id: fixedId(6, 5),
+        roleId: seedRoles.chair.id,
+        termId: fall2026.id,
+        positionId: serviceChair.id,
+        ...at,
+      },
+      {
+        id: fixedId(6, 6),
+        roleId: seedRoles.members.id,
+        termId: fall2026.id,
+        accountTypeId: active.id,
+        ...at,
+      },
+      {
+        id: fixedId(6, 7),
+        roleId: seedRoles.eventOrganiser.id,
+        termId: fall2026.id,
+        memberId: jamie.id,
+        ...at,
+      },
+    ]);
+    await tx.insert(admins).values({ memberId: riley.id, addedAt: SEEDED_AT });
   });
 }
