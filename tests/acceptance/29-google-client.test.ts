@@ -90,7 +90,7 @@ async function world() {
       t.db,
       {
         account,
-        email: "notifications@app.aposdsu.org",
+        email: "notifications@example.test",
         refreshToken,
         scopes: SCOPES,
       },
@@ -273,7 +273,7 @@ describe("Token storage (criterion 4)", () => {
       const dump = JSON.stringify(
         (await w.pg.query(`select t::text as row from "${table_name}" t`)).rows,
       );
-      expect(dump).toContain("notifications@app.aposdsu.org"); // it is saved
+      expect(dump).toContain("notifications@example.test"); // it is saved
       for (const form of [REFRESH_TOKEN, hex, b64])
         expect(dump).not.toContain(form);
     }
@@ -282,7 +282,7 @@ describe("Token storage (criterion 4)", () => {
     const connection = await w.tokens.getGoogleConnection(w.db, "sending");
     expect(connection).toMatchObject({
       account: "sending",
-      email: "notifications@app.aposdsu.org",
+      email: "notifications@example.test",
       status: "connected",
     });
     expect(JSON.stringify(connection)).not.toContain(REFRESH_TOKEN);
