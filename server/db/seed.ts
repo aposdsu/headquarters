@@ -4,6 +4,7 @@ import {
   accounts,
   accountTypes,
   admins,
+  chapterSettings,
   featureSwitchAudience,
   featureSwitches,
   grants,
@@ -235,6 +236,10 @@ export async function seed(db: Database): Promise<void> {
       })),
     );
 
+    // The made-up chapter is on Pacific time.
+    await tx
+      .insert(chapterSettings)
+      .values({ name: "timeZone", value: "America/Los_Angeles" });
     await tx.insert(terms).values(Object.values(seedTerms));
     await tx.insert(accountTypes).values(Object.values(seedAccountTypes));
     const { pnm, active, alumni } = seedAccountTypes;

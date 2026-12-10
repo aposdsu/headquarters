@@ -409,6 +409,17 @@ export const featureSwitches = pgTable(
   ],
 );
 
+/**
+ * Chapter settings (#30): one row per setting the chapter has changed. A
+ * setting with no row has its default (server/chapter-settings.ts), so a new
+ * database works before anyone opens the setup checklist.
+ */
+export const chapterSettings = pgTable("chapter_settings", {
+  // A key of CHAPTER_SETTING_DEFAULTS.
+  name: text("name").primaryKey(),
+  value: text("value").notNull(),
+});
+
 /** Who a switch set to "some" is on for: a group, position, account type or member each. */
 export const featureSwitchAudience = pgTable(
   "feature_switch_audience",
