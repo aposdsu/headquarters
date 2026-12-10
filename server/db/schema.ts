@@ -57,6 +57,11 @@ export const accounts = pgTable(
     email: text("email").notNull(),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
+    // Better Auth's two-step plugin field (docs/adr/0012).
+    twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+    // The system admin login (GLOSSARY): outside the chapter's roles, made
+    // and reset only by the recovery command (scripts/recover.ts).
+    isSystemAdmin: boolean("is_system_admin").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -66,8 +71,39 @@ export const accounts = pgTable(
       .defaultNow()
       .$defaultFn(now),
   },
-  // Better Auth looks emails up in lower case; one account per email, whatever its case.
-  (t) => [uniqueIndex("user_email_unique").on(sql`lower(${t.email})`)],
+  (t) => [
+    // Better Auth looks emails up in lower case; one account per email, whatever its case.
+    uniqueIndex("user_email_unique").on(sql`lower(${t.email})`),
+    uniqueIndex("user_one_system_admin")
+      .on(t.isSystemAdmin)
+      .where(sql`${t.isSystemAdmin}`),
+  ],
+);
+
+/**
+ * Better Auth's two-step plugin table: an account's authenticator secret and
+ * backup codes, both encrypted by Better Auth. No row means two-step sign-in
+ * isn't set up yet.
+ */
+export const twoFactors = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    verified: boolean("verified").notNull().default(true),
+    failedVerificationCount: integer("failed_verification_count")
+      .notNull()
+      .default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  },
+  (t) => [
+    index("two_factor_user_id_idx").on(t.userId),
+    index("two_factor_secret_idx").on(t.secret),
+  ],
 );
 
 export const sessions = pgTable(
