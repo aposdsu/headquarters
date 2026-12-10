@@ -25,7 +25,7 @@
     // Full screen: the code as large as the screen allows, min(100vw - 64px, 100vh - 160px) (the frame's own width and height here).
     if (mode === 'full') { var W = { phone: 390, tablet: 768, desktop: 1280 }[ctx.size], Hh = SCR.VH[ctx.size]; qs = Math.min(W - 64, Hh - 160 - (online ? 120 : 0)); }
     var code = '<section class="box ci-code">' + bigQR(qs) + '<div class="ci-timer" style="width:' + qs + 'px" role="progressbar" aria-label="Time until the code changes" aria-valuenow="12" aria-valuemin="0" aria-valuemax="20"><i style="width:60%"></i></div><div class="t-small muted tnum">New code in 12s</div>' +
-      (online ? '<div class="ci-typed t-mono" aria-label="Code K 7 Q 2 X M">K7Q2XM</div><p class="t-small muted ci-help">Share this screen in the call, or read the code out. Members type it at hq.aposdsu.org/check-in.</p>' : '') + '</section>';
+      (online ? '<div class="ci-typed t-mono" aria-label="Code K 7 Q 2 X M">K7Q2XM</div><p class="t-small muted ci-help">Share this screen in the call, or read the code out. Members type it at app.aposdsu.org/check-in.</p>' : '') + '</section>';
     if (mode === 'full') return { bare: true, body: '<div class="ci-full">' + U.btn('Close', { size: 'md', cls: 'ci-close', act: 'rs:checkin-screen:mode:live' }) + code + '</div>' };
     var times = ['1:58 PM', '1:55 PM', '1:51 PM', '1:47 PM', '1:44 PM', '1:40 PM'];
     var rows = people(6).map(function (m, i) {

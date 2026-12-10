@@ -28,8 +28,8 @@ window.DEMO = (function () {
   S = fresh();
   // The test data set (js/testdata.js): remembered with the size and theme; ?data=busy|new|edge on the address chooses one.
   var DATASET = 'typical';
-  try { var saved = JSON.parse(localStorage.getItem('hq-design-file:demo-view') || 'null'); if (saved) { S.size = saved.size || S.size; S.theme = saved.theme || S.theme; DATASET = saved.data || DATASET; } } catch (e) { /* no storage */ }
-  function remember() { try { localStorage.setItem('hq-design-file:demo-view', JSON.stringify({ size: S.size, theme: S.theme, data: DATASET })); } catch (e) { /* no storage */ } }
+  try { var saved = JSON.parse(localStorage.getItem('app-design-file:demo-view') || 'null'); if (saved) { S.size = saved.size || S.size; S.theme = saved.theme || S.theme; DATASET = saved.data || DATASET; } } catch (e) { /* no storage */ }
+  function remember() { try { localStorage.setItem('app-design-file:demo-view', JSON.stringify({ size: S.size, theme: S.theme, data: DATASET })); } catch (e) { /* no storage */ } }
   // Switching sets: the data changes under the demo, so everything that remembered the old data starts again (sign-ups,
   // notifications read, banners closed, each screen's state). The screen stays; the set's pop-ups open, as on opening HQ.
   function setData(name, opt) {

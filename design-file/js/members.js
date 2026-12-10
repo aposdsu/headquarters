@@ -1053,7 +1053,7 @@
       : '<p>Hi Jordan,</p><p>Alex Kim changed the email you sign in to APO HQ with to this address. Confirm it to start using it.</p>' + (w === 'new-google' ? '<p>Confirming disconnects Google sign-in, because a connected Google account must use your HQ email. You can connect a Google account that uses this address afterwards.</p>' : '') +
         '<p>' + U.btn('Confirm email', { v: 'primary', size: 'lg', go: 'email-changed' }) + '</p>';
     var foot = old ? 'HQ sends this to your old address so a change you didn’t ask for doesn’t go unnoticed.' : 'This link works until Mon, Mar 22. Until you open it, you sign in with jordan.lee@example.edu. If you weren’t expecting this email, you can ignore it.';
-    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@hq.aposdsu.org&gt;') + kv('To', 'Jordan Lee &lt;' + (old ? 'jordan.lee@example.edu' : 'jordan.lee@gmail.com') + '&gt;') +
+    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@app.aposdsu.org&gt;') + kv('To', 'Jordan Lee &lt;' + (old ? 'jordan.lee@example.edu' : 'jordan.lee@gmail.com') + '&gt;') +
       kv('Subject', old ? 'Your APO HQ sign-in email is changing' : 'Confirm your new email for APO HQ') + '<div class="cm-mail-b">' + bodyP + '<div class="cm-mail-f">' + foot + '</div></div></section>';
     return { bare: true, body: '<div class="mb-mailpage"><p class="t-small muted">' + (old ? 'To the old address, sent at once' : 'To the new address') + '</p>' + mail + '</div>' };
   };
@@ -1078,13 +1078,13 @@
   /* ---------- The officer table in the clickable demo: the row menu's place, dragging columns, live search ---------- */
   // Sends a demo action from outside a click (a drop, an arrow key, typing): a hidden button inside the screen, clicked.
   function fire(from, act) {
-    var root = from && from.closest ? from.closest('.hq') : null; if (!root) return;
+    var root = from && from.closest ? from.closest('.app-ui') : null; if (!root) return;
     var b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', act); root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b);
   }
   // A row's … menu opens under its button, 4px below, right edges aligned (upward when the row is near the bottom).
   function placeRowMenus() {
     document.querySelectorAll('.ot-rowpop:not([data-placed])').forEach(function (pop) {
-      var app = pop.closest('.hq'), btn = app && app.querySelector('[data-ot-more="' + pop.getAttribute('data-for') + '"]');
+      var app = pop.closest('.app-ui'), btn = app && app.querySelector('[data-ot-more="' + pop.getAttribute('data-for') + '"]');
       if (!btn) return;
       var a = app.getBoundingClientRect(), b = btn.getBoundingClientRect(), s = (a.width / (app.offsetWidth || a.width)) || 1;
       var top = (b.bottom - a.top) / s + 4, h = pop.offsetHeight;
