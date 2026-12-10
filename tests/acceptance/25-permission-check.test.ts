@@ -569,6 +569,8 @@ describe("An unknown permission name fails the type check (criterion 7)", () => 
         JSON.stringify({
           extends: "../../tsconfig.json",
           compilerOptions: { incremental: false, noEmit: true, plugins: [] },
+          // The repo's own exclude hides tests/acceptance/tmp-*, this file too.
+          exclude: [],
           include: [`./tmp-25-typecheck-${id}.ts`, "../../next-env.d.ts"],
         }),
       );
