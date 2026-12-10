@@ -1,11 +1,12 @@
 import { waitUntil } from "@vercel/functions";
 import type { Instrumentation } from "next";
-import { PostHog } from "posthog-node";
+import { PostHog, type BeforeSendFn } from "posthog-node";
 import { isLive, type PostHogEnv } from "@/lib/posthog.ts";
 
 // Server errors go to PostHog from the live site only (docs/adr/0015). What's
 // sent is the error itself and where in HQ it happened, never the request:
-// no body, form values, headers, cookies, query string or who was signed in.
+// no body, form values, headers, cookies, query string or who was signed in,
+// and no values a failed database query was given.
 
 /** The part of posthog-node's client HQ uses. */
 export type ErrorClient = {
@@ -28,8 +29,26 @@ export function createErrorClient(env: PostHogEnv): ErrorClient {
     flushAt: 1,
     flushInterval: 0,
     waitUntil,
+    beforeSend: withoutQueryValues,
   });
 }
+
+/**
+ * Drops the values from a failed database query's message. Drizzle writes
+ * them after "params:" (a member's email or name, for example); the query
+ * itself only has placeholders, so it stays.
+ */
+export const withoutQueryValues: BeforeSendFn = (event) => {
+  const exceptions = event.properties?.$exception_list;
+  if (Array.isArray(exceptions)) {
+    for (const exception of exceptions) {
+      if (typeof exception?.value === "string") {
+        exception.value = exception.value.split("\nparams:")[0];
+      }
+    }
+  }
+  return event;
+};
 
 /** Next.js's error hook for pages, form actions and route handlers. */
 export function createOnRequestError({
