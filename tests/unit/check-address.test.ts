@@ -6,7 +6,7 @@ import { findHits, isAllowed } from "../../scripts/check-address.ts";
 const word = ["apo", "sdsu"].join("");
 
 describe("isAllowed", () => {
-  it("allows docs, the design file, page content, Markdown, test data and .env.example", () => {
+  it("allows docs, the design file, page content, Markdown, test data, .env.example and agency.json", () => {
     for (const file of [
       "README.md",
       "app/notes.md",
@@ -17,6 +17,7 @@ describe("isAllowed", () => {
       "tests/fixtures/members.json",
       "tests/unit/fixtures/a.ts",
       ".env.example",
+      "agency.json",
       "scripts/check-address.ts",
     ]) {
       expect(isAllowed(file), file).toBe(true);
