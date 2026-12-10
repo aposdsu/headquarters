@@ -1,3 +1,0 @@
-# Gitignored files Claude Code copies into each new worktree, so agents
-# working in worktrees get your local development keys.
-.env.local
