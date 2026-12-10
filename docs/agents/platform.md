@@ -7,12 +7,16 @@ Vercel's free plan allows 100 deployments a day across the account, and every pu
 - Work that only changes docs, `DESIGN.md` or the design file goes on a branch starting with `design/`, `decisions/` or `docs/`. Those branches get no preview and no Vercel check.
 - Anything that changes the app goes on any other prefix, so it gets a preview for QA. Never put app code on the prefixes above. CI fails a pull request from those branches if it changes anything outside docs, markdown, `design-file/`, `.github/` and `vercel.json`.
 - Commit as often as you like, but push when a piece of work is ready, not after every commit.
-- Stack pull requests only when one truly needs another. A fix to a stacked branch has to be pushed again to every branch above it.
+- Stack pull requests whenever new work changes the same files as an open pull request, or needs its changes. See "Stacks and merging" below.
 
-## Merging
+## Stacks and merging
 
-Pull requests merge with a merge commit, never squashed. The repository allows only **Create a merge commit**, so a branch's own commits, and the merges that fixed its conflicts, land in `main` as they are.
+Conflicts are fixed while the work is being written, never right before it lands. Work that touches the same files as other open work is stacked on it, and the whole stack lands together.
 
-- Give the client `gh pr merge <n> --merge --delete-branch`. This replaces the platform skill's `--squash` command.
-- Stacked pull requests: once the lower one merges, retarget the upper one with `gh pr edit <n> --base main`. Its branch already holds the lower one's commits, which are now in `main`, so it needs no rebase and no force push.
+- **Before starting**, list the files the work will change and compare them with every open pull request (`gh pr list --state open`, then `gh pr diff <n> --name-only`). If one overlaps, or the work needs its changes, branch from the top of that pull request's stack and set your pull request's base to that branch. Work that shares no files with any open pull request branches from `main`.
+- **Keep the stack current.** Whenever `main` or a branch lower in the stack changes, merge it into the branch above (`git merge origin/<branch below>`), and so on up to the top, the same day. Fix each conflict in that merge, and run the checks again. Never rebase or force-push: merging keeps every branch's history, so nothing above it breaks.
+- **A fix to a lower pull request** is merged up through every branch above it the same way.
+- **Milestone 1 is always at the bottom.** Milestone 1 work is never stacked on later work.
+- **Landing.** The tech lead gives the client the stack's order and the commands. The client merges from the bottom up, one after another, with `gh pr merge <n> --merge --delete-branch` (this replaces the platform skill's `--squash` command). Deleting each merged branch makes GitHub move the next pull request's base to `main`, and since its conflicts were already fixed, it merges as it is. Never merge a pull request from the middle of a stack first.
+- Pull requests merge with a merge commit, never squashed or rebased. The repository allows only **Create a merge commit**, so a branch's own commits, and the merges that fixed its conflicts, land in `main` as they are.
 - A branch is merged once `git branch --merged origin/main` lists it. Pull requests merged before this change were squashed, so their branches still look unmerged to git: check those on GitHub.
