@@ -25,10 +25,14 @@ test("Confirm /about shows the approved About text with the app's name", async (
     "How HQ uses your Google account",
     "Getting help",
   ]) {
-    await expect(page.getByRole("heading", { level: 2, name: h })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: h }),
+    ).toBeVisible();
   }
   const text = await bodyText(page);
-  expect(text).toContain("Alpha Phi Omega chapter at San Diego State University");
+  expect(text).toContain(
+    "Alpha Phi Omega chapter at San Diego State University",
+  );
   expect(text).toContain("HQ can't change your calendar");
   expect(text).toContain(CONTACT);
   await page.screenshot({ path: testInfo.outputPath("about.png") });
@@ -48,7 +52,9 @@ test("Confirm /about links to sign in and to the privacy notice", async ({
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/privacy#${CALENDAR_ANCHOR}$`));
   await expect(
-    page.getByRole("heading", { name: "Your Google Calendar, if you connect it" }),
+    page.getByRole("heading", {
+      name: "Your Google Calendar, if you connect it",
+    }),
   ).toBeVisible();
 });
 
@@ -90,14 +96,18 @@ test("Confirm /privacy covers members, guests, uploaded files, Google Calendar a
     "Guests",
     "Recordings of visits and error reports",
   ]) {
-    await expect(page.getByRole("heading", { name: h, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: h, exact: true }),
+    ).toBeVisible();
   }
   const text = await bodyText(page);
   // Members' details and guests' names and emails.
   expect(text).toContain("email address and phone number");
   expect(text).toContain("name only, or by name and email address");
   // Task files and when they're deleted.
-  expect(text).toContain("as soon as the exec member responsible for the task approves");
+  expect(text).toContain(
+    "as soon as the exec member responsible for the task approves",
+  );
   expect(text).toContain("when the task closes");
   // Calendar: read-only, limited uses, removed on disconnect.
   expect(text).toContain("never adds, changes or deletes anything");
@@ -105,7 +115,9 @@ test("Confirm /privacy covers members, guests, uploaded files, Google Calendar a
   expect(text).toContain("You can disconnect your calendar in HQ at any time");
   expect(text).toContain("deletes the busy times it saved");
   // Recordings: who can watch, how long, how to turn off.
-  expect(text).toContain("Only people the chapter's advisor gives a PostHog login");
+  expect(text).toContain(
+    "Only people the chapter's advisor gives a PostHog login",
+  );
   expect(text).toContain("PostHog keeps recordings for up to 30 days");
   expect(text).toContain("You can turn recording off in your settings");
   // The anchor the About page links to exists.
@@ -121,7 +133,9 @@ test("Confirm the chapter's name and contact address replace every placeholder o
     await page.goto(url);
     const text = await bodyText(page);
     expect(text, `${url} shows the contact address`).toContain(CONTACT);
-    expect(text, `${url} has no [placeholder] left`).not.toMatch(/\[[^\]\n]+\]/);
+    expect(text, `${url} has no [placeholder] left`).not.toMatch(
+      /\[[^\]\n]+\]/,
+    );
     expect(text).not.toContain("Chapter name");
   }
   await page.goto("/about");
