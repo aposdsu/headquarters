@@ -9,14 +9,18 @@ import { createTestDb } from "../support/db.ts";
 // Sam holds the Tester position in Fall 2026.
 let t: Awaited<ReturnType<typeof createTestDb>>;
 const [avery, , sam] = seedMembers;
+// The e2e run exports APP_SWITCHES=on, and its nested `pnpm test` inherits it.
+const forced = process.env.APP_SWITCHES;
 
 beforeAll(async () => {
+  delete process.env.APP_SWITCHES;
   t = await createTestDb();
   await seed(t.db);
   pinClock(new Date("2026-12-10T20:00:00Z"));
   clearSwitchCache();
 });
 afterAll(async () => {
+  if (forced !== undefined) process.env.APP_SWITCHES = forced;
   unpinClock();
   await t.close();
 });

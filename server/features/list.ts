@@ -9,6 +9,12 @@ type Entry = {
   readonly label: string;
   /** What it covers, under the name. */
   readonly covers: string;
+  /**
+   * The paths its pages live under, such as "/calendar". The proxy answers
+   * 404 for them while the switch is off, so each must also be in proxy.ts's
+   * matcher (a test checks).
+   */
+  readonly paths: readonly string[];
 };
 
 export const FEATURES = [
@@ -17,6 +23,8 @@ export const FEATURES = [
     label: "Calendar reading",
     covers:
       "Connecting a Google Calendar, seeing your own events, and showing or hiding each calendar",
+    // Its pages aren't built yet.
+    paths: [],
   },
 ] as const satisfies readonly Entry[];
 
@@ -27,4 +35,21 @@ const names: ReadonlySet<string> = new Set(FEATURES.map((f) => f.name));
 /** True for a name in the fixed list, such as a value read back from the database. */
 export function isFeature(name: string): name is Feature {
   return names.has(name);
+}
+
+// Test-only pages that stand in for a feature's pages (APP_TEST_PAGES=1).
+const TEST_PAGES: Readonly<Record<string, Feature>> = {
+  "/test/feature-switch": "calendar-reading",
+};
+
+/** The feature whose pages include this path, if any. */
+export function featureForPath(pathname: string): Feature | null {
+  const test = TEST_PAGES[pathname];
+  if (test) return test;
+  for (const f of FEATURES as readonly Entry[]) {
+    if (f.paths.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+      return f.name as Feature;
+    }
+  }
+  return null;
 }
