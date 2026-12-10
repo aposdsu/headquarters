@@ -1,0 +1,147 @@
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { googleConnections } from "../db/schema.ts";
+
+// Refresh tokens for HQ's own Google accounts, encrypted with a key from the
+// environment (docs/adr/0006, docs/adr/0012). Never logged: errors here name
+// the account, never the token.
+
+export type GoogleAccount = "sending" | "calendar";
+
+type Env = Record<string, string | undefined>;
+
+export type GoogleConnection = {
+  account: GoogleAccount;
+  email: string;
+  scopes: string[];
+  status: "connected" | "broken";
+  connectedAt: Date;
+  brokenAt: Date | null;
+};
+
+/**
+ * Saves an account's refresh token after an admin connects it. Connecting a
+ * broken account again is how it's reconnected.
+ */
+export async function saveGoogleConnection(
+  db: Database,
+  connection: {
+    account: GoogleAccount;
+    email: string;
+    refreshToken: string;
+    scopes: string[];
+  },
+  env: Env = process.env,
+): Promise<void> {
+  const values = {
+    account: connection.account,
+    email: connection.email,
+    scopes: connection.scopes,
+    refreshToken: encrypt(connection.refreshToken, key(env)),
+    connectedAt: now(),
+    brokenAt: null,
+  };
+  await db
+    .insert(googleConnections)
+    .values(values)
+    .onConflictDoUpdate({ target: googleConnections.account, set: values });
+}
+
+export async function getGoogleConnection(
+  db: Database,
+  account: GoogleAccount,
+): Promise<GoogleConnection | null> {
+  const [row] = await db
+    .select()
+    .from(googleConnections)
+    .where(eq(googleConnections.account, account));
+  if (!row) return null;
+  return {
+    account,
+    email: row.email,
+    scopes: row.scopes,
+    status: row.brokenAt ? "broken" : "connected",
+    connectedAt: row.connectedAt,
+    brokenAt: row.brokenAt,
+  };
+}
+
+/**
+ * The account's refresh token, and the stored (encrypted) form that names
+ * this connection, or null if it isn't connected or is broken.
+ */
+export async function readRefreshToken(
+  db: Database,
+  account: GoogleAccount,
+  env: Env = process.env,
+): Promise<{ refreshToken: string; stored: string } | null> {
+  const [row] = await db
+    .select()
+    .from(googleConnections)
+    .where(eq(googleConnections.account, account));
+  if (!row || row.brokenAt) return null;
+  return {
+    refreshToken: decrypt(row.refreshToken, key(env)),
+    stored: row.refreshToken,
+  };
+}
+
+/**
+ * Records that Google revoked the token `stored` (from readRefreshToken). If
+ * an admin has reconnected since, the new connection is left alone.
+ */
+export async function markGoogleConnectionBroken(
+  db: Database,
+  account: GoogleAccount,
+  stored: string,
+): Promise<void> {
+  await db
+    .update(googleConnections)
+    .set({ brokenAt: now() })
+    .where(
+      and(
+        eq(googleConnections.account, account),
+        eq(googleConnections.refreshToken, stored),
+      ),
+    );
+}
+
+function key(env: Env): Buffer {
+  const value = env.GOOGLE_TOKEN_ENCRYPTION_KEY;
+  const bytes = value ? Buffer.from(value, "base64") : Buffer.alloc(0);
+  if (bytes.length !== 32) {
+    throw new Error(
+      "GOOGLE_TOKEN_ENCRYPTION_KEY must be 32 random bytes in base64. See docs/setup-accounts.md, section 10.",
+    );
+  }
+  return bytes;
+}
+
+// AES-256-GCM, stored as "v1.<iv>.<tag>.<ciphertext>" in base64url, so a
+// later key or format can sit beside this one.
+function encrypt(plain: string, key: Buffer): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const parts = [iv, cipher.getAuthTag(), data].map((b) =>
+    b.toString("base64url"),
+  );
+  return ["v1", ...parts].join(".");
+}
+
+function decrypt(stored: string, key: Buffer): string {
+  const [version, iv, tag, data] = stored.split(".");
+  if (version !== "v1") throw new Error("Unknown Google token format.");
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    key,
+    Buffer.from(iv, "base64url"),
+  );
+  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(data, "base64url")),
+    decipher.final(),
+  ]).toString("utf8");
+}

@@ -1,0 +1,213 @@
+import { z } from "zod";
+import { createErrorClient, type ErrorClient } from "../errors.ts";
+import type { Database } from "../db/index.ts";
+import { WaitingForReconnect } from "../jobs/outbox.ts";
+import {
+  markGoogleConnectionBroken,
+  readRefreshToken,
+  type GoogleAccount,
+} from "./tokens.ts";
+
+// The one way HQ calls Google's APIs as its own accounts (docs/adr/0006):
+// fetch with a timeout, retries with growing waits, and a zod check of every
+// answer. Called from outbox handlers only, never from a request
+// (docs/adr/0005). Errors carry the status, never Google's body, which can
+// quote an address.
+
+const TOKEN_URL = "https://oauth2.googleapis.com/token";
+const TIMEOUT_MS = 10_000;
+// 1s, 2s, 4s, 8s: about 15 seconds before giving up, well inside a delivery.
+const RETRIES = 4;
+const FIRST_WAIT_MS = 1_000;
+
+type Env = Record<string, string | undefined>;
+
+export type GoogleDeps = {
+  fetch?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+  errors?: ErrorClient;
+  env?: Env;
+  timeoutMs?: number;
+};
+
+/** Google kept answering 429 or 5xx after every retry. */
+export class GoogleUnavailable extends Error {
+  constructor(readonly status: number) {
+    super(`Google still answered ${status} after ${RETRIES} retries.`);
+    this.name = "GoogleUnavailable";
+  }
+}
+
+/** Google didn't answer within the timeout. */
+export class GoogleTimeout extends Error {
+  constructor(timeoutMs: number) {
+    super(`Google didn't answer within ${timeoutMs} ms.`);
+    this.name = "GoogleTimeout";
+  }
+}
+
+/** Google answered with an error HQ doesn't retry, such as 400 or 404. */
+export class GoogleRequestFailed extends Error {
+  constructor(readonly status: number) {
+    super(`Google answered ${status}.`);
+    this.name = "GoogleRequestFailed";
+  }
+}
+
+/** Google's answer didn't match what HQ expects, so it isn't passed on. */
+export class GoogleBadResponse extends Error {
+  constructor(issues: z.ZodError["issues"]) {
+    // Paths only: the values could be personal data.
+    const where = issues.map((issue) => issue.path.join(".") || "(root)");
+    super(`Google's answer didn't match its schema at ${where.join(", ")}.`);
+    this.name = "GoogleBadResponse";
+  }
+}
+
+/**
+ * The account isn't connected, or Google revoked its token. Its outbox rows
+ * wait, without counting attempts, until an admin connects it again.
+ */
+export class GoogleConnectionBroken extends WaitingForReconnect {
+  constructor(readonly account: GoogleAccount) {
+    super(`HQ's ${account} Google account needs connecting.`);
+    this.name = "GoogleConnectionBroken";
+  }
+}
+
+/**
+ * Calls a Google API as one of HQ's accounts and returns its answer checked
+ * against `schema`.
+ */
+export async function googleRequest<T>(
+  request: {
+    db: Database;
+    account: GoogleAccount;
+    url: string;
+    method?: string;
+    body?: unknown;
+    schema: z.ZodType<T>;
+  },
+  deps: GoogleDeps = {},
+): Promise<T> {
+  const { db, account, url, method = "GET", body, schema } = request;
+  const env = deps.env ?? process.env;
+  const errors = deps.errors ?? defaultErrors();
+
+  // A broken account makes no call at all until it's reconnected.
+  const connection = await readRefreshToken(db, account, env);
+  if (!connection) throw new GoogleConnectionBroken(account);
+
+  // ponytail: a new access token for every request; cache it until it
+  // expires if token calls ever show up in Google's quota.
+  const tokenResponse = await call(
+    TOKEN_URL,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: connection.refreshToken,
+        client_id: env.GOOGLE_INTERNAL_CLIENT_ID ?? "",
+        client_secret: env.GOOGLE_INTERNAL_CLIENT_SECRET ?? "",
+      }).toString(),
+    },
+    deps,
+    errors,
+  );
+  if (isRevoked(tokenResponse)) {
+    await markGoogleConnectionBroken(db, account, connection.stored);
+    const error = new GoogleConnectionBroken(account);
+    errors.captureException(error, { properties: { account } });
+    throw error;
+  }
+  const { access_token } = checked(tokenResponse, TokenAnswer);
+
+  const response = await call(
+    url,
+    {
+      method,
+      headers: {
+        Authorization: `Bearer ${access_token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    deps,
+    errors,
+  );
+  return checked(response, schema);
+}
+
+const TokenAnswer = z.object({ access_token: z.string().min(1) });
+
+type Answer = { status: number; json: unknown };
+
+/**
+ * One call, retried with growing waits while Google answers 429 or 5xx. The
+ * timeout covers reading the answer too, so a stalled body is a timeout.
+ */
+async function call(
+  url: string,
+  init: RequestInit,
+  deps: GoogleDeps,
+  errors: ErrorClient,
+): Promise<Answer> {
+  const fetchFn = deps.fetch ?? fetch;
+  const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
+
+  for (let attempt = 0; ; attempt++) {
+    let answer: Answer;
+    try {
+      const response = await fetchFn(url, {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const text = await response.text();
+      answer = { status: response.status, json: parseJson(text) };
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "TimeoutError") {
+        throw new GoogleTimeout(timeoutMs);
+      }
+      throw error;
+    }
+    if (answer.status !== 429 && answer.status < 500) return answer;
+    if (attempt === RETRIES) {
+      const error = new GoogleUnavailable(answer.status);
+      errors.captureException(error);
+      throw error;
+    }
+    await sleep(FIRST_WAIT_MS * 2 ** attempt);
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined; // not JSON: the schema check refuses it
+  }
+}
+
+function isRevoked({ status, json }: Answer): boolean {
+  return (
+    status === 400 &&
+    typeof json === "object" &&
+    json !== null &&
+    "error" in json &&
+    json.error === "invalid_grant"
+  );
+}
+
+function checked<T>({ status, json }: Answer, schema: z.ZodType<T>): T {
+  if (status < 200 || status > 299) throw new GoogleRequestFailed(status);
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) throw new GoogleBadResponse(parsed.error.issues);
+  return parsed.data;
+}
+
+let sharedErrors: ErrorClient | undefined;
+function defaultErrors(): ErrorClient {
+  return (sharedErrors ??= createErrorClient(process.env));
+}

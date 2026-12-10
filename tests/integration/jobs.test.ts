@@ -5,7 +5,11 @@ import { z } from "zod";
 import { defineAction } from "@/server/actions/define.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import { admins, members, outbox } from "@/server/db/schema.ts";
-import { processOutbox, queueSideEffect } from "@/server/jobs/outbox.ts";
+import {
+  processOutbox,
+  queueSideEffect,
+  WaitingForReconnect,
+} from "@/server/jobs/outbox.ts";
 import { getQStash } from "@/server/jobs/qstash.ts";
 import {
   handleDeliver,
@@ -344,4 +348,22 @@ it("never runs a deadline early for a delivery that isn't its own", async () => 
     handlers,
   });
   expect(ran).toEqual([]);
+});
+
+it("leaves work waiting for a reconnect pending without failing the delivery", async () => {
+  await queueSideEffect(t.db, { key: "w", kind: "email", payload: {} });
+  const res = await handleDeliver(qstashRequest("/api/jobs/deliver"), {
+    db: t.db,
+    qstash: createFakeQstash(),
+    handlers: {
+      email: async () => {
+        throw new WaitingForReconnect("Reconnect the account.");
+      },
+    },
+  });
+  // 200, so QStash doesn't spend retries on work only a reconnect can free.
+  expect(res.status).toBe(200);
+  const [row] = await t.db.select().from(outbox);
+  expect(row).toMatchObject({ attempts: 0, doneAt: null });
+  expect(row.lastError).toBe("Reconnect the account.");
 });

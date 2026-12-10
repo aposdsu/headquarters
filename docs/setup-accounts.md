@@ -131,8 +131,9 @@ What your computer needs, and when:
 - **Background jobs:** none. Run QStash's local server (`npx @upstash/qstash-cli dev`), which prints its own `QSTASH_URL`, token and signing keys.
 - **Files:** when the uploads ticket lands, make a second R2 Account API token limited to `<slug>-files-dev` only, so a laptop can never touch the production bucket, with `R2_BUCKET=<slug>-files-dev`.
 - **PostHog:** none.
+- **HQ's Google accounts:** none. Tests use a fake Google (`tests/acceptance/29-fake-google.ts`).
 
-In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY` and `NEON_PROJECT_ID` are all set, and it refuses `APP_SWITCHES`, a test-only setting (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
+In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID` and the four `QSTASH_*` variables are all set, and it refuses `APP_SWITCHES`, a test-only setting (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
 
 The names, decided 2026-12-09 so keys can go in before the code that reads them. They're each provider's usual names. Code reads these names and no others; a ticket that needs a new one adds it here and to `.env.example` in the same pull request.
 
@@ -154,8 +155,11 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 | `POSTHOG_PROJECT_ID` | Which PostHog project the source maps go to | PostHog › **Settings › Project**, the project's number | Yes | No |
 | `CHAPTER_NAME` | The chapter's short name; the app is called "<name> HQ" on the About page and privacy notice. Type **Config** | Your choice, such as `APO` | Yes: the live site won't build without it | Yes, the same value |
 | `CHAPTER_CONTACT_EMAIL` | The address the About page and privacy notice give for questions and deletion requests. Type **Config** | The support Google Group (decision 22 in the Decisions needed issue) | Yes: the live site won't build without it | Yes, the same value |
+| `GOOGLE_INTERNAL_CLIENT_ID`, `GOOGLE_INTERNAL_CLIENT_SECRET` | The internal project's OAuth client, which HQ's own accounts (`notifications@`, `calendar@`) connect through. The id isn't secret (type **Config**); the secret is | Google Cloud › project `aposdsu-app-internal` › **APIs & Services › Credentials** › the Web application OAuth client (the secret is shown once) | Yes | No: previews don't send email or change calendars |
+| `GOOGLE_TOKEN_ENCRYPTION_KEY` | Encrypts the refresh tokens of HQ's own Google accounts. Changing it means connecting both accounts again | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | No |
+| `GOOGLE_API_KEY` | The internal project's API key, for the daily shared-file check (#143) | Google Cloud › `aposdsu-app-internal` › **APIs & Services › Credentials › Create credentials › API key**, restricted to the Google Drive API | Yes | No |
 
-Still to name when their tickets come: Google's sign-in ids and secrets (they need the app's return addresses first), the encryption key for Google tokens, and the backup bucket's key.
+Still to name when their tickets come: the members project's sign-in id and secret (they need the app's return addresses first) and the backup bucket's key.
 
 ## 11. Design file password (`DESIGN_PASSWORD`)
 

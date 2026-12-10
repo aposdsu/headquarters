@@ -530,3 +530,91 @@ export const jobCalls = pgTable("job_calls", {
   day: date("day").primaryKey(),
   calls: integer("calls").notNull(),
 });
+
+// HQ's own Google accounts (#29, docs/adr/0006). Members' Google tokens are
+// Better Auth's, in `account`.
+
+/**
+ * One row per HQ Google account, made when an admin connects it. The refresh
+ * token is encrypted (server/google/tokens.ts) and never leaves the server.
+ */
+export const googleConnections = pgTable(
+  "google_connections",
+  {
+    // "sending" is notifications@, "calendar" is calendar@.
+    account: text("account").primaryKey(),
+    email: text("email").notNull(),
+    refreshToken: text("refresh_token").notNull(),
+    scopes: text("scopes").array().notNull(),
+    connectedAt: timestamp("connected_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    // Set when Google revoked the token. HQ makes no calls for the account
+    // until an admin connects it again, and its outbox rows wait.
+    brokenAt: timestamp("broken_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "google_connections_account",
+      sql`${t.account} in ('sending', 'calendar')`,
+    ),
+  ],
+);
+
+// Stored files (#36, docs/adr/0002 › Every stored file has a record). Every
+// object HQ puts in R2 has a row, written when its upload link is made and
+// confirmed when the browser reports the upload done. Objects are deleted
+// only through their row, which is kept and marked deleted.
+export const storedFiles = pgTable(
+  "stored_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: text("key").notNull().unique(),
+    bucket: text("bucket").notNull(),
+    // A name from STORED_FILE_KINDS (server/storage/files.ts).
+    kind: text("kind").notNull(),
+    size: integer("size").notNull(),
+    contentType: text("content_type").notNull(),
+    // Null for a file HQ stored itself, such as a backup.
+    uploadedBy: uuid("uploaded_by").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    // What it belongs to: the kind of record and its id.
+    belongsToType: text("belongs_to_type").notNull(),
+    belongsToId: text("belongs_to_id").notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    // Null when a timed rule deleted it.
+    deletedBy: uuid("deleted_by").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    deleteReason: text("delete_reason"),
+  },
+  (t) => [
+    check("stored_files_size_positive", sql`${t.size} > 0`),
+    check(
+      "stored_files_deleted_with_reason",
+      sql`(${t.deletedAt} is null) = (${t.deleteReason} is null)`,
+    ),
+    index("stored_files_belongs_to_idx").on(t.belongsToType, t.belongsToId),
+    // The daily sweep looks for uploads never confirmed.
+    index("stored_files_unconfirmed_idx")
+      .on(t.createdAt)
+      .where(sql`${t.confirmedAt} is null and ${t.deletedAt} is null`),
+  ],
+);
+
+/** Keys the daily check found in R2 with no stored_files row, for the System page. */
+export const unrecordedFiles = pgTable("unrecorded_files", {
+  key: text("key").primaryKey(),
+  bucket: text("bucket").notNull(),
+  foundAt: timestamp("found_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
