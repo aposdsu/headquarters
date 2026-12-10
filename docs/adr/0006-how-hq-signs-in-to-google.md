@@ -15,7 +15,7 @@ HQ acts as its own two Google accounts because an admin signs in as each of them
 Checked on Google's own pages, 2026-12-02:
 
 - Internal or external is a setting on each project. Internal is only offered when the project belongs to the Workspace's Cloud organization, and internal apps need no verification, even for restricted permissions such as reading Gmail. If the Workspace restricts which apps may use Gmail or Drive, an admin ticks "Trust internal apps".
-- Users on a secondary domain belong to the same Workspace account and organization, so `hq.aposdsu.org` accounts should count as internal. Google doesn't say this in so many words; it's checked when the accounts are first connected.
+- Users on a secondary domain belong to the same Workspace account and organization, so `app.aposdsu.org` accounts should count as internal. Google doesn't say this in so many words; it's checked when the accounts are first connected.
 - Domain-wide delegation gives an app "access to the data belonging to all of your users". It can't be limited to particular accounts. Cloud organizations created since May 3, 2024 also block service account keys by default.
 - Google revokes a refresh token when the user revokes it, after about 6 months unused, when an admin restricts the app, and, for tokens with Gmail permissions, when the account's password changes.
 - Reading a person's calendar events is a sensitive permission, so the external project needs Google's review. Sign in with Google alone (name, email, profile) needs only the branding check.
@@ -24,7 +24,7 @@ Checked on Google's own pages, 2026-12-02:
 
 ## Decision
 
-- Both projects are created with Kingsley's `@aposdsu.org` account, so they sit inside the chapter's Google Workspace organization, which an internal project requires, and the chapter's Workspace administrator can always reach them. When HQ's services move to the chapter's services account, that account is added as an owner of both (`docs/accounts.md`, decided 2026-12-04).
+- Both projects are created as `services@app.aposdsu.org`, so they sit inside the chapter's Google Workspace organization, which an internal project requires, and the chapter's Workspace administrator can always reach them. Kingsley's own `@aposdsu.org` account is a second owner of both, so one account having a problem can't lock anyone out (`docs/accounts.md`, decided 2026-12-09, replacing creating them with Kingsley's account).
 
 ### Project "HQ internal" (internal)
 
@@ -32,8 +32,8 @@ Checked on Google's own pages, 2026-12-02:
 
   | Account | Permissions | For |
   |---|---|---|
-  | `notifications@hq.aposdsu.org` | Send email (`gmail.send`); read its own mailbox (`gmail.readonly`) | All app email; reading bounces |
-  | `calendar@hq.aposdsu.org` | Manage the calendars HQ creates (`calendar.app.created`) and share them (`calendar.acls`) | One calendar per requirement, invitations, sharing |
+  | `notifications@app.aposdsu.org` | Send email (`gmail.send`); read its own mailbox (`gmail.readonly`) | All app email; reading bounces |
+  | `calendar@app.aposdsu.org` | Manage the calendars HQ creates (`calendar.app.created`) and share them (`calendar.acls`) | One calendar per requirement, invitations, sharing |
 
   These are the narrowest calendar permissions on paper. The first calendar ticket confirms they cover everything; if not, the calendar account gets the full `calendar` permission, which is still limited to that one account. The calendar account also gets read-only access to file details (`drive.metadata.readonly`), but only if the daily shared-file check can't work with an API key (see "Shared files").
 - Officers picking shared files from the chapter's Drive with their chapter accounts (`drive.file`). See "Shared files".

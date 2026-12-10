@@ -77,7 +77,7 @@ Files you upload for a task, such as a transcript, are private. Only you and the
 
 If your submission is sent back, the file is deleted when you upload a replacement, or when the task closes. After a file is deleted, HQ keeps only a record of its name, who submitted it, who approved it and when.
 
-The chapter's shared file list holds links to files in the chapter's own Google Drive. HQ doesn't store those files. When an officer uploads one in HQ, HQ puts it in a folder in the chapter's Google Drive, using the chapter account files@hq.aposdsu.org, where anyone with the link can open it; HQ doesn't keep a copy. When an officer adds one already in Drive, they sign in to Google's file picker with their position's chapter Google account. HQ reads the file's name, link and last-updated date, checks which chapter account picked it, and doesn't keep the officer's access to Drive afterwards.
+The chapter's shared file list holds links to files in the chapter's own Google Drive. HQ doesn't store those files. When an officer uploads one in HQ, HQ puts it in a folder in the chapter's Google Drive, using the chapter account files@app.aposdsu.org, where anyone with the link can open it; HQ doesn't keep a copy. When an officer adds one already in Drive, they sign in to Google's file picker with their position's chapter Google account. HQ reads the file's name, link and last-updated date, checks which chapter account picked it, and doesn't keep the officer's access to Drive afterwards.
 
 ### Checking in
 
@@ -85,9 +85,9 @@ When you scan an event's check-in code, HQ asks your phone for its location to c
 
 ### Email and calendar invitations
 
-HQ sends email from `notifications@hq.aposdsu.org`: your invitation, password resets, reminders, notifications you've chosen to get by email, and emails officers send to groups of members. Replies go to the officer who sent the email, or to the chapter's contact address. If an email to you bounces, HQ marks your address as not working so an officer can fix it.
+HQ sends email from `notifications@app.aposdsu.org`: your invitation, password resets, reminders, notifications you've chosen to get by email, and emails officers send to groups of members. Replies go to the officer who sent the email, or to the chapter's contact address. If an email to you bounces, HQ marks your address as not working so an officer can fix it.
 
-When you sign up for an event, HQ adds you to that event in Google Calendar, and Google sends you an invitation from `calendar@hq.aposdsu.org`. That's how the event gets into your own calendar. You can turn these invitations off with the "Send me Google Calendar invitations" switch on your notification settings page.
+When you sign up for an event, HQ adds you to that event in Google Calendar, and Google sends you an invitation from `calendar@app.aposdsu.org`. That's how the event gets into your own calendar. You can turn these invitations off with the "Send me Google Calendar invitations" switch on your notification settings page.
 
 The chapter's calendars are public Google calendars, so anyone can see an event's title, time, place and description there.
 

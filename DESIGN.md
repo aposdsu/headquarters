@@ -977,7 +977,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
 - **A code by email** (two-step sign-in, when the system admin allows "A code sent by email"):
   - "Email me a code" on the two-step step sends it. The step then reads "We emailed a 6-digit code to j•••••@example.edu. It works for 10 minutes.", with the same code field, the green "Verify", and links "Send another code" (after 60 seconds) and "Use a backup code".
   - Errors under the field: "That code isn't right. Check the email and try again." and "That code has expired. Send another code."
-- **The emails:** from "APO HQ" <notifications@hq.aposdsu.org>, following the group email's HTML rules, with the footer "This email is about your APO HQ account, so it always comes." There's no unsubscribe link.
+- **The emails:** from "APO HQ" <notifications@app.aposdsu.org>, following the group email's HTML rules, with the footer "This email is about your APO HQ account, so it always comes." There's no unsubscribe link.
 
 | Email | Subject | Body |
 |---|---|---|
@@ -2295,8 +2295,8 @@ Designed 2026-12-04, following ADR 0006. A group in Chapter settings, for people
 
 - **A line** in small `fg-muted` at the top: "HQ sends email and keeps calendars as two of the chapter's Google accounts. Connect each one by signing in as it on Google's screen."
 - **The box** "HQ's Google accounts", two rows:
-  1. `mail` icon; "Sending account" in item title type; "notifications@hq.aposdsu.org" in small `fg-muted`; and "Sends HQ's emails and reads bounces." in small `fg-muted`.
-  2. `calendar` icon; "Calendar account"; "calendar@hq.aposdsu.org"; "Keeps the chapter's calendars and shares them."
+  1. `mail` icon; "Sending account" in item title type; "notifications@app.aposdsu.org" in small `fg-muted`; and "Sends HQ's emails and reads bounces." in small `fg-muted`.
+  2. `calendar` icon; "Calendar account"; "calendar@app.aposdsu.org"; "Keeps the chapter's calendars and shares them."
 - **Each row's state,** shown on its right (desktop). On phones and tablets the label sits on the row's first line, right-aligned beside "Sending account", so a broken account shows it before anything else; the button goes under the text, 8px below (full width on phones, its own width on tablets). The System page's Google box places the label the same way.
 
 | State | Label | Under the text | Button |
@@ -2307,7 +2307,7 @@ Designed 2026-12-04, following ADR 0006. A group in Chapter settings, for people
 | Broken | danger "Disconnected" | "Google ended HQ's access on Mar 14 at 9:20 AM." then, in `danger-fg` 600, "37 emails are waiting to go out." (or "5 calendar changes are waiting.") | default "Reconnect" (Google's G) |
 
 - **Flashes** above the box (16px), from Google's return:
-  - the wrong account: danger, "You signed in as priya.raman@aposdsu.org. Sign in as notifications@hq.aposdsu.org to connect the sending account.", with a "Try again" button;
+  - the wrong account: danger, "You signed in as priya.raman@aposdsu.org. Sign in as notifications@app.aposdsu.org to connect the sending account.", with a "Try again" button;
   - cancelled: attention, "Google wasn't connected. Connect it when you're ready.";
   - connected again with changes waiting: the toast "Reconnected. 37 waiting emails are going out now."
 - **No green button.** Connecting is a default button with Google's G, as Google's branding asks.
@@ -2399,7 +2399,7 @@ Designed 2026-12-04: the system admin login's other two pages (The shell › The
 - A section "Photos": "Quality" (96px number field, hint "From 50 to 100. 80 to start: lower is smaller and softer.") and "Longest side" (120px, "px" suffix, hint "1,600 to start. Check-in photos stay at 1,280 and profile photos at 512.").
 - A section "Graphics" (flyers and screenshots): "Quality" (92 to start) and "Longest side" (2,048 to start).
 - A section "Size caps": "Images" (96px, "MB" suffix, hint "2 MB to start, at most 5.") and "Documents" ("10 MB to start.").
-- A section "Shared file uploads" (Kingsley, 2026-12-08): a facts row with the `folder` icon, "HQ shared files", and under it in small `fg-muted` "In the HQ shared drive · as files@hq.aposdsu.org", then a small default "Choose folder…" button. It opens Google's picker for folders, signed in as HQ's files account, so the system admin chooses once where uploads go. Before a folder is chosen: "Not set up yet. Uploads to shared files are off until you choose a folder." in `attention-fg`. Saved at once, with the toast "Saved."
+- A section "Shared file uploads" (Kingsley, 2026-12-08): a facts row with the `folder` icon, "HQ shared files", and under it in small `fg-muted` "In the HQ shared drive · as files@app.aposdsu.org", then a small default "Choose folder…" button. It opens Google's picker for folders, signed in as HQ's files account, so the system admin chooses once where uploads go. Before a folder is chosen: "Not set up yet. Uploads to shared files are off until you choose a folder." in `attention-fg`. Saved at once, with the toast "Saved."
 - Errors: "Enter a quality from 50 to 100.", "Enter a cap of 5 MB or less. Bigger images fail on phones.", "Enter a longest side from 640 to 4,096 pixels."
 - Under the sections, a small `fg-muted` line: "Changes apply to new uploads. Files already stored don't change." and a "Put back the defaults" link, which fills in the starting values (still saved with the button).
 
@@ -3191,7 +3191,7 @@ Designed 2026-12-04 (ADR 0007). An officer with "email members" writes one email
   - The hint under the label: "{first name} becomes each member's first name."
   - **No link preview cards here:** a link pasted on its own stays a plain link, since cards don't survive mail apps. Images go in the email as images (their description as alt text, at most the email's 600px width); tables as simple bordered tables.
 - **From and replies:** a box 16px under the message, with two fact rows:
-  - `mail`: "From APO HQ" (the app's name from settings), with "notifications@hq.aposdsu.org" under it;
+  - `mail`: "From APO HQ" (the app's name from settings), with "notifications@app.aposdsu.org" under it;
   - `reply`: "Replies go to you", with "priya.raman@gmail.com" (the officer's contact email) under it, and a "Change it in your profile" link on its own line under the address.
 - **Buttons:**
   - **Desktop:** a green "Send" and a default "Preview" (`eye` icon) at the bottom of the form, left-aligned, then "Cancel" as an invisible button.
@@ -3208,7 +3208,7 @@ Designed 2026-12-04 (ADR 0007). An officer with "email members" writes one email
 **Preview** (a 640px dialog on desktop and tablet, a sheet on phones, titled "Preview")
 - First line, small `fg-muted`: "As Jordan Lee will get it." with a "Show another member" link that moves to the next member in the audience.
 - Then a box drawn like an email:
-  - a labelled facts list (the 120px label column on tablet and desktop, where the dialog is the same 640px; label over value on phones): From "APO HQ <notifications@hq.aposdsu.org>", Reply to "Priya Raman <priya.raman@gmail.com>", To "Jordan Lee <jordan.lee@example.edu>", Subject;
+  - a labelled facts list (the 120px label column on tablet and desktop, where the dialog is the same 640px; label over value on phones): From "APO HQ <notifications@app.aposdsu.org>", Reply to "Priya Raman <priya.raman@gmail.com>", To "Jordan Lee <jordan.lee@example.edu>", Subject;
   - a 1px `border-muted` line;
   - the message with the name filled in, 16px padding, in the email's own styles (The email itself), links underlined;
   - the footer as the email shows it (below).
@@ -3241,7 +3241,7 @@ Designed 2026-12-04 (ADR 0007). An officer with "email members" writes one email
 - **Tablet and desktop:** the main column holds the title, label, flash, Message and Skipped. The right column holds only the facts box. Loading draws the same two columns: a title bar and two box skeletons in the main column, a 3-row facts skeleton on the right.
 
 **The email itself** (what members receive)
-- **Sender:** "APO HQ" <notifications@hq.aposdsu.org>. **Reply-To:** the officer's name and contact email. **To:** the member alone. **Subject:** as written.
+- **Sender:** "APO HQ" <notifications@app.aposdsu.org>. **Reply-To:** the officer's name and contact email. **To:** the member alone. **Subject:** as written.
 - **HTML part:** the editor's sanitised HTML, with no logo and no colors behind the text, so mail apps' own light and dark modes work. The system font stack, 16px on 24px, `#1F2328` text, at most 600px wide. Paragraphs 16px apart, headings 20px 600, lists indented 24px, table cells with a 1px `#D1D9E0` border and 4px 8px padding, images at most 600px wide. Links in `#0969DA`, underlined.
 - **Footer:** 32px under the message, after a 1px `#D1D9E0` line, in 13px `#59636E`: "Priya Raman sent this to Actives, PNMs and Spring 2027 PNM class through APO HQ. Reply to reach Priya." A saved filter is named by its name.
 - **Plain text part:** the same words (list items as "- ", links as the text then the address in brackets, images as their description), with the footer after a line of two dashes.
@@ -4216,7 +4216,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 
 - **In HQ:** a row on the notifications page (Bell and notifications), with the icon and text below. A row opens what the "Opens" column says.
 - **Push** (installed phones): the title is the app's name ("APO HQ"), and the body is the In HQ text without bold. Tapping it opens the same place. An announcement with an Urgent banner always comes as push, whatever the member chose.
-- **Email:** from "APO HQ" <notifications@hq.aposdsu.org>, with the subject below. The body follows the group email's HTML rules (Group email › The email itself): the In HQ text as one paragraph, an "Open in APO HQ" link under it, and a footer in 13px `#59636E`: "You get these emails for "{kind}". Change that in Notification settings." The last two words link to Settings › Notifications. There's a plain text part too.
+- **Email:** from "APO HQ" <notifications@app.aposdsu.org>, with the subject below. The body follows the group email's HTML rules (Group email › The email itself): the In HQ text as one paragraph, an "Open in APO HQ" link under it, and a footer in 13px `#59636E`: "You get these emails for "{kind}". Change that in Notification settings." The last two words link to Settings › Notifications. There's a plain text part too.
 - **Time:** dates and times follow DESIGN.md's formats ("Thu, Mar 18", "9:00 AM"), in the chapter's timezone.
 
 | Kind | What happened | Icon | In HQ | Email subject | Opens |

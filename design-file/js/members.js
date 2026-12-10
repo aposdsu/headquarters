@@ -1053,7 +1053,7 @@
       : '<p>Hi Jordan,</p><p>Alex Kim changed the email you sign in to APO HQ with to this address. Confirm it to start using it.</p>' + (w === 'new-google' ? '<p>Confirming disconnects Google sign-in, because a connected Google account must use your HQ email. You can connect a Google account that uses this address afterwards.</p>' : '') +
         '<p>' + U.btn('Confirm email', { v: 'primary', size: 'lg', go: 'email-changed' }) + '</p>';
     var foot = old ? 'HQ sends this to your old address so a change you didn’t ask for doesn’t go unnoticed.' : 'This link works until Mon, Mar 22. Until you open it, you sign in with jordan.lee@example.edu. If you weren’t expecting this email, you can ignore it.';
-    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@hq.aposdsu.org&gt;') + kv('To', 'Jordan Lee &lt;' + (old ? 'jordan.lee@example.edu' : 'jordan.lee@gmail.com') + '&gt;') +
+    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@app.aposdsu.org&gt;') + kv('To', 'Jordan Lee &lt;' + (old ? 'jordan.lee@example.edu' : 'jordan.lee@gmail.com') + '&gt;') +
       kv('Subject', old ? 'Your APO HQ sign-in email is changing' : 'Confirm your new email for APO HQ') + '<div class="cm-mail-b">' + bodyP + '<div class="cm-mail-f">' + foot + '</div></div></section>';
     return { bare: true, body: '<div class="mb-mailpage"><p class="t-small muted">' + (old ? 'To the old address, sent at once' : 'To the new address') + '</p>' + mail + '</div>' };
   };
