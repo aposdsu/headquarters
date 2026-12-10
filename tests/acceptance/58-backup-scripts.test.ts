@@ -84,61 +84,95 @@ const count = (url: string, table: string) =>
   run("psql", [url, "-qAtc", `select count(*) from ${table}`]).stdout.trim();
 
 afterAll(() => {
-  for (const n of created) run("psql", [ADMIN, "-qc", `drop database if exists ${n} with (force)`]);
+  for (const n of created)
+    run("psql", [ADMIN, "-qc", `drop database if exists ${n} with (force)`]);
   rmSync(dir, { recursive: true, force: true });
 });
 
 describe("Make and restore a backup (criteria 1 and 3)", () => {
-  itEnv("Confirm make.sh writes one encrypted file that is not a plain dump or tar", () => {
-    const { out, r } = makeFile(sourceDb());
-    expect(r.status, r.stderr).toBe(0);
-    const bytes = readFileSync(out);
-    expect(bytes.length).toBeGreaterThan(100);
-    expect(bytes.subarray(0, 5).toString("latin1")).not.toBe("PGDMP");
-    expect(bytes.subarray(257, 262).toString("latin1")).not.toBe("ustar");
-    expect(bytes.includes(Buffer.from("orders_secret"))).toBe(false);
-    expect(bytes.includes(Buffer.from("private note"))).toBe(false);
-    // gpg can read it only with the passphrase.
-    const noPass = run("gpg", ["--batch", "--pinentry-mode", "loopback", "--passphrase", "wrong", "-d", out]);
-    expect(noPass.status).not.toBe(0);
-  });
+  itEnv(
+    "Confirm make.sh writes one encrypted file that is not a plain dump or tar",
+    () => {
+      const { out, r } = makeFile(sourceDb());
+      expect(r.status, r.stderr).toBe(0);
+      const bytes = readFileSync(out);
+      expect(bytes.length).toBeGreaterThan(100);
+      expect(bytes.subarray(0, 5).toString("latin1")).not.toBe("PGDMP");
+      expect(bytes.subarray(257, 262).toString("latin1")).not.toBe("ustar");
+      expect(bytes.includes(Buffer.from("orders_secret"))).toBe(false);
+      expect(bytes.includes(Buffer.from("private note"))).toBe(false);
+      // gpg can read it only with the passphrase.
+      const noPass = run("gpg", [
+        "--batch",
+        "--pinentry-mode",
+        "loopback",
+        "--passphrase",
+        "wrong",
+        "-d",
+        out,
+      ]);
+      expect(noPass.status).not.toBe(0);
+    },
+  );
 
-  itEnv("Confirm restoring last night's file into an empty scratch database gives the same row counts and prints Row counts match", () => {
-    const src = sourceDb();
-    const { out, r } = makeFile(src);
-    expect(r.status, r.stderr).toBe(0);
-    const scratch = newDb();
-    const res = run("bash", [restore, out, scratch], { BACKUP_PASSPHRASE: PASS });
-    expect(res.status, res.stdout + res.stderr).toBe(0);
-    expect(res.stdout + res.stderr).toContain("Row counts match");
-    for (const t of ["orders_secret", "members_x", "empty_x"]) {
-      expect(count(scratch, t), t).toBe(count(src, t));
-    }
-    expect(count(scratch, "orders_secret")).toBe("5");
-  });
+  itEnv(
+    "Confirm restoring last night's file into an empty scratch database gives the same row counts and prints Row counts match",
+    () => {
+      const src = sourceDb();
+      const { out, r } = makeFile(src);
+      expect(r.status, r.stderr).toBe(0);
+      const scratch = newDb();
+      const res = run("bash", [restore, out, scratch], {
+        BACKUP_PASSPHRASE: PASS,
+      });
+      expect(res.status, res.stdout + res.stderr).toBe(0);
+      expect(res.stdout + res.stderr).toContain("Row counts match");
+      for (const t of ["orders_secret", "members_x", "empty_x"]) {
+        expect(count(scratch, t), t).toBe(count(src, t));
+      }
+      expect(count(scratch, "orders_secret")).toBe("5");
+    },
+  );
 
-  itEnv("Confirm restore.sh with the wrong passphrase fails and restores nothing", () => {
-    const { out } = makeFile(sourceDb());
-    const scratch = newDb();
-    const res = run("bash", [restore, out, scratch], { BACKUP_PASSPHRASE: "wrong" });
-    expect(res.status).not.toBe(0);
-    expect(res.stdout + res.stderr).not.toContain("Row counts match");
-    const tables = run("psql", [scratch, "-qAtc", "select count(*) from pg_tables where schemaname='public'"]);
-    expect(tables.stdout.trim()).toBe("0");
-  });
+  itEnv(
+    "Confirm restore.sh with the wrong passphrase fails and restores nothing",
+    () => {
+      const { out } = makeFile(sourceDb());
+      const scratch = newDb();
+      const res = run("bash", [restore, out, scratch], {
+        BACKUP_PASSPHRASE: "wrong",
+      });
+      expect(res.status).not.toBe(0);
+      expect(res.stdout + res.stderr).not.toContain("Row counts match");
+      const tables = run("psql", [
+        scratch,
+        "-qAtc",
+        "select count(*) from pg_tables where schemaname='public'",
+      ]);
+      expect(tables.stdout.trim()).toBe("0");
+    },
+  );
 
-  itEnv("Confirm restore.sh fails and names the tables that differ, never their counts", () => {
-    const { out } = makeFile(sourceDb());
-    const scratch = newDb();
-    // A table the backup never had, with a distinctive number of rows.
-    sql(scratch, "create table stray_tbl (id int); insert into stray_tbl select g from generate_series(1,4242) g");
-    const res = run("bash", [restore, out, scratch], { BACKUP_PASSPHRASE: PASS });
-    const all = res.stdout + res.stderr;
-    expect(res.status).not.toBe(0);
-    expect(all).not.toContain("Row counts match");
-    expect(all).toContain("stray_tbl");
-    expect(all).not.toContain("4242");
-  });
+  itEnv(
+    "Confirm restore.sh fails and names the tables that differ, never their counts",
+    () => {
+      const { out } = makeFile(sourceDb());
+      const scratch = newDb();
+      // A table the backup never had, with a distinctive number of rows.
+      sql(
+        scratch,
+        "create table stray_tbl (id int); insert into stray_tbl select g from generate_series(1,4242) g",
+      );
+      const res = run("bash", [restore, out, scratch], {
+        BACKUP_PASSPHRASE: PASS,
+      });
+      const all = res.stdout + res.stderr;
+      expect(res.status).not.toBe(0);
+      expect(all).not.toContain("Row counts match");
+      expect(all).toContain("stray_tbl");
+      expect(all).not.toContain("4242");
+    },
+  );
 });
 
 describe("Logs stay clean (criterion 5)", () => {
@@ -148,31 +182,37 @@ describe("Logs stay clean (criterion 5)", () => {
     expect(s).not.toContain("hunter2");
   };
 
-  itEnv("Confirm make.sh failing in GitHub Actions prints no database address or password", () => {
-    const out = path.join(dir, "bad.gpg");
-    const r = run("bash", [make, out], {
-      DATABASE_URL: badUrl,
-      BACKUP_PASSPHRASE: PASS,
-      GITHUB_ACTIONS: "true",
-    });
-    expect(r.status).not.toBe(0);
-    expect(r.stdout + r.stderr).not.toBe("");
-    leaks(r.stdout + r.stderr);
-  });
+  itEnv(
+    "Confirm make.sh failing in GitHub Actions prints no database address or password",
+    () => {
+      const out = path.join(dir, "bad.gpg");
+      const r = run("bash", [make, out], {
+        DATABASE_URL: badUrl,
+        BACKUP_PASSPHRASE: PASS,
+        GITHUB_ACTIONS: "true",
+      });
+      expect(r.status).not.toBe(0);
+      expect(r.stdout + r.stderr).not.toBe("");
+      leaks(r.stdout + r.stderr);
+    },
+  );
 
-  itEnv("Confirm restore.sh failing in GitHub Actions prints no database address, password or data", () => {
-    const { out } = makeFile(sourceDb());
-    const r = run("bash", [restore, out, badUrl], {
-      BACKUP_PASSPHRASE: PASS,
-      GITHUB_ACTIONS: "true",
-    });
-    expect(r.status).not.toBe(0);
-    leaks(r.stdout + r.stderr);
-    const w = run("bash", [restore, out, newDb()], {
-      BACKUP_PASSPHRASE: "wrong",
-      GITHUB_ACTIONS: "true",
-    });
-    expect(w.status).not.toBe(0);
-    expect(w.stdout + w.stderr).not.toContain("private note");
-  });
+  itEnv(
+    "Confirm restore.sh failing in GitHub Actions prints no database address, password or data",
+    () => {
+      const { out } = makeFile(sourceDb());
+      const r = run("bash", [restore, out, badUrl], {
+        BACKUP_PASSPHRASE: PASS,
+        GITHUB_ACTIONS: "true",
+      });
+      expect(r.status).not.toBe(0);
+      leaks(r.stdout + r.stderr);
+      const w = run("bash", [restore, out, newDb()], {
+        BACKUP_PASSPHRASE: "wrong",
+        GITHUB_ACTIONS: "true",
+      });
+      expect(w.status).not.toBe(0);
+      expect(w.stdout + w.stderr).not.toContain("private note");
+    },
+  );
 });

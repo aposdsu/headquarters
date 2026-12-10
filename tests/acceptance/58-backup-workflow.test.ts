@@ -60,7 +60,9 @@ describe("Backup workflow (criteria 1 and 5)", () => {
     const lines = text().split("\n");
     for (const line of lines) {
       if (!/secrets\./.test(line)) continue;
-      expect(line).toMatch(/^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{\s*secrets\.[A-Z0-9_]+\s*\}\}\s*$/);
+      expect(line).toMatch(
+        /^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{\s*secrets\.[A-Z0-9_]+\s*\}\}\s*$/,
+      );
     }
     // No expression of any kind inside a run script block.
     let indent = -1;
