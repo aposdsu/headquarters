@@ -76,6 +76,14 @@ Sign up at upstash.com as `services@`. Don't create a team: a team's owner can n
 
 1. The app's project goes on the maintainer's own account, connected to the chapter's GitHub repository, because the maintainer pays for Pro if the app ever outgrows the free plan.
 2. Also sign up a free Hobby account as `services@`, and skip importing a project. It's where the project moves at handover (`docs/accounts.md`, "Vercel").
+3. Add the firewall's one rate-limit rule, which stops floods of sign-in and password-reset requests before they reach the database (`docs/adr/0012-security-defaults-for-launch.md`). In the project, open **Firewall › Configure › New Rule**:
+   - Name: `Sign-in and password reset`.
+   - **If** Request Path **Matches Expression** `^/api/auth/(sign-in|request-password-reset|reset-password)`.
+   - **And** Method **Equals** `POST`.
+   - **Then** **Rate Limit**: Fixed Window, 60 seconds, 30 requests, keyed by IP address, and when it's exceeded, **Too Many Requests (429)**.
+   - Save, then press **Review Changes** and **Publish**.
+
+   30 a minute is looser than the app's own limits (3 sign-ins every 10 seconds and 3 reset emails a minute, per address), so in normal use the app's own message comes first, and the firewall only catches floods. Members on the same campus Wi-Fi share one address, which is why it isn't tighter.
 
 ## 7. Google Cloud (signing in with Google, email, calendars)
 
@@ -122,6 +130,8 @@ What your computer needs, and when:
 - **Background jobs:** none. Run QStash's local server (`npx @upstash/qstash-cli dev`), which prints its own `QSTASH_URL`, token and signing keys.
 - **Files:** when the uploads ticket lands, make a second R2 Account API token limited to `<slug>-files-dev` only, so a laptop can never touch the production bucket, with `R2_BUCKET=<slug>-files-dev`.
 - **PostHog:** none.
+
+In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY` and `NEON_PROJECT_ID` are all set, and it refuses `APP_SWITCHES`, a test-only setting (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
 
 The names, decided 2026-12-09 so keys can go in before the code that reads them. They're each provider's usual names. Code reads these names and no others; a ticket that needs a new one adds it here and to `.env.example` in the same pull request.
 
