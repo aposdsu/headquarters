@@ -27,18 +27,16 @@ type Switch = {
 /** Each server keeps the switch list for up to a minute (docs/adr/0013). */
 const CACHE_MS = 60_000;
 
-const cache = new WeakMap<
+// One entry per database: in the app that's the one from getDb().
+const cache = new Map<
   Database,
   { readAt: number; switches: Map<string, Switch> }
 >();
 
 /** Forgets the switch list, so the next check reads it again. */
 export function clearSwitchCache(): void {
-  for (const db of tracked) cache.delete(db);
-  tracked.clear();
+  cache.clear();
 }
-// WeakMap can't be cleared or iterated; remember which databases are cached.
-const tracked = new Set<Database>();
 
 async function loadSwitches(db: Database): Promise<Map<string, Switch>> {
   const at = now().getTime();
@@ -68,7 +66,6 @@ async function loadSwitches(db: Database): Promise<Map<string, Switch>> {
     if (a.memberId) s.memberIds.add(a.memberId);
   }
   cache.set(db, { readAt: at, switches });
-  tracked.add(db);
   return switches;
 }
 
@@ -89,7 +86,18 @@ export function forcedSwitches(): boolean | null {
       "APP_SWITCHES is test-only and can't be used in production.",
     );
   }
+  if (setting !== "on" && setting !== "off") {
+    throw new Error(`APP_SWITCHES must be "on" or "off", not "${setting}".`);
+  }
   return setting === "on";
+}
+
+/** A feature's state from the (cached) switch list, or its default with no row. */
+export async function switchState(
+  db: Database,
+  feature: Feature,
+): Promise<State> {
+  return (await loadSwitches(db)).get(feature)?.state ?? defaultState();
 }
 
 /**

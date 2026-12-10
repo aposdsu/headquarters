@@ -78,7 +78,9 @@ export function defineAction<S extends z.ZodType, T>(
     if (!actor) return { ok: false, error: "not-signed-in" };
 
     // A switched-off feature looks like it doesn't exist (docs/adr/0013).
-    const access = await loadAccess(db, actor.memberId);
+    // Access is read here only for actions behind a switch; the rest check
+    // their input first, which costs no database read.
+    let access = spec.feature ? await loadAccess(db, actor.memberId) : null;
     if (spec.feature && !(await isOn(db, spec.feature, access))) {
       return { ok: false, error: "not-found" };
     }
@@ -99,6 +101,7 @@ export function defineAction<S extends z.ZodType, T>(
 
     // Refusals happen before the transaction, so they never hold a connection
     // open or change anything.
+    access ??= await loadAccess(db, actor.memberId);
     if (!can(access, spec.permission)) return { ok: false, error: "forbidden" };
 
     try {

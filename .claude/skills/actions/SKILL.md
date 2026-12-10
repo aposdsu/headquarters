@@ -31,16 +31,16 @@ Refusals are returned and change nothing. If your work throws anything else, the
 
    ```ts
    "use server";
-   import { headers } from "next/headers";
-   import { getActor } from "@/server/actions/actor";
    import { renameGroup } from "@/server/actions/groups";
    import { getDb } from "@/server/db";
+   import { getRequestActor } from "@/server/request";
 
    export async function rename(input: unknown) {
-     const db = getDb();
-     return renameGroup(db, await getActor(await headers(), db), input);
+     return renameGroup(getDb(), await getRequestActor(), input);
    }
    ```
+
+   `getRequestActor()` and `getRequestAccess()` (`server/request.ts`) read who's signed in once per request, so a page, its feature switch check and its actions share one read.
 
 9. **Test it** with Vitest and PGlite (`createTestDb()` from `tests/support/db.ts`): a refusal for each check, the change and its one audit entry on success, and nothing saved when the work throws.
 
