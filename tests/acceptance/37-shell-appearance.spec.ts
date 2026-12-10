@@ -80,7 +80,10 @@ test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU HQ in t
     await click(page.getByRole("button", { name: "Open menu" }));
   }
   await expect(
-    page.getByText("APO SDSU HQ", { exact: true }).first(),
+    page
+      .getByText("APO SDSU HQ", { exact: true })
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
   // Something in the shell (the logo mark) is drawn in the chapter's color.
   const used = await page.evaluate((rgb) => {
