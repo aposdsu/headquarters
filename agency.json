@@ -20,8 +20,8 @@
     "start": "pnpm start"
   },
   "environments": {
-    "production_url": "",
+    "production_url": "https://app.aposdsu.org",
     "staging_url": "",
-    "preview_url_pattern": ""
+    "preview_url_pattern": "https://headquarters-*-kingsley-ramos-projects.vercel.app"
   }
 }
