@@ -6,6 +6,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
 const baseURL = `http://localhost:${PORT}`;
+// A second server with every feature switch off, for the short set of tests
+// that check switched-off features are hidden (docs/adr/0013).
+const OFF_PORT = 3101;
+const offURL = `http://localhost:${OFF_PORT}`;
+const SWITCHES_OFF = "**/*.switches-off.spec.ts";
 const ci = Boolean(process.env.CI);
 
 // Made-up values for the e2e server only; the sign-in helper in
@@ -15,6 +20,8 @@ const E2E_ENV = {
   APP_TEST_PAGES: "1",
   BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0123456789",
   BETTER_AUTH_URL: baseURL,
+  // Test-only: every feature switch on, so the suite tests unfinished features.
+  APP_SWITCHES: "on",
 };
 // Set here so the web server and the test workers both inherit them.
 Object.assign(process.env, E2E_ENV);
@@ -35,23 +42,45 @@ export default defineConfig({
     {
       // DESIGN.md › Breakpoints: phones are designed at 390px.
       name: "phone",
+      testIgnore: SWITCHES_OFF,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
     {
       name: "desktop",
+      testIgnore: SWITCHES_OFF,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 800 },
       },
     },
+    {
+      name: "switches-off",
+      testMatch: SWITCHES_OFF,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 800 },
+        baseURL: offURL,
+      },
+    },
   ],
-  webServer: {
-    // CI runs the build command before e2e, so it only starts the server.
-    command: ci
-      ? `pnpm start --port ${PORT}`
-      : `pnpm build && pnpm start --port ${PORT}`,
-    url: baseURL,
-    reuseExistingServer: !ci,
-    timeout: 240_000,
-  },
+  // Started in order: locally the first one builds, so the second only starts.
+  webServer: [
+    {
+      // CI runs the build command before e2e, so it only starts the server.
+      command: ci
+        ? `pnpm start --port ${PORT}`
+        : `pnpm build && pnpm start --port ${PORT}`,
+      url: baseURL,
+      env: { ...E2E_ENV },
+      reuseExistingServer: !ci,
+      timeout: 240_000,
+    },
+    {
+      command: `pnpm start --port ${OFF_PORT}`,
+      url: offURL,
+      env: { ...E2E_ENV, BETTER_AUTH_URL: offURL, APP_SWITCHES: "off" },
+      reuseExistingServer: !ci,
+      timeout: 240_000,
+    },
+  ],
 });

@@ -11,6 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -200,13 +201,22 @@ export const groups = pgTable(
     name: text("name").notNull().unique(),
     // The group whose position holders are the chapter's officers.
     isExecutiveBoard: boolean("is_executive_board").notNull().default(false),
+    // The Testers group (ADR 0013), which the migration creates and the
+    // database won't delete. Otherwise it's an ordinary group.
+    isTesters: boolean("is_testers").notNull().default(false),
   },
   (t) => [
     uniqueIndex("groups_one_executive_board")
       .on(t.isExecutiveBoard)
       .where(sql`${t.isExecutiveBoard}`),
+    uniqueIndex("groups_one_testers")
+      .on(t.isTesters)
+      .where(sql`${t.isTesters}`),
   ],
 );
+
+/** The Testers group's id, the same in every database (drizzle/0004_feature_switches.sql). */
+export const TESTERS_GROUP_ID = "7e57e700-0000-4000-8000-000000000001";
 
 export const positions = pgTable(
   "positions",
@@ -337,5 +347,60 @@ export const auditLog = pgTable(
   (t) => [
     index("audit_log_at_idx").on(t.at),
     index("audit_log_record_idx").on(t.recordType, t.recordId),
+  ],
+);
+
+// Feature switches (#27, docs/adr/0013). One row per feature still being
+// built; a feature with no row is off in production and on elsewhere.
+export const featureSwitches = pgTable(
+  "feature_switch",
+  {
+    // A name from server/features/list.ts.
+    name: text("name").primaryKey(),
+    state: text("state", { enum: ["off", "some", "everyone"] }).notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true }),
+    // Null when a developer changed it with the command.
+    changedByMemberId: uuid("changed_by_member_id").references(
+      () => members.id,
+      { onDelete: "restrict" },
+    ),
+  },
+  (t) => [
+    check(
+      "feature_switch_state",
+      sql`${t.state} in ('off', 'some', 'everyone')`,
+    ),
+  ],
+);
+
+/** Who a switch set to "some" is on for: a group, position, account type or member each. */
+export const featureSwitchAudience = pgTable(
+  "feature_switch_audience",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    switchName: text("switch_name")
+      .notNull()
+      .references(() => featureSwitches.name, { onDelete: "cascade" }),
+    groupId: uuid("group_id").references(() => groups.id, {
+      onDelete: "cascade",
+    }),
+    positionId: uuid("position_id").references(() => positions.id, {
+      onDelete: "cascade",
+    }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id, {
+      onDelete: "cascade",
+    }),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+  },
+  (t) => [
+    check(
+      "feature_switch_audience_one_target",
+      sql`num_nonnulls(${t.groupId}, ${t.positionId}, ${t.accountTypeId}, ${t.memberId}) = 1`,
+    ),
+    unique("feature_switch_audience_once")
+      .on(t.switchName, t.groupId, t.positionId, t.accountTypeId, t.memberId)
+      .nullsNotDistinct(),
   ],
 );

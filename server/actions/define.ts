@@ -4,6 +4,8 @@ import type { Database } from "../db/index.ts";
 import { auditLog } from "../db/schema.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import type { Permission } from "../permissions/list.ts";
+import { isOn } from "../features/check.ts";
+import type { Feature } from "../features/list.ts";
 
 // Every change in HQ is an action (docs/adr/0011): it checks who is asking,
 // their input and their permission, then does its work and writes one audit
@@ -51,6 +53,11 @@ export type ActionSpec<S extends z.ZodType, T> = {
   input: S;
   permission: Permission;
   /**
+   * The feature switch this action is behind, while the feature is being
+   * built. When it's off for the member, the action answers not found.
+   */
+  feature?: Feature;
+  /**
    * The work. Runs inside the transaction; throw to undo everything. Throw
    * `NotFound` for a record that doesn't exist, to refuse instead of failing.
    */
@@ -70,6 +77,12 @@ export function defineAction<S extends z.ZodType, T>(
   return async (db, actor, raw) => {
     if (!actor) return { ok: false, error: "not-signed-in" };
 
+    // A switched-off feature looks like it doesn't exist (docs/adr/0013).
+    const access = await loadAccess(db, actor.memberId);
+    if (spec.feature && !(await isOn(db, spec.feature, access))) {
+      return { ok: false, error: "not-found" };
+    }
+
     const parsed = spec.input.safeParse(raw);
     if (!parsed.success) {
       const { fieldErrors, formErrors } = z.flattenError(parsed.error);
@@ -86,7 +99,6 @@ export function defineAction<S extends z.ZodType, T>(
 
     // Refusals happen before the transaction, so they never hold a connection
     // open or change anything.
-    const access = await loadAccess(db, actor.memberId);
     if (!can(access, spec.permission)) return { ok: false, error: "forbidden" };
 
     try {

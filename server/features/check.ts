@@ -1,0 +1,181 @@
+import { and, eq, gte, inArray, lte, or, type SQL } from "drizzle-orm";
+import { chapterToday } from "../chapter-time.ts";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import {
+  featureSwitchAudience,
+  featureSwitches,
+  memberAccountTypes,
+  members,
+  positionHolders,
+  positions,
+  terms,
+} from "../db/schema.ts";
+import type { Access } from "../permissions/check.ts";
+import type { Feature } from "./list.ts";
+
+type State = "off" | "some" | "everyone";
+
+type Switch = {
+  state: State;
+  groupIds: Set<string>;
+  positionIds: Set<string>;
+  accountTypeIds: Set<string>;
+  memberIds: Set<string>;
+};
+
+/** Each server keeps the switch list for up to a minute (docs/adr/0013). */
+const CACHE_MS = 60_000;
+
+const cache = new WeakMap<
+  Database,
+  { readAt: number; switches: Map<string, Switch> }
+>();
+
+/** Forgets the switch list, so the next check reads it again. */
+export function clearSwitchCache(): void {
+  for (const db of tracked) cache.delete(db);
+  tracked.clear();
+}
+// WeakMap can't be cleared or iterated; remember which databases are cached.
+const tracked = new Set<Database>();
+
+async function loadSwitches(db: Database): Promise<Map<string, Switch>> {
+  const at = now().getTime();
+  const hit = cache.get(db);
+  if (hit && at - hit.readAt < CACHE_MS) return hit.switches;
+
+  const [rows, audience] = await Promise.all([
+    db.select().from(featureSwitches),
+    db.select().from(featureSwitchAudience),
+  ]);
+  const switches = new Map<string, Switch>();
+  for (const row of rows) {
+    switches.set(row.name, {
+      state: row.state,
+      groupIds: new Set(),
+      positionIds: new Set(),
+      accountTypeIds: new Set(),
+      memberIds: new Set(),
+    });
+  }
+  for (const a of audience) {
+    const s = switches.get(a.switchName);
+    if (!s) continue;
+    if (a.groupId) s.groupIds.add(a.groupId);
+    if (a.positionId) s.positionIds.add(a.positionId);
+    if (a.accountTypeId) s.accountTypeIds.add(a.accountTypeId);
+    if (a.memberId) s.memberIds.add(a.memberId);
+  }
+  cache.set(db, { readAt: at, switches });
+  tracked.add(db);
+  return switches;
+}
+
+/** A feature with no switch row yet: off in production, on in development and previews. */
+function defaultState(): State {
+  return process.env.VERCEL_ENV === "production" ? "off" : "everyone";
+}
+
+/**
+ * The test-only override, APP_SWITCHES: true when every switch is on, false
+ * when every one is off, null when unset. Never in production (startup.ts).
+ */
+export function forcedSwitches(): boolean | null {
+  const setting = process.env.APP_SWITCHES;
+  if (!setting) return null;
+  if (process.env.VERCEL_ENV === "production") {
+    throw new Error(
+      "APP_SWITCHES is test-only and can't be used in production.",
+    );
+  }
+  return setting === "on";
+}
+
+/**
+ * Whether a feature is on for this member. "Some people" is decided from the
+ * groups, positions and account type the permission check already loaded, so
+ * this reads nothing but the (cached) switch list.
+ */
+export async function isOn(
+  db: Database,
+  feature: Feature,
+  access: Access | null,
+): Promise<boolean> {
+  const force = forcedSwitches();
+  if (force !== null) return force;
+  const s = (await loadSwitches(db)).get(feature);
+  const state = s?.state ?? defaultState();
+  if (state !== "some") return state === "everyone";
+  if (!s || !access) return false;
+  return (
+    s.memberIds.has(access.memberId) ||
+    access.groupIds.some((id) => s.groupIds.has(id)) ||
+    access.positionIds.some((id) => s.positionIds.has(id)) ||
+    (access.accountTypeId !== null &&
+      s.accountTypeIds.has(access.accountTypeId))
+  );
+}
+
+/**
+ * Every member a switch reaches today, each once however many routes reach
+ * them: for the Feature switches page's "8 people see it." and "See who".
+ */
+export async function listReach(
+  db: Database,
+  feature: Feature,
+): Promise<string[]> {
+  const [row] = await db
+    .select()
+    .from(featureSwitches)
+    .where(eq(featureSwitches.name, feature));
+  const state = row?.state ?? defaultState();
+  if (state === "off") return [];
+  if (state === "everyone") {
+    return (await db.select({ id: members.id }).from(members)).map((m) => m.id);
+  }
+
+  const audience = await db
+    .select()
+    .from(featureSwitchAudience)
+    .where(eq(featureSwitchAudience.switchName, feature));
+  const pick = (key: "groupId" | "positionId" | "accountTypeId" | "memberId") =>
+    audience.flatMap((a) => (a[key] ? [a[key]] : []));
+  const [groupIds, positionIds, accountTypeIds] = [
+    pick("groupId"),
+    pick("positionId"),
+    pick("accountTypeId"),
+  ];
+  const reached = new Set(pick("memberId"));
+
+  const today = chapterToday();
+  const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+
+  const holds: SQL[] = [];
+  if (positionIds.length)
+    holds.push(inArray(positionHolders.positionId, positionIds));
+  if (groupIds.length) holds.push(inArray(positions.groupId, groupIds));
+  if (holds.length) {
+    const holders = await db
+      .select({ id: positionHolders.memberId })
+      .from(positionHolders)
+      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+      .innerJoin(terms, eq(terms.id, positionHolders.termId))
+      .where(and(termToday, or(...holds)));
+    for (const h of holders) reached.add(h.id);
+  }
+  if (accountTypeIds.length) {
+    const typed = await db
+      .select({ id: memberAccountTypes.memberId })
+      .from(memberAccountTypes)
+      .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+      .where(
+        and(
+          termToday,
+          inArray(memberAccountTypes.accountTypeId, accountTypeIds),
+        ),
+      );
+    for (const m of typed) reached.add(m.id);
+  }
+  return [...reached];
+}
