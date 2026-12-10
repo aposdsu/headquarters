@@ -69,7 +69,7 @@
     // Into or out of the executive board asks first (Moving a position); otherwise it moves at once, with Undo.
     var act = from && dest && !!from.exec !== !!dest.exec ? 'rsm:groups-assign:overlay=move|mvp=' + pmDrag + '|mvto=' + to : 'rsm:groups-assign:moved=' + pmDrag + '>' + to;
     pmDrag = null; pmClear();
-    var root = t.closest('.hq'), b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', act);
+    var root = t.closest('.app-ui'), b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.setAttribute('data-act', act);
     if (root) { root.appendChild(b); b.click(); if (b.parentNode) b.parentNode.removeChild(b); }
   });
   // A group just made with New group (st.added on the Groups page).

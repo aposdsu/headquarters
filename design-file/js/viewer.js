@@ -2,7 +2,7 @@
 (function () {
   var CAT = window.CATALOG, U = window.U, I = window.I, esc = U.esc;
   var $ = function (s) { return document.querySelector(s); };
-  var store = { get: function (k, d) { try { var v = localStorage.getItem('hq-design-file:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem('hq-design-file:' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } } };
+  var store = { get: function (k, d) { try { var v = localStorage.getItem('app-design-file:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem('app-design-file:' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } } };
   var V = { page: 'start', theme: store.get('theme', 'light'), zoom: 1, x: 0, y: 0, items: [], focusIdx: -1, focusScale: 'auto' };
   var root = $('#vw'), canvas = $('#canvas'), world = $('#world'), left = $('#left'), focus = $('#focus');
 

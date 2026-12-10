@@ -30,7 +30,7 @@ Any two members can message each other, and members can make small groups of up 
 
 ### Shape
 
-- **One Worker, `hq-messages`,** in this repo under `workers/messages/`, deployed with Wrangler from GitHub Actions. Its code is TypeScript, like the rest of HQ.
+- **One Worker, `app-messages`,** in this repo under `workers/messages/`, deployed with Wrangler from GitHub Actions. Its code is TypeScript, like the rest of HQ.
 - **One Durable Object per conversation** (`Conversation`). It holds that conversation's members and its messages in its own SQLite database. Each object handles one request at a time, so message order is exact and nothing is lost between two people sending at once.
 - **One Durable Object per member** (`Inbox`). It holds that member's list of conversations, the last message in each, and unread counts. It also holds the member's open connections: each HQ tab keeps one WebSocket to its member's inbox, using the Hibernation API.
 - **Sending a message:** the browser sends it to its `Conversation` with a message id it made itself. The conversation saves it (a repeated id is ignored, so a retry never doubles a message), then tells each participant's `Inbox`. Each inbox updates its unread count and passes the message to that member's open tabs.
