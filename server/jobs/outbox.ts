@@ -14,10 +14,22 @@ import { appUrl, getQStash, type QStashClient } from "./qstash.ts";
  */
 export type Step = (name: string, fn: () => Promise<void>) => Promise<void>;
 
-export type Handler = (work: { payload: unknown; step: Step }) => Promise<void>;
+export type Handler = (work: {
+  payload: unknown;
+  step: Step;
+  db: Database;
+}) => Promise<void>;
 
 /** What carries out each kind of work, by the row's `kind`. */
 export type Handlers = Record<string, Handler>;
+
+/**
+ * Work that can't go out until something outside the row is fixed, such as a
+ * Google account an admin has to reconnect. The row stays pending without
+ * counting an attempt, so it isn't left to the daily sweep and goes out, in
+ * its turn, on the first delivery after the fix.
+ */
+export class WaitingForReconnect extends Error {}
 
 export const DELIVER_PATH = "/api/jobs/deliver";
 
@@ -130,13 +142,22 @@ export async function processOutbox(
     try {
       const handler = handlers[row.kind];
       if (!handler) throw new Error(`Nothing carries out "${row.kind}".`);
-      await handler({ payload: row.payload, step });
+      await handler({ payload: row.payload, step, db });
       await db
         .update(outbox)
         .set({ doneAt: now(), claimedUntil: null })
         .where(eq(outbox.id, id));
       processed++;
     } catch (error) {
+      // Not a failure: retrying can't help until the fix, and an answer of
+      // 500 would only spend QStash's retries.
+      if (error instanceof WaitingForReconnect) {
+        await db
+          .update(outbox)
+          .set({ lastError: error.message, claimedUntil: null })
+          .where(eq(outbox.id, id));
+        continue;
+      }
       failed++;
       // Errors from outside services can quote an address, so the log names
       // the row and the details stay in the database.

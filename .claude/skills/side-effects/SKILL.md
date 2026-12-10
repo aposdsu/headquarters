@@ -42,7 +42,7 @@ The code is in `server/jobs/`:
    };
    ```
 
-   The handler gets `{ payload, step }`. Validate the payload with zod first, since it's whatever was stored.
+   The handler gets `{ payload, step, db }`. Validate the payload with zod first, since it's whatever was stored.
 
 3. **Wrap each outside call in a `step`** with a name that's unique within the row:
 
@@ -56,6 +56,28 @@ The code is in `server/jobs/`:
 4. **One row per message, not per person.** "Remind everyone signed up for Saturday" is one row. Loop over the people inside the handler with one step per person, named after them (`email:<member id>`), so a retry skips the people already done. QStash's free plan is 1,000 messages a day, retries included.
 
 5. **Let failures throw.** A handler that throws leaves the row pending with `attempts` and `last_error` set; the delivery answers 500 and QStash calls again with growing waits. After 5 failed tries, deliveries leave the row to the daily sweep, which tries it once a day. Don't catch an error just to log it.
+
+## Calling Google as HQ's own accounts
+
+Inside a step, call Google only through `googleRequest` in `server/google/client.ts` (#29), never `fetch` or the `googleapis` package:
+
+```ts
+await step("email", async () => {
+  await googleRequest({
+    db,
+    account: "sending", // notifications@; "calendar" is calendar@
+    url: "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    method: "POST",
+    body: { raw },
+    schema: z.object({ id: z.string() }),
+  });
+});
+```
+
+- It times out after 10 seconds and retries 429 and 5xx with growing waits, then throws `GoogleUnavailable`, which reaches error tracking. Every answer is checked against `schema`; one that doesn't match throws `GoogleBadResponse`. Let these throw: the row stays pending and is retried.
+- If Google revoked the account's token, HQ marks the connection broken, reports it once, and throws `GoogleConnectionBroken`. Rows that throw it wait without counting attempts or failing the delivery, and HQ makes no calls for that account until an admin connects it again (`saveGoogleConnection` in `server/google/tokens.ts`). The first delivery after that sends them in order.
+- Refresh tokens are encrypted with `GOOGLE_TOKEN_ENCRYPTION_KEY`. Never log a token or Google's answer.
+- In tests, pass `{ fetch, sleep }` from `createFakeGoogle()` in `tests/acceptance/29-fake-google.ts` as the second argument.
 
 ## Something later (a reminder, a hold that ends)
 
@@ -94,4 +116,4 @@ Use PGlite (`createTestDb()`) and the fake QStash in `tests/acceptance/28-fake-q
 
 ## Environment
 
-`QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` and `BETTER_AUTH_URL` (`docs/setup-accounts.md`). Where any is missing (previews, tests), nothing is sent to QStash, both routes refuse every call, and queued work waits in the outbox. Locally, run QStash's own server (`npx @upstash/qstash-cli dev`) for its values.
+`QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` and `BETTER_AUTH_URL` (`docs/setup-accounts.md`); for Google, `GOOGLE_INTERNAL_CLIENT_ID`, `GOOGLE_INTERNAL_CLIENT_SECRET` and `GOOGLE_TOKEN_ENCRYPTION_KEY`. Where any is missing (previews, tests), nothing is sent to QStash, both routes refuse every call, and queued work waits in the outbox. Locally, run QStash's own server (`npx @upstash/qstash-cli dev`) for its values.

@@ -1,4 +1,5 @@
-import { Receiver } from "@upstash/qstash";
+import { Client, Receiver } from "@upstash/qstash";
+import type { QStashSchedules } from "./sweep-schedule.ts";
 
 // QStash calls HQ back to carry out background work (docs/adr/0005). This is
 // the only file that talks to it; tests pass a fake with the same shape.
@@ -94,5 +95,22 @@ export function getQStash(): QStashClient | null {
         return false;
       }
     },
+  };
+}
+
+/** QStash's schedules, or null where QStash isn't set up (previews, tests). */
+export function getQStashSchedules(): QStashSchedules | null {
+  const { QSTASH_URL, QSTASH_TOKEN } = process.env;
+  if (!QSTASH_URL || !QSTASH_TOKEN) return null;
+  const { schedules } = new Client({
+    baseUrl: QSTASH_URL,
+    token: QSTASH_TOKEN,
+  });
+  return {
+    list: () => schedules.list(),
+    async create(schedule) {
+      await schedules.create(schedule);
+    },
+    delete: (scheduleId) => schedules.delete(scheduleId),
   };
 }

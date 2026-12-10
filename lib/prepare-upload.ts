@@ -1,0 +1,102 @@
+import {
+  isImageType,
+  refusal,
+  type Level,
+  type UploadSettings,
+} from "./uploads.ts";
+
+// Makes an image small in the browser before it's uploaded (docs/adr/0002):
+// resized to the level's longest side and re-saved with the canvas, which
+// drops hidden details such as a photo's GPS location. Documents are kept as
+// they are. Browser only.
+
+export type Prepared =
+  | {
+      ok: true;
+      /** The exact bytes to upload. */
+      blob: Blob;
+      type: string;
+      width?: number;
+      height?: number;
+      originalKept: boolean;
+    }
+  | { ok: false; reason: string };
+
+export async function prepareUpload(
+  file: File,
+  level: Level,
+  settings: UploadSettings,
+): Promise<Prepared> {
+  if (!file.type.startsWith("image/")) {
+    const reason = refusal(file.type, file.size, settings);
+    return reason
+      ? { ok: false, reason }
+      : { ok: true, blob: file, type: file.type, originalKept: true };
+  }
+
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return {
+      ok: false,
+      reason: "HQ can't use this kind of file. Choose a PNG, JPG or PDF.",
+    };
+  }
+  const { longestSide, quality } = settings[level];
+  const scale = Math.min(
+    1,
+    longestSide / Math.max(bitmap.width, bitmap.height),
+  );
+  const width = Math.round(bitmap.width * scale);
+  const height = Math.round(bitmap.height * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+
+  // Safari can't make WebP and silently hands back a PNG instead.
+  let blob = await toBlob(canvas, "image/webp", quality / 100);
+  if (blob.type !== "image/webp") {
+    blob = await toBlob(canvas, "image/jpeg", quality / 100);
+  }
+
+  // A small, already-optimised image can come out bigger. Keep the original
+  // then, unless it needed shrinking or may carry a location.
+  const keep =
+    scale === 1 &&
+    isImageType(file.type) &&
+    blob.size >= file.size &&
+    !(await mayHaveExif(file));
+  const result = keep
+    ? { blob: file as Blob, type: file.type }
+    : { blob, type: blob.type };
+  const reason = refusal(result.type, result.blob.size, settings);
+  if (reason) return { ok: false, reason };
+  return { ok: true, ...result, width, height, originalKept: keep };
+}
+
+function toBlob(
+  canvas: HTMLCanvasElement,
+  type: string,
+  quality: number,
+): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("The canvas made no image."))),
+      type,
+      quality,
+    ),
+  );
+}
+
+/**
+ * True when the file's start holds an Exif block (JPEG's APP1, PNG's eXIf,
+ * WebP's EXIF), where phones put the GPS location. A false alarm only means
+ * the image is re-saved.
+ */
+async function mayHaveExif(file: Blob): Promise<boolean> {
+  const head = await file.slice(0, 64 * 1024).arrayBuffer();
+  return /exif/i.test(new TextDecoder("latin1").decode(head));
+}

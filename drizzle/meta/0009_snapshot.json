@@ -1,5 +1,5 @@
 {
-  "id": "2ea08e0c-8025-42c3-bb6f-ec573e35bd63",
+  "id": "c427a877-e091-4788-8e4f-e4d318d53a3f",
   "prevId": "cff2dd89-a8d4-49fb-8c44-675075868296",
   "version": "7",
   "dialect": "postgresql",
@@ -324,32 +324,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.backups": {
-      "name": "backups",
-      "schema": "",
-      "columns": {
-        "object_key": {
-          "name": "object_key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.chapter_settings": {
       "name": "chapter_settings",
       "schema": "",
@@ -536,6 +510,61 @@
         "feature_switch_state": {
           "name": "feature_switch_state",
           "value": "\"feature_switch\".\"state\" in ('off', 'some', 'everyone')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.google_connections": {
+      "name": "google_connections",
+      "schema": "",
+      "columns": {
+        "account": {
+          "name": "account",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scopes": {
+          "name": "scopes",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connected_at": {
+          "name": "connected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "broken_at": {
+          "name": "broken_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "google_connections_account": {
+          "name": "google_connections_account",
+          "value": "\"google_connections\".\"account\" in ('sending', 'calendar')"
         }
       },
       "isRLSEnabled": false

@@ -1,14 +1,19 @@
 import { checkBackupAge } from "../backups.ts";
 import type { Database } from "../db/index.ts";
 import { createErrorClient } from "../errors.ts";
+import { runDailyStorageCheck } from "../storage/check.ts";
+import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
 import type { Handlers } from "./outbox.ts";
-import type { QStashClient } from "./qstash.ts";
+import { getQStashSchedules, type QStashClient } from "./qstash.ts";
+import { createSweepScheduleHandler } from "./sweep-schedule.ts";
 
 // What HQ's background work does. Later tickets add to these two lists; how
 // is in .claude/skills/side-effects/SKILL.md.
 
 /** What carries out each kind of outbox row and scheduled job, by `kind`. */
-export const handlers: Handlers = {};
+export const handlers: Handlers = {
+  "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
+};
 
 export type DailyTask = (ctx: {
   db: Database;
@@ -20,5 +25,9 @@ export type DailyTask = (ctx: {
  * Each task must be safe to run twice: QStash repeats a sweep that fails.
  */
 export const dailyTasks: DailyTask[] = [
+  // Uploads never confirmed after a day, then files in R2 with no record (#36).
+  async ({ db }) => void (await sweepUnconfirmedUploads(db)),
+  async ({ db }) => void (await runDailyStorageCheck(db)),
+  // A missing or overdue nightly backup (#58).
   checkBackupAge(createErrorClient(process.env)),
 ];
