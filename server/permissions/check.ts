@@ -44,10 +44,12 @@ export type Access = {
 };
 
 /**
- * Reads a member's access for today (in the chapter's time zone). A position
- * counts from its term's first day to its last; transitions, which can move
- * that earlier, come later. Grants count only during their term, and grants
- * that need approval aren't used yet.
+ * Reads a member's access for today (in the chapter's time zone). The term
+ * whose dates include today decides everything, not the term marked current:
+ * a position counts from its term's first day to its last (transitions, which
+ * can move that earlier, come later), and every grant, whatever it's given
+ * to, counts only during its term. Between terms only admins have
+ * permissions. Grants that need approval aren't used yet.
  */
 export async function loadAccess(
   db: Database,

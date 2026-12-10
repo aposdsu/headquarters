@@ -99,4 +99,5 @@ CREATE INDEX "position_holders_member_idx" ON "position_holders" USING btree ("m
 CREATE UNIQUE INDEX "positions_name_in_group" ON "positions" USING btree ("group_id","name");--> statement-breakpoint
 CREATE UNIQUE INDEX "terms_one_current" ON "terms" USING btree ("is_current") WHERE "terms"."is_current";--> statement-breakpoint
 ALTER TABLE "members" ADD CONSTRAINT "members_account_id_user_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "members" ADD CONSTRAINT "members_account_id_unique" UNIQUE("account_id");
+ALTER TABLE "members" ADD CONSTRAINT "members_account_id_unique" UNIQUE("account_id");--> statement-breakpoint
+ALTER TABLE "terms" ADD CONSTRAINT "terms_no_overlap" EXCLUDE USING gist (daterange("starts_on", "ends_on", '[]') WITH &&);

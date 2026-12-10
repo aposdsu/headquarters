@@ -51,3 +51,6 @@ node_modules
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# A type-check test writes its temporary files here; a crash can leave them.
+/tests/acceptance/tmp-*
