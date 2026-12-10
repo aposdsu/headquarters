@@ -14,7 +14,6 @@
       "Edit(/.github/**)",
       "Edit(/.gitlab-ci.yml)",
       "Edit(/.circleci/**)",
-      "Bash(gh pr merge *)",
       "Bash(gh pr review *)",
       "Bash(gh secret *)",
       "Bash(gh repo edit *)",
@@ -24,6 +23,7 @@
       "Bash(gh api *protection*)"
     ],
     "ask": [
+      "Bash(gh pr merge *)",
       "Bash(npm install *)",
       "Bash(npm i *)",
       "Bash(pnpm add *)",
