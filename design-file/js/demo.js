@@ -166,7 +166,14 @@ window.DEMO = (function () {
     var sc = device.querySelector('.main-scroll'), top = keepScroll && sc ? sc.scrollTop : 0;
     var hours = device.querySelector('.cal-scroll'), hoursTop = keepScroll && hours ? hours.scrollTop : null; // a time grid keeps the hour it showed
     var active = document.activeElement, activeId = active && active.id, caret = active && active.selectionStart;
+    // Components › Motion: an overlay animates only when it opens. The demo redraws the whole screen on every tap, so what was already
+    // open (the same sheet, menu or backdrop) is drawn again without its opening animation.
+    var ovSig = function (el) { return el.className.replace(/\s*open-in\s*/, ' ').trim() + '|' + (el.getAttribute('aria-label') || ''); };
+    var wasOpen = {}; device.querySelectorAll('.open-in').forEach(function (el) { wasOpen[ovSig(el)] = 1; });
+    var hadBackdrop = !!device.querySelector('.backdrop');
     device.innerHTML = screen();
+    device.querySelectorAll('.open-in').forEach(function (el) { if (wasOpen[ovSig(el)]) el.style.animation = 'none'; });
+    if (hadBackdrop) device.querySelectorAll('.backdrop').forEach(function (el) { el.style.animation = 'none'; });
     wire(); // controls the screen left unwired get their standard behaviour
     fitDevice();
     var sc2 = device.querySelector('.main-scroll'); if (sc2) sc2.scrollTop = top;
@@ -209,26 +216,36 @@ window.DEMO = (function () {
     try { history[replace ? 'replaceState' : 'pushState'](null, '', h); } catch (e) { if (!replace) location.hash = h; } // pushState can be refused on some file:// pages
   }
   // Back or Forward in the browser (or a #demo/... link opened): go to the screen the address names, without a new history entry.
+  // A link from the QA scenarios page (js/qa.js) is matched to its scenario, and the screen it names and the &s= patch come from
+  // that scenario, never from the address, so a crafted link can't put its own text into a screen. Any other &s= is ignored.
+  function qaScenario(raw) {
+    if (!window.QA || !QA.all) return null;
+    var want = [raw, decodeURIComponent(raw)], hit = null;
+    QA.all().forEach(function (o) { var h = o.href.slice('#demo/'.length); if (!hit && (want.indexOf(h) >= 0 || want.indexOf(decodeURIComponent(h)) >= 0)) hit = o.row; });
+    return hit;
+  }
   function fromHash() {
     var m = /^#demo\/(.+)$/.exec(location.hash || '');
     if (!m) return false;
-    var asked = decodeURIComponent(m[1]);
+    var asked = decodeURIComponent(m[1]), qa = qaScenario(m[1]);
     // ?data=busy|new|edge|typical after the screen: switch the test data, then open the screen without it.
-    var dq = /\?(?:.*&)?data=(typical|busy|new|edge)\b/.exec(asked);
+    var dq = /\?(?:.*&)?data=(typical|busy|new|edge)\b/.exec(asked), SETS = { typical: 'typical', busy: 'busy', new: 'new', edge: 'edge' };
+    if (dq) dq = [dq[0], SETS[dq[1]]]; // the set's own name, never the address's text
     if (asked.indexOf('?') >= 0) asked = asked.slice(0, asked.indexOf('?'));
     // The QA scenarios page's Open links (js/qa.js): &fresh starts the set over (as if just switched to, from no screen),
     // &size= picks the width, and &s= is a JSON patch merged into the demo's state once the screen is open (a view, a tab, a dialog).
     var qs = m[1].indexOf('?') >= 0 ? new URLSearchParams(m[1].slice(m[1].indexOf('?') + 1)) : null, patch = null, qsize = qs && qs.get('size');
-    if (qs && qs.get('s')) { try { patch = JSON.parse(qs.get('s')); } catch (e) { patch = null; } }
+    if (qa && qa[4]) patch = JSON.parse(JSON.stringify(qa[4])); // the scenario's own patch, copied
     if (qs && qs.has('fresh')) { dataReady = true; setData(dq ? dq[1] : DATASET, { quiet: true }); S.stack = []; S.route = '__qa'; S.params = {}; S.overlay = null; S.panel = null; }
     else if (dq && (dq[1] !== DATASET || !dataReady)) { dataReady = true; setData(dq[1], { quiet: true }); }
-    if (qsize && SIZES[qsize]) { S.size = qsize; remember(); }
+    var SIZE_NAMES = { phone: 'phone', tablet: 'tablet', desktop: 'desktop' };
+    if (qsize && SIZE_NAMES[qsize]) { S.size = SIZE_NAMES[qsize]; remember(); } // the size's own name, never the address's text
     if (/[?&]popups=seen/.test(m[1])) S.mr = null; // ?popups=seen: the set's pop-ups count as seen (for screenshots of what's under them)
     var after = function () { if (patch) { merge(S, patch); render(false); } };
     if (m[1].indexOf('?') >= 0) { try { history.replaceState(null, '', '#demo/' + asked); } catch (e) { /* file:// */ } }
     if ('#demo/' + asked === hashOf()) { if (m[1].indexOf('?') >= 0) { render(false); after(); return true; } return false; }
     // Only a screen the demo knows, and the demo's own copy of its name: anything else opens Home.
-    if (qs && qs.has('fresh')) knowTarget(asked); // the QA page's own links name screens the jump list doesn't (a Busy member's profile)
+    if (qa) knowTarget(qa[3]); // a QA scenario can name a screen the jump list doesn't (a Busy member's profile)
     var target = knownTarget(asked) || knownTarget(asked.replace(/^sys:/, '')) || 'home';
     var top = S.stack[S.stack.length - 1];
     go(target, { fromHash: true, replace: !!(qs && qs.has('fresh')), pop: !!top && key(top.route, top.params) === target.replace(/^sys:/, '') });
@@ -789,7 +806,27 @@ window.DEMO = (function () {
   }
   // Sliding out: resting on the collapsed strip for 150ms brings out the full sidebar; leaving it for 300ms puts it back.
   var peekTimer = null;
+  // Components › Tooltip for marks drawn inside something that clips (a calendar block): [data-tip] shows HQ's tooltip above it after
+  // the pointer rests 400ms, drawn over the page so the block's edges don't cut it off.
+  var tipTimer = null;
+  function tipHover(e) {
+    var t = e.target.closest && e.target.closest('[data-tip]'), old = device.querySelector('.float-tip');
+    clearTimeout(tipTimer);
+    if (!t) { if (old) old.remove(); return; }
+    if (old && old.getAttribute('data-for') === t.getAttribute('data-tip')) return;
+    if (old) old.remove();
+    tipTimer = setTimeout(function () {
+      var app = t.closest('.app-ui'); if (!app) return;
+      var br = app.getBoundingClientRect(), tr = t.getBoundingClientRect(), k = br.width / app.offsetWidth || 1;
+      var tip = document.createElement('div'); tip.className = 'tip float-tip'; tip.setAttribute('role', 'tooltip'); tip.setAttribute('data-for', t.getAttribute('data-tip')); tip.textContent = t.getAttribute('data-tip');
+      app.appendChild(tip);
+      var left = (tr.left - br.left) / k + tr.width / (2 * k) - tip.offsetWidth / 2, top = (tr.top - br.top) / k - tip.offsetHeight - 6;
+      tip.style.left = Math.round(Math.max(8, Math.min(left, app.offsetWidth - tip.offsetWidth - 8))) + 'px';
+      tip.style.top = Math.round(top < 8 ? (tr.bottom - br.top) / k + 6 : top) + 'px';
+    }, 400);
+  }
   function onHover(e) {
+    tipHover(e);
     if (!S.navMini || S.size !== 'desktop') return;
     var onStrip = !!e.target.closest('.sidebar.mini'), onFly = !!e.target.closest('.sidebar.fly');
     clearTimeout(peekTimer);
@@ -897,5 +934,9 @@ window.DEMO = (function () {
     if (a.indexOf('demo-size:') === 0) { S.size = ['phone', 'tablet', 'desktop'][+a.split(':')[1]]; S.overlay = null; remember(); render(true); window.VIEWER.topBar('demo'); }
     if (a.indexOf('demo-data:') === 0 && window.TD) { setData(TD.SETS[+a.split(':')[1]][0]); window.VIEWER.topBar('demo'); }
   }
-  return { refresh: function () { render(true); }, show: show, tag: tag, toolbar: toolbar, dataBar: dataBar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
+  // Events › Swiping (cal-swipe.js): calPeek draws the page as it would be after a change to the calendar's state, without keeping it,
+  // so a swipe can show the next day, week or month beside the current one; calSet makes the change and redraws, keeping the hour.
+  function calPeek(fn) { var keep = S.cal, c = JSON.parse(JSON.stringify(S.cal)); fn(c); S.cal = c; try { return screen(); } finally { S.cal = keep; } }
+  function calSet(fn) { fn(S.cal); S.cal.pop = S.cal.dayPop = null; S.cal.early = false; render(true); }
+  return { refresh: function () { render(true); }, show: show, calPeek: calPeek, calSet: calSet, size: function () { return S.size; }, calDate: function () { return S.cal.date; }, tag: tag, toolbar: toolbar, dataBar: dataBar, chromeAct: chromeAct, theme: function () { return S.theme; }, setTheme: function (t) { S.theme = t; remember(); if (mounted) render(true); } };
 })();

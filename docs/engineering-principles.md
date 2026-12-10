@@ -56,6 +56,15 @@ Stack-neutral rules every role follows. Stack packs add language and framework r
 - A behavior change updates the docs in the same PR.
 - A decision with a lasting consequence gets a decision record in `docs/adr/`.
 
+## Failure in the UI
+
+How these look is in `DESIGN.md` (Components › Loading, Error states). How they're built:
+- **Every request a person waits on stops after 15 seconds** and shows the failed state with "Try again". Page data and form actions both.
+- **Repeatable actions carry an idempotency key**: signing up, accepting a spot, paying, recording a payment, posting, creating anything. A retry after a timeout or a double submit with the same key returns the first result instead of acting twice. The submit button is disabled while sending, and so is Enter.
+- **Errors are caught where the UI can carry on**: an error boundary around each home block and box that loads its own data, one per route segment (`error.tsx`), and one for the whole app (`global-error.tsx`). Each shows `DESIGN.md`'s "Something went wrong" state, reports to error tracking (`docs/adr/0015-recording-how-members-use-hq.md`), and never shows the error's message or stack.
+- **A form never loses its input to a sign-out.** When a save fails because the session ended, the form's values (never passwords) go into `sessionStorage` for that tab, keyed by the page, and are restored after signing in, then cleared once saved or discarded.
+- **Motion animates `transform` and `opacity` only**, plus `height` for something on the page opening or closing, and turns off under `prefers-reduced-motion` (`DESIGN.md` › Components › Motion).
+
 ## Operations
 
 - Structured logs for anything you'd need to debug in production.

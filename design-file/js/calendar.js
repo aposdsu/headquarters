@@ -116,7 +116,7 @@
     if (e.k === 'g') return 'Your Google Calendar: ';
     if (e.k === 'p') return 'Suggested, waiting for approval: ';
     if (e.k === 'x') return e.cal + ', subscribed calendar: ';
-    return (e.cancelled ? 'Cancelled: ' : '') + (e.held ? 'Spot held for you: ' : e.k === 's' ? 'Signed up: ' : '') + (e.clash ? 'Clashes with your calendar: ' : '') + (e._inG ? 'In your Google Calendar: ' : '');
+    return (e.cancelled ? 'Cancelled: ' : '') + (e.held ? 'Spot held for you: ' : e.k === 's' ? 'Signed up: ' : '') + (e.clash ? 'Clashes with your calendar: ' : '') + (e._inG ? 'In Google Calendar: ' : '');
   }
   // Events over several days (2026-12-08): one entry a day, same id. multi(e) is { i: which day, n: how many, first: its first day }, or null.
   function multi(e) {
@@ -150,7 +150,8 @@
     var first = monthStart(st.date), len = monthLen(st.date), lead = wd(first), weeks = Math.ceil((lead + len) / 7), start = first - lead;
     var sel = st.sel >= first && st.sel < first + len ? st.sel : TODAY >= first && TODAY < first + len ? TODAY : first;
     var rank = { s: 0, c: 1, g: 2 };
-    var h = '<div class="box cal-month"><div class="cal-wd">' + WD.map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div>';
+    // The weeks have their own wrapper so a phone swipe moves them while the weekday row stays put (DESIGN.md › Swiping).
+    var h = '<div class="box cal-month"><div class="cal-wd">' + WD.map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div><div class="cal-weeks">';
     for (var w = 0; w < weeks; w++) {
       h += '<div class="cal-week">';
       for (var i = 0; i < 7; i++) {
@@ -172,7 +173,7 @@
       }
       h += '</div>';
     }
-    h += '</div>';
+    h += '</div></div>';
     return h;
   }
 
@@ -204,16 +205,21 @@
   }
   // Nothing but words: the title, then the start time (Day: the full time, the place, and the marks in words).
   // A block narrower than 28px (many at once in a narrow column) is its color and border only, with everything in its accessible name.
+  // The two marks (DESIGN.md › Calendar entry): signed up, and in the member's Google Calendar. In a block they're decoration, since the block's
+  // accessible name already says both; in a List row the calendar mark carries its words for screen readers.
+  function okMark(e) { return e.k === 's' && !e.held ? I('circle-check', 12, 'ok-mark') : ''; }
+  function gMark(sz, named) { return '<span class="g-mark" data-tip="In Google Calendar"' + (named ? '' : ' aria-hidden="true"') + '>' + I('calendar-check', sz) + (named ? '<span class="sr-only">In Google Calendar</span>' : '') + '</span>'; }
   function block(e, o) {
     var top = e.s * o.hr, ht = Math.max(20, (e.e - e.s) * o.hr - 2), ind = e._indent * o.step;
     // 2px in from the column's edges and 2px between blocks side by side.
     var pos = 'top:' + top + 'px;height:' + ht + 'px;left:calc(' + ind + 'px + (100% - ' + ind + 'px - 2px) * ' + e._slot + ' / ' + e._n + ' + 2px);width:calc((100% - ' + ind + 'px - 2px) / ' + e._n + ' - 2px);z-index:' + (1 + e._indent);
     var thin = o.colW && (o.colW - ind - 2) / e._n - 2 < 28;
     var room = Math.min(ht, e._room || ht), short = room < 40, lines = Math.max(1, Math.floor((room - 6) / o.lh));
-    var second = o.day ? range(e) + (e.k === 'g' ? '' : (e.place ? ' · ' + e.place : '') + (e.held ? '' : e.k === 's' ? ' · Signed up' : '') + (e._inG ? ' · In Google Calendar' : '')) : fmt(e.s);
-    var inner = o.phone && !o.day && room < 64 ? '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, Math.floor((room - 4) / o.lh)) + '">' + esc(e.t) + '</span>'
-      : short ? '<span class="t1">' + esc(e.t) + '<span class="tm-in">, ' + fmt(e.s) + '</span></span>'
-      : '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, lines - 1) + '">' + esc(e.t) + '</span><span class="tm">' + esc(second) + '</span>';
+    var second = o.day ? range(e) + (e.k === 'g' ? '' : (e.place ? ' · ' + e.place : '')) : fmt(e.s);
+    var ok = okMark(e), gm = e._inG ? gMark(12) : '';
+    var inner = o.phone && !o.day && room < 64 ? '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, Math.floor((room - 4) / o.lh)) + '">' + ok + esc(e.t) + '</span>'
+      : short ? '<span class="t1">' + ok + esc(e.t) + '<span class="tm-in">, ' + fmt(e.s) + '</span></span>'
+      : '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, lines - 1) + '">' + ok + esc(e.t) + '</span><span class="tm">' + gm + esc(second) + '</span>';
     var a = e.k === 'g' ? '' : ' role="button" tabindex="0" data-act="calpop:' + key(e) + '"';
     return '<div class="cal-blk' + colorCls(e) + (e.cancelled ? ' x' : '') + (e._indent ? ' over' : '') + (thin ? ' thin' : '') + '"' + a + ' style="' + pos + '" aria-label="' + esc(kindLabel(e) + e.t + ', ' + range(e)) + '">' + (thin ? '' : inner) + '</div>';
   }
@@ -252,12 +258,12 @@
 
   /* ---------- List ---------- */
   function credits(e) { return ((e.k === 'g' ? null : evOf(e).credit) || []).map(function (c) { return U.reqLbl(c); }).join(''); }
-  // Cancelled and Clash come first; In Google Calendar after Signed up; then the credit (DESIGN.md › Calendar entry).
+  // Cancelled and Clash come first; In Google Calendar is a mark at the start of the time line, not a label (DESIGN.md › Calendar entry).
   function labelsFor(e, o) {
     if (e.k === 'g' || e.k === 'x') return '';
     o = o || {};
     var mine = o.past ? (e.k === 's' ? (e.d === 7 ? U.lbl('', 'Didn’t attend') : U.lbl('done', 'Attended')) : '')
-      : (e.k === 's' ? (evOf(e).my === 'checkedin' ? U.lbl('success', 'Checked in') : U.lbl('accent', 'Signed up')) : '') + (e.waiting ? U.lbl('attention', 'Waiting list') : '') + (e._inG ? U.lbl('', 'In Google Calendar') : '') + (e.full ? U.lbl('', 'Full') : '');
+      : (e.k === 's' ? (evOf(e).my === 'checkedin' ? U.lbl('success', 'Checked in') : U.lbl('accent', 'Signed up')) : '') + (e.waiting ? U.lbl('attention', 'Waiting list') : '') + (e.full ? U.lbl('', 'Full') : '');
     if (e.k === 'p') return U.lbl('attention', 'Waiting for approval');
     return (e.cancelled ? U.lbl('danger', 'Cancelled') : '') + (e.clash ? U.lbl('attention', 'Clash') : '') + mine + credits(e);
   }
@@ -265,7 +271,7 @@
   var PHONE = false;
   function lrow(e, o) {
     var md = dayOf(multi(e)), labs = labelsFor(e, o), when = md ? '<span class="t-small muted">' + md + '</span>' : e.allDay ? 'All day' : fmt(e.s, true);
-    var meta = (PHONE ? when + ' · ' : '') + (e.k === 'g' ? 'Your Google Calendar · ' + esc(e.cal) : (e.place ? esc(e.place) + ' · ' : '') + esc(e.cal) + ' calendar');
+    var meta = (e._inG && !o.past ? gMark(PHONE ? 14 : 16, true) : '') + (PHONE ? when + ' · ' : '') + (e.k === 'g' ? 'Your Google Calendar · ' + esc(e.cal) : (e.place ? esc(e.place) + ' · ' : '') + esc(e.cal) + ' calendar');
     var inner = (PHONE ? '' : '<span class="when">' + when + '</span>') + (e.k === 'g' ? '<i class="cdot ring" aria-hidden="true"></i>' : U.calDot(e.cal)) +
       '<div class="row-main"><div class="row-title">' + esc(e.t) + '</div><div class="row-meta">' + meta + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div>';
     if (e.k === 'g') return '<div class="cal-lrow g">' + inner + '</div>';
@@ -444,7 +450,7 @@
     else if (ev.locked) s = 'Sign-ups are locked.';
     else { s = (ev.signed || 0) + ' of ' + (ev.cap || 20) + ' spots taken.'; act = U.btn('Sign up', { size: sz, act: 'calsignup' }); }
     var clash = e.clash ? D.googleEvents.filter(function (g) { return !g.copyOf && g.days.indexOf(e.d) >= 0 && g.s < e.e && g.e > e.s; })[0] : null;
-    var status = (s == null ? U.lbl('success', 'Checked in') + ' <span class="muted">' + esc(ev.ciAt || '9:02 AM') + '</span>' : esc(s)) + (clash ? ' <span class="warn">Clashes with ' + esc(clash.t) + '.</span>' : '') + (e._inG ? ' <span class="muted">In your Google Calendar.</span>' : '');
+    var status = (s == null ? U.lbl('success', 'Checked in') + ' <span class="muted">' + esc(ev.ciAt || '9:02 AM') + '</span>' : esc(s)) + (clash ? ' <span class="warn">Clashes with ' + esc(clash.t) + '.</span>' : '') + (e._inG ? ' <span class="muted g-line">' + I('calendar-check', 16) + 'In Google Calendar.</span>' : '');
     var cr = e.cancelled ? '' : credits(e);
     // An event over several days: which day this is and the days it covers, "Day 2 of 3, Fri, Mar 26 – Sun, Mar 28".
     var m = multi(e), when = m ? 'Day ' + m.i + ' of ' + m.n + ', ' + dayName(m.first) + ' – ' + dayName(m.first + m.n - 1) : dayName(e.d) + ', ' + range(e);
