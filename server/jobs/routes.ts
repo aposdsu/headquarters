@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { jobCalls } from "../db/schema.ts";
@@ -65,7 +65,7 @@ export async function jobCallsToday(db: Database): Promise<number> {
   const [row] = await db
     .select({ calls: jobCalls.calls })
     .from(jobCalls)
-    .where(sql`${jobCalls.day} = ${utcDay()}`);
+    .where(eq(jobCalls.day, utcDay()));
   return row?.calls ?? 0;
 }
 
