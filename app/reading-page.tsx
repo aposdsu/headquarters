@@ -7,7 +7,9 @@ import { readingPage } from "@/lib/reading-page";
 type File = Parameters<typeof readingPage>[0];
 
 export function readingMetadata(file: File): Metadata {
-  return { title: readingPage(file).title };
+  const { title, appName } = readingPage(file);
+  // Google's branding check reads the app's name in the tab title.
+  return { title: title.includes(appName) ? title : `${title} · ${appName}` };
 }
 
 // The placeholder mark until the chapter uploads a logo (DESIGN.md › Logo mark
