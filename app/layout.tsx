@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { headers } from "next/headers";
+import { Suspense } from "react";
+import { isLive } from "@/lib/posthog";
+import { getDb } from "@/server/db";
+import { posthogConfigForRequest } from "@/server/recording";
 import "./globals.css";
+import { PostHogLoader } from "./posthog-loader";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -23,7 +29,26 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        <Suspense>
+          <PostHog />
+        </Suspense>
+      </body>
     </html>
   );
+}
+
+/** PostHog for a signed-in member on the live site; nothing anywhere else. */
+async function PostHog() {
+  // Read the request first, so the environment is read when the page is
+  // served, not baked in when it's built.
+  const requestHeaders = await headers();
+  if (!isLive(process.env)) return null;
+  const config = await posthogConfigForRequest({
+    headers: requestHeaders,
+    db: getDb(),
+    env: process.env,
+  });
+  return config && <PostHogLoader config={config} />;
 }

@@ -57,6 +57,8 @@ export const accounts = pgTable(
     email: text("email").notNull(),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
+    // "Record my visits" (docs/adr/0015): on until the member turns it off.
+    recordVisits: boolean("record_visits").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
