@@ -11,7 +11,7 @@ window.SCR = (function () {
   var CHAPTER_NAV = [['roster', 'Members', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['blog', 'Blog', 'newspaper'], ['store', 'Store', 'shopping-bag']]; // Blog: built in Spring (The chapter blog)
   var TAB_NAMES = {}; // tabs use the page's own name: the phone bar shows icons only until there's room for every name (Kingsley, 2026-12-09)
   var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['free-time', 'Free time', 'calendar-clock'], ['requirements', 'Manage requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['ann-manage', 'Manage announcements', 'square-pen'], ['files-manage', 'Manage shared files', 'folder-cog'], ['members', 'Membership', 'user-plus'], ['groups', 'Groups and positions', 'network']];
-  var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['permissions', 'Permissions', 'key-round'], ['audit', 'Audit log', 'scroll-text'], ['system', 'System', 'gauge']]; // Chapter settings is the Chapter group of Settings (Kingsley, 2026-12-07); feature switches are set in code, with no screen (Kingsley, 2026-12-08)
+  var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['permissions', 'Permissions', 'key-round'], ['audit', 'Audit log', 'scroll-text'], ['system', 'System', 'gauge']]; // Chapter settings is the Chapter group of Settings (Kingsley, 2026-12-07); Feature switches are the system admin's (Kingsley, 2026-12-09); an admin given them finds them after System
   // Settings (DESIGN.md › Settings): one page, a You group for the member's own account and, under it, a Chapter group
   // for anyone who can open at least one chapter group. Each entry: [key, name, icon, demo route].
   var YOU_GROUPS = [['account', 'Account', 'shield', 'set-account'], ['notifications', 'Notifications', 'bell', 'set-notifications'], ['gcal', 'Google Calendar', 'calendar', 'gcal'], ['privacy', 'Privacy', 'eye', 'set-privacy']];
@@ -25,7 +25,7 @@ window.SCR = (function () {
       '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p></nav>';
   }
   var TABS = MEMBER_NAV.slice(0, 4).concat([['more', 'More', 'menu']]);
-  var SYS_NAV = [['system', 'System', 'gauge'], ['admins', 'Admins', 'shield'], ['sysset', 'Settings', 'settings']];
+  var SYS_NAV = [['system', 'System', 'gauge'], ['admins', 'Admins', 'shield'], ['switches', 'Feature switches', 'toggle-right'], ['sysset', 'Settings', 'settings']];
   var ME = function () { return D.member(D.me); };
   var isD = function (ctx) { return ctx.size === 'desktop'; };
 
@@ -62,7 +62,7 @@ window.SCR = (function () {
   function tabKey(nav, ctx) { nav = navKey(nav); if (nav === 'none' || nav === 'notifications') return null; return (ctx ? tabsFor(ctx) : TABS).some(function (t) { return t[0] === nav; }) ? nav : 'more'; }
   function tabbar(ctx, p) {
     var items = p.sys ? SYS_NAV : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
-    return '<nav class="tabbar' + (p.sys ? ' three' : items.length === 4 ? ' four' : items.length === 3 ? ' three' : '') + '" aria-label="Main">' + items.map(function (t) {
+    return '<nav class="tabbar' + (items.length === 4 ? ' four' : items.length === 3 ? ' three' : '') + '" aria-label="Main">' + items.map(function (t) {
       return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + ' title="' + t[1] + '">' + I(t[2], 24) + '<span class="tb-lbl">' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }

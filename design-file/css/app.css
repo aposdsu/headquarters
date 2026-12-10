@@ -3306,3 +3306,6 @@
 .app-ui .cl-code .row-meta { color: var(--fg-default); }
 .app-ui .cl-desc { margin: 12px 0 0; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
 .app-ui .cl-desc.all { display: block; -webkit-line-clamp: unset; line-clamp: unset; }
+
+/* Feature switches (2026-12-09): who sees it, indented under "Some people" */
+.ad-fsw-who { margin: 4px 0 12px 32px; }
