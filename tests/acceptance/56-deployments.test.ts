@@ -3,7 +3,7 @@
 // is present and the test-only 'every switch on' setting isn't."
 // The other criteria (certificate, preview database, Neon compute, firewall
 // rule) are checked by hand against the live accounts.
-// Names are from docs/setup-accounts.md section 10. QStash, R2 and PostHog
+// Names are from docs/setup-accounts.md section 10. QStash joined in #57; R2 and PostHog
 // belong to their own tickets.
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +18,10 @@ const required = [
   "BETTER_AUTH_URL",
   "NEON_API_KEY",
   "NEON_PROJECT_ID",
+  "QSTASH_URL",
+  "QSTASH_TOKEN",
+  "QSTASH_CURRENT_SIGNING_KEY",
+  "QSTASH_NEXT_SIGNING_KEY",
 ];
 const complete = Object.fromEntries(required.map((n) => [n, "value"]));
 

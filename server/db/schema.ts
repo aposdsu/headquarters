@@ -531,6 +531,37 @@ export const jobCalls = pgTable("job_calls", {
   calls: integer("calls").notNull(),
 });
 
+// HQ's own Google accounts (#29, docs/adr/0006). Members' Google tokens are
+// Better Auth's, in `account`.
+
+/**
+ * One row per HQ Google account, made when an admin connects it. The refresh
+ * token is encrypted (server/google/tokens.ts) and never leaves the server.
+ */
+export const googleConnections = pgTable(
+  "google_connections",
+  {
+    // "sending" is notifications@, "calendar" is calendar@.
+    account: text("account").primaryKey(),
+    email: text("email").notNull(),
+    refreshToken: text("refresh_token").notNull(),
+    scopes: text("scopes").array().notNull(),
+    connectedAt: timestamp("connected_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    // Set when Google revoked the token. HQ makes no calls for the account
+    // until an admin connects it again, and its outbox rows wait.
+    brokenAt: timestamp("broken_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "google_connections_account",
+      sql`${t.account} in ('sending', 'calendar')`,
+    ),
+  ],
+);
+
 // Stored files (#36, docs/adr/0002 › Every stored file has a record). Every
 // object HQ puts in R2 has a row, written when its upload link is made and
 // confirmed when the browser reports the upload done. Objects are deleted

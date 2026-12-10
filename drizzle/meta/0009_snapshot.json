@@ -1,5 +1,5 @@
 {
-  "id": "6b49b174-50ea-4eff-afb4-250e7cec171b",
+  "id": "c427a877-e091-4788-8e4f-e4d318d53a3f",
   "prevId": "cff2dd89-a8d4-49fb-8c44-675075868296",
   "version": "7",
   "dialect": "postgresql",
@@ -510,6 +510,61 @@
         "feature_switch_state": {
           "name": "feature_switch_state",
           "value": "\"feature_switch\".\"state\" in ('off', 'some', 'everyone')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.google_connections": {
+      "name": "google_connections",
+      "schema": "",
+      "columns": {
+        "account": {
+          "name": "account",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scopes": {
+          "name": "scopes",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connected_at": {
+          "name": "connected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "broken_at": {
+          "name": "broken_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "google_connections_account": {
+          "name": "google_connections_account",
+          "value": "\"google_connections\".\"account\" in ('sending', 'calendar')"
         }
       },
       "isRLSEnabled": false
@@ -1581,177 +1636,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.stored_files": {
-      "name": "stored_files",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "bucket": {
-          "name": "bucket",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "size": {
-          "name": "size",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_type": {
-          "name": "content_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "uploaded_by": {
-          "name": "uploaded_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "confirmed_at": {
-          "name": "confirmed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "belongs_to_type": {
-          "name": "belongs_to_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "belongs_to_id": {
-          "name": "belongs_to_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deleted_by": {
-          "name": "deleted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "delete_reason": {
-          "name": "delete_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "stored_files_belongs_to_idx": {
-          "name": "stored_files_belongs_to_idx",
-          "columns": [
-            {
-              "expression": "belongs_to_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "belongs_to_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "stored_files_unconfirmed_idx": {
-          "name": "stored_files_unconfirmed_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"stored_files\".\"confirmed_at\" is null and \"stored_files\".\"deleted_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "stored_files_uploaded_by_members_id_fk": {
-          "name": "stored_files_uploaded_by_members_id_fk",
-          "tableFrom": "stored_files",
-          "tableTo": "members",
-          "columnsFrom": ["uploaded_by"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "stored_files_deleted_by_members_id_fk": {
-          "name": "stored_files_deleted_by_members_id_fk",
-          "tableFrom": "stored_files",
-          "tableTo": "members",
-          "columnsFrom": ["deleted_by"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "stored_files_key_unique": {
-          "name": "stored_files_key_unique",
-          "nullsNotDistinct": false,
-          "columns": ["key"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "stored_files_size_positive": {
-          "name": "stored_files_size_positive",
-          "value": "\"stored_files\".\"size\" > 0"
-        },
-        "stored_files_deleted_with_reason": {
-          "name": "stored_files_deleted_with_reason",
-          "value": "(\"stored_files\".\"deleted_at\" is null) = (\"stored_files\".\"delete_reason\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.terms": {
       "name": "terms",
       "schema": "",
@@ -1917,38 +1801,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.unrecorded_files": {
-      "name": "unrecorded_files",
-      "schema": "",
-      "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "bucket": {
-          "name": "bucket",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "found_at": {
-          "name": "found_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

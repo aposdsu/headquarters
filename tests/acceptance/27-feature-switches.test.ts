@@ -741,7 +741,7 @@ describe("The test-only setting (criteria 8 and 9)", () => {
     expect(() =>
       checkTestSettings({ VERCEL_ENV: "production", APP_SWITCHES: "off" }),
     ).toThrow();
-    // #56 also makes production require its variables, so supply them here.
+    // #56 and #57 make production require its variables, so supply them here.
     expect(() =>
       checkTestSettings({
         VERCEL_ENV: "production",
@@ -751,6 +751,10 @@ describe("The test-only setting (criteria 8 and 9)", () => {
         BETTER_AUTH_URL: "x",
         NEON_API_KEY: "x",
         NEON_PROJECT_ID: "x",
+        QSTASH_URL: "x",
+        QSTASH_TOKEN: "x",
+        QSTASH_CURRENT_SIGNING_KEY: "x",
+        QSTASH_NEXT_SIGNING_KEY: "x",
       }),
     ).not.toThrow();
     expect(() => checkTestSettings({})).not.toThrow();
