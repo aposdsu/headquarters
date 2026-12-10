@@ -72,6 +72,6 @@ export const renameGroup = defineAction({
 });
 ```
 
-## Not here yet
+## Emails, calendar changes and jobs
 
-- Emails, calendar changes and jobs: they go through the outbox, with the `side-effects` skill once it's written.
+They never happen inside `run` directly: queue them with `tx` through the outbox. See the `side-effects` skill.
