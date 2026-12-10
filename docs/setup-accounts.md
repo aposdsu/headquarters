@@ -47,7 +47,7 @@ As a Workspace admin, in the Google Admin console:
 3. Create the production project:
    - Name `<slug>`.
    - Region **AWS US East 1 (N. Virginia)**, next to Vercel's default region. A project's region can't be changed later.
-   - Postgres on, database name `hq`, the newest Postgres version offered.
+   - Postgres on, the newest Postgres version offered. Keep Neon's default database name, `neondb`: it's never shown to anyone, and a name tied to the app would go stale if the app is renamed.
    - Leave every other service off (object storage, functions, AI gateway, realtime, Better Auth). The app runs Better Auth itself and keeps files in Cloudflare R2.
 4. In the production project's compute settings, set both the minimum and maximum size to **0.25**, so it can't use up the free plan's hours faster.
 5. Create a second project, `<slug>-dev`, with the same choices. It serves local development and Vercel previews, so they never spend production's hours.
@@ -101,7 +101,7 @@ Don't use the shortcut that signs in to your DNS provider for you: it gives Goog
 
 The app uploads shared files into the chapter's Google Drive as its own account. As a Workspace admin:
 
-1. Give `files@app.<domain>` the first name "HQ" and the last name "Files" (or the app's name). Nobody signs in to it day to day.
+1. Give `files@app.<domain>` the app's name as its first name and "Files" as its last name. Nobody signs in to it day to day.
 2. In Google Drive, create a shared drive (or use an existing chapter shared drive) and add `files@app.<domain>` as a **Content manager**.
 3. Check that link sharing outside the chapter is allowed: in the Admin console, **Apps › Google Workspace › Drive and Docs › Sharing settings**, sharing outside `<domain>` must be on, with "anyone with the link" allowed. Shared files already need this.
 4. Once the app is running, sign in as the system admin, open **Settings › Uploads**, and under "Shared file uploads" choose **Choose folder…**. Sign in to Google as `files@app.<domain>` and pick (or create) the shared files folder in that shared drive. Until then, uploading to shared files says it isn't set up; picking files from Drive still works.
@@ -139,7 +139,7 @@ Opens the design file inside the app: `/design` shows every screen, and `/design
 2. In Vercel, open the project, then **Settings**, then **Environment Variables**.
 3. Add a variable named `DESIGN_PASSWORD` with the password as its value, for **Production** and **Preview**. If Vercel offers **Sensitive**, turn it on so the value can't be read back later.
 4. Redeploy: a changed variable only reaches new deployments. Under **Deployments**, open the latest one and choose **Redeploy**.
-5. Open `/design` on the site. The browser asks for a username and a password: type anything as the username (for example `hq`) and the password.
+5. Open `/design` on the site. The browser asks for a username and a password: type anything as the username (for example `admin`) and the password.
 
 To change the password, edit the value and redeploy. To take the design file offline, delete the variable and redeploy.
 
