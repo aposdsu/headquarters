@@ -1,8 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
+import { contentSecurityPolicy } from "@/server/csp";
 import { featureGate } from "@/server/features/gate";
 
 export async function proxy(request: NextRequest) {
+  const response = await route(request);
+  response.headers.set("Content-Security-Policy", contentSecurityPolicy());
+  return response;
+}
+
+async function route(request: NextRequest): Promise<Response> {
   const { pathname } = request.nextUrl;
 
   // Checks the design file's password before anything under /design is served.
@@ -28,6 +35,8 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Every feature's paths (server/features/list.ts) belong here too.
-  matcher: ["/design", "/design/:path*", "/test/:path*"],
+  // Every page, for the content security policy, which also covers every
+  // feature's paths (server/features/list.ts). Built files, images and Better
+  // Auth's API need neither.
+  matcher: ["/((?!_next/static|_next/image|api/|favicon.ico).*)"],
 };

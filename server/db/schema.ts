@@ -7,6 +7,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -57,6 +58,13 @@ export const accounts = pgTable(
     email: text("email").notNull(),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
+    // Better Auth's two-step plugin field (docs/adr/0012).
+    twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+    // The system admin login (GLOSSARY): outside the chapter's roles, made
+    // and reset only by the recovery command (scripts/recover.ts).
+    isSystemAdmin: boolean("is_system_admin").notNull().default(false),
+    // "Record my visits" (docs/adr/0015): on until the member turns it off.
+    recordVisits: boolean("record_visits").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -66,8 +74,39 @@ export const accounts = pgTable(
       .defaultNow()
       .$defaultFn(now),
   },
-  // Better Auth looks emails up in lower case; one account per email, whatever its case.
-  (t) => [uniqueIndex("user_email_unique").on(sql`lower(${t.email})`)],
+  (t) => [
+    // Better Auth looks emails up in lower case; one account per email, whatever its case.
+    uniqueIndex("user_email_unique").on(sql`lower(${t.email})`),
+    uniqueIndex("user_one_system_admin")
+      .on(t.isSystemAdmin)
+      .where(sql`${t.isSystemAdmin}`),
+  ],
+);
+
+/**
+ * Better Auth's two-step plugin table: an account's authenticator secret and
+ * backup codes, both encrypted by Better Auth. No row means two-step sign-in
+ * isn't set up yet.
+ */
+export const twoFactors = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    verified: boolean("verified").notNull().default(true),
+    failedVerificationCount: integer("failed_verification_count")
+      .notNull()
+      .default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  },
+  (t) => [
+    index("two_factor_user_id_idx").on(t.userId),
+    index("two_factor_secret_idx").on(t.secret),
+  ],
 );
 
 export const sessions = pgTable(
@@ -373,6 +412,17 @@ export const featureSwitches = pgTable(
   ],
 );
 
+/**
+ * Chapter settings (#30): one row per setting the chapter has changed. A
+ * setting with no row has its default (server/chapter-settings.ts), so a new
+ * database works before anyone opens the setup checklist.
+ */
+export const chapterSettings = pgTable("chapter_settings", {
+  // A key of CHAPTER_SETTING_DEFAULTS.
+  name: text("name").primaryKey(),
+  value: text("value").notNull(),
+});
+
 /** Who a switch set to "some" is on for: a group, position, account type or member each. */
 export const featureSwitchAudience = pgTable(
   "feature_switch_audience",
@@ -404,3 +454,79 @@ export const featureSwitchAudience = pgTable(
       .nullsNotDistinct(),
   ],
 );
+
+// Background jobs (#28, docs/adr/0005). How to use them:
+// .claude/skills/side-effects/SKILL.md.
+
+/**
+ * Work outside HQ (an email, a calendar change), written in the same
+ * transaction as the change that caused it and carried out afterwards by the
+ * delivery route, with retries.
+ */
+export const outbox = pgTable(
+  "outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // One row per side effect, such as "invite-email:<invitation id>", so
+    // queueing the same one twice is ignored.
+    key: text("key").notNull().unique(),
+    // Which handler carries it out (server/jobs/handlers.ts).
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    // Steps that already succeeded, so a retry doesn't do them again.
+    doneSteps: text("done_steps")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    // A delivery working on the row holds it until then, so two deliveries
+    // at once don't both carry it out.
+    claimedUntil: timestamp("claimed_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("outbox_pending_idx")
+      .on(t.createdAt)
+      .where(sql`${t.doneAt} is null`),
+  ],
+);
+
+/**
+ * Work for later, such as a reminder, timed to a 15-minute slot
+ * (docs/adr/0004). When its slot comes it moves to the outbox.
+ */
+export const scheduledJob = pgTable(
+  "scheduled_job",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: text("key").notNull().unique(),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    runAt: timestamp("run_at", { withTimezone: true }).notNull(),
+    // When QStash was asked to call HQ at runAt. Jobs more than 7 days out
+    // wait for the daily sweep to do it.
+    handedOverAt: timestamp("handed_over_at", { withTimezone: true }),
+    // When it moved to the outbox.
+    queuedAt: timestamp("queued_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("scheduled_job_waiting_idx")
+      .on(t.runAt)
+      .where(sql`${t.queuedAt} is null`),
+  ],
+);
+
+/** Calls QStash made to HQ each day (UTC, like QStash's own daily limit), for the System page. */
+export const jobCalls = pgTable("job_calls", {
+  day: date("day").primaryKey(),
+  calls: integer("calls").notNull(),
+});

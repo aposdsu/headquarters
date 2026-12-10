@@ -14,14 +14,20 @@
     "screenshots:update": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/on-linux.ts playwright test -c playwright.screenshots.config.ts --update-snapshots",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.ts",
-    "db:seed": "node --env-file-if-exists=.env.local scripts/seed.ts"
+    "db:seed": "node --env-file-if-exists=.env.local scripts/seed.ts",
+    "recover": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/recover.ts"
   },
   "dependencies": {
+    "@date-fns/tz": "^1.5.0",
+    "@upstash/qstash": "^2.13.0",
     "@vercel/functions": "^3.12.2",
     "better-auth": "1.7.30",
+    "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.5",
     "pg": "^8.23.1",
+    "posthog-js": "^1.458.2",
+    "posthog-node": "^6.8.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "zod": "^4.6.7"
@@ -30,6 +36,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "1.65.2",
+    "@posthog/nextjs-config": "^1.14.0",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",

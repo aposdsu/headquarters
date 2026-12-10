@@ -1,0 +1,97 @@
+---
+name: side-effects
+description: "How to add an email, a Google Calendar change, a push notification, a job for later or daily work in HQ: through the outbox and QStash, with retries, steps that don't repeat, 15-minute slots and the database's sleep rules. Use whenever a ticket makes HQ do something outside itself, or do something later."
+---
+
+# Adding a side effect or a job
+
+HQ never calls Gmail, Google Calendar or push from a request (`docs/adr/0005`). The action writes a row saying what to do, in its own transaction; QStash then calls HQ back to do it, and retries until it works. The reviewer blocks a direct call.
+
+The code is in `server/jobs/`:
+
+| File | What's there |
+|---|---|
+| `outbox.ts` | `queueSideEffect`, `processOutbox` and the `Step` a handler gets |
+| `schedule.ts` | `scheduleJob`, and the sweep's `handOverJobs` |
+| `slots.ts` | `slotFor`: reminders to the slot before, deadlines to the slot after |
+| `handlers.ts` | the two lists you add to: `handlers` and `dailyTasks` |
+| `routes.ts` | the delivery and sweep routes (`/api/jobs/deliver`, `/api/jobs/sweep`), and `jobCallsToday` for the System page |
+| `qstash.ts` | the only code that talks to QStash |
+
+## Something outside HQ, now (an email, a calendar change)
+
+1. **Queue it inside the action's `run`**, with `tx`:
+
+   ```ts
+   await queueSideEffect(tx, {
+     key: `invite-email:${invitation.id}`,
+     kind: "invite-email",
+     payload: { invitationId: invitation.id },
+   });
+   ```
+
+   - The **key** names this one side effect. Queueing the same key again is ignored, so a retried action queues it once. Build it from HQ's own ids.
+   - The **payload** holds ids, not copies of names or addresses: the handler reads the current record, so a member who fixed their email before delivery gets it at the new address.
+   - If the action's transaction rolls back, the row is gone too and nothing is sent. `defineAction` asks QStash for a delivery once the change commits; you don't.
+
+2. **Add a handler** for the kind in `server/jobs/handlers.ts`, in its own file next to what it sends (`server/email/invite.ts`, say):
+
+   ```ts
+   export const handlers: Handlers = {
+     "invite-email": sendInviteEmail,
+   };
+   ```
+
+   The handler gets `{ payload, step }`. Validate the payload with zod first, since it's whatever was stored.
+
+3. **Wrap each outside call in a `step`** with a name that's unique within the row:
+
+   ```ts
+   await step("email", () => gmail.send(message));
+   await step("calendar", () => calendar.insert(event));
+   ```
+
+   A step that succeeded is recorded and skipped on every retry, so a calendar failure doesn't resend the email. A crash between the call and the record repeats that one step once, so make the call itself safe to repeat where the service allows it: create Google Calendar events with an id made from HQ's own id, so a repeat is refused instead of duplicated.
+
+4. **One row per message, not per person.** "Remind everyone signed up for Saturday" is one row. Loop over the people inside the handler with one step per person, named after them (`email:<member id>`), so a retry skips the people already done. QStash's free plan is 1,000 messages a day, retries included.
+
+5. **Let failures throw.** A handler that throws leaves the row pending with `attempts` and `last_error` set; the delivery answers 500 and QStash calls again with growing waits. After 5 failed tries, deliveries leave the row to the daily sweep, which tries it once a day. Don't catch an error just to log it.
+
+## Something later (a reminder, a hold that ends)
+
+Call `scheduleJob` inside the action's `run`:
+
+```ts
+await scheduleJob(tx, getQStash(), {
+  key: `event-reminder:${event.id}`,
+  kind: "event-reminder",
+  payload: { eventId: event.id },
+  timing: "reminder", // or "deadline"
+  due: event.startsAt,
+});
+```
+
+- **`timing`** picks the slot (`docs/adr/0004`): a `"reminder"` runs at the 15-minute slot before it's due, so it's never late; a `"deadline"` at the slot after, so something like a waiting-list hold never ends early. Nothing in HQ runs between slots.
+- A job due within 7 days is handed to QStash with that delay; a later one waits for the daily sweep, which hands over everything due before the next sweep.
+- When its slot comes, the job moves to the outbox (keyed `job:<key>`) and runs like any other row: add a handler for its kind, use steps, let failures throw.
+- If the plan changes (the event moves), schedule a new job with a new key and have the handler check the record is still as expected; a job doesn't get cancelled.
+
+## Daily work
+
+Add a task to `dailyTasks` in `server/jobs/handlers.ts`. The sweep runs once a day at 6:00 am chapter time (a QStash schedule set up in production), after handing over jobs and retrying the outbox. Each task gets `{ db, qstash }`. A task must be safe to run twice: if one throws, the others still run, the sweep answers 500 and QStash repeats the whole sweep.
+
+## The database's sleep rules
+
+The database sleeps after 5 minutes unused and has about 13 awake hours a day (`docs/adr/0004`). So:
+
+- No polling, no timers and no jobs more often than daily. Anything timed goes through `scheduleJob`, in slots.
+- No webhook from an outside service that queries the database on the service's schedule, without a new decision record.
+- Don't add a second QStash schedule; add a daily task.
+
+## Testing
+
+Use PGlite (`createTestDb()`) and the fake QStash in `tests/acceptance/28-fake-qstash.ts`: `createFakeQstash()` records what's published, and `qstashRequest(path)` makes a signed call. Call `handleDeliver` or `processOutbox` with your handler and check: the work happens once, a failing step is retried without repeating the steps before it, and nothing is queued when the action is refused or rolls back. Fake only the outside service the handler calls.
+
+## Environment
+
+`QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` and `BETTER_AUTH_URL` (`docs/setup-accounts.md`). Where any is missing (previews, tests), nothing is sent to QStash, both routes refuse every call, and queued work waits in the outbox. Locally, run QStash's own server (`npx @upstash/qstash-cli dev`) for its values.

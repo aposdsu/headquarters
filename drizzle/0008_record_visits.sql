@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "record_visits" boolean DEFAULT true NOT NULL;
