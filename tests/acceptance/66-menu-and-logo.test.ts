@@ -202,7 +202,7 @@ async function world() {
     const put = await fake.storage.fetch(r.data.url, {
       method: "PUT",
       headers: { "Content-Type": over.contentType ?? "image/png" },
-      body: bytes,
+      body: bytes as unknown as BodyInit,
     });
     expect(put.status).toBe(200);
     return r.data.fileId as string;
