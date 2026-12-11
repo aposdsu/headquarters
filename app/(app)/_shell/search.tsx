@@ -126,7 +126,13 @@ function useResults(text: string, pause: number) {
       try {
         const response = await fetch(
           `/api/search?q=${encodeURIComponent(q)}&types=${ALL_TYPES.join(",")}`,
-          { signal: abort.signal },
+          // engineering-principles.md › Failure in the UI: 15 seconds at most.
+          {
+            signal: AbortSignal.any([
+              abort.signal,
+              AbortSignal.timeout(15_000),
+            ]),
+          },
         );
         if (!response.ok) throw new Error(`Search answered ${response.status}`);
         setResult({ q, groups: (await response.json()) as SearchGroup[] });

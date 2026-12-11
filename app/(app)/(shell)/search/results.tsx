@@ -174,27 +174,47 @@ export function SearchResults({
 
   return (
     <div aria-busy={pending} className="flex flex-col gap-3">
-      <label className="flex h-9 items-center gap-2 rounded-md border border-border-field px-3 md:h-10 lg:h-8">
-        <Search aria-hidden className="size-4 shrink-0 text-fg-muted" />
-        <input
-          type="search"
-          aria-label="Search"
-          placeholder="Search members, groups, events and pages"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-base leading-6 outline-none placeholder:text-fg-muted lg:text-sm lg:leading-5 [&::-webkit-search-cancel-button]:hidden"
-        />
-        {text && (
-          <button
-            type="button"
-            aria-label="Clear"
-            onClick={() => setText("")}
-            className="-mr-2 flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover"
-          >
-            <X aria-hidden className="size-4" />
-          </button>
+      {/* Without JavaScript, Enter submits the search as a plain GET. */}
+      <form
+        role="search"
+        action="/search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSent(text);
+          go({ q: text });
+        }}
+      >
+        <input type="hidden" name="types" value={types.join(",")} />
+        {sort !== "best" && <input type="hidden" name="sort" value={sort} />}
+        {(["status", "date", "calendar"] as const).map(
+          (key) =>
+            filters[key] && (
+              <input key={key} type="hidden" name={key} value={filters[key]} />
+            ),
         )}
-      </label>
+        <label className="flex h-9 items-center gap-2 rounded-md border border-border-field px-3 md:h-10 lg:h-8">
+          <Search aria-hidden className="size-4 shrink-0 text-fg-muted" />
+          <input
+            type="search"
+            name="q"
+            aria-label="Search"
+            placeholder="Search members, groups, events and pages"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className="min-w-0 flex-1 bg-transparent text-base leading-6 outline-none placeholder:text-fg-muted lg:text-sm lg:leading-5 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {text && (
+            <button
+              type="button"
+              aria-label="Clear"
+              onClick={() => setText("")}
+              className="-mr-2 flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover"
+            >
+              <X aria-hidden className="size-4" />
+            </button>
+          )}
+        </label>
+      </form>
       {q.trim() && types.length > 0 && (
         <p className={cn("text-fg-muted tabular-nums", SMALL)}>
           {total} {total === 1 ? "result" : "results"}
