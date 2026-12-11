@@ -1,0 +1,172 @@
+"use client";
+
+import {
+  Banknote,
+  CalendarClock,
+  CalendarDays,
+  ChartColumn,
+  ClipboardList,
+  Folder,
+  FolderCog,
+  House,
+  Inbox,
+  KeyRound,
+  ListChecks,
+  ListOrdered,
+  Mail,
+  Megaphone,
+  Network,
+  ScrollText,
+  ShoppingBag,
+  SquarePen,
+  UserPlus,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { createContext, use, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import type { MenuGroup, MenuIcon, MenuItem } from "@/server/menu";
+import type { Shell } from "./load";
+
+// DESIGN.md › Layout › The shell › Icons for every destination.
+export const ICONS: Record<MenuIcon, LucideIcon> = {
+  house: House,
+  "calendar-days": CalendarDays,
+  "list-checks": ListChecks,
+  wallet: Wallet,
+  users: Users,
+  "list-ordered": ListOrdered,
+  folder: Folder,
+  megaphone: Megaphone,
+  "shopping-bag": ShoppingBag,
+  inbox: Inbox,
+  "calendar-clock": CalendarClock,
+  "clipboard-list": ClipboardList,
+  banknote: Banknote,
+  "chart-column": ChartColumn,
+  mail: Mail,
+  "square-pen": SquarePen,
+  "folder-cog": FolderCog,
+  "user-plus": UserPlus,
+  network: Network,
+  "key-round": KeyRound,
+  "scroll-text": ScrollText,
+};
+
+const ShellContext = createContext<Shell | null>(null);
+
+export function ShellProvider({
+  shell,
+  children,
+}: {
+  shell: Shell;
+  children: ReactNode;
+}) {
+  return <ShellContext value={shell}>{children}</ShellContext>;
+}
+
+export function useShell(): Shell {
+  const shell = use(ShellContext);
+  if (!shell) throw new Error("useShell is only for pages inside the shell.");
+  return shell;
+}
+
+/** The current page is the menu page with the longest address that starts it. */
+export function useCurrentHref(): string | null {
+  const pathname = usePathname();
+  const hrefs = useShell()
+    .menu.flatMap((g) => g.items)
+    .map((i) => i.href)
+    .filter(
+      (h) => h === pathname || (h !== "/" && pathname.startsWith(`${h}/`)),
+    );
+  return hrefs.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+/**
+ * The menu as a list of nav items under group headings: the desktop sidebar,
+ * the phone drawer and the tablet's More (DESIGN.md › The shell).
+ */
+export function NavGroups({
+  groups,
+  size,
+  iconsOnly = false,
+  onNavigate,
+}: {
+  groups: MenuGroup[];
+  /** Nav item height: 32px in the sidebar, 40px in the drawer, 44px in More. */
+  size: "sidebar" | "drawer" | "more";
+  iconsOnly?: boolean;
+  onNavigate?: () => void;
+}) {
+  const current = useCurrentHref();
+  return groups.map((group, i) => (
+    <div key={group.heading ?? "top"}>
+      {group.heading &&
+        (iconsOnly ? (
+          <hr className="my-2 border-border-muted" />
+        ) : (
+          <h2
+            className={cn(
+              "px-2 pb-1 text-xs leading-[18px] font-semibold text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]",
+              i > 0 && "pt-4",
+            )}
+          >
+            {group.heading}
+          </h2>
+        ))}
+      <ul>
+        {group.items.map((item) => (
+          <li key={item.href}>
+            <NavLink
+              item={item}
+              size={size}
+              iconsOnly={iconsOnly}
+              current={item.href === current}
+              onNavigate={onNavigate}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  ));
+}
+
+const HEIGHT = { sidebar: "min-h-8", drawer: "min-h-10", more: "min-h-11" };
+
+function NavLink({
+  item,
+  size,
+  iconsOnly,
+  current,
+  onNavigate,
+}: {
+  item: MenuItem;
+  size: keyof typeof HEIGHT;
+  iconsOnly: boolean;
+  current: boolean;
+  onNavigate?: () => void;
+}) {
+  const Icon = ICONS[item.icon];
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={current ? "page" : undefined}
+      aria-label={iconsOnly ? item.label : undefined}
+      title={iconsOnly ? item.label : undefined}
+      className={cn(
+        "flex items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover",
+        HEIGHT[size],
+        iconsOnly && "w-10 justify-center px-0",
+        current && "bg-control-hover font-semibold",
+      )}
+    >
+      <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
+      {!iconsOnly && <span className="truncate">{item.label}</span>}
+    </Link>
+  );
+}

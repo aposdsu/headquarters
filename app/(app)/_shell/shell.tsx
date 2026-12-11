@@ -1,0 +1,633 @@
+"use client";
+
+import {
+  Bell,
+  ChevronLeft,
+  CircleQuestionMark,
+  Ellipsis,
+  LogOut,
+  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  Settings,
+  User,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import { LogoMark } from "@/components/logo-mark";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { parentOf } from "@/server/menu";
+import { AccountMenu, useSignOut } from "./account-menu";
+import { signOutAction } from "./sign-out-action";
+import type { Shell } from "./load";
+import {
+  ICONS,
+  NavGroups,
+  ShellProvider,
+  useCurrentHref,
+  useShell,
+} from "./nav";
+import { SIDEBAR_COOKIE } from "./sidebar-cookie";
+
+// The signed-in app shell (DESIGN.md › Layout › The shell): an app bar and a
+// bottom tab bar on phones, the app bar and a left rail on tablets, and the
+// sidebar with no top bar on desktop.
+
+export function AppShell({
+  shell,
+  children,
+}: {
+  shell: Shell;
+  children: ReactNode;
+}) {
+  const [collapsed, setCollapsed] = useState(shell.collapsed);
+  const toggle = () => {
+    const next = !collapsed;
+    document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
+    setCollapsed(next);
+  };
+  return (
+    <ShellProvider shell={shell}>
+      <TooltipProvider>
+        {/* On :root, so menus and drawers portaled to the end of <body> get
+            it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
+        <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+        <SkipLink />
+        <FocusTitleOnNavigate />
+        <AppBar />
+        <Rail />
+        {collapsed ? <Strip onPin={toggle} /> : <Sidebar onCollapse={toggle} />}
+        <main
+          className={cn(
+            "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+            collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+          )}
+        >
+          {children}
+        </main>
+        <TabBar />
+      </TooltipProvider>
+    </ShellProvider>
+  );
+}
+
+/** First on every page; moves focus to the page's title (DESIGN.md › Skip to content). */
+function SkipLink() {
+  return (
+    <a
+      href="#page-title"
+      onClick={(e) => {
+        e.preventDefault();
+        document.getElementById("page-title")?.focus();
+      }}
+      className="sr-only z-50 rounded-md bg-canvas px-3 py-2 text-link focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+    >
+      Skip to content
+    </a>
+  );
+}
+
+/** After a move to another page without a reload, focus goes to its title. */
+function FocusTitleOnNavigate() {
+  const pathname = usePathname();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    document.querySelector<HTMLElement>("h1")?.focus();
+  }, [pathname]);
+  return null;
+}
+
+/** The logo mark linking home, with the app's name beside it or as its label. */
+function HomeLink({
+  className,
+  logo,
+  name,
+}: {
+  className?: string;
+  logo: string;
+  /** The app's name beside the mark, or none for the mark alone. */
+  name?: ReactNode;
+}) {
+  const { appName } = useShell();
+  return (
+    <Link
+      href="/"
+      aria-label={name ? undefined : `${appName}, home`}
+      className={cn("flex min-w-0 items-center gap-2", className)}
+    >
+      <LogoMark className={logo} />
+      {name}
+    </Link>
+  );
+}
+
+/**
+ * Opens a drawer or sheet; without JavaScript it's a link to the menu page,
+ * which lists the same pages ((shell)/menu/page.tsx).
+ */
+function MenuPageLink({
+  onOpen,
+  ...props
+}: { onOpen: () => void } & Omit<ComponentProps<"a">, "href" | "role">) {
+  return (
+    <a
+      {...props}
+      href="/menu"
+      role="button"
+      aria-haspopup="dialog"
+      onClick={(e) => {
+        e.preventDefault();
+        onOpen();
+      }}
+      onKeyDown={(e) => {
+        // A button opens on Space too; a link only on Enter.
+        if (e.key === " ") {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+    />
+  );
+}
+
+const iconButton =
+  "flex items-center justify-center rounded-md text-fg-muted hover:bg-control-hover";
+
+/** An invisible icon button with a tooltip naming it (the sidebar's top row). */
+function IconButton({
+  label,
+  href,
+  onClick,
+  icon: Icon,
+  current,
+  className,
+  side,
+}: {
+  label: string;
+  href?: string;
+  onClick?: () => void;
+  icon: typeof Search;
+  current?: boolean;
+  className: string;
+  side?: "bottom" | "right";
+}) {
+  const props = {
+    "aria-label": label,
+    "aria-current": current ? ("page" as const) : undefined,
+    className: cn(iconButton, current && "bg-control-hover", className),
+  };
+  const icon = <Icon aria-hidden className="size-4" />;
+  return (
+    <Tooltip label={label} side={side}>
+      {href ? (
+        <Link href={href} {...props}>
+          {icon}
+        </Link>
+      ) : (
+        <button type="button" onClick={onClick} {...props}>
+          {icon}
+        </button>
+      )}
+    </Tooltip>
+  );
+}
+
+function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
+  return (
+    <div className="pb-4">
+      {iconsOnly ? (
+        <IconButton
+          label="Help"
+          href="/help"
+          icon={CircleQuestionMark}
+          className="h-8 w-10"
+          side="right"
+        />
+      ) : (
+        <Link
+          href="/help"
+          className="flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-control-hover"
+        >
+          <CircleQuestionMark aria-hidden className="size-4 text-fg-muted" />
+          Help
+        </Link>
+      )}
+      <hr className="my-2 border-border-muted" />
+      <AccountMenu variant={iconsOnly ? "strip" : "sidebar"} />
+    </div>
+  );
+}
+
+/** Desktop: the 280px sidebar (DESIGN.md › The shell › Desktop). */
+function Sidebar({ onCollapse }: { onCollapse: () => void }) {
+  const { appName, menu } = useShell();
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Menu"
+      className="fixed inset-y-0 left-0 z-30 hidden w-[280px] flex-col border-r border-border-default bg-canvas text-sm leading-5 lg:flex"
+    >
+      <div className="flex h-14 shrink-0 items-center pr-2 pl-4">
+        <HomeLink
+          className="flex-1 font-semibold"
+          logo="size-8"
+          name={<span className="truncate">{appName}</span>}
+        />
+        <div className="ml-2 flex gap-1">
+          <IconButton
+            label="Search"
+            href="/search"
+            icon={Search}
+            className="size-8"
+          />
+          <IconButton
+            label="Notifications"
+            href="/notifications"
+            icon={Bell}
+            current={pathname === "/notifications"}
+            className="size-8"
+          />
+          <IconButton
+            label="Settings"
+            href="/settings"
+            icon={Settings}
+            current={
+              pathname === "/settings" || pathname.startsWith("/settings/")
+            }
+            className="size-8"
+          />
+          <IconButton
+            label="Collapse sidebar"
+            onClick={onCollapse}
+            icon={PanelLeftClose}
+            className="size-8"
+          />
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4">
+        <NavGroups groups={menu} size="sidebar" />
+      </div>
+      <div className="px-4">
+        <SidebarBottom iconsOnly={false} />
+      </div>
+    </nav>
+  );
+}
+
+/** Desktop, collapsed: the 56px icon strip. */
+function Strip({ onPin }: { onPin: () => void }) {
+  const { menu } = useShell();
+  const pathname = usePathname();
+  const button = "h-8 w-10";
+  return (
+    <nav
+      aria-label="Menu"
+      className="fixed inset-y-0 left-0 z-30 hidden w-14 flex-col items-center border-r border-border-default bg-canvas px-2 lg:flex"
+    >
+      <div className="flex h-14 shrink-0 items-center">
+        <HomeLink logo="size-8" />
+      </div>
+      <div className="flex flex-col gap-1">
+        <IconButton
+          label="Pin navigation"
+          onClick={onPin}
+          icon={PanelLeftOpen}
+          className={button}
+          side="right"
+        />
+        <IconButton
+          label="Search"
+          href="/search"
+          icon={Search}
+          className={button}
+          side="right"
+        />
+        <IconButton
+          label="Notifications"
+          href="/notifications"
+          icon={Bell}
+          current={pathname === "/notifications"}
+          className={button}
+          side="right"
+        />
+        <IconButton
+          label="Settings"
+          href="/settings"
+          icon={Settings}
+          current={
+            pathname === "/settings" || pathname.startsWith("/settings/")
+          }
+          className={button}
+          side="right"
+        />
+      </div>
+      <div className="min-h-0 w-full flex-1 overflow-y-auto">
+        <NavGroups groups={menu} size="sidebar" iconsOnly />
+      </div>
+      <SidebarBottom iconsOnly />
+    </nav>
+  );
+}
+
+/** Phones and tablets: the app bar, or a back button below a top-level page. */
+function AppBar() {
+  const { appName, menu } = useShell();
+  const parent = parentOf(usePathname(), menu);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  return (
+    <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static">
+      {parent ? (
+        <Link
+          href={parent.href}
+          className="-ml-1 flex min-h-11 items-center gap-1 text-link md:ml-0"
+        >
+          <ChevronLeft aria-hidden className="size-5" />
+          {parent.label}
+        </Link>
+      ) : (
+        <>
+          <MenuPageLink
+            aria-label="Open menu"
+            onOpen={() => setDrawerOpen(true)}
+            className={cn(iconButton, "size-11 text-fg-default md:hidden")}
+          >
+            <PanelLeft aria-hidden className="size-5" />
+          </MenuPageLink>
+          <HomeLink
+            className="absolute left-1/2 min-h-11 -translate-x-1/2 md:hidden"
+            logo="size-7"
+          />
+          <HomeLink
+            className="hidden min-h-11 text-base font-semibold md:flex"
+            logo="size-7"
+            name={<span className="truncate">{appName}</span>}
+          />
+        </>
+      )}
+      <div className="flex items-center gap-2">
+        <Link
+          href="/search"
+          aria-label="Search"
+          className="hidden size-11 items-center justify-center md:flex"
+        >
+          <span className="flex size-8 items-center justify-center rounded-md border border-border-default bg-canvas-subtle text-fg-muted">
+            <Search aria-hidden className="size-4" />
+          </span>
+        </Link>
+        <Link
+          href="/notifications"
+          aria-label="Notifications"
+          className={cn(iconButton, "size-11")}
+        >
+          <Bell aria-hidden className="size-4" />
+        </Link>
+        <AccountMenu variant="avatar" />
+      </div>
+      <MenuDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
+    </header>
+  );
+}
+
+/** The last group of the drawer and More: Settings, Help and Sign out. */
+function AccountGroup({
+  itemClass,
+  withProfile = false,
+}: {
+  itemClass: string;
+  withProfile?: boolean;
+}) {
+  const signOut = useSignOut();
+  const item = cn(
+    "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover",
+    itemClass,
+  );
+  const icon = "size-4 shrink-0 text-fg-muted";
+  return (
+    <>
+      <hr className="my-2 border-border-muted" />
+      {withProfile && (
+        <Link href="/profile" className={item}>
+          <User aria-hidden className={icon} />
+          Your profile
+        </Link>
+      )}
+      <Link href="/settings" className={item}>
+        <Settings aria-hidden className={icon} />
+        Settings
+      </Link>
+      <Link href="/help" className={item}>
+        <CircleQuestionMark aria-hidden className={icon} />
+        Help
+      </Link>
+      {/* Posts without JavaScript; with it, signs out in place (useSignOut). */}
+      <form
+        action={signOutAction}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void signOut();
+        }}
+      >
+        <button type="submit" className={item}>
+          <LogOut aria-hidden className={icon} />
+          Sign out
+        </button>
+      </form>
+    </>
+  );
+}
+
+/** The menu page (/menu): the drawer's contents, for when JavaScript is off. */
+export function MenuPageContent() {
+  const { appName, menu } = useShell();
+  return (
+    <>
+      <Link
+        href="/search"
+        className="mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
+      >
+        <Search aria-hidden className="size-4" />
+        Search {appName}
+      </Link>
+      <NavGroups groups={menu} size="drawer" />
+      <AccountGroup itemClass="min-h-10" withProfile />
+    </>
+  );
+}
+
+/** Phones: the menu drawer, every destination (DESIGN.md › The menu drawer). */
+function MenuDrawer({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { appName, menu } = useShell();
+  const close = () => onOpenChange(false);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="text-[15px] leading-[22px]">
+        <div className="flex min-h-14 shrink-0 items-center justify-between border-b border-border-default pr-2 pl-4">
+          <HomeLink
+            className="min-h-11 text-base font-semibold"
+            logo="size-7"
+            name={<SheetTitle className="truncate">{appName}</SheetTitle>}
+          />
+          <SheetClose
+            aria-label="Close menu"
+            className={cn(iconButton, "size-11 text-fg-default")}
+          >
+            <X aria-hidden className="size-5" />
+          </SheetClose>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <Link
+            href="/search"
+            onClick={close}
+            className="mt-3 mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
+          >
+            <Search aria-hidden className="size-4" />
+            Search {appName}
+          </Link>
+          <NavGroups groups={menu} size="drawer" onNavigate={close} />
+          <AccountGroup itemClass="min-h-10" />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+const railItem =
+  "mx-1 flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-[13px] leading-5 font-medium text-fg-muted hover:bg-control-hover";
+
+/** Tablets: the 96px rail with the top group and More (DESIGN.md › Tablet). */
+function Rail() {
+  const { menu } = useShell();
+  const current = useCurrentHref();
+  const top = menu.find((g) => g.heading === null)?.items ?? [];
+  const rest = menu.filter((g) => g.heading !== null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const pathname = usePathname();
+  // Every page not in the top group is reached from More, Settings and Help too.
+  const moreCurrent =
+    current !== null
+      ? !top.some((i) => i.href === current)
+      : /^\/(settings|help)(\/|$)/.test(pathname);
+  return (
+    <nav
+      aria-label="Main pages"
+      className="fixed top-14 bottom-0 left-0 z-20 hidden w-24 flex-col gap-1 border-r border-border-default bg-canvas py-1 md:flex lg:hidden"
+    >
+      {top.map((item) => {
+        const Icon = ICONS[item.icon];
+        const isCurrent = item.href === current;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={isCurrent ? "page" : undefined}
+            className={cn(
+              railItem,
+              isCurrent && "bg-control-hover font-semibold text-fg-default",
+            )}
+          >
+            <Icon aria-hidden className="size-6" />
+            {item.label}
+          </Link>
+        );
+      })}
+      <MenuPageLink
+        onOpen={() => setMoreOpen(true)}
+        className={cn(
+          railItem,
+          moreCurrent && "bg-control-hover font-semibold text-fg-default",
+        )}
+      >
+        <Ellipsis aria-hidden className="size-6" />
+        More
+      </MenuPageLink>
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent className="text-[15px] leading-[22px]">
+          <div className="flex shrink-0 items-center justify-between p-4">
+            <SheetTitle className="text-base font-semibold">More</SheetTitle>
+            <SheetClose
+              aria-label="Close"
+              className={cn(iconButton, "size-10 text-fg-default")}
+            >
+              <X aria-hidden className="size-5" />
+            </SheetClose>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+            <NavGroups
+              groups={rest}
+              size="more"
+              onNavigate={() => setMoreOpen(false)}
+            />
+            <AccountGroup itemClass="min-h-11" />
+          </div>
+        </SheetContent>
+      </Sheet>
+    </nav>
+  );
+}
+
+/** Phones: the bottom tab bar, the menu's top group (DESIGN.md › Bottom tab bar). */
+function TabBar() {
+  const { menu } = useShell();
+  const current = useCurrentHref();
+  const top = menu.find((g) => g.heading === null)?.items ?? [];
+  return (
+    <nav
+      aria-label="Main pages"
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border-default bg-canvas pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      {top.map((item) => {
+        const Icon = ICONS[item.icon];
+        const isCurrent = item.href === current;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-label={item.label}
+            aria-current={isCurrent ? "page" : undefined}
+            className={cn(
+              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-fg-muted min-[480px]:min-h-14",
+              isCurrent &&
+                "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
+            )}
+          >
+            <Icon aria-hidden className="size-6 min-[480px]:size-5" />
+            <span
+              className={cn(
+                "hidden text-xs leading-[18px] font-medium min-[480px]:block",
+                isCurrent && "font-semibold",
+              )}
+            >
+              {item.label}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
