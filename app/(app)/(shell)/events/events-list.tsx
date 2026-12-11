@@ -89,7 +89,7 @@ export function EventsList({
   const earlier = isCurrentMonth ? days.filter((d) => d.date < today) : [];
   const visible = showEarlier ? days : days.filter((d) => !earlier.includes(d));
 
-  const filter = google && (
+  const filter = (
     <FilterPanel
       google={google}
       calendars={shownCalendars}
@@ -211,7 +211,7 @@ function DayBox({ day, isToday }: { day: Day; isToday: boolean }) {
     <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
       <h3 className="flex items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3 text-base leading-6 font-semibold">
         {isToday ? `Today · ${label}` : label}
-        <span className="bg-counter-bg inline-flex h-5 min-w-[22px] items-center justify-center rounded-full px-[7px] text-xs leading-[18px] font-medium tabular-nums">
+        <span className="inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-[18px] font-medium tabular-nums">
           {day.rows.length}
         </span>
       </h3>
@@ -262,12 +262,18 @@ function FilterPanel({
   hiddenCount,
   onChange,
 }: {
-  google: NonNullable<GoogleState>;
+  google: GoogleState;
   calendars: GoogleCalendar[];
   hiddenCount: number;
   onChange: (id: string, shown: boolean) => void;
 }) {
-  const body = (
+  const body = !google ? (
+    // Placeholder copy: with calendar-reading off there's nothing to filter
+    // until chapter events and their Show group come.
+    <p className={cn(SMALL, "px-2 py-1 text-fg-muted")}>
+      Nothing to filter yet.
+    </p>
+  ) : (
     <div className="flex flex-col">
       <h3 className="px-2 pt-1 pb-1 text-xs leading-[18px] font-semibold text-fg-muted">
         Your Google calendars
