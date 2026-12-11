@@ -32,6 +32,8 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     getMenuSettings(db),
   ]);
   const groups: SettingsGroup[] = [];
+  const on = await featuresOn(access);
+  if (!on("chapter-setup")) return groups;
   if (can(access, "change-chapter-settings")) {
     groups.push({
       slug: "general",
@@ -42,7 +44,6 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   if (can(access, "change-the-menu")) {
-    const on = await featuresOn(access);
     const pages = menuPageGroups(on, menu).flatMap((g) => g.pages);
     const hidden = pages.filter((p) => !p.shown).length;
     const links = menu.links.length;

@@ -32,9 +32,9 @@ export const FEATURES = [
     // Placeholder copy: not from the brief or DESIGN.md.
     covers:
       "Settings for the chapter: its name, time zone, logo and color, and the menu's pages and links",
-    // Settings holds only the Chapter groups until the member's own groups
-    // are built; their ticket takes "/settings" out of this switch.
-    paths: ["/settings"],
+    // Settings itself isn't behind it: the Chapter groups only show while
+    // it's on (app/(app)/(shell)/settings/groups.ts).
+    paths: ["/settings/chapter"],
   },
 ] as const satisfies readonly Entry[];
 

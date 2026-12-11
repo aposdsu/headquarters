@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { requireFeature } from "@/server/features/page";
 import { SettingsFrame } from "./frame";
 import { loadSettingsGroups } from "./groups";
 
@@ -12,7 +11,6 @@ export default async function SettingsLayout({
 }: {
   children: ReactNode;
 }) {
-  await requireFeature("chapter-setup");
   return (
     <SettingsFrame groups={await loadSettingsGroups()}>
       {children}

@@ -64,6 +64,6 @@ export const config = {
   // Auth's API need neither.
   matcher: [
     "/((?!_next/static|_next/image|api/|favicon.ico).*)",
-    "/settings/:path*",
+    "/settings/chapter/:path*",
   ],
 };
