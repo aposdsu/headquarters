@@ -30,6 +30,11 @@ export function checkTestSettings(
       `HQ won't start in production without ${missing.join(", ")}. See docs/setup-accounts.md, section 10.`,
     );
   }
+  if (env.GOOGLE_TEST_URL) {
+    throw new Error(
+      "GOOGLE_TEST_URL is a test-only setting. HQ won't start with it in production.",
+    );
+  }
   if (env.APP_SWITCHES) {
     throw new Error(
       "APP_SWITCHES is a test-only setting. HQ won't start with it in production.",

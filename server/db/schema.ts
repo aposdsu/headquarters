@@ -631,3 +631,17 @@ export const backups = pgTable("backups", {
     .notNull()
     .defaultNow(),
 });
+
+// Google calendars a member hid in HQ (#113, docs/adr/0008). Only the choice
+// is kept, never the calendar's name or events. Disconnecting deletes them.
+export const hiddenGoogleCalendars = pgTable(
+  "hidden_google_calendars",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // Google's id for the calendar, such as "abc123@group.calendar.google.com".
+    calendarId: text("calendar_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
+);
