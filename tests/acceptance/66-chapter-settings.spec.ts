@@ -82,7 +82,10 @@ test("Confirm Settings lists the Chapter groups General and Menu for a member wh
     page.getByRole("heading", { name: "Settings", level: 1 }),
   ).toBeVisible();
   await expect(
-    page.getByText("Chapter", { exact: true }).first(),
+    page
+      .getByText("Chapter", { exact: true })
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
   const general = main(page)
     .getByRole("link", { name: /General/ })
@@ -240,7 +243,9 @@ test("Confirm Menu has a box per group with Home always first, three phone tabs 
   ).toBeVisible();
 
   for (const box of ["Your pages", "Chapter", "Officer", "Links"]) {
-    await expect(m.getByText(box, { exact: true }).first()).toBeVisible();
+    await expect(
+      m.getByText(box, { exact: true }).filter({ visible: true }).first(),
+    ).toBeVisible();
   }
   await expect(m.getByText("Always first")).toBeVisible();
   await expect(m.getByText("Phone tab", { exact: true })).toHaveCount(3);
