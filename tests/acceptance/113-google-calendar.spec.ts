@@ -15,7 +15,7 @@ import {
 
 // Ticket 113 (connect Google Calendar, see your own events), the screens. The
 // server side is in 113-calendar-reading.test.ts. Google is the fake in
-// 113-fake-google-server.ts (port 3102), which the app talks to in test mode.
+// 113-fake-google-server.ts (port 3103), which the app talks to in test mode.
 // Each test makes its own member and Google address (example.com).
 //
 // Words come from DESIGN.md: Layout > Events and the calendar ("Before the
@@ -69,7 +69,7 @@ test("Confirm HQ asks Google only for the member's list of calendars and their e
   await click(button(page, "Connect Google Calendar"));
 
   // Google's permission screen.
-  await page.waitForURL(/localhost:3102\/o\/oauth2\/v2\/auth/);
+  await page.waitForURL(/localhost:3103\/o\/oauth2\/v2\/auth/);
   await page.getByLabel("Google account").fill(m.address);
   await click(page.getByRole("button", { name: "Allow" }));
 
@@ -96,7 +96,7 @@ test("Confirm cancelling on Google's screen leaves Google Calendar not connected
   await signIn(context, m.email);
   await page.goto(SETTINGS);
   await click(button(page, "Connect Google Calendar"));
-  await page.waitForURL(/localhost:3102\/o\/oauth2\/v2\/auth/);
+  await page.waitForURL(/localhost:3103\/o\/oauth2\/v2\/auth/);
   await page.getByLabel("Google account").fill(m.address);
   await click(page.getByRole("button", { name: "Cancel" }));
 

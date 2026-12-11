@@ -1,5 +1,5 @@
 // A fake Google for ticket #113's end-to-end tests. Not a test file. Run with
-//   PORT=3102 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/113-fake-google-server.ts
+//   PORT=3103 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/113-fake-google-server.ts
 // Playwright starts it (playwright.config.ts) and waits on GET /__fake/health.
 // The app talks to it instead of Google when GOOGLE_TEST_URL points here.
 //
@@ -253,8 +253,8 @@ createServer(async (req, res) => {
   } catch (error) {
     send(res, 500, { error: String(error) });
   }
-}).listen(Number(process.env.PORT ?? 3102), () =>
-  console.log(`Fake Google on ${process.env.PORT ?? 3102}`),
+}).listen(Number(process.env.PORT ?? 3103), () =>
+  console.log(`Fake Google on ${process.env.PORT ?? 3103}`),
 );
 
 const SCOPE_NAMES_KEYS = Object.keys(SCOPE_NAMES);
