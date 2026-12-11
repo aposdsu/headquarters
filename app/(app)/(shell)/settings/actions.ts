@@ -17,6 +17,7 @@ import {
 } from "@/server/actions/menu";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import { deliverSoon } from "@/server/jobs/outbox";
 import { loadAccess } from "@/server/permissions/check";
 import { getRequestActor } from "@/server/request";
 
@@ -78,6 +79,9 @@ export async function saveGeneral(input: unknown) {
     if (error instanceof Refused) return error.result;
     throw error;
   }
+  // The inner actions queued their work (a time zone change reschedules the
+  // sweep) inside savepoints, so they asked for delivery before this commit.
+  await deliverSoon();
   // #52's cached manifest and icons (APP_LOOK_TAG in server/app-icons.tsx).
   updateTag("app-look");
   refresh();
