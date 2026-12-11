@@ -180,6 +180,16 @@ The app itself needs none of these. Each backup it finishes is written into the 
 
 Google sign-in (`google-sign-in`) will use the same members project client when its ticket comes, with a redirect address of its own.
 
+### The preview token, in GitHub
+
+Agent branches don't deploy on push; a GitHub Actions workflow (`.github/workflows/preview.yml`) builds their previews with the Vercel CLI instead (`docs/agents/platform.md`). It needs one GitHub repository secret, added the same way as the backup's:
+
+| Secret | What it is | Where to find it |
+|---|---|---|
+| `VERCEL_TOKEN` | Lets the workflow create preview deployments | Signed in to Vercel as the account that owns the project, open **Account Settings › Tokens** (vercel.com/account/settings/tokens) and create one named `<slug>-github-previews`, scoped to the project's team, with the longest expiry offered. It's shown once: paste it straight into the GitHub secret |
+
+The project and team IDs aren't secret, so they're written in the workflow. Until the secret is set, a preview run fails with a message pointing here. When the token expires, make a new one and replace the secret.
+
 ## 11. Design file password (`DESIGN_PASSWORD`)
 
 Opens the design file inside the app: `/design` shows every screen, and `/design/live` opens straight into the clickable demo. Both work on a desktop and a phone. Without this variable both addresses show "Not found". Search engines are told to skip them, and nothing in the app links to them.

@@ -25,3 +25,7 @@ The reviewer checks correctness against the ticket, the brief or spec, the decis
 - Hypothetical problems with no realistic path to happening.
 
 Limit: report at most the 5 most important findings, most severe first.
+
+## When the review passes
+
+Add the `preview` label with `gh pr edit <n> --add-label preview`, so QA gets a preview with every fix in (`docs/agents/platform.md`, "Branches and Vercel deployments").

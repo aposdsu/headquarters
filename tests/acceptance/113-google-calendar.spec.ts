@@ -1,5 +1,6 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { GOOGLE_PORT } from "../support/ports";
 import { expect, test } from "../support/test";
 import {
   connect,
@@ -69,7 +70,9 @@ test("Confirm HQ asks Google only for the member's list of calendars and their e
   await click(button(page, "Connect Google Calendar"));
 
   // Google's permission screen.
-  await page.waitForURL(/localhost:3103\/o\/oauth2\/v2\/auth/);
+  await page.waitForURL(
+    new RegExp(`localhost:${GOOGLE_PORT}/o/oauth2/v2/auth`),
+  );
   await page.getByLabel("Google account").fill(m.address);
   await click(page.getByRole("button", { name: "Allow" }));
 
@@ -96,7 +99,9 @@ test("Confirm cancelling on Google's screen leaves Google Calendar not connected
   await signIn(context, m.email);
   await page.goto(SETTINGS);
   await click(button(page, "Connect Google Calendar"));
-  await page.waitForURL(/localhost:3103\/o\/oauth2\/v2\/auth/);
+  await page.waitForURL(
+    new RegExp(`localhost:${GOOGLE_PORT}/o/oauth2/v2/auth`),
+  );
   await page.getByLabel("Google account").fill(m.address);
   await click(page.getByRole("button", { name: "Cancel" }));
 

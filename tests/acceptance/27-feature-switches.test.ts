@@ -798,13 +798,14 @@ describe("CI runs every switch on, plus a switched-off set (criterion 9)", () =>
       url: string;
       env?: Record<string, string>;
     }[];
-    const main = servers.find((s) => s.url.includes(":3100"));
-    const off = servers.find((s) => s.url.includes(":3101"));
-    expect(main, "the main server on port 3100").toBeTruthy();
+    const { PORT, OFF_PORT } = await load("@root/tests/support/ports.ts");
+    const main = servers.find((s) => s.url.includes(`:${PORT}`));
+    const off = servers.find((s) => s.url.includes(`:${OFF_PORT}`));
+    expect(main, "the main server on its port").toBeTruthy();
     expect(main!.env?.APP_SWITCHES).toBe("on");
-    expect(off, "a second server on port 3101").toBeTruthy();
+    expect(off, "a second server on the next port").toBeTruthy();
     expect(off!.env?.APP_SWITCHES).toBe("off");
-    expect(off!.command).toContain("3101");
+    expect(off!.command).toContain(String(OFF_PORT));
 
     const projects = config.projects as { name: string }[];
     expect(projects.map((p) => p.name).sort()).toEqual(["desktop", "phone"]);
@@ -818,8 +819,8 @@ describe("CI runs every switch on, plus a switched-off set (criterion 9)", () =>
     for (const file of offSpecs) {
       expect(
         readFileSync(join(dir, file), "utf8"),
-        `${file} sets a baseURL on port 3101`,
-      ).toMatch(/baseURL:\s*["'`]http:\/\/localhost:3101/);
+        `${file} points at the second server via offURL`,
+      ).toMatch(/baseURL:\s*offURL\b/);
     }
   });
 });

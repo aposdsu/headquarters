@@ -5,9 +5,10 @@
 import { randomUUID } from "node:crypto";
 import { symmetricEncrypt } from "better-auth/crypto";
 import { getDb } from "../../server/db/index.ts";
+import { googleURL } from "../support/ports";
 import { accounts, members, signInMethods } from "../../server/db/schema.ts";
 
-export const FAKE = "http://localhost:3103";
+export const FAKE = googleURL;
 export const SCOPES = [
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
   "https://www.googleapis.com/auth/calendar.events.readonly",
