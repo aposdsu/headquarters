@@ -47,7 +47,7 @@ Every night `.github/workflows/backup.yml` dumps the production database, encryp
 To restore one yourself, on Linux, macOS or WSL with bash, `gpg` and the Postgres 18 client tools (`psql`, `pg_restore`):
 
 1. In Cloudflare, open **R2 › `<slug>-backups`** and download the backup you want. Each backup is named after the time it was made, in UTC.
-2. Make an empty database to restore into. To test, run a throwaway one: `docker run --rm -d --name hq-restore -e POSTGRES_PASSWORD=restore -p 5433:5432 postgres:18` gives `postgres://postgres:restore@localhost:5433/postgres`. In a disaster, make a new empty Neon project or branch instead.
+2. Make an empty database to restore into. To test, run a throwaway one: `docker run --rm -d --name hq-restore -e POSTGRES_PASSWORD=restore -p 5433:5432 public.ecr.aws/docker/library/postgres:18` gives `postgres://postgres:restore@localhost:5433/postgres`. In a disaster, make a new empty Neon project or branch instead.
 3. Type the backup passphrase (`BACKUP_PASSPHRASE`, in the chapter's password manager) without it showing or going into your shell history: `read -rs BACKUP_PASSPHRASE && export BACKUP_PASSPHRASE`.
 4. Run `bash scripts/backup/restore.sh <downloaded file> <empty database address>`. It decrypts the file, restores it and compares every table's row count with the count saved when the backup was made. "Row counts match" means the restore is complete. Otherwise it names the tables that differ.
 5. In a disaster, point the app's `DATABASE_URL` and `DATABASE_URL_UNPOOLED` in Vercel at the restored database and redeploy. To clean up after a test, run `docker stop hq-restore`.
