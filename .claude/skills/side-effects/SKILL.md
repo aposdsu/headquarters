@@ -79,6 +79,30 @@ await step("email", async () => {
 - Refresh tokens are encrypted with `GOOGLE_TOKEN_ENCRYPTION_KEY`. Never log a token or Google's answer.
 - In tests, pass `{ fetch, sleep }` from `createFakeGoogle()` in `tests/acceptance/29-fake-google.ts` as the second argument.
 
+## Sending email
+
+Every email goes through `sendEmails` in `server/email/send.ts` (#31, `docs/adr/0007`), never `googleRequest` or nodemailer directly. Call it from the handler with the row's key and one `Email` per person:
+
+```ts
+await sendEmails({
+  db,
+  jobKey: `event-reminder:${event.id}`,
+  emails: members.map((m) => ({
+    kind: "event-reminder",
+    to: { name: m.name, address: m.email },
+    subject, text, html, // html is the message; the shared layout wraps it
+    unsubscribe: { url }, // kinds a member can turn off
+    // replyTo: officer.contactEmail, for a group email
+  })),
+});
+```
+
+- It writes a record per job and person (`email_sends`) before calling Gmail and marks it sent after, so a retried job sends only to the people it hadn't reached. Don't wrap it in a `step`.
+- From is the chapter's sender name (or the app's name) at the sending address; Reply-To is `replyTo` or the chapter's contact address. With `unsubscribe` the email gets the one-click unsubscribe headers and the "Turn off these emails · Notification settings" footer; otherwise pass `footer` for the line DESIGN.md gives that email.
+- If Gmail refuses for being over its daily limit, the person's record is held until the next chapter day and the row waits (`Waiting`, no attempt counted); the next day's sweep sends it. A Gmail outage throws as usual, so the row is retried.
+- `emailsSentToday(db)` is the System page's count.
+- Test with `createFakeGoogle()`: respond to `https://gmail.googleapis.com/gmail/v1/users/me/messages/send` and pass its `{ fetch, sleep }` as the second argument.
+
 ## Something later (a reminder, a hold that ends)
 
 Call `scheduleJob` inside the action's `run`:
