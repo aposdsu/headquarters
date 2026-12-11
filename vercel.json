@@ -3,6 +3,8 @@
   "buildCommand": "pnpm db:check && pnpm db:migrate && pnpm qstash:schedule && pnpm build",
   "git": {
     "deploymentEnabled": {
+      "claude/**": false,
+      "ticket/**": false,
       "design/**": false,
       "decisions/**": false,
       "docs/**": false
