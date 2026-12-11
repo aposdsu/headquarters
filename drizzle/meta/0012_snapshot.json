@@ -907,8 +907,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.hidden_google_calendars": {
-      "name": "hidden_google_calendars",
+    "public.hidden_calendars": {
+      "name": "hidden_calendars",
       "schema": "",
       "columns": {
         "member_id": {
@@ -926,9 +926,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "hidden_google_calendars_member_id_members_id_fk": {
-          "name": "hidden_google_calendars_member_id_members_id_fk",
-          "tableFrom": "hidden_google_calendars",
+        "hidden_calendars_member_id_members_id_fk": {
+          "name": "hidden_calendars_member_id_members_id_fk",
+          "tableFrom": "hidden_calendars",
           "tableTo": "members",
           "columnsFrom": [
             "member_id"
@@ -941,8 +941,8 @@
         }
       },
       "compositePrimaryKeys": {
-        "hidden_google_calendars_member_id_calendar_id_pk": {
-          "name": "hidden_google_calendars_member_id_calendar_id_pk",
+        "hidden_calendars_member_id_calendar_id_pk": {
+          "name": "hidden_calendars_member_id_calendar_id_pk",
           "columns": [
             "member_id",
             "calendar_id"
