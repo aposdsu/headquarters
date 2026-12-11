@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import type { Database } from "../db/index.ts";
-import { WaitingForReconnect } from "../jobs/outbox.ts";
+import { Waiting } from "../jobs/outbox.ts";
 import {
   markGoogleConnectionBroken,
   readRefreshToken,
@@ -54,6 +54,18 @@ export class GoogleRequestFailed extends Error {
   }
 }
 
+/**
+ * Google refused because a daily limit is used up, such as Gmail's sending
+ * limit (docs/adr/0007). Retrying the same day won't help, so it isn't
+ * retried here.
+ */
+export class GoogleDailyLimit extends Error {
+  constructor(readonly status: number) {
+    super(`Google answered ${status}: a daily limit is used up.`);
+    this.name = "GoogleDailyLimit";
+  }
+}
+
 /** Google's answer didn't match what HQ expects, so it isn't passed on. */
 export class GoogleBadResponse extends Error {
   constructor(issues: z.ZodError["issues"]) {
@@ -68,7 +80,7 @@ export class GoogleBadResponse extends Error {
  * The account isn't connected, or Google revoked its token. Its outbox rows
  * wait, without counting attempts, until an admin connects it again.
  */
-export class GoogleConnectionBroken extends WaitingForReconnect {
+export class GoogleConnectionBroken extends Waiting {
   constructor(readonly account: GoogleAccount) {
     super(`HQ's ${account} Google account needs connecting.`);
     this.name = "GoogleConnectionBroken";
@@ -172,6 +184,7 @@ async function call(
       }
       throw error;
     }
+    if (isDailyLimit(answer)) throw new GoogleDailyLimit(answer.status);
     if (answer.status !== 429 && answer.status < 500) return answer;
     if (attempt === RETRIES) {
       const error = new GoogleUnavailable(answer.status);
@@ -197,6 +210,30 @@ function isRevoked({ status, json }: Answer): boolean {
     json !== null &&
     "error" in json &&
     json.error === "invalid_grant"
+  );
+}
+
+// Gmail's sending limit is a 429 (sometimes 403) whose message ends "(Mail
+// sending)" or reads "Daily user sending limit exceeded"; the project's daily
+// quota is a 403 with reason dailyLimitExceeded
+// (developers.google.com/workspace/gmail/api/guides/handle-errors).
+const ErrorAnswer = z.object({
+  error: z.object({
+    message: z.string().optional(),
+    errors: z.array(z.object({ reason: z.string().optional() })).optional(),
+  }),
+});
+
+function isDailyLimit({ status, json }: Answer): boolean {
+  const parsed = ErrorAnswer.safeParse(json);
+  if (!parsed.success) return false;
+  const { message, errors } = parsed.data.error;
+  return (
+    ((status === 429 || status === 403) &&
+      /\(Mail sending\)|daily user sending (limit|quota) exceeded/i.test(
+        message ?? "",
+      )) ||
+    (status === 403 && errors?.[0]?.reason === "dailyLimitExceeded")
   );
 }
 
