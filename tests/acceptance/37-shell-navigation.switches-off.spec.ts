@@ -1,3 +1,4 @@
+import { offURL } from "../support/ports";
 import { signIn } from "../support/auth";
 import { FEATURES } from "../../server/features/list.ts";
 import { test, expect } from "../support/test";
@@ -15,7 +16,7 @@ import {
 // checking real links as features gain pages in FEATURES.
 
 needsDatabase();
-test.use({ baseURL: "http://localhost:3101" });
+test.use({ baseURL: offURL });
 
 test("Confirm the menu has no link to a switched-off feature", async ({
   context,

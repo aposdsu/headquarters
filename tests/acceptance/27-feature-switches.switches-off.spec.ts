@@ -1,3 +1,4 @@
+import { offURL } from "../support/ports";
 import { test, expect } from "../support/test";
 
 // Ticket 27, criteria 1 and 9: this file runs against the second server started with APP_SWITCHES=off. A
@@ -6,7 +7,7 @@ import { test, expect } from "../support/test";
 
 // The normal phone and desktop projects run this file, pointed at the second
 // server (APP_SWITCHES=off, port 3101) instead of the main one.
-test.use({ baseURL: "http://localhost:3101" });
+test.use({ baseURL: offURL });
 
 test("Confirm a page behind a switched-off feature answers not found", async ({
   context,

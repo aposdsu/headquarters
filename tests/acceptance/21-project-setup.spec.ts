@@ -46,13 +46,19 @@ function ciWorkflow() {
   return readFileSync(file, "utf8");
 }
 
-// The ci job reads each command from agency.json by key in one loop, so assert
-// the key is in that loop and agency.json is what is read.
+// The ci jobs read each command from agency.json by key in a loop, so assert
+// the key is in one of those loops and agency.json is what is read.
 function expectCiRuns(ci: string, key: string) {
   expect(ci).toContain("agency.json");
-  const loop = ci.match(/for\s+key\s+in\s+([^;\r\n]+)/);
-  expect(loop, "ci runs a loop over agency.json command keys").not.toBeNull();
-  expect(loop![1].split(/\s+/), `ci loop includes ${key}`).toContain(key);
+  const loops = [...ci.matchAll(/for\s+key\s+in\s+([^;\r\n]+)/g)];
+  expect(
+    loops.length,
+    "ci runs loops over agency.json command keys",
+  ).toBeGreaterThan(0);
+  expect(
+    loops.some((l) => l[1].trim().split(/\s+/).includes(key)),
+    `a ci loop includes ${key}`,
+  ).toBe(true);
 }
 
 type Suite = {
@@ -75,9 +81,10 @@ test.describe("Project setup: test tools, commands and CI", () => {
     expect(agency.commands.e2e).toMatch(/e2e|playwright/);
 
     // install, build and e2e are too heavy or recursive to run from inside the e2e
-    // suite; CI proves those. Run the rest once (not in both projects at once).
+    // suite, and test is the whole Vitest suite (too slow here); CI runs those as
+    // their own steps. Run the rest once (not in both projects at once).
     test.skip(testInfo.project.name !== "desktop", "run the commands once");
-    for (const name of ["lint", "typecheck", "test"]) {
+    for (const name of ["lint", "typecheck"]) {
       const r = run(agency.commands[name], []);
       expect(
         r.code,
