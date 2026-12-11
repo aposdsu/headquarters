@@ -165,7 +165,6 @@ function Connected({
         </Flash>
       )}
 
-      {/* Account: a facts row. */}
       <section className="flex items-start gap-3 rounded-md border border-border-default bg-canvas px-4 py-3">
         <Calendar
           aria-hidden
