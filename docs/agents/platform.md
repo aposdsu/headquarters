@@ -7,7 +7,7 @@ Vercel's free plan allows 100 deployments a day across the account, and every pu
 Agent branches get previews on purpose instead, from the `preview` workflow (`.github/workflows/preview.yml`), about two per pull request:
 
 - **When the pull request opens**, reopens, or is marked ready for review. Drafts get none until they're ready.
-- **When the `preview` label is added.** The Reviewer Agent adds it when it posts "Review: pass", so QA tests a preview that has every fix in. The workflow takes the label off when it's done, so adding it again builds another.
+- **When the `preview` label is added.** The Reviewer Agent adds it when it posts "Review: pass", so QA tests a preview that has every fix in. The workflow takes the label off when it's done, so adding it again builds another. If the label is still on and no preview is building, take it off and add it again.
 - **By hand**, from the Actions tab: **preview › Run workflow**, with the pull request's number.
 
 Each one builds the pull request's newest commit and posts the address in one comment on the pull request, which it updates each time. A pull request that changes only tests, docs, `.github/`, `.claude/`, design files or top-level markdown gets no preview, and the comment says so. Only one preview builds at a time, because each build migrates the shared preview database. Pushing a fix doesn't build a preview: add the label when you need one. Pull requests from forks get none.

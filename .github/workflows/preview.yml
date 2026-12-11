@@ -24,11 +24,13 @@ permissions:
 
 jobs:
   preview:
-    # Not for drafts, other labels, or pull requests from forks (which get no
-    # secrets). A run by hand checks for forks below.
+    # Not for drafts, other labels, or pull requests from forks or Dependabot
+    # (which get no secrets; dependabot/ branches still deploy on push). A run
+    # by hand checks for forks below.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]' &&
        (github.event.action == 'labeled' && github.event.label.name == 'preview' ||
         github.event.action != 'labeled' && !github.event.pull_request.draft))
     runs-on: ubuntu-24.04
@@ -129,4 +131,4 @@ jobs:
       # next preview.
       - name: Take the preview label off
         if: always() && github.event.action == 'labeled'
-        run: gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --remove-label preview
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/preview" > /dev/null
