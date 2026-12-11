@@ -4,7 +4,7 @@ import { test, expect } from "../support/test";
 import { SEEDED, needsDatabase } from "./37-shell-helpers";
 
 // Ticket 52: installable app. The e2e server is built with CHAPTER_NAME=APO
-// (playwright.config.ts), so the app name is "APO HQ". Icon file names are the
+// (playwright.config.ts), so the app name is "APO HQ" or "APO SDSU HQ". Icon file names are the
 // engineer's choice (DESIGN.md > Logo mark and app icon), so every icon is
 // found through the manifest and the page's <link> tags, never by path.
 
@@ -18,6 +18,13 @@ type Manifest = {
   theme_color: string;
   icons: Icon[];
 };
+
+// Other specs (37) save the chapter name "APO SDSU" into the shared database,
+// and the server caches the first name it reads, so either name may show.
+function expectAppName(m: Manifest) {
+  expect(m.name).toMatch(/^(APO|APO SDSU) HQ$/);
+  expect(m.short_name).toBe(m.name.length <= 12 ? m.name : "HQ");
+}
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -72,8 +79,7 @@ test("Confirm the sign-in page offers an install manifest with the chapter's nam
 }, testInfo) => {
   await page.goto("/");
   const m = await manifestOf(page);
-  expect(m.name).toBe("APO HQ");
-  expect(m.short_name).toBe("APO HQ"); // 12 characters or fewer: same as name
+  expectAppName(m);
   expect(m.display).toBe("standalone");
   expect(m.background_color).toMatch(HEX);
   expect(m.theme_color).toMatch(HEX);
@@ -94,10 +100,12 @@ test.describe("signed in", () => {
     const signedOut = await page
       .locator('link[rel="manifest"]')
       .getAttribute("href");
+    const signedOutManifest = await manifestOf(page);
     await signIn(context, SEEDED.exec);
     await page.goto("/");
     const m = await manifestOf(page);
-    expect(m.name).toBe("APO HQ");
+    expectAppName(m);
+    expect(m).toEqual(signedOutManifest);
     expect(
       await page.locator('link[rel="manifest"]').getAttribute("href"),
     ).toBe(signedOut);
@@ -203,6 +211,6 @@ test("Confirm the installed app shows HQ's offline page instead of the browser's
   await tryAgain.click();
   await expect(page).toHaveURL(/\/about$/);
   await expect(
-    page.getByRole("heading", { level: 1, name: "About APO HQ" }),
+    page.getByRole("heading", { level: 1, name: /^About (APO|APO SDSU) HQ$/ }),
   ).toBeVisible();
 });
