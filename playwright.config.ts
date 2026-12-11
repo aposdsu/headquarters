@@ -1,22 +1,27 @@
 import { defineConfig, devices } from "@playwright/test";
+import {
+  GOOGLE_PORT,
+  OFF_PORT,
+  PORT,
+  baseURL,
+  googleURL,
+  offURL,
+} from "./tests/support/ports";
 
 // The end-to-end suite: every acceptance test in tests/acceptance/, run against
 // the production build at phone width and at desktop width (docs/adr/0014).
 // Specs import `test` from tests/support/test.ts, which checks every page with axe.
-
-const PORT = 3100;
-const baseURL = `http://localhost:${PORT}`;
-// A second server with every feature switch off, for the short set of tests
-// that check switched-off features are hidden (docs/adr/0013). Those specs
-// (*.switches-off.spec.ts) point themselves at it with test.use({ baseURL }),
-// so they still run at both widths like every other test.
-const OFF_PORT = 3101;
-const offURL = `http://localhost:${OFF_PORT}`;
+//
+// Servers (ports 3100 to 3103, or from E2E_PORT: tests/support/ports.ts):
+// - the app on PORT;
+// - a second app on OFF_PORT with every feature switch off, for the short set
+//   of tests that check switched-off features are hidden (docs/adr/0013). Those
+//   specs (*.switches-off.spec.ts) point themselves at it with
+//   test.use({ baseURL }), so they still run at both widths like every other test;
+// - the fake Google on GOOGLE_PORT that members' calendar connections talk to
+//   (#113, tests/acceptance/113-fake-google-server.ts). The app swaps Google's
+//   addresses for it only when APP_TEST_PAGES=1 (server/google/urls.ts).
 const ci = Boolean(process.env.CI);
-// The fake Google that members' calendar connections talk to in these tests
-// (#113, tests/acceptance/113-fake-google-server.ts). The app swaps Google's
-// addresses for it only when APP_TEST_PAGES=1 (server/google/urls.ts).
-const GOOGLE_PORT = 3103;
 
 // Made-up values for the e2e server only; the sign-in helper in
 // tests/support/auth.ts signs cookies with the same secret. The database comes
@@ -29,12 +34,12 @@ const E2E_ENV = {
   CHAPTER_NAME: "APO",
   CHAPTER_CONTACT_EMAIL: "contact@example.org",
 };
-// The app servers' only: test processes (21-project-setup runs `pnpm test`
-// inside e2e) must not see these, or its switch and Google tests change.
+// The app servers' only: commands a spec runs (21-project-setup runs Vitest)
+// must not see these, or their switch and Google tests change.
 const SERVER_ENV = {
   // Test-only: every feature switch on, so the suite tests unfinished features.
   APP_SWITCHES: "on",
-  GOOGLE_TEST_URL: `http://localhost:${GOOGLE_PORT}`,
+  GOOGLE_TEST_URL: googleURL,
   GOOGLE_MEMBERS_CLIENT_ID: "e2e-members-client",
   GOOGLE_MEMBERS_CLIENT_SECRET: "e2e-members-secret",
 };

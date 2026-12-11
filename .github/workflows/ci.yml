@@ -4,19 +4,39 @@ on:
   pull_request:
   push:
     branches: [main]
+  # GitHub's merge queue runs this on each queued merge before it lands.
+  merge_group:
 
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run it replaces. Every other run
+# (main, the merge queue) has a group of its own, so each commit gets checked.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The jobs below run side by side. Branch protection requires only the last
+# one, `ci`, which passes when every other job passed.
+env:
+  # Each job's own throwaway Postgres (docs/adr/0004), reached with the same pg
+  # driver as production. Integration tests use PGlite instead.
+  DATABASE_URL: postgres://app:app@localhost:5432/app
+  DATABASE_URL_UNPOOLED: postgres://app:app@localhost:5432/app
+  # Made-up chapter details, built into /about and /privacy; the same as
+  # playwright.config.ts gives the e2e server.
+  CHAPTER_NAME: APO
+  CHAPTER_CONTACT_EMAIL: contact@example.org
+
 jobs:
-  ci:
+  # Lint, typecheck and Vitest (unit, integration and the acceptance tests with
+  # no screen), plus the checks on what a branch may change.
+  quick:
     # Pinned: on ubuntu-latest's newer image (26.04) Playwright can't install
-    # the system fonts it needs, so `playwright install --with-deps` fails.
+    # the system fonts it needs, so `playwright install-deps` fails.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    # A throwaway Postgres for this run only (docs/adr/0004), reached with the
-    # same pg driver as production. Integration tests use PGlite instead.
-    services:
+    timeout-minutes: 15
+    services: &postgres
       postgres:
         image: postgres:17
         env:
@@ -30,13 +50,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      DATABASE_URL: postgres://app:app@localhost:5432/app
-      DATABASE_URL_UNPOOLED: postgres://app:app@localhost:5432/app
-      # Made-up chapter details, built into /about and /privacy; the same as
-      # playwright.config.ts gives the e2e server.
-      CHAPTER_NAME: APO
-      CHAPTER_CONTACT_EMAIL: contact@example.org
     steps:
       - uses: actions/checkout@v5
         with:
@@ -52,50 +65,105 @@ jobs:
             echo "$bad"
             exit 1
           fi
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: pnpm
-      # The Linux libraries Playwright's Chromium needs, for the e2e command,
-      # at the version package.json pins. `pnpm e2e` downloads the browser itself.
-      - name: Install Playwright's system libraries
+          postgres-client: true
+      # Vercel's preview build runs the same check before it migrates the shared
+      # development database (vercel.json).
+      - name: Migrations follow main's
         run: |
-          v="$(node -p "require('./package.json').devDependencies['@playwright/test']")"
-          pnpm dlx "playwright@$v" install-deps chromium
-      # The backup scripts' tests (#58) dump and restore the Postgres 17 service,
-      # and the runner's own pg_dump is older, so it would refuse.
-      - name: Install the Postgres 17 client
-        run: |
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
-          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
-      # Migrate and seed before the commands below: tests and e2e expect the
-      # made-up chapter to be there.
-      - name: Set up the throwaway database
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm db:migrate
-          pnpm db:seed
-      # e2e runs last: its web server serves the build made by the build command.
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          pnpm db:check origin/main
       - name: Run agency.json commands
         run: |
           set -euo pipefail
-          for key in install lint typecheck test build e2e; do
+          for key in install lint typecheck test; do
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
             if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
             echo "::group::$key: $cmd"
             bash -c "$cmd"
             echo "::endgroup::"
           done
-      # Compares each component example with its saved pictures (tests/README.md),
-      # using the build made above.
-      - name: Compare component screenshots
-        run: pnpm screenshots
-      # Also holds a failed screenshot's -diff.png, showing what changed.
+
+  # The Playwright acceptance tests, split across three runners.
+  e2e:
+    name: e2e (${{ matrix.shard }}/3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          playwright: true
+          next-cache: true
+      # e2e runs last: its web server serves the build made by the build command.
+      - name: Run agency.json commands
+        run: |
+          set -euo pipefail
+          for key in install build e2e; do
+            cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
+            if [ "$key" = e2e ]; then cmd="$cmd --shard=${{ matrix.shard }}/3"; fi
+            echo "::group::$key: $cmd"
+            bash -c "$cmd"
+            echo "::endgroup::"
+          done
       - name: Keep the e2e traces when a test fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces
+          name: playwright-traces-e2e-${{ matrix.shard }}
           path: test-results/
+
+  # Compares each component example with its saved pictures (tests/README.md).
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          playwright: true
+          next-cache: true
+      - name: Run agency.json commands
+        run: |
+          set -euo pipefail
+          for key in install build; do
+            cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
+            echo "::group::$key: $cmd"
+            bash -c "$cmd"
+            echo "::endgroup::"
+          done
+      - name: Compare component screenshots
+        run: pnpm screenshots
+      # Holds a failed screenshot's -diff.png, showing what changed.
+      - name: Keep the screenshot differences when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-screenshots
+          path: test-results/
+
+  # The one required check. Runs even when a job above failed or was cancelled,
+  # since a skipped required check would count as passed.
+  ci:
+    if: always()
+    needs: [quick, e2e, screenshots]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        run: |
+          for result in ${{ join(needs.*.result, ' ') }}; do
+            if [ "$result" != success ]; then
+              echo "::error::A job didn't pass ($result). Open it above to see why."
+              exit 1
+            fi
+          done

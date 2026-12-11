@@ -17,6 +17,7 @@
     "test": "pnpm test",
     "build": "pnpm build",
     "e2e": "pnpm e2e",
+    "e2e_local": "pnpm e2e:local",
     "start": "pnpm start"
   },
   "environments": {

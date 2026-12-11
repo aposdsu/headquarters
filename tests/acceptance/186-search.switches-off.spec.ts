@@ -1,3 +1,4 @@
+import { offURL } from "../support/ports";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, needsDatabase } from "./37-shell-helpers";
@@ -8,7 +9,7 @@ import { choice, openSearch } from "./186-search-helpers";
 // server, port 3101) neither shows, and the four default choices still do.
 
 needsDatabase();
-test.use({ baseURL: "http://localhost:3101" });
+test.use({ baseURL: offURL });
 
 test("Confirm the Announcements and Blog posts choices don't show while their features are off", async ({
   context,

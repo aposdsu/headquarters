@@ -1,3 +1,4 @@
+import { offURL } from "../support/ports";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, needsDatabase } from "./37-shell-helpers";
@@ -7,7 +8,7 @@ import { SEEDED, needsDatabase } from "./37-shell-helpers";
 // and lists no Chapter groups, even for an admin.
 
 needsDatabase();
-test.use({ baseURL: "http://localhost:3101" });
+test.use({ baseURL: offURL });
 
 test("Confirm the chapter settings addresses answer not found while chapter-setup is off, and Settings lists no Chapter groups", async ({
   context,
