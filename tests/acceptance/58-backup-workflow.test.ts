@@ -42,7 +42,7 @@ describe("Backup workflow (criteria 1 and 5)", () => {
     const t = text();
     expect(t).toContain("scripts/backup/restore.sh");
     expect(t).toMatch(/^\s*services:/m);
-    expect(t).toMatch(/image:\s*postgres/);
+    expect(t).toMatch(/image:\s*(?:[\w.-]+(?::\d+)?\/)*postgres(?::|\s|$)/m);
   });
 
   it("Confirm nothing is uploaded as an Actions artifact", () => {
