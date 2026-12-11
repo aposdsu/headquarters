@@ -1,9 +1,24 @@
 import { cn } from "@/lib/utils";
 
-// The placeholder mark until the chapter uploads a logo (DESIGN.md › Logo mark
-// and app icon): the monogram at 68% on the chapter color, which comes from
-// the --chapter and --on-chapter variables.
-export function LogoMark({ className }: { className: string }) {
+// The chapter's mark (DESIGN.md › Logo mark and app icon): its uploaded logo
+// on white, or until there is one the placeholder: the monogram at 68% on the
+// chapter color, which comes from the --chapter and --on-chapter variables.
+export function LogoMark({
+  className,
+  logoUrl = null,
+}: {
+  className: string;
+  logoUrl?: string | null;
+}) {
+  if (logoUrl) {
+    return (
+      <span className={cn("logo-mark shrink-0 bg-white", className)}>
+        {/* A signed R2 link that changes on every page, so not next/image. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={logoUrl} alt="" className="size-full object-contain" />
+      </span>
+    );
+  }
   return (
     <span className={cn("logo-mark shrink-0", className)}>
       <svg viewBox="0 0 512 512" aria-hidden="true" className="size-full">

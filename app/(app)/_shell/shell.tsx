@@ -30,6 +30,7 @@ import {
   SheetContent,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Toaster } from "@/components/ui/toaster";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { parentOf } from "@/server/menu";
@@ -88,6 +89,7 @@ export function AppShell({
             {children}
           </main>
           <TabBar />
+          <Toaster />
         </TooltipProvider>
       </SearchProvider>
     </ShellProvider>
@@ -135,14 +137,14 @@ function HomeLink({
   /** The app's name beside the mark, or none for the mark alone. */
   name?: ReactNode;
 }) {
-  const { appName } = useShell();
+  const { appName, logoUrl } = useShell();
   return (
     <Link
       href="/"
       aria-label={name ? undefined : `${appName}, home`}
       className={cn("flex min-w-0 items-center gap-2", className)}
     >
-      <LogoMark className={logo} />
+      <LogoMark className={logo} logoUrl={logoUrl} />
       {name}
     </Link>
   );

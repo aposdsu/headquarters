@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
 import {
   appName,
@@ -7,18 +7,22 @@ import {
   onChapterColor,
 } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
-import { accounts, members } from "@/server/db/schema";
+import { accounts, members, storedFiles } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { buildMenu, type MenuGroup } from "@/server/menu";
+import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
+import { signDownload } from "@/server/storage/client";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
 export type Shell = {
   appName: string;
   chapterColor: string;
   onChapterColor: string;
+  /** A link to the chapter's uploaded logo, or null for the placeholder mark. */
+  logoUrl: string | null;
   menu: MenuGroup[];
   member: { name: string; initials: string; email: string };
   collapsed: boolean;
@@ -29,20 +33,22 @@ export async function loadShell(): Promise<Shell | null> {
   const actor = await getRequestActor();
   if (!actor) return null;
   const db = getDb();
-  const [access, settings, [member], cookieStore] = await Promise.all([
-    getRequestAccess(),
-    getChapterSettings(db),
-    db
-      .select({
-        firstName: members.firstName,
-        lastName: members.lastName,
-        email: accounts.email,
-      })
-      .from(members)
-      .innerJoin(accounts, eq(accounts.id, members.accountId))
-      .where(eq(members.id, actor.memberId)),
-    cookies(),
-  ]);
+  const [access, settings, menuSettings, [member], cookieStore] =
+    await Promise.all([
+      getRequestAccess(),
+      getChapterSettings(db),
+      getMenuSettings(db),
+      db
+        .select({
+          firstName: members.firstName,
+          lastName: members.lastName,
+          email: accounts.email,
+        })
+        .from(members)
+        .innerJoin(accounts, eq(accounts.id, members.accountId))
+        .where(eq(members.id, actor.memberId)),
+      cookies(),
+    ]);
   if (!access) return null;
   const on = new Set<Feature>();
   for (const { name } of FEATURES) {
@@ -56,11 +62,15 @@ export async function loadShell(): Promise<Shell | null> {
     appName: appName(settings),
     chapterColor: color,
     onChapterColor: onChapterColor(color),
-    menu: buildMenu({
-      isAdmin: access.isAdmin,
-      can: (p) => can(access, p),
-      isOn: (f) => on.has(f),
-    }),
+    logoUrl: await chapterLogoUrl(settings.logoFileKey),
+    menu: buildMenu(
+      {
+        isAdmin: access.isAdmin,
+        can: (p) => can(access, p),
+        isOn: (f) => on.has(f),
+      },
+      menuSettings,
+    ),
     member: {
       name: `${member.firstName} ${member.lastName}`,
       initials: `${member.firstName[0]}${member.lastName[0]}`,
@@ -68,4 +78,16 @@ export async function loadShell(): Promise<Shell | null> {
     },
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
   };
+}
+
+/** A link that opens the chapter's logo for an hour, or null with none. */
+export async function chapterLogoUrl(
+  key: string | null,
+): Promise<string | null> {
+  if (!key) return null;
+  const [file] = await getDb()
+    .select({ bucket: storedFiles.bucket })
+    .from(storedFiles)
+    .where(and(eq(storedFiles.key, key), isNull(storedFiles.deletedAt)));
+  return file ? signDownload(file.bucket, key) : null;
 }

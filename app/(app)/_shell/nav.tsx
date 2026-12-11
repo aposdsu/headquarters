@@ -6,6 +6,7 @@ import {
   CalendarDays,
   ChartColumn,
   ClipboardList,
+  ExternalLink,
   Folder,
   FolderCog,
   House,
@@ -54,6 +55,7 @@ export const ICONS: Record<MenuIcon, LucideIcon> = {
   network: Network,
   "key-round": KeyRound,
   "scroll-text": ScrollText,
+  "external-link": ExternalLink,
 };
 
 const ShellContext = createContext<Shell | null>(null);
@@ -151,22 +153,32 @@ function NavLink({
   onNavigate?: () => void;
 }) {
   const Icon = ICONS[item.icon];
-  return (
-    <Link
-      href={item.href}
-      onClick={onNavigate}
-      aria-current={current ? "page" : undefined}
-      aria-label={iconsOnly ? item.label : undefined}
-      title={iconsOnly ? item.label : undefined}
-      className={cn(
-        "flex items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover",
-        HEIGHT[size],
-        iconsOnly && "w-10 justify-center px-0",
-        current && "bg-control-hover font-semibold",
-      )}
-    >
+  const props = {
+    onClick: onNavigate,
+    "aria-current": current ? ("page" as const) : undefined,
+    "aria-label": iconsOnly ? item.label : undefined,
+    title: iconsOnly ? item.label : undefined,
+    className: cn(
+      "flex items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover",
+      HEIGHT[size],
+      iconsOnly && "w-10 justify-center px-0",
+      current && "bg-control-hover font-semibold",
+    ),
+  };
+  const content = (
+    <>
       <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
       {!iconsOnly && <span className="truncate">{item.label}</span>}
+    </>
+  );
+  // The chapter's links open in a new tab (DESIGN.md › Chapter settings › Menu).
+  return item.external ? (
+    <a href={item.href} target="_blank" rel="noopener noreferrer" {...props}>
+      {content}
+    </a>
+  ) : (
+    <Link href={item.href} {...props}>
+      {content}
     </Link>
   );
 }

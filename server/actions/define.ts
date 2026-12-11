@@ -48,6 +48,20 @@ export class NotFound extends Error {
   }
 }
 
+/**
+ * Thrown by an action's work when the input is fine on its own but can't be
+ * done with what's stored now (moving the last page further down, say). The
+ * transaction is undone and the action returns invalid-input for the field.
+ */
+export class InvalidInput extends Error {
+  readonly field: string;
+  constructor(field: string, message: string) {
+    super(message);
+    this.name = "InvalidInput";
+    this.field = field;
+  }
+}
+
 export type ActionSpec<S extends z.ZodType, T> = {
   /** Area and verb, such as "groups.rename". Stored in the audit log. */
   name: string;
@@ -64,7 +78,8 @@ export type ActionSpec<S extends z.ZodType, T> = {
   feature?: Feature;
   /**
    * The work. Runs inside the transaction; throw to undo everything. Throw
-   * `NotFound` for a record that doesn't exist, to refuse instead of failing.
+   * `NotFound` for a record that doesn't exist, or `InvalidInput` for input
+   * that can't be done now, to refuse instead of failing.
    */
   run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
   audit: (input: z.output<S>, result: T) => AuditEntry;
@@ -131,6 +146,13 @@ export function defineAction<S extends z.ZodType, T>(
       return { ok: true, data };
     } catch (error) {
       if (error instanceof NotFound) return { ok: false, error: "not-found" };
+      if (error instanceof InvalidInput) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          fieldErrors: { [error.field]: [error.message] },
+        };
+      }
       throw error;
     }
   };

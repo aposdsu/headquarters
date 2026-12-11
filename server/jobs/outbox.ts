@@ -24,12 +24,12 @@ export type Handler = (work: {
 export type Handlers = Record<string, Handler>;
 
 /**
- * Work that can't go out until something outside the row is fixed, such as a
- * Google account an admin has to reconnect. The row stays pending without
- * counting an attempt, so it isn't left to the daily sweep and goes out, in
- * its turn, on the first delivery after the fix.
+ * Work that can't go out until something outside the row changes, such as a
+ * Google account an admin has to reconnect, or Gmail's daily limit passing.
+ * The row stays pending without counting an attempt, so it isn't left to the
+ * daily sweep and goes out, in its turn, on the first delivery after that.
  */
-export class WaitingForReconnect extends Error {}
+export class Waiting extends Error {}
 
 export const DELIVER_PATH = "/api/jobs/deliver";
 
@@ -149,9 +149,9 @@ export async function processOutbox(
         .where(eq(outbox.id, id));
       processed++;
     } catch (error) {
-      // Not a failure: retrying can't help until the fix, and an answer of
+      // Not a failure: retrying can't help until then, and an answer of
       // 500 would only spend QStash's retries.
-      if (error instanceof WaitingForReconnect) {
+      if (error instanceof Waiting) {
         await db
           .update(outbox)
           .set({ lastError: error.message, claimedUntil: null })

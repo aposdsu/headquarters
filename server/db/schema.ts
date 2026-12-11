@@ -631,3 +631,35 @@ export const backups = pgTable("backups", {
     .notNull()
     .defaultNow(),
 });
+
+/**
+ * App email (#31, docs/adr/0007): one row per job and recipient, written
+ * before Gmail is called and marked sent after, so a retried job sends only
+ * to the people it hadn't reached. Also counts today's emails for the System
+ * page.
+ */
+export const emailSends = pgTable(
+  "email_sends",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // The outbox work it belongs to, such as "invite-email:<invitation id>".
+    jobKey: text("job_key").notNull(),
+    // Lowercased, so one person is one row however their address is typed.
+    address: text("address").notNull(),
+    kind: text("kind").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    // Gmail refused it for being over the daily limit: not tried again
+    // before then.
+    heldUntil: timestamp("held_until", { withTimezone: true }),
+  },
+  (t) => [
+    unique("email_sends_job_address").on(t.jobKey, t.address),
+    index("email_sends_sent_idx")
+      .on(t.sentAt)
+      .where(sql`${t.sentAt} is not null`),
+  ],
+);

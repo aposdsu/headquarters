@@ -1,0 +1,74 @@
+import { appName, getChapterSettings } from "@/server/chapter-settings";
+import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
+import { FEATURES, type Feature } from "@/server/features/list";
+import { menuPageGroups } from "@/server/menu";
+import { getMenuSettings } from "@/server/menu-settings";
+import { can } from "@/server/permissions/check";
+import { getRequestAccess } from "@/server/request";
+import { timeZoneSummary } from "@/lib/time-zones";
+
+// Which Settings groups the signed-in member can open, with each one's
+// summary line (DESIGN.md › Chapter settings › Groups). Groups added later
+// (Terms, Account types, Google connection…) go here, before Google
+// connection, each with its permission.
+
+export type SettingsGroup = {
+  slug: "general" | "menu";
+  label: string;
+  href: string;
+  icon: "settings" | "panel-left";
+  summary: string;
+};
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
+  const access = await getRequestAccess();
+  if (!access) return [];
+  const db = getDb();
+  const [settings, menu] = await Promise.all([
+    getChapterSettings(db),
+    getMenuSettings(db),
+  ]);
+  const groups: SettingsGroup[] = [];
+  const on = await featuresOn(access);
+  if (!on("chapter-setup")) return groups;
+  if (can(access, "change-chapter-settings")) {
+    groups.push({
+      slug: "general",
+      label: "General",
+      href: "/settings/chapter/general",
+      icon: "settings",
+      summary: `${appName(settings)} · ${timeZoneSummary(settings.timeZone)}`,
+    });
+  }
+  if (can(access, "change-the-menu")) {
+    const pages = menuPageGroups(on, menu).flatMap((g) => g.pages);
+    const hidden = pages.filter((p) => !p.shown).length;
+    const links = menu.links.length;
+    groups.push({
+      slug: "menu",
+      label: "Menu",
+      href: "/settings/chapter/menu",
+      icon: "panel-left",
+      summary: [
+        hidden
+          ? `${pages.length - hidden} pages shown · ${hidden} hidden`
+          : plural(pages.length, "page"),
+        ...(links ? [plural(links, "link")] : []),
+      ].join(" · "),
+    });
+  }
+  return groups;
+}
+
+export async function featuresOn(
+  access: NonNullable<Awaited<ReturnType<typeof getRequestAccess>>>,
+): Promise<(f: Feature) => boolean> {
+  const on = new Set<Feature>();
+  for (const { name } of FEATURES) {
+    if (await isOn(getDb(), name, access)) on.add(name);
+  }
+  return (f) => on.has(f);
+}
