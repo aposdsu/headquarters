@@ -26,6 +26,16 @@ export const FEATURES = [
     // Its pages aren't built yet.
     paths: [],
   },
+  {
+    name: "chapter-setup",
+    label: "Chapter setup",
+    // Placeholder copy: not from the brief or DESIGN.md.
+    covers:
+      "Settings for the chapter: its name, time zone, logo and color, and the menu's pages and links",
+    // Settings holds only the Chapter groups until the member's own groups
+    // are built; their ticket takes "/settings" out of this switch.
+    paths: ["/settings"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];

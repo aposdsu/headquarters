@@ -45,6 +45,18 @@
   --chapter: #003087;
   --on-chapter: #ffffff;
   --logo-outline: rgba(31, 35, 40, 0.15);
+  --button-primary: #1f883d;
+  --button-primary-hover: #1c8139;
+  --button-primary-border: rgba(31, 35, 40, 0.15);
+  --button-default: #f6f8fa;
+  --button-default-fg: #25292e;
+  --button-danger: #cf222e;
+  --button-danger-hover: #a40e26;
+  --success-fg: #1a7f37;
+  --danger-fg: #d1242f;
+  --danger-muted: #ffebe9;
+  --danger-border: #ff818266;
+  --counter-bg: #eff1f3;
   /* DESIGN.md › Elevation & Depth › Overlay. */
   --shadow-overlay: 0 8px 24px rgba(140, 149, 159, 0.2);
   --backdrop: rgba(31, 35, 40, 0.5);
@@ -88,6 +100,18 @@
     --tab-indicator: #f78166;
     --focus-ring: #1f6feb;
     --logo-outline: rgba(255, 255, 255, 0.15);
+    --button-primary: #238636;
+    --button-primary-hover: #29903b;
+    --button-primary-border: rgba(240, 246, 252, 0.1);
+    --button-default: #212830;
+    --button-default-fg: #f0f6fc;
+    --button-danger: #da3633;
+    --button-danger-hover: #b62324;
+    --success-fg: #3fb950;
+    --danger-fg: #f85149;
+    --danger-muted: #25171c;
+    --danger-border: #f8514966;
+    --counter-bg: #1f232a;
     --shadow-overlay: 0 8px 24px rgba(1, 4, 9, 0.6);
     --backdrop: rgba(1, 4, 9, 0.8);
   }
@@ -129,6 +153,18 @@
   --color-avatar-bg: var(--avatar-bg);
   --color-tab-indicator: var(--tab-indicator);
   --color-backdrop: var(--backdrop);
+  --color-button-primary: var(--button-primary);
+  --color-button-primary-hover: var(--button-primary-hover);
+  --color-button-primary-border: var(--button-primary-border);
+  --color-button-default: var(--button-default);
+  --color-button-default-fg: var(--button-default-fg);
+  --color-button-danger: var(--button-danger);
+  --color-button-danger-hover: var(--button-danger-hover);
+  --color-success-fg: var(--success-fg);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-muted: var(--danger-muted);
+  --color-danger-border: var(--danger-border);
+  --color-counter-bg: var(--counter-bg);
   --shadow-overlay: var(--shadow-overlay);
   --radius-md: var(--radius);
   --radius-lg: 12px;
