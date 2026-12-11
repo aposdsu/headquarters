@@ -69,7 +69,8 @@ async function post(path: string, body: unknown) {
     method: "POST",
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`The fake Google answered ${response.status}.`);
+  if (!response.ok)
+    throw new Error(`The fake Google answered ${response.status}.`);
 }
 
 export const setGoogle = (address: string, calendars: FakeCalendar[]) =>
@@ -90,7 +91,10 @@ export async function connect(userId: string, address: string) {
       providerId: "google-calendar",
       userId,
       accessToken: await symmetricEncrypt({ key: secret, data: "stale" }),
-      refreshToken: await symmetricEncrypt({ key: secret, data: `refresh-${address}` }),
+      refreshToken: await symmetricEncrypt({
+        key: secret,
+        data: `refresh-${address}`,
+      }),
       accessTokenExpiresAt: new Date("2020-01-01T00:00:00Z"),
       scope: SCOPES.join(","),
       createdAt: new Date(),
@@ -102,7 +106,9 @@ export async function connect(userId: string, address: string) {
 export async function everythingKept(): Promise<string> {
   const client = getDb().$client;
   const tables = (
-    await client.query("select tablename from pg_tables where schemaname = 'public'")
+    await client.query(
+      "select tablename from pg_tables where schemaname = 'public'",
+    )
   ).rows.map((r: { tablename: string }) => r.tablename);
   let text = "";
   for (const name of tables) {

@@ -28,7 +28,9 @@ async function load(specifier: string): Promise<any> {
 type Opened = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any;
-  client: { query: (sql: string) => Promise<{ rows: Record<string, unknown>[] }> };
+  client: {
+    query: (sql: string) => Promise<{ rows: Record<string, unknown>[] }>;
+  };
   close: () => Promise<void>;
 };
 
@@ -48,7 +50,11 @@ const CALENDARS: FakeCalendar[] = [
     id: ADDRESS,
     name: "Personal",
     events: [
-      { title: "Dentist", start: "2027-02-12T18:00:00Z", end: "2027-02-12T19:00:00Z" },
+      {
+        title: "Dentist",
+        start: "2027-02-12T18:00:00Z",
+        end: "2027-02-12T19:00:00Z",
+      },
       { title: "Birthday", start: "2027-02-03", end: "2027-02-04" },
     ],
   },
@@ -56,7 +62,11 @@ const CALENDARS: FakeCalendar[] = [
     id: "cs-classes@group.calendar.google.com",
     name: "CS classes",
     events: [
-      { title: "CS 210 lab", start: "2027-02-08T20:00:00Z", end: "2027-02-08T22:00:00Z" },
+      {
+        title: "CS 210 lab",
+        start: "2027-02-08T20:00:00Z",
+        end: "2027-02-08T22:00:00Z",
+      },
     ],
   },
 ];
@@ -102,7 +112,10 @@ async function world(options: { switchState?: "off" } = {}) {
   };
 
   const connect = async (userId: string, address = ADDRESS) => {
-    const accessToken = await symmetricEncrypt({ key: SECRET, data: "stale-access" });
+    const accessToken = await symmetricEncrypt({
+      key: SECRET,
+      data: "stale-access",
+    });
     const refreshToken = await symmetricEncrypt({ key: SECRET, data: REFRESH });
     await db.insert(s.signInMethods).values({
       id: `account-${userId}-${Math.random()}`,
@@ -120,13 +133,18 @@ async function world(options: { switchState?: "off" } = {}) {
   };
 
   const accountRows = async () =>
-    (await t.client.query(`select * from account where provider_id = 'google-calendar'`))
-      .rows;
+    (
+      await t.client.query(
+        `select * from account where provider_id = 'google-calendar'`,
+      )
+    ).rows;
 
   /** Every table's rows as text, to look for anything HQ kept. */
   const everything = async () => {
     const tables = (
-      await t.client.query(`select tablename from pg_tables where schemaname = 'public'`)
+      await t.client.query(
+        `select tablename from pg_tables where schemaname = 'public'`,
+      )
     ).rows.map((r) => String(r.tablename));
     let text = "";
     for (const name of tables) {
@@ -156,12 +174,24 @@ async function world(options: { switchState?: "off" } = {}) {
       deps,
     );
 
-  return { ...t, s, makeMember, connect, accountRows, everything, fake, deps, read };
+  return {
+    ...t,
+    s,
+    makeMember,
+    connect,
+    accountRows,
+    everything,
+    fake,
+    deps,
+    read,
+  };
 }
 
 describe("Asking Google for access (criterion 1)", () => {
   it("Confirm HQ asks only for the list of the member's calendars and their events, read-only", async () => {
-    const { CALENDAR_SCOPES } = await load("@root/server/google/member-calendar.ts");
+    const { CALENDAR_SCOPES } = await load(
+      "@root/server/google/member-calendar.ts",
+    );
     expect([...CALENDAR_SCOPES].sort()).toEqual([...SCOPES].sort());
   });
 });
@@ -183,14 +213,20 @@ describe("Own events (criteria 2 and 3)", () => {
     expect(first.status).toBe("ok");
     expect(first.calendars).toEqual([
       { id: ADDRESS, name: "Personal", shown: true },
-      { id: "cs-classes@group.calendar.google.com", name: "CS classes", shown: true },
+      {
+        id: "cs-classes@group.calendar.google.com",
+        name: "CS classes",
+        shown: true,
+      },
     ]);
     expect(
-      first.events.map((e: { title: string; calendarName: string; allDay: boolean }) => [
-        e.title,
-        e.calendarName,
-        e.allDay,
-      ]),
+      first.events.map(
+        (e: { title: string; calendarName: string; allDay: boolean }) => [
+          e.title,
+          e.calendarName,
+          e.allDay,
+        ],
+      ),
     ).toEqual([
       ["Birthday", "Personal", true],
       ["CS 210 lab", "CS classes", false],
@@ -200,7 +236,16 @@ describe("Own events (criteria 2 and 3)", () => {
 
     // Google's side changes; HQ shows the change at once, because it asks again.
     w.fake.set([
-      { ...CALENDARS[0], events: [{ title: "Moved dentist", start: "2027-02-13T18:00:00Z", end: "2027-02-13T19:00:00Z" }] },
+      {
+        ...CALENDARS[0],
+        events: [
+          {
+            title: "Moved dentist",
+            start: "2027-02-13T18:00:00Z",
+            end: "2027-02-13T19:00:00Z",
+          },
+        ],
+      },
       CALENDARS[1],
     ]);
     const second = await w.read(m.memberId);
@@ -220,19 +265,34 @@ describe("Own events (criteria 2 and 3)", () => {
     const w = await world();
     const m = await w.makeMember(1);
     await w.connect(m.userId);
-    const { setGoogleCalendarShown } = await load("@root/server/actions/google-calendar.ts");
+    const { setGoogleCalendarShown } = await load(
+      "@root/server/actions/google-calendar.ts",
+    );
     const actor = { memberId: m.memberId };
     const cs = "cs-classes@group.calendar.google.com";
 
-    expect(await setGoogleCalendarShown(w.db, actor, { calendarId: cs, shown: false })).toMatchObject({ ok: true });
+    expect(
+      await setGoogleCalendarShown(w.db, actor, {
+        calendarId: cs,
+        shown: false,
+      }),
+    ).toMatchObject({ ok: true });
     const hidden = await w.read(m.memberId);
-    expect(hidden.events.map((e: { calendarName: string }) => e.calendarName)).not.toContain("CS classes");
-    expect(hidden.calendars.find((c: { id: string }) => c.id === cs).shown).toBe(false);
-    expect(hidden.calendars.find((c: { id: string }) => c.id === ADDRESS).shown).toBe(true);
+    expect(
+      hidden.events.map((e: { calendarName: string }) => e.calendarName),
+    ).not.toContain("CS classes");
+    expect(
+      hidden.calendars.find((c: { id: string }) => c.id === cs).shown,
+    ).toBe(false);
+    expect(
+      hidden.calendars.find((c: { id: string }) => c.id === ADDRESS).shown,
+    ).toBe(true);
 
     await setGoogleCalendarShown(w.db, actor, { calendarId: cs, shown: true });
     const back = await w.read(m.memberId);
-    expect(back.events.map((e: { title: string }) => e.title)).toContain("CS 210 lab");
+    expect(back.events.map((e: { title: string }) => e.title)).toContain(
+      "CS 210 lab",
+    );
   });
 });
 
@@ -272,7 +332,9 @@ describe("Disconnecting (criterion 4)", () => {
       shown: false,
     });
 
-    expect(await disconnectGoogleCalendar(w.db, actor, {})).toMatchObject({ ok: true });
+    expect(await disconnectGoogleCalendar(w.db, actor, {})).toMatchObject({
+      ok: true,
+    });
 
     expect(await w.accountRows()).toHaveLength(0);
     expect(await w.read(m.memberId)).toEqual({ status: "not-connected" });
@@ -284,7 +346,9 @@ describe("Disconnecting (criterion 4)", () => {
     process.env.BETTER_AUTH_SECRET = SECRET; // the handler decrypts the stored token with it
     const { handlers } = await load("@root/server/jobs/handlers.ts");
     const { processOutbox } = await load("@root/server/jobs/outbox.ts");
-    await processOutbox(w.db, { "google-calendar-revoke": handlers["google-calendar-revoke"] });
+    await processOutbox(w.db, {
+      "google-calendar-revoke": handlers["google-calendar-revoke"],
+    });
     expect(w.fake.revokedTokens).toEqual([REFRESH]);
     const revokeCall = w.fake.calls.find((c) => c.url.includes("/revoke"))!;
     expect(revokeCall.method).toBe("POST");
@@ -299,7 +363,9 @@ describe("Disconnecting (criterion 4)", () => {
     // Connecting again starts fresh: the calendar hidden before is shown.
     await w.connect(m.userId);
     const again = await w.read(m.memberId);
-    expect(again.calendars.every((c: { shown: boolean }) => c.shown)).toBe(true);
+    expect(again.calendars.every((c: { shown: boolean }) => c.shown)).toBe(
+      true,
+    );
   });
 });
 
@@ -313,7 +379,10 @@ describe("The calendar-reading switch is off (criterion 6)", () => {
     );
     const actor = { memberId: m.memberId };
     expect(
-      await setGoogleCalendarShown(w.db, actor, { calendarId: ADDRESS, shown: false }),
+      await setGoogleCalendarShown(w.db, actor, {
+        calendarId: ADDRESS,
+        shown: false,
+      }),
     ).toEqual({ ok: false, error: "not-found" });
     expect(await disconnectGoogleCalendar(w.db, actor, {})).toEqual({
       ok: false,

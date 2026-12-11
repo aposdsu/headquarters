@@ -18,7 +18,11 @@
 //   GET  /__fake/revoked?address=         refresh tokens that address had revoked
 //   GET  /__fake/reads?address=           how many event reads the address has had
 // Unset, an address has one primary calendar named "Personal" and no events.
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
 import { randomUUID } from "node:crypto";
 
 type Event = { title: string; start: string; end: string };
@@ -43,7 +47,14 @@ const revokedTokens = new Set<string>();
 const account = (address: string): Account => {
   let a = accounts.get(address);
   if (!a) {
-    a = { calendars: null, mode: "ok", authRequests: [], revoked: [], reads: 0, tokenCalls: 0 };
+    a = {
+      calendars: null,
+      mode: "ok",
+      authRequests: [],
+      revoked: [],
+      reads: 0,
+      tokenCalls: 0,
+    };
     accounts.set(address, a);
   }
   return a;
@@ -55,7 +66,9 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
 };
 const html = (res: ServerResponse, body: string) => {
   res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign in - Google Accounts</title></head><body><main>${body}</main></body></html>`);
+  res.end(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign in - Google Accounts</title></head><body><main>${body}</main></body></html>`,
+  );
 };
 const escape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
@@ -97,13 +110,18 @@ createServer(async (req, res) => {
       return send(res, 200, {});
     }
     const asked = url.searchParams.get("address") ?? "";
-    if (path === "/__fake/auth-requests") return send(res, 200, account(asked).authRequests);
-    if (path === "/__fake/revoked") return send(res, 200, account(asked).revoked);
-    if (path === "/__fake/reads") return send(res, 200, { reads: account(asked).reads });
+    if (path === "/__fake/auth-requests")
+      return send(res, 200, account(asked).authRequests);
+    if (path === "/__fake/revoked")
+      return send(res, 200, account(asked).revoked);
+    if (path === "/__fake/reads")
+      return send(res, 200, { reads: account(asked).reads });
 
     // ---- the consent screen
     if (path === "/o/oauth2/v2/auth" && method === "GET") {
-      const scopes = (url.searchParams.get("scope") ?? "").split(" ").filter(Boolean);
+      const scopes = (url.searchParams.get("scope") ?? "")
+        .split(" ")
+        .filter(Boolean);
       return html(
         res,
         `<h1>Sign in with Google</h1>
@@ -140,7 +158,8 @@ createServer(async (req, res) => {
       const form = new URLSearchParams(await readBody(req));
       if (
         (form.has("client_id") && form.get("client_id") !== CLIENT_ID) ||
-        (form.has("client_secret") && form.get("client_secret") !== CLIENT_SECRET)
+        (form.has("client_secret") &&
+          form.get("client_secret") !== CLIENT_SECRET)
       )
         return send(res, 401, { error: "invalid_client" });
       const grant = form.get("grant_type");
@@ -155,7 +174,10 @@ createServer(async (req, res) => {
       } else if (grant === "refresh_token") {
         address = refreshTokens.get(refresh);
         if (!address || revokedTokens.has(refresh))
-          return send(res, 400, { error: "invalid_grant", error_description: "Token has been expired or revoked." });
+          return send(res, 400, {
+            error: "invalid_grant",
+            error_description: "Token has been expired or revoked.",
+          });
       } else return send(res, 400, { error: "unsupported_grant_type" });
       const a = account(address);
       const access = `access-${address}-${++a.tokenCalls}`;
@@ -182,10 +204,15 @@ createServer(async (req, res) => {
       const address = bearerAddress(req);
       if (!address) return send(res, 401, { error: "unauthorized" });
       const a = account(address);
-      const calendars = a.calendars ?? [{ id: address, name: "Personal", events: [] }];
+      const calendars = a.calendars ?? [
+        { id: address, name: "Personal", events: [] },
+      ];
       const isEvents = /\/events$/.test(path);
       if (isEvents) a.reads++;
-      if (a.mode === "500") return send(res, 500, { error: { code: 500, message: "Backend Error" } });
+      if (a.mode === "500")
+        return send(res, 500, {
+          error: { code: 500, message: "Backend Error" },
+        });
       if (a.mode === "hang") return; // never answers; the caller's timeout ends it
       if (path === "/calendar/v3/users/me/calendarList")
         return send(res, 200, {
@@ -197,11 +224,16 @@ createServer(async (req, res) => {
         });
       const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(path);
       if (m) {
-        const calendar = calendars.find((c) => c.id === decodeURIComponent(m[1]));
+        const calendar = calendars.find(
+          (c) => c.id === decodeURIComponent(m[1]),
+        );
         if (!calendar) return send(res, 404, { error: "not found" });
-        const min = Date.parse(url.searchParams.get("timeMin") ?? "") || -Infinity;
-        const max = Date.parse(url.searchParams.get("timeMax") ?? "") || Infinity;
-        const field = (v: string) => (v.length === 10 ? { date: v } : { dateTime: v });
+        const min =
+          Date.parse(url.searchParams.get("timeMin") ?? "") || -Infinity;
+        const max =
+          Date.parse(url.searchParams.get("timeMax") ?? "") || Infinity;
+        const field = (v: string) =>
+          v.length === 10 ? { date: v } : { dateTime: v };
         return send(res, 200, {
           items: calendar.events
             .filter((e) => Date.parse(e.start) < max && Date.parse(e.end) > min)

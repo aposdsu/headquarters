@@ -47,7 +47,8 @@ export function createFakeGoogleCalendar() {
     new Headers(init?.headers).forEach((v, k) => (headers[k] = v));
     const call: Call = { url, method, headers };
     const body = typeof init?.body === "string" ? init.body : "";
-    if (method === "POST") call.form = Object.fromEntries(new URLSearchParams(body));
+    if (method === "POST")
+      call.form = Object.fromEntries(new URLSearchParams(body));
     calls.push(call);
     if (init?.signal?.aborted) throw init.signal.reason;
 
@@ -90,7 +91,9 @@ export function createFakeGoogleCalendar() {
         });
       const m = path.match(/^\/calendar\/v3\/calendars\/([^/]+)\/events$/);
       if (m) {
-        const calendar = calendars.find((c) => c.id === decodeURIComponent(m[1]));
+        const calendar = calendars.find(
+          (c) => c.id === decodeURIComponent(m[1]),
+        );
         if (!calendar) return json(404, { error: "not found" });
         return json(200, {
           items: calendar.events.map((e, i) => ({
