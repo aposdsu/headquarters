@@ -1,12 +1,16 @@
-import { inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
 import {
   CHAPTER_SETTING_LABELS,
   type ChapterSettingName,
   chapterSettingsSchema,
 } from "../chapter-settings.ts";
-import { chapterSettings } from "../db/schema.ts";
+import type { Database } from "../db/index.ts";
+import { chapterSettings, storedFiles } from "../db/schema.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
-import { defineAction } from "./define.ts";
+import { readObjectStart } from "../storage/client.ts";
+import { removeStoredFile } from "../storage/files.ts";
+import { defineAction, InvalidInput } from "./define.ts";
 
 /** Changes one or more chapter settings. Null puts a setting back to its default. */
 export const changeChapterSettings = defineAction({
@@ -52,6 +56,111 @@ export const changeChapterSettings = defineAction({
   // The setting names only, never their values.
   audit: (_input, changed) => ({
     summary: `Changed the chapter's ${changed.map((n) => CHAPTER_SETTING_LABELS[n]).join(", ")}`,
+    recordType: "chapter-settings",
+    recordId: "chapter",
+    recordName: "Chapter settings",
+  }),
+});
+
+/** Saved logos are a 512-pixel PNG (DESIGN.md › Chapter settings › General). */
+export const LOGO_SIZE = 512;
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** Width and height from a PNG's header, or null when it isn't a PNG. */
+function pngSize(head: Uint8Array | null): [number, number] | null {
+  if (!head || head.length < 24) return null;
+  if (PNG_SIGNATURE.some((b, i) => head[i] !== b)) return null;
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  return [view.getUint32(16), view.getUint32(20)];
+}
+
+/** The live stored file at this key, locked, or none. */
+async function storedFileAt(tx: Database, key: string | undefined) {
+  if (!key) return undefined;
+  const [file] = await tx
+    .select()
+    .from(storedFiles)
+    .where(and(eq(storedFiles.key, key), isNull(storedFiles.deletedAt)))
+    .for("update");
+  return file;
+}
+
+/**
+ * Sets the chapter's logo to a confirmed upload of the member's own: a PNG
+ * of exactly 512 × 512, which the browser makes (lib/prepare-logo.ts) and
+ * the server checks from the file's header. Null removes the logo. Either
+ * way the previous logo's file is deleted.
+ */
+export const setChapterLogo = defineAction({
+  name: "chapter-settings.set-logo",
+  input: z.object({ fileId: z.uuid().nullable() }),
+  permission: "change-chapter-settings",
+  feature: "chapter-setup",
+  run: async ({ tx, actor, input }) => {
+    const [current] = await tx
+      .select({ value: chapterSettings.value })
+      .from(chapterSettings)
+      .where(eq(chapterSettings.name, "logoFileKey"))
+      .for("update");
+    let key: string | null = null;
+    if (input.fileId) {
+      const [file] = await tx
+        .select()
+        .from(storedFiles)
+        .where(
+          and(
+            eq(storedFiles.id, input.fileId),
+            eq(storedFiles.uploadedBy, actor.memberId),
+            eq(storedFiles.kind, "logo"),
+            isNotNull(storedFiles.confirmedAt),
+            isNull(storedFiles.deletedAt),
+          ),
+        );
+      // Placeholder copy: DESIGN.md has no words for a failed check here.
+      const retry = "Upload the logo again.";
+      if (!file) throw new InvalidInput("fileId", retry);
+      const size =
+        file.contentType === "image/png"
+          ? pngSize(await readObjectStart(file.bucket, file.key, 24))
+          : null;
+      if (!size) {
+        throw new InvalidInput(
+          "fileId",
+          "Choose a PNG file. PNGs keep the logo's transparent background.",
+        );
+      }
+      if (size[0] !== LOGO_SIZE || size[1] !== LOGO_SIZE) {
+        throw new InvalidInput("fileId", retry);
+      }
+      key = file.key;
+      await tx
+        .insert(chapterSettings)
+        .values({ name: "logoFileKey", value: key })
+        .onConflictDoUpdate({
+          target: chapterSettings.name,
+          set: { value: key },
+        });
+    } else {
+      await tx
+        .delete(chapterSettings)
+        .where(eq(chapterSettings.name, "logoFileKey"));
+    }
+    const previous = await storedFileAt(tx, current?.value);
+    if (previous && previous.key !== key) {
+      await removeStoredFile(
+        tx,
+        previous,
+        actor.memberId,
+        key ? "Replaced by a new logo" : "Logo removed",
+      );
+    }
+    return { removed: key === null };
+  },
+  audit: (_input, { removed }) => ({
+    summary: removed
+      ? "Removed the chapter's logo"
+      : "Changed the chapter's logo",
     recordType: "chapter-settings",
     recordId: "chapter",
     recordName: "Chapter settings",

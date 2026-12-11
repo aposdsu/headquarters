@@ -23,6 +23,7 @@ export default async function ShellExamplePage() {
         appName: "APO HQ",
         chapterColor: color,
         onChapterColor: onChapterColor(color),
+        logoUrl: null,
         // An admin, so every group shows.
         menu: buildMenu({ isAdmin: true, can: () => true, isOn: () => true }),
         member: {

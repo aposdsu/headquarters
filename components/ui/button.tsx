@@ -1,0 +1,79 @@
+import { LoaderCircle } from "lucide-react";
+import type { ComponentProps } from "react";
+import { cn } from "@/lib/utils";
+
+// shadcn/ui's Button, styled from DESIGN.md › Components › Buttons. Sizes
+// follow Layout › Control heights: "control" is 36px on phones, 40px on
+// tablets and 32px on desktop; "small" is 28px everywhere; "bar" is the
+// sticky action bar's 44px. Every one keeps a 44px tap area on touch screens.
+
+const VARIANT = {
+  primary:
+    "border border-button-primary-border bg-button-primary font-medium text-white hover:bg-button-primary-hover",
+  default:
+    "border border-border-default bg-button-default font-medium text-button-default-fg hover:bg-control-hover [&_svg]:text-fg-muted",
+  danger:
+    "border border-button-primary-border bg-button-danger font-medium text-white hover:bg-button-danger-hover",
+  "danger-outline":
+    "border border-border-default bg-button-default font-medium text-danger-fg hover:bg-control-hover",
+  invisible: "font-medium text-fg-default hover:bg-control-hover",
+};
+
+const SIZE = {
+  control: "h-9 px-3 md:h-10 md:px-4 lg:h-8 lg:px-3",
+  small: "h-7 px-2 text-xs leading-[18px] md:text-sm lg:text-xs",
+  bar: "h-11 px-4 font-semibold",
+  /** A square icon button: 40px on phones and tablets, 32px on desktop. */
+  icon: "size-10 lg:size-8",
+};
+
+export type ButtonProps = ComponentProps<"button"> & {
+  variant?: keyof typeof VARIANT;
+  size?: keyof typeof SIZE;
+  /** Shows the spinner and disables the button; children say the verb in progress. */
+  busy?: boolean;
+};
+
+export function buttonClass(
+  variant: keyof typeof VARIANT = "default",
+  size: keyof typeof SIZE = "control",
+  className?: string,
+) {
+  return cn(
+    // The ::before grows the tap area to 44px without changing the look.
+    "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-md whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[unset] [&_svg]:size-4 [&_svg]:shrink-0",
+    "before:absolute before:top-1/2 before:left-1/2 before:size-full before:min-h-11 before:min-w-11 before:-translate-1/2 lg:before:hidden pointer-coarse:before:block",
+    VARIANT[variant],
+    SIZE[size],
+    className,
+  );
+}
+
+export function Button({
+  variant,
+  size,
+  busy = false,
+  disabled,
+  className,
+  children,
+  type = "button",
+  ...props
+}: ButtonProps) {
+  return (
+    <button
+      type={type}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      className={buttonClass(variant, size, className)}
+      {...props}
+    >
+      {busy && (
+        <LoaderCircle
+          aria-hidden
+          className="animate-spin [animation-duration:0.8s] motion-reduce:animate-none"
+        />
+      )}
+      {children}
+    </button>
+  );
+}

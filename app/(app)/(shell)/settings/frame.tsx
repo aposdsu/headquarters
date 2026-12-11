@@ -1,0 +1,150 @@
+"use client";
+
+import { ChevronRight, Lock, PanelLeft, Settings } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import type { SettingsGroup } from "./groups";
+
+// DESIGN.md › Member settings › Layout and Page patterns › 6. Settings: on
+// phones `/settings` lists the groups and each group is its own page; on
+// tablet and desktop the page is "Settings" with the sub-navigation beside
+// the group, whose name is an h2.
+
+const GROUP_ICONS = { settings: Settings, "panel-left": PanelLeft };
+
+export function SettingsFrame({
+  groups,
+  children,
+}: {
+  groups: SettingsGroup[];
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
+  const onList = pathname === "/settings";
+  const current = onList
+    ? groups[0]
+    : groups.find(
+        (g) => pathname === g.href || pathname.startsWith(`${g.href}/`),
+      );
+  return (
+    <div className="w-full max-w-[1280px]">
+      <header className="flex min-h-12 items-center border-b border-border-default py-2 lg:mt-1">
+        <h1
+          id="page-title"
+          tabIndex={-1}
+          className="truncate text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+        >
+          <span className="md:hidden">
+            {onList ? "Settings" : (current?.label ?? "Settings")}
+          </span>
+          <span className="hidden md:inline">Settings</span>
+        </h1>
+      </header>
+      <div className="pt-4 md:flex md:gap-6">
+        {groups.length > 0 && (
+          <nav
+            aria-label="Settings"
+            className="hidden shrink-0 md:block md:w-[200px] lg:w-[220px]"
+          >
+            <h2 className="px-2 pb-1 text-sm leading-5 font-semibold text-fg-muted lg:text-xs lg:leading-[18px]">
+              Chapter
+            </h2>
+            <ul>
+              {groups.map((g) => {
+                const Icon = GROUP_ICONS[g.icon];
+                const isCurrent = g === current;
+                return (
+                  <li key={g.slug}>
+                    <Link
+                      href={g.href}
+                      aria-current={isCurrent ? "page" : undefined}
+                      className={cn(
+                        "flex min-h-11 items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover lg:min-h-8 lg:text-sm",
+                        isCurrent && "bg-control-hover font-semibold",
+                      )}
+                    >
+                      <Icon aria-hidden className="size-4 text-fg-muted" />
+                      {g.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        )}
+        <div className="min-w-0 flex-1 md:max-w-[640px]">
+          {current && (
+            <h2 className="mb-4 hidden border-b border-border-muted pb-2 text-base leading-6 font-semibold md:block">
+              {current.label}
+            </h2>
+          )}
+          {/* Placeholder copy. The forms here need JavaScript, so say so
+              instead of letting a save do nothing (agency:system-design). */}
+          <noscript>
+            <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+              Settings need JavaScript. Turn it on in your browser to make
+              changes.
+            </p>
+          </noscript>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Phones: the groups as link rows under their heading (`/settings`). */
+export function SettingsList({ groups }: { groups: SettingsGroup[] }) {
+  return (
+    <section aria-labelledby="settings-chapter" className="md:hidden">
+      <h2
+        id="settings-chapter"
+        className="mt-2 mb-2 text-[13px] leading-[18px] font-semibold text-fg-muted"
+      >
+        Chapter
+      </h2>
+      <ul className="overflow-hidden rounded-md border border-border-default">
+        {groups.map((g) => {
+          const Icon = GROUP_ICONS[g.icon];
+          return (
+            <li key={g.slug} className="border-border-muted not-first:border-t">
+              <Link
+                href={g.href}
+                className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+              >
+                <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] leading-5 font-semibold">
+                    {g.label}
+                  </span>
+                  <span className="block truncate text-[13px] leading-[18px] text-fg-muted">
+                    {g.summary}
+                  </span>
+                </span>
+                <ChevronRight
+                  aria-hidden
+                  className="size-4 shrink-0 text-fg-muted"
+                />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** DESIGN.md › Error states › No permission. */
+export function NoPermission() {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
+      <Lock aria-hidden className="size-6 text-fg-muted" />
+      <p className="text-base leading-6 font-semibold">
+        You don&apos;t have permission to see this.
+      </p>
+      <p className="text-fg-muted">Ask an admin if you think you should.</p>
+    </div>
+  );
+}

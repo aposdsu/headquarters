@@ -28,15 +28,16 @@ type Switch = {
 /** Each server keeps the switch list for up to a minute (docs/adr/0013). */
 const CACHE_MS = 60_000;
 
-// One entry per database: in the app that's the one from getDb().
-const cache = new Map<
+// One entry per database: in the app that's the one from getDb(). Weak, so
+// a check made inside an action's transaction doesn't keep the transaction.
+let cache = new WeakMap<
   Database,
   { readAt: number; switches: Map<string, Switch> }
 >();
 
 /** Forgets the switch list, so the next check reads it again. */
 export function clearSwitchCache(): void {
-  cache.clear();
+  cache = new WeakMap();
 }
 
 async function loadSwitches(db: Database): Promise<Map<string, Switch>> {

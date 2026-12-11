@@ -72,12 +72,17 @@ const email = z.email().max(254);
  * default (only for the ones whose default is "not set").
  */
 export const chapterSettingsSchema = z.object({
-  name: z.string().trim().min(1).max(60),
+  // DESIGN.md › Chapter settings › General: short enough for the app bar.
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter the chapter's name.")
+    .max(24, "Keep the name to 24 characters or fewer."),
   timeZone: z.string().trim().max(64).refine(isTimeZone, "Unknown time zone."),
   color: z
     .string()
     .trim()
-    .regex(/^#[0-9a-f]{6}$/i, "Use a color like #1F2328.")
+    .regex(/^#[0-9a-f]{6}$/i, "Enter a color like #003087.")
     .transform((c) => c.toUpperCase()),
   logoFileKey: z.string().trim().min(1).max(500).nullable(),
   contactEmail: email.nullable(),
@@ -115,22 +120,5 @@ export function appName(settings: Pick<ChapterSettings, "name">): string {
   return `${settings.name} HQ`;
 }
 
-/** WCAG relative luminance of a "#RRGGBB" color. */
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/**
- * The text color on the chapter's color (DESIGN.md › Chapter Color): white
- * or #1F2328, whichever measures higher against it.
- */
-export function onChapterColor(color: string): "#FFFFFF" | "#1F2328" {
-  const bg = luminance(color);
-  const contrast = (fg: number) =>
-    (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
-  return contrast(1) >= contrast(luminance("#1F2328")) ? "#FFFFFF" : "#1F2328";
-}
+// The text color on the chapter's color; in lib so the browser can use it too.
+export { onChapterColor } from "../lib/chapter-color.ts";

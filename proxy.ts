@@ -59,7 +59,11 @@ async function route(request: NextRequest): Promise<Response> {
 
 export const config = {
   // Every page, for the content security policy, which also covers every
-  // feature's paths (server/features/list.ts). Built files, images and Better
+  // feature's paths (server/features/list.ts); they're listed too, so a
+  // narrower first entry can't drop them. Built files, images and Better
   // Auth's API need neither.
-  matcher: ["/((?!_next/static|_next/image|api/|favicon.ico).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|api/|favicon.ico).*)",
+    "/settings/chapter/:path*",
+  ],
 };
