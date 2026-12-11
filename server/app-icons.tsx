@@ -54,6 +54,9 @@ export async function appLook(): Promise<AppLook> {
     logoFileKey: settings.logoFileKey,
     version: createHash("sha256")
       .update(settings.logoFileKey ?? "")
+      // drawIcon's own code, so a change to how a logo is laid out reaches
+      // phones too.
+      .update(drawIcon.toString())
       .update(
         Object.keys(ICONS)
           .map((n) => monogramSvg(n as IconName, color))
