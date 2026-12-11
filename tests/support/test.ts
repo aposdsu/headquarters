@@ -33,6 +33,25 @@ class AccessibilityProblems extends Error {}
 
 /** Throws axe's report if the page as it stands has any WCAG 2.2 AA violation. */
 export async function checkAccessibility(page: Page): Promise<void> {
+  // A toast fading in measures as low contrast halfway, so let finite
+  // animations finish first (skeleton pulses never do, so they're skipped).
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          (a) =>
+            a.playState === "running" &&
+            a.effect?.getComputedTiming().endTime !== Infinity,
+        )
+        .map((a) =>
+          a.finished.then(
+            () => undefined,
+            () => undefined,
+          ),
+        ),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(WCAG_22_AA)
     .analyze();

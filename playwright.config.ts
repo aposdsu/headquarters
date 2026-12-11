@@ -25,15 +25,15 @@ const E2E_ENV = {
   APP_TEST_PAGES: "1",
   BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0123456789",
   BETTER_AUTH_URL: baseURL,
-  // Test-only: every feature switch on, so the suite tests unfinished features.
-  APP_SWITCHES: "on",
   // Made-up chapter details for the reading pages (/about, /privacy).
   CHAPTER_NAME: "APO",
   CHAPTER_CONTACT_EMAIL: "contact@example.org",
 };
 // The app servers' only: test processes (21-project-setup runs `pnpm test`
-// inside e2e) must not see the fake Google.
-const GOOGLE_ENV = {
+// inside e2e) must not see these, or its switch and Google tests change.
+const SERVER_ENV = {
+  // Test-only: every feature switch on, so the suite tests unfinished features.
+  APP_SWITCHES: "on",
   GOOGLE_TEST_URL: `http://localhost:${GOOGLE_PORT}`,
   GOOGLE_MEMBERS_CLIENT_ID: "e2e-members-client",
   GOOGLE_MEMBERS_CLIENT_SECRET: "e2e-members-secret",
@@ -81,7 +81,7 @@ export default defineConfig({
         ? `pnpm start --port ${PORT}`
         : `pnpm build && pnpm start --port ${PORT}`,
       url: baseURL,
-      env: { ...E2E_ENV, ...GOOGLE_ENV },
+      env: { ...E2E_ENV, ...SERVER_ENV },
       reuseExistingServer: !ci,
       timeout: 240_000,
     },
@@ -90,7 +90,7 @@ export default defineConfig({
       url: offURL,
       env: {
         ...E2E_ENV,
-        ...GOOGLE_ENV,
+        ...SERVER_ENV,
         BETTER_AUTH_URL: offURL,
         APP_SWITCHES: "off",
       },
