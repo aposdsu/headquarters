@@ -87,9 +87,9 @@ Like a social network, HQ never stores an original image. Every image uploaded a
 
 ### Every stored file has a record (client decision, 2026-12-08)
 
-- Every object HQ puts in R2 has a row in a `stored_files` table: its key, bucket, kind (profile photo, announcement image, description image, event file, check-in photo, task upload, store photo, logo, backup), size, content type, who uploaded it and when, and what it belongs to (the kind of record and its id). The row is written when the signed upload link is made, and confirmed when the browser reports the upload done.
+- Every object HQ puts in R2 has a row in a `stored_files` table: its key, bucket, kind (profile photo, announcement image, description image, event file, check-in photo, task upload, store photo, logo), size, content type, who uploaded it and when, and what it belongs to (the kind of record and its id). The row is written when the signed upload link is made, and confirmed when the browser reports the upload done.
 - HQ adds and deletes R2 objects only through this table, so nothing is ever deleted by hand in Cloudflare's dashboard. Deleting marks the row deleted (who, when, why) and keeps it, and writes an audit log entry.
-- **Replacing deletes the old file at once:** a new profile photo deletes the previous one, so old profile photos never pile up. A removed photo, check-in photos when their event closes, task uploads after approval, uploads never confirmed after a day, and backups after 30 days are deleted the same way by the daily sweep.
+- **Replacing deletes the old file at once:** a new profile photo deletes the previous one, so old profile photos never pile up. A removed photo, check-in photos when their event closes, task uploads after approval, and uploads never confirmed after a day are deleted the same way by the daily sweep. Backups aren't stored files: they're in their own bucket, and R2 deletes them after 30 days (see 0005).
 - **The daily check** lists the bucket and compares it with the table. A file with no record is flagged on the System page, never deleted automatically.
 - **Stored files** (DESIGN.md › Stored files) is the system admin's page over this table: by kind and size, what each file belongs to, "In use", "Not in use" or "No record". Current profile photos and the logo can't be deleted there.
 

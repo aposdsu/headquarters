@@ -1,5 +1,5 @@
 // HQ's content security policy (docs/adr/0012): pages may load only from HQ
-// itself and PostHog's US addresses (docs/adr/0015). A ticket that needs
+// itself, PostHog's US addresses (docs/adr/0015) and R2. A ticket that needs
 // another address (Google's, for example) adds it here.
 //
 // No nonces: with cacheComponents, page shells are built ahead of time and
@@ -8,6 +8,9 @@
 
 const POSTHOG = "https://us.i.posthog.com";
 const POSTHOG_ASSETS = "https://us-assets.i.posthog.com";
+// Cloudflare R2 (docs/adr/0002): the browser uploads to signed links there and
+// shows images straight from it.
+const R2 = "https://*.r2.cloudflarestorage.com";
 
 // React needs eval in development only, to rebuild server errors' stacks.
 const DEV_EVAL = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
@@ -16,9 +19,9 @@ const POLICY = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' ${POSTHOG_ASSETS}${DEV_EVAL}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
+  `img-src 'self' blob: data: ${R2}`,
   "font-src 'self'",
-  `connect-src 'self' ${POSTHOG} ${POSTHOG_ASSETS}`,
+  `connect-src 'self' ${POSTHOG} ${POSTHOG_ASSETS} ${R2}`,
   // Session recording compresses in a worker it starts from a blob.
   "worker-src 'self' blob:",
   "object-src 'none'",

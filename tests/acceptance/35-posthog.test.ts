@@ -344,6 +344,7 @@ describe("Content security policy (criterion 6)", () => {
         .map(([name, ...sources]) => [name, sources]),
     ) as Record<string, string[]>;
   }
+  const R2 = "https://*.r2.cloudflarestorage.com";
   const ALLOWED = new Set([
     "'self'",
     "'none'",
@@ -353,6 +354,8 @@ describe("Content security policy (criterion 6)", () => {
     "blob:",
     "https://us.i.posthog.com",
     "https://us-assets.i.posthog.com",
+    // Cloudflare R2 (#36): uploads go straight to it, images show from it.
+    R2,
   ]);
 
   it("Confirm the policy allows HQ's own addresses and PostHog's, and nothing else", async () => {
@@ -373,6 +376,13 @@ describe("Content security policy (criterion 6)", () => {
       "https://us-assets.i.posthog.com",
     );
     expect(directives["connect-src"]).toContain("'self'");
+    // R2 is for uploading and showing images only, never for scripts.
+    expect(directives["connect-src"]).toContain(R2);
+    expect(directives["img-src"]).toContain(R2);
+    for (const [name, sources] of Object.entries(directives)) {
+      if (!["connect-src", "img-src"].includes(name))
+        expect(sources, `${name} allows R2`).not.toContain(R2);
+    }
     expect(directives["script-src"].join(" ")).not.toContain("unsafe-eval");
   });
 
