@@ -42,8 +42,14 @@ export async function appLook(): Promise<AppLook> {
   const color = /^#[0-9a-f]{6}$/i.test(settings.color)
     ? settings.color
     : CHAPTER_SETTING_DEFAULTS.color;
+  // Until the chapter saves its own name, CHAPTER_NAME (docs/setup-accounts.md)
+  // names the installed app, as it names the About page.
+  const name =
+    settings.name === CHAPTER_SETTING_DEFAULTS.name
+      ? process.env.CHAPTER_NAME?.trim() || settings.name
+      : settings.name;
   return {
-    name: appName(settings),
+    name: appName({ name }),
     color,
     logoFileKey: settings.logoFileKey,
     version: createHash("sha256")

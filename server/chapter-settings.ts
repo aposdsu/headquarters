@@ -28,10 +28,8 @@ export type ChapterSettings = {
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
-  // CHAPTER_NAME (docs/setup-accounts.md) until the chapter saves its own, so
-  // the app is called the same on the About page, in the app and when
-  // installed. "Chapter" is placeholder copy: not from the brief or DESIGN.md.
-  name: process.env.CHAPTER_NAME?.trim() || "Chapter",
+  // Placeholder copy: not from the brief or DESIGN.md.
+  name: "Chapter",
   timeZone: "UTC",
   // DESIGN.md's fg-default: neutral until the chapter picks its color.
   color: "#1F2328",
