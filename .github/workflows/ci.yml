@@ -38,7 +38,9 @@ jobs:
     timeout-minutes: 15
     services: &postgres
       postgres:
-        image: postgres:17
+        # Docker's official image from Amazon's public mirror, not Docker Hub:
+        # Docker Hub's server errors on pulls knocked PRs out of the merge queue.
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: app

@@ -86,7 +86,7 @@ try {
       "POSTGRES_DB=app",
       "--publish",
       "127.0.0.1::5432",
-      "postgres:17",
+      "public.ecr.aws/docker/library/postgres:17",
     ],
     { stdio: ["ignore", "ignore", "inherit"] },
   );
