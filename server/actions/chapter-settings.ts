@@ -96,6 +96,7 @@ export const setChapterLogo = defineAction({
   name: "chapter-settings.set-logo",
   input: z.object({ fileId: z.uuid().nullable() }),
   permission: "change-chapter-settings",
+  feature: "chapter-setup",
   run: async ({ tx, actor, input }) => {
     const [current] = await tx
       .select({ value: chapterSettings.value })

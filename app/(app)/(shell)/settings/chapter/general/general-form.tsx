@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { prepareLogo } from "@/lib/prepare-logo";
 import { US_TIME_ZONES } from "@/lib/time-zones";
-import { cn } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
 import { saveGeneral, startLogoUpload } from "../../actions";
 
@@ -88,13 +88,15 @@ export function GeneralForm({
       return;
     }
     try {
-      const link = await startLogoUpload({
-        kind: "logo",
-        contentType: "image/png",
-        size: prepared.blob.size,
-        belongsToType: "chapter-settings",
-        belongsToId: CHAPTER,
-      });
+      const link = await within15s(
+        startLogoUpload({
+          kind: "logo",
+          contentType: "image/png",
+          size: prepared.blob.size,
+          belongsToType: "chapter-settings",
+          belongsToId: CHAPTER,
+        }),
+      );
       if (!link.ok) {
         const reason =
           link.error === "invalid-input" ? link.fieldErrors.size?.[0] : null;
@@ -107,6 +109,7 @@ export function GeneralForm({
         method: "PUT",
         body: prepared.blob,
         headers: { "content-type": "image/png" },
+        signal: AbortSignal.timeout(15_000),
       });
       if (!put.ok) throw new Error(`Upload answered ${put.status}.`);
       if (logo.kind === "new") URL.revokeObjectURL(logo.preview);
@@ -143,13 +146,15 @@ export function GeneralForm({
     }
     setSaving(true);
     try {
-      const result = await saveGeneral({
-        name: fields.name.trim(),
-        timeZone: fields.timeZone,
-        color: fields.color.trim(),
-        ...(logo.kind === "new" && { logoFileId: logo.fileId }),
-        ...(logo.kind === "removed" && { logoFileId: null }),
-      });
+      const result = await within15s(
+        saveGeneral({
+          name: fields.name.trim(),
+          timeZone: fields.timeZone,
+          color: fields.color.trim(),
+          ...(logo.kind === "new" && { logoFileId: logo.fileId }),
+          ...(logo.kind === "removed" && { logoFileId: null }),
+        }),
+      );
       if (result.ok) {
         setLogo({ kind: "saved" });
         setChecked(false);

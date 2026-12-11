@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh, updateTag } from "next/cache";
-import type { Action } from "@/server/actions/define";
+import type { Action, ActionResult } from "@/server/actions/define";
 import {
   changeChapterSettings,
   setChapterLogo,
@@ -16,6 +16,8 @@ import {
   setMenuPageShown,
 } from "@/server/actions/menu";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
+import { loadAccess } from "@/server/permissions/check";
 import { getRequestActor } from "@/server/request";
 
 // The Settings screens' Server Actions: each calls its action for whoever is
@@ -28,30 +30,58 @@ async function run<T>(action: Action<T>, input: unknown) {
   return result;
 }
 
+/** A step's refusal, thrown to undo the whole save and then returned. */
+class Refused extends Error {
+  readonly result: ActionResult<unknown>;
+  constructor(result: ActionResult<unknown>) {
+    super("Refused.");
+    this.result = result;
+  }
+}
+
 /**
  * Saves General: the name, time zone and color, then the logo when it
- * changed (`logoFileId` is a new upload, or null to remove the logo).
+ * changed (`logoFileId` is a new upload, or null to remove the logo). One
+ * transaction, so a refused logo leaves nothing saved, its upload included.
  */
 export async function saveGeneral(input: unknown) {
   const { logoFileId, ...fields } = (input ?? {}) as Record<string, unknown>;
   const db = getDb();
   const actor = await getRequestActor();
-  const saved = await changeChapterSettings(db, actor, fields);
-  if (!saved.ok) return saved;
+  // changeChapterSettings isn't behind chapter-setup (setup and other
+  // tickets use it), so this screen's save checks the switch itself.
+  if (
+    actor &&
+    !(await isOn(db, "chapter-setup", await loadAccess(db, actor.memberId)))
+  ) {
+    return { ok: false, error: "not-found" } as const;
+  }
+  const step = async <T>(result: Promise<ActionResult<T>>) => {
+    const r = await result;
+    if (!r.ok) throw new Refused(r);
+    return r;
+  };
+  let saved: ActionResult<unknown>;
+  try {
+    saved = await db.transaction(async (tx) => {
+      const changed = await step(changeChapterSettings(tx, actor, fields));
+      // Confirmed only now, so an upload that's never saved is swept a day later.
+      if (typeof logoFileId === "string") {
+        await step(confirmUpload(tx, actor, { fileId: logoFileId }));
+      }
+      if (logoFileId !== undefined) {
+        await step(setChapterLogo(tx, actor, { fileId: logoFileId }));
+      }
+      return changed;
+    });
+  } catch (error) {
+    if (error instanceof Refused) return error.result;
+    throw error;
+  }
   // #52's cached manifest and icons (APP_LOOK_TAG in server/app-icons.tsx).
   updateTag("app-look");
-  if (logoFileId === undefined) {
-    refresh();
-    return saved;
-  }
-  // Confirmed only now, so an upload that's never saved is swept a day later.
-  if (typeof logoFileId === "string") {
-    const confirmed = await confirmUpload(db, actor, { fileId: logoFileId });
-    if (!confirmed.ok) return confirmed;
-  }
-  const logo = await setChapterLogo(db, actor, { fileId: logoFileId });
   refresh();
-  return logo.ok ? saved : logo;
+  return saved;
 }
 
 export const startLogoUpload = async (input: unknown) =>

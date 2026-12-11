@@ -27,7 +27,7 @@
 //   - A non-square logo shows "Your logo isn't square, so HQ fits it inside the
 //     square." and the saved file is a 512 x 512 PNG with transparent edges
 //     (the e2e server has no R2).
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deflateSync } from "node:zlib";
 import { createFakeR2 } from "./support/fake-r2.ts";
 
@@ -45,8 +45,18 @@ type Opened = {
   close: () => Promise<void>;
 };
 
+// The e2e run sets APP_SWITCHES=on, which overrides the switch table; clear it
+// so the switch states these tests set up are the real ones.
+let savedSwitches: string | undefined;
+beforeEach(() => {
+  savedSwitches = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+});
+
 const open: Opened[] = [];
 afterEach(async () => {
+  if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = savedSwitches;
   try {
     (await load("@root/server/clock.ts")).unpinClock();
     (await load("@root/server/storage/client.ts")).resetStorage();

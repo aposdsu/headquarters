@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import type { MenuLink, MenuPage, MenuPageGroup } from "@/server/menu";
 import {
   addLink,
@@ -52,7 +52,7 @@ const FAILED = "Couldn't save the menu. Try again.";
 /** Runs a change, then says so in a toast; errors get the failure toast. */
 async function change(send: () => Promise<Result>, done: string) {
   try {
-    const result = await send();
+    const result = await within15s(send());
     if (!result.ok) throw new Error(result.error);
     toast.success(done);
     return true;
@@ -466,7 +466,7 @@ function LinkForm({
     setSaving(true);
     try {
       const input = { id, name: name.trim(), url: url.trim() };
-      const result = await (isNew ? addLink(input) : editLink(input));
+      const result = await within15s(isNew ? addLink(input) : editLink(input));
       if (result.ok) {
         toast.success(
           isNew ? "Link added. Members see it in their menu." : "Saved.",
