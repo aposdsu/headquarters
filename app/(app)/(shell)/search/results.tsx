@@ -152,7 +152,7 @@ export function SearchResults({
   } else if (!withResults.length) {
     body = (
       <div className="flex flex-col items-center gap-4 p-8 text-center text-fg-muted">
-        <p>Nothing matches &ldquo;{q}&rdquo;.</p>
+        <p>Nothing matches &quot;{q}&quot;.</p>
         {chosen.length > 0 && (
           <button type="button" onClick={clear} className={CONTROL}>
             Clear filters

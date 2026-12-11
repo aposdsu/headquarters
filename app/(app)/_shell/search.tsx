@@ -311,7 +311,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
       </div>
     );
   } else if (current && !options.length) {
-    body = <Note>Nothing matches &ldquo;{cut(q)}&rdquo;.</Note>;
+    body = <Note>Nothing matches &quot;{cut(q)}&quot;.</Note>;
   } else if (!options.length) {
     body = slow ? <Skeleton /> : <div className="h-8" />;
   } else {
@@ -362,7 +362,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
         >
           <Search aria-hidden className="size-4 shrink-0" />
           <span className="truncate">
-            See all results for &ldquo;{cut(q)}&rdquo;
+            See all results for &quot;{cut(q)}&quot;
           </span>
         </Option>
       </ul>
