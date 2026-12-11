@@ -70,26 +70,33 @@ export function AccountMenu({
     // Not modal: a modal menu hides the rest of the page from screen readers
     // with aria-hidden while its links stay focusable.
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger
-        className={cn(
-          "flex items-center rounded-md hover:bg-control-hover",
-          variant === "avatar" && "size-11 justify-center rounded-full",
-          variant === "sidebar" && "min-h-10 w-full gap-2 px-2 text-left",
-          variant === "strip" && "size-10 justify-center",
-        )}
-      >
-        <Avatar size={variant === "avatar" ? 32 : 24} />
-        {variant !== "sidebar" && (
-          <span className="sr-only">{member.name}</span>
-        )}
-        {variant === "sidebar" && (
-          <>
-            <span className="min-w-0 flex-1 truncate font-semibold">
-              {member.name}
-            </span>
-            <ChevronsUpDown aria-hidden className="size-4 text-fg-muted" />
-          </>
-        )}
+      {/* Without JavaScript, the trigger is a link to the menu page, which
+          has the same choices ((shell)/menu/page.tsx). */}
+      <DropdownMenuTrigger asChild>
+        <a
+          href="/menu"
+          role="button"
+          onClick={(e) => e.preventDefault()}
+          className={cn(
+            "flex items-center rounded-md hover:bg-control-hover",
+            variant === "avatar" && "size-11 justify-center rounded-full",
+            variant === "sidebar" && "min-h-10 w-full gap-2 px-2 text-left",
+            variant === "strip" && "size-10 justify-center",
+          )}
+        >
+          <Avatar size={variant === "avatar" ? 32 : 24} />
+          {variant !== "sidebar" && (
+            <span className="sr-only">{member.name}</span>
+          )}
+          {variant === "sidebar" && (
+            <>
+              <span className="min-w-0 flex-1 truncate font-semibold">
+                {member.name}
+              </span>
+              <ChevronsUpDown aria-hidden className="size-4 text-fg-muted" />
+            </>
+          )}
+        </a>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side={variant === "avatar" ? "bottom" : "top"}

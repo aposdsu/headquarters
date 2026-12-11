@@ -11,11 +11,18 @@ import {
   PanelLeftOpen,
   Search,
   Settings,
+  User,
   X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { LogoMark } from "@/components/logo-mark";
 import {
   Sheet,
@@ -27,6 +34,7 @@ import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { parentOf } from "@/server/menu";
 import { AccountMenu, useSignOut } from "./account-menu";
+import { signOutAction } from "./sign-out-action";
 import type { Shell } from "./load";
 import {
   ICONS,
@@ -130,6 +138,35 @@ function HomeLink({
       <LogoMark className={logo} />
       {name}
     </Link>
+  );
+}
+
+/**
+ * Opens a drawer or sheet; without JavaScript it's a link to the menu page,
+ * which lists the same pages ((shell)/menu/page.tsx).
+ */
+function MenuPageLink({
+  onOpen,
+  ...props
+}: { onOpen: () => void } & Omit<ComponentProps<"a">, "href" | "role">) {
+  return (
+    <a
+      {...props}
+      href="/menu"
+      role="button"
+      aria-haspopup="dialog"
+      onClick={(e) => {
+        e.preventDefault();
+        onOpen();
+      }}
+      onKeyDown={(e) => {
+        // A button opens on Space too; a link only on Enter.
+        if (e.key === " ") {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+    />
   );
 }
 
@@ -329,14 +366,13 @@ function AppBar() {
         </Link>
       ) : (
         <>
-          <button
-            type="button"
+          <MenuPageLink
             aria-label="Open menu"
-            onClick={() => setDrawerOpen(true)}
+            onOpen={() => setDrawerOpen(true)}
             className={cn(iconButton, "size-11 text-fg-default md:hidden")}
           >
             <PanelLeft aria-hidden className="size-5" />
-          </button>
+          </MenuPageLink>
           <HomeLink
             className="absolute left-1/2 min-h-11 -translate-x-1/2 md:hidden"
             logo="size-7"
@@ -373,7 +409,13 @@ function AppBar() {
 }
 
 /** The last group of the drawer and More: Settings, Help and Sign out. */
-function AccountGroup({ itemClass }: { itemClass: string }) {
+function AccountGroup({
+  itemClass,
+  withProfile = false,
+}: {
+  itemClass: string;
+  withProfile?: boolean;
+}) {
   const signOut = useSignOut();
   const item = cn(
     "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover",
@@ -383,6 +425,12 @@ function AccountGroup({ itemClass }: { itemClass: string }) {
   return (
     <>
       <hr className="my-2 border-border-muted" />
+      {withProfile && (
+        <Link href="/profile" className={item}>
+          <User aria-hidden className={icon} />
+          Your profile
+        </Link>
+      )}
       <Link href="/settings" className={item}>
         <Settings aria-hidden className={icon} />
         Settings
@@ -391,10 +439,37 @@ function AccountGroup({ itemClass }: { itemClass: string }) {
         <CircleQuestionMark aria-hidden className={icon} />
         Help
       </Link>
-      <button type="button" onClick={signOut} className={item}>
-        <LogOut aria-hidden className={icon} />
-        Sign out
-      </button>
+      {/* Posts without JavaScript; with it, signs out in place (useSignOut). */}
+      <form
+        action={signOutAction}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void signOut();
+        }}
+      >
+        <button type="submit" className={item}>
+          <LogOut aria-hidden className={icon} />
+          Sign out
+        </button>
+      </form>
+    </>
+  );
+}
+
+/** The menu page (/menu): the drawer's contents, for when JavaScript is off. */
+export function MenuPageContent() {
+  const { appName, menu } = useShell();
+  return (
+    <>
+      <Link
+        href="/search"
+        className="mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
+      >
+        <Search aria-hidden className="size-4" />
+        Search {appName}
+      </Link>
+      <NavGroups groups={menu} size="drawer" />
+      <AccountGroup itemClass="min-h-10" withProfile />
     </>
   );
 }
@@ -432,7 +507,7 @@ function MenuDrawer({
             className="mt-3 mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
           >
             <Search aria-hidden className="size-4" />
-            Search HQ
+            Search {appName}
           </Link>
           <NavGroups groups={menu} size="drawer" onNavigate={close} />
           <AccountGroup itemClass="min-h-10" />
@@ -481,9 +556,8 @@ function Rail() {
           </Link>
         );
       })}
-      <button
-        type="button"
-        onClick={() => setMoreOpen(true)}
+      <MenuPageLink
+        onOpen={() => setMoreOpen(true)}
         className={cn(
           railItem,
           moreCurrent && "bg-control-hover font-semibold text-fg-default",
@@ -491,7 +565,7 @@ function Rail() {
       >
         <Ellipsis aria-hidden className="size-6" />
         More
-      </button>
+      </MenuPageLink>
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
         <SheetContent className="text-[15px] leading-[22px]">
           <div className="flex shrink-0 items-center justify-between p-4">

@@ -36,6 +36,14 @@ async function route(request: NextRequest): Promise<Response> {
     return NextResponse.redirect(signIn);
   }
 
+  // `/` is home for a signed-in member and the static sign-in screen for
+  // everyone else (ADR 0002), chosen from the cookie alone.
+  if (pathname === "/" && !getSessionCookie(request)) {
+    return NextResponse.rewrite(
+      new URL(`/sign-in${request.nextUrl.search}`, request.url),
+    );
+  }
+
   // Test-only pages and switched-off features answer 404 before they render.
   if ((await featureGate(pathname, request.headers)) === "not-found") {
     // Next's own not-found route: it renders app's not-found page with a 404.

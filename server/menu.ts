@@ -192,6 +192,7 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
   { label: "Search", href: "/search" },
   { label: "Your profile", href: "/profile" },
   { label: "Settings", href: "/settings" },
+  { label: "Menu", href: "/menu" },
 ];
 
 /**

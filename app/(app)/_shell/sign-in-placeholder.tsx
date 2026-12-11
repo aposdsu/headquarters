@@ -1,7 +1,8 @@
 import Image from "next/image";
 
-// The sign-in screen at `/` for anyone signed out. #42 builds it; the
-// starter page stands in until then.
+// The sign-in screen: built static at /sign-in, which the proxy shows at `/`
+// with no session cookie, and shown by the shell's layout when a cookie's
+// session has ended. #42 builds it; the starter page stands in until then.
 export function SignInPlaceholder() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center bg-zinc-50 font-sans dark:bg-black">

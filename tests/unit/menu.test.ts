@@ -89,13 +89,21 @@ describe("isSignedInPath", () => {
       "/members/tree",
       "/admin/audit",
       "/settings",
+      "/menu",
     ]) {
       expect(isSignedInPath(path), path).toBe(true);
     }
   });
 
   it("leaves out home, the public pages and look-alike addresses", () => {
-    for (const path of ["/", "/about", "/privacy", "/health", "/tasksx"]) {
+    for (const path of [
+      "/",
+      "/sign-in",
+      "/about",
+      "/privacy",
+      "/health",
+      "/tasksx",
+    ]) {
       expect(isSignedInPath(path), path).toBe(false);
     }
   });
