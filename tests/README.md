@@ -51,7 +51,7 @@ Pictures depend on the operating system's fonts, so they're only taken on Linux.
 2. Run `pnpm screenshots:update`.
 3. Check the changed `.png` files in the pull request's diff, and commit them.
 
-On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On Windows and macOS `scripts/on-linux.ts` runs the same command inside Playwright's Linux image, so Docker must be running. It rewrites only the pictures that changed.
+On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On Windows and macOS `scripts/on-linux.ts` runs the same command inside Playwright's Linux image, so Docker must be running. It copies the worktree's files into the container instead of mounting the folder (see the file sharing rule above) and copies `tests/screenshots/` back, so only the pictures that changed are rewritten.
 
 ## Rules from later tickets
 
