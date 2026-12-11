@@ -38,3 +38,4 @@ On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On
 ## Rules from later tickets
 
 - #35: PostHog loads only when `VERCEL_ENV=production` and a member is signed in (never decided by page address). Every page carries the content security policy from `server/csp.ts`; a new outside address needs its ticket to change that test's allowed list. The public surface is in the header of `acceptance/35-posthog.test.ts`.
+- #58: backup tests (`acceptance/58-*.test.ts`) need bash, gpg, pg_dump, pg_restore, psql and a Postgres server; they skip locally without them and fail when `CI` is set. **Manual check, criterion 2 (can't be automated):** in Cloudflare, open the backup bucket's Settings, then Object lifecycle rules, and confirm a rule deletes objects 30 days after upload. Write what you saw on the ticket.

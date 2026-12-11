@@ -63,6 +63,13 @@ jobs:
         run: |
           v="$(node -p "require('./package.json').devDependencies['@playwright/test']")"
           pnpm dlx "playwright@$v" install-deps chromium
+      # The backup scripts' tests (#58) dump and restore the Postgres 17 service,
+      # and the runner's own pg_dump is older, so it would refuse.
+      - name: Install the Postgres 17 client
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       # Migrate and seed before the commands below: tests and e2e expect the
       # made-up chapter to be there.
       - name: Set up the throwaway database

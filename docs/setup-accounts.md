@@ -39,6 +39,10 @@ As a Workspace admin, in the Google Admin console:
 5. If `services@` signed up with a password rather than through Google, turn on two-step sign-in under its **User settings › Authentication**.
 6. Turn on R2, then set a **$1 budget alert** under **Billing**. R2 has no spending cap, so the alert is how you find out it has started charging. Alerts go to `services@`'s inbox, so forward them to the maintainer.
 7. Make API tokens at the **account** level (**Manage account › Account API tokens**), never under a person's profile, so they keep working when people leave.
+8. **The backup bucket.** A GitHub Actions workflow backs up the production database every night into its own bucket (`docs/adr/0005-background-jobs.md`):
+   1. **R2 › Create bucket**. Name `<slug>-backups`, location **Automatic**, storage class **Standard**. Leave public access and the `r2.dev` address off: the bucket stays private.
+   2. In the bucket, open **Settings › Object lifecycle rules › Add rule**. Name it `Delete after 30 days`, apply it to every object (no prefix), and set it to delete objects 30 days after upload. Save. Keep the default rule that ends unfinished uploads after 7 days.
+   3. **R2 › Manage API tokens › Create Account API token**. Name it `<slug>-backups`, with permission **Object Read & Write**, **Apply to specific buckets only**: `<slug>-backups`, and no expiry. Copy the **Access Key ID** and **Secret Access Key** straight into the GitHub secrets in section 10: the secret is shown once. This token is separate from the app's own, so the app can never read or delete backups, and the backup can't touch the files buckets.
 
 ## 3. Neon (the database)
 
@@ -159,7 +163,21 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 | `GOOGLE_TOKEN_ENCRYPTION_KEY` | Encrypts the refresh tokens of HQ's own Google accounts. Changing it means connecting both accounts again | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | No |
 | `GOOGLE_API_KEY` | The internal project's API key, for the daily shared-file check (#143) | Google Cloud › `aposdsu-app-internal` › **APIs & Services › Credentials › Create credentials › API key**, restricted to the Google Drive API | Yes | No |
 
-Still to name when their tickets come: the members project's sign-in id and secret (they need the app's return addresses first) and the backup bucket's key.
+### The nightly backup's secrets, in GitHub
+
+The backup runs in GitHub Actions (`.github/workflows/backup.yml`), not in the app, so its keys are **GitHub repository secrets**, never Vercel variables. In the repository, open **Settings › Secrets and variables › Actions › New repository secret** and add each one, named exactly as below. They're all secrets, even the ones that aren't, because GitHub hides a secret's value wherever it would show in the public logs. Named 2026-12-10 with ticket #58.
+
+| Secret | What it is | Where to find it |
+|---|---|---|
+| `BACKUP_DATABASE_URL` | The production database's direct address, which the backup reads | Neon › `<slug>` › **Connect**, pooling off: the same value as production's `DATABASE_URL_UNPOOLED` |
+| `BACKUP_PASSPHRASE` | Encrypts every backup. Without it no backup can be read, so keep a copy in the chapter's password manager too | Make one: `openssl rand -base64 32` |
+| `R2_ACCOUNT_ID` | Cloudflare account | Cloudflare › **R2** overview: the same value as the Vercel variable |
+| `BACKUP_R2_BUCKET` | The backup bucket | `<slug>-backups` |
+| `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` | The `<slug>-backups` token: Object Read & Write on the backup bucket only | Section 2, step 8 |
+
+The app itself needs none of these. Each backup it finishes is written into the production database, and the daily sweep reports to error tracking when the newest one is more than 48 hours old. To restore a backup, follow "Restoring a backup" in the README.
+
+Still to name when their tickets come: the members project's sign-in id and secret (they need the app's return addresses first).
 
 ## 11. Design file password (`DESIGN_PASSWORD`)
 
