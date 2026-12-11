@@ -1,14 +1,31 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+} from "better-auth/api";
+import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { eq } from "drizzle-orm";
 import { getDb, type Database } from "./db/index.ts";
 import {
   accounts,
+  members,
   rateLimits,
   sessions,
   signInMethods,
   verifications,
 } from "./db/schema.ts";
+import { isOn } from "./features/check.ts";
+import {
+  CALENDAR_PROVIDER,
+  CALENDAR_SCOPES,
+  primaryCalendarUser,
+  TOKEN_URL,
+} from "./google/member-calendar.ts";
+import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
+import { loadAccess } from "./permissions/check.ts";
 
 /**
  * HQ's Better Auth settings (docs/adr/0002, 0004, 0012). Better Auth reads its
@@ -57,8 +74,72 @@ export function authOptions(db: Database) {
       // the database on every check and keep Neon awake (docs/adr/0004).
       customRules: { "/get-session": false },
     },
-    plugins: [nextCookies()],
+    account: {
+      // Members' Google tokens are stored encrypted (docs/adr/0006).
+      encryptOAuthTokens: true,
+      accountLinking: {
+        // A member's Google Calendar can be any Google account, not only
+        // their sign-in address (DESIGN.md › Google Calendar settings).
+        // Google sign-in, when it's built, checks the address itself.
+        allowDifferentEmails: true,
+      },
+    },
+    hooks: { before: onlyLinkCalendars(db) },
+    plugins: [
+      nextCookies(),
+      // A member's own Google Calendar (#113): the external members project,
+      // reading only, connected from Google Calendar settings.
+      genericOAuth({
+        config: [
+          {
+            providerId: CALENDAR_PROVIDER,
+            clientId: process.env.GOOGLE_MEMBERS_CLIENT_ID ?? "",
+            clientSecret: process.env.GOOGLE_MEMBERS_CLIENT_SECRET ?? "",
+            authorizationUrl: `${googleConsentOrigin()}/o/oauth2/v2/auth`,
+            tokenUrl: googleUrl(TOKEN_URL),
+            scopes: CALENDAR_SCOPES,
+            // A refresh token, so HQ can read later without asking again.
+            accessType: "offline",
+            prompt: "consent",
+            getUserInfo: async (tokens) =>
+              tokens.accessToken
+                ? primaryCalendarUser(tokens.accessToken)
+                : null,
+            disableSignUp: true,
+            disableImplicitSignUp: true,
+          },
+        ],
+      }),
+    ],
   } satisfies BetterAuthOptions;
+}
+
+/**
+ * The calendar connection is only ever linked to a signed-in member, from
+ * Google Calendar settings, while `calendar-reading` is on for them. It can't
+ * sign anyone in, and it's removed only by disconnecting, which also revokes
+ * it with Google (server/actions/google-calendar.ts).
+ */
+function onlyLinkCalendars(db: Database) {
+  return createAuthMiddleware(async (ctx) => {
+    const body = (ctx.body ?? {}) as {
+      provider?: unknown;
+      providerId?: unknown;
+    };
+    if ((body.provider ?? body.providerId) !== CALENDAR_PROVIDER) return;
+    if (ctx.path === "/link-social") {
+      const session = await getSessionFromCtx(ctx);
+      const [member] = session
+        ? await db
+            .select({ id: members.id })
+            .from(members)
+            .where(eq(members.accountId, session.user.id))
+        : [];
+      const access = member ? await loadAccess(db, member.id) : null;
+      if (access && (await isOn(db, "calendar-reading", access))) return;
+    }
+    throw new APIError("NOT_FOUND");
+  });
 }
 
 export function createAuth(db: Database) {

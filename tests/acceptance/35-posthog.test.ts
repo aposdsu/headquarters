@@ -345,6 +345,7 @@ describe("Content security policy (criterion 6)", () => {
     ) as Record<string, string[]>;
   }
   const R2 = "https://*.r2.cloudflarestorage.com";
+  const GOOGLE = "https://accounts.google.com";
   const ALLOWED = new Set([
     "'self'",
     "'none'",
@@ -356,6 +357,8 @@ describe("Content security policy (criterion 6)", () => {
     "https://us-assets.i.posthog.com",
     // Cloudflare R2 (#36): uploads go straight to it, images show from it.
     R2,
+    // Google's consent screen (#113): connecting posts a form that redirects there.
+    GOOGLE,
   ]);
 
   it("Confirm the policy allows HQ's own addresses and PostHog's, and nothing else", async () => {
@@ -384,6 +387,12 @@ describe("Content security policy (criterion 6)", () => {
         expect(sources, `${name} allows R2`).not.toContain(R2);
     }
     expect(directives["script-src"].join(" ")).not.toContain("unsafe-eval");
+    // Google's address (#113) is for the connect form's redirect only.
+    expect(directives["form-action"]).toContain(GOOGLE);
+    for (const [name, sources] of Object.entries(directives)) {
+      if (name !== "form-action")
+        expect(sources, `${name} allows Google`).not.toContain(GOOGLE);
+    }
   });
 
   it("Confirm every page is served with the policy header, whatever its address", async () => {

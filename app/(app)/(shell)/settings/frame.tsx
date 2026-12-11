@@ -1,6 +1,12 @@
 "use client";
 
-import { ChevronRight, Lock, PanelLeft, Settings } from "lucide-react";
+import {
+  Calendar,
+  ChevronRight,
+  Lock,
+  PanelLeft,
+  Settings,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -12,7 +18,21 @@ import type { SettingsGroup } from "./groups";
 // tablet and desktop the page is "Settings" with the sub-navigation beside
 // the group, whose name is an h2.
 
-const GROUP_ICONS = { settings: Settings, "panel-left": PanelLeft };
+const GROUP_ICONS = {
+  calendar: Calendar,
+  settings: Settings,
+  "panel-left": PanelLeft,
+};
+
+/** The groups under their headings, You before Chapter, leaving out empty ones. */
+function bySection(groups: SettingsGroup[]) {
+  return (["You", "Chapter"] as const)
+    .map((section) => ({
+      section,
+      groups: groups.filter((g) => g.section === section),
+    }))
+    .filter((s) => s.groups.length > 0);
+}
 
 export function SettingsFrame({
   groups,
@@ -48,30 +68,34 @@ export function SettingsFrame({
             aria-label="Settings"
             className="hidden shrink-0 md:block md:w-[200px] lg:w-[220px]"
           >
-            <h2 className="px-2 pb-1 text-sm leading-5 font-semibold text-fg-muted lg:text-xs lg:leading-[18px]">
-              Chapter
-            </h2>
-            <ul>
-              {groups.map((g) => {
-                const Icon = GROUP_ICONS[g.icon];
-                const isCurrent = g === current;
-                return (
-                  <li key={g.slug}>
-                    <Link
-                      href={g.href}
-                      aria-current={isCurrent ? "page" : undefined}
-                      className={cn(
-                        "flex min-h-11 items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover lg:min-h-8 lg:text-sm",
-                        isCurrent && "bg-control-hover font-semibold",
-                      )}
-                    >
-                      <Icon aria-hidden className="size-4 text-fg-muted" />
-                      {g.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            {bySection(groups).map(({ section, groups }, i) => (
+              <div key={section} className={cn(i > 0 && "mt-4")}>
+                <h2 className="px-2 pb-1 text-sm leading-5 font-semibold text-fg-muted lg:text-xs lg:leading-[18px]">
+                  {section}
+                </h2>
+                <ul>
+                  {groups.map((g) => {
+                    const Icon = GROUP_ICONS[g.icon];
+                    const isCurrent = g === current;
+                    return (
+                      <li key={g.slug}>
+                        <Link
+                          href={g.href}
+                          aria-current={isCurrent ? "page" : undefined}
+                          className={cn(
+                            "flex min-h-11 items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover lg:min-h-8 lg:text-sm",
+                            isCurrent && "bg-control-hover font-semibold",
+                          )}
+                        >
+                          <Icon aria-hidden className="size-4 text-fg-muted" />
+                          {g.label}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
           </nav>
         )}
         <div className="min-w-0 flex-1 md:max-w-[640px]">
@@ -96,43 +120,53 @@ export function SettingsFrame({
 }
 
 /** Phones: the groups as link rows under their heading (`/settings`). */
-export function SettingsList({ groups }: { groups: SettingsGroup[] }) {
+export function SettingsList({ groups: all }: { groups: SettingsGroup[] }) {
   return (
-    <section aria-labelledby="settings-chapter" className="md:hidden">
-      <h2
-        id="settings-chapter"
-        className="mt-2 mb-2 text-[13px] leading-[18px] font-semibold text-fg-muted"
-      >
-        Chapter
-      </h2>
-      <ul className="overflow-hidden rounded-md border border-border-default">
-        {groups.map((g) => {
-          const Icon = GROUP_ICONS[g.icon];
-          return (
-            <li key={g.slug} className="border-border-muted not-first:border-t">
-              <Link
-                href={g.href}
-                className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
-              >
-                <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] leading-5 font-semibold">
-                    {g.label}
-                  </span>
-                  <span className="block truncate text-[13px] leading-[18px] text-fg-muted">
-                    {g.summary}
-                  </span>
-                </span>
-                <ChevronRight
-                  aria-hidden
-                  className="size-4 shrink-0 text-fg-muted"
-                />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <div className="flex flex-col gap-6 md:hidden">
+      {bySection(all).map(({ section, groups }) => (
+        <section key={section} aria-labelledby={`settings-${section}`}>
+          <h2
+            id={`settings-${section}`}
+            className="mt-2 mb-2 text-[13px] leading-[18px] font-semibold text-fg-muted"
+          >
+            {section}
+          </h2>
+          <ul className="overflow-hidden rounded-md border border-border-default">
+            {groups.map((g) => {
+              const Icon = GROUP_ICONS[g.icon];
+              return (
+                <li
+                  key={g.slug}
+                  className="border-border-muted not-first:border-t"
+                >
+                  <Link
+                    href={g.href}
+                    className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+                  >
+                    <Icon
+                      aria-hidden
+                      className="size-4 shrink-0 text-fg-muted"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] leading-5 font-semibold">
+                        {g.label}
+                      </span>
+                      <span className="block truncate text-[13px] leading-[18px] text-fg-muted">
+                        {g.summary}
+                      </span>
+                    </span>
+                    <ChevronRight
+                      aria-hidden
+                      className="size-4 shrink-0 text-fg-muted"
+                    />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 

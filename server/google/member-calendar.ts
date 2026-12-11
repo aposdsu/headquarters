@@ -1,0 +1,324 @@
+import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { hiddenGoogleCalendars, members, signInMethods } from "../db/schema.ts";
+import { googleUrl } from "./urls.ts";
+
+// A member's own Google Calendar (#113, docs/adr/0006, 0008): connected
+// through the external "members" project with Better Auth, which keeps the
+// tokens encrypted (server/auth.ts). HQ reads the member's calendars and
+// events from Google whenever they look and stores none of them.
+
+/** Better Auth's provider id for the connection, and the `account` rows' provider_id. */
+export const CALENDAR_PROVIDER = "google-calendar";
+
+/** Everything HQ asks Google for: the list of calendars and their events, read only. */
+export const CALENDAR_SCOPES = [
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+  "https://www.googleapis.com/auth/calendar.events.readonly",
+];
+
+export const CALENDAR_LIST_URL =
+  "https://www.googleapis.com/calendar/v3/users/me/calendarList";
+export const TOKEN_URL = "https://oauth2.googleapis.com/token";
+
+// A page waits this long for Google, all calls together, then shows the
+// chapter's part without the member's own events.
+const TIMEOUT_MS = 5_000;
+// An access token this close to expiring is refreshed first.
+const EXPIRY_MARGIN_MS = 60_000;
+
+type Env = Record<string, string | undefined>;
+
+export type MemberGoogleDeps = {
+  fetch?: typeof fetch;
+  env?: Env;
+  timeoutMs?: number;
+};
+
+export type GoogleCalendar = { id: string; name: string; shown: boolean };
+
+export type GoogleEvent = {
+  calendarId: string;
+  calendarName: string;
+  title: string;
+  /**
+   * When it starts and ends. An all-day event's are midnight UTC of its first
+   * day and of the day after its last, since Google gives only dates.
+   */
+  start: Date;
+  end: Date;
+  allDay: boolean;
+};
+
+export type OwnEvents =
+  | { status: "not-connected" }
+  | { status: "ok"; calendars: GoogleCalendar[]; events: GoogleEvent[] }
+  /** Google was slow, down or answered something unexpected. */
+  | { status: "failed" }
+  /** Google revoked HQ's access, or the member didn't grant all of it. */
+  | { status: "access-ended" };
+
+export type CalendarConnection = { email: string; connectedAt: Date };
+
+async function connectionRow(db: Database, memberId: string) {
+  const [row] = await db
+    .select({
+      id: signInMethods.id,
+      email: signInMethods.accountId,
+      accessToken: signInMethods.accessToken,
+      refreshToken: signInMethods.refreshToken,
+      expiresAt: signInMethods.accessTokenExpiresAt,
+      scope: signInMethods.scope,
+      createdAt: signInMethods.createdAt,
+    })
+    .from(signInMethods)
+    .innerJoin(members, eq(members.accountId, signInMethods.userId))
+    .where(
+      and(
+        eq(members.id, memberId),
+        eq(signInMethods.providerId, CALENDAR_PROVIDER),
+      ),
+    );
+  return row ?? null;
+}
+
+/** The Google account the member connected, or null. Calls nothing outside HQ. */
+export async function getCalendarConnection(
+  db: Database,
+  memberId: string,
+): Promise<CalendarConnection | null> {
+  const row = await connectionRow(db, memberId);
+  return row ? { email: row.email, connectedAt: row.createdAt } : null;
+}
+
+/** Better Auth's token encryption (account.encryptOAuthTokens), keyed by BETTER_AUTH_SECRET. */
+export function decryptToken(stored: string, env: Env = process.env) {
+  return symmetricDecrypt({ key: env.BETTER_AUTH_SECRET ?? "", data: stored });
+}
+
+/** Thrown inside loadOwnEvents; never leaves it. */
+class AccessEnded extends Error {}
+
+/**
+ * The member's Google calendars and, from the ones they show, their events
+ * between `from` and `to`, read from Google now. Never throws for Google's
+ * sake: a slow or failing Google is `failed`, so the page still works.
+ */
+export async function loadOwnEvents(
+  db: Database,
+  memberId: string,
+  /** Without a range, only the calendars are read (Google Calendar settings). */
+  range: { from: Date; to: Date } | null,
+  deps: MemberGoogleDeps = {},
+): Promise<OwnEvents> {
+  const row = await connectionRow(db, memberId);
+  if (!row) return { status: "not-connected" };
+  const granted = (row.scope ?? "").split(/[ ,]/);
+  if (!row.refreshToken || CALENDAR_SCOPES.some((s) => !granted.includes(s))) {
+    return { status: "access-ended" };
+  }
+
+  const env = deps.env ?? process.env;
+  const fetchFn = deps.fetch ?? fetch;
+  const signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
+  const get = async <T>(url: string, token: string, schema: z.ZodType<T>) => {
+    const response = await fetchFn(googleUrl(url, env), {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    if (response.status === 401) throw new AccessEnded();
+    if (!response.ok) throw new Error(`Google answered ${response.status}.`);
+    return schema.parse(await response.json());
+  };
+
+  try {
+    const token = await accessToken(db, row, { env, fetchFn, signal });
+    const hidden = new Set(
+      (
+        await db
+          .select({ id: hiddenGoogleCalendars.calendarId })
+          .from(hiddenGoogleCalendars)
+          .where(eq(hiddenGoogleCalendars.memberId, memberId))
+      ).map((h) => h.id),
+    );
+    const list = await get(
+      `${CALENDAR_LIST_URL}?maxResults=250`,
+      token,
+      CalendarList,
+    );
+    const calendars = list.items.map((c) => ({
+      id: c.id,
+      name: c.summaryOverride ?? c.summary ?? c.id,
+      shown: !hidden.has(c.id),
+    }));
+    if (!range) return { status: "ok", calendars, events: [] };
+    const query = new URLSearchParams({
+      singleEvents: "true",
+      orderBy: "startTime",
+      timeMin: range.from.toISOString(),
+      timeMax: range.to.toISOString(),
+      maxResults: "250",
+    });
+    const perCalendar = await Promise.all(
+      calendars
+        .filter((c) => c.shown)
+        .map(async (c) => {
+          // ponytail: one page of 250 events a calendar a month; follow
+          // nextPageToken if someone's calendar is ever that full.
+          const answer = await get(
+            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(c.id)}/events?${query}`,
+            token,
+            Events,
+          );
+          return answer.items.flatMap((e) => toEvent(e, c));
+        }),
+    );
+    const events = perCalendar
+      .flat()
+      .sort((a, b) => a.start.getTime() - b.start.getTime());
+    return { status: "ok", calendars, events };
+  } catch (error) {
+    if (error instanceof AccessEnded) return { status: "access-ended" };
+    // Slow, down or an unexpected answer. Not reported: Google's being down
+    // isn't a bug, and the page says so to the member.
+    return { status: "failed" };
+  }
+}
+
+/** A current access token, refreshed with the refresh token when it's about to expire. */
+async function accessToken(
+  db: Database,
+  row: NonNullable<Awaited<ReturnType<typeof connectionRow>>>,
+  {
+    env,
+    fetchFn,
+    signal,
+  }: { env: Env; fetchFn: typeof fetch; signal: AbortSignal },
+): Promise<string> {
+  const fresh =
+    row.accessToken &&
+    row.expiresAt &&
+    row.expiresAt.getTime() - EXPIRY_MARGIN_MS > now().getTime();
+  if (fresh) return decryptToken(row.accessToken!, env);
+
+  const response = await fetchFn(googleUrl(TOKEN_URL, env), {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: await decryptToken(row.refreshToken!, env),
+      client_id: env.GOOGLE_MEMBERS_CLIENT_ID ?? "",
+      client_secret: env.GOOGLE_MEMBERS_CLIENT_SECRET ?? "",
+    }).toString(),
+    signal,
+  });
+  const json: unknown = await response.json().catch(() => undefined);
+  if (response.status === 400 && TokenError.safeParse(json).success) {
+    throw new AccessEnded();
+  }
+  if (!response.ok) throw new Error(`Google answered ${response.status}.`);
+  const { access_token, expires_in } = TokenAnswer.parse(json);
+  await db
+    .update(signInMethods)
+    .set({
+      accessToken: await symmetricEncrypt({
+        key: env.BETTER_AUTH_SECRET ?? "",
+        data: access_token,
+      }),
+      accessTokenExpiresAt: new Date(now().getTime() + expires_in * 1000),
+      updatedAt: now(),
+    })
+    .where(eq(signInMethods.id, row.id));
+  return access_token;
+}
+
+const TokenAnswer = z.object({
+  access_token: z.string().min(1),
+  expires_in: z.number().default(3600),
+});
+const TokenError = z.object({ error: z.literal("invalid_grant") });
+
+const CalendarList = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string(),
+        summary: z.string().optional(),
+        summaryOverride: z.string().optional(),
+        primary: z.boolean().optional(),
+      }),
+    )
+    .default([]),
+});
+
+const When = z.object({
+  date: z.string().optional(),
+  dateTime: z.string().optional(),
+});
+const Events = z.object({
+  items: z
+    .array(
+      z.object({
+        status: z.string().optional(),
+        summary: z.string().optional(),
+        start: When.optional(),
+        end: When.optional(),
+      }),
+    )
+    .default([]),
+});
+
+function toEvent(
+  e: z.output<typeof Events>["items"][number],
+  calendar: GoogleCalendar,
+): GoogleEvent[] {
+  if (e.status === "cancelled" || !e.start || !e.end) return [];
+  const allDay = !e.start.dateTime;
+  const start = new Date(e.start.dateTime ?? `${e.start.date}T00:00:00Z`);
+  const end = new Date(e.end.dateTime ?? `${e.end.date}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [];
+  return [
+    {
+      calendarId: calendar.id,
+      calendarName: calendar.name,
+      // Google's own word for an event with no title.
+      title: e.summary?.trim() || "(No title)",
+      start,
+      end,
+      allDay,
+    },
+  ];
+}
+
+/**
+ * Better Auth's user info for the connection: the Google account's address,
+ * read from the member's main calendar, whose id is that address. This way
+ * HQ asks Google for nothing but calendars (no email or profile permission).
+ */
+export async function primaryCalendarUser(
+  accessTokenValue: string,
+  deps: MemberGoogleDeps = {},
+) {
+  const env = deps.env ?? process.env;
+  const response = await (deps.fetch ?? fetch)(
+    googleUrl(`${CALENDAR_LIST_URL}?minAccessRole=owner&maxResults=250`, env),
+    {
+      headers: { Authorization: `Bearer ${accessTokenValue}` },
+      signal: AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS),
+    },
+  );
+  if (!response.ok) return null;
+  const primary = CalendarList.parse(await response.json()).items.find(
+    (c) => c.primary,
+  );
+  if (!primary) return null;
+  return {
+    id: primary.id,
+    email: primary.id,
+    emailVerified: true,
+    name: primary.summary ?? primary.id,
+  };
+}

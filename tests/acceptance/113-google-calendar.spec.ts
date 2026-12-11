@@ -1,0 +1,325 @@
+import type { Locator, Page, TestInfo } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { expect, test } from "../support/test";
+import {
+  connect,
+  connectionRows,
+  everythingKept,
+  fakeGet,
+  makeMember,
+  setGoogle,
+  setMode,
+  SCOPES,
+  twoCalendars,
+} from "./113-helpers";
+
+// Ticket 113 (connect Google Calendar, see your own events), the screens. The
+// server side is in 113-calendar-reading.test.ts. Google is the fake in
+// 113-fake-google-server.ts (port 3103), which the app talks to in test mode.
+// Each test makes its own member and Google address (example.com).
+//
+// Words come from DESIGN.md: Layout > Events and the calendar ("Before the
+// month calendar is built"), Google Calendar settings, Calendar entry.
+// Assumed markup: an own Google event is a listitem in the Events list that
+// contains its title and its Google calendar's name, and is not a link; a
+// Google calendar's "Show in HQ" row is a switch named after the calendar; the
+// Filter panel's rows are checkboxes (or menu checkbox items).
+
+const SETTINGS = "/settings/google-calendar";
+
+const shot = (page: Page, info: TestInfo) =>
+  page.screenshot({ path: info.outputPath(`${info.title.slice(0, 60)}.png`) });
+
+const button = (scope: Page | Locator, name: string | RegExp) =>
+  scope.getByRole("button", { name }).or(scope.getByRole("link", { name }));
+
+/** Outlines the target so QA can annotate the step, then clicks it. */
+async function click(target: Locator) {
+  await target.evaluate(
+    (el) => ((el as HTMLElement).style.outline = "3px solid #e5484d"),
+  );
+  await target.click();
+}
+
+const eventRow = (page: Page, title: string) =>
+  page.getByRole("listitem").filter({ hasText: title });
+
+/** The Filter panel: "Filter" on tablets and desktops, "View and filter" on phones. */
+async function openFilter(page: Page) {
+  await click(page.getByRole("button", { name: /^(View and filter|Filter)/ }));
+}
+const calendarBox = (page: Page, name: string) =>
+  page
+    .getByRole("checkbox", { name })
+    .or(page.getByRole("menuitemcheckbox", { name }));
+
+test("Confirm HQ asks Google only for the member's list of calendars and their events, read-only", async ({
+  page,
+  context,
+}, info) => {
+  const m = await makeMember();
+  await setGoogle(
+    m.address,
+    twoCalendars(m.address, { personal: "Dentist", classes: "CS 210 lab" }),
+  );
+  await signIn(context, m.email);
+
+  await page.goto(SETTINGS);
+  await expect(page.getByText("Google Calendar isn't connected")).toBeVisible();
+  await click(button(page, "Connect Google Calendar"));
+
+  // Google's permission screen.
+  await page.waitForURL(/localhost:3103\/o\/oauth2\/v2\/auth/);
+  await page.getByLabel("Google account").fill(m.address);
+  await click(page.getByRole("button", { name: "Allow" }));
+
+  // Back on HQ's settings, connected.
+  await page.waitForURL(new RegExp(`${SETTINGS}`));
+  await expect(page.getByText("Connected.")).toBeVisible();
+  await expect(page.getByText(m.address)).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Personal" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "CS classes" })).toBeChecked();
+  await shot(page, info);
+
+  const [asked] = await fakeGet<string[]>("/__fake/auth-requests", m.address);
+  const scopes = (new URLSearchParams(asked).get("scope") ?? "")
+    .split(" ")
+    .filter(Boolean);
+  expect(scopes.sort()).toEqual([...SCOPES].sort());
+});
+
+test("Confirm cancelling on Google's screen leaves Google Calendar not connected, with a flash saying so", async ({
+  page,
+  context,
+}, info) => {
+  const m = await makeMember();
+  await signIn(context, m.email);
+  await page.goto(SETTINGS);
+  await click(button(page, "Connect Google Calendar"));
+  await page.waitForURL(/localhost:3103\/o\/oauth2\/v2\/auth/);
+  await page.getByLabel("Google account").fill(m.address);
+  await click(page.getByRole("button", { name: "Cancel" }));
+
+  await page.waitForURL(new RegExp(`${SETTINGS}`));
+  await expect(
+    page.getByText(
+      "Google Calendar wasn't connected. Connect it when you're ready.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("Google Calendar isn't connected")).toBeVisible();
+  await shot(page, info);
+  expect(await connectionRows(m.userId)).toBe(0);
+});
+
+test("Confirm a member who hasn't connected is offered Connect Google Calendar in the Events filter", async ({
+  page,
+  context,
+}, info) => {
+  const m = await makeMember();
+  await signIn(context, m.email);
+  await page.goto("/events");
+  await openFilter(page);
+  await expect(
+    page.getByText("See your own events next to the chapter's."),
+  ).toBeVisible();
+  await shot(page, info);
+  await click(button(page, "Connect Google Calendar"));
+  await expect(page).toHaveURL(new RegExp(SETTINGS));
+  await expect(page.getByText("Google Calendar isn't connected")).toBeVisible();
+});
+
+test("Confirm a connected member's own events show in the Events list as muted Google rows, fetched live and not stored", async ({
+  page,
+  context,
+}, info) => {
+  const m = await makeMember();
+  await setGoogle(
+    m.address,
+    twoCalendars(m.address, {
+      personal: "Dentist visit",
+      classes: "CS 210 lab",
+    }),
+  );
+  await connect(m.userId, m.address);
+  await signIn(context, m.email);
+
+  await page.goto("/events");
+  await expect(eventRow(page, "Dentist visit")).toContainText("Personal");
+  await expect(eventRow(page, "CS 210 lab")).toContainText("CS classes");
+  // Their own Google events aren't links: there's no page to open.
+  await expect(page.getByRole("link", { name: /Dentist visit/ })).toHaveCount(
+    0,
+  );
+  await shot(page, info);
+
+  const before = (await fakeGet<{ reads: number }>("/__fake/reads", m.address))
+    .reads;
+  expect(before).toBeGreaterThan(0);
+
+  // Google changes; the next look shows it, because HQ asks again.
+  await setGoogle(
+    m.address,
+    twoCalendars(m.address, {
+      personal: "Moved dentist visit",
+      classes: "CS 210 lab",
+    }),
+  );
+  await page.reload();
+  await expect(eventRow(page, "Moved dentist visit")).toBeVisible();
+  await expect(page.getByText("Dentist visit", { exact: true })).toHaveCount(0);
+  expect(
+    (await fakeGet<{ reads: number }>("/__fake/reads", m.address)).reads,
+  ).toBeGreaterThan(before);
+
+  // Nothing about the events is in HQ's database.
+  const kept = await everythingKept();
+  for (const title of ["Dentist visit", "Moved dentist visit", "CS 210 lab"])
+    expect(kept, `the database keeps "${title}"`).not.toContain(title);
+});
+
+test("Confirm hiding a calendar with its Show in HQ switch stops its events showing", async ({
+  page,
+  context,
+}, info) => {
+  const m = await makeMember();
+  await setGoogle(
+    m.address,
+    twoCalendars(m.address, {
+      personal: "Dentist visit",
+      classes: "CS 210 lab",
+    }),
+  );
+  await connect(m.userId, m.address);
+  await signIn(context, m.email);
+
+  await page.goto(SETTINGS);
+  const classes = page.getByRole("switch", { name: "CS classes" });
+  await expect(classes).toBeChecked();
+  await click(classes);
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(classes).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Personal" })).toBeChecked();
+
+  await page.goto("/events");
+  await expect(eventRow(page, "Dentist visit")).toBeVisible();
+  await expect(page.getByText("CS 210 lab")).toHaveCount(0);
+  await shot(page, info);
+});
+
+test("Confirm hiding a calendar in the Events filter stops its events showing, and the settings agree", async ({
+  page,
+  context,
+}, info) => {
+  const m = await makeMember();
+  await setGoogle(
+    m.address,
+    twoCalendars(m.address, {
+      personal: "Dentist visit",
+      classes: "CS 210 lab",
+    }),
+  );
+  await connect(m.userId, m.address);
+  await signIn(context, m.email);
+
+  await page.goto("/events");
+  await expect(eventRow(page, "CS 210 lab")).toBeVisible();
+  await openFilter(page);
+  await expect(
+    page.getByText("Hidden calendars don't count toward your free time."),
+  ).toBeVisible();
+  await click(calendarBox(page, "CS classes"));
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("CS 210 lab")).toHaveCount(0);
+  await expect(eventRow(page, "Dentist visit")).toBeVisible();
+  await shot(page, info);
+
+  // Still hidden after a reload, and the settings page shows it off.
+  await page.reload();
+  await expect(page.getByText("CS 210 lab")).toHaveCount(0);
+  await page.goto(SETTINGS);
+  await expect(
+    page.getByRole("switch", { name: "CS classes" }),
+  ).not.toBeChecked();
+});
+
+test("Confirm disconnecting deletes the connection HQ kept and stops HQ reading the calendar", async ({
+  page,
+  context,
+}, info) => {
+  const m = await makeMember();
+  await setGoogle(
+    m.address,
+    twoCalendars(m.address, {
+      personal: "Dentist visit",
+      classes: "CS 210 lab",
+    }),
+  );
+  await connect(m.userId, m.address);
+  await signIn(context, m.email);
+
+  await page.goto(SETTINGS);
+  await click(button(page, "Disconnect Google Calendar…"));
+  const confirm = page.getByRole("dialog", {
+    name: "Disconnect Google Calendar?",
+  });
+  await expect(confirm).toContainText(
+    "HQ stops reading your calendars and deletes the busy times it kept. Events HQ added to your Google Calendar stay there.",
+  );
+  await click(confirm.getByRole("button", { name: "Disconnect", exact: true }));
+
+  await expect(page.getByText("Disconnected.")).toBeVisible();
+  await expect(page.getByText("Google Calendar isn't connected")).toBeVisible();
+  await shot(page, info);
+  expect(await connectionRows(m.userId)).toBe(0);
+
+  // HQ no longer asks Google for anything of theirs.
+  const reads = (await fakeGet<{ reads: number }>("/__fake/reads", m.address))
+    .reads;
+  await page.goto("/events");
+  await expect(page.getByText("Dentist visit")).toHaveCount(0);
+  expect(
+    (await fakeGet<{ reads: number }>("/__fake/reads", m.address)).reads,
+  ).toBe(reads);
+});
+
+test("Confirm when Google is down the Events page says the calendar couldn't be loaded and the rest of the page works", async ({
+  page,
+  context,
+}, info) => {
+  const m = await makeMember();
+  await setGoogle(
+    m.address,
+    twoCalendars(m.address, {
+      personal: "Dentist visit",
+      classes: "CS 210 lab",
+    }),
+  );
+  await connect(m.userId, m.address);
+  await setMode(m.address, "500");
+  await signIn(context, m.email);
+
+  await page.goto("/events");
+  // HQ may retry Google for a few seconds before giving up.
+  await expect(
+    page.getByText(
+      "Couldn't load your Google Calendar. Chapter events are still here.",
+    ),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page.getByRole("heading", { name: "Events", level: 1 }),
+  ).toBeAttached();
+  await openFilter(page);
+  await expect(page.getByText("Google Calendar settings")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await shot(page, info);
+
+  // Google is back: Try again shows the events.
+  await setMode(m.address, "ok");
+  await click(page.getByRole("button", { name: "Try again" }));
+  await expect(eventRow(page, "Dentist visit")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Couldn't load your Google Calendar. Chapter events are still here.",
+    ),
+  ).toHaveCount(0);
+});

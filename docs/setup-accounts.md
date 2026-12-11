@@ -162,6 +162,7 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 | `GOOGLE_INTERNAL_CLIENT_ID`, `GOOGLE_INTERNAL_CLIENT_SECRET` | The internal project's OAuth client, which HQ's own accounts (`notifications@`, `calendar@`) connect through. The id isn't secret (type **Config**); the secret is | Google Cloud › project `aposdsu-app-internal` › **APIs & Services › Credentials** › the Web application OAuth client (the secret is shown once) | Yes | No: previews don't send email or change calendars |
 | `GOOGLE_TOKEN_ENCRYPTION_KEY` | Encrypts the refresh tokens of HQ's own Google accounts. Changing it means connecting both accounts again | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | No |
 | `GOOGLE_API_KEY` | The internal project's API key, for the daily shared-file check (#143) | Google Cloud › `aposdsu-app-internal` › **APIs & Services › Credentials › Create credentials › API key**, restricted to the Google Drive API | Yes | No |
+| `GOOGLE_MEMBERS_CLIENT_ID`, `GOOGLE_MEMBERS_CLIENT_SECRET` | The members project's OAuth client, which members connect their own Google Calendar through (#113). The id isn't secret (type **Config**); the secret is. Without them, "Connect Google Calendar" says it couldn't connect | Google Cloud › project `<slug>-members` › **APIs & Services › Credentials › Create credentials › OAuth client ID**, type **Web application**. Under **Authorized redirect URIs** add `https://app.<domain>/api/auth/callback/google-calendar` (and `http://localhost:3000/api/auth/callback/google-calendar` for your own computer). Under **Data access**, add the scopes `.../auth/calendar.calendarlist.readonly` and `.../auth/calendar.events.readonly` | Yes | No: each preview has its own address, which Google won't accept as a redirect |
 
 ### The nightly backup's secrets, in GitHub
 
@@ -177,7 +178,7 @@ The backup runs in GitHub Actions (`.github/workflows/backup.yml`), not in the a
 
 The app itself needs none of these. Each backup it finishes is written into the production database, and the daily sweep reports to error tracking when the newest one is more than 48 hours old. To restore a backup, follow "Restoring a backup" in the README.
 
-Still to name when their tickets come: the members project's sign-in id and secret (they need the app's return addresses first).
+Google sign-in (`google-sign-in`) will use the same members project client when its ticket comes, with a redirect address of its own.
 
 ## 11. Design file password (`DESIGN_PASSWORD`)
 

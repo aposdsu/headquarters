@@ -1,0 +1,261 @@
+// A fake Google for ticket #113's end-to-end tests. Not a test file. Run with
+//   PORT=3103 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/113-fake-google-server.ts
+// Playwright starts it (playwright.config.ts) and waits on GET /__fake/health.
+// The app talks to it instead of Google when GOOGLE_TEST_URL points here.
+//
+// Google's side, with Google's paths:
+//   GET  /o/oauth2/v2/auth             the consent screen (a "Google account" field, "Allow", "Cancel")
+//   POST /token                        authorization_code and refresh_token grants
+//   POST /revoke                       revokes a refresh token
+//   GET  /calendar/v3/users/me/calendarList
+//   GET  /calendar/v3/calendars/{id}/events
+// Everything is kept per Google account address (use addresses on example.com),
+// so tests running in parallel never share state. The tests' control API:
+//   POST /__fake/set       {address, calendars: [{id, name, events: [{title, start, end}]}]}
+//                          start/end: an ISO date-time, or yyyy-mm-dd for all-day
+//   POST /__fake/mode      {address, mode: "ok" | "hang" | "500"} for calendar reads
+//   GET  /__fake/auth-requests?address=   query strings of the consent requests that address answered
+//   GET  /__fake/revoked?address=         refresh tokens that address had revoked
+//   GET  /__fake/reads?address=           how many event reads the address has had
+// Unset, an address has one primary calendar named "Personal" and no events.
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { randomUUID } from "node:crypto";
+
+type Event = { title: string; start: string; end: string };
+type Calendar = { id: string; name: string; events: Event[] };
+type Account = {
+  calendars: Calendar[] | null;
+  mode: "ok" | "hang" | "500";
+  authRequests: string[];
+  revoked: string[];
+  reads: number;
+  tokenCalls: number;
+};
+
+const CLIENT_ID = "e2e-members-client";
+const CLIENT_SECRET = "e2e-members-secret";
+const accounts = new Map<string, Account>();
+const codes = new Map<string, string>(); // code -> address
+const accessTokens = new Map<string, string>(); // access token -> address
+const refreshTokens = new Map<string, string>(); // refresh token -> address
+const revokedTokens = new Set<string>();
+
+const account = (address: string): Account => {
+  let a = accounts.get(address);
+  if (!a) {
+    a = {
+      calendars: null,
+      mode: "ok",
+      authRequests: [],
+      revoked: [],
+      reads: 0,
+      tokenCalls: 0,
+    };
+    accounts.set(address, a);
+  }
+  return a;
+};
+
+const send = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+};
+const html = (res: ServerResponse, body: string) => {
+  res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+  res.end(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign in - Google Accounts</title></head><body><main>${body}</main></body></html>`,
+  );
+};
+const escape = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+async function readBody(req: IncomingMessage): Promise<string> {
+  let text = "";
+  for await (const chunk of req) text += chunk;
+  return text;
+}
+
+function bearerAddress(req: IncomingMessage): string | null {
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
+  return token ? (accessTokens.get(token) ?? null) : null;
+}
+
+const SCOPE_NAMES: Record<string, string> = {
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly":
+    "See the list of calendars you have access to",
+  "https://www.googleapis.com/auth/calendar.events.readonly":
+    "See events on all your calendars",
+};
+
+createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const path = url.pathname;
+  const method = req.method ?? "GET";
+  try {
+    if (path === "/__fake/health") return send(res, 200, { ok: true });
+
+    // ---- the tests' control API
+    if (path === "/__fake/set" && method === "POST") {
+      const { address, calendars } = JSON.parse(await readBody(req));
+      account(address).calendars = calendars;
+      return send(res, 200, {});
+    }
+    if (path === "/__fake/mode" && method === "POST") {
+      const { address, mode } = JSON.parse(await readBody(req));
+      account(address).mode = mode;
+      return send(res, 200, {});
+    }
+    const asked = url.searchParams.get("address") ?? "";
+    if (path === "/__fake/auth-requests")
+      return send(res, 200, account(asked).authRequests);
+    if (path === "/__fake/revoked")
+      return send(res, 200, account(asked).revoked);
+    if (path === "/__fake/reads")
+      return send(res, 200, { reads: account(asked).reads });
+
+    // ---- the consent screen
+    if (path === "/o/oauth2/v2/auth" && method === "GET") {
+      const scopes = (url.searchParams.get("scope") ?? "")
+        .split(" ")
+        .filter(Boolean);
+      return html(
+        res,
+        `<h1>Sign in with Google</h1>
+        <p>HQ wants to:</p>
+        <ul>${scopes.map((s) => `<li>${escape(SCOPE_NAMES[s] ?? s)}</li>`).join("")}</ul>
+        <form method="post" action="/o/oauth2/v2/auth/decision">
+          <input type="hidden" name="query" value="${escape(url.search.slice(1))}">
+          <label>Google account <input type="text" name="address" autocomplete="off"></label>
+          <button type="submit" name="decision" value="allow">Allow</button>
+          <button type="submit" name="decision" value="cancel">Cancel</button>
+        </form>`,
+      );
+    }
+    if (path === "/o/oauth2/v2/auth/decision" && method === "POST") {
+      const form = new URLSearchParams(await readBody(req));
+      const query = new URLSearchParams(form.get("query") ?? "");
+      const address = (form.get("address") ?? "").trim();
+      account(address).authRequests.push(query.toString());
+      const back = new URL(query.get("redirect_uri") ?? "http://localhost/");
+      if (form.get("decision") === "allow") {
+        const code = `code-${randomUUID()}`;
+        codes.set(code, address);
+        back.searchParams.set("code", code);
+      } else {
+        back.searchParams.set("error", "access_denied");
+      }
+      back.searchParams.set("state", query.get("state") ?? "");
+      res.writeHead(302, { location: back.toString() });
+      return res.end();
+    }
+
+    // ---- tokens
+    if (path === "/token" && method === "POST") {
+      const form = new URLSearchParams(await readBody(req));
+      if (
+        (form.has("client_id") && form.get("client_id") !== CLIENT_ID) ||
+        (form.has("client_secret") &&
+          form.get("client_secret") !== CLIENT_SECRET)
+      )
+        return send(res, 401, { error: "invalid_client" });
+      const grant = form.get("grant_type");
+      let address: string | undefined;
+      let refresh = form.get("refresh_token") ?? "";
+      if (grant === "authorization_code") {
+        address = codes.get(form.get("code") ?? "");
+        codes.delete(form.get("code") ?? "");
+        if (!address) return send(res, 400, { error: "invalid_grant" });
+        refresh = `refresh-${address}`;
+        refreshTokens.set(refresh, address);
+      } else if (grant === "refresh_token") {
+        // A token the tests stored directly (refresh-<address>) was never issued here, but is good until revoked.
+        address =
+          refreshTokens.get(refresh) ?? /^refresh-(.+)$/.exec(refresh)?.[1];
+        if (address) refreshTokens.set(refresh, address);
+        if (!address || revokedTokens.has(refresh))
+          return send(res, 400, {
+            error: "invalid_grant",
+            error_description: "Token has been expired or revoked.",
+          });
+      } else return send(res, 400, { error: "unsupported_grant_type" });
+      const a = account(address);
+      const access = `access-${address}-${++a.tokenCalls}`;
+      accessTokens.set(access, address);
+      return send(res, 200, {
+        access_token: access,
+        expires_in: 3599,
+        token_type: "Bearer",
+        scope: [...SCOPE_NAMES_KEYS].join(" "),
+        ...(grant === "authorization_code" ? { refresh_token: refresh } : {}),
+      });
+    }
+    if (path === "/revoke" && method === "POST") {
+      const token = new URLSearchParams(await readBody(req)).get("token") ?? "";
+      const address = refreshTokens.get(token);
+      if (!address) return send(res, 400, { error: "invalid_token" });
+      revokedTokens.add(token);
+      account(address).revoked.push(token);
+      return send(res, 200, {});
+    }
+
+    // ---- calendar reads
+    if (path.startsWith("/calendar/v3/")) {
+      const address = bearerAddress(req);
+      if (!address) return send(res, 401, { error: "unauthorized" });
+      const a = account(address);
+      const calendars = a.calendars ?? [
+        { id: address, name: "Personal", events: [] },
+      ];
+      const isEvents = /\/events$/.test(path);
+      if (isEvents) a.reads++;
+      if (a.mode === "500")
+        return send(res, 500, {
+          error: { code: 500, message: "Backend Error" },
+        });
+      if (a.mode === "hang") return; // never answers; the caller's timeout ends it
+      if (path === "/calendar/v3/users/me/calendarList")
+        return send(res, 200, {
+          items: calendars.map((c, i) => ({
+            id: c.id,
+            summary: c.name,
+            ...(i === 0 ? { primary: true } : {}),
+          })),
+        });
+      const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(path);
+      if (m) {
+        const calendar = calendars.find(
+          (c) => c.id === decodeURIComponent(m[1]),
+        );
+        if (!calendar) return send(res, 404, { error: "not found" });
+        const min =
+          Date.parse(url.searchParams.get("timeMin") ?? "") || -Infinity;
+        const max =
+          Date.parse(url.searchParams.get("timeMax") ?? "") || Infinity;
+        const field = (v: string) =>
+          v.length === 10 ? { date: v } : { dateTime: v };
+        return send(res, 200, {
+          items: calendar.events
+            .filter((e) => Date.parse(e.start) < max && Date.parse(e.end) > min)
+            .map((e, i) => ({
+              id: `${calendar.id}-${i}`,
+              summary: e.title,
+              start: field(e.start),
+              end: field(e.end),
+            })),
+        });
+      }
+    }
+    send(res, 404, { error: "nothing here" });
+  } catch (error) {
+    console.error(error);
+    send(res, 500, { error: "fake google failed" });
+  }
+}).listen(Number(process.env.PORT ?? 3103), () =>
+  console.log(`Fake Google on ${process.env.PORT ?? 3103}`),
+);
+
+const SCOPE_NAMES_KEYS = Object.keys(SCOPE_NAMES);

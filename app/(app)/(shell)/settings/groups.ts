@@ -1,6 +1,7 @@
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import { getCalendarConnection } from "@/server/google/member-calendar";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { menuPageGroups } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
@@ -14,10 +15,12 @@ import { timeZoneSummary } from "@/lib/time-zones";
 // connection, each with its permission.
 
 export type SettingsGroup = {
-  slug: "general" | "menu";
+  slug: "google-calendar" | "general" | "menu";
+  /** The member's own groups (You) come before the chapter's. */
+  section: "You" | "Chapter";
   label: string;
   href: string;
-  icon: "settings" | "panel-left";
+  icon: "calendar" | "settings" | "panel-left";
   summary: string;
 };
 
@@ -33,10 +36,25 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
   ]);
   const groups: SettingsGroup[] = [];
   const on = await featuresOn(access);
+  // DESIGN.md › Member settings › Groups (#113).
+  if (on("calendar-reading")) {
+    const connection = await getCalendarConnection(db, access.memberId);
+    groups.push({
+      slug: "google-calendar",
+      section: "You",
+      label: "Google Calendar",
+      href: "/settings/google-calendar",
+      icon: "calendar",
+      summary: connection
+        ? `Connected as ${connection.email}`
+        : "Not connected",
+    });
+  }
   if (!on("chapter-setup")) return groups;
   if (can(access, "change-chapter-settings")) {
     groups.push({
       slug: "general",
+      section: "Chapter",
       label: "General",
       href: "/settings/chapter/general",
       icon: "settings",
@@ -49,6 +67,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     const links = menu.links.length;
     groups.push({
       slug: "menu",
+      section: "Chapter",
       label: "Menu",
       href: "/settings/chapter/menu",
       icon: "panel-left",

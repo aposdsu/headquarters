@@ -23,8 +23,8 @@ export const FEATURES = [
     label: "Calendar reading",
     covers:
       "Connecting a Google Calendar, seeing your own events, and showing or hiding each calendar",
-    // Its pages aren't built yet.
-    paths: [],
+    // The Events page is always there; only its Google parts are switched.
+    paths: ["/settings/google-calendar"],
   },
   {
     name: "chapter-setup",

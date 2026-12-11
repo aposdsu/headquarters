@@ -31,11 +31,39 @@ function report(url: string, violations: Violation[]): string {
 
 class AccessibilityProblems extends Error {}
 
+/** Waits for running, finite animations; skeleton pulses never end, so they're skipped. */
+function animationsSettled(page: Page) {
+  return page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          (a) =>
+            a.playState === "running" &&
+            a.effect?.getComputedTiming().endTime !== Infinity,
+        )
+        .map((a) =>
+          a.finished.then(
+            () => undefined,
+            () => undefined,
+          ),
+        ),
+    ),
+  );
+}
+
 /** Throws axe's report if the page as it stands has any WCAG 2.2 AA violation. */
 export async function checkAccessibility(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(WCAG_22_AA)
-    .analyze();
+  const analyze = async () => {
+    await animationsSettled(page);
+    return (await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze())
+      .violations;
+  };
+  // Something that starts animating while axe runs, like a toast fading in
+  // just after load, measures as low contrast halfway. A real problem is
+  // still there once it settles, so only those count.
+  let violations = await analyze();
+  if (violations.length > 0) violations = await analyze();
   if (violations.length > 0)
     throw new AccessibilityProblems(report(page.url(), violations));
 }
