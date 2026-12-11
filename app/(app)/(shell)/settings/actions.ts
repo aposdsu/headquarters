@@ -1,6 +1,6 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import type { Action } from "@/server/actions/define";
 import {
   changeChapterSettings,
@@ -37,8 +37,11 @@ export async function saveGeneral(input: unknown) {
   const db = getDb();
   const actor = await getRequestActor();
   const saved = await changeChapterSettings(db, actor, fields);
-  if (!saved.ok || logoFileId === undefined) {
-    if (saved.ok) refresh();
+  if (!saved.ok) return saved;
+  // #52's cached manifest and icons (APP_LOOK_TAG in server/app-icons.tsx).
+  updateTag("app-look");
+  if (logoFileId === undefined) {
+    refresh();
     return saved;
   }
   // Confirmed only now, so an upload that's never saved is swept a day later.
