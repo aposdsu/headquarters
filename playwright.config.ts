@@ -16,7 +16,7 @@ const ci = Boolean(process.env.CI);
 // The fake Google that members' calendar connections talk to in these tests
 // (#113, tests/acceptance/113-fake-google-server.ts). The app swaps Google's
 // addresses for it only when APP_TEST_PAGES=1 (server/google/urls.ts).
-const GOOGLE_PORT = 3102;
+const GOOGLE_PORT = 3103;
 
 // Made-up values for the e2e server only; the sign-in helper in
 // tests/support/auth.ts signs cookies with the same secret. The database comes
@@ -30,6 +30,10 @@ const E2E_ENV = {
   // Made-up chapter details for the reading pages (/about, /privacy).
   CHAPTER_NAME: "APO",
   CHAPTER_CONTACT_EMAIL: "contact@example.org",
+};
+// The app servers' only: test processes (21-project-setup runs `pnpm test`
+// inside e2e) must not see the fake Google.
+const GOOGLE_ENV = {
   GOOGLE_TEST_URL: `http://localhost:${GOOGLE_PORT}`,
   GOOGLE_MEMBERS_CLIENT_ID: "e2e-members-client",
   GOOGLE_MEMBERS_CLIENT_SECRET: "e2e-members-secret",
@@ -77,14 +81,19 @@ export default defineConfig({
         ? `pnpm start --port ${PORT}`
         : `pnpm build && pnpm start --port ${PORT}`,
       url: baseURL,
-      env: { ...E2E_ENV },
+      env: { ...E2E_ENV, ...GOOGLE_ENV },
       reuseExistingServer: !ci,
       timeout: 240_000,
     },
     {
       command: `pnpm start --port ${OFF_PORT}`,
       url: offURL,
-      env: { ...E2E_ENV, BETTER_AUTH_URL: offURL, APP_SWITCHES: "off" },
+      env: {
+        ...E2E_ENV,
+        ...GOOGLE_ENV,
+        BETTER_AUTH_URL: offURL,
+        APP_SWITCHES: "off",
+      },
       reuseExistingServer: !ci,
       timeout: 240_000,
     },
