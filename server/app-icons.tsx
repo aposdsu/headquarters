@@ -13,7 +13,10 @@ import { signDownload, getStorage } from "./storage/client.ts";
 // The installed app's name, colors and icons (#52, DESIGN.md › Logo mark and
 // app icon), all made from chapter settings.
 
-/** Saving a chapter setting calls revalidateTag with this, so icons follow. */
+/**
+ * The cache tag of appLook. Whatever saves chapter settings calls
+ * `revalidateTag(APP_LOOK_TAG, { expire: 0 })` once the change has saved.
+ */
 export const APP_LOOK_TAG = "app-look";
 
 export type AppLook = {

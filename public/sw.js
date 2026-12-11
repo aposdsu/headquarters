@@ -38,6 +38,10 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
+  const { pathname } = new URL(request.url);
+  // The design file asks for its password in the browser's own prompt,
+  // which a page answered through a service worker may not show.
+  if (pathname === "/design" || pathname.startsWith("/design/")) return;
   if (request.mode === "navigate") {
     // Only a failed connection shows the offline page; HQ's own answers,
     // errors included, pass through as they are.
@@ -48,7 +52,7 @@ self.addEventListener("fetch", (event) => {
         throw new TypeError("Offline, and the offline page isn't saved.");
       }),
     );
-  } else if (new URL(request.url).pathname.startsWith("/_next/static/")) {
+  } else if (pathname.startsWith("/_next/static/")) {
     // Built files never change at the same address, so a saved one is safe.
     event.respondWith(
       caches.match(request).then((saved) => saved ?? fetch(request)),

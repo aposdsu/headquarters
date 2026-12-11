@@ -7,7 +7,7 @@ import {
   logoUrl,
 } from "@/server/app-icons";
 
-// The app's icons, made from chapter settings (DESIGN.md � Logo mark and app
+// The app's icons, made from chapter settings (DESIGN.md › Logo mark and app
 // icon). Each address carries the look's version (?v=), so a new logo or
 // color gets new addresses and phones fetch it instead of keeping the old one.
 // An address without the current version sends the browser to the one with it.
