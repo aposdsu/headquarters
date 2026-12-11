@@ -20,6 +20,7 @@ import { buildMenu, menuPageGroups, type MenuSettings } from "@/server/menu";
 const GROUPS: SettingsGroup[] = [
   {
     slug: "general",
+    section: "Chapter",
     label: "General",
     href: "/test/components/settings?group=general",
     icon: "settings",
@@ -27,6 +28,7 @@ const GROUPS: SettingsGroup[] = [
   },
   {
     slug: "menu",
+    section: "Chapter",
     label: "Menu",
     href: "/test/components/settings?group=menu",
     icon: "panel-left",

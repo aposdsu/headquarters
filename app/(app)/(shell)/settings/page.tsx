@@ -2,6 +2,13 @@ import { NoPermission, SettingsList } from "./frame";
 import { loadSettingsGroups } from "./groups";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
+import GoogleCalendarPage from "./google-calendar/page";
+
+const PAGES = {
+  "google-calendar": GoogleCalendarPage,
+  general: GeneralPage,
+  menu: MenuPage,
+};
 
 // Phones list the groups; tablet and desktop open the first one beside the
 // sub-navigation (DESIGN.md › Page patterns › 6. Settings).
@@ -9,7 +16,7 @@ export const instant = false;
 export default async function SettingsPage() {
   const groups = await loadSettingsGroups();
   if (!groups.length) return <NoPermission />;
-  const First = groups[0].slug === "general" ? GeneralPage : MenuPage;
+  const First = PAGES[groups[0].slug];
   return (
     <>
       <SettingsList groups={groups} />

@@ -17,17 +17,19 @@ export const instant = false;
 export default async function GoogleCalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; connected?: string }>;
+  /** None when /settings shows this group first, beside the sub-navigation. */
+  searchParams?: Promise<{ error?: string; connected?: string }>;
 }) {
   await requireFeature("calendar-reading");
   const actor = await getRequestActor();
   if (!actor) return null;
   const db = getDb();
-  const [{ error, connected }, connection, { timeZone }] = await Promise.all([
-    searchParams,
-    getCalendarConnection(db, actor.memberId),
-    getChapterSettings(db),
-  ]);
+  const [{ error, connected } = {}, connection, { timeZone }] =
+    await Promise.all([
+      searchParams,
+      getCalendarConnection(db, actor.memberId),
+      getChapterSettings(db),
+    ]);
   const calendars = connection
     ? await loadOwnEvents(db, actor.memberId, null)
     : null;
