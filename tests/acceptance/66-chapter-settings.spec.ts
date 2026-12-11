@@ -329,4 +329,7 @@ test("Confirm the link form refuses a name over 30 characters and an address tha
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await expect(dialog).toBeHidden();
   await expect(main(page).getByText(/^No links yet\./)).toBeVisible();
+  // The final axe scan counts a row half under the sticky app bar (or the
+  // fixed tab bar) as too small, so leave the page scrolled to the top.
+  await page.evaluate(() => window.scrollTo(0, 0));
 });
