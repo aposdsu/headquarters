@@ -44,6 +44,7 @@ import {
   useCurrentHref,
   useShell,
 } from "./nav";
+import { SearchProvider, useOpenSearch } from "./search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
 // The signed-in app shell (DESIGN.md › Layout › The shell): an app bar and a
@@ -65,26 +66,32 @@ export function AppShell({
   };
   return (
     <ShellProvider shell={shell}>
-      <TooltipProvider>
-        {/* On :root, so menus and drawers portaled to the end of <body> get
+      <SearchProvider>
+        <TooltipProvider>
+          {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
-        <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
-        <SkipLink />
-        <FocusTitleOnNavigate />
-        <AppBar />
-        <Rail />
-        {collapsed ? <Strip onPin={toggle} /> : <Sidebar onCollapse={toggle} />}
-        <main
-          className={cn(
-            "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
-            collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+          <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+          <SkipLink />
+          <FocusTitleOnNavigate />
+          <AppBar />
+          <Rail />
+          {collapsed ? (
+            <Strip onPin={toggle} />
+          ) : (
+            <Sidebar onCollapse={toggle} />
           )}
-        >
-          {children}
-        </main>
-        <TabBar />
-        <Toaster />
-      </TooltipProvider>
+          <main
+            className={cn(
+              "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+              collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+            )}
+          >
+            {children}
+          </main>
+          <TabBar />
+          <Toaster />
+        </TooltipProvider>
+      </SearchProvider>
     </ShellProvider>
   );
 }
@@ -202,7 +209,17 @@ function IconButton({
   return (
     <Tooltip label={label} side={side}>
       {href ? (
-        <Link href={href} {...props}>
+        <Link
+          href={href}
+          onClick={
+            onClick &&
+            ((e) => {
+              e.preventDefault();
+              onClick();
+            })
+          }
+          {...props}
+        >
           {icon}
         </Link>
       ) : (
@@ -243,6 +260,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
 /** Desktop: the 280px sidebar (DESIGN.md › The shell › Desktop). */
 function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   const { appName, menu } = useShell();
+  const openSearch = useOpenSearch();
   const pathname = usePathname();
   return (
     <nav
@@ -259,6 +277,7 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
           <IconButton
             label="Search"
             href="/search"
+            onClick={openSearch}
             icon={Search}
             className="size-8"
           />
@@ -299,6 +318,7 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
 /** Desktop, collapsed: the 56px icon strip. */
 function Strip({ onPin }: { onPin: () => void }) {
   const { menu } = useShell();
+  const openSearch = useOpenSearch();
   const pathname = usePathname();
   const button = "h-8 w-10";
   return (
@@ -320,6 +340,7 @@ function Strip({ onPin }: { onPin: () => void }) {
         <IconButton
           label="Search"
           href="/search"
+          onClick={openSearch}
           icon={Search}
           className={button}
           side="right"
@@ -356,6 +377,7 @@ function AppBar() {
   const { appName, menu } = useShell();
   const parent = parentOf(usePathname(), menu);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const openSearch = useOpenSearch();
   return (
     <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static">
       {parent ? (
@@ -389,6 +411,10 @@ function AppBar() {
       <div className="flex items-center gap-2">
         <Link
           href="/search"
+          onClick={(e) => {
+            e.preventDefault();
+            openSearch();
+          }}
           aria-label="Search"
           className="hidden size-11 items-center justify-center md:flex"
         >
@@ -460,7 +486,7 @@ function AccountGroup({
 
 /** The menu page (/menu): the drawer's contents, for when JavaScript is off. */
 export function MenuPageContent() {
-  const { appName, menu } = useShell();
+  const { menu } = useShell();
   return (
     <>
       <Link
@@ -468,7 +494,7 @@ export function MenuPageContent() {
         className="mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
       >
         <Search aria-hidden className="size-4" />
-        Search {appName}
+        Search HQ
       </Link>
       <NavGroups groups={menu} size="drawer" />
       <AccountGroup itemClass="min-h-10" withProfile />
@@ -486,9 +512,18 @@ function MenuDrawer({
 }) {
   const { appName, menu } = useShell();
   const close = () => onOpenChange(false);
+  const openSearch = useOpenSearch();
+  // Going to Search, the drawer leaves focus where Search puts it.
+  const toSearch = useRef(false);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="text-[15px] leading-[22px]">
+      <SheetContent
+        className="text-[15px] leading-[22px]"
+        onCloseAutoFocus={(e) => {
+          if (toSearch.current) e.preventDefault();
+          toSearch.current = false;
+        }}
+      >
         <div className="flex min-h-14 shrink-0 items-center justify-between border-b border-border-default pr-2 pl-4">
           <HomeLink
             className="min-h-11 text-base font-semibold"
@@ -505,11 +540,16 @@ function MenuDrawer({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
           <Link
             href="/search"
-            onClick={close}
+            onClick={(e) => {
+              e.preventDefault();
+              toSearch.current = true;
+              close();
+              openSearch();
+            }}
             className="mt-3 mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
           >
             <Search aria-hidden className="size-4" />
-            Search {appName}
+            Search HQ
           </Link>
           <NavGroups groups={menu} size="drawer" onNavigate={close} />
           <AccountGroup itemClass="min-h-10" />

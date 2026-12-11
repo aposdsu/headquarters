@@ -1,0 +1,298 @@
+import { and, asc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterToday } from "./chapter-time.ts";
+import type { Database } from "./db/index.ts";
+import {
+  accountTypes,
+  groups,
+  memberAccountTypes,
+  members,
+  positions,
+  terms,
+} from "./db/schema.ts";
+import { isOn } from "./features/check.ts";
+import { FEATURES, type Feature } from "./features/list.ts";
+import { buildMenu, type MenuIcon } from "./menu.ts";
+import { can, type Access } from "./permissions/check.ts";
+import type { Permission } from "./permissions/list.ts";
+
+// HQ's Search (DESIGN.md › Components › Search, and the Search results page).
+// It reads, so it isn't an action: nothing changes and nothing goes in the
+// audit log. Every type reads through the member's Access, so a result, and
+// every count, holds only what that member may see. Rows carry only what a
+// result shows; never an email, even when the search matched one.
+
+export const SEARCH_TYPES = ["members", "groups", "events", "pages"] as const;
+export type SearchType = (typeof SEARCH_TYPES)[number];
+
+export const SORTS = ["best", "newest", "oldest", "az"] as const;
+export type Sort = (typeof SORTS)[number];
+
+/** The menu's icons, plus Settings for the settings pages. */
+export type SearchIcon = MenuIcon | "settings";
+
+export type SearchRow = {
+  key: string;
+  label: string;
+  href: string;
+  /** The small text at the row's right end: a status, "Group", "Officer". */
+  detail: string;
+  /** A destination's icon, or the member's initials for an avatar. */
+  icon: SearchIcon | { initials: string };
+};
+
+export type SearchGroup = {
+  type: SearchType;
+  total: number;
+  rows: SearchRow[];
+};
+
+export type SearchInput = {
+  q: string;
+  types: readonly SearchType[];
+  sort?: Sort;
+  /** An account type's id: only members of that status this term. */
+  status?: string;
+};
+
+type Found = SearchRow & { words: string[]; date?: Date };
+
+/**
+ * Every result of each type asked for, in DESIGN.md's group order, sorted.
+ * Callers show the first few; `total` is the full count.
+ *
+ * ponytail: reads every match and ranks in JavaScript, fine for a chapter of
+ * a few hundred members; move ranking and paging into SQL if that grows.
+ */
+export async function search(
+  db: Database,
+  access: Access,
+  { q, types, sort = "best", status }: SearchInput,
+): Promise<SearchGroup[]> {
+  const text = q.trim().toLowerCase();
+  if (!text) return [];
+  const finders: Record<SearchType, () => Promise<Found[]>> = {
+    members: () => findMembers(db, text, status),
+    groups: () => findGroups(db, text),
+    // Events have no table yet; the events ticket adds its finder here,
+    // reading only the events this member may see.
+    events: async () => [],
+    pages: () => findPages(db, access, text),
+  };
+  return Promise.all(
+    SEARCH_TYPES.filter((t) => types.includes(t)).map(async (type) => {
+      const found = await finders[type]();
+      const rows = order(found, text, sort).map(
+        ({ key, label, href, detail, icon }) => ({
+          key,
+          label,
+          href,
+          detail,
+          icon,
+        }),
+      );
+      return { type, total: rows.length, rows };
+    }),
+  );
+}
+
+/** Best match: exact names first, then a word starting with it, then the rest. */
+export function rank(words: readonly string[], text: string): number {
+  let best = 2;
+  for (const word of words) {
+    const w = word.toLowerCase();
+    if (w === text) return 0;
+    if (w.startsWith(text) || w.includes(` ${text}`)) best = 1;
+  }
+  return best;
+}
+
+function order(found: Found[], text: string, sort: Sort): Found[] {
+  const az = (a: Found, b: Found) => a.label.localeCompare(b.label);
+  // Ties keep the finder's order: names A–Z, pages in menu order.
+  const best = (a: Found, b: Found) =>
+    rank(a.words, text) - rank(b.words, text);
+  const byDate = (dir: 1 | -1) => (a: Found, b: Found) =>
+    // Results with no date (groups, pages) go after dated ones.
+    a.date && b.date
+      ? dir * (a.date.getTime() - b.date.getTime()) || best(a, b)
+      : a.date
+        ? -1
+        : b.date
+          ? 1
+          : best(a, b);
+  const compare = {
+    best,
+    az,
+    newest: byDate(-1),
+    oldest: byDate(1),
+  }[sort];
+  return [...found].sort(compare);
+}
+
+/** Matches the text anywhere, with Postgres's wildcards taken literally. */
+const containing = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+
+async function findMembers(
+  db: Database,
+  text: string,
+  status: string | undefined,
+): Promise<Found[]> {
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const termToday = db
+    .select({ id: terms.id })
+    .from(terms)
+    .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
+  const name = sql<string>`${members.firstName} || ' ' || ${members.lastName}`;
+  // Contact email shows to every member to start (DESIGN.md › Profile
+  // fields); once each field has its own setting, match email only where
+  // this member may see it.
+  const rows = await db
+    .select({
+      id: members.id,
+      firstName: members.firstName,
+      lastName: members.lastName,
+      createdAt: members.createdAt,
+      status: accountTypes.name,
+    })
+    .from(members)
+    .leftJoin(
+      memberAccountTypes,
+      and(
+        eq(memberAccountTypes.memberId, members.id),
+        inArray(memberAccountTypes.termId, termToday),
+      ),
+    )
+    .leftJoin(
+      accountTypes,
+      eq(accountTypes.id, memberAccountTypes.accountTypeId),
+    )
+    .where(
+      and(
+        or(
+          ilike(name, containing(text)),
+          ilike(members.email, containing(text)),
+        ),
+        status ? eq(accountTypes.id, status) : undefined,
+      ),
+    )
+    .orderBy(asc(members.firstName), asc(members.lastName));
+  return rows.map((m) => {
+    const label = `${m.firstName} ${m.lastName}`;
+    return {
+      key: `member:${m.id}`,
+      label,
+      href: `/members/${m.id}`,
+      detail: m.status ?? "",
+      icon: { initials: `${m.firstName[0] ?? ""}${m.lastName[0] ?? ""}` },
+      words: [label, m.firstName, m.lastName],
+      date: m.createdAt,
+    };
+  });
+}
+
+async function findGroups(db: Database, text: string): Promise<Found[]> {
+  const [groupRows, positionRows] = await Promise.all([
+    db
+      .select({ id: groups.id, name: groups.name })
+      .from(groups)
+      .where(ilike(groups.name, containing(text)))
+      .orderBy(asc(groups.name)),
+    db
+      .select({
+        id: positions.id,
+        name: positions.name,
+        groupId: positions.groupId,
+      })
+      .from(positions)
+      .where(ilike(positions.name, containing(text)))
+      .orderBy(asc(positions.name)),
+  ]);
+  return [
+    ...groupRows.map((g) => ({
+      key: `group:${g.id}`,
+      label: g.name,
+      href: `/groups/${g.id}`,
+      detail: "Group",
+      icon: "network" as const,
+      words: [g.name],
+    })),
+    ...positionRows.map((p) => ({
+      key: `position:${p.id}`,
+      label: p.name,
+      href: `/groups/${p.groupId}/positions/${p.id}`,
+      detail: "Position",
+      icon: "network" as const,
+      words: [p.name],
+    })),
+  ];
+}
+
+type ExtraPage = {
+  label: string;
+  href: string;
+  icon: SearchIcon;
+  where: string;
+  anyOf?: readonly Permission[];
+};
+
+/** Pages outside the menu that Search finds (DESIGN.md › Search › Pages). */
+const SETTINGS_PAGES: readonly ExtraPage[] = [
+  {
+    label: "Chapter settings",
+    href: "/settings/chapter/general",
+    icon: "settings",
+    where: "Settings › Chapter",
+    anyOf: ["change-chapter-settings"],
+  },
+  {
+    label: "Change password",
+    href: "/settings/account",
+    icon: "settings",
+    where: "Settings › You",
+  },
+];
+
+/** Everyday words a page also answers to, by address. */
+const ALSO: Readonly<Record<string, readonly string[]>> = {
+  "/owe": ["dues", "pay"],
+  "/tasks": ["tasks", "tasks and requirements"],
+  "/requirements": ["tasks"],
+  "/membership": ["members and invitations", "invitations", "invite"],
+  "/settings/account": ["password"],
+  "/settings/chapter/general": ["logo"],
+};
+
+async function findPages(
+  db: Database,
+  access: Access,
+  text: string,
+): Promise<Found[]> {
+  const on = new Set<Feature>();
+  for (const { name } of FEATURES) {
+    if (await isOn(db, name, access)) on.add(name);
+  }
+  const menu = buildMenu({
+    isAdmin: access.isAdmin,
+    can: (p) => can(access, p),
+    isOn: (f) => on.has(f),
+  });
+  const pages = [
+    ...menu.flatMap((g) =>
+      g.items.map((item) => ({ ...item, where: g.heading ?? "" })),
+    ),
+    ...SETTINGS_PAGES.filter(
+      (p) => !p.anyOf || p.anyOf.some((x) => can(access, x)),
+    ),
+  ];
+  return pages
+    .map(({ label, href, icon, where }) => ({
+      key: `page:${href}`,
+      label,
+      href,
+      detail: where,
+      icon,
+      words: [label, ...(ALSO[href] ?? [])],
+    }))
+    .filter((p) => p.words.some((w) => w.toLowerCase().includes(text)));
+}
