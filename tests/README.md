@@ -4,9 +4,27 @@
 - `acceptance/`: written by the test author before each ticket's code. `*.test.ts` run with Vitest, `*.spec.ts` with Playwright (`pnpm e2e`) at phone and desktop width.
 - `screenshots/`: component screenshot tests, below.
 
+## Run one ticket's e2e tests locally
+
+```
+pnpm e2e:local tests/acceptance/113-google-calendar.spec.ts
+```
+
+It starts a throwaway Postgres in Docker on a free port, migrates and seeds it, builds the app, runs only the specs you name (Playwright options such as `--project=desktop` or `-g "title"` work too) and removes the container, even on Ctrl+C. It never touches the development database in `.env.local`. Docker must be running; if it isn't, the script says so and stops.
+
+Sessions in different worktrees can run it at the same time: the app servers move to four free ports through `E2E_PORT` (`support/ports.ts`; unset, they're 3100 to 3103, as in CI). One run per worktree at a time, since each run builds into the worktree's `.next`. Specs that need a server's address import it from `support/ports.ts` instead of writing a port.
+
+Nothing from the worktree is mounted into Docker. Keep it that way: Docker Desktop's file sharing list must never get a worktree's folder, because once that worktree is deleted Docker won't start.
+
+## CI
+
+`.github/workflows/ci.yml` runs side by side: `quick` (lint, typecheck, Vitest and the migration check), `e2e` split across three runners, and `screenshots`. Each has its own throwaway Postgres. The required check, `ci`, passes only when all of them pass. A failed run keeps its traces in the `playwright-traces-*` artifacts.
+
+`pnpm db:check` fails when a branch's migrations clash with main's: two with one number, a number main already uses, or a new one dated before main's newest. CI runs it, and Vercel's preview build runs it before migrating the shared development database. To fix a clash, update the branch from main, delete the branch's own new migration (its `.sql` file, snapshot and journal entry) and run `pnpm db:generate` again.
+
 ## Component screenshots
 
-Each component example on the test-only page `/test/components` (`app/test/components/page.tsx`) has a saved picture at phone width (390px) in light and in dark mode. CI compares every example with its pictures and fails when one looks different, with the difference in the `playwright-traces` artifact (`*-diff.png`).
+Each component example on the test-only page `/test/components` (`app/test/components/page.tsx`) has a saved picture at phone width (390px) in light and in dark mode. CI compares every example with its pictures and fails when one looks different, with the difference in the `playwright-traces-screenshots` artifact (`*-diff.png`).
 
 Pictures depend on the operating system's fonts, so they're only taken on Linux. On Windows and macOS `pnpm screenshots` skips every test with "Screenshots only run in CI on Linux".
 

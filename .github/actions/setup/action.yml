@@ -1,0 +1,84 @@
+name: Set up
+description: >-
+  Node, pnpm and the packages, and the job's throwaway database migrated and
+  seeded. Optionally Playwright's browser and system libraries, the Postgres 17
+  client and Next's build cache.
+
+inputs:
+  playwright:
+    description: Install Playwright's system libraries and keep its browser cached.
+    default: "false"
+  postgres-client:
+    description: Install the Postgres 17 client (pg_dump, pg_restore, psql).
+    default: "false"
+  next-cache:
+    description: Keep Next's build cache (.next/cache) between runs.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+        cache: pnpm
+    - name: Install packages
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    # The browser (`pnpm e2e` installs it into ~/.cache/ms-playwright) and the
+    # .deb files of the Linux libraries it needs, at the version package.json
+    # pins. Keyed on the runner image too, so the libraries never replace newer
+    # ones a later image ships.
+    - name: Find Playwright's cache key
+      if: inputs.playwright == 'true'
+      id: playwright
+      shell: bash
+      run: |
+        v="$(node -p "require('./package.json').devDependencies['@playwright/test']")"
+        echo "key=playwright-$ImageOS-$ImageVersion-$v" >> "$GITHUB_OUTPUT"
+    - if: inputs.playwright == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-debs
+        key: ${{ steps.playwright.outputs.key }}
+    - name: Install Playwright's system libraries
+      if: inputs.playwright == 'true'
+      shell: bash
+      run: |
+        debs=~/.cache/playwright-debs
+        if ls "$debs"/*.deb >/dev/null 2>&1 && sudo dpkg -i "$debs"/*.deb >/dev/null; then
+          echo "Installed from the cache."
+        else
+          pnpm exec playwright install-deps chromium
+          mkdir -p "$debs"
+          cp /var/cache/apt/archives/*.deb "$debs"/ 2>/dev/null || true
+        fi
+
+    # The backup scripts' tests (#58) dump and restore the Postgres 17 service,
+    # and the runner's own pg_dump is older, so it would refuse. Not cached: it
+    # takes about 5 seconds.
+    - name: Install the Postgres 17 client
+      if: inputs.postgres-client == 'true'
+      shell: bash
+      run: |
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+        sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+        echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
+    - if: inputs.next-cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: .next/cache
+        key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('app/**', 'components/**', 'content/**', 'lib/**', 'public/**', 'server/**', '*.ts', '*.mjs', '*.json') }}
+        restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
+    # Tests and e2e expect the made-up chapter to be there.
+    - name: Set up the throwaway database
+      shell: bash
+      run: |
+        pnpm db:migrate
+        pnpm db:seed

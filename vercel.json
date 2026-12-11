@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "pnpm db:migrate && pnpm qstash:schedule && pnpm build",
+  "buildCommand": "pnpm db:check && pnpm db:migrate && pnpm qstash:schedule && pnpm build",
   "git": {
     "deploymentEnabled": {
       "design/**": false,
