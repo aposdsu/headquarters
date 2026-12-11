@@ -215,6 +215,14 @@ export function SearchResults({
           )}
         </label>
       </form>
+      {/* Placeholder copy. The field searches without JavaScript; the
+          choices, Sort and Filter don't, so say so (as Settings does). */}
+      <noscript>
+        <p className="rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+          Choosing what to search, sorting and filtering need JavaScript. Turn
+          it on in your browser to use them.
+        </p>
+      </noscript>
       {q.trim() && types.length > 0 && (
         <p className={cn("text-fg-muted tabular-nums", SMALL)}>
           {total} {total === 1 ? "result" : "results"}
