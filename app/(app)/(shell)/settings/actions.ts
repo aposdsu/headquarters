@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import type { ActionResult } from "@/server/actions/define";
+import type { Action } from "@/server/actions/define";
 import {
   changeChapterSettings,
   setChapterLogo,
@@ -21,12 +21,6 @@ import { getRequestActor } from "@/server/request";
 // The Settings screens' Server Actions: each calls its action for whoever is
 // signed in (the actions hold every rule), then refreshes the page, so the
 // menu and the app bar change at once.
-
-type Action<T> = (
-  db: ReturnType<typeof getDb>,
-  actor: Awaited<ReturnType<typeof getRequestActor>>,
-  input: unknown,
-) => Promise<ActionResult<T>>;
 
 async function run<T>(action: Action<T>, input: unknown) {
   const result = await action(getDb(), await getRequestActor(), input);

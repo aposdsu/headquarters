@@ -12,7 +12,7 @@ import type { SettingsGroup } from "./groups";
 // tablet and desktop the page is "Settings" with the sub-navigation beside
 // the group, whose name is an h2.
 
-export const GROUP_ICONS = { settings: Settings, "panel-left": PanelLeft };
+const GROUP_ICONS = { settings: Settings, "panel-left": PanelLeft };
 
 export function SettingsFrame({
   groups,
