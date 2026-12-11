@@ -29,15 +29,14 @@ runs:
 
     # The browser (`pnpm e2e` installs it into ~/.cache/ms-playwright) and the
     # .deb files of the Linux libraries it needs, at the version package.json
-    # pins. Keyed on the runner image too, so the libraries never replace newer
-    # ones a later image ships.
+    # pins. Keyed on the runner image too, so a new image starts a fresh cache.
     - name: Find Playwright's cache key
       if: inputs.playwright == 'true'
       id: playwright
       shell: bash
       run: |
         v="$(node -p "require('./package.json').devDependencies['@playwright/test']")"
-        echo "key=playwright-$ImageOS-$ImageVersion-$v" >> "$GITHUB_OUTPUT"
+        echo "key=playwright-apt-$ImageOS-$ImageVersion-$v" >> "$GITHUB_OUTPUT"
     - if: inputs.playwright == 'true'
       uses: actions/cache@v4
       with:
@@ -48,15 +47,15 @@ runs:
     - name: Install Playwright's system libraries
       if: inputs.playwright == 'true'
       shell: bash
+      # apt still decides what to install (installing the cached files
+      # directly broke when the mirror moved on); the cache only saves the
+      # downloads of files whose version still matches.
       run: |
         debs=~/.cache/playwright-debs
-        if ls "$debs"/*.deb >/dev/null 2>&1 && sudo dpkg -i "$debs"/*.deb >/dev/null; then
-          echo "Installed from the cache."
-        else
-          pnpm exec playwright install-deps chromium
-          mkdir -p "$debs"
-          cp /var/cache/apt/archives/*.deb "$debs"/ 2>/dev/null || true
-        fi
+        mkdir -p "$debs"
+        sudo cp "$debs"/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+        pnpm exec playwright install-deps chromium
+        cp /var/cache/apt/archives/*.deb "$debs"/ 2>/dev/null || true
 
     # The backup scripts' tests (#58) dump and restore the Postgres 17 service,
     # and the runner's own pg_dump is older, so it would refuse. Not cached: it
