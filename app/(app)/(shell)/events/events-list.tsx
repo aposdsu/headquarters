@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import type { GoogleCalendar } from "@/server/google/member-calendar";
-import { cn } from "@/lib/utils";
+import { cn, saved } from "@/lib/utils";
 import { showGoogleCalendar } from "./actions";
 
 // The Events page's List view (DESIGN.md › Events and the calendar, "Before
@@ -68,8 +68,8 @@ export function EventsList({
   const change = (id: string, shown: boolean) =>
     startSaving(async () => {
       setShown({ id, shown });
-      const result = await showGoogleCalendar({ calendarId: id, shown });
-      if (!result.ok) toast.error("Couldn't save. Try again.");
+      if (!(await saved(showGoogleCalendar({ calendarId: id, shown }))))
+        toast.error("Couldn't save. Try again.");
       router.refresh();
     });
   const showAll = () =>
@@ -78,10 +78,10 @@ export function EventsList({
       for (const c of hidden) setShown({ id: c.id, shown: true });
       const results = await Promise.all(
         hidden.map((c) =>
-          showGoogleCalendar({ calendarId: c.id, shown: true }),
+          saved(showGoogleCalendar({ calendarId: c.id, shown: true })),
         ),
       );
-      if (results.some((r) => !r.ok)) toast.error("Couldn't save. Try again.");
+      if (results.includes(false)) toast.error("Couldn't save. Try again.");
       router.refresh();
     });
 
@@ -183,7 +183,9 @@ export function EventsList({
       {visible.length === 0 ? (
         <section className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <h3 className="text-base leading-6 font-semibold">
-            No events in {monthName}.
+            {hiddenCount > 0
+              ? "No events in the calendars you're showing."
+              : `No events in ${monthName}.`}
           </h3>
           {hiddenCount > 0 && (
             <Button className="mt-2" onClick={showAll}>

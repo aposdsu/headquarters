@@ -17,3 +17,11 @@ export function within15s<T>(request: Promise<T>): Promise<T> {
   });
   return Promise.race([request, late]).finally(() => clearTimeout(timer));
 }
+
+/** Whether an action succeeded within 15 seconds; a timeout or a dropped request is a failure. */
+export function saved(action: Promise<{ ok: boolean }>): Promise<boolean> {
+  return within15s(action).then(
+    (result) => result.ok,
+    () => false,
+  );
+}

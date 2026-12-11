@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
@@ -14,13 +16,32 @@ import { GoogleCalendarSettings } from "./settings";
 // adding events waits for `calendar-adding` (#117).
 export const instant = false;
 
-export default async function GoogleCalendarPage({
-  searchParams,
-}: {
+type Props = {
   /** None when /settings shows this group first, beside the sub-navigation. */
   searchParams?: Promise<{ error?: string; connected?: string }>;
-}) {
+};
+
+// Not found is decided before anything streams; the page then waits for
+// Google (up to 5 seconds) behind skeleton rows.
+export default async function GoogleCalendarPage({ searchParams }: Props) {
   await requireFeature("calendar-reading");
+  return (
+    <Suspense
+      fallback={
+        <div
+          aria-busy
+          className="overflow-hidden rounded-md border border-border-default"
+        >
+          <SkeletonRows />
+        </div>
+      }
+    >
+      <Settings searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Settings({ searchParams }: Props) {
   const actor = await getRequestActor();
   if (!actor) return null;
   const db = getDb();

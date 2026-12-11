@@ -1,6 +1,8 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { connection } from "next/server";
+import { Suspense } from "react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
@@ -19,11 +21,36 @@ import { EventsList, type Day, type GoogleState } from "./events-list";
 // member's own Google events show here, read from Google as they look.
 export const instant = false;
 
-export default async function EventsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ date?: string }>;
-}) {
+type Props = { searchParams: Promise<{ date?: string }> };
+
+// The header shows at once; the list waits for Google (up to 5 seconds).
+export default function EventsPage({ searchParams }: Props) {
+  return (
+    <Page title="Events" width="list">
+      <Suspense fallback={<ListSkeleton />}>
+        <EventsBody searchParams={searchParams} />
+      </Suspense>
+    </Page>
+  );
+}
+
+/** DESIGN.md › Events › States › Loading: 3 skeleton rows in two day boxes. */
+function ListSkeleton() {
+  return (
+    <div className="flex flex-col gap-4" aria-busy>
+      {[[60, 45], [70]].map((widths, i) => (
+        <section
+          key={i}
+          className="overflow-hidden rounded-md border border-border-default bg-canvas"
+        >
+          <SkeletonRows widths={widths} />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+async function EventsBody({ searchParams }: Props) {
   await connection();
   const db = getDb();
   const [{ timeZone }, access, { date }] = await Promise.all([
@@ -56,18 +83,16 @@ export default async function EventsPage({
 
   const key = (d: Date) => formatChapterTime(d, timeZone, "yyyy-MM");
   return (
-    <Page title="Events" width="list">
-      <EventsList
-        period={formatChapterTime(from, timeZone, "MMMM yyyy")}
-        monthName={formatChapterTime(from, timeZone, "MMMM")}
-        previous={`/events?date=${key(new TZDate(year, month - 1, 1, timeZone))}`}
-        next={`/events?date=${key(to)}`}
-        isCurrentMonth={today.startsWith(format(from, "yyyy-MM"))}
-        today={today}
-        days={days}
-        google={google}
-      />
-    </Page>
+    <EventsList
+      period={formatChapterTime(from, timeZone, "MMMM yyyy")}
+      monthName={formatChapterTime(from, timeZone, "MMMM")}
+      previous={`/events?date=${key(new TZDate(year, month - 1, 1, timeZone))}`}
+      next={`/events?date=${key(to)}`}
+      isCurrentMonth={today.startsWith(format(from, "yyyy-MM"))}
+      today={today}
+      days={days}
+      google={google}
+    />
   );
 }
 

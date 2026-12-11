@@ -16,7 +16,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { Switch } from "@/components/ui/switch";
 import type { GoogleCalendar } from "@/server/google/member-calendar";
-import { cn } from "@/lib/utils";
+import { cn, saved } from "@/lib/utils";
 import {
   connectGoogleCalendar,
   disconnect,
@@ -144,8 +144,8 @@ function Connected({
   const change = (id: string, value: boolean) =>
     startSaving(async () => {
       setShown({ id, shown: value });
-      const result = await showGoogleCalendar({ calendarId: id, shown: value });
-      if (result.ok) toast.success("Saved.");
+      if (await saved(showGoogleCalendar({ calendarId: id, shown: value })))
+        toast.success("Saved.");
       else toast.error("Couldn't save. Try again.");
       router.refresh();
     });
@@ -243,8 +243,7 @@ function DisconnectButton() {
   const [busy, startDisconnect] = useTransition();
   const confirm = () =>
     startDisconnect(async () => {
-      const result = await disconnect();
-      if (!result.ok) {
+      if (!(await saved(disconnect()))) {
         toast.error("Couldn't disconnect. Try again.");
         return;
       }
