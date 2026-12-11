@@ -202,7 +202,7 @@ export function GeneralForm({
         <Field
           id="name"
           label="Name"
-          hint={`HQ calls itself “${fields.name.trim() || "…"} HQ” in the app bar, on the sign-in page and in emails. Keep it short so it fits the app bar.`}
+          hint={`HQ calls itself "${fields.name.trim() || "…"} HQ" in the app bar, on the sign-in page and in emails. Keep it short so it fits the app bar.`}
           error={errors.name}
         >
           {(props) => (
@@ -267,7 +267,8 @@ export function GeneralForm({
           {(props) => (
             <div className="flex items-center gap-2">
               <label className="relative flex size-11 shrink-0 items-center justify-center lg:size-10 pointer-coarse:size-11">
-                <span className="sr-only">Choose the chapter color</span>
+                {/* Placeholder copy. Kept apart from "Chapter color" so the hex field is that field's only label. */}
+                <span className="sr-only">Open the color picker</span>
                 <input
                   type="color"
                   value={color.toLowerCase()}
