@@ -251,7 +251,8 @@ createServer(async (req, res) => {
     }
     send(res, 404, { error: "nothing here" });
   } catch (error) {
-    send(res, 500, { error: String(error) });
+    console.error(error);
+    send(res, 500, { error: "fake google failed" });
   }
 }).listen(Number(process.env.PORT ?? 3103), () =>
   console.log(`Fake Google on ${process.env.PORT ?? 3103}`),
