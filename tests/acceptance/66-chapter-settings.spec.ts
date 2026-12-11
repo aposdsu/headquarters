@@ -247,7 +247,7 @@ test("Confirm Menu has a box per group with Home always first, three phone tabs 
       m.getByText(box, { exact: true }).filter({ visible: true }).first(),
     ).toBeVisible();
   }
-  await expect(m.getByText("Always first")).toBeVisible();
+  await expect(m.getByText("Always first", { exact: true })).toBeVisible();
   await expect(m.getByText("Phone tab", { exact: true })).toHaveCount(3);
 
   // Rows in menu order, top to bottom.
