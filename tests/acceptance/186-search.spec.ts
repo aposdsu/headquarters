@@ -42,7 +42,7 @@ test("Confirm typing part of a name or an email finds the member, and the result
   await type(page, "jamie.chen");
   await expect(result(page, /Jamie Chen/)).toBeVisible();
   await shot(page, testInfo, "member-found-by-email");
-  await click(result(page, /Jamie Chen/));
+  await click(result(page, /Jamie Chen.*Potential New Member/));
   await expect(page).toHaveURL(/\/members\/[0-9a-f-]{36}/);
 });
 
@@ -57,7 +57,7 @@ test("Confirm typing Treasurer or a group's name finds the position or group, an
   await expect(result(page, /Treasurer.*Position/)).toBeVisible();
   await type(page, "Service Committee");
   await expect(result(page, /Service Committee.*Group/)).toBeVisible();
-  await click(result(page, /Service Committee/));
+  await click(result(page, /Service Committee.*Group/));
   await expect(page).toHaveURL(/\/groups\//);
 });
 
@@ -80,7 +80,7 @@ test("Confirm typing a page's name finds it with where it lives, and tasks or re
     await expect(result(page, /Manage requirements.*Officer/)).toBeVisible();
   }
   await type(page, "closing queue");
-  await click(result(page, /Closing queue/));
+  await click(result(page, /Closing queue.*Officer/));
   await expect(page).toHaveURL(/\/closing-queue/);
 });
 
