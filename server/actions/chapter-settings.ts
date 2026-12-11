@@ -5,6 +5,7 @@ import {
   chapterSettingsSchema,
 } from "../chapter-settings.ts";
 import { chapterSettings } from "../db/schema.ts";
+import { queueSideEffect } from "../jobs/outbox.ts";
 import { defineAction } from "./define.ts";
 
 /** Changes one or more chapter settings. Null puts a setting back to its default. */
@@ -36,6 +37,15 @@ export const changeChapterSettings = defineAction({
           target: chapterSettings.name,
           set: { value: sql`excluded.value` },
         });
+    }
+    if ("timeZone" in input) {
+      // Moves the daily sweep to 6:00 am in the new zone. A new key each
+      // time: the handler reads the zone when it runs, so repeats are harmless.
+      await queueSideEffect(tx, {
+        key: `sweep-schedule:${crypto.randomUUID()}`,
+        kind: "sweep-schedule",
+        payload: {},
+      });
     }
     return entries.map(([name]) => name);
   },

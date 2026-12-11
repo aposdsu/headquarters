@@ -14,7 +14,11 @@ import { appUrl, getQStash, type QStashClient } from "./qstash.ts";
  */
 export type Step = (name: string, fn: () => Promise<void>) => Promise<void>;
 
-export type Handler = (work: { payload: unknown; step: Step }) => Promise<void>;
+export type Handler = (work: {
+  payload: unknown;
+  step: Step;
+  db: Database;
+}) => Promise<void>;
 
 /** What carries out each kind of work, by the row's `kind`. */
 export type Handlers = Record<string, Handler>;
@@ -138,7 +142,7 @@ export async function processOutbox(
     try {
       const handler = handlers[row.kind];
       if (!handler) throw new Error(`Nothing carries out "${row.kind}".`);
-      await handler({ payload: row.payload, step });
+      await handler({ payload: row.payload, step, db });
       await db
         .update(outbox)
         .set({ doneAt: now(), claimedUntil: null })

@@ -133,7 +133,7 @@ What your computer needs, and when:
 - **PostHog:** none.
 - **HQ's Google accounts:** none. Tests use a fake Google (`tests/acceptance/29-fake-google.ts`).
 
-In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY` and `NEON_PROJECT_ID` are all set, and it refuses `APP_SWITCHES`, a test-only setting (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
+In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID` and the four `QSTASH_*` variables are all set, and it refuses `APP_SWITCHES`, a test-only setting (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
 
 The names, decided 2026-12-09 so keys can go in before the code that reads them. They're each provider's usual names. Code reads these names and no others; a ticket that needs a new one adds it here and to `.env.example` in the same pull request.
 
