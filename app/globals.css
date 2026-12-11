@@ -39,6 +39,12 @@
   --fg-muted: #59636e;
   --link: #0969da;
   --accent-emphasis: #0969da;
+  --accent-muted: #ddf4ff;
+  --button-default: #f6f8fa;
+  --counter-bg: #eff1f3;
+  --danger-fg: #d1242f;
+  --danger-muted: #ffebe9;
+  --danger-border: #ff818266;
   --avatar-bg: #ebeef1;
   --tab-indicator: #e16f24;
   --focus-ring: #0969da;
@@ -100,6 +106,12 @@
     --fg-muted: #9198a1;
     --link: #4493f8;
     --accent-emphasis: #1f6feb;
+    --accent-muted: #121d2f;
+    --button-default: #212830;
+    --counter-bg: #1f232a;
+    --danger-fg: #f85149;
+    --danger-muted: #25171c;
+    --danger-border: #f8514966;
     --avatar-bg: #212830;
     --tab-indicator: #f78166;
     --focus-ring: #1f6feb;
@@ -157,6 +169,12 @@
   --color-fg-muted: var(--fg-muted);
   --color-link: var(--link);
   --color-accent-emphasis: var(--accent-emphasis);
+  --color-accent-muted: var(--accent-muted);
+  --color-button-default: var(--button-default);
+  --color-counter-bg: var(--counter-bg);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-muted: var(--danger-muted);
+  --color-danger-border: var(--danger-border);
   --color-avatar-bg: var(--avatar-bg);
   --color-tab-indicator: var(--tab-indicator);
   --color-backdrop: var(--backdrop);
