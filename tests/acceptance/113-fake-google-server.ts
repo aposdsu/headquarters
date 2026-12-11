@@ -172,7 +172,10 @@ createServer(async (req, res) => {
         refresh = `refresh-${address}`;
         refreshTokens.set(refresh, address);
       } else if (grant === "refresh_token") {
-        address = refreshTokens.get(refresh);
+        // A token the tests stored directly (refresh-<address>) was never issued here, but is good until revoked.
+        address =
+          refreshTokens.get(refresh) ?? /^refresh-(.+)$/.exec(refresh)?.[1];
+        if (address) refreshTokens.set(refresh, address);
         if (!address || revokedTokens.has(refresh))
           return send(res, 400, {
             error: "invalid_grant",
