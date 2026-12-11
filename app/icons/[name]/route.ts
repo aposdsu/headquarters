@@ -4,7 +4,7 @@ import {
   drawIcon,
   ICONS,
   isIconName,
-  logoUrl,
+  logoData,
 } from "@/server/app-icons";
 
 // The app's icons, made from chapter settings (DESIGN.md › Logo mark and app
@@ -29,12 +29,12 @@ export async function GET(
       },
     });
   }
-  // ponytail: the monochrome icon is always the monogram. Cutting the logo's
-  // shape out of its transparent background needs image decoding; add it
-  // when a chapter with a logo asks for themed icons.
+  // ponytail: the monochrome icon is always the monogram. ImageResponse can't
+  // yet cut a logo's shape out reliably (its CSS mask lands misplaced); asked
+  // on #52 whether the monogram will do.
   const logo =
     look.logoFileKey && ICONS[name].kind !== "monochrome"
-      ? await logoUrl(look.logoFileKey)
+      ? await logoData(look.logoFileKey)
       : null;
   return drawIcon(name, look.color, logo);
 }

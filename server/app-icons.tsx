@@ -14,8 +14,8 @@ import { signDownload, getStorage } from "./storage/client.ts";
 // app icon), all made from chapter settings.
 
 /**
- * The cache tag of appLook. Whatever saves chapter settings calls
- * `revalidateTag(APP_LOOK_TAG, { expire: 0 })` once the change has saved.
+ * The cache tag of appLook. Whatever saves chapter settings expires it once
+ * the change has saved (the settings page's Server Action, #66).
  */
 export const APP_LOOK_TAG = "app-look";
 
@@ -23,20 +23,20 @@ export type AppLook = {
   name: string;
   color: string;
   logoFileKey: string | null;
-  /** Changes with the color or logo, so icon addresses change with them. */
+  /** Changes with the color, logo or drawing, so icon addresses change too. */
   version: string;
 };
 
 /**
  * The look, read from the database once and kept in the shared cache, so the
  * manifest and icons, which browsers fetch from the static sign-in page,
- * never wake the database (docs/adr/0004). Refreshed when a setting is saved,
- * or after a day at most.
+ * never wake the database (docs/adr/0004). Read again only after a deploy or
+ * when a setting is saved.
  */
 export async function appLook(): Promise<AppLook> {
   "use cache: remote";
   cacheTag(APP_LOOK_TAG);
-  cacheLife("days");
+  cacheLife("max");
   const settings = await getChapterSettings(getDb());
   // Only ever a #RRGGBB color, since it's written into SVG.
   const color = /^#[0-9a-f]{6}$/i.test(settings.color)
@@ -53,7 +53,12 @@ export async function appLook(): Promise<AppLook> {
     color,
     logoFileKey: settings.logoFileKey,
     version: createHash("sha256")
-      .update(`${color}|${settings.logoFileKey ?? ""}`)
+      .update(settings.logoFileKey ?? "")
+      .update(
+        Object.keys(ICONS)
+          .map((n) => monogramSvg(n as IconName, color))
+          .join(""),
+      )
       .digest("hex")
       .slice(0, 10),
   };
@@ -157,7 +162,13 @@ export function drawIcon(
   });
 }
 
-/** A link the icon renderer can read the chapter's logo from. */
-export async function logoUrl(key: string): Promise<string> {
-  return signDownload(getStorage().bucket, key);
+/** The chapter's uploaded logo as a data URL, for drawIcon. */
+export async function logoData(key: string): Promise<string> {
+  const response = await fetch(await signDownload(getStorage().bucket, key), {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`The logo answered ${response.status}.`);
+  const type = response.headers.get("content-type") ?? "image/png";
+  const bytes = Buffer.from(await response.arrayBuffer()).toString("base64");
+  return `data:${type};base64,${bytes}`;
 }
