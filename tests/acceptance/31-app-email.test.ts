@@ -51,7 +51,10 @@ const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const SENDING = "notifications@example.test";
 const CONTACT = "contact@example.test";
 const OFFICER = "officer@example.test";
-const OK = { status: 200, json: { id: "msg-1", threadId: "thread-1" } } as const;
+const OK = {
+  status: 200,
+  json: { id: "msg-1", threadId: "thread-1" },
+} as const;
 
 type Email = {
   kind: string;
@@ -99,7 +102,8 @@ function headers(head: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of head.split(/\r?\n/)) {
     const at = line.indexOf(":");
-    if (at > 0) out[line.slice(0, at).toLowerCase()] = line.slice(at + 1).trim();
+    if (at > 0)
+      out[line.slice(0, at).toLowerCase()] = line.slice(at + 1).trim();
   }
   return out;
 }
@@ -276,7 +280,9 @@ describe("Delivering a queued email (criterion 1)", () => {
     const send = w.google.calls.find((c) => c.url === SEND)!;
     expect(send.headers.authorization).toMatch(/^Bearer fake-access-token/);
 
-    expect(message.h.from).toMatch(/^"?Delta Chapter HQ"? <notifications@example\.test>$/);
+    expect(message.h.from).toMatch(
+      /^"?Delta Chapter HQ"? <notifications@example\.test>$/,
+    );
     expect(addrs(message.h.to)).toEqual(["pat@example.test"]);
     expect(message.h.subject).toBe("Hello pat@example.test");
     const plain = message.parts.find((p) => p.type === "text/plain");
