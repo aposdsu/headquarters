@@ -52,17 +52,20 @@ async function freePorts() {
 }
 
 function pnpm(pnpmArgs: string[], env: NodeJS.ProcessEnv) {
-  return spawnSync("pnpm", pnpmArgs, {
-    stdio: "inherit",
-    env,
-    // pnpm is a .cmd file on Windows, which only a shell can start.
-    shell: process.platform === "win32",
-  }).status;
+  // The pnpm that started this script, run directly: no shell, so arguments
+  // such as -g "two words" arrive whole on Windows too.
+  const pm = process.env.npm_execpath ?? "pnpm";
+  const [cmd, pre] = /\.[cm]?js$/.test(pm)
+    ? [process.execPath, [pm]]
+    : [pm, []];
+  return spawnSync(cmd, [...pre, ...pnpmArgs], { stdio: "inherit", env })
+    .status;
 }
 
 const name = `hq-e2e-${process.pid}-${Date.now()}`;
 // Ctrl+C reaches Playwright too; wait for it to stop, then remove the database.
-process.on("SIGINT", () => {});
+let stopped = false;
+process.on("SIGINT", () => (stopped = true));
 
 let code = 1;
 try {
@@ -92,7 +95,7 @@ try {
   const port = docker("port", name, "5432/tcp").out.split(":").pop();
   // Over TCP: while it sets itself up, Postgres listens on its socket only.
   let ready = false;
-  for (let i = 0; i < 120 && !ready; i++) {
+  for (let i = 0; i < 120 && !ready && !stopped; i++) {
     ready = docker(
       "exec",
       name,
@@ -104,6 +107,7 @@ try {
     ).ok;
     if (!ready) await sleep(500);
   }
+  if (stopped) throw new Error("Stopped.");
   if (!ready) throw new Error("Postgres didn't start within a minute.");
 
   const url = `postgres://app:app@127.0.0.1:${port}/app`;
@@ -116,7 +120,7 @@ try {
     E2E_PORT: String(await freePorts()),
   };
   for (const step of [["db:migrate"], ["db:seed"], ["e2e", ...args]]) {
-    code = pnpm(step, env) ?? 1;
+    code = stopped ? 1 : (pnpm(step, env) ?? 1);
     if (code !== 0) break;
   }
 } catch (e) {

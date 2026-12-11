@@ -64,10 +64,11 @@ const r = spawnSync(
   { input: copy.stdout, stdio: ["pipe", "pipe", "inherit"], maxBuffer: BIG },
 );
 if (r.error) console.error(`Couldn't run docker: ${r.error.message}`);
-if (r.stdout?.length) {
-  spawnSync("tar", ["-xf", "-"], {
-    input: r.stdout,
-    stdio: ["pipe", "inherit", "inherit"],
-  });
-}
-process.exit(r.status ?? 1);
+const back = r.stdout?.length
+  ? spawnSync("tar", ["-xf", "-"], {
+      input: r.stdout,
+      stdio: ["pipe", "inherit", "inherit"],
+    }).status
+  : 1;
+if (back !== 0) console.error("Couldn't copy tests/screenshots back.");
+process.exit((r.status ?? 1) || (back ?? 1));

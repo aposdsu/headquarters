@@ -20,7 +20,7 @@ Nothing from the worktree is mounted into Docker. Keep it that way: Docker Deskt
 
 `.github/workflows/ci.yml` runs side by side: `quick` (lint, typecheck, Vitest and the migration check), `e2e` split across three runners, and `screenshots`. Each has its own throwaway Postgres. The required check, `ci`, passes only when all of them pass. A failed run keeps its traces in the `playwright-traces-*` artifacts.
 
-`pnpm db:check` fails when a branch's migrations clash with main's: two with one number, a number main already uses, or a new one dated before main's newest. CI runs it, and Vercel's preview build runs it before migrating the shared development database. To fix a clash, update the branch from main, delete the branch's own new migration (its `.sql` file, snapshot and journal entry) and run `pnpm db:generate` again.
+`pnpm db:check` fails when a branch's migrations clash with main's: two with one number, a number main already uses, or a new one dated before main's newest. It compares with main only: two open pull requests that each add the same number both pass until one merges, so stack them (docs/agents/platform.md). CI runs it, and Vercel's preview build runs it before migrating the shared development database. To fix a clash, update the branch from main, delete the branch's own new migration (its `.sql` file, snapshot and journal entry) and run `pnpm db:generate` again.
 
 ## Component screenshots
 
