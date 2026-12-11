@@ -1,0 +1,29 @@
+"use client";
+
+import { CircleAlert, Check } from "lucide-react";
+import { Toaster as Sonner } from "sonner";
+
+// DESIGN.md › Toast (sonner): bottom of the screen on phones, above the tab
+// bar; bottom right on tablet and desktop. 4 seconds; errors stay until
+// dismissed.
+export function Toaster() {
+  return (
+    <Sonner
+      position="bottom-right"
+      duration={4000}
+      offset={24}
+      mobileOffset={{ bottom: "calc(56px + env(safe-area-inset-bottom))" }}
+      icons={{
+        success: <Check aria-hidden className="size-4 text-success-fg" />,
+        error: <CircleAlert aria-hidden className="size-4 text-danger-fg" />,
+      }}
+      toastOptions={{
+        unstyled: true,
+        classNames: {
+          toast:
+            "flex w-full items-center gap-2 rounded-md border border-border-default bg-canvas px-4 py-3 text-[15px] leading-[22px] text-fg-default shadow-overlay md:w-auto md:max-w-[400px] lg:text-sm lg:leading-5 dark:bg-canvas-subtle",
+        },
+      }}
+    />
+  );
+}

@@ -5,7 +5,9 @@ import type { Permission } from "./permissions/list.ts";
 // The menu's groups), with the 2026-12-09 names. Each page shows only with
 // its permission and while its feature is on (docs/adr/0013). Addresses of
 // pages not built yet follow DESIGN.md where it gives one; the rest are
-// provisional until their page's ticket.
+// provisional until their page's ticket. The chapter reorders and hides pages
+// within the first three groups and adds its own links (Chapter settings ›
+// Menu, #66); this file stays free of the database so the shell can use it.
 
 export type MenuIcon =
   | "house"
@@ -28,14 +30,51 @@ export type MenuIcon =
   | "user-plus"
   | "network"
   | "key-round"
-  | "scroll-text";
+  | "scroll-text"
+  | "external-link";
 
-export type MenuItem = { label: string; href: string; icon: MenuIcon };
+export type MenuItem = {
+  label: string;
+  href: string;
+  icon: MenuIcon;
+  /** A chapter link: opens in a new tab. */
+  external?: true;
+};
 export type MenuGroup = {
   /** No heading for the top group. */
-  heading: "Chapter" | "Officer" | "Admin" | null;
+  heading: "Chapter" | "Officer" | "Admin" | "Links" | null;
   items: MenuItem[];
 };
+
+/** A link the chapter adds to everyone's menu, under Links. */
+export type MenuLink = { id: string; name: string; url: string };
+
+/**
+ * What the chapter changed about the menu: the pages' order (by address;
+ * only the order within a group counts), the pages it hides, and its links.
+ */
+export type MenuSettings = {
+  order: string[];
+  hidden: string[];
+  links: MenuLink[];
+};
+
+export const NO_MENU_SETTINGS: MenuSettings = {
+  order: [],
+  hidden: [],
+  links: [],
+};
+
+/**
+ * Pages that can move but never hide: Home (always first, never moves),
+ * and Membership and Groups and positions, which are how people get their
+ * permissions.
+ */
+export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
+  "/",
+  "/membership",
+  "/groups",
+]);
 
 type Entry = MenuItem & {
   /** Shown when the member has any of these. None: everyone. */
@@ -160,8 +199,24 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
       },
     ],
   },
-  // Links (the chapter's own links) joins once chapter settings hold them.
 ];
+
+/** The groups the chapter can reorder and hide pages in: all but Admin. */
+const CUSTOMIZABLE = 3;
+
+/** A group's pages in the chapter's order: Home first, unknown pages last. */
+function arrange<T extends { href: string }>(
+  items: readonly T[],
+  order: readonly string[],
+): T[] {
+  const at = (href: string) => {
+    const i = order.indexOf(href);
+    return i === -1 ? Infinity : i;
+  };
+  const home = items.filter((e) => e.href === "/");
+  const rest = items.filter((e) => e.href !== "/");
+  return [...home, ...rest.sort((a, b) => at(a.href) - at(b.href))];
+}
 
 export type MenuAccess = {
   isAdmin: boolean;
@@ -169,19 +224,126 @@ export type MenuAccess = {
   isOn: (feature: Feature) => boolean;
 };
 
-/** The groups and pages this member sees, leaving out empty groups. */
-export function buildMenu(access: MenuAccess): MenuGroup[] {
-  return MENU.map(({ heading, items }) => ({
+/**
+ * The groups and pages this member sees, in the chapter's order and without
+ * the pages it hides, then its links under Links. Empty groups are left out.
+ */
+export function buildMenu(
+  access: MenuAccess,
+  settings: MenuSettings = NO_MENU_SETTINGS,
+): MenuGroup[] {
+  const pages: MenuGroup[] = MENU.map(({ heading, items }, i) => ({
     heading,
-    items: items
+    items: (i < CUSTOMIZABLE ? arrange(items, settings.order) : items)
       .filter(
         (e) =>
+          (i >= CUSTOMIZABLE ||
+            ALWAYS_SHOWN.has(e.href) ||
+            !settings.hidden.includes(e.href)) &&
           (!e.feature || access.isOn(e.feature)) &&
           (!e.adminOnly || access.isAdmin) &&
           (!e.anyOf || e.anyOf.some(access.can)),
       )
       .map(({ label, href, icon }) => ({ label, href, icon })),
-  })).filter((g) => g.items.length > 0);
+  }));
+  const links: MenuGroup = {
+    heading: "Links",
+    items: settings.links.map(({ name, url }) => ({
+      label: name,
+      href: url,
+      icon: "external-link",
+      external: true,
+    })),
+  };
+  return [...pages, links].filter((g) => g.items.length > 0);
+}
+
+export type MenuPage = MenuItem & {
+  shown: boolean;
+  /** Home: always first, never moved or hidden. */
+  first: boolean;
+  /** Shown to everyone with its permission; it moves but can't be hidden. */
+  alwaysShown: boolean;
+  /** One of the three pages after Home that are phone tabs. */
+  phoneTab: boolean;
+};
+
+export type MenuPageGroup = {
+  heading: "Your pages" | "Chapter" | "Officer";
+  pages: MenuPage[];
+};
+
+/**
+ * Every page the chapter can arrange, by group, in its order, for the Menu
+ * settings: every page whatever its permission, but only while its feature
+ * is on. The Admin group isn't here.
+ */
+export function menuPageGroups(
+  isOn: (feature: Feature) => boolean,
+  settings: MenuSettings,
+): MenuPageGroup[] {
+  const headings = ["Your pages", "Chapter", "Officer"] as const;
+  return MENU.slice(0, CUSTOMIZABLE).map(({ items }, i) => {
+    let tabs = 0;
+    return {
+      heading: headings[i],
+      pages: arrange(items, settings.order)
+        .filter((e) => !e.feature || isOn(e.feature))
+        .map(({ label, href, icon }) => {
+          const shown =
+            ALWAYS_SHOWN.has(href) || !settings.hidden.includes(href);
+          const phoneTab = i === 0 && href !== "/" && shown && tabs++ < 3;
+          return {
+            label,
+            href,
+            icon,
+            shown,
+            first: href === "/",
+            alwaysShown: ALWAYS_SHOWN.has(href),
+            phoneTab,
+          };
+        }),
+    };
+  });
+}
+
+/**
+ * The chapter's page order after moving one page a place up or down within
+ * its group, past pages listed beside it. Null when it can't move that way:
+ * Home, the first page after Home going up, the last going down, an Admin
+ * page or an unknown address.
+ */
+export function movePage(
+  settings: MenuSettings,
+  href: string,
+  direction: "up" | "down",
+  isOn: (feature: Feature) => boolean,
+): string[] | null {
+  const groups = MENU.slice(0, CUSTOMIZABLE).map(({ items }) =>
+    arrange(items, settings.order).map((e) => e.href),
+  );
+  const group = groups.find((g) => g.includes(href));
+  if (!group || href === "/") return null;
+  const listed = new Set(
+    MENU.flatMap((g) => g.items)
+      .filter((e) => !e.feature || isOn(e.feature))
+      .map((e) => e.href),
+  );
+  const from = group.indexOf(href);
+  const step = direction === "up" ? -1 : 1;
+  let to = from + step;
+  while (to >= 0 && to < group.length && !listed.has(group[to])) to += step;
+  if (to < 0 || to >= group.length || group[to] === "/") return null;
+  [group[from], group[to]] = [group[to], group[from]];
+  return groups.flat();
+}
+
+/** The page at this address if the chapter can move or hide it, or null. */
+export function arrangeablePage(href: string): MenuItem | null {
+  const page = MENU.slice(0, CUSTOMIZABLE)
+    .flatMap((g) => g.items)
+    .find((e) => e.href === href);
+  return page ? { label: page.label, href: page.href, icon: page.icon } : null;
 }
 
 type Page = { label: string; href: string };

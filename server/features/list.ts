@@ -26,6 +26,16 @@ export const FEATURES = [
     // The Events page is always there; only its Google parts are switched.
     paths: ["/settings/google-calendar"],
   },
+  {
+    name: "chapter-setup",
+    label: "Chapter setup",
+    // Placeholder copy: not from the brief or DESIGN.md.
+    covers:
+      "Settings for the chapter: its name, time zone, logo and color, and the menu's pages and links",
+    // Settings itself isn't behind it: the Chapter groups only show while
+    // it's on (app/(app)/(shell)/settings/groups.ts).
+    paths: ["/settings/chapter"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];

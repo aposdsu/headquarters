@@ -148,6 +148,26 @@ export async function objectSize(
   return Number(res.headers.get("content-length"));
 }
 
+/** The object's first bytes (a file's header), or null when it isn't there. */
+export async function readObjectStart(
+  bucket: string,
+  key: string,
+  bytes: number,
+): Promise<Uint8Array | null> {
+  const s = getStorage();
+  const res = await s.fetch(
+    await sign(s, objectUrl(s, bucket, key), {
+      method: "GET",
+      headers: { range: `bytes=0-${bytes - 1}` },
+    }),
+    timeout(),
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`R2 GET failed with ${res.status}.`);
+  // A store that ignores Range sends the whole object; keep the start.
+  return new Uint8Array(await res.arrayBuffer()).slice(0, bytes);
+}
+
 /** Deletes the object. Deleting one that's already gone succeeds. */
 export async function deleteObject(bucket: string, key: string): Promise<void> {
   const res = await send(bucket, "DELETE", key);
