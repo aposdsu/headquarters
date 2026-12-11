@@ -10,9 +10,10 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run it replaces.
+# A new push to a pull request cancels the run it replaces. Every other run
+# (main, the merge queue) has a group of its own, so each commit gets checked.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The jobs below run side by side. Branch protection requires only the last
