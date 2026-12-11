@@ -8,7 +8,7 @@ import { admins, members, outbox } from "@/server/db/schema.ts";
 import {
   processOutbox,
   queueSideEffect,
-  WaitingForReconnect,
+  Waiting,
 } from "@/server/jobs/outbox.ts";
 import { getQStash } from "@/server/jobs/qstash.ts";
 import {
@@ -357,7 +357,7 @@ it("leaves work waiting for a reconnect pending without failing the delivery", a
     qstash: createFakeQstash(),
     handlers: {
       email: async () => {
-        throw new WaitingForReconnect("Reconnect the account.");
+        throw new Waiting("Reconnect the account.");
       },
     },
   });
