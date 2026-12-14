@@ -1,6 +1,6 @@
 import { TZDate } from "@date-fns/tz";
-import { addDays, startOfDay } from "date-fns";
-import { and, count, eq, gte, inArray } from "drizzle-orm";
+import { addDays, addMinutes, startOfDay } from "date-fns";
+import { and, count, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { z } from "zod";
 import {
@@ -10,14 +10,15 @@ import {
 } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { emailSends } from "../db/schema.ts";
+import { emailSends, members } from "../db/schema.ts";
 import {
   GoogleDailyLimit,
   googleRequest,
   type GoogleDeps,
 } from "../google/client.ts";
 import { Waiting } from "../jobs/outbox.ts";
-import { appUrl } from "../jobs/qstash.ts";
+import { scheduleJob } from "../jobs/schedule.ts";
+import { appUrl, getQStash } from "../jobs/qstash.ts";
 
 // The one way HQ sends email (docs/adr/0007): built with nodemailer's message
 // composer and sent through the Gmail API as HQ's sending account. Called
@@ -59,10 +60,15 @@ export async function buildMessage(
   return compose(await getChapterSettings(db), email);
 }
 
+// Gmail's failure notices arrive within minutes (docs/adr/0007).
+const BOUNCE_CHECK_AFTER_MINUTES = 30;
+
 /**
  * Sends each email once per job. A record per person is written before Gmail
  * is called and marked sent after, so a retried job skips the people it
  * already reached. Failures throw, leaving the outbox row to be retried.
+ * Addresses Gmail already reported undelivered are skipped (#32), and a
+ * check for new failure notices is scheduled 30 minutes after the batch.
  */
 export async function sendEmails(
   { db, jobKey, emails }: { db: Database; jobKey: string; emails: Email[] },
@@ -74,6 +80,17 @@ export async function sendEmails(
   const byAddress = new Map(
     emails.map((email) => [email.to.address.toLowerCase(), email]),
   );
+  const bouncing = await db
+    .select({ address: sql<string>`lower(${members.email})` })
+    .from(members)
+    .where(
+      and(
+        isNotNull(members.emailBouncedAt),
+        inArray(sql`lower(${members.email})`, [...byAddress.keys()]),
+      ),
+    );
+  for (const { address } of bouncing) byAddress.delete(address);
+  if (byAddress.size === 0) return;
   await db
     .insert(emailSends)
     .values(
@@ -135,6 +152,15 @@ export async function sendEmails(
       .set({ sentAt: now(), heldUntil: null })
       .where(eq(emailSends.id, record.id));
   }
+
+  // One check per batch, so a retried job schedules it once.
+  await scheduleJob(db, getQStash(), {
+    key: `bounce-check:${jobKey}`,
+    kind: "bounce-check",
+    payload: {},
+    timing: "deadline",
+    due: addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES),
+  });
 }
 
 /** Emails sent since the start of the chapter's day, for the System page. */

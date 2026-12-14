@@ -1,5 +1,9 @@
 import { checkBackupAge } from "../backups.ts";
 import type { Database } from "../db/index.ts";
+import {
+  createBounceCheckHandler,
+  createBounceCheckTask,
+} from "../email/bounces.ts";
 import { createErrorClient } from "../errors.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { runDailyStorageCheck } from "../storage/check.ts";
@@ -16,6 +20,8 @@ export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
   // A member disconnected Google Calendar (#113).
   "google-calendar-revoke": revokeGoogleCalendar(),
+  // 30 minutes after a batch of email: read Gmail's failure notices (#32).
+  "bounce-check": createBounceCheckHandler(),
 };
 
 export type DailyTask = (ctx: {
@@ -33,4 +39,6 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await runDailyStorageCheck(db)),
   // A missing or overdue nightly backup (#58).
   checkBackupAge(createErrorClient(process.env)),
+  // Failure notices that arrived since the last check (#32).
+  createBounceCheckTask(),
 ];
