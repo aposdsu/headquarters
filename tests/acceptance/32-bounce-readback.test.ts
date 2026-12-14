@@ -205,17 +205,41 @@ async function world() {
     );
   const wasSentTo = (address: string) =>
     sentRaw.some((raw) =>
-      new RegExp(`^To:.*${address.replace(/\./g, "\\.")}`, "im").test(
-        raw.replace(/\r?\n[ \t]+/g, " "),
-      ),
+      raw
+        .replace(/\r?\n[ \t]+/g, " ")
+        .split(/\r?\n/)
+        .some(
+          (line) =>
+            line.toLowerCase().startsWith("to:") &&
+            line.toLowerCase().includes(address.toLowerCase()),
+        ),
     );
   const bouncing = (id: string): Promise<boolean> =>
     bounces.isEmailBouncing(db, id);
 
   return {
-    db, s, clock, outbox, send, bounces, members, deps, handlers,
-    admin, plain, pat, sam, lee,
-    mail, sendBatch, wasSentTo, bouncing, listed, fetched, mailCalls, sentRaw,
+    db,
+    s,
+    clock,
+    outbox,
+    send,
+    bounces,
+    members,
+    deps,
+    handlers,
+    admin,
+    plain,
+    pat,
+    sam,
+    lee,
+    mail,
+    sendBatch,
+    wasSentTo,
+    bouncing,
+    listed,
+    fetched,
+    mailCalls,
+    sentRaw,
     deliver: () => outbox.processOutbox(db, handlers),
     read: () => bounces.readBounces(db, deps),
   };
