@@ -8,6 +8,7 @@ import { test, expect } from "../support/test";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
+  accounts,
   members,
   outbox,
   sessions,
@@ -23,13 +24,16 @@ import { click, control, needsDatabase, shot } from "./37-shell-helpers";
 // codes", the site is app.aposdsu.org. Exact strings are DESIGN.md's.
 //
 // Assumptions the build must meet:
-// - The reset email is queued in the outbox (server/db/schema.ts `outbox`)
-//   with the recipient's full address and the reset link (an absolute URL
-//   containing "reset-password" or "token=") somewhere in its payload text.
-//   The tests find both by searching the payload as text, so its shape is
-//   free. Better Auth's own link (/api/auth/reset-password/<token>, which
-//   redirects to the page with ?token=) and a direct page link both work.
-// - No outbox payload mentions an address that has no account.
+// - The reset email is queued in the outbox (server/db/schema.ts `outbox`) as
+//   kind "password-reset-email", with ids and the link and no copy of the
+//   address: { requestId, accountId, url }. The tests find the row by the
+//   account id (the payload text contains it, so only that is relied on) and
+//   the link as the first absolute URL in that text containing
+//   "reset-password" or "token=". Better Auth's own link
+//   (/api/auth/reset-password/<token>, which redirects to the page with
+//   ?token=) and a direct page link both work.
+// - A request for an address with no account queues no "password-reset-email"
+//   row: any row of that kind created by then must name an existing account.
 // - Labels, headings and messages are DESIGN.md's, word for word.
 // - Reset links are Better Auth's: a verification row whose `value` is the
 //   account's id (used by the "expired by time" test).
@@ -89,8 +93,8 @@ async function signInWithForm(page: Page, email: string, password: string) {
   await click(page.getByRole("button", { name: "Sign in", exact: true }));
 }
 
-/** The link in the newest outbox row that mentions this address. */
-async function resetLinkFor(email: string): Promise<string> {
+/** The link in the newest outbox row that mentions this account's id. */
+async function resetLinkFor(accountId: string): Promise<string> {
   let link = "";
   await expect
     .poll(
@@ -98,7 +102,7 @@ async function resetLinkFor(email: string): Promise<string> {
         const rows = await getDb()
           .select({ payload: sql<string>`${outbox.payload}::text` })
           .from(outbox)
-          .where(sql`${outbox.payload}::text ilike ${"%" + email + "%"}`)
+          .where(sql`${outbox.payload}::text ilike ${"%" + accountId + "%"}`)
           .orderBy(sql`${outbox.createdAt} desc`);
         for (const r of rows) {
           const urls =
@@ -112,7 +116,7 @@ async function resetLinkFor(email: string): Promise<string> {
         }
         return false;
       },
-      { message: `a reset link queued in the outbox for ${email}` },
+      { message: `a reset link queued in the outbox for account ${accountId}` },
     )
     .toBe(true);
   return link;
@@ -331,21 +335,30 @@ test("Confirm forgot password queues a reset email through the outbox and shows 
     page.getByRole("link", { name: "Back to sign in" }),
   ).toBeVisible();
   await shot(page, testInfo, "forgot-sent");
-  await resetLinkFor(m.email);
+  await resetLinkFor(m.id);
 
+  // A margin for clock differences; rows of real accounts are told apart below.
+  const since = new Date(Date.now() - 60_000).toISOString();
   await requestReset(page, stranger);
   await expect(
     page.getByText(
       /has an APO HQ account, a link to set a new password is on its way\. It works for 1 hour\./,
     ),
   ).toBeVisible();
-  const rows = await getDb()
+  // Other tests queue reset emails at the same time, but only for real
+  // accounts: a row naming an account that doesn't exist came from the stranger.
+  const orphans = await getDb()
     .select({ id: outbox.id })
     .from(outbox)
-    .where(sql`${outbox.payload}::text ilike ${"%" + stranger + "%"}`);
-  expect(rows, "nothing is queued for an address with no account").toHaveLength(
-    0,
-  );
+    .where(
+      sql`${outbox.kind} = 'password-reset-email'
+        and ${outbox.createdAt} >= ${since}::timestamptz
+        and not exists (select 1 from ${accounts} a where a.id = ${outbox.payload}->>'accountId')`,
+    );
+  expect(
+    orphans,
+    "nothing is queued for an address with no account",
+  ).toHaveLength(0);
 });
 
 test("Confirm a reset link lets the member set a new password once, then stops working", async ({
@@ -353,7 +366,7 @@ test("Confirm a reset link lets the member set a new password once, then stops w
 }, testInfo) => {
   const m = await makeMember();
   await requestReset(page, m.email);
-  const link = local(await resetLinkFor(m.email));
+  const link = local(await resetLinkFor(m.id));
 
   await page.goto(link);
   await expect(
@@ -407,7 +420,7 @@ test("Confirm a reset link that has timed out says it has expired and offers a n
 }) => {
   const m = await makeMember();
   await requestReset(page, m.email);
-  const link = local(await resetLinkFor(m.email));
+  const link = local(await resetLinkFor(m.id));
   await getDb()
     .update(verifications)
     .set({ expiresAt: new Date(Date.now() - 60_000) })
