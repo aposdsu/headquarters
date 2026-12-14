@@ -32,7 +32,6 @@
       "Bash(pip install *)",
       "Bash(npx skills add *)",
       "Bash(claude plugin install *)",
-      "Edit(/tests/acceptance/**)"
     ]
   },
   "hooks": {
