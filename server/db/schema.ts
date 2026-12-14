@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -676,4 +677,121 @@ export const hiddenGoogleCalendars = pgTable(
     calendarId: text("calendar_id").notNull(),
   },
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
+);
+
+// Requirements and credit (#87, GLOSSARY: Requirement, Credit). A
+// requirement lasts across terms, so a member's all-time progress on
+// "Service" adds up one requirement's credit; requirement_terms says which
+// terms it's set for. Its name, color, kind, parts and cap are the
+// requirement's own. Required amounts per account type and adjustments for
+// one member (#88) are per term, keyed on requirement_terms.
+export const requirements = pgTable(
+  "requirements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    // One of lib/requirement-colors.ts's eight.
+    color: text("color").notNull(),
+    // How it's counted. Credit amounts are in the kind's unit: minutes for
+    // "hours", a number for "count" and "counter", events for "percentage".
+    kind: text("kind").notNull(),
+    // Credit for it then comes only from events.
+    handCreditBlocked: boolean("hand_credit_blocked").notNull().default(false),
+    // The most credit added by hand that counts in a term, in the kind's
+    // unit; null for no cap. Percentage requirements never have one.
+    outsideCap: integer("outside_cap"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "requirements_kind",
+      sql`${t.kind} in ('hours', 'count', 'percentage', 'counter')`,
+    ),
+    check(
+      "requirements_color",
+      sql`${t.color} in ('blue', 'green', 'purple', 'orange', 'pink', 'yellow', 'red', 'gray')`,
+    ),
+    check(
+      "requirements_cap",
+      sql`${t.outsideCap} is null or (${t.outsideCap} >= 0 and ${t.kind} <> 'percentage')`,
+    ),
+  ],
+);
+
+/** A requirement's named parts, such as Chapter, Campus and Community. */
+export const requirementParts = pgTable(
+  "requirement_parts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // The order the form lists them in.
+    position: integer("position").notNull(),
+  },
+  (t) => [index("requirement_parts_requirement_idx").on(t.requirementId)],
+);
+
+/** The terms a requirement is set for. */
+export const requirementTerms = pgTable(
+  "requirement_terms",
+  {
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.requirementId, t.termId] }),
+    index("requirement_terms_term_idx").on(t.termId),
+  ],
+);
+
+/**
+ * Progress towards a requirement in a term (GLOSSARY: Credit). Progress is
+ * added up from these when a page loads, never stored as a total. Credit
+ * added by hand has who added it and a note; credit from an event gets the
+ * event's id when events exist (#93).
+ */
+export const credits = pgTable(
+  "credits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requirementId: uuid("requirement_id").notNull(),
+    termId: uuid("term_id").notNull(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // The part it goes to, for a requirement with parts.
+    partId: uuid("part_id").references(() => requirementParts.id, {
+      onDelete: "set null",
+    }),
+    // In the requirement's unit (see requirements.kind). May be zero.
+    amount: integer("amount").notNull(),
+    addedByMemberId: uuid("added_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    // Credit only for a term the requirement is set for; deleting the
+    // requirement deletes its credit.
+    foreignKey({
+      columns: [t.requirementId, t.termId],
+      foreignColumns: [requirementTerms.requirementId, requirementTerms.termId],
+    }).onDelete("cascade"),
+    check("credits_amount", sql`${t.amount} >= 0`),
+    index("credits_requirement_term_idx").on(t.requirementId, t.termId),
+    index("credits_member_idx").on(t.memberId),
+  ],
 );

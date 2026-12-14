@@ -36,6 +36,14 @@ export const FEATURES = [
     // it's on (app/(app)/(shell)/settings/groups.ts).
     paths: ["/settings/chapter"],
   },
+  {
+    name: "requirements",
+    label: "Requirements",
+    // Placeholder copy: not from the brief or DESIGN.md.
+    covers:
+      "Manage requirements: what members owe each term, with its parts, color and cap on outside credit",
+    paths: ["/requirements"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];

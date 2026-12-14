@@ -123,7 +123,11 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         label: "Manage requirements",
         href: "/requirements",
         icon: "clipboard-list",
-        anyOf: ["set-requirements", "create-tasks", "approve-form-answers"],
+        // DESIGN.md adds "create-tasks" and "approve-form-answers", for its
+        // Tasks tab; they join when tasks are built, so nobody is shown a
+        // page they can't use until then.
+        anyOf: ["set-requirements"],
+        feature: "requirements",
       },
       {
         label: "Money",
