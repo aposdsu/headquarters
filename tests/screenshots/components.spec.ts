@@ -46,3 +46,19 @@ test("signed-in shell: collapsed desktop sidebar", async ({ page }) => {
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(page).toHaveScreenshot("shell-desktop-collapsed.png");
 });
+
+for (const part of [
+  "avatars",
+  "labels",
+  "segmented",
+  "tabs",
+  "member-rows",
+  "member-cards",
+]) {
+  test(`members: ${part}`, async ({ page }) => {
+    await page.goto("/test/components/members");
+    await expect(page.getByTestId(part)).toHaveScreenshot(
+      `members-${part}.png`,
+    );
+  });
+}

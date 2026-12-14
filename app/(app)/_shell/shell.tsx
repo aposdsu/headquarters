@@ -445,6 +445,7 @@ function AccountGroup({
   withProfile?: boolean;
 }) {
   const signOut = useSignOut();
+  const { profileOn } = useShell();
   const item = cn(
     "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover",
     itemClass,
@@ -453,7 +454,7 @@ function AccountGroup({
   return (
     <>
       <hr className="my-2 border-border-muted" />
-      {withProfile && (
+      {withProfile && profileOn && (
         <Link href="/profile" className={item}>
           <User aria-hidden className={icon} />
           Your profile

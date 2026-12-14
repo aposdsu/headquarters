@@ -72,6 +72,12 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   permission: Permission | "any-member";
   /**
+   * For an action a member may also do to their own record without the
+   * permission (editing their own profile): the member the input is about.
+   * When it's the actor, the permission isn't needed.
+   */
+  orOwnRecord?: (input: z.output<S>) => string;
+  /**
    * The feature switch this action is behind, while the feature is being
    * built. When it's off for the member, the action answers not found.
    */
@@ -121,7 +127,8 @@ export function defineAction<S extends z.ZodType, T>(
 
     // Refusals happen before the transaction, so they never hold a connection
     // open or change anything.
-    if (spec.permission !== "any-member") {
+    const ownRecord = spec.orOwnRecord?.(input) === actor.memberId;
+    if (spec.permission !== "any-member" && !ownRecord) {
       access ??= await loadAccess(db, actor.memberId);
       if (!can(access, spec.permission)) {
         return { ok: false, error: "forbidden" };

@@ -1,0 +1,164 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Field, fieldClass } from "@/components/ui/field";
+import { within15s } from "@/lib/utils";
+import { add } from "../actions";
+import { FormButtons } from "../form-buttons";
+
+// Placeholder copy throughout this form (hints, messages, the toast):
+// DESIGN.md has no Add member screen yet.
+
+type Fields = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  accountTypeId: string;
+};
+type Errors = Partial<Record<keyof Fields, string>>;
+
+function check(f: Fields): Errors {
+  const errors: Errors = {};
+  if (!f.firstName.trim()) errors.firstName = "Enter their first name.";
+  if (!f.lastName.trim()) errors.lastName = "Enter their last name.";
+  if (!f.accountTypeId) errors.accountTypeId = "Choose their status.";
+  return errors;
+}
+
+export function AddMemberForm({
+  statuses,
+  term,
+}: {
+  statuses: { id: string; name: string }[];
+  /** This term's name, or null when the chapter has no term yet. */
+  term: string | null;
+}) {
+  const router = useRouter();
+  const [fields, setFields] = useState<Fields>({
+    firstName: "",
+    lastName: "",
+    email: "",
+    accountTypeId: "",
+  });
+  const [errors, setErrors] = useState<Errors>({});
+  const [saving, setSaving] = useState(false);
+  // One id for this form, so a double submit or a retry adds one member.
+  const [id] = useState(() => crypto.randomUUID());
+  const set = (key: keyof Fields) => (value: string) =>
+    setFields((f) => ({ ...f, [key]: value }));
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const found = check(fields);
+    setErrors(found);
+    const first = (["firstName", "lastName", "accountTypeId"] as const).find(
+      (k) => found[k],
+    );
+    if (first) {
+      document.getElementById(first)?.focus();
+      return;
+    }
+    setSaving(true);
+    try {
+      const result = await within15s(add({ id, ...fields }));
+      if (result.ok) {
+        toast.success("Member added.");
+        router.push(`/members/${result.data.id}`);
+        return;
+      }
+      if (result.error === "invalid-input") {
+        const f = result.fieldErrors;
+        setErrors({
+          firstName: f.firstName?.[0],
+          lastName: f.lastName?.[0],
+          email: f.email?.[0],
+          accountTypeId: f.accountTypeId?.[0],
+        });
+      } else {
+        throw new Error(result.error);
+      }
+    } catch {
+      // After DESIGN.md › Error states › An action failed.
+      toast.error("Couldn't add the member. Try again.");
+    }
+    setSaving(false);
+  }
+
+  return (
+    <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+      <div className="flex flex-col gap-4">
+        <Field id="firstName" label="First name" error={errors.firstName}>
+          {(props) => (
+            <input
+              {...props}
+              value={fields.firstName}
+              onChange={(e) => set("firstName")(e.target.value)}
+              autoComplete="off"
+              className={fieldClass(errors.firstName)}
+            />
+          )}
+        </Field>
+        <Field id="lastName" label="Last name" error={errors.lastName}>
+          {(props) => (
+            <input
+              {...props}
+              value={fields.lastName}
+              onChange={(e) => set("lastName")(e.target.value)}
+              autoComplete="off"
+              className={fieldClass(errors.lastName)}
+            />
+          )}
+        </Field>
+        <Field
+          id="email"
+          label="Email"
+          optional
+          hint="Leave it empty if they don't have one yet."
+          error={errors.email}
+        >
+          {(props) => (
+            <input
+              {...props}
+              type="email"
+              value={fields.email}
+              onChange={(e) => set("email")(e.target.value)}
+              autoComplete="off"
+              className={fieldClass(errors.email)}
+            />
+          )}
+        </Field>
+        <Field
+          id="accountTypeId"
+          label="Status"
+          hint={term ? `Their status for ${term}.` : undefined}
+          error={errors.accountTypeId}
+        >
+          {(props) => (
+            <select
+              {...props}
+              value={fields.accountTypeId}
+              onChange={(e) => set("accountTypeId")(e.target.value)}
+              className={fieldClass(errors.accountTypeId)}
+            >
+              <option value="">Choose a status</option>
+              {statuses.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      </div>
+      <FormButtons
+        submit="Add member"
+        busy={saving}
+        busyLabel="Adding…"
+        onCancel={() => router.push("/members")}
+      />
+    </form>
+  );
+}

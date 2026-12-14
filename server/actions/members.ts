@@ -1,0 +1,179 @@
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import { accountTypes, memberAccountTypes, members } from "../db/schema.ts";
+import { memberName, memberNameColumns } from "../members/name.ts";
+import { termForToday } from "../terms.ts";
+import { defineAction, InvalidInput, NotFound } from "./define.ts";
+
+// Member profiles and the roster (#50). Adding a member by hand needs
+// "Manage the roster"; a member edits their own profile without it.
+// Placeholder copy throughout: the brief and DESIGN.md word none of these
+// messages.
+
+/** Text a member may leave empty: "" and null both clear it. */
+const optionalText = (max: number, tooLong: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, tooLong)
+    .nullable()
+    .transform((v) => v || null);
+
+const name = (what: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `Enter their ${what}.`)
+    .max(50, `Keep the ${what} to 50 characters or fewer.`);
+
+/** Adds a member by hand, with their status this term. */
+export const addMember = defineAction({
+  name: "members.add",
+  input: z.object({
+    // The new member's id, made once by the form, so a double submit or a
+    // retry adds one member (engineering-principles.md › idempotency).
+    id: z.uuid().optional(),
+    firstName: name("first name"),
+    lastName: name("last name"),
+    email: z
+      .union([
+        z.literal(""),
+        z
+          .string()
+          .trim()
+          .max(254)
+          .pipe(z.email("Enter an email address, like name@example.com.")),
+      ])
+      .nullable()
+      .optional()
+      .transform((v) => v || null),
+    accountTypeId: z.uuid("Choose their status."),
+  }),
+  permission: "manage-the-roster",
+  feature: "roster",
+  run: async ({ tx, input }) => {
+    const id = input.id ?? randomUUID();
+    const [existing] = await tx
+      .select(memberNameColumns)
+      .from(members)
+      .where(eq(members.id, id));
+    if (existing) return { id, name: memberName(existing) };
+
+    const term = await termForToday(tx);
+    if (!term) {
+      throw new InvalidInput(
+        "accountTypeId",
+        "Set up this term before adding members.",
+      );
+    }
+    const [type] = await tx
+      .select({ id: accountTypes.id })
+      .from(accountTypes)
+      .where(eq(accountTypes.id, input.accountTypeId));
+    if (!type) throw new NotFound("That status");
+    if (input.email) {
+      const [taken] = await tx
+        .select({ id: members.id })
+        .from(members)
+        .where(sql`lower(${members.email}) = lower(${input.email})`);
+      if (taken) {
+        throw new InvalidInput("email", "A member already has this email.");
+      }
+    }
+
+    const [member] = await tx
+      .insert(members)
+      .values({
+        id,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        email: input.email,
+      })
+      .returning(memberNameColumns);
+    await tx.insert(memberAccountTypes).values({
+      memberId: id,
+      termId: term.id,
+      accountTypeId: type.id,
+    });
+    return { id, name: memberName(member) };
+  },
+  audit: (_input, member) => ({
+    summary: "Added a member by hand",
+    recordType: "member",
+    recordId: member.id,
+    recordName: member.name,
+  }),
+});
+
+const PRONOUNS_TOO_LONG = "Keep your pronouns to 40 characters or fewer.";
+
+/**
+ * Changes what a member's profile shows about them. A field left out of the
+ * input stays as it is; an empty one is cleared. Members change their own;
+ * officers who manage the roster change anyone's.
+ */
+export const updateProfile = defineAction({
+  name: "members.updateProfile",
+  input: z
+    .object({
+      memberId: z.uuid(),
+      preferredFirstName: optionalText(
+        50,
+        "Keep the preferred first name to 50 characters or fewer.",
+      ).optional(),
+      pronouns: optionalText(40, PRONOUNS_TOO_LONG).optional(),
+      phone: optionalText(
+        30,
+        "Keep the phone number to 30 characters or fewer.",
+      )
+        .refine((v) => v === null || /^[0-9+().\-\s]+$/.test(v), {
+          message: "Enter a phone number, like (619) 555-0134.",
+        })
+        .optional(),
+      birthdayMonth: z.int().min(1).max(12).nullable().optional(),
+      birthdayDay: z.int().min(1).max(31).nullable().optional(),
+    })
+    .refine((i) => (i.birthdayMonth == null) === (i.birthdayDay == null), {
+      path: ["birthdayDay"],
+      message: "Choose both the month and the day.",
+    })
+    .refine(
+      (i) =>
+        i.birthdayMonth == null ||
+        i.birthdayDay == null ||
+        // 2000 was a leap year, so February 29 counts.
+        new Date(
+          Date.UTC(2000, i.birthdayMonth - 1, i.birthdayDay),
+        ).getUTCMonth() ===
+          i.birthdayMonth - 1,
+      { path: ["birthdayDay"], message: "That month doesn't have that day." },
+    ),
+  permission: "manage-the-roster",
+  orOwnRecord: (input) => input.memberId,
+  feature: "roster",
+  run: async ({ tx, input }) => {
+    const { memberId, ...fields } = input;
+    const changes = Object.fromEntries(
+      Object.entries(fields).filter(([, v]) => v !== undefined),
+    );
+    const [member] = Object.keys(changes).length
+      ? await tx
+          .update(members)
+          .set(changes)
+          .where(eq(members.id, memberId))
+          .returning(memberNameColumns)
+      : await tx
+          .select(memberNameColumns)
+          .from(members)
+          .where(eq(members.id, memberId));
+    if (!member) throw new NotFound("That member");
+    return { id: member.id, name: memberName(member) };
+  },
+  audit: (_input, member) => ({
+    summary: "Changed a member's profile",
+    recordType: "member",
+    recordId: member.id,
+    recordName: member.name,
+  }),
+});

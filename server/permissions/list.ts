@@ -26,6 +26,9 @@ export const PERMISSIONS = [
   // Members
   p("invite-and-import-members", "Invite and import members", "Members"),
   p("edit-member-details", "Edit member details", "Members"),
+  // Adding members by hand, and the full first name and every profile field
+  // on any profile (#50, DESIGN.md › Members and access).
+  p("manage-the-roster", "Manage the roster", "Members"),
   p("change-a-members-status", "Change a member's status", "Members", [
     "executive-board",
   ]),

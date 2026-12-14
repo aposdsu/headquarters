@@ -1,0 +1,27 @@
+import { and, eq, gte, lte } from "drizzle-orm";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterToday } from "./chapter-time.ts";
+import type { Database } from "./db/index.ts";
+import { terms } from "./db/schema.ts";
+
+export type Term = { id: string; name: string };
+
+/**
+ * "This term" for screens that show or set something per term (a member's
+ * status on the roster): the term whose dates include today in the chapter's
+ * time zone, as the permission check uses, or between terms the one marked
+ * current. Null when the chapter has neither.
+ */
+export async function termForToday(db: Database): Promise<Term | null> {
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const [dated] = await db
+    .select({ id: terms.id, name: terms.name })
+    .from(terms)
+    .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
+  if (dated) return dated;
+  const [current] = await db
+    .select({ id: terms.id, name: terms.name })
+    .from(terms)
+    .where(eq(terms.isCurrent, true));
+  return current ?? null;
+}

@@ -1,10 +1,12 @@
 "use client";
 
-import { CircleAlert, Upload } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { Upload } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
+import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { prepareLogo } from "@/lib/prepare-logo";
 import { US_TIME_ZONES } from "@/lib/time-zones";
@@ -216,7 +218,7 @@ export function GeneralForm({
               value={fields.name}
               onChange={(e) => set("name")(e.target.value)}
               autoComplete="off"
-              className={field(errors.name)}
+              className={fieldClass(errors.name)}
             />
           )}
         </Field>
@@ -232,7 +234,7 @@ export function GeneralForm({
               {...props}
               value={fields.timeZone}
               onChange={(e) => set("timeZone")(e.target.value)}
-              className={cn(field(errors.timeZone), "md:w-80")}
+              className={cn(fieldClass(errors.timeZone), "md:w-80")}
             >
               {US_TIME_ZONES.map((z) => (
                 <option key={z.value} value={z.value}>
@@ -292,7 +294,7 @@ export function GeneralForm({
                 onChange={(e) => set("color")(e.target.value)}
                 autoComplete="off"
                 spellCheck={false}
-                className={cn(field(errors.color), "w-[136px]")}
+                className={cn(fieldClass(errors.color), "w-[136px]")}
               />
             </div>
           )}
@@ -356,67 +358,6 @@ export function GeneralForm({
   );
 }
 
-const field = (error?: string) =>
-  cn(
-    "h-9 w-full rounded-md border bg-canvas px-3 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5",
-    error ? "border-danger-fg" : "border-border-field",
-  );
-
-const small =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
-
-/** A label, its hint, the control and its error (DESIGN.md › Fields). */
-function Field({
-  id,
-  label,
-  hint,
-  error,
-  children,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  error?: string;
-  children: (props: {
-    id: string;
-    "aria-describedby"?: string;
-    "aria-invalid"?: true;
-  }) => ReactNode;
-}) {
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`]
-    .filter(Boolean)
-    .join(" ");
-  return (
-    <div>
-      <label htmlFor={id} className="block font-semibold">
-        {label}
-      </label>
-      {hint && (
-        <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", small)}>
-          {hint}
-        </p>
-      )}
-      <div className="mt-2">
-        {children({
-          id,
-          "aria-describedby": describedBy || undefined,
-          "aria-invalid": error ? true : undefined,
-        })}
-      </div>
-      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
-    </div>
-  );
-}
-
-function FieldError({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <p id={id} className={cn("mt-1 flex gap-1 text-danger-fg", small)}>
-      <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
-      {children}
-    </p>
-  );
-}
-
 /** DESIGN.md › Components › Logo and color fields, with the upload's states. */
 function LogoField({
   previewUrl,
@@ -449,7 +390,7 @@ function LogoField({
       <p id={`${hintId}-label`} className="font-semibold">
         Logo
       </p>
-      <p id={hintId} className={cn("mt-1 text-fg-muted", small)}>
+      <p id={hintId} className={cn("mt-1 text-fg-muted", TYPE.small)}>
         A PNG with a transparent background, at least 512 × 512 pixels.
       </p>
       <div className="mt-2 flex items-start gap-3">
@@ -472,12 +413,12 @@ function LogoField({
               </Button>
             )}
           </div>
-          <p className={cn("text-fg-muted", small)}>
+          <p className={cn("text-fg-muted", TYPE.small)}>
             {/* Placeholder copy: HQ doesn't keep an uploaded file's name. */}
             {hasLogo ? "Your chapter's logo" : "Using the placeholder mark"}
           </p>
           {notSquare && (
-            <p className={cn("text-fg-muted", small)}>
+            <p className={cn("text-fg-muted", TYPE.small)}>
               Your logo isn&apos;t square, so HQ fits it inside the square.
             </p>
           )}
