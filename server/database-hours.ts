@@ -9,7 +9,7 @@ import { sendEmails, type Email } from "./email/send.ts";
 import type { ErrorClient } from "./errors.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
-import { queueSideEffect, type Handlers } from "./jobs/outbox.ts";
+import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
 
 // The database-hours alert (#34, docs/adr/0004): the daily sweep reads the
 // month's compute hours from Neon's project details endpoint, the only usage
@@ -20,6 +20,8 @@ const KIND = "database-hours-alert";
 const FREE_CU_HOURS = 100;
 const PAID_DOLLARS_PER_CU_HOUR = 0.106;
 const TIMEOUT_MS = 10_000;
+// The first days of a month say too little about its pace.
+const MIN_PACE_MS = 3 * 24 * 60 * 60 * 1000;
 
 const NeonProject = z.object({
   project: z.object({
@@ -86,7 +88,7 @@ function projectUsage(usage: Usage, at: Date) {
   const start = usage.periodStart.getTime();
   const length = periodEnd(usage.periodStart).getTime() - start;
   const elapsed = at.getTime() - start;
-  if (elapsed <= 0 || usage.hours <= 0) {
+  if (elapsed < MIN_PACE_MS || usage.hours <= 0) {
     return { monthEndHours: usage.hours, runsOutAt: null };
   }
   const monthEndHours = (usage.hours / elapsed) * length;
@@ -143,7 +145,7 @@ export function checkDatabaseHours(deps: {
   fetch?: typeof fetch;
   env?: Record<string, string | undefined>;
 }): DailyTask {
-  return async ({ db }) => {
+  return async ({ db, qstash }) => {
     let usage: Usage;
     try {
       usage = await readUsage(deps.fetch ?? fetch, deps.env ?? process.env);
@@ -212,6 +214,9 @@ export function checkDatabaseHours(deps: {
         });
       }
     });
+    // The sweep delivers the outbox before it runs its tasks, so ask for
+    // a delivery now rather than leave the email for the next one.
+    await deliverSoon(qstash);
   };
 }
 
