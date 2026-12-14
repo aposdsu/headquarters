@@ -224,8 +224,8 @@ async function world() {
     setter,
     actor,
     create,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     all: async (termId?: string) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (await listRequirements(db, termId)) as any[],
   };
 }
