@@ -415,10 +415,10 @@ test("Confirm a member without 'set requirements' is refused the requirement pag
   ).toHaveCount(0);
 });
 
-test("Confirm a member with other permissions but not 'set requirements' can't open the new requirement form", async ({
+test("Confirm a member with other permissions (a Service Chair) but not 'set requirements' can't open the new requirement form", async ({
   context,
   page,
 }) => {
-  await signIn(context, SEEDED.treasurer);
+  await signIn(context, "sam.okafor@example.test"); // Service Chair: Chair role (create tasks), not set requirements
   await expectRefused(page, "/requirements/new");
 });
