@@ -454,7 +454,7 @@ describe("Add a member", () => {
     );
     expect(Object.keys(badType.fieldErrors)).toEqual(["accountTypeId"]);
 
-    expect(await w.memberCount()).toBe(before + 1); // only the admin
+    expect(await w.memberCount()).toBe(before);
     expect(await w.auditRows()).toEqual([]);
   });
 
