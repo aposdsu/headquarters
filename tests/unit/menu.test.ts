@@ -80,6 +80,13 @@ describe("parentOf", () => {
     );
     expect(parentOf("/settings/account", menu)?.label).toBe("Settings");
   });
+
+  it("names a Settings group above its form page (DESIGN.md › Member settings › Layout)", () => {
+    expect(parentOf("/settings/account/password", menu)).toMatchObject({
+      label: "Account",
+      href: "/settings/account",
+    });
+  });
 });
 
 describe("isSignedInPath", () => {

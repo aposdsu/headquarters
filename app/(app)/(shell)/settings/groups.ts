@@ -1,3 +1,4 @@
+import { getAccountSettings } from "@/server/account-settings";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -15,12 +16,12 @@ import { timeZoneSummary } from "@/lib/time-zones";
 // connection, each with its permission.
 
 export type SettingsGroup = {
-  slug: "google-calendar" | "general" | "menu";
+  slug: "account" | "google-calendar" | "general" | "menu";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
   label: string;
   href: string;
-  icon: "calendar" | "settings" | "panel-left";
+  icon: "shield" | "calendar" | "settings" | "panel-left";
   summary: string;
 };
 
@@ -30,11 +31,23 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
   const access = await getRequestAccess();
   if (!access) return [];
   const db = getDb();
-  const [settings, menu] = await Promise.all([
+  const [settings, menu, account] = await Promise.all([
     getChapterSettings(db),
     getMenuSettings(db),
+    getAccountSettings(db, access.memberId),
   ]);
   const groups: SettingsGroup[] = [];
+  // DESIGN.md › Member settings › Groups: Account is always there (#42).
+  if (account) {
+    groups.push({
+      slug: "account",
+      section: "You",
+      label: "Account",
+      href: "/settings/account",
+      icon: "shield",
+      summary: account.email,
+    });
+  }
   const on = await featuresOn(access);
   // DESIGN.md › Member settings › Groups (#113).
   if (on("calendar-reading")) {

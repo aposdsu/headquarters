@@ -1,18 +1,28 @@
-import { CircleAlert } from "lucide-react";
+import { Check, CircleAlert, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 // DESIGN.md › Components › Flash (shadcn's Alert): a bordered notice on the
 // variant's muted background with its icon, and an optional action.
 
-const VARIANT = {
+const VARIANT: Record<
+  "attention" | "danger" | "success",
+  { box: string; icon: string; Icon: LucideIcon }
+> = {
   attention: {
     box: "border-attention-border bg-attention-muted",
     icon: "text-attention-fg",
+    Icon: CircleAlert,
   },
   danger: {
     box: "border-danger-border bg-danger-muted",
     icon: "text-danger-fg",
+    Icon: CircleAlert,
+  },
+  success: {
+    box: "border-success-border bg-success-muted",
+    icon: "text-success-fg",
+    Icon: Check,
   },
 };
 
@@ -27,19 +37,17 @@ export function Flash({
   action?: ReactNode;
   className?: string;
 }) {
+  const { box, icon, Icon } = VARIANT[variant];
   return (
     <div
       role={variant === "danger" ? "alert" : "status"}
       className={cn(
         "flex flex-wrap items-center gap-2 rounded-md border px-4 py-3",
-        VARIANT[variant].box,
+        box,
         className,
       )}
     >
-      <CircleAlert
-        aria-hidden
-        className={cn("size-4 shrink-0", VARIANT[variant].icon)}
-      />
+      <Icon aria-hidden className={cn("size-4 shrink-0", icon)} />
       <span className="min-w-0 flex-1">{children}</span>
       {action}
     </div>

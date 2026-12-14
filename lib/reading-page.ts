@@ -94,6 +94,16 @@ export type ReadingPage = {
   footerHtml: string;
 };
 
+/**
+ * The app's name on pages built without the database (the reading pages and
+ * the sign-in screens), from CHAPTER_NAME when the app is built.
+ */
+export function staticAppName(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return `${env.CHAPTER_NAME ?? "[Chapter name]"} HQ`;
+}
+
 export function readingPage(
   file: "about-page.md" | "privacy-notice.md",
   env: Record<string, string | undefined> = process.env,
@@ -113,7 +123,7 @@ export function readingPage(
   const [body, footer = ""] = md.split("<!-- Footer -->");
 
   return {
-    appName: `${name ?? "[Chapter name]"} HQ`,
+    appName: staticAppName(env),
     title: /^# (.*)$/m.exec(body)?.[1] ?? "",
     html: markdownToHtml(body),
     footerHtml: markdownToHtml(footer),

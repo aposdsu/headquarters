@@ -1,5 +1,9 @@
 import { checkBackupAge } from "../backups.ts";
 import type { Database } from "../db/index.ts";
+import {
+  RESET_EMAIL_KIND,
+  sendPasswordResetEmail,
+} from "../email/password-reset.ts";
 import { createErrorClient } from "../errors.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { runDailyStorageCheck } from "../storage/check.ts";
@@ -16,6 +20,8 @@ export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
   // A member disconnected Google Calendar (#113).
   "google-calendar-revoke": revokeGoogleCalendar(),
+  // A link to set a new password, from Forgot password (#42).
+  [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
 };
 
 export type DailyTask = (ctx: {

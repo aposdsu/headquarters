@@ -59,6 +59,9 @@
   --button-danger: #cf222e;
   --button-danger-hover: #a40e26;
   --success-fg: #1a7f37;
+  /* DESIGN.md › Colors › Success Green, and the success flash's border. */
+  --success-muted: #dafbe1;
+  --success-border: #4ac26b66;
   --danger-fg: #d1242f;
   --danger-muted: #ffebe9;
   --danger-border: #ff818266;
@@ -124,6 +127,8 @@
     --button-danger: #da3633;
     --button-danger-hover: #b62324;
     --success-fg: #3fb950;
+    --success-muted: #12261e;
+    --success-border: #2ea04366;
     --danger-fg: #f85149;
     --danger-muted: #25171c;
     --danger-border: #f8514966;
@@ -186,6 +191,8 @@
   --color-button-danger: var(--button-danger);
   --color-button-danger-hover: var(--button-danger-hover);
   --color-success-fg: var(--success-fg);
+  --color-success-muted: var(--success-muted);
+  --color-success-border: var(--success-border);
   --color-danger-fg: var(--danger-fg);
   --color-danger-muted: var(--danger-muted);
   --color-danger-border: var(--danger-border);

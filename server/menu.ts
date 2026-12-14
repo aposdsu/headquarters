@@ -358,6 +358,15 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 ];
 
 /**
+ * Pages below a top-level page with form pages of their own, whose way back
+ * names them (DESIGN.md › Member settings › Layout: Change password goes
+ * back to Account).
+ */
+const GROUP_PAGES: readonly Page[] = [
+  { label: "Account", href: "/settings/account" },
+];
+
+/**
  * Whether the address is a signed-in page or one below it: every page in
  * the menu, whoever may see it, and the other top-level pages. Home (`/`)
  * isn't, since signed out it's the sign-in screen.
@@ -379,7 +388,7 @@ export function parentOf(
 ): Page | null {
   const pages: Page[] = [...menu.flatMap((g) => g.items), ...OTHER_TOP_LEVEL];
   if (pages.some((p) => p.href === pathname)) return null;
-  const parents = pages.filter(
+  const parents = [...pages, ...GROUP_PAGES].filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );
   return parents.sort((a, b) => b.href.length - a.href.length)[0] ?? null;

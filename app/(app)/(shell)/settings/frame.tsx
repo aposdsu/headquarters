@@ -6,6 +6,7 @@ import {
   Lock,
   PanelLeft,
   Settings,
+  Shield,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,9 +20,18 @@ import type { SettingsGroup } from "./groups";
 // the group, whose name is an h2.
 
 const GROUP_ICONS = {
+  shield: Shield,
   calendar: Calendar,
   settings: Settings,
   "panel-left": PanelLeft,
+};
+
+/**
+ * Form pages opened from a group, by address: the group stays current in the
+ * sub-navigation and the page's own name is the title.
+ */
+const FORM_PAGES: Record<string, string> = {
+  "/settings/account/password": "Change password",
 };
 
 /** The groups under their headings, You before Chapter, leaving out empty ones. */
@@ -48,6 +58,7 @@ export function SettingsFrame({
     : groups.find(
         (g) => pathname === g.href || pathname.startsWith(`${g.href}/`),
       );
+  const title = FORM_PAGES[pathname] ?? current?.label;
   return (
     <div className="w-full max-w-[1280px]">
       <header className="flex min-h-12 items-center border-b border-border-default py-2 lg:mt-1">
@@ -57,7 +68,7 @@ export function SettingsFrame({
           className="truncate text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
         >
           <span className="md:hidden">
-            {onList ? "Settings" : (current?.label ?? "Settings")}
+            {onList ? "Settings" : (title ?? "Settings")}
           </span>
           <span className="hidden md:inline">Settings</span>
         </h1>
@@ -99,9 +110,9 @@ export function SettingsFrame({
           </nav>
         )}
         <div className="min-w-0 flex-1 md:max-w-[640px]">
-          {current && (
+          {title && (
             <h2 className="mb-4 hidden border-b border-border-muted pb-2 text-base leading-6 font-semibold md:block">
-              {current.label}
+              {title}
             </h2>
           )}
           {/* Placeholder copy. The forms here need JavaScript, so say so
