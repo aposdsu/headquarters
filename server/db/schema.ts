@@ -91,6 +91,11 @@ export const accounts = pgTable(
     // "Record my visits": whether PostHog records this member's visits. On
     // until the member turns it off.
     recordVisits: boolean("record_visits").notNull().default(true),
+    // When an officer forced a password reset. Until the member sets a new
+    // password from the emailed link, their old password is refused.
+    passwordResetForcedAt: timestamp("password_reset_forced_at", {
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()

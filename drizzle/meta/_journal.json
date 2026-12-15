@@ -169,6 +169,13 @@
       "when": 1797348838586,
       "tag": "0023_profile_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797355572586,
+      "tag": "0024_force_password_reset",
+      "breakpoints": true
     }
   ]
 }

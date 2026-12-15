@@ -44,6 +44,15 @@ export const FEATURES = [
     paths: ["/settings/chapter"],
   },
   {
+    name: "force-password-reset",
+    label: "Force password reset",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "An officer forcing a member's password reset from their profile, and the page a member sees when they sign in with the old password",
+    // An action and a menu entry on a member's profile, with no page of its own.
+    paths: [],
+  },
+  {
     name: "groups-and-positions",
     label: "Groups and positions",
     // Placeholder copy, not yet worded by the designer.
