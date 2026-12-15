@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, min } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, min } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -39,7 +39,7 @@ export type RosterMember = MemberName & {
 export type Roster = {
   term: Term | null;
   /** The chapter's account types, in the order Chapter settings lists them. */
-  statuses: { id: string; name: string }[];
+  statuses: Status[];
   /** Everyone, by shown first name and then last name. */
   members: RosterMember[];
 };
@@ -75,13 +75,28 @@ export async function loadRoster(db: Database): Promise<Roster> {
   };
 }
 
-/** The chapter's account types, which the roster calls statuses. */
-export function loadStatuses(db: Database) {
-  // ponytail: by name until account types have the chapter's own order.
-  return db
-    .select({ id: accountTypes.id, name: accountTypes.name })
+/** An account type, which the roster calls a status. */
+export type Status = {
+  id: string;
+  /** "Active": a member's status label. */
+  name: string;
+  /** "Actives": the Members page's tab. */
+  pluralName: string;
+};
+
+/** The chapter's account types in Chapter settings' order, deleted ones left out. */
+export async function loadStatuses(db: Database): Promise<Status[]> {
+  const rows = await db
+    .select({
+      id: accountTypes.id,
+      name: accountTypes.name,
+      pluralName: accountTypes.pluralName,
+    })
     .from(accountTypes)
-    .orderBy(asc(accountTypes.name));
+    .where(isNull(accountTypes.deletedAt))
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
+  // A type saved before plural names existed falls back to its name.
+  return rows.map((r) => ({ ...r, pluralName: r.pluralName || r.name }));
 }
 
 export type Profile = RosterMember & {

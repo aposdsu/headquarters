@@ -61,7 +61,7 @@ export function MembersDirectory({
   const tabs = useMemo(() => {
     const counted = roster.statuses.map((s) => ({
       value: s.id,
-      label: s.name,
+      label: s.pluralName,
       count: roster.members.filter((m) => m.status?.id === s.id).length,
     }));
     const officers = {
@@ -139,7 +139,8 @@ export function MembersDirectory({
     // Placeholder copy, after DESIGN.md's "No associates this term."
     "No officers this term."
   ) : (
-    `No ${tabLabel} members this term.`
+    // DESIGN.md › Members (phone): "No associates this term."
+    `No ${tabLabel.toLowerCase()} this term.`
   );
 
   return (

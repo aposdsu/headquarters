@@ -110,8 +110,15 @@
     {
       "idx": 15,
       "version": "7",
-      "when": 1797303405573,
-      "tag": "0015_member_profiles",
+      "when": 1797303324193,
+      "tag": "0015_account_types_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797304029167,
+      "tag": "0016_member_profiles",
       "breakpoints": true
     }
   ]

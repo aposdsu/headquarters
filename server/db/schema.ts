@@ -230,13 +230,31 @@ export const terms = pgTable(
   ],
 );
 
-export const accountTypes = pgTable("account_types", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull().unique(),
-  buildsOnId: uuid("builds_on_id").references(
-    (): AnyPgColumn => accountTypes.id,
-  ),
-});
+export const accountTypes = pgTable(
+  "account_types",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    // "Actives", for the roster's tabs (#49). Every action sets it; the
+    // default only keeps a row inserted without one (as earlier tests do) valid.
+    pluralName: text("plural_name").notNull().default(""),
+    // The place in the chapter's list, which sets the roster's tabs; equal
+    // places are listed by name.
+    sortOrder: integer("sort_order").notNull().default(0),
+    buildsOnId: uuid("builds_on_id").references(
+      (): AnyPgColumn => accountTypes.id,
+    ),
+    // Deleting a type that past terms used only sets this, so those terms'
+    // records keep it (#49). A deleted type is gone from every list, and its
+    // name can be used again.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("account_types_name_unique")
+      .on(t.name)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
 
 export const memberAccountTypes = pgTable(
   "member_account_types",

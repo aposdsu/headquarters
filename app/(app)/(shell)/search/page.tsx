@@ -1,4 +1,4 @@
-import { asc } from "drizzle-orm";
+import { asc, isNull } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { accountTypes } from "@/server/db/schema";
 import { getRequestAccess } from "@/server/request";
@@ -57,6 +57,7 @@ export default async function SearchPage({
     db
       .select({ id: accountTypes.id, name: accountTypes.name })
       .from(accountTypes)
+      .where(isNull(accountTypes.deletedAt))
       .orderBy(asc(accountTypes.name)),
   ]);
 
