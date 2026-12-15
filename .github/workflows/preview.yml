@@ -9,8 +9,8 @@ name: preview
 #
 # All previews share one test database. When a renumbered migration leaves it
 # out of step ("relation already exists"), run this by hand with "Wipe the
-# preview database first" ticked; the build then recreates every table from
-# the pull request's migrations:
+# preview database first" ticked; the build's migration step then wipes it and
+# recreates every table from the pull request's migrations:
 #   gh workflow run preview.yml -f pr=<number> -f reset_database=true
 
 on:
@@ -90,36 +90,6 @@ jobs:
             exit 1
           fi
 
-      # The addresses come from Vercel's Preview and Production settings into
-      # a temporary folder, never the checkout, so the upload can't carry
-      # them. It stops if the Preview address is production's.
-      - name: Wipe the preview database
-        if: inputs.reset_database && steps.pr.outputs.skip != 'true'
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        working-directory: ${{ runner.temp }}
-        run: |
-          address() {
-            npx --yes vercel@69.0.0 env pull "$1.env" --environment="$1" --yes --token "$VERCEL_TOKEN" > /dev/null
-            (set -a; . "./$1.env"; echo "${DATABASE_URL_UNPOOLED:-$DATABASE_URL}")
-            rm "$1.env"
-          }
-          preview=$(address preview)
-          production=$(address production)
-          echo "::add-mask::$preview"
-          echo "::add-mask::$production"
-          if [ -z "$preview" ] || [ -z "$production" ]; then
-            echo "::error::Couldn't read both database addresses from Vercel, so nothing was wiped."
-            exit 1
-          fi
-          if [ "${preview#*@}" = "${production#*@}" ]; then
-            echo "::error::The Preview database is production's. Nothing was wiped."
-            exit 1
-          fi
-          psql "$preview" -v ON_ERROR_STOP=1 -q \
-            -c 'DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
-          echo "Wiped the preview database; this build recreates its tables."
-
       - uses: actions/checkout@v5
         if: steps.pr.outputs.skip != 'true'
         with:
@@ -131,13 +101,17 @@ jobs:
         if: steps.pr.outputs.skip != 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RESET: ${{ inputs.reset_database && '1' || '0' }}
         # Vercel builds it with vercel.json's build command and the Preview
         # variables. An upload has no git history, so the migration check
         # reads main's migrations from GitHub, which needs the repository's
-        # name.
+        # name. RESET_PREVIEW_DATABASE=1 makes the migration step wipe the
+        # preview database first (scripts/migrate.ts); a pull request's own
+        # copy of that script is used, so it needs this change merged in.
         run: |
           url=$(npx --yes vercel@69.0.0 deploy --yes --token "$VERCEL_TOKEN" \
-            --build-env GITHUB_REPOSITORY="$GITHUB_REPOSITORY")
+            --build-env GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            --build-env RESET_PREVIEW_DATABASE="$RESET")
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Post the result on the pull request

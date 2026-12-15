@@ -10,8 +10,10 @@
 // a migration dated after one that merges later, the development database
 // skips the later one. A migration edited after its preview ran, or a pull
 // request closed after its preview ran, also leaves it out of step with main.
-// The fix each time is to reset it from Neon. A Neon branch per preview would
-// remove this, if it starts happening often.
+// The fix each time is to wipe it and migrate from scratch: a preview built
+// with RESET_PREVIEW_DATABASE=1 does that (the preview workflow's
+// reset_database option sets it). It refuses outside a Vercel preview build.
+// A Neon branch per preview would remove this, if it starts happening often.
 
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -23,9 +25,23 @@ if (!url) {
   process.exit(1);
 }
 
+const reset = process.env.RESET_PREVIEW_DATABASE === "1";
+if (reset && process.env.VERCEL_ENV !== "preview") {
+  console.error(
+    "RESET_PREVIEW_DATABASE wipes the database, so it only runs in a Vercel preview build. Nothing was changed.",
+  );
+  process.exit(1);
+}
+
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {
+  if (reset) {
+    await client.query(
+      "DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
+    );
+    console.log("Wiped the preview database.");
+  }
   await migrate(drizzle({ client }), { migrationsFolder: "drizzle" });
   console.log("Migrations applied.");
 } finally {
