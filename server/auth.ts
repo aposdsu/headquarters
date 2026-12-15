@@ -14,6 +14,7 @@ import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "../lib/new-password.ts";
+import { now } from "./clock.ts";
 import { getDb, type Database } from "./db/index.ts";
 import {
   accounts,
@@ -145,6 +146,16 @@ export function authOptions(db: Database) {
     },
     // The Google id token isn't needed, so it isn't kept.
     databaseHooks: {
+      session: {
+        create: {
+          after: async (session) => {
+            await db
+              .update(accounts)
+              .set({ lastSignedInAt: now() })
+              .where(eq(accounts.id, session.userId));
+          },
+        },
+      },
       account: {
         create: {
           before: async (account) => ({ data: { ...account, idToken: null } }),

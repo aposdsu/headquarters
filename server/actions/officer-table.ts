@@ -1,0 +1,292 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { z } from "zod";
+import type { Database } from "../db/index.ts";
+import {
+  accountTypes,
+  memberAccountTypes,
+  members,
+  officerTableViews,
+  positionHolders,
+  positions,
+} from "../db/schema.ts";
+import { deliverSoon } from "../jobs/outbox.ts";
+import { memberName, memberNameColumns } from "../members/name.ts";
+import { termForToday } from "../terms.ts";
+import {
+  defineAction,
+  InvalidInput,
+  NotFound,
+  type ActionResult,
+  type Actor,
+} from "./define.ts";
+import { changeMemberEmail, saveProfileAnswers } from "./members.ts";
+
+// What the officer table saves. A row is saved by the same actions as
+// anywhere else in HQ (profile answers, the email change) plus status and
+// positions below, each with its own permission and audit entry.
+
+async function named(tx: Database, memberId: string) {
+  const [member] = await tx
+    .select(memberNameColumns)
+    .from(members)
+    .where(eq(members.id, memberId));
+  if (!member) throw new NotFound("That member");
+  return { id: memberId, name: memberName(member) };
+}
+
+async function currentTerm(tx: Database) {
+  const term = await termForToday(tx);
+  if (!term) throw new InvalidInput("", "There's no current term to change.");
+  return term;
+}
+
+/** Sets a member's status (their account type) for the current term. */
+export const setMemberStatus = defineAction({
+  name: "members.set-status",
+  input: z.object({ memberId: z.uuid(), accountTypeId: z.uuid() }),
+  permission: "change-a-members-status",
+  feature: "roster",
+  lastAdminCheck: true,
+  run: async ({ tx, input }) => {
+    const member = await named(tx, input.memberId);
+    const [type] = await tx
+      .select({ id: accountTypes.id })
+      .from(accountTypes)
+      .where(
+        and(
+          eq(accountTypes.id, input.accountTypeId),
+          isNull(accountTypes.deletedAt),
+        ),
+      );
+    if (!type) throw new NotFound("That account type");
+    const term = await currentTerm(tx);
+    await tx
+      .insert(memberAccountTypes)
+      .values({
+        memberId: member.id,
+        termId: term.id,
+        accountTypeId: type.id,
+      })
+      .onConflictDoUpdate({
+        target: [memberAccountTypes.memberId, memberAccountTypes.termId],
+        set: { accountTypeId: type.id },
+      });
+    return member;
+  },
+  audit: (_input, member) => ({
+    summary: "Changed a member's status",
+    recordType: "member",
+    recordId: member.id,
+    recordName: member.name,
+  }),
+});
+
+/** Makes the positions a member holds this term exactly these. */
+export const setMemberPositions = defineAction({
+  name: "members.set-positions",
+  input: z.object({
+    memberId: z.uuid(),
+    positionIds: z.array(z.uuid()).max(100),
+  }),
+  permission: "manage-groups-and-positions",
+  feature: "groups-and-positions",
+  lastAdminCheck: true,
+  run: async ({ tx, input }) => {
+    const member = await named(tx, input.memberId);
+    const term = await currentTerm(tx);
+    const ids = [...new Set(input.positionIds)];
+    const live = await tx
+      .select({ id: positions.id })
+      .from(positions)
+      .where(isNull(positions.deletedAt));
+    const liveIds = live.map((p) => p.id);
+    if (!ids.every((id) => liveIds.includes(id))) {
+      throw new NotFound("That position");
+    }
+    // Deleted positions keep their holders; only live ones are replaced.
+    if (liveIds.length) {
+      await tx
+        .delete(positionHolders)
+        .where(
+          and(
+            eq(positionHolders.memberId, member.id),
+            eq(positionHolders.termId, term.id),
+            inArray(positionHolders.positionId, liveIds),
+          ),
+        );
+    }
+    if (ids.length) {
+      await tx.insert(positionHolders).values(
+        ids.map((positionId) => ({
+          positionId,
+          memberId: member.id,
+          termId: term.id,
+        })),
+      );
+    }
+    return member;
+  },
+  audit: (_input, member) => ({
+    summary: "Changed a member's positions",
+    recordType: "member",
+    recordId: member.id,
+    recordName: member.name,
+  }),
+});
+
+const rowSchema = z.object({
+  memberId: z.uuid(),
+  status: z.uuid().optional(),
+  positionIds: z.array(z.uuid()).optional(),
+  email: z.string().trim().max(254).optional(),
+  answers: z.record(z.uuid(), z.string().max(2000).nullable()).optional(),
+});
+const rowsSchema = z.array(rowSchema).max(2000);
+
+export type RowChange = z.input<typeof rowSchema>;
+export type RowFailure = { memberId: string; field: string; message: string };
+export type SaveRowsResult = {
+  saved: string[];
+  failed: RowFailure[];
+  /** Addresses a new invitation went to. */
+  invited: string[];
+};
+
+// Placeholder copy, not yet worded by the designer, except the email one.
+const BAD_EMAIL = "Enter an email address, like name@example.com.";
+const FORBIDDEN = "You don't have permission to change this.";
+const GONE = "This can't be changed any more. Reload the page.";
+
+class Refused extends Error {
+  readonly failure: Omit<RowFailure, "memberId">;
+  constructor(field: string, message: string) {
+    super(message);
+    this.failure = { field, message };
+  }
+}
+
+/** Saves one row's cells with the actions that own them. */
+async function saveRow(
+  tx: Database,
+  actor: Actor,
+  row: z.output<typeof rowSchema>,
+) {
+  const { memberId } = row;
+  function check<T>(field: string, result: ActionResult<T>): T {
+    if (result.ok) return result.data;
+    if (result.error === "invalid-input") {
+      const [key, messages] = Object.entries(result.fieldErrors)[0]!;
+      throw new Refused(
+        field === "answers" ? key : field,
+        field === "email" && !messages[0]!.startsWith("Another")
+          ? BAD_EMAIL
+          : messages[0]!,
+      );
+    }
+    throw new Refused(field, result.error === "forbidden" ? FORBIDDEN : GONE);
+  }
+  let invited: string | null = null;
+  if (row.email !== undefined) {
+    const data = check(
+      "email",
+      await changeMemberEmail(tx, actor, { memberId, email: row.email }),
+    );
+    if (data.invited) invited = row.email;
+  }
+  if (row.status !== undefined) {
+    check(
+      "status",
+      await setMemberStatus(tx, actor, {
+        memberId,
+        accountTypeId: row.status,
+      }),
+    );
+  }
+  if (row.positionIds !== undefined) {
+    check(
+      "position",
+      await setMemberPositions(tx, actor, {
+        memberId,
+        positionIds: row.positionIds,
+      }),
+    );
+  }
+  if (row.answers && Object.keys(row.answers).length) {
+    check(
+      "answers",
+      await saveProfileAnswers(tx, actor, { memberId, answers: row.answers }),
+    );
+  }
+  return invited;
+}
+
+/**
+ * Saves many rows in one transaction. Each row is all or nothing: one that
+ * can't be saved is undone and reported, and the others still save.
+ */
+export async function saveMemberRows(
+  db: Database,
+  actor: Actor | null,
+  input: unknown,
+): Promise<SaveRowsResult | null> {
+  const rows = rowsSchema.safeParse(input);
+  if (!actor || !rows.success) return null;
+  const result: SaveRowsResult = { saved: [], failed: [], invited: [] };
+  await db.transaction(async (tx) => {
+    for (const row of rows.data) {
+      try {
+        const invited = await tx.transaction((one) => saveRow(one, actor, row));
+        result.saved.push(row.memberId);
+        if (invited) result.invited.push(invited);
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        result.failed.push({ memberId: row.memberId, ...error.failure });
+      }
+    }
+  });
+  // The actions above asked for delivery before this commit, so ask again.
+  if (result.invited.length) await deliverSoon();
+  return result;
+}
+
+const filterSchema = z.record(z.string(), z.unknown());
+
+/** Remembers an officer's columns, rows per page and saved filters. */
+export const saveOfficerTableView = defineAction({
+  name: "members.save-officer-table-view",
+  input: z.object({
+    columns: z.array(z.string().max(64)).max(200).nullable().optional(),
+    rowsPerPage: z.enum(["25", "50", "100", "All"]).optional(),
+    filter: z
+      .object({
+        name: z.string().trim().min(1).max(80),
+        filter: filterSchema,
+      })
+      .optional(),
+  }),
+  permission: "any-member",
+  feature: "roster",
+  run: async ({ tx, actor, input }) => {
+    const [view] = await tx
+      .select({ filters: officerTableViews.filters })
+      .from(officerTableViews)
+      .where(eq(officerTableViews.memberId, actor.memberId));
+    const set = {
+      ...(input.columns !== undefined && { columns: input.columns }),
+      ...(input.rowsPerPage && { rowsPerPage: input.rowsPerPage }),
+      ...(input.filter && {
+        filters: [
+          ...(view?.filters ?? []).filter((f) => f.name !== input.filter!.name),
+          input.filter,
+        ],
+      }),
+    };
+    if (!Object.keys(set).length) return;
+    await tx
+      .insert(officerTableViews)
+      .values({ memberId: actor.memberId, ...set })
+      .onConflictDoUpdate({ target: officerTableViews.memberId, set });
+  },
+  // How one officer's own screen is set up changes nothing about the chapter.
+  audit: () => null,
+});

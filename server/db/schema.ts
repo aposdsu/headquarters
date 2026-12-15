@@ -96,6 +96,8 @@ export const accounts = pgTable(
     passwordResetForcedAt: timestamp("password_reset_forced_at", {
       withTimezone: true,
     }),
+    // Kept here because signing out deletes the session that would have said.
+    lastSignedInAt: timestamp("last_signed_in_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -1122,4 +1124,19 @@ export const invitations = pgTable("invitations", {
     .notNull()
     .defaultNow()
     .$defaultFn(now),
+});
+
+/** How each officer left the officer table: its columns, rows per page and saved filters. */
+export const officerTableViews = pgTable("officer_table_views", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  // Column ids in order; null follows the starting columns.
+  columns: jsonb("columns").$type<string[]>(),
+  rowsPerPage: text("rows_per_page"),
+  // ponytail: one officer's own list; move to a table when filters are shared.
+  filters: jsonb("filters")
+    .$type<{ name: string; filter: unknown }[]>()
+    .notNull()
+    .default([]),
 });

@@ -303,13 +303,11 @@ export const changeMemberEmail = defineAction({
           isNull(invitations.acceptedAt),
         ),
       );
-    if (
-      pending &&
-      (await isOn(tx, "invitations", await loadAccess(tx, actor.memberId)))
-    ) {
-      await sendAgain(tx, pending.id, actor.memberId);
-    }
-    return { id: member.id, name: memberName(member) };
+    const invited =
+      !!pending &&
+      (await isOn(tx, "invitations", await loadAccess(tx, actor.memberId)));
+    if (invited) await sendAgain(tx, pending.id, actor.memberId);
+    return { id: member.id, name: memberName(member), invited };
   },
   // The member's name only, never the address.
   audit: (_input, member) => ({

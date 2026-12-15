@@ -1,0 +1,313 @@
+// The officer table's columns, filters, sorting and edits. Plain functions
+// with no server imports: the table runs them in the browser.
+
+export type ColumnType =
+  "text" | "email" | "choice" | "positions" | "date" | "birthday" | "instant";
+
+export type Column = {
+  id: string;
+  label: string;
+  type: ColumnType;
+  /** For choices and positions, in the order they sort. */
+  options?: { value: string; label: string }[];
+  editable: boolean;
+  /** The profile field whose answer this column is. */
+  fieldId?: string;
+};
+
+export type TableMember = {
+  id: string;
+  name: string;
+  initials: string;
+  pronouns: string | null;
+  photoUrl: string | null;
+  /** By column id; null when there's none or the viewer may not see it. */
+  values: Record<string, string | null>;
+  positionIds: string[];
+  bounced: boolean;
+  /** "Mar 12", or null for never. */
+  lastSignedIn: string | null;
+};
+
+export type Filter = {
+  status: string[];
+  position: string[];
+  pnmClass: string[];
+  signedIn: "" | "7" | "30" | "not-30" | "never";
+  bounces: boolean;
+  twoStepOff: boolean;
+  rows: { column: string; condition: string; value: string }[];
+};
+
+export type OfficerTable = {
+  columns: Column[];
+  /** By shown name, which is how the Name column sorts. */
+  members: TableMember[];
+  /** The officer's columns after Name, in order. */
+  chosen: string[];
+  rowsPerPage: string;
+  filters: { name: string; filter: unknown }[];
+  termName: string | null;
+};
+
+export const STARTING_COLUMNS = [
+  "status",
+  "position",
+  "pnm-class",
+  "email",
+  "phone",
+  "last-signed-in",
+];
+
+export const NAME_COLUMN: Column = {
+  id: "name",
+  label: "Name",
+  type: "text",
+  editable: false,
+};
+
+export const NO_FILTER: Filter = {
+  status: [],
+  position: [],
+  pnmClass: [],
+  signedIn: "",
+  bounces: false,
+  twoStepOff: false,
+  rows: [],
+};
+
+export const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** A member's value in a column, as the string an edit starts from. */
+export function rawValue(m: TableMember, column: string): string {
+  if (column === "name") return m.name;
+  if (column === "position") return [...m.positionIds].sort().join(",");
+  return m.values[column] ?? "";
+}
+
+const optionLabel = (c: Column, value: string) =>
+  c.options?.find((o) => o.value === value)?.label ?? value;
+
+/** What a cell reads; "" when empty. */
+export function shownValue(m: TableMember, c: Column): string {
+  const raw = rawValue(m, c.id);
+  if (!raw) return "";
+  if (c.type === "positions") {
+    return raw
+      .split(",")
+      .map((id) => optionLabel(c, id))
+      .sort()
+      .join(", ");
+  }
+  if (c.type === "choice") return optionLabel(c, raw);
+  if (c.type === "instant") return m.lastSignedIn ?? "";
+  if (c.type === "birthday") {
+    const [month, day] = raw.split("-").map(Number);
+    return `${MONTHS[month! - 1]} ${day}`;
+  }
+  return raw;
+}
+
+function sortKey(m: TableMember, c: Column): string | number | null {
+  const raw = rawValue(m, c.id);
+  if (!raw) return null;
+  if (c.type === "choice") {
+    const at = c.options?.findIndex((o) => o.value === raw) ?? -1;
+    return at < 0 ? null : at;
+  }
+  // Newest first on the first press.
+  if (c.type === "instant") return -Date.parse(raw);
+  if (c.type === "positions") return shownValue(m, c);
+  return raw;
+}
+
+/**
+ * Sorted by one column, ties by name. Empty cells stay last whichever way.
+ * `members` must already be in name order.
+ */
+export function sortMembers(
+  members: readonly TableMember[],
+  column: Column,
+  direction: 1 | -1,
+): TableMember[] {
+  if (column.id === "name") {
+    return direction === 1 ? [...members] : [...members].reverse();
+  }
+  const keyed = members.map((m) => ({ m, key: sortKey(m, column) }));
+  keyed.sort((a, b) => {
+    if (a.key === null || b.key === null) {
+      return Number(a.key === null) - Number(b.key === null);
+    }
+    const order =
+      typeof a.key === "number"
+        ? a.key - (b.key as number)
+        : a.key.localeCompare(b.key as string);
+    return order * direction;
+  });
+  return keyed.map((k) => k.m);
+}
+
+export const CONDITIONS = {
+  contains: "contains",
+  is: "is",
+  isnt: "isn't",
+  empty: "is empty",
+  "not-empty": "isn't empty",
+  before: "before",
+  after: "after",
+  "last-30": "in the last 30 days",
+} as const;
+
+export function conditionsFor(type: ColumnType): (keyof typeof CONDITIONS)[] {
+  if (type === "choice" || type === "positions") return ["is", "isnt"];
+  if (type === "date" || type === "instant") {
+    return ["before", "after", "last-30"];
+  }
+  return ["contains", "is", "empty", "not-empty"];
+}
+
+/** Whether a filter row has everything it needs to narrow the list. */
+export const rowIsOn = (r: Filter["rows"][number]) =>
+  !!r.column &&
+  (["empty", "not-empty", "last-30"].includes(r.condition) || !!r.value);
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function matchesRow(
+  m: TableMember,
+  c: Column,
+  { condition, value }: Filter["rows"][number],
+  now: number,
+): boolean {
+  const raw = rawValue(m, c.id);
+  if (condition === "empty") return !raw;
+  if (condition === "not-empty") return !!raw;
+  if (condition === "is" || condition === "isnt") {
+    const has =
+      c.type === "positions"
+        ? m.positionIds.includes(value)
+        : raw.toLowerCase() === value.toLowerCase();
+    return has === (condition === "is");
+  }
+  if (condition === "contains") {
+    return shownValue(m, c).toLowerCase().includes(value.toLowerCase());
+  }
+  if (!raw) return false;
+  if (condition === "last-30") return now - Date.parse(raw) <= 30 * DAY;
+  // Dates compare as "YYYY-MM-DD".
+  return condition === "before"
+    ? raw.slice(0, 10) < value
+    : raw.slice(0, 10) > value;
+}
+
+/** Whether a member matches the search and every filter. */
+export function matches(
+  m: TableMember,
+  columns: readonly Column[],
+  filter: Filter,
+  search: string,
+  now: number,
+): boolean {
+  const words = search.trim().toLowerCase();
+  if (
+    words &&
+    ![m.name, m.values.email, m.values.phone].some((v) =>
+      v?.toLowerCase().includes(words),
+    )
+  ) {
+    return false;
+  }
+  const oneOf = (chosen: string[], column: string) =>
+    !chosen.length || chosen.includes(m.values[column] ?? "");
+  if (!oneOf(filter.status, "status")) return false;
+  if (!oneOf(filter.pnmClass, "pnm-class")) return false;
+  if (
+    filter.position.length &&
+    !filter.position.some((id) => m.positionIds.includes(id))
+  ) {
+    return false;
+  }
+  if (filter.signedIn) {
+    const at = m.values["last-signed-in"];
+    const age = at ? now - Date.parse(at) : Infinity;
+    const ok =
+      filter.signedIn === "never"
+        ? !at
+        : filter.signedIn === "not-30"
+          ? age > 30 * DAY
+          : age <= Number(filter.signedIn) * DAY;
+    if (!ok) return false;
+  }
+  if (filter.bounces && !m.bounced) return false;
+  if (filter.twoStepOff && m.values["two-step"] !== "off") return false;
+  return filter.rows.filter(rowIsOn).every((r) => {
+    const column =
+      r.column === "name"
+        ? NAME_COLUMN
+        : columns.find((c) => c.id === r.column);
+    // A column the officer can't see can't be filtered by.
+    return !!column && matchesRow(m, column, r, now);
+  });
+}
+
+/** The edited cells of each row, by member and then column. */
+export type Drafts = Record<string, Record<string, string>>;
+
+/** The drafts that differ from what's saved, in columns that can be edited. */
+export function changedCells(
+  drafts: Drafts,
+  members: readonly TableMember[],
+  columns: readonly Column[],
+): Drafts {
+  const editable = new Set(columns.filter((c) => c.editable).map((c) => c.id));
+  const changed: Drafts = {};
+  for (const m of members) {
+    const cells = Object.entries(drafts[m.id] ?? {}).filter(
+      ([column, value]) =>
+        editable.has(column) && value !== rawValue(m, column),
+    );
+    if (cells.length) changed[m.id] = Object.fromEntries(cells);
+  }
+  return changed;
+}
+
+/** One row as the save action takes it. */
+export function toRow(
+  memberId: string,
+  cells: Record<string, string>,
+  columns: readonly Column[],
+) {
+  const answers: Record<string, string | null> = {};
+  const row: {
+    memberId: string;
+    status?: string;
+    positionIds?: string[];
+    email?: string;
+    answers?: Record<string, string | null>;
+  } = { memberId };
+  for (const [id, value] of Object.entries(cells)) {
+    if (id === "status") row.status = value;
+    else if (id === "email") row.email = value;
+    else if (id === "position") {
+      row.positionIds = value ? value.split(",") : [];
+    } else {
+      const fieldId = columns.find((c) => c.id === id)?.fieldId;
+      if (fieldId) answers[fieldId] = value || null;
+    }
+  }
+  if (Object.keys(answers).length) row.answers = answers;
+  return row;
+}
