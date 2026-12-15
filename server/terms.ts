@@ -1,10 +1,19 @@
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { terms } from "./db/schema.ts";
 
 export type Term = { id: string; name: string };
+
+/** Every term, newest first (the Terms list). */
+export const listTerms = (db: Database) =>
+  db.select().from(terms).orderBy(desc(terms.startsOn));
+
+export async function getTerm(db: Database, id: string) {
+  const [term] = await db.select().from(terms).where(eq(terms.id, id));
+  return term;
+}
 
 /**
  * "This term" for screens that show or set something per term (a member's
