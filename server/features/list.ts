@@ -22,9 +22,9 @@ export const FEATURES = [
     name: "calendar-reading",
     label: "Calendar reading",
     covers:
-      "Connecting a Google Calendar, seeing your own events, and showing or hiding each calendar",
+      "Connecting a Google Calendar, seeing your own events, showing or hiding each calendar, and the Free time heat map",
     // The Events page is always there; only its Google parts are switched.
-    paths: ["/settings/google-calendar"],
+    paths: ["/settings/google-calendar", "/free-time"],
   },
   {
     name: "chapter-setup",
@@ -35,6 +35,15 @@ export const FEATURES = [
     // Settings itself isn't behind it: the Chapter groups only show while
     // it's on (app/(app)/(shell)/settings/groups.ts).
     paths: ["/settings/chapter"],
+  },
+  {
+    name: "roster",
+    label: "Members",
+    // Placeholder copy: not from the brief or DESIGN.md.
+    covers:
+      "The Members page, member profiles and Edit profile, and adding a member by hand",
+    // Your own profile is /profile (the account menu's "Your profile").
+    paths: ["/members", "/profile"],
   },
 ] as const satisfies readonly Entry[];
 

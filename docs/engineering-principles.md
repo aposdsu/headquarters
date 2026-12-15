@@ -26,6 +26,7 @@ Stack-neutral rules every role follows. Stack packs add language and framework r
 - A change that touches several records happens in one transaction.
 - Side effects outside the system (email, calendar, payments, webhooks) are queued in the same transaction as the write, sent with retries and backoff, and protected against double sending.
 - Store times in UTC, show them in the user's time zone.
+- A member's name, on a screen or in an email, comes from `server/members/name.ts` (`memberName`, `loadMemberNames`, `memberNameSql` for sorting and searching), never from the `members` columns: it puts the preferred first name in place of the first name, and keeps the full first name, which only the member and officers who manage the roster see, out of everything else.
 - Migrations are expand-then-contract: the old code must still run against the new schema.
 
 ## External services

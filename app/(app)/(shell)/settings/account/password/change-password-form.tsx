@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { InputField, smallText } from "@/components/ui/input-field";
+import { Field, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
 import { FORGOT_EMAIL_KEY, postAuth } from "@/lib/sign-in";
@@ -136,7 +137,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
       noValidate
       className="pb-[69px] lg:pb-0"
     >
-      <p className={cn("-mt-2 text-fg-muted", smallText)}>
+      <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
         Changing it signs you out of HQ on your other devices.
       </p>
       {(failed || problems.length > 1) && (
@@ -174,13 +175,9 @@ export function ChangePasswordForm({ email }: { email: string }) {
           readOnly
           hidden
         />
-        <InputField
+        <Field
           id={IDS.current}
           label="Current password"
-          type="password"
-          autoComplete="current-password"
-          value={fields.current}
-          onChange={(e) => set("current")(e.target.value)}
           error={errors.current}
           aside={
             <Link
@@ -191,26 +188,51 @@ export function ChangePasswordForm({ email }: { email: string }) {
               Forgot password?
             </Link>
           }
-        />
-        <InputField
+        >
+          {(props) => (
+            <input
+              {...props}
+              type="password"
+              autoComplete="current-password"
+              value={fields.current}
+              onChange={(e) => set("current")(e.target.value)}
+              className={fieldClass(errors.current)}
+            />
+          )}
+        </Field>
+        <Field
           id={IDS.password}
           label="New password"
           hint="At least 8 characters."
-          type="password"
-          autoComplete="new-password"
-          value={fields.password}
-          onChange={(e) => set("password")(e.target.value)}
           error={errors.password}
-        />
-        <InputField
+        >
+          {(props) => (
+            <input
+              {...props}
+              type="password"
+              autoComplete="new-password"
+              value={fields.password}
+              onChange={(e) => set("password")(e.target.value)}
+              className={fieldClass(errors.password)}
+            />
+          )}
+        </Field>
+        <Field
           id={IDS.confirm}
           label="Confirm new password"
-          type="password"
-          autoComplete="new-password"
-          value={fields.confirm}
-          onChange={(e) => set("confirm")(e.target.value)}
           error={errors.confirm}
-        />
+        >
+          {(props) => (
+            <input
+              {...props}
+              type="password"
+              autoComplete="new-password"
+              value={fields.confirm}
+              onChange={(e) => set("confirm")(e.target.value)}
+              className={fieldClass(errors.confirm)}
+            />
+          )}
+        </Field>
       </div>
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden">

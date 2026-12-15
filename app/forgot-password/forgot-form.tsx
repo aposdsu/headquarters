@@ -8,7 +8,8 @@ import {
   panelClass,
 } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
-import { InputField, smallText } from "@/components/ui/input-field";
+import { Field, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import {
   FORGOT_EMAIL_KEY,
@@ -109,16 +110,19 @@ export function ForgotForm({ app }: { app: string }) {
         </Flash>
       )}
       <form method="post" onSubmit={submit} noValidate className={panelClass}>
-        <InputField
-          ref={input}
-          id="email"
-          label="Email"
-          type="email"
-          autoComplete="username"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          error={error}
-        />
+        <Field id="email" label="Email" error={error}>
+          {(props) => (
+            <input
+              {...props}
+              ref={input}
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={fieldClass(error)}
+            />
+          )}
+        </Field>
         <Button
           type="submit"
           variant="primary"
@@ -153,7 +157,7 @@ function SendAgain({ busy, onSend }: { busy: boolean; onSend: () => void }) {
   return (
     <p className="mt-4 text-center">
       {seconds > 0 ? (
-        <span className={cn("text-fg-muted", smallText)}>
+        <span className={cn("text-fg-muted", TYPE.small)}>
           You can send it again in {seconds}s
         </span>
       ) : (

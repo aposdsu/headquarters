@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
-import { InputField } from "@/components/ui/input-field";
+import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { localPath, looksLikeEmail, postAuth } from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
@@ -73,30 +73,40 @@ export function SignInForm() {
       )}
       {/* POST, so without JavaScript a password never lands in the address. */}
       <form method="post" onSubmit={signIn} noValidate className={panelClass}>
-        <InputField
-          ref={emailInput}
-          id="email"
-          label="Email"
-          type="email"
-          autoComplete="username"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          error={emailError}
-        />
-        <InputField
-          ref={passwordInput}
+        <Field id="email" label="Email" error={emailError}>
+          {(props) => (
+            <input
+              {...props}
+              ref={emailInput}
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={fieldClass(emailError)}
+            />
+          )}
+        </Field>
+        <Field
           id="password"
           label="Password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
           aside={
             <Link href="/forgot-password" className={authLinkClass}>
               Forgot password?
             </Link>
           }
-        />
+        >
+          {(props) => (
+            <input
+              {...props}
+              ref={passwordInput}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={fieldClass()}
+            />
+          )}
+        </Field>
         <Button
           type="submit"
           variant="primary"

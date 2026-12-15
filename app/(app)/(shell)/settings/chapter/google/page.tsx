@@ -1,0 +1,76 @@
+import { cookies } from "next/headers";
+import { z } from "zod";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
+import { getDb } from "@/server/db";
+import { requireFeature } from "@/server/features/page";
+import { WRONG_ACCOUNT_COOKIE } from "@/server/google/connect";
+import { mayManageGoogle } from "@/server/google/guard";
+import { loadGoogleStatus } from "@/server/google/status";
+import { getRequestAccess } from "@/server/request";
+import { NoPermission } from "../../frame";
+import { GoogleConnection, type AccountRow } from "./google-connection";
+
+// Settings › Chapter › Google connection (DESIGN.md › Google connection).
+// Google brings the admin back here with `?result=` (app/api/google/callback).
+export const instant = false;
+
+type Props = {
+  /** None when /settings shows this group first, beside the sub-navigation. */
+  searchParams?: Promise<{
+    result?: string;
+    account?: string;
+    waiting?: string;
+  }>;
+};
+
+export default async function GooglePage({ searchParams }: Props) {
+  await requireFeature("chapter-setup");
+  const db = getDb();
+  if (!(await mayManageGoogle(db, await getRequestAccess()))) {
+    return <NoPermission />;
+  }
+  const [status, { timeZone }, query = {}] = await Promise.all([
+    loadGoogleStatus(db),
+    getChapterSettings(db),
+    searchParams,
+  ]);
+  const day = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
+  const rows: AccountRow[] = [status.sending, status.calendar].map((a) => ({
+    account: a.account,
+    address: a.address,
+    state: a.state,
+    connectedOn: a.connectedAt ? day(a.connectedAt) : null,
+    connectedBy: a.connectedBy,
+    endedAt: a.brokenAt
+      ? formatChapterTime(a.brokenAt, timeZone, "MMM d 'at' h:mm a")
+      : null,
+    waiting: a.waiting,
+  }));
+  const account =
+    query.account === "sending" || query.account === "calendar"
+      ? query.account
+      : null;
+  // The address that signed in is in a short-lived cookie the callback set,
+  // never the URL. A link someone made up has no cookie, so says nothing.
+  const signedInAs = z
+    .email()
+    .max(254)
+    .safeParse((await cookies()).get(WRONG_ACCOUNT_COOKIE)?.value);
+  return (
+    <GoogleConnection
+      rows={rows}
+      cameBack={
+        query.result === "connected" && account
+          ? { kind: "connected", account, waiting: Number(query.waiting) || 0 }
+          : query.result === "wrong-account" && account && signedInAs.success
+            ? { kind: "wrong-account", account, signedInAs: signedInAs.data }
+            : query.result === "cancelled"
+              ? { kind: "cancelled" }
+              : query.result === "failed"
+                ? { kind: "failed" }
+                : null
+      }
+    />
+  );
+}

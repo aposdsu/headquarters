@@ -1,6 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { hiddenGoogleCalendars, members, signInMethods } from "../db/schema.ts";
+import {
+  hiddenGoogleCalendars,
+  memberBusySync,
+  memberBusyTimes,
+  members,
+  signInMethods,
+} from "../db/schema.ts";
 import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { defineAction } from "./define.ts";
@@ -27,6 +33,11 @@ export const setGoogleCalendarShown = defineAction({
             eq(hiddenGoogleCalendars.calendarId, input.calendarId),
           ),
         );
+      // Its busy times weren't kept while it was hidden: read again at the next visit (#114).
+      await tx
+        .update(memberBusySync)
+        .set({ syncedAt: new Date(0) })
+        .where(eq(memberBusySync.memberId, actor.memberId));
     } else {
       await tx
         .insert(hiddenGoogleCalendars)
@@ -78,6 +89,13 @@ export const disconnectGoogleCalendar = defineAction({
     await tx
       .delete(hiddenGoogleCalendars)
       .where(eq(hiddenGoogleCalendars.memberId, actor.memberId));
+    // The busy times for the free-time heat map go with the connection (#114).
+    await tx
+      .delete(memberBusyTimes)
+      .where(eq(memberBusyTimes.memberId, actor.memberId));
+    await tx
+      .delete(memberBusySync)
+      .where(eq(memberBusySync.memberId, actor.memberId));
     for (const connection of removed) {
       // Revoking either token ends the whole grant. The token stays
       // encrypted, and the handler deletes it once Google has it.

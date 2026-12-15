@@ -1,7 +1,7 @@
 import { ChevronRight, Mail, RectangleEllipsis } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { smallText } from "@/components/ui/input-field";
+import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { getAccountSettings } from "@/server/account-settings";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -13,9 +13,6 @@ import { getRequestActor } from "@/server/request";
 // "Email and password" box. Google sign-in (#46) and two-step sign-in (#38,
 // #47) add their boxes with their tickets.
 export const instant = false;
-
-const itemTitle =
-  "block text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
 
 export default async function AccountPage() {
   const actor = await getRequestActor();
@@ -70,8 +67,8 @@ function Row({
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className={itemTitle}>{title}</span>
-        <span className={cn("block truncate text-fg-muted", smallText)}>
+        <span className={cn("block", TYPE.itemTitle)}>{title}</span>
+        <span className={cn("block truncate text-fg-muted", TYPE.small)}>
           {line}
         </span>
       </span>

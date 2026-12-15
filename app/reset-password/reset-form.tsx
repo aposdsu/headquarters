@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { AuthScreen, panelClass } from "@/components/auth-screen";
 import { Button, buttonClass } from "@/components/ui/button";
-import { InputField } from "@/components/ui/input-field";
+import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { postAuth } from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
@@ -102,27 +102,41 @@ export function ResetForm() {
         </Flash>
       )}
       <form method="post" onSubmit={submit} noValidate className={panelClass}>
-        <InputField
-          ref={passwordInput}
+        <Field
           id="new-password"
           label="New password"
           hint="At least 8 characters."
-          type="password"
-          autoComplete="new-password"
-          value={fields.password}
-          onChange={(e) => set("password")(e.target.value)}
           error={errors.password}
-        />
-        <InputField
-          ref={confirmInput}
+        >
+          {(props) => (
+            <input
+              {...props}
+              ref={passwordInput}
+              type="password"
+              autoComplete="new-password"
+              value={fields.password}
+              onChange={(e) => set("password")(e.target.value)}
+              className={fieldClass(errors.password)}
+            />
+          )}
+        </Field>
+        <Field
           id="confirm-password"
           label="Confirm new password"
-          type="password"
-          autoComplete="new-password"
-          value={fields.confirm}
-          onChange={(e) => set("confirm")(e.target.value)}
           error={errors.confirm}
-        />
+        >
+          {(props) => (
+            <input
+              {...props}
+              ref={confirmInput}
+              type="password"
+              autoComplete="new-password"
+              value={fields.confirm}
+              onChange={(e) => set("confirm")(e.target.value)}
+              className={fieldClass(errors.confirm)}
+            />
+          )}
+        </Field>
         <Button
           type="submit"
           variant="primary"

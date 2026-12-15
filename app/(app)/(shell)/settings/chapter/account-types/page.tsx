@@ -1,5 +1,6 @@
 import { listAccountTypes } from "@/server/account-types";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -14,5 +15,10 @@ export default async function AccountTypesPage() {
   if (!access || !can(access, "change-chapter-settings")) {
     return <NoPermission />;
   }
-  return <AccountTypesList types={await listAccountTypes(getDb())} />;
+  const db = getDb();
+  const [types, rosterOn] = await Promise.all([
+    listAccountTypes(db),
+    isOn(db, "roster", access),
+  ]);
+  return <AccountTypesList types={types} rosterOn={rosterOn} />;
 }

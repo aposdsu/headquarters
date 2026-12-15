@@ -66,5 +66,8 @@ export const config = {
     "/((?!_next/static|_next/image|api/|favicon.ico).*)",
     "/settings/chapter/:path*",
     "/settings/google-calendar/:path*",
+    "/members/:path*",
+    "/profile/:path*",
+    "/free-time/:path*",
   ],
 };

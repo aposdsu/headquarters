@@ -64,7 +64,7 @@ export function AccountMenu({
 }: {
   variant: "avatar" | "sidebar" | "strip";
 }) {
-  const { member } = useShell();
+  const { member, profileOn } = useShell();
   const signOut = useSignOut();
   return (
     // Not modal: a modal menu hides the rest of the page from screen readers
@@ -111,12 +111,14 @@ export function AccountMenu({
           </p>
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/profile">
-            <User aria-hidden />
-            Your profile
-          </Link>
-        </DropdownMenuItem>
+        {profileOn && (
+          <DropdownMenuItem asChild>
+            <Link href="/profile">
+              <User aria-hidden />
+              Your profile
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild>
           <Link href="/settings">
             <Settings aria-hidden />

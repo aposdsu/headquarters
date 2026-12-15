@@ -34,7 +34,9 @@ test("Confirm the menu has no link to a switched-off feature", async ({
   const switchedOff = FEATURES.flatMap((f) => [...f.paths]);
   for (const href of hrefs) {
     for (const path of switchedOff) {
-      expect(href.startsWith(path), `${href} is not under ${path}`).toBe(false);
+      // Whole segments, as the app's gate matches them: /membership isn't under /members.
+      const under = href === path || href.startsWith(`${path}/`);
+      expect(under, `${href} is not under ${path}`).toBe(false);
     }
   }
 });

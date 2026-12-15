@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { AuthScreen, panelClass } from "@/components/auth-screen";
 import { Flash } from "@/components/ui/flash";
-import { InputField } from "@/components/ui/input-field";
+import { Field, fieldClass } from "@/components/ui/field";
 import { SignInForm } from "@/app/sign-in/sign-in-form";
 
 // Test-only: the signed-out screens' parts (#42) for the screenshot tests:
@@ -27,32 +27,62 @@ export default async function SignInExamplesPage() {
         className="mx-4 mb-8"
       >
         <div className={panelClass}>
-          <InputField id="plain" label="Email" type="email" readOnly />
-          <InputField
+          <Field id="plain" label="Email">
+            {(props) => (
+              <input
+                {...props}
+                type="email"
+                readOnly
+                className={fieldClass()}
+              />
+            )}
+          </Field>
+          <Field
             id="with-hint"
             label="New password"
             hint="At least 8 characters."
-            type="password"
-            readOnly
-          />
-          <InputField
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="password"
+                readOnly
+                className={fieldClass()}
+              />
+            )}
+          </Field>
+          <Field
             id="with-link"
             label="Current password"
-            type="password"
-            readOnly
             aside={
               <a href="/forgot-password" className="text-link">
                 Forgot password?
               </a>
             }
-          />
-          <InputField
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="password"
+                readOnly
+                className={fieldClass()}
+              />
+            )}
+          </Field>
+          <Field
             id="with-error"
             label="Confirm new password"
-            type="password"
-            readOnly
             error="The two passwords don't match."
-          />
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="password"
+                readOnly
+                className={fieldClass("The two passwords don't match.")}
+              />
+            )}
+          </Field>
         </div>
       </section>
       <section

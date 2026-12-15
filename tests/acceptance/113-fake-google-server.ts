@@ -7,6 +7,7 @@
 //   GET  /o/oauth2/v2/auth             the consent screen (a "Google account" field, "Allow", "Cancel")
 //   POST /token                        authorization_code and refresh_token grants
 //   POST /revoke                       revokes a refresh token
+//   GET  /v1/userinfo, /oauth2/v3/userinfo   the signed-in account's email (#40)
 //   GET  /calendar/v3/users/me/calendarList
 //   GET  /calendar/v3/calendars/{id}/events
 // Everything is kept per Google account address (use addresses on example.com),
@@ -36,10 +37,15 @@ type Account = {
   tokenCalls: number;
 };
 
-const CLIENT_ID = "e2e-members-client";
-const CLIENT_SECRET = "e2e-members-secret";
+// Two OAuth clients, as HQ has two Google projects (docs/adr/0006): members'
+// (#113) and the internal one HQ's own accounts connect through (#40).
+const CLIENTS: Record<string, string> = {
+  "e2e-members-client": "e2e-members-secret",
+  "e2e-internal-client": "e2e-internal-secret",
+};
 const accounts = new Map<string, Account>();
 const codes = new Map<string, string>(); // code -> address
+const codeScopes = new Map<string, string>(); // code -> scopes asked for (#40)
 const accessTokens = new Map<string, string>(); // access token -> address
 const refreshTokens = new Map<string, string>(); // refresh token -> address
 const revokedTokens = new Set<string>();
@@ -144,6 +150,7 @@ createServer(async (req, res) => {
       if (form.get("decision") === "allow") {
         const code = `code-${randomUUID()}`;
         codes.set(code, address);
+        codeScopes.set(code, query.get("scope") ?? "");
         back.searchParams.set("code", code);
       } else {
         back.searchParams.set("error", "access_denied");
@@ -156,17 +163,21 @@ createServer(async (req, res) => {
     // ---- tokens
     if (path === "/token" && method === "POST") {
       const form = new URLSearchParams(await readBody(req));
+      const clientId = form.get("client_id");
       if (
-        (form.has("client_id") && form.get("client_id") !== CLIENT_ID) ||
-        (form.has("client_secret") &&
-          form.get("client_secret") !== CLIENT_SECRET)
+        clientId !== null &&
+        (!(clientId in CLIENTS) ||
+          (form.has("client_secret") &&
+            form.get("client_secret") !== CLIENTS[clientId]))
       )
         return send(res, 401, { error: "invalid_client" });
       const grant = form.get("grant_type");
       let address: string | undefined;
       let refresh = form.get("refresh_token") ?? "";
+      let grantedScope = SCOPE_NAMES_KEYS.join(" ");
       if (grant === "authorization_code") {
         address = codes.get(form.get("code") ?? "");
+        grantedScope = codeScopes.get(form.get("code") ?? "") ?? grantedScope;
         codes.delete(form.get("code") ?? "");
         if (!address) return send(res, 400, { error: "invalid_grant" });
         refresh = `refresh-${address}`;
@@ -189,8 +200,10 @@ createServer(async (req, res) => {
         access_token: access,
         expires_in: 3599,
         token_type: "Bearer",
-        scope: [...SCOPE_NAMES_KEYS].join(" "),
-        ...(grant === "authorization_code" ? { refresh_token: refresh } : {}),
+        scope: grantedScope,
+        ...(grant === "authorization_code"
+          ? { refresh_token: refresh, id_token: idToken(address) }
+          : {}),
       });
     }
     if (path === "/revoke" && method === "POST") {
@@ -200,6 +213,17 @@ createServer(async (req, res) => {
       revokedTokens.add(token);
       account(address).revoked.push(token);
       return send(res, 200, {});
+    }
+
+    // ---- who signed in (#40): the account's email, as Google's userinfo gives it
+    if (path === "/v1/userinfo" || path === "/oauth2/v3/userinfo") {
+      const address = bearerAddress(req);
+      if (!address) return send(res, 401, { error: "unauthorized" });
+      return send(res, 200, {
+        sub: `sub-${address}`,
+        email: address,
+        email_verified: true,
+      });
     }
 
     // ---- calendar reads
@@ -257,5 +281,17 @@ createServer(async (req, res) => {
 }).listen(Number(process.env.PORT ?? 3103), () =>
   console.log(`Fake Google on ${process.env.PORT ?? 3103}`),
 );
+
+// An unsigned id token carrying the account's email, for code that reads it.
+function idToken(address: string): string {
+  const part = (o: object) =>
+    Buffer.from(JSON.stringify(o)).toString("base64url");
+  return `${part({ alg: "none", typ: "JWT" })}.${part({
+    iss: "https://accounts.google.com",
+    sub: `sub-${address}`,
+    email: address,
+    email_verified: true,
+  })}.`;
+}
 
 const SCOPE_NAMES_KEYS = Object.keys(SCOPE_NAMES);

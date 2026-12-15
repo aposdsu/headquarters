@@ -58,6 +58,18 @@
   --button-default-fg: #25292e;
   --button-danger: #cf222e;
   --button-danger-hover: #a40e26;
+  /* DESIGN.md › Colors › Heat map greens, and the count color printed on each. */
+  --heat-0: #eff2f5;
+  --heat-1: #aceebb;
+  --heat-2: #4ac26b;
+  --heat-3: #2da44e;
+  --heat-4: #116329;
+  --heat-0-fg: #59636e;
+  --heat-1-fg: #1f2328;
+  --heat-2-fg: #1f2328;
+  --heat-3-fg: #1f2328;
+  --heat-4-fg: #ffffff;
+  --heat-ring: rgba(31, 35, 40, 0.06);
   --success-fg: #1a7f37;
   /* DESIGN.md › Colors › Success Green, and the success flash's border. */
   --success-muted: #dafbe1;
@@ -126,6 +138,17 @@
     --button-default-fg: #f0f6fc;
     --button-danger: #da3633;
     --button-danger-hover: #b62324;
+    --heat-0: #151b23;
+    --heat-1: #033a16;
+    --heat-2: #196c2e;
+    --heat-3: #2ea043;
+    --heat-4: #56d364;
+    --heat-0-fg: #9198a1;
+    --heat-1-fg: #f0f6fc;
+    --heat-2-fg: #f0f6fc;
+    --heat-3-fg: #0d1117;
+    --heat-4-fg: #0d1117;
+    --heat-ring: rgba(240, 246, 252, 0.06);
     --success-fg: #3fb950;
     --success-muted: #12261e;
     --success-border: #2ea04366;
@@ -200,6 +223,16 @@
   --color-attention-muted: var(--attention-muted);
   --color-attention-border: var(--attention-border);
   --color-counter-bg: var(--counter-bg);
+  --color-heat-0: var(--heat-0);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
+  --color-heat-0-fg: var(--heat-0-fg);
+  --color-heat-1-fg: var(--heat-1-fg);
+  --color-heat-2-fg: var(--heat-2-fg);
+  --color-heat-3-fg: var(--heat-3-fg);
+  --color-heat-4-fg: var(--heat-4-fg);
   --shadow-overlay: var(--shadow-overlay);
   --radius-md: var(--radius);
   --radius-lg: 12px;

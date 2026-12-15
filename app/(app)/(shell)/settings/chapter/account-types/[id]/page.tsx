@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { listAccountTypes } from "@/server/account-types";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -20,8 +21,14 @@ export default async function AccountTypePage({
     return <NoPermission />;
   }
   const { id } = await params;
-  const types = await listAccountTypes(getDb());
+  const db = getDb();
+  const [types, rosterOn] = await Promise.all([
+    listAccountTypes(db),
+    isOn(db, "roster", access),
+  ]);
   const editing = types.find((t) => t.id === id);
   if (!editing) notFound();
-  return <AccountTypeForm editing={editing} types={types} />;
+  return (
+    <AccountTypeForm editing={editing} types={types} rosterOn={rosterOn} />
+  );
 }

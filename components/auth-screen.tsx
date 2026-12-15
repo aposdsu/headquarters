@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/components/logo-mark";
-import { smallText } from "@/components/ui/input-field";
+import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 
 // DESIGN.md › Layout › Sign-in page, and Forgot password, setting a new one:
@@ -34,12 +34,12 @@ export function AuthScreen({
           {heading}
         </h1>
         {line && (
-          <p className={cn("mt-1 text-center text-fg-muted", smallText)}>
+          <p className={cn("mt-1 text-center text-fg-muted", TYPE.small)}>
             {line}
           </p>
         )}
         {children}
-        <p className={cn("mt-6 text-center text-fg-muted", smallText)}>
+        <p className={cn("mt-6 text-center text-fg-muted", TYPE.small)}>
           <Link href="/about" className="hover:underline">
             About
           </Link>

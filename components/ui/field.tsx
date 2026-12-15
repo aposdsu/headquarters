@@ -1,0 +1,93 @@
+import { CircleAlert } from "lucide-react";
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import { TYPE } from "./type";
+
+// DESIGN.md › Components › Fields: the label, its hint, the control and its
+// error, with the control's height from Layout › Control heights.
+
+/** A text field or select's classes, red-bordered while it's wrong. */
+export const fieldClass = (error?: string) =>
+  cn(
+    "h-9 w-full rounded-md border bg-canvas px-3 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5",
+    error ? "border-danger-fg" : "border-border-field",
+  );
+
+export type FieldControlProps = {
+  id: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: true;
+};
+
+/** A label, its hint, the control and its error. */
+export function Field({
+  id,
+  label,
+  optional = false,
+  aside,
+  hint,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  /** Adds "(Optional)" after the label. */
+  optional?: boolean;
+  /** Right-aligned on the label's line, such as "Forgot password?". */
+  aside?: ReactNode;
+  hint?: string;
+  error?: string;
+  children: (props: FieldControlProps) => ReactNode;
+}) {
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`]
+    .filter(Boolean)
+    .join(" ");
+  const labelled = (
+    <label htmlFor={id} className="block font-semibold">
+      {label}
+      {optional && (
+        <span className="font-normal text-fg-muted"> (Optional)</span>
+      )}
+    </label>
+  );
+  return (
+    <div>
+      {aside ? (
+        <div className="flex items-baseline justify-between gap-2">
+          {labelled}
+          {aside}
+        </div>
+      ) : (
+        labelled
+      )}
+      {hint && (
+        <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
+          {hint}
+        </p>
+      )}
+      <div className="mt-2">
+        {children({
+          id,
+          "aria-describedby": describedBy || undefined,
+          "aria-invalid": error ? true : undefined,
+        })}
+      </div>
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </div>
+  );
+}
+
+export function FieldError({
+  id,
+  children,
+}: {
+  id: string;
+  children: ReactNode;
+}) {
+  return (
+    <p id={id} className={cn("mt-1 flex gap-1 text-danger-fg", TYPE.small)}>
+      <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
+      {children}
+    </p>
+  );
+}
