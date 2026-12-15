@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Plus, X } from "lucide-react";
+import { Mail, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -17,14 +17,17 @@ import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import {
   addPositionHolders,
+  removeAccount,
   removePosition,
   removePositionHolder,
   renameOnePosition,
+  saveAccount,
 } from "../../../actions";
+import { CopyButton } from "../../../../members/profile-parts";
 import { Affected, Box, MutedRow, plural, sideButton } from "../../../parts";
 
-// A position's page: a term's holders (remove one, add several; next term's
-// are shown read only), Rename and Delete position.
+// A position's page: a term's holders (remove one, add several), the
+// position's own Google account, Rename and Delete position.
 
 type Holder = { id: string; name: string; initials: string; also?: string };
 
@@ -35,6 +38,7 @@ export function Holders({
   aside,
   holders,
   members,
+  note,
   editable = true,
 }: {
   positionId: string;
@@ -45,7 +49,9 @@ export function Holders({
   holders: Holder[];
   /** Who can be added: everyone with an HQ account. */
   members: PickableMember[];
-  /** False for next term's holders, which are set on Assign positions. */
+  /** One muted line above the rows, such as when next term's holders start. */
+  note?: string;
+  /** False for someone who can see the position but not change it. */
   editable?: boolean;
 }) {
   const [removing, setRemoving] = useState<Holder | null>(null);
@@ -99,6 +105,9 @@ export function Holders({
   return (
     <>
       <Box title={`${term.name} holders`} count={holders.length} aside={aside}>
+        {note && (
+          <li className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>{note}</li>
+        )}
         {holders.length === 0 && (
           <MutedRow>No one holds this position in {term.name}.</MutedRow>
         )}
@@ -384,6 +393,207 @@ export function DeletePosition({
             ]}
           />
         </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+const MONO = "font-mono text-[13px] leading-5 lg:text-xs lg:leading-[18px]";
+
+/** The position's own chapter Google account: set, changed and removed by admins, read only for holders. */
+export function PositionAccount({
+  positionId,
+  positionName,
+  email,
+  domain,
+  editable,
+}: {
+  positionId: string;
+  positionName: string;
+  email: string | null;
+  /** The chapter's Google Workspace domain, if it's set. */
+  domain: string | null;
+  editable: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [value, setValue] = useState(email ?? "");
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+
+  function start() {
+    setValue(email ?? "");
+    setError(undefined);
+    setOpen(true);
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!value.trim()) {
+      // Placeholder copy, not yet worded by the designer.
+      setError("Enter the account's address.");
+      return;
+    }
+    setSaving(true);
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't save the account. Try again.";
+    try {
+      const result = await within15s(saveAccount({ positionId, email: value }));
+      if (result.ok) {
+        // Placeholder copy, not yet worded by the designer.
+        toast.success("Saved.");
+        setOpen(false);
+      } else if (result.error === "invalid-input") {
+        setError(result.fieldErrors.email?.[0] ?? failed);
+      } else toast.error(failed);
+    } catch {
+      toast.error(failed);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    setSaving(true);
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't remove the account. Try again.";
+    try {
+      const result = await within15s(removeAccount({ positionId }));
+      if (result.ok) {
+        toast.success("Removed.");
+        setConfirming(false);
+      } else toast.error(failed);
+    } catch {
+      toast.error(failed);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <Box title="Position account">
+        {email ? (
+          <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3">
+            {/* Beside the address, not the middle of the wrapped line under it. */}
+            <Mail
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-fg-muted"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className={cn(MONO, "min-w-0 break-all")}>{email}</span>
+                <CopyButton value={email} what="address" />
+              </span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                Shared by everyone holding {positionName}. Its password and
+                recovery details change at each hand-over.
+              </span>
+            </span>
+            {/* Under the line on phones and tablets, so the address never wraps beside it. */}
+            {editable && (
+              <div className="max-lg:basis-full max-lg:pl-7 lg:ml-auto lg:self-center">
+                <Button onClick={start}>Change</Button>
+              </div>
+            )}
+          </li>
+        ) : (
+          <>
+            <MutedRow>No chapter Google account for this position.</MutedRow>
+            {editable && (
+              <li className="px-4 pb-3">
+                <Button onClick={start}>Set an account</Button>
+              </li>
+            )}
+          </>
+        )}
+      </Box>
+
+      <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
+        <DialogContent
+          title="Position account"
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={saving}>Cancel</Button>
+              </DialogClose>
+              {email && (
+                <Button
+                  variant="invisible"
+                  className="text-danger-fg md:order-first md:mr-auto"
+                  disabled={saving}
+                  // The confirmation takes the form's place.
+                  onClick={() => {
+                    setOpen(false);
+                    setConfirming(true);
+                  }}
+                >
+                  Remove account
+                </Button>
+              )}
+              <Button
+                type="submit"
+                form="account-form"
+                variant="primary"
+                busy={saving}
+              >
+                {saving ? "Saving…" : "Save"}
+              </Button>
+            </>
+          }
+        >
+          <form id="account-form" noValidate onSubmit={submit}>
+            <Field
+              id="account-email"
+              label="Chapter Google account"
+              hint={
+                domain
+                  ? `An address in the chapter's Google Workspace (@${domain}).`
+                  : "An address in the chapter's Google Workspace."
+              }
+              error={error}
+            >
+              {(props) => (
+                <input
+                  {...props}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={value}
+                  maxLength={254}
+                  autoFocus
+                  onChange={(e) => setValue(e.target.value)}
+                  className={fieldClass(error)}
+                />
+              )}
+            </Field>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={confirming}
+        onOpenChange={(next) => !saving && setConfirming(next)}
+      >
+        <DialogContent
+          title="Remove the position account?"
+          description={`The ${positionName} stops using ${email} in HQ. The Google account itself isn't touched, and you can add it again.`}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={saving}>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="danger"
+                busy={saving}
+                onClick={() => void remove()}
+              >
+                {saving ? "Removing…" : "Remove account"}
+              </Button>
+            </>
+          }
+        />
       </Dialog>
     </>
   );

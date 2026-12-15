@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -309,6 +310,74 @@ export const renamePosition = defineAction({
   },
   audit: (_input, position) =>
     audit("Renamed a position", "position", position),
+});
+
+/**
+ * Sets a position's own chapter Google account. It has to be an address in
+ * the chapter's Google Workspace: HQ can't sign in to or check anything else.
+ */
+export const setPositionAccount = defineAction({
+  name: "groups.set-position-account",
+  input: z
+    .object({
+      positionId: z.uuid(),
+      email: z
+        .string()
+        .trim()
+        .toLowerCase()
+        // Placeholder copy, not yet worded by the designer.
+        .pipe(z.email("Enter an email address.").max(254)),
+    })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const position = await livePosition(tx, input.positionId);
+    const { workspaceDomain } = await getChapterSettings(tx);
+    if (!workspaceDomain) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "email",
+        "Set the chapter's Google Workspace domain in Settings first.",
+      );
+    }
+    if (input.email.split("@").at(-1) !== workspaceDomain) {
+      throw new InvalidInput(
+        "email",
+        `Use an @${workspaceDomain} address. HQ can't use accounts outside the chapter's Google Workspace.`,
+      );
+    }
+    await tx
+      .update(positions)
+      .set({ accountEmail: input.email })
+      .where(eq(positions.id, position.id));
+    return position;
+  },
+  audit: (_input, position) =>
+    audit("Set a position's account", "position", position),
+});
+
+/** Takes the account off a position. The Google account itself isn't touched. */
+export const removePositionAccount = defineAction({
+  name: "groups.remove-position-account",
+  input: z.object({ positionId: z.uuid() }).strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const position = await livePosition(tx, input.positionId);
+    const gone = await tx
+      .update(positions)
+      .set({ accountEmail: null })
+      .where(
+        and(eq(positions.id, position.id), isNotNull(positions.accountEmail)),
+      )
+      .returning({ id: positions.id });
+    return { ...position, removed: gone.length > 0 };
+  },
+  audit: (_input, position) =>
+    position.removed
+      ? audit("Removed a position's account", "position", position)
+      : null,
 });
 
 /** Deletes a position: its grants and switches go, and its holders' rows stay for past terms. */
