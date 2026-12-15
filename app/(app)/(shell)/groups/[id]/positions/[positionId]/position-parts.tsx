@@ -474,8 +474,12 @@ export function PositionAccount({
     <>
       <Box title="Position account">
         {email ? (
-          <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-            <Mail aria-hidden className="size-4 shrink-0 text-fg-muted" />
+          <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3">
+            {/* Beside the address, not the middle of the wrapped line under it. */}
+            <Mail
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-fg-muted"
+            />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
                 <span className={cn(MONO, "min-w-0 break-all")}>{email}</span>
@@ -488,7 +492,7 @@ export function PositionAccount({
             </span>
             {/* Under the line on phones and tablets, so the address never wraps beside it. */}
             {editable && (
-              <div className="max-lg:basis-full max-lg:pl-7 lg:ml-auto">
+              <div className="max-lg:basis-full max-lg:pl-7 lg:ml-auto lg:self-center">
                 <Button onClick={start}>Change</Button>
               </div>
             )}
