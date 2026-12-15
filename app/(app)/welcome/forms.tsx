@@ -1,0 +1,411 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Field, fieldClass } from "@/components/ui/field";
+import { Toaster } from "@/components/ui/toaster";
+import { within15s } from "@/lib/utils";
+import {
+  daysIn,
+  FieldByKind,
+  MONTHS,
+  OTHER_PRONOUNS,
+  PRONOUNS,
+} from "../(shell)/members/field-by-kind";
+import { FormButtons } from "../(shell)/members/form-buttons";
+import { aboutYou, contact, details } from "./actions";
+
+// The onboarding steps' forms. Each saves its step before moving on, and keeps
+// what was typed when it can't.
+
+type Errors = Record<string, string | undefined>;
+
+type Saved =
+  | { ok: true; data: { next: number | null } }
+  | { ok: false; error: "invalid-input"; fieldErrors: Record<string, string[]> }
+  | { ok: false; error: "not-signed-in" | "forbidden" | "not-found" };
+
+/** A step's saving: its errors, and on to `nextPath` or HQ once it's saved. */
+function useStep(nextPath: string) {
+  const router = useRouter();
+  const [errors, setErrors] = useState<Errors>({});
+  const [busy, setBusy] = useState(false);
+
+  const show = (found: Errors) => {
+    setErrors(found);
+    const first = Object.keys(found).find((id) => found[id]);
+    if (first) document.getElementById(first)?.focus();
+    return Boolean(first);
+  };
+
+  async function save(missing: Errors, action: () => Promise<Saved>) {
+    if (busy || show(missing)) return;
+    setBusy(true);
+    try {
+      const result = await within15s(action());
+      if (result.ok) {
+        // Finished: a full load, into the app.
+        if (result.data.next === null) return window.location.replace("/");
+        router.push(nextPath);
+      } else if (result.error === "invalid-input") {
+        show(
+          Object.fromEntries(
+            Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]]),
+          ),
+        );
+      } else if (result.error === "not-found") {
+        // Finished or moved on elsewhere; open wherever they are now.
+        return window.location.replace("/welcome");
+      } else {
+        throw new Error(result.error);
+      }
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't save. Check your connection and try again.");
+    }
+    setBusy(false);
+  }
+
+  const clear = (id: string) => setErrors((e) => ({ ...e, [id]: undefined }));
+  return { errors, clear, busy, save };
+}
+
+function StepForm({
+  children,
+  submit,
+  busy,
+  back,
+  onSubmit,
+}: {
+  children: ReactNode;
+  submit: string;
+  busy: boolean;
+  /** The previous step; the first has none. */
+  back?: string;
+  onSubmit: () => void;
+}) {
+  const router = useRouter();
+  return (
+    <form
+      method="post"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      {/* Placeholder copy. Saving needs JavaScript, so say so instead of
+          letting the button do nothing. */}
+      <noscript>
+        <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+          Joining HQ needs JavaScript. Turn it on in your browser to continue.
+        </p>
+      </noscript>
+      <div className="flex flex-col gap-4">{children}</div>
+      <FormButtons
+        bare
+        submit={submit}
+        busy={busy}
+        busyLabel="Saving…"
+        onCancel={back ? () => router.push(back) : undefined}
+        cancelLabel="Back"
+      />
+      <Toaster />
+    </form>
+  );
+}
+
+/** A required text box's message when it's empty. */
+const need = (value: string, message: string) =>
+  value.trim() ? undefined : message;
+
+type Member = {
+  firstName: string;
+  middleName: string;
+  lastName: string;
+  preferredFirstName: string;
+  pronouns: string;
+  phone: string;
+  email: string;
+};
+
+export function AboutForm({ member }: { member: Member }) {
+  const { errors, clear, busy, save } = useStep("/welcome/contact");
+  const [values, setValues] = useState({
+    firstName: member.firstName,
+    middleName: member.middleName,
+    lastName: member.lastName,
+    preferredFirstName: member.preferredFirstName,
+  });
+  const [pronouns, setPronouns] = useState(member.pronouns);
+  const [choice, setChoice] = useState(
+    !member.pronouns || PRONOUNS.includes(member.pronouns)
+      ? member.pronouns
+      : OTHER_PRONOUNS,
+  );
+
+  const text = (
+    key: keyof typeof values,
+    label: string,
+    autoComplete: string,
+    optional = false,
+  ) => (
+    <Field id={key} label={label} optional={optional} error={errors[key]}>
+      {(props) => (
+        <input
+          {...props}
+          value={values[key]}
+          onChange={(e) => {
+            setValues((v) => ({ ...v, [key]: e.target.value }));
+            clear(key);
+          }}
+          autoComplete={autoComplete}
+          className={fieldClass(errors[key])}
+        />
+      )}
+    </Field>
+  );
+
+  return (
+    <StepForm
+      submit="Add contact details"
+      busy={busy}
+      onSubmit={() =>
+        save(
+          {
+            // Placeholder copy, not yet worded by the designer.
+            firstName: need(values.firstName, "Enter your first name."),
+            lastName: need(values.lastName, "Enter your last name."),
+          },
+          () =>
+            aboutYou({
+              ...values,
+              pronouns: choice === OTHER_PRONOUNS ? pronouns : choice,
+            }),
+        )
+      }
+    >
+      {text("firstName", "First name", "given-name")}
+      {text("middleName", "Middle name", "additional-name", true)}
+      {text("lastName", "Last name", "family-name")}
+      {text("preferredFirstName", "Preferred first name", "nickname", true)}
+      <Field id="pronouns" label="Pronouns" optional error={errors.pronouns}>
+        {(props) => (
+          <select
+            {...props}
+            value={choice}
+            onChange={(e) => {
+              setChoice(e.target.value);
+              // "Something else" starts from an empty box.
+              if (PRONOUNS.includes(pronouns)) setPronouns("");
+              clear("pronouns");
+            }}
+            className={fieldClass(errors.pronouns)}
+          >
+            <option value="">Choose your pronouns</option>
+            {PRONOUNS.map((p) => (
+              <option key={p} value={p}>
+                {p[0]!.toUpperCase() + p.slice(1)}
+              </option>
+            ))}
+            <option value={OTHER_PRONOUNS}>Something else</option>
+          </select>
+        )}
+      </Field>
+      {choice === OTHER_PRONOUNS && (
+        <Field id="ownPronouns" label="Your pronouns">
+          {(props) => (
+            <input
+              {...props}
+              value={pronouns}
+              onChange={(e) => setPronouns(e.target.value)}
+              placeholder="For example, ze/zir"
+              autoComplete="off"
+              className={fieldClass()}
+            />
+          )}
+        </Field>
+      )}
+    </StepForm>
+  );
+}
+
+export function ContactForm({
+  member,
+  last,
+}: {
+  member: Member;
+  /** There's no chapter step after this one. */
+  last: boolean;
+}) {
+  const { errors, clear, busy, save } = useStep("/welcome/details");
+  const [phone, setPhone] = useState(member.phone);
+  const [email, setEmail] = useState(member.email);
+  return (
+    <StepForm
+      submit={last ? "Go to HQ" : "Add chapter details"}
+      busy={busy}
+      back="/welcome/about"
+      onSubmit={() =>
+        save(
+          {
+            // Placeholder copy, not yet worded by the designer.
+            phone: need(phone, "Enter your phone number."),
+            email: need(email, "Enter your email."),
+          },
+          () => contact({ phone, email }),
+        )
+      }
+    >
+      <Field id="phone" label="Phone" error={errors.phone}>
+        {(props) => (
+          <input
+            {...props}
+            type="tel"
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              clear("phone");
+            }}
+            autoComplete="tel"
+            className={fieldClass(errors.phone)}
+          />
+        )}
+      </Field>
+      <Field id="email" label="Email" error={errors.email}>
+        {(props) => (
+          <input
+            {...props}
+            type="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              clear("email");
+            }}
+            autoComplete="email"
+            className={fieldClass(errors.email)}
+          />
+        )}
+      </Field>
+    </StepForm>
+  );
+}
+
+type DetailField = {
+  id: string;
+  key: string | null;
+  name: string;
+  kind: "short-text" | "paragraph" | "date" | "choice";
+  options: string[];
+  value: string;
+};
+
+export function DetailsForm({ fields }: { fields: DetailField[] }) {
+  const { errors, clear, busy, save } = useStep("/");
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(fields.map((f) => [f.id, f.value])),
+  );
+  const birthday = fields.find((f) => f.key === "birthday");
+  const [month, setMonth] = useState(
+    birthday?.value ? String(Number(birthday.value.slice(0, 2))) : "",
+  );
+  const [day, setDay] = useState(
+    birthday?.value ? String(Number(birthday.value.slice(3))) : "",
+  );
+
+  function submit() {
+    const answers = { ...values };
+    if (birthday) {
+      answers[birthday.id] =
+        month && day ? `${month.padStart(2, "0")}-${day.padStart(2, "0")}` : "";
+    }
+    const missing = Object.fromEntries(
+      fields.map((f) => [
+        f.id,
+        // Placeholder copy, not yet worded by the designer.
+        need(answers[f.id] ?? "", `Enter your ${f.name.toLowerCase()}.`),
+      ]),
+    );
+    save(missing, () => details({ answers }));
+  }
+
+  return (
+    <StepForm
+      submit="Go to HQ"
+      busy={busy}
+      back="/welcome/contact"
+      onSubmit={submit}
+    >
+      {fields.map((f) =>
+        f === birthday ? (
+          <fieldset key={f.id}>
+            <legend className="mb-2 font-semibold">{f.name}</legend>
+            <div className="flex gap-2">
+              <div className="flex-1">
+                {/* The month holds the field's id, for focus and its error. */}
+                <Field id={f.id} label="Month" error={errors[f.id]}>
+                  {(props) => (
+                    <select
+                      {...props}
+                      value={month}
+                      onChange={(e) => {
+                        setMonth(e.target.value);
+                        clear(f.id);
+                      }}
+                      className={fieldClass(errors[f.id])}
+                    >
+                      <option value="">Month</option>
+                      {MONTHS.map((m, i) => (
+                        <option key={m} value={String(i + 1)}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+              </div>
+              <div className="w-28">
+                <Field id={`${f.id}-day`} label="Day">
+                  {(props) => (
+                    <select
+                      {...props}
+                      value={day}
+                      onChange={(e) => {
+                        setDay(e.target.value);
+                        clear(f.id);
+                      }}
+                      className={fieldClass(errors[f.id])}
+                    >
+                      <option value="">Day</option>
+                      {Array.from({ length: daysIn(month) }, (_, i) => (
+                        <option key={i} value={String(i + 1)}>
+                          {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+              </div>
+            </div>
+          </fieldset>
+        ) : (
+          <Field key={f.id} id={f.id} label={f.name} error={errors[f.id]}>
+            {(props) => (
+              <FieldByKind
+                field={f}
+                props={props}
+                value={values[f.id] ?? ""}
+                error={errors[f.id]}
+                onChange={(value) => {
+                  setValues((v) => ({ ...v, [f.id]: value }));
+                  clear(f.id);
+                }}
+              />
+            )}
+          </Field>
+        ),
+      )}
+    </StepForm>
+  );
+}

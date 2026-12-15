@@ -90,6 +90,8 @@ export const config = {
     "/admin/audit/:path*",
     "/groups/:path*",
     "/reset-required/:path*",
+    "/invite/:path*",
+    "/welcome/:path*",
     "/permissions/:path*",
   ],
 };

@@ -35,7 +35,7 @@ import { defineAction, InvalidInput, NotFound } from "./define.ts";
 // Placeholder copy throughout, not yet worded by the designer.
 
 /** Text a member may leave empty: "" and null both clear it. */
-const optionalText = (max: number, tooLong: string) =>
+export const optionalText = (max: number, tooLong: string) =>
   z
     .string()
     .trim()
@@ -376,7 +376,7 @@ export const forcePasswordReset = defineAction({
   }),
 });
 
-const answerText = (max: number) =>
+export const answerText = (max: number) =>
   z
     .string()
     .trim()
@@ -385,7 +385,7 @@ const answerText = (max: number) =>
     .transform((v) => v || null);
 
 /** What an answer to each kind of field may be; a message for the form when it isn't. */
-function checkAnswer(field: ProfileField, value: string): string | null {
+export function checkAnswer(field: ProfileField, value: string): string | null {
   // Placeholder copy throughout, not yet worded by the designer.
   switch (field.key) {
     case "pronouns":

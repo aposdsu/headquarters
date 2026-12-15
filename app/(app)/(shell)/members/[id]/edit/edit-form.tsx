@@ -19,6 +19,13 @@ import {
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { saveProfile } from "../../actions";
+import {
+  daysIn,
+  FieldByKind,
+  MONTHS,
+  OTHER_PRONOUNS as OTHER,
+  PRONOUNS,
+} from "../../field-by-kind";
 import { FormButtons } from "../../form-buttons";
 import { PhotoField } from "./photo-field";
 
@@ -49,21 +56,8 @@ export type EditField = {
   audienceName?: string;
 };
 
-/** The pronouns members pick from; anything else is "Something else". */
-const PRONOUNS = ["he/him", "she/her", "they/them"];
-const OTHER = "other";
-
 /** Built-ins with places of their own on the form; the rest are chapter details. */
 const CONTACT = ["phone", "email", "birthday", "birth-year", "home-address"];
-
-const MONTHS = Array.from({ length: 12 }, (_, i) =>
-  new Date(Date.UTC(2000, i, 1)).toLocaleDateString("en-US", {
-    month: "long",
-    timeZone: "UTC",
-  }),
-);
-const daysIn = (month: string) =>
-  month ? new Date(Date.UTC(2000, Number(month), 0)).getUTCDate() : 31;
 
 export function EditProfileForm({
   memberId,
@@ -235,40 +229,14 @@ export function EditProfileForm({
   /** The control for a field by its kind, for field(). */
   const text = (f: EditField) =>
     function control(props: FieldControlProps, disabled: boolean) {
-      return f.kind === "paragraph" ? (
-        <textarea
-          {...props}
+      return (
+        <FieldByKind
+          field={f}
+          props={props}
           value={values[f.id] ?? ""}
           disabled={disabled}
-          rows={3}
-          onChange={(e) => setValue(f.id, e.target.value)}
-          className={cn(fieldClass(errors[f.id]), "h-auto py-1.5")}
-        />
-      ) : f.kind === "choice" ? (
-        <select
-          {...props}
-          value={values[f.id] ?? ""}
-          disabled={disabled}
-          onChange={(e) => setValue(f.id, e.target.value)}
-          className={fieldClass(errors[f.id])}
-        >
-          {/* Placeholder copy, not yet worded by the designer. */}
-          <option value="">Choose one</option>
-          {f.options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          {...props}
-          type={f.kind === "date" ? "date" : "text"}
-          value={values[f.id] ?? ""}
-          disabled={disabled}
-          onChange={(e) => setValue(f.id, e.target.value)}
-          autoComplete="off"
-          className={fieldClass(errors[f.id])}
+          error={errors[f.id]}
+          onChange={(value) => setValue(f.id, value)}
         />
       );
     };
