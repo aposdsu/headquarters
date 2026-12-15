@@ -1,7 +1,13 @@
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { auditLog } from "../db/schema.ts";
+import { loadMemberNames } from "../members/name.ts";
+import {
+  lastAdminMessage,
+  whoCanChangePermissions,
+} from "../permissions/last-admin.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import type { Permission } from "../permissions/list.ts";
 import { isOn } from "../features/check.ts";
@@ -82,6 +88,13 @@ export type ActionSpec<S extends z.ZodType, T> = {
    * built. When it's off for the member, the action answers not found.
    */
   feature?: Feature;
+  /**
+   * The work could take "Change permissions" away from someone (removing an
+   * admin, a grant or a position holder, locking someone out). It's undone
+   * with the one last-admin refusal when it leaves nobody who can change
+   * permissions.
+   */
+  lastAdminCheck?: true;
   /**
    * The work. Runs inside the transaction; throw to undo everything. Throw
    * `NotFound` for a record that doesn't exist, or `InvalidInput` for input
@@ -174,7 +187,7 @@ export function defineAction<S extends z.ZodType, T>(
 
 export type SystemActionSpec<S extends z.ZodType, T> = Pick<
   ActionSpec<S, T>,
-  "name" | "input" | "audit"
+  "name" | "input" | "audit" | "lastAdminCheck"
 > & {
   run: (ctx: { tx: Database; input: z.output<S> }) => Promise<T>;
 };
@@ -199,7 +212,7 @@ export function defineSystemAction<S extends z.ZodType, T>(
 /** Step 4 on: the work and its audit entry in one transaction, and its refusals. */
 async function perform<S extends z.ZodType, T>(
   db: Database,
-  spec: Pick<ActionSpec<S, T>, "name" | "audit">,
+  spec: Pick<ActionSpec<S, T>, "name" | "audit" | "lastAdminCheck">,
   actorMemberId: string | null,
   input: z.output<S>,
   run: (tx: Database) => Promise<T>,
@@ -207,7 +220,9 @@ async function perform<S extends z.ZodType, T>(
   try {
     let queued = false;
     const data = await db.transaction(async (tx) => {
-      const result = await run(tx);
+      const result = spec.lastAdminCheck
+        ? await keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
+        : await run(tx);
       const entry = spec.audit(input, result);
       if (entry) {
         await tx.insert(auditLog).values({
@@ -234,6 +249,25 @@ async function perform<S extends z.ZodType, T>(
     }
     throw error;
   }
+}
+
+async function keepingSomeoneWhoCanChangePermissions<T>(
+  tx: Database,
+  run: () => Promise<T>,
+): Promise<T> {
+  // One of these at a time across HQ: otherwise two admins removing each
+  // other at once would each still see the other and both go through.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-admin'))`);
+  const before = await whoCanChangePermissions(tx);
+  const result = await run();
+  if (before.size > 0 && (await whoCanChangePermissions(tx)).size === 0) {
+    // ponytail: names one person even when a change took it from several at
+    // once; the refusal's words only have the one-person form.
+    const [first] = before;
+    const name = (await loadMemberNames(tx, [first])).get(first)?.name ?? "";
+    throw new InvalidInput("", lastAdminMessage(name));
+  }
+  return result;
 }
 
 export type ReadSpec<S extends z.ZodType, T> = Pick<

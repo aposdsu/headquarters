@@ -155,6 +155,7 @@ export const changeTermDates = defineAction({
   input: z.object({ termId: z.uuid(), startsOn: day, endsOn: day }),
   permission: "change-term-dates",
   feature: "chapter-setup",
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const [term] = await tx
       .select({ id: terms.id, name: terms.name })
@@ -207,6 +208,7 @@ export const deleteTerm = defineAction({
   input: z.object({ termId: z.uuid() }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const [term] = await tx
       .select({ id: terms.id, name: terms.name, isCurrent: terms.isCurrent })

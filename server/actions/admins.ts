@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { admins, members } from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
-import { keepSomeoneWhoCanChangePermissions } from "../permissions/last-admin.ts";
 import {
   defineAction,
   defineSystemAction,
@@ -43,17 +42,14 @@ async function give(
   return { id: memberId, name, changed: made.length > 0 };
 }
 
-/** Refused when they're the last person who can change permissions. */
-function take(tx: Database, memberId: string): Promise<Changed> {
-  return keepSomeoneWhoCanChangePermissions(tx, async () => {
-    const name = await nameOf(tx, memberId);
-    const gone = await tx
-      .delete(admins)
-      .where(eq(admins.memberId, memberId))
-      .returning({ memberId: admins.memberId });
-    if (!gone.length) throw new NotFound("That admin");
-    return { id: memberId, name, changed: true };
-  });
+async function take(tx: Database, memberId: string): Promise<Changed> {
+  const name = await nameOf(tx, memberId);
+  const gone = await tx
+    .delete(admins)
+    .where(eq(admins.memberId, memberId))
+    .returning({ memberId: admins.memberId });
+  if (!gone.length) throw new NotFound("That admin");
+  return { id: memberId, name, changed: true };
 }
 
 const audit =
@@ -80,6 +76,7 @@ export const removeAdmin = defineAction({
   input,
   permission: "change-permissions",
   feature: "roles-and-grants",
+  lastAdminCheck: true,
   run: ({ tx, input }) => take(tx, input.memberId),
   audit: audit(REMOVED),
 });
@@ -94,6 +91,7 @@ export const addAdminAsSystemAdmin = defineSystemAction({
 export const removeAdminAsSystemAdmin = defineSystemAction({
   name: "admins.remove",
   input,
+  lastAdminCheck: true,
   run: ({ tx, input }) => take(tx, input.memberId),
   audit: audit(REMOVED),
 });

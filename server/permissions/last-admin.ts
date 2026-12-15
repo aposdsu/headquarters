@@ -1,5 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
-import { InvalidInput } from "../actions/define.ts";
+import { and, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -11,13 +10,12 @@ import {
   rolePermissions,
   terms,
 } from "../db/schema.ts";
-import { loadMemberNames } from "../members/name.ts";
 import { audiences, holderKey } from "../roles.ts";
 
 // HQ never leaves the chapter with nobody who can change permissions: no
 // admin, and nobody given "Change permissions" through a role today. Every
-// action that could take that away from someone runs its change through
-// keepSomeoneWhoCanChangePermissions.
+// action that could take that away from someone sets `lastAdminCheck`
+// (actions/define.ts), which compares this before and after its work.
 
 export const lastAdminMessage = (name: string) =>
   `HQ can't do this. ${name} is the only person who can change permissions.\nMake someone else an admin first.`;
@@ -87,26 +85,4 @@ export async function whoCanChangePermissions(
     );
   for (const { id } of lockedOut) people.delete(id);
   return people;
-}
-
-/**
- * Makes the change, then undoes it with the last-admin refusal when it left
- * nobody who can change permissions. Call it inside the action's
- * transaction, around everything the action changes.
- */
-export async function keepSomeoneWhoCanChangePermissions<T>(
-  tx: Database,
-  change: () => Promise<T>,
-): Promise<T> {
-  // One change like this at a time across HQ: otherwise two admins removing
-  // each other at once would each still see the other and both go through.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-admin'))`);
-  const before = await whoCanChangePermissions(tx);
-  const result = await change();
-  if (before.size > 0 && (await whoCanChangePermissions(tx)).size === 0) {
-    const [first] = before;
-    const name = (await loadMemberNames(tx, [first])).get(first)?.name ?? "";
-    throw new InvalidInput("", lastAdminMessage(name));
-  }
-  return result;
 }

@@ -74,7 +74,7 @@ export const renameGroup = defineAction({
 
 ## Never leave nobody who can change permissions
 
-An action that could take "Change permissions" away from someone (removing an admin, a grant or a role, an override, removing someone from the chapter, deleting their account, forcing a reset or turning off their sign-in) wraps everything it changes in `keepSomeoneWhoCanChangePermissions(tx, async () => { ... })` from `server/permissions/last-admin.ts`. It undoes the change with the one last-admin refusal (invalid input under the key `""`) when nobody could change permissions afterwards. If the action locks someone out in a new way, teach `whoCanChangePermissions` in the same file not to count them.
+An action that could take "Change permissions" away from someone (removing an admin, a grant, a role or a position holder, an override, changing term dates, removing someone from the chapter, deleting their account, forcing a reset or turning off their sign-in) sets `lastAdminCheck: true`. Its work is then undone with the one last-admin refusal (invalid input under the key `""`) when nobody could change permissions afterwards. If the action locks someone out in a new way, teach `whoCanChangePermissions` in `server/permissions/last-admin.ts` not to count them.
 
 ## The system admin's actions
 
