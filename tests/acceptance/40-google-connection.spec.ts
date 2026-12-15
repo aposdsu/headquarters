@@ -44,10 +44,12 @@ const CALENDAR_SCOPES = [
   "https://www.googleapis.com/auth/calendar.app.created",
   "https://www.googleapis.com/auth/calendar.acls",
 ];
+// HQ also asks to know who signed in (it checks the account, criterion 2);
+// these carry no data access.
+const IDENTITY_SCOPES = ["openid", "email"];
 const CALENDAR_MAY_ALSO =
   "https://www.googleapis.com/auth/calendar.events.readonly";
 
-const main = (page: Page) => page.getByRole("main");
 const reconnect = (page: Page) =>
   page
     .getByRole("link", { name: "Reconnect" })
@@ -96,7 +98,7 @@ test("Confirm an admin who signs in as the sending account on Google's screen ha
   const [asked] = await authRequests(ADDRESS.sending);
   expect(asked.get("client_id")).toBe(INTERNAL_CLIENT_ID);
   expect((asked.get("scope") ?? "").split(" ").filter(Boolean).sort()).toEqual(
-    [...SENDING_SCOPES].sort(),
+    [...SENDING_SCOPES, ...IDENTITY_SCOPES].sort(),
   );
 
   // HQ kept the account's token, encrypted, and the permissions Google gave.
@@ -132,7 +134,11 @@ test("Confirm an admin can connect the calendar account too, asking Google only 
   const scopes = (asked.get("scope") ?? "").split(" ").filter(Boolean);
   for (const scope of CALENDAR_SCOPES) expect(scopes).toContain(scope);
   for (const scope of scopes)
-    expect([...CALENDAR_SCOPES, CALENDAR_MAY_ALSO]).toContain(scope);
+    expect([
+      ...CALENDAR_SCOPES,
+      CALENDAR_MAY_ALSO,
+      ...IDENTITY_SCOPES,
+    ]).toContain(scope);
   expect((await savedConnection("calendar"))?.email).toBe(ADDRESS.calendar);
   expect(await savedConnection("sending")).toBeNull();
 });
@@ -205,7 +211,7 @@ test("Confirm a revoked calendar account shows Reconnect and how many calendar c
   await shot(page, testInfo, "calendar-account-disconnected");
 });
 
-test("Confirm a broken connection shows admins a warning on every page until it's reconnected", async ({
+test("Confirm a broken connection shows admins a warning on every page except the Google connection screen itself", async ({
   context,
   page,
 }, testInfo) => {
@@ -217,7 +223,8 @@ test("Confirm a broken connection shows admins a warning on every page until it'
   for (const path of [
     "/",
     "/settings",
-    "/tasks",
+    "/events",
+    "/search",
     "/settings/chapter/general",
   ]) {
     await page.goto(path);
@@ -237,17 +244,27 @@ test("Confirm a broken connection shows admins a warning on every page until it'
   // Not on the Google connection screen itself.
   await page.goto(SCREEN);
   await expect(page.getByText("HQ can't send email.")).toHaveCount(0);
+});
 
-  // Reconnecting clears it, and says the waiting emails are going out.
+test("Confirm reconnecting clears the warning and says the waiting emails are going out", async ({
+  context,
+  page,
+}, testInfo) => {
+  await seedConnection("sending", true);
+  await seedConnection("calendar", false);
+  await queueWaiting("sending", 3);
+  await signIn(context, SEEDED.admin);
+  await page.goto(SCREEN);
   await click(accountButton(page, "sending", "Reconnect"));
   await signInOnGoogle(page, ADDRESS.sending);
   await page.waitForURL(new RegExp(`${SCREEN}`));
   await expect(
     page.getByText("Reconnected. 3 waiting emails are going out now."),
   ).toBeVisible();
+  await shot(page, testInfo, "reconnected");
+  expect((await savedConnection("sending"))?.brokenAt).toBeNull();
   await page.goto("/settings");
   await expect(page.getByText("HQ can't send email.")).toHaveCount(0);
-  await expect(main(page)).toBeVisible();
 });
 
 test("Confirm the warning names both accounts when both connections are broken, and members who can't reconnect don't see it", async ({
@@ -280,6 +297,12 @@ test('Confirm a member without "Manage HQ\'s Google connection" is refused on th
   context,
   page,
 }) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto(SCREEN);
+  await expect(
+    page.getByRole("heading", { name: "Google connection" }).first(),
+  ).toBeVisible();
+  await context.clearCookies();
   await signIn(context, SEEDED.exec);
   await expectNoAccess(page, SCREEN);
   await context.clearCookies();
@@ -292,11 +315,17 @@ test("Confirm a member without the permission can't finish connecting an account
   context,
   page,
 }) => {
-  // An admin gets all the way through Google's screen; the return trip is held back.
+  // An admin gets all the way through Google's screen, but the return trip is
+  // caught on the way: the fake's redirect back to HQ is read, not followed.
   let returnUrl = "";
-  await page.route("**/api/google/callback**", async (route) => {
-    returnUrl = route.request().url();
-    await route.abort();
+  await page.route("**/o/oauth2/v2/auth/decision", async (route) => {
+    const response = await route.fetch({ maxRedirects: 0 });
+    returnUrl = response.headers()["location"] ?? "";
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: '<!doctype html><html lang="en"><head><title>Held back</title></head><body><main><p>The return trip to HQ is held back.</p></main></body></html>',
+    });
   });
   await signIn(context, SEEDED.admin);
   await page.goto(SCREEN);
