@@ -15,6 +15,11 @@ type Entry = {
    * matcher (a test checks).
    */
   readonly paths: readonly string[];
+  /**
+   * Set when visitors reach its pages signed out, so the proxy reads the
+   * switch for them too (it skips the read for other signed-out requests).
+   */
+  readonly signedOut?: true;
 };
 
 export const FEATURES = [
@@ -49,8 +54,10 @@ export const FEATURES = [
     // Placeholder copy, not yet worded by the designer.
     covers:
       "An officer forcing a member's password reset from their profile, and the page a member sees when they sign in with the old password",
-    // An action and a menu entry on a member's profile, with no page of its own.
-    paths: [],
+    // The page a member sees signing in with the old password; the menu entry
+    // and action are on a member's profile.
+    paths: ["/reset-required"],
+    signedOut: true,
   },
   {
     name: "groups-and-positions",
@@ -108,6 +115,13 @@ export function isFeature(name: string): name is Feature {
 const TEST_PAGES: Readonly<Record<string, Feature>> = {
   "/test/feature-switch": "calendar-reading",
 };
+
+/** True when visitors reach this feature's pages signed out. */
+export function reachedSignedOut(feature: Feature): boolean {
+  return (FEATURES as readonly Entry[]).some(
+    (f) => f.name === feature && f.signedOut,
+  );
+}
 
 /** The feature whose pages include this path, if any. */
 export function featureForPath(pathname: string): Feature | null {

@@ -1,7 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { getDb, type Database } from "../db/index.ts";
 import { forcedSwitches, switchState } from "./check.ts";
-import { featureForPath } from "./list.ts";
+import { featureForPath, reachedSignedOut } from "./list.ts";
 
 /**
  * Decides in the proxy, before a page renders, whether a path answers 404:
@@ -11,9 +11,9 @@ import { featureForPath } from "./list.ts";
  * Next has already sent 200. A switch on for some people is decided by the
  * page itself (requireFeature), since that needs who's signed in.
  *
- * Switches are read only for signed-in requests: with no
- * session cookie the request passes, and the page sends the visitor to sign
- * in, or requireFeature shows not found.
+ * Switches are read only for signed-in requests, except for a feature whose
+ * pages are reached signed out: with no session cookie the request passes, and
+ * the page sends the visitor to sign in, or requireFeature shows not found.
  */
 export async function featureGate(
   pathname: string,
@@ -27,7 +27,7 @@ export async function featureGate(
   if (!feature) return "pass";
   const forced = forcedSwitches();
   if (forced !== null) return forced ? "pass" : "not-found";
-  if (!getSessionCookie(headers)) return "pass";
+  if (!getSessionCookie(headers) && !reachedSignedOut(feature)) return "pass";
   return (await switchState(database(), feature)) === "off"
     ? "not-found"
     : "pass";
