@@ -8,10 +8,12 @@ import {
   createBounceCheckHandler,
   createBounceCheckTask,
 } from "../email/bounces.ts";
+import { sendInvitationEmail } from "../email/invite.ts";
 import {
   RESET_EMAIL_KIND,
   sendPasswordResetEmail,
 } from "../email/password-reset.ts";
+import { INVITE_EMAIL_KIND } from "../invitations.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
@@ -35,6 +37,8 @@ export const handlers: Handlers = {
   "notification-email": createNotificationEmailHandler(),
   // A link to set a new password, from Forgot password.
   [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
+  // The link that invites someone to join HQ.
+  [INVITE_EMAIL_KIND]: sendInvitationEmail(),
   // 30 minutes after a batch of email: read Gmail's failure notices.
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.

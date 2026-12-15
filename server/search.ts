@@ -263,7 +263,7 @@ const ALSO: Readonly<Record<string, readonly string[]>> = {
   "/owe": ["dues", "pay"],
   "/tasks": ["tasks", "tasks and requirements"],
   "/requirements": ["tasks"],
-  "/membership": ["members and invitations", "invitations", "invite"],
+  "/members/invitations": ["members and invitations", "invitations", "invite"],
   "/settings/account": ["password"],
   "/settings/chapter/general": ["logo"],
 };

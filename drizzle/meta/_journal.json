@@ -148,6 +148,13 @@
       "when": 1797307997951,
       "tag": "0020_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797340850117,
+      "tag": "0021_invitations",
+      "breakpoints": true
     }
   ]
 }

@@ -95,7 +95,7 @@ export const NO_MENU_SETTINGS: MenuSettings = {
  */
 export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
   "/",
-  "/membership",
+  "/members/invitations",
   "/groups",
 ]);
 
@@ -184,16 +184,12 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
       },
       {
         label: "Membership",
-        href: "/membership",
+        href: "/members/invitations",
         icon: "user-plus",
-        anyOf: [
-          "invite-and-import-members",
-          "manage-the-roster",
-          "edit-member-details",
-          "change-a-members-status",
-          "remove-members",
-          "delete-an-account",
-        ],
+        feature: "invitations",
+        // The other Membership permissions join as their tabs are built, so
+        // nobody is shown a page with nothing for them.
+        anyOf: ["invite-and-import-members"],
       },
       {
         label: "Groups and positions",

@@ -81,6 +81,7 @@ export const config = {
     "/settings/google-calendar/:path*",
     "/notifications/:path*",
     "/members/:path*",
+    "/members/invitations/:path*",
     "/profile/:path*",
     "/free-time/:path*",
     "/requirements/:path*",

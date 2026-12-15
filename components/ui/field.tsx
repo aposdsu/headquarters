@@ -37,7 +37,7 @@ export function Field({
   /** Right-aligned on the label's line, such as "Forgot password?". */
   aside?: ReactNode;
   hint?: string;
-  error?: string;
+  error?: ReactNode;
   /**
    * A line under the control, such as the chosen option's description or
    * what a duration field read. An error takes its place.
