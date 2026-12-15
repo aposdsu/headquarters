@@ -2,7 +2,8 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { googleConnections, members, outbox } from "../db/schema.ts";
 import { GoogleConnectionBroken } from "./client.ts";
-import { expectedAddress } from "./connect.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { addressIn } from "./connect.ts";
 import type { GoogleAccount } from "./tokens.ts";
 
 // What the Google connection screen and the admins' warning show about each
@@ -55,15 +56,14 @@ export async function loadGoogleStatus(
     })
     .from(googleConnections)
     .leftJoin(members, eq(members.id, googleConnections.connectedBy));
+  // Read once for both accounts.
+  const settings = await getChapterSettings(db);
   const status = async (account: GoogleAccount): Promise<AccountStatus> => {
     const row = rows.find((r) => r.account === account);
-    const [address, waiting] = await Promise.all([
-      expectedAddress(db, account),
-      row?.brokenAt ? countWaiting(db, account) : 0,
-    ]);
+    const waiting = row?.brokenAt ? await countWaiting(db, account) : 0;
     return {
       account,
-      address,
+      address: addressIn(settings, account),
       state: !row ? "never" : row.brokenAt ? "broken" : "connected",
       connectedAt: row?.connectedAt ?? null,
       connectedBy: row?.firstName ? `${row.firstName} ${row.lastName}` : null,

@@ -1,8 +1,10 @@
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
+import { WRONG_ACCOUNT_COOKIE } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
 import { loadGoogleStatus } from "@/server/google/status";
 import { getRequestAccess } from "@/server/request";
@@ -18,7 +20,6 @@ type Props = {
   searchParams?: Promise<{
     result?: string;
     account?: string;
-    as?: string;
     waiting?: string;
   }>;
 };
@@ -50,7 +51,12 @@ export default async function GooglePage({ searchParams }: Props) {
     query.account === "sending" || query.account === "calendar"
       ? query.account
       : null;
-  const signedInAs = z.email().max(254).safeParse(query.as);
+  // The address that signed in is in a short-lived cookie the callback set,
+  // never the URL. A link someone made up has no cookie, so says nothing.
+  const signedInAs = z
+    .email()
+    .max(254)
+    .safeParse((await cookies()).get(WRONG_ACCOUNT_COOKIE)?.value);
   return (
     <GoogleConnection
       rows={rows}

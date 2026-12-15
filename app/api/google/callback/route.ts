@@ -8,6 +8,7 @@ import {
   expectedAddress,
   finishConnect,
   GOOGLE_PAGE,
+  WRONG_ACCOUNT_COOKIE,
 } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
 import { deliverSoon } from "@/server/jobs/outbox";
@@ -59,7 +60,15 @@ export async function GET(request: Request) {
     address,
   });
   if (result.kind === "wrong-account") {
-    return back("wrong-account", { account, as: result.signedInAs });
+    const response = back("wrong-account", { account });
+    response.cookies.set(WRONG_ACCOUNT_COOKIE, result.signedInAs, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: new URL(request.url).protocol === "https:",
+      path: GOOGLE_PAGE,
+      maxAge: 60,
+    });
+    return response;
   }
   if (result.kind === "failed") return back("failed");
 
