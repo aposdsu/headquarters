@@ -5,6 +5,7 @@ import { z } from "zod";
 import { acceptInvitation } from "@/server/actions/onboarding";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
+import { createErrorClient } from "@/server/errors";
 import { readInvitationLink } from "@/server/invitations";
 
 const Input = z.object({ token: z.string().max(100), password: z.string() });
@@ -24,9 +25,15 @@ export async function accept(input: unknown) {
     { token, password },
   );
   if (!result.ok) return result;
-  await getAuth().api.signInEmail({
-    body: { email: result.data.email, password },
-    headers: await headers(),
-  });
+  try {
+    await getAuth().api.signInEmail({
+      body: { email: result.data.email, password },
+      headers: await headers(),
+    });
+  } catch (error) {
+    // The account is made and the link used, so there's nothing to try again:
+    // /welcome sends someone who isn't signed in to the sign-in screen.
+    createErrorClient(process.env).captureException(error);
+  }
   return { ok: true } as const;
 }
