@@ -103,13 +103,11 @@ export async function makeBoardOfficer(lastName: string) {
     .insert(positions)
     .values({ groupId: seedGroups.executiveBoard.id, name: `Board ${tag()}` })
     .returning({ id: positions.id });
-  await getDb()
-    .insert(positionHolders)
-    .values({
-      positionId: position!.id,
-      memberId: officer.id,
-      termId: THIS_TERM,
-    });
+  await getDb().insert(positionHolders).values({
+    positionId: position!.id,
+    memberId: officer.id,
+    termId: THIS_TERM,
+  });
   return officer;
 }
 
