@@ -88,7 +88,7 @@ export default async function GrantRolePage({
         roles={roles.map((r) => ({ id: r.id, name: r.name }))}
         terms={terms.map((t) => ({ id: t.id, name: t.name }))}
         defaults={{
-          roleId: roles.some((r) => r.id === role) ? (role as string) : "",
+          roleId: roles.find((r) => r.id === role)?.id ?? "",
           termId: today?.id ?? terms[0]?.id ?? "",
         }}
         choices={choices}

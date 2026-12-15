@@ -137,7 +137,7 @@ async function holderName(
   tx: Database,
   input: Partial<Record<(typeof holderFields)[number], string>>,
 ): Promise<string> {
-  const [row] = input.groupId
+  const rows = input.groupId
     ? await tx
         .select({ name: groups.name })
         .from(groups)
@@ -162,18 +162,18 @@ async function holderName(
                 isNull(accountTypes.deletedAt),
               ),
             )
-        : await tx
-            .select({
-              name: sql<string>`''`,
-              firstName: members.firstName,
-              preferredFirstName: members.preferredFirstName,
-              lastName: members.lastName,
-            })
-            .from(members)
-            .where(eq(members.id, input.memberId!))
-            .then((rows) => rows.map((m) => ({ name: memberName(m) })));
-  if (!row) throw new NotFound("Who it's given to");
-  return row.name;
+        : (
+            await tx
+              .select({
+                firstName: members.firstName,
+                preferredFirstName: members.preferredFirstName,
+                lastName: members.lastName,
+              })
+              .from(members)
+              .where(eq(members.id, input.memberId!))
+          ).map((m) => ({ name: memberName(m) }));
+  if (!rows[0]) throw new NotFound("Who it's given to");
+  return rows[0].name;
 }
 
 /** Gives a role to one group, position, account type or member, for a term. */
@@ -243,15 +243,13 @@ export const removeGrant = defineAction({
   feature: FEATURE,
   run: async ({ tx, input }) => {
     const [grant] = await tx
-      .delete(grants)
-      .where(eq(grants.id, input.grantId))
-      .returning({ id: grants.id, roleId: grants.roleId });
+      .select({ id: grants.id, name: roles.name })
+      .from(grants)
+      .innerJoin(roles, eq(roles.id, grants.roleId))
+      .where(eq(grants.id, input.grantId));
     if (!grant) throw new NotFound("That grant");
-    const [role] = await tx
-      .select({ name: roles.name })
-      .from(roles)
-      .where(eq(roles.id, grant.roleId));
-    return { id: grant.id, name: role?.name ?? "" };
+    await tx.delete(grants).where(eq(grants.id, grant.id));
+    return grant;
   },
   audit: (_input, grant) => ({
     summary: "Removed a grant",

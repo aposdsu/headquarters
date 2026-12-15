@@ -92,11 +92,16 @@ export function GrantForm({
       }
       if (result.error === "invalid-input") {
         const f = result.fieldErrors;
-        setErrors({
+        const found = {
           roleId: f.roleId?.[0],
           termId: f.termId?.[0],
           holder: f.holder?.[0] ?? f[""]?.[0],
-        });
+        };
+        setErrors(found);
+        const first = (["roleId", "holder", "termId"] as const).find(
+          (k) => found[k],
+        );
+        if (first) document.getElementById(first)?.scrollIntoView();
       } else {
         throw new Error(result.error);
       }

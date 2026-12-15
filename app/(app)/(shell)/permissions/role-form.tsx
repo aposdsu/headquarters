@@ -81,8 +81,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
     const found = check(name, chosen);
     setChecked(true);
     setErrors(found);
-    if (found.name) return document.getElementById("name")?.focus();
-    if (found.permissions) return;
+    if (found.name || found.permissions) return showFirst(found);
     if (role && role.grantCount > 0) setConfirming(true);
     else void save();
   }
@@ -105,10 +104,12 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
       }
       if (result.error === "invalid-input") {
         setConfirming(false);
-        setErrors({
+        const found = {
           name: result.fieldErrors.name?.[0],
           permissions: result.fieldErrors.permissions?.[0],
-        });
+        };
+        setErrors(found);
+        showFirst(found);
       } else {
         throw new Error(result.error);
       }
@@ -143,7 +144,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
             />
           )}
         </Field>
-        <fieldset aria-describedby="permissions-count">
+        <fieldset id="permissions" aria-describedby="permissions-count">
           <legend className="font-semibold">Permissions</legend>
           <p
             id="permissions-count"
@@ -237,6 +238,14 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
       )}
     </form>
   );
+}
+
+/** Takes the member to the first thing that's wrong: the name, or the permissions. */
+function showFirst(errors: Errors) {
+  if (errors.name) document.getElementById("name")?.focus();
+  else if (errors.permissions) {
+    document.getElementById("permissions")?.scrollIntoView({ block: "start" });
+  }
 }
 
 const names = (permissions: string[]) =>
