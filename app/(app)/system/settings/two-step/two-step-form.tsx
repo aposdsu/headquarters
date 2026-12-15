@@ -60,6 +60,13 @@ const ADMINS = [
   },
 ] as const;
 
+// The open list shows only the names; the chosen one's description is under
+// the closed select.
+const nameOnly = ({ value, label }: { value: string; label: string }) => ({
+  value,
+  label,
+});
+
 type Counts = { setUp: number; notSetUp: number };
 type Who = "everyone" | "admins";
 
@@ -165,7 +172,7 @@ export function TwoStepForm({
               {...props}
               value={fields.everyone}
               onChange={(v) => setEveryone(v as TwoStepLevel)}
-              options={EVERYONE}
+              options={EVERYONE.map(nameOnly)}
               className="w-full md:w-80"
             />
           )}
@@ -183,7 +190,9 @@ export function TwoStepForm({
               onChange={(v) =>
                 setFields({ ...fields, admins: v as TwoStepLevel })
               }
-              options={ADMINS.filter((o) => admins.includes(o.value))}
+              options={ADMINS.filter((o) => admins.includes(o.value)).map(
+                nameOnly,
+              )}
               className="w-full md:w-80"
             />
           )}

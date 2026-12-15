@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { getTwoStepSettings, twoStepCounts } from "@/server/two-step";
@@ -7,6 +8,8 @@ import { TwoStepForm } from "./two-step-form";
 // everyone and for admins, and the kinds allowed.
 export const instant = false;
 export default async function TwoStepSettingsPage() {
+  // Read when the page is served, not when it is built.
+  await connection();
   const db = getDb();
   const [settings, counts, on] = await Promise.all([
     getTwoStepSettings(db),

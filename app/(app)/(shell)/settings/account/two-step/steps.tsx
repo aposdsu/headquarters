@@ -11,9 +11,8 @@ import {
 } from "@/components/two-step";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
-import { cn } from "@/lib/utils";
 import { FormButtons } from "../../../members/form-buttons";
-import { forget, received, type Handover } from "./flow";
+import { forget, handOver, received, type Handover } from "./flow";
 
 // The form pages the Account page's two-step dialogs open: setting it up,
 // changing the authenticator app, and saving new backup codes. Each holds the
@@ -125,28 +124,26 @@ function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
 
 export function SetUp() {
   const handover = useHandover("setup");
-  const back = useBack();
-  const [verified, setVerified] = useState(false);
+  const router = useRouter();
   if (!handover) return null;
-  if (verified) {
-    return (
-      <BackupCodesStep
-        codes={handover.codes}
-        button="Continue"
-        className={cn(BOX)}
-        // Placeholder copy, not yet worded by the designer.
-        onDone={() => back("Two-step sign-in turned on.")}
-      />
-    );
-  }
+  // Then the backup codes, on their own page.
+  const setVerified = () => {
+    handOver({
+      kind: "codes",
+      codes: handover.codes,
+      // Placeholder copy, not yet worded by the designer.
+      saved: "Two-step sign-in turned on.",
+    });
+    router.replace("/settings/account/two-step/codes");
+  };
   return handover.app ? (
     <AppForm
       uri={handover.uri}
       path="/two-factor/verify-totp"
-      onVerified={() => setVerified(true)}
+      onVerified={setVerified}
     />
   ) : (
-    <EmailForm to={handover.to} onVerified={() => setVerified(true)} />
+    <EmailForm to={handover.to} onVerified={setVerified} />
   );
 }
 
@@ -172,7 +169,7 @@ export function NewCodes() {
       codes={handover.codes}
       button="Done"
       className={BOX}
-      onDone={() => back("New backup codes saved.")}
+      onDone={() => back(handover.saved)}
     />
   );
 }

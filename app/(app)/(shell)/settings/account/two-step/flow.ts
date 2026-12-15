@@ -8,7 +8,12 @@
 export type Handover =
   | { kind: "setup"; uri: string; codes: string[]; app: boolean; to: string }
   | { kind: "change"; uri: string }
-  | { kind: "codes"; codes: string[] };
+  | {
+      kind: "codes";
+      codes: string[];
+      /** The toast once they are saved. */
+      saved: string;
+    };
 
 let handover: Handover | null = null;
 

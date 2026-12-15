@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { twoStepSummary } from "@/lib/two-step";
 import { getDb } from "@/server/db";
@@ -9,6 +10,8 @@ import { SettingsFrame, type FrameGroup } from "../../(shell)/settings/frame";
 // Alerts and Uploads come with their own features.
 
 export async function systemSettingsGroups(): Promise<FrameGroup[]> {
+  // Read when the page is served, not when it is built.
+  await connection();
   return [
     {
       slug: "two-step",

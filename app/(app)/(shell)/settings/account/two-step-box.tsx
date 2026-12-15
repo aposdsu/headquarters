@@ -130,7 +130,11 @@ export function TwoStepBox({
                     const { backupCodes } = answer.data as {
                       backupCodes: string[];
                     };
-                    handOver({ kind: "codes", codes: backupCodes });
+                    handOver({
+                      kind: "codes",
+                      codes: backupCodes,
+                      saved: "New backup codes saved.",
+                    });
                     router.push("/settings/account/two-step/codes");
                     return answer;
                   }}

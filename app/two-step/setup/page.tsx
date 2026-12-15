@@ -8,17 +8,31 @@ import { mustSetUpTwoStep, twoStepRule } from "@/server/two-step";
 import { RequiredSetup } from "./required-setup";
 
 // Setting up two-step sign-in straight after signing in, when the system
-// admin's rules require it: until it's done the session opens nothing else,
-// and every other page sends it here.
+// admin's rules require it: until it's done the session opens nothing else.
+// Each visit starts setup again with a new key, made here so the page opens
+// with it.
 
 export const metadata: Metadata = { title: "Set up two-step sign-in" };
 export const instant = false;
 
 export default async function SetupPage() {
+  const requestHeaders = await headers();
   const db = getDb();
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  const auth = getAuth();
+  const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session || !(await mustSetUpTwoStep(db, session.user))) redirect("/");
   const rule = await twoStepRule(db, session.user.id);
   if (!rule) redirect("/");
-  return <RequiredSetup app={rule.app} to={maskEmail(rule.address)} />;
+  const { totpURI, backupCodes } = await auth.api.twoStepSetup({
+    headers: requestHeaders,
+    body: {},
+  });
+  return (
+    <RequiredSetup
+      app={rule.app}
+      to={maskEmail(rule.address)}
+      uri={totpURI}
+      codes={backupCodes}
+    />
+  );
 }

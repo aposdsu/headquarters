@@ -1,23 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthScreen } from "@/components/auth-screen";
 import {
   AuthenticatorSetup,
   BackupCodesStep,
   EmailedSetup,
-  failure,
-  OFFLINE,
   SignOutLink,
 } from "@/components/two-step";
 import { Flash } from "@/components/ui/flash";
 import { Toaster } from "@/components/ui/toaster";
-import { postAuth } from "@/lib/sign-in";
-
-type Step =
-  | { name: "starting" }
-  | { name: "setup"; uri: string; codes: string[] }
-  | { name: "codes"; codes: string[] };
 
 // A full load, so every page reads the session with two-step sign-in on.
 const open = () => window.location.replace("/");
@@ -25,46 +17,33 @@ const open = () => window.location.replace("/");
 export function RequiredSetup({
   app,
   to,
+  uri,
+  codes,
 }: {
   /** Authenticator apps are allowed; otherwise only emailed codes. */
   app: boolean;
   /** Where emailed codes go, masked. */
   to: string;
+  /** The new authenticator key's link, and the backup codes that come with it. */
+  uri: string;
+  codes: string[];
 }) {
-  const [step, setStep] = useState<Step>({ name: "starting" });
+  const [verified, setVerified] = useState(false);
   const [flash, setFlash] = useState<string>();
-  const started = useRef(false);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void postAuth("/two-step/setup", {}).then((answer) => {
-      if (!answer.ok) {
-        setFlash(failure(answer.status) ?? OFFLINE);
-        return;
-      }
-      const { totpURI, backupCodes } = answer.data as {
-        totpURI: string;
-        backupCodes: string[];
-      };
-      setStep({ name: "setup", uri: totpURI, codes: backupCodes });
-    });
-  }, []);
+    if (verified) document.getElementById("page-title")?.focus();
+  }, [verified]);
 
-  useEffect(() => {
-    if (step.name === "codes") document.getElementById("page-title")?.focus();
-  }, [step.name]);
-
-  const signedOut = () => window.location.replace("/");
+  const done = () => {
+    setFlash(undefined);
+    setVerified(true);
+  };
   return (
     <AuthScreen
-      heading={
-        step.name === "codes"
-          ? "Save your backup codes"
-          : "Set up two-step sign-in"
-      }
+      heading={verified ? "Save your backup codes" : "Set up two-step sign-in"}
       line={
-        step.name === "codes"
+        verified
           ? undefined
           : app
             ? "Your account needs it before you continue."
@@ -76,32 +55,24 @@ export function RequiredSetup({
           {flash}
         </Flash>
       )}
-      {step.name === "setup" && (
+      {verified ? (
+        <BackupCodesStep codes={codes} button="Continue" onDone={open} />
+      ) : (
         <>
           {app ? (
             <AuthenticatorSetup
-              uri={step.uri}
+              uri={uri}
               onFlash={setFlash}
-              onVerified={() => {
-                setFlash(undefined);
-                setStep({ name: "codes", codes: step.codes });
-              }}
+              onVerified={done}
             />
           ) : (
-            <EmailedSetup
-              onFlash={setFlash}
-              onVerified={() => {
-                setFlash(undefined);
-                setStep({ name: "codes", codes: step.codes });
-              }}
-            />
+            <EmailedSetup onFlash={setFlash} onVerified={done} />
           )}
+          <SignOutLink
+            onFlash={setFlash}
+            onSignedOut={() => window.location.replace("/")}
+          />
         </>
-      )}
-      {step.name === "codes" ? (
-        <BackupCodesStep codes={step.codes} button="Continue" onDone={open} />
-      ) : (
-        <SignOutLink onFlash={setFlash} onSignedOut={signedOut} />
       )}
       <Toaster />
     </AuthScreen>
