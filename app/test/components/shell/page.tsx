@@ -33,6 +33,7 @@ export default async function ShellExamplePage() {
         },
         profileOn: true,
         collapsed: false,
+        googleWarning: null,
       }}
     >
       <Page title="Home" width="full" />

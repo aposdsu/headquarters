@@ -4,6 +4,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
+import { refreshBusyTimes } from "@/server/google/busy-times";
 import {
   getCalendarConnection,
   loadOwnEvents,
@@ -51,6 +52,9 @@ async function Settings({ searchParams }: Props) {
       getCalendarConnection(db, actor.memberId),
       getChapterSettings(db),
     ]);
+  // Just connected: read the busy times now, so the free-time heat map has
+  // this member from the start (#114).
+  if (connection && connected) await refreshBusyTimes(db, actor.memberId);
   const calendars = connection
     ? await loadOwnEvents(db, actor.memberId, null)
     : null;

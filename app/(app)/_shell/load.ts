@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import {
   appName,
   CHAPTER_SETTING_DEFAULTS,
@@ -9,7 +10,11 @@ import {
 import { getDb } from "@/server/db";
 import { accounts, members, storedFiles } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
+import { refreshBusyTimesIfStale } from "@/server/google/busy-times";
 import { FEATURES, type Feature } from "@/server/features/list";
+import { mayManageGoogle } from "@/server/google/guard";
+import { loadGoogleStatus } from "@/server/google/status";
+import { googleWarning, type GoogleWarning } from "@/server/google/warning";
 import { buildMenu, type MenuGroup } from "@/server/menu";
 import {
   memberInitials,
@@ -33,6 +38,8 @@ export type Shell = {
   profileOn: boolean;
   member: { name: string; initials: string; email: string };
   collapsed: boolean;
+  /** The admins' warning, for someone who can reconnect Google; null if nothing is broken. */
+  googleWarning: GoogleWarning | null;
 };
 
 /** What the shell shows the signed-in member, or null when nobody is. */
@@ -60,6 +67,11 @@ export async function loadShell(): Promise<Shell | null> {
   for (const { name } of FEATURES) {
     if (await isOn(db, name, access)) on.add(name);
   }
+  // Using HQ refreshes the busy times behind the free-time heat map, after the
+  // page is sent and at most once an hour (#114).
+  if (on.has("calendar-reading")) {
+    after(() => refreshBusyTimesIfStale(db, actor.memberId));
+  }
   // The shell writes it into a <style> tag, so only ever a #RRGGBB color.
   const color = /^#[0-9a-f]{6}$/i.test(settings.color)
     ? settings.color
@@ -84,6 +96,9 @@ export async function loadShell(): Promise<Shell | null> {
       email: member.email,
     },
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
+    googleWarning: (await mayManageGoogle(db, access))
+      ? googleWarning(await loadGoogleStatus(db))
+      : null,
   };
 }
 

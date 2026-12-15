@@ -1,5 +1,5 @@
 {
-  "id": "10697228-202a-4e2b-981c-abdd6abf3e83",
+  "id": "110f339e-a056-4fd9-821b-69ec337b2262",
   "prevId": "59015b9b-1511-4cb1-b111-fa6b1c163a29",
   "version": "7",
   "dialect": "postgresql",
@@ -686,6 +686,12 @@
           "notNull": true,
           "default": "now()"
         },
+        "connected_by": {
+          "name": "connected_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "broken_at": {
           "name": "broken_at",
           "type": "timestamp with time zone",
@@ -694,7 +700,17 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "google_connections_connected_by_members_id_fk": {
+          "name": "google_connections_connected_by_members_id_fk",
+          "tableFrom": "google_connections",
+          "tableTo": "members",
+          "columnsFrom": ["connected_by"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1123,18 +1139,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "preferred_first_name": {
-          "name": "preferred_first_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pronouns": {
-          "name": "pronouns",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "email": {
           "name": "email",
           "type": "text",
@@ -1144,24 +1148,6 @@
         "email_bounced_at": {
           "name": "email_bounced_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "birthday_month": {
-          "name": "birthday_month",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "birthday_day": {
-          "name": "birthday_day",
-          "type": "smallint",
           "primaryKey": false,
           "notNull": false
         },
@@ -1216,12 +1202,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "members_birthday": {
-          "name": "members_birthday",
-          "value": "(\"members\".\"birthday_month\" is null and \"members\".\"birthday_day\" is null) or (\"members\".\"birthday_month\" between 1 and 12 and \"members\".\"birthday_day\" between 1 and 31 and make_date(2000, \"members\".\"birthday_month\", \"members\".\"birthday_day\") is not null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.outbox": {

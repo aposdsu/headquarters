@@ -30,9 +30,11 @@ import {
   SheetContent,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Banner } from "@/components/ui/banner";
 import { Toaster } from "@/components/ui/toaster";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { GOOGLE_PAGE } from "@/server/google/warning";
 import { parentOf } from "@/server/menu";
 import { AccountMenu, useSignOut } from "./account-menu";
 import { signOutAction } from "./sign-out-action";
@@ -86,6 +88,7 @@ export function AppShell({
               collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
             )}
           >
+            <GoogleWarningBanner />
             {children}
           </main>
           <TabBar />
@@ -312,6 +315,28 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
         <SidebarBottom iconsOnly={false} />
       </div>
     </nav>
+  );
+}
+
+/**
+ * DESIGN.md › Google connection: the admins' warning on every page but the
+ * Google connection screen, until the account is connected again. Not
+ * dismissible.
+ */
+function GoogleWarningBanner() {
+  const warning = useShell().googleWarning;
+  const pathname = usePathname();
+  if (!warning || pathname === GOOGLE_PAGE) return null;
+  return (
+    <Banner
+      action={
+        <Link href={GOOGLE_PAGE} className="font-medium text-link">
+          Reconnect
+        </Link>
+      }
+    >
+      <strong>{warning.lead}</strong> {warning.text}
+    </Banner>
   );
 }
 

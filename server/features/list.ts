@@ -22,9 +22,9 @@ export const FEATURES = [
     name: "calendar-reading",
     label: "Calendar reading",
     covers:
-      "Connecting a Google Calendar, seeing your own events, and showing or hiding each calendar",
+      "Connecting a Google Calendar, seeing your own events, showing or hiding each calendar, and the Free time heat map",
     // The Events page is always there; only its Google parts are switched.
-    paths: ["/settings/google-calendar"],
+    paths: ["/settings/google-calendar", "/free-time"],
   },
   {
     name: "chapter-setup",
