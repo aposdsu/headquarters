@@ -11,6 +11,7 @@ import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
 import { FORGOT_EMAIL_KEY, postAuth } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
+import { setFirstPassword } from "./actions";
 
 // Change password. Better Auth checks the current password and, with
 // revokeOtherSessions, signs out every other device while keeping this one.
@@ -26,19 +27,27 @@ const IDS = {
 };
 const BACK = "/settings/account";
 
-function check(fields: Fields): Errors {
+function check(fields: Fields, hasPassword: boolean): Errors {
   const { password, confirm } = checkNewPassword(
     fields,
     "The new passwords don't match.",
   );
   return {
-    ...(!fields.current && { current: "That's not your current password." }),
+    ...(hasPassword &&
+      !fields.current && { current: "That's not your current password." }),
     ...(password && { password }),
     ...(confirm && { confirm }),
   };
 }
 
-export function ChangePasswordForm({ email }: { email: string }) {
+export function ChangePasswordForm({
+  email,
+  hasPassword,
+}: {
+  email: string;
+  /** False for a member who connected Google first: they set a password, with no current one to give. */
+  hasPassword: boolean;
+}) {
   const router = useRouter();
   const empty = { current: "", password: "", confirm: "" };
   const [fields, setFields] = useState<Fields>(empty);
@@ -53,7 +62,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
   const set = (key: keyof Fields) => (value: string) => {
     const next = { ...fields, [key]: value };
     setFields(next);
-    if (checked) setErrors(check(next));
+    if (checked) setErrors(check(next, hasPassword));
   };
 
   /** Shows the errors, empties the fields that have one and keeps the rest. */
@@ -73,12 +82,25 @@ export function ChangePasswordForm({ email }: { email: string }) {
     if (busy) return;
     setChecked(true);
     setFailed(undefined);
-    const found = check(fields);
+    const found = check(fields, hasPassword);
     if (Object.keys(found).length) {
       show(found);
       return;
     }
     setBusy(true);
+    if (!hasPassword) {
+      const set = await setFirstPassword(fields.password);
+      setBusy(false);
+      if (set.ok) {
+        toast.success("Password set.");
+        router.push(BACK);
+        router.refresh();
+      } else {
+        // Placeholder copy, not yet worded by the designer.
+        setFailed("Couldn't set your password. Try again.");
+      }
+      return;
+    }
     const answer = await postAuth("/change-password", {
       currentPassword: fields.current,
       newPassword: fields.password,
@@ -115,7 +137,13 @@ export function ChangePasswordForm({ email }: { email: string }) {
         busy={busy}
         className={bar ? "flex-1 md:flex-none" : undefined}
       >
-        {busy ? "Changing…" : "Change password"}
+        {hasPassword
+          ? busy
+            ? "Changing…"
+            : "Change password"
+          : busy
+            ? "Setting…"
+            : "Set password"}
       </Button>
       <Link
         href={BACK}
@@ -137,7 +165,9 @@ export function ChangePasswordForm({ email }: { email: string }) {
       className="pb-[69px] lg:pb-0"
     >
       <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
-        Changing it signs you out of HQ on your other devices.
+        {hasPassword
+          ? "Changing it signs you out of HQ on your other devices."
+          : "Then you can sign in with your email and this password, as well as with Google."}
       </p>
       {(failed || problems.length > 1) && (
         <Flash variant="danger" className="mt-4">
@@ -174,31 +204,33 @@ export function ChangePasswordForm({ email }: { email: string }) {
           readOnly
           hidden
         />
-        <Field
-          id={IDS.current}
-          label="Current password"
-          error={errors.current}
-          aside={
-            <Link
-              href="/forgot-password"
-              onClick={() => sessionStorage.setItem(FORGOT_EMAIL_KEY, email)}
-              className="text-link hover:underline"
-            >
-              Forgot password?
-            </Link>
-          }
-        >
-          {(props) => (
-            <input
-              {...props}
-              type="password"
-              autoComplete="current-password"
-              value={fields.current}
-              onChange={(e) => set("current")(e.target.value)}
-              className={fieldClass(errors.current)}
-            />
-          )}
-        </Field>
+        {hasPassword && (
+          <Field
+            id={IDS.current}
+            label="Current password"
+            error={errors.current}
+            aside={
+              <Link
+                href="/forgot-password"
+                onClick={() => sessionStorage.setItem(FORGOT_EMAIL_KEY, email)}
+                className="text-link hover:underline"
+              >
+                Forgot password?
+              </Link>
+            }
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="password"
+                autoComplete="current-password"
+                value={fields.current}
+                onChange={(e) => set("current")(e.target.value)}
+                className={fieldClass(errors.current)}
+              />
+            )}
+          </Field>
+        )}
         <Field
           id={IDS.password}
           label="New password"

@@ -1,6 +1,5 @@
-"use client";
-
-import { useState } from "react";
+import type { ComponentType } from "react";
+import { AvatarPhoto } from "./avatar-photo";
 import { cn } from "@/lib/utils";
 
 // Avatar: a circle with a 1px inner outline. It shows the member's photo, and
@@ -28,7 +27,6 @@ export function MemberAvatar({
   photoUrl?: string | null;
   className?: string;
 }) {
-  const [failed, setFailed] = useState<string | null>(null);
   return (
     <span
       aria-hidden
@@ -39,16 +37,35 @@ export function MemberAvatar({
       )}
     >
       {initials}
-      {photoUrl && failed !== photoUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- a signed R2 link, already the right size
-        <img
-          src={photoUrl}
-          alt=""
-          onError={() => setFailed(photoUrl)}
-          className="absolute inset-0 size-full object-cover"
-        />
-      )}
+      {photoUrl && <AvatarPhoto url={photoUrl} />}
       <span className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_var(--logo-outline)]" />
+    </span>
+  );
+}
+
+/**
+ * Anything that isn't a person (an account type, group or position): a
+ * square with a 6px radius and a 16px icon, as GitHub draws teams.
+ */
+export function SquareAvatar({
+  icon: Icon,
+  size,
+  className,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  size: 24 | 32;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-md bg-avatar-bg text-fg-muted shadow-[inset_0_0_0_1px_var(--logo-outline)]",
+        size === 24 ? "size-6" : "size-8",
+        className,
+      )}
+    >
+      <Icon className="size-4" />
     </span>
   );
 }

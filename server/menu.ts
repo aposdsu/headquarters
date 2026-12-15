@@ -209,6 +209,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/permissions",
         icon: "key-round",
         anyOf: ["change-permissions"],
+        feature: "roles-and-grants",
       },
       {
         label: "Audit log",

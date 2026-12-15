@@ -1,0 +1,323 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { CheckboxRow } from "@/components/ui/checkbox";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
+import { PERMISSIONS } from "@/server/permissions/list";
+import { Affected, plural } from "../groups/parts";
+import { FormButtons } from "../members/form-buttons";
+import { newRole, removeRole, saveRole } from "./actions";
+import { NeedsJavaScript } from "./parts";
+
+// A role's form: its name and a checkbox per permission under HQ's headings.
+// Saving a role that's granted asks first, since the change reaches everyone
+// it covers.
+
+const HEADINGS = [...new Set(PERMISSIONS.map((p) => p.heading))];
+const LABEL = new Map<string, string>(
+  PERMISSIONS.map((p) => [p.name, p.label]),
+);
+
+const HELP: Record<string, string> = {
+  "create-events":
+    "Straight onto the calendar. Also approves or declines suggested events in the Closing queue's Waiting for approval box.",
+  "suggest-events":
+    "Their events wait in the Closing queue until someone with Create events approves them.",
+  "download-csvs":
+    "Every Download CSV in HQ, on top of the page's own permission.",
+};
+
+type Errors = { name?: string; permissions?: string };
+
+function check(name: string, chosen: string[]): Errors {
+  const errors: Errors = {};
+  if (!name.trim()) errors.name = "Give the role a name.";
+  if (!chosen.length) errors.permissions = "Choose at least one permission.";
+  return errors;
+}
+
+export type RoleFormRole = {
+  id: string;
+  name: string;
+  permissions: string[];
+  grantCount: number;
+  /** People its grants cover, each counted once. */
+  covers: number;
+};
+
+export function RoleForm({ role }: { role?: RoleFormRole }) {
+  const router = useRouter();
+  const [name, setName] = useState(role?.name ?? "");
+  const [chosen, setChosen] = useState<string[]>(role?.permissions ?? []);
+  const [errors, setErrors] = useState<Errors>({});
+  const [checked, setChecked] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  // One id for this form, so a double submit or a retry makes one role.
+  const [id] = useState(() => crypto.randomUUID());
+
+  const change = (nextName: string, nextChosen: string[]) => {
+    setName(nextName);
+    setChosen(nextChosen);
+    if (checked) setErrors(check(nextName, nextChosen));
+  };
+  const toggle = (permission: string, on: boolean) =>
+    change(
+      name,
+      on ? [...chosen, permission] : chosen.filter((c) => c !== permission),
+    );
+
+  const adds = chosen.filter((p) => !role?.permissions.includes(p));
+  const takes = (role?.permissions ?? []).filter((p) => !chosen.includes(p));
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const found = check(name, chosen);
+    setChecked(true);
+    setErrors(found);
+    if (found.name || found.permissions) return showFirst(found);
+    if (role && role.grantCount > 0) setConfirming(true);
+    else void save();
+  }
+
+  async function save() {
+    setSaving(true);
+    try {
+      const input = { name, permissions: chosen };
+      const result = await within15s(
+        role
+          ? saveRole({ roleId: role.id, ...input })
+          : newRole({ id, ...input }),
+      );
+      if (result.ok) {
+        setConfirming(false);
+        // Placeholder copy, not yet worded by the designer.
+        toast.success(role ? "Saved." : "Role created.");
+        router.push("/permissions");
+        return;
+      }
+      if (result.error === "invalid-input") {
+        setConfirming(false);
+        const found = {
+          name: result.fieldErrors.name?.[0],
+          permissions: result.fieldErrors.permissions?.[0],
+        };
+        setErrors(found);
+        showFirst(found);
+      } else {
+        throw new Error(result.error);
+      }
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error(
+        role
+          ? "Couldn't save the role. Try again."
+          : "Couldn't create the role. Try again.",
+      );
+    }
+    setSaving(false);
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      {/* Placeholder copy, not yet worded by the designer. */}
+      <NeedsJavaScript>
+        Saving a role needs JavaScript. Turn it on in your browser to save it.
+      </NeedsJavaScript>
+      <div className="flex flex-col gap-6">
+        <Field
+          id="name"
+          label="Name"
+          hint="Such as Event organiser or Money team."
+          error={errors.name}
+        >
+          {(props) => (
+            <input
+              {...props}
+              value={name}
+              onChange={(e) => change(e.target.value, chosen)}
+              autoComplete="off"
+              maxLength={80}
+              className={fieldClass(errors.name)}
+            />
+          )}
+        </Field>
+        <fieldset id="permissions" aria-describedby="permissions-count">
+          <legend className="font-semibold">Permissions</legend>
+          <p
+            id="permissions-count"
+            className={cn("mt-1 text-fg-muted", TYPE.small)}
+          >
+            {chosen.length} chosen
+          </p>
+          {errors.permissions && (
+            <FieldError id="permissions-error">{errors.permissions}</FieldError>
+          )}
+          {HEADINGS.map((heading) => {
+            const here = PERMISSIONS.filter((p) => p.heading === heading);
+            return (
+              <section key={heading} className="mt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className={TYPE.sectionTitle}>{heading}</h2>
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() =>
+                      change(name, [
+                        ...chosen,
+                        ...here
+                          .map((p) => p.name)
+                          .filter((p) => !chosen.includes(p)),
+                      ])
+                    }
+                  >
+                    Choose all
+                  </button>
+                </div>
+                <div className="mt-1 md:columns-2 md:gap-4">
+                  {here.map((p) => (
+                    <CheckboxRow
+                      key={p.name}
+                      checked={chosen.includes(p.name)}
+                      onCheckedChange={(on) => toggle(p.name, on)}
+                      detail={HELP[p.name]}
+                      className="break-inside-avoid"
+                    >
+                      {p.label}
+                    </CheckboxRow>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </fieldset>
+      </div>
+      <FormButtons
+        submit={role ? "Save changes" : "Create role"}
+        busy={saving && !confirming}
+        busyLabel={role ? "Saving…" : "Creating…"}
+        onCancel={() => router.push("/permissions")}
+      />
+      {role && (
+        <Dialog
+          open={confirming}
+          onOpenChange={(o) => !saving && setConfirming(o)}
+        >
+          <DialogContent
+            title={`Save changes to ${role.name}?`}
+            description={`It's granted ${plural(role.grantCount, "time")}, covering ${plural(role.covers, "person", "people")}. They get these changes on their next action.`}
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button disabled={saving}>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="primary"
+                  busy={saving}
+                  onClick={() => void save()}
+                >
+                  {saving ? "Saving…" : "Save changes"}
+                </Button>
+              </>
+            }
+          >
+            {(adds.length > 0 || takes.length > 0) && (
+              <Affected
+                rows={[
+                  ...(adds.length ? [{ label: `Adds: ${names(adds)}` }] : []),
+                  ...(takes.length
+                    ? [{ label: `Takes away: ${names(takes)}` }]
+                    : []),
+                ]}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+      )}
+    </form>
+  );
+}
+
+/** Takes the member to the first thing that's wrong: the name, or the permissions. */
+function showFirst(errors: Errors) {
+  if (errors.name) document.getElementById("name")?.focus();
+  else if (errors.permissions) {
+    document.getElementById("permissions")?.scrollIntoView({ block: "start" });
+  }
+}
+
+const names = (permissions: string[]) =>
+  permissions.map((p) => LABEL.get(p) ?? p).join(", ");
+
+/** "Delete role…", the last thing on a role's page, and its confirmation. */
+export function DeleteRole({ role }: { role: RoleFormRole }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  async function remove() {
+    setSaving(true);
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't delete the role. Try again.";
+    try {
+      const result = await within15s(removeRole({ roleId: role.id }));
+      if (result.ok || result.error === "not-found") {
+        // Placeholder copy, not yet worded by the designer.
+        toast.success("Role deleted.");
+        setOpen(false);
+        router.push("/permissions");
+      } else {
+        toast.error(failed);
+      }
+    } catch {
+      toast.error(failed);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const n = role.grantCount;
+  const people = plural(role.covers, "person", "people");
+  const description =
+    n === 0
+      ? // Placeholder copy, not yet worded by the designer.
+        "It isn't granted to anyone, so nobody loses anything."
+      : n === 1
+        ? `Its 1 grant goes with it, and the ${people} it covers ${role.covers === 1 ? "loses" : "lose"} these permissions on their next action.`
+        : `Its ${n} grants go with it, and the ${people} they cover ${role.covers === 1 ? "loses" : "lose"} these permissions on their next action.`;
+
+  return (
+    <>
+      <Button variant="danger-outline" onClick={() => setOpen(true)}>
+        Delete role…
+      </Button>
+      <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
+        <DialogContent
+          title={`Delete ${role.name}?`}
+          description={description}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={saving}>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="danger"
+                busy={saving}
+                onClick={() => void remove()}
+              >
+                {saving ? "Deleting…" : "Delete role"}
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
+    </>
+  );
+}
