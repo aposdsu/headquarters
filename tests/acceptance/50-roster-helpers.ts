@@ -196,13 +196,17 @@ export async function choose(page: Page, field: string, option: string) {
 }
 
 /** The member's row (a table row on desktop, a list row on phones) or card, by name. */
-export const memberEntry = (page: Page, name: string | RegExp) =>
-  page
+// Looks only inside the page's main region, so the shell's account button
+// (named by the signed-in member) never matches.
+export const memberEntry = (page: Page, name: string | RegExp) => {
+  const m = page.getByRole("main");
+  return m
     .getByRole("row", { name })
-    .or(page.getByRole("link", { name }))
-    .or(page.getByRole("button", { name }))
-    .or(page.getByRole("listitem").filter({ hasText: name }))
+    .or(m.getByRole("link", { name }))
+    .or(m.getByRole("button", { name }))
+    .or(m.getByRole("listitem").filter({ hasText: name }))
     .first();
+};
 
 /** The desktop's column beside the list, which holds the picked member's basics. */
 export const pickedColumn = (page: Page) => page.getByRole("complementary");
