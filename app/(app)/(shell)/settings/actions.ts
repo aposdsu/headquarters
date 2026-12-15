@@ -8,6 +8,12 @@ import {
 } from "@/server/actions/chapter-settings";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
 import {
+  createAccountType,
+  deleteAccountType,
+  editAccountType,
+  moveAccountType,
+} from "@/server/actions/account-types";
+import {
   addMenuLink,
   editMenuLink,
   moveMenuLink,
@@ -161,3 +167,11 @@ export async function saveTerm(input: unknown) {
 export async function removeTerm(input: unknown) {
   return deleteTerm(getDb(), await getRequestActor(), input);
 }
+
+export const addAccountType = async (input: unknown) =>
+  run(createAccountType, input);
+export const changeAccountType = async (input: unknown) =>
+  run(editAccountType, input);
+export const moveType = async (input: unknown) => run(moveAccountType, input);
+export const removeAccountType = async (input: unknown) =>
+  run(deleteAccountType, input);
