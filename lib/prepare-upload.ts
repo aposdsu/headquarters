@@ -5,7 +5,7 @@ import {
   type UploadSettings,
 } from "./uploads.ts";
 
-// Makes an image small in the browser before it's uploaded (docs/adr/0002):
+// Makes an image small in the browser before it's uploaded:
 // resized to the level's longest side and re-saved with the canvas, which
 // drops hidden details such as a photo's GPS location. Documents are kept as
 // they are. Browser only.

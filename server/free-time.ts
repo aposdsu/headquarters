@@ -34,7 +34,7 @@ import { CALENDAR_PROVIDER } from "./google/member-calendar.ts";
 import { isOn } from "./features/check.ts";
 import { can, loadAccess } from "./permissions/check.ts";
 
-// The free-time heat map (#114, DESIGN.md › Free time): for each half hour of
+// The free-time heat map: for each half hour of
 // a week, how many of the chosen people are free, from those who connected a
 // Google Calendar. Counts only: nothing here returns a member or an event.
 
@@ -190,7 +190,7 @@ export type FreeTimeAnswer = {
 
 /**
  * How many of the chosen people are free in each half hour of a week, from
- * those who connected Google Calendar (docs/adr/0008). Reads only what HQ
+ * those who connected Google Calendar. Reads only what HQ
  * kept, never Google, and returns counts: no member and no event. Needs
  * "create events" and the `calendar-reading` switch. A connected member
  * whose busy times haven't been read yet counts as free.
@@ -264,7 +264,7 @@ async function countFree(
             inArray(memberBusyTimes.memberId, connectedIds),
             lt(memberBusyTimes.startsAt, weekEnd),
             gt(memberBusyTimes.endsAt, base),
-            // A calendar the member hid doesn't count (docs/adr/0008).
+            // A calendar the member hid doesn't count.
             notExists(
               db
                 .select({ one: hiddenGoogleCalendars.calendarId })
@@ -318,7 +318,7 @@ async function countFree(
   return cells;
 }
 
-/** The heat step for a cell (DESIGN.md › Heat map): 0 nobody free, 4 at least 75% free. */
+/** The heat step for a cell: 0 nobody free, 4 at least 75% free. */
 export function heatStep(free: number, connected: number): 0 | 1 | 2 | 3 | 4 {
   if (free <= 0 || connected <= 0) return 0;
   const share = free / connected;

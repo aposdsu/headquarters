@@ -10,7 +10,7 @@ import { NoPermission } from "../../../settings/frame";
 import { RequirementForm } from "../../requirement-form";
 import { NeedsJavaScript } from "../../needs-javascript";
 
-// Edit a requirement (DESIGN.md › The requirement form). Only the current
+// Edit a requirement. Only the current
 // term's requirements change: a past term's open read only.
 export const instant = false;
 

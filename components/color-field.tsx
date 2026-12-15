@@ -10,7 +10,7 @@ import {
 import { cn } from "@/lib/utils";
 import { TYPE } from "./ui/type";
 
-// DESIGN.md › Colors › Requirement and calendar colors › The "Color" field:
+// The "Color" field for requirement and calendar colors:
 // the eight swatches as a radio group, in one row of eight on tablet and
 // desktop and two rows of four on phones. Arrow keys move between them.
 

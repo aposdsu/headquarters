@@ -8,7 +8,7 @@ import {
   readBounces,
 } from "@/server/email/bounces.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
-import { createFakeGoogle } from "../acceptance/29-fake-google.ts";
+import { createFakeGoogle } from "../acceptance/fake-google.ts";
 import { createTestDb } from "../support/db.ts";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/messages";

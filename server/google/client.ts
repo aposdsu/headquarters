@@ -8,10 +8,10 @@ import {
   type GoogleAccount,
 } from "./tokens.ts";
 
-// The one way HQ calls Google's APIs as its own accounts (docs/adr/0006):
+// The one way HQ calls Google's APIs as its own accounts:
 // fetch with a timeout, retries with growing waits, and a zod check of every
-// answer. Called from outbox handlers only, never from a request
-// (docs/adr/0005). Errors carry the status, never Google's body, which can
+// answer. Called from outbox handlers only, never from a request,
+// so a retry can't repeat a side effect. Errors carry the status, never Google's body, which can
 // quote an address.
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -56,7 +56,7 @@ export class GoogleRequestFailed extends Error {
 
 /**
  * Google refused because a daily limit is used up, such as Gmail's sending
- * limit (docs/adr/0007). Retrying the same day won't help, so it isn't
+ * limit. Retrying the same day won't help, so it isn't
  * retried here.
  */
 export class GoogleDailyLimit extends Error {

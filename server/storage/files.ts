@@ -5,10 +5,10 @@ import type { Database } from "../db/index.ts";
 import { storedFiles } from "../db/schema.ts";
 import { deleteObject } from "./client.ts";
 
-// The stored_files record is the only way HQ adds or deletes an object in R2
-// (docs/adr/0002 › Every stored file has a record).
+// The stored_files record is the only way HQ adds or deletes an object in R2,
+// so every object can be traced to what it belongs to and who put it there.
 
-/** What a stored file is, from docs/adr/0002. */
+/** What a stored file is. */
 export const STORED_FILE_KINDS = [
   "profile-photo",
   "announcement-image",

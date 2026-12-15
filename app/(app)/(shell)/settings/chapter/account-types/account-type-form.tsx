@@ -11,7 +11,7 @@ import { builtOnChain, type AccountTypeRow } from "@/server/account-types";
 import { addAccountType, changeAccountType } from "../../actions";
 import { DeleteAccountTypeDialog } from "./delete-dialog";
 
-// DESIGN.md › Chapter settings › Account types › The form (a form page).
+// The account type form, a form page.
 
 type Errors = Partial<
   Record<"name" | "pluralName" | "buildsOnId" | "form", string>
@@ -50,7 +50,8 @@ export function AccountTypeForm({
 
   function check(): Errors {
     const found: Errors = {};
-    // Placeholder copy: DESIGN.md words only the taken-name and loop messages.
+    // Only the taken-name and loop messages have approved wording; the rest is
+    // placeholder copy, not yet worded by the designer.
     if (!name.trim()) found.name = "Enter the account type's name.";
     else if (name.trim().length > 40) {
       found.name = "Keep the name to 40 characters or fewer.";
@@ -108,7 +109,7 @@ export function AccountTypeForm({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, after DESIGN.md › Error states › An action failed.
+      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save your changes. Try again.");
     } finally {
       setSaving(false);
@@ -247,7 +248,7 @@ const field = (error?: string) =>
 const small =
   "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
 
-/** A label, its hint, the control and its error (DESIGN.md › Fields). */
+/** A label, its hint, the control and its error. */
 function Field({
   id,
   label,

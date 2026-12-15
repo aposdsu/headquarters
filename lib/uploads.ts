@@ -1,6 +1,6 @@
 // What HQ accepts as an upload, shared by the browser (which makes images
 // small before they leave the phone) and the server (which signs the upload
-// link). docs/adr/0002 › Uploads are made small before they leave the phone.
+// link). Images are made small in the browser before they leave the phone.
 
 export type Level = "photo" | "graphic";
 
@@ -14,7 +14,7 @@ export type UploadSettings = {
 
 const MB = 1024 * 1024;
 
-/** The defaults from docs/adr/0002. The system admin can change them later. */
+/** The system admin can change these later. */
 export const UPLOAD_DEFAULTS: UploadSettings = {
   photo: { longestSide: 1600, quality: 80 },
   graphic: { longestSide: 2048, quality: 92 },
@@ -35,9 +35,8 @@ export const isImageType = (type: string) =>
 /**
  * Why a file of this type and size can't be uploaded, in words for the
  * member, or null when it can. Images are checked after they're made small.
- * Wording from DESIGN.md › File upload field › Errors, naming PDFs and videos
- * so the member knows which rule it was (placeholder until the designer
- * words those two).
+ * Names PDFs and videos so the member knows which rule it was (the wording
+ * of those two is placeholder copy, not yet worded by the designer).
  */
 export function refusal(
   type: string,

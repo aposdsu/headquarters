@@ -50,7 +50,7 @@ import {
 import { SearchProvider, useOpenSearch } from "./search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
-// The signed-in app shell (DESIGN.md › Layout › The shell): an app bar and a
+// The signed-in app shell: an app bar and a
 // bottom tab bar on phones, the app bar and a left rail on tablets, and the
 // sidebar with no top bar on desktop.
 
@@ -102,7 +102,7 @@ export function AppShell({
   );
 }
 
-/** First on every page; moves focus to the page's title (DESIGN.md › Skip to content). */
+/** First on every page; moves focus to the page's title so keyboard and screen reader users skip the menus. */
 function SkipLink() {
   return (
     <a
@@ -330,7 +330,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
   );
 }
 
-/** Desktop: the 280px sidebar (DESIGN.md › The shell › Desktop). */
+/** Desktop: the 280px sidebar. */
 function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   const { appName, menu } = useShell();
   const openSearch = useOpenSearch();
@@ -386,8 +386,7 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
 }
 
 /**
- * DESIGN.md › Google connection: the admins' warning on every page but the
- * Google connection screen, until the account is connected again. Not
+ * The admins' warning on every page but the Google connection screen, until the account is connected again. Not
  * dismissible.
  */
 function GoogleWarningBanner() {
@@ -588,7 +587,7 @@ export function MenuPageContent() {
   );
 }
 
-/** Phones: the menu drawer, every destination (DESIGN.md › The menu drawer). */
+/** Phones: the menu drawer, every destination. */
 function MenuDrawer({
   open,
   onOpenChange,
@@ -648,7 +647,7 @@ function MenuDrawer({
 const railItem =
   "mx-1 flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-[13px] leading-5 font-medium text-fg-muted hover:bg-control-hover";
 
-/** Tablets: the 96px rail with the top group and More (DESIGN.md › Tablet). */
+/** Tablets: the 96px rail with the top group and More. */
 function Rail() {
   const { menu } = useShell();
   const current = useCurrentHref();
@@ -719,7 +718,7 @@ function Rail() {
   );
 }
 
-/** Phones: the bottom tab bar, the menu's top group (DESIGN.md › Bottom tab bar). */
+/** Phones: the bottom tab bar, the menu's top group. */
 function TabBar() {
   const { menu } = useShell();
   const current = useCurrentHref();

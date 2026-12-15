@@ -9,8 +9,8 @@ import { NoPermission } from "../../settings/frame";
 import { AddMemberForm } from "./add-form";
 
 // Add member: an officer who manages the roster adds someone by hand, with
-// an email if they have one, and their status this term. DESIGN.md has no
-// screen for it yet, so it follows Page patterns › 4. Form page.
+// an email if they have one, and their status this term. It has no
+// dedicated design yet, so it is a plain form page.
 export const instant = false;
 export default async function AddMemberPage() {
   await requireFeature("roster");

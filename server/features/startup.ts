@@ -1,6 +1,8 @@
 /**
- * The variables production can't run without (docs/setup-accounts.md,
- * section 10). A ticket that makes another one required adds it here.
+ * The variables production can't run without: the database addresses, the
+ * sign-in secret and address, the Neon key and project for the hours alert,
+ * and the QStash keys for background jobs. Add a name here when production
+ * starts to depend on another one.
  */
 const REQUIRED_IN_PRODUCTION = [
   "DATABASE_URL",
@@ -27,7 +29,7 @@ export function checkTestSettings(
   const missing = REQUIRED_IN_PRODUCTION.filter((name) => !env[name]);
   if (missing.length > 0) {
     throw new Error(
-      `HQ won't start in production without ${missing.join(", ")}. See docs/setup-accounts.md, section 10.`,
+      `HQ won't start in production without ${missing.join(", ")}. Set each one under Settings › Environment Variables for the Production environment in Vercel, then redeploy.`,
     );
   }
   if (env.GOOGLE_TEST_URL) {

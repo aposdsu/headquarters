@@ -23,7 +23,7 @@ import {
   showGoogleCalendar,
 } from "./actions";
 
-// DESIGN.md › Google Calendar settings: not connected, coming back from
+// Google Calendar settings: not connected, coming back from
 // Google, the connected page and disconnecting.
 
 const PAGE = "/settings/google-calendar";
@@ -105,7 +105,7 @@ function ConnectButton({
   );
 }
 
-/** DESIGN.md › Empty state, in a box. */
+/** Empty state inside a box: icon, title, one sentence and one button. */
 function NotConnected() {
   return (
     <section className="flex flex-col items-center gap-2 rounded-md border border-border-default bg-canvas p-8 text-center">

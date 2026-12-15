@@ -4,8 +4,7 @@ import { Popover as PopoverPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-// shadcn/ui's Popover, styled from DESIGN.md › Menu and popover and Motion
-// (fades in and moves 8px from its button).
+// shadcn/ui's Popover: fades in and moves 8px from its button.
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;

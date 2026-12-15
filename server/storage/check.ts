@@ -5,7 +5,7 @@ import { storedFiles, unrecordedFiles } from "../db/schema.ts";
 import { listKeys } from "./client.ts";
 
 /**
- * The daily check (docs/adr/0002): lists the bucket and keeps the keys that
+ * The daily check: lists the bucket and keeps the keys that
  * have no stored_files record, for the System page. Never deletes anything:
  * a file with no record is for the system admin to look at.
  */

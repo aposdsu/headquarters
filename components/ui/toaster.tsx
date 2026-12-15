@@ -3,7 +3,7 @@
 import { CircleAlert, Check } from "lucide-react";
 import { Toaster as Sonner } from "sonner";
 
-// DESIGN.md › Toast (sonner): bottom of the screen on phones, above the tab
+// Toast (sonner): bottom of the screen on phones, above the tab
 // bar; bottom right on tablet and desktop. 4 seconds; errors stay until
 // dismissed.
 export function Toaster() {

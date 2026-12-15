@@ -12,10 +12,9 @@ import type { GoogleCalendar } from "@/server/google/member-calendar";
 import { cn, saved } from "@/lib/utils";
 import { showGoogleCalendar } from "./actions";
 
-// The Events page's List view (DESIGN.md › Events and the calendar, "Before
-// the month calendar is built"; Components › Calendar list and Calendar
-// entry). Until chapter events exist, its rows are the member's own Google
-// events, muted, as the design draws them beside the chapter's.
+// The Events page's List view, shown before the month calendar exists. Until
+// chapter events exist, its rows are the member's own Google events, muted so
+// they read as separate from the chapter's own events.
 
 export type Day = {
   /** "2027-03-18" */
@@ -100,8 +99,8 @@ export function EventsList({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* The toolbar (DESIGN.md › Header, tablet and desktop; on phones the
-          same controls in one row). No view switch until the month calendar. */}
+      {/* The toolbar: on phones the same controls sit in one row. No view
+          switch until the month calendar exists. */}
       <div className="flex min-h-10 items-center gap-2 lg:min-h-8">
         <Link
           href="/events"
@@ -253,10 +252,9 @@ function DayBox({ day, isToday }: { day: Day; isToday: boolean }) {
 }
 
 /**
- * Filter (DESIGN.md › Events and the calendar › Filter): a popover on tablet
- * and desktop and the "View and filter" sheet on phones. In milestone 1 it
- * holds only "Your Google calendars"; Show and the chapter's calendars come
- * with chapter events.
+ * Filter: a popover on tablet and desktop and the "View and filter" sheet on
+ * phones. For now it holds only "Your Google calendars"; Show and the
+ * chapter's calendars come with chapter events.
  */
 function FilterPanel({
   google,
@@ -344,7 +342,7 @@ function FilterPanel({
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
-      {/* DESIGN.md › Dialog and sheet › Phone sheet. */}
+      {/* The phone sheet: opens from the bottom and replaces the popover. */}
       <Dialog.Root>
         <Dialog.Trigger
           aria-label={name}

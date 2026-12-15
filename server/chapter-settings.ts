@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Database } from "./db/index.ts";
 import { chapterSettings } from "./db/schema.ts";
 
-// The chapter's settings (#30, docs/adr/0003): everything another chapter
+// The chapter's settings: everything another chapter
 // would change lives here or in environment variables, never in the code.
 // Each setting has a neutral default, used until the chapter saves its own.
 
@@ -11,27 +11,27 @@ export type ChapterSettings = {
   name: string;
   /** An IANA time zone, such as "America/New_York". Dates show in it. */
   timeZone: string;
-  /** "#RRGGBB". Only for the logo mark, app icon and splash screen (DESIGN.md › Chapter Color). */
+  /** "#RRGGBB". Only for the logo mark, app icon and splash screen. */
   color: string;
   /** The logo's file in storage, or null for no logo. */
   logoFileKey: string | null;
-  /** Where replies to automatic emails go (docs/adr/0007). */
+  /** Where replies to automatic emails go. */
   contactEmail: string | null;
   /** The chapter's Google Workspace domain. */
   workspaceDomain: string | null;
-  /** HQ's Google account that sends all app email (docs/adr/0007). */
+  /** HQ's Google account that sends all app email. */
   sendingEmail: string | null;
   /** HQ's Google account that owns the calendars and sends invitations. */
   calendarEmail: string | null;
-  /** The name app email is sent from, or null for the app's name (docs/adr/0007). */
+  /** The name app email is sent from, or null for the app's name. */
   senderName: string | null;
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
-  // Placeholder copy: not from the brief or DESIGN.md.
+  // Placeholder copy, not yet worded by the designer.
   name: "Chapter",
   timeZone: "UTC",
-  // DESIGN.md's fg-default: neutral until the chapter picks its color.
+  // The app's default text color: neutral until the chapter picks its color.
   color: "#1F2328",
   logoFileKey: null,
   contactEmail: null,
@@ -72,7 +72,7 @@ const email = z.email().max(254);
  * default (only for the ones whose default is "not set").
  */
 export const chapterSettingsSchema = z.object({
-  // DESIGN.md › Chapter settings › General: short enough for the app bar.
+  // Short enough for the app bar.
   name: z
     .string()
     .trim()

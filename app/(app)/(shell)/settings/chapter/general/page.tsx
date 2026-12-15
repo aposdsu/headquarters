@@ -8,7 +8,7 @@ import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../frame";
 import { GeneralForm } from "./general-form";
 
-// Settings › Chapter › General (DESIGN.md › Chapter settings › General).
+// Settings › Chapter › General.
 export const instant = false;
 export default async function GeneralPage() {
   await requireFeature("chapter-setup");

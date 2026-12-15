@@ -13,9 +13,9 @@ import type {
 
 export { NOTIFICATION_CATEGORIES } from "./model.ts";
 
-// The one way to tell a member something (#130): a row for the notifications
+// The one way to tell a member something: a row for the notifications
 // page and, if asked, an email through the outbox. Which events send one is
-// up to the ticket for that event. Push to phones comes in milestone 4.
+// up to the code for that event. Push to phones isn't built yet.
 
 export type NewNotification = {
   /** Built from HQ's own ids, such as `spot-opened:<hold id>`. Sending a key twice makes one notification. */
@@ -24,7 +24,7 @@ export type NewNotification = {
   category: NotificationCategory;
   /** What happened, such as "spot-opened". */
   kind: string;
-  /** The kind's icon from DESIGN.md › Notification wording, such as "clock". */
+  /** The kind's icon, such as "clock". */
   icon: NotificationIcon;
   /** The sentence, with the subject (an event, a person) bold. */
   text: TextPart[];

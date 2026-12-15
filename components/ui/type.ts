@@ -1,4 +1,4 @@
-// DESIGN.md › Typography › Hierarchy, as classes: phone, then tablet (md),
+// The type hierarchy as classes: phone, then tablet (md),
 // then desktop (lg).
 
 export const TYPE = {

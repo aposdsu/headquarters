@@ -6,9 +6,8 @@ import { accounts, members, outbox } from "../db/schema.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
-// The email with a link to set a new password (#42), queued by Better Auth's
-// sendResetPassword (server/auth.ts). DESIGN.md › Layout › Forgot password,
-// setting a new one, and emailed codes › The emails.
+// The email with a link to set a new password, queued by Better Auth's
+// sendResetPassword (server/auth.ts).
 
 export const RESET_EMAIL_KIND = "password-reset-email";
 

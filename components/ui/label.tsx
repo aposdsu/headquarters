@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { TYPE } from "./type";
 
-// DESIGN.md › Components › Status label (outline, 22px, never wraps) and
+// Status label (outline, 22px, never wraps) and
 // Counter (20px, counter-bg, tabular). Words are centred on their capital
 // height with text-box where the browser has it.
 

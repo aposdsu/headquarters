@@ -19,7 +19,7 @@ import {
   type Actor,
 } from "./define.ts";
 
-// Uploads straight from the browser to R2 (docs/adr/0002). The browser asks
+// Uploads straight from the browser to R2, so file bytes never pass through the app's server. The browser asks
 // for a link for one file of an exact size and type, PUTs the file, then
 // confirms. Screens that use a file (a profile photo, an announcement) bring
 // their own actions and permissions; these only move files in and out.
@@ -206,7 +206,7 @@ export async function getDownloadLink(
 }
 
 // Who can open what. Task uploads are private to the member and whoever
-// approves the task (docs/brief.md › Tasks).
+// approves the task.
 // ponytail: approvers join when tasks are built; until then, admins.
 async function canSee(
   db: Database,

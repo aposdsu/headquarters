@@ -16,7 +16,7 @@ import {
 import type { Email } from "@/server/email/send.ts";
 import { createTestDb } from "../support/db.ts";
 
-// Forgot password (#42) through Better Auth's own endpoints, as the browser
+// Forgot password through Better Auth's own endpoints, as the browser
 // calls them, so its rate limits apply.
 
 const BASE = "http://localhost:3000";
@@ -112,7 +112,7 @@ describe("asking for a reset link", () => {
 });
 
 describe("the reset email", () => {
-  it("is DESIGN.md's email, with the link and the account footer", () => {
+  it("has the reset link and the account footer", () => {
     const email = resetEmail({
       app: "APO HQ",
       firstName: "Jordan",

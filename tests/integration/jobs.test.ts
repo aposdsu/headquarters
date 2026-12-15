@@ -17,10 +17,7 @@ import {
   jobCallsToday,
 } from "@/server/jobs/routes.ts";
 import { scheduleJob } from "@/server/jobs/schedule.ts";
-import {
-  createFakeQstash,
-  qstashRequest,
-} from "../acceptance/28-fake-qstash.ts";
+import { createFakeQstash, qstashRequest } from "../acceptance/fake-qstash.ts";
 import { createTestDb } from "../support/db.ts";
 
 const NOW = new Date("2027-02-10T20:00:00Z");

@@ -22,7 +22,7 @@ import {
 import { googleWarning } from "@/server/google/warning.ts";
 import { createTestDb } from "../support/db.ts";
 
-// The Google connection screen's server side (#40): saving an account after
+// The Google connection screen's server side: saving an account after
 // an admin signs in as it, who may, what's waiting, and what the warning says.
 
 const env = {

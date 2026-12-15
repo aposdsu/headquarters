@@ -8,7 +8,7 @@ import { processOutbox, type Handlers } from "./outbox.ts";
 import type { QStashClient } from "./qstash.ts";
 import { handOverJobs } from "./schedule.ts";
 
-// The two routes QStash calls (docs/adr/0005). Both refuse anything QStash
+// The two routes QStash calls. Both refuse anything QStash
 // didn't sign, before touching the database.
 
 type Deps = {

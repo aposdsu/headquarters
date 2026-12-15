@@ -30,7 +30,7 @@ import { oldestKept } from "./retention.ts";
 
 // Reading a member's notifications: the bell's count and the page's list.
 
-/** Older ones load this many at a time (DESIGN.md › One endless list). */
+/** Older ones load this many at a time. */
 export const PAGE_SIZE = 50;
 
 /** The most a catch-up for new ones returns; a longer absence reloads the page. */
@@ -39,7 +39,7 @@ export const CATCH_UP_LIMIT = 200;
 /**
  * How many notifications are new to the member: the unread ones. Opening the
  * page marks what it shows read while the member is looking at it, so what
- * is unread is what arrived since (DESIGN.md › Bell and notifications). It
+ * is unread is what arrived since. It
  * comes with each page, so nothing checks on a timer.
  */
 export async function newCount(

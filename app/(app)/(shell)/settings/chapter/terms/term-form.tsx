@@ -11,9 +11,9 @@ import { removeTerm, saveTerm } from "../../actions";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 
-// DESIGN.md › Chapter settings › Terms › The term form. Changes that reach
-// everyone (making a term current, moving the current term's last day) ask
-// first; deleting a term that records use is refused with what uses it.
+// The term form. Changes that reach everyone (making a term current, moving
+// the current term's last day) ask first; deleting a term that records use is
+// refused with what uses it.
 
 type Term = {
   id: string;
@@ -117,7 +117,7 @@ export function TermForm({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, after DESIGN.md › Error states › An action failed.
+      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save your changes. Try again.");
     } finally {
       setSaving(false);

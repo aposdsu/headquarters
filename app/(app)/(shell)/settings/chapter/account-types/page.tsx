@@ -7,7 +7,7 @@ import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../frame";
 import { AccountTypesList } from "./account-types-list";
 
-// Settings › Chapter › Account types (DESIGN.md › Chapter settings › Account types).
+// Settings › Chapter › Account types.
 export const instant = false;
 export default async function AccountTypesPage() {
   await requireFeature("chapter-setup");

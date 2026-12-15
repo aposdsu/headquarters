@@ -17,7 +17,7 @@ import { otherTimeZones } from "@/lib/time-zones";
 import { onChapterColor } from "@/server/chapter-settings";
 import { buildMenu, menuPageGroups, type MenuSettings } from "@/server/menu";
 
-// Test-only: Settings › Chapter (#66) inside the shell, with fixed data, for
+// Test-only: Settings › Chapter inside the shell, with fixed data, for
 // looking at the screens without a database. `?group=general` or
 // `?group=menu`; with neither, the phone's list of groups. Like ../page.tsx,
 // only served when APP_TEST_PAGES=1. Saving does nothing useful here.
@@ -50,7 +50,7 @@ const GROUPS: SettingsGroup[] = [
   },
 ];
 
-// Google connection (#40): `?group=google&state=` never, connected or broken,
+// Google connection: `?group=google&state=` never, connected or broken,
 // and `&came=` wrong-account or cancelled for Google's return.
 const SENDING = "notifications@example.test";
 const CALENDAR = "calendar@example.test";

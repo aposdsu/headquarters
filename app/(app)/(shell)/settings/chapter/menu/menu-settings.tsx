@@ -34,10 +34,9 @@ import {
   setPageShown,
 } from "../../actions";
 
-// DESIGN.md › Chapter settings › Menu: one box per group, where pages show,
-// hide and move within the group, then the chapter's links. Each change
-// saves on its own; the Server Actions refresh the page, so the menu beside
-// it changes at once.
+// Settings › Chapter › Menu: one box per group, where pages show, hide and move
+// within the group, then the chapter's links. Each change saves on its own;
+// the Server Actions refresh the page, so the menu beside it changes at once.
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -46,7 +45,7 @@ const small =
 const itemTitle =
   "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
 
-// Placeholder copy, after DESIGN.md › Error states › An action failed.
+// Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't save the menu. Try again.";
 
 /** Runs a change, then says so in a toast; errors get the failure toast. */
@@ -444,7 +443,8 @@ function LinkForm({
 
   function check() {
     const found: typeof errors = {};
-    // Placeholder copy: DESIGN.md words only the too-long name.
+    // Only the too-long name message has approved wording; the others are
+    // placeholder copy, not yet worded by the designer.
     if (!name.trim()) found.name = "Enter the link's name.";
     else if (name.trim().length > 30) {
       found.name = "Keep the name to 30 characters or fewer.";
@@ -592,7 +592,7 @@ function RemoveDialog({
                   setSaving(true);
                   const ok = await change(
                     () => removeLink({ id: link.id }),
-                    // Placeholder copy: DESIGN.md has no toast for this.
+                    // Placeholder copy, not yet worded by the designer.
                     "Link removed.",
                   );
                   setSaving(false);

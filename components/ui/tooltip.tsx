@@ -3,7 +3,7 @@
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import type { ReactNode } from "react";
 
-// shadcn/ui's Tooltip, styled from DESIGN.md › Tooltip: inverted, small
+// shadcn/ui's Tooltip: inverted, small
 // type, 400ms delay, for naming icon-only buttons.
 
 export const TooltipProvider = ({ children }: { children: ReactNode }) => (

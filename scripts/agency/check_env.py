@@ -1,7 +1,7 @@
 """Report which variables from .env.example are missing. Never prints values.
 
 Usage: python3 scripts/agency/check_env.py [VAR ...]
-With names, checks only those (for example the ones a ticket needs).
+With names, checks only those (for example the ones the feature you are working on needs).
 A variable counts as set if it's in the environment or has a non-empty value in .env.
 Exit code 1 if any required variable is missing.
 """
@@ -45,6 +45,6 @@ missing_opt = [n for n in optional if n in wanted and not is_set(n)]
 for n in sorted(wanted & set(required + optional)):
     print(f"{'ok     ' if is_set(n) else 'MISSING'} {n}{'' if n in required else ' (optional)'}")
 if missing_req:
-    print(f"\n{len(missing_req)} required variable(s) missing. See docs/setup-accounts.md.")
+    print(f"\n{len(missing_req)} required variable(s) missing. Add each one to .env.local (development values only), or in Vercel under Settings > Environment Variables.")
     sys.exit(1)
 print("\nAll required variables are set.")

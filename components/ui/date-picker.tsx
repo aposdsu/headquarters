@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
-// DESIGN.md › Components › Date picker: a text-field-shaped button that opens
+// Date picker: a text-field-shaped button that opens
 // a month calendar, HQ's own (not shadcn's Calendar, which needs
 // react-day-picker). Dates are "yyyy-mm-dd" strings, so no time zone is
 // involved; `today` is the chapter's today.

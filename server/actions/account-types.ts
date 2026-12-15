@@ -7,7 +7,7 @@ import type { Database } from "../db/index.ts";
 import { accountTypes, featureSwitchAudience, grants } from "../db/schema.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
-// Chapter settings › Account types (#49): the kinds of member the chapter has,
+// Chapter settings › Account types: the kinds of member the chapter has,
 // in the order the roster's tabs use, and which type builds on which (a
 // member of a type also gets every role given to the types it builds on; the
 // permission check reads that). Each change saves on its own, under "Change
@@ -19,7 +19,7 @@ const FEATURE = "chapter-setup";
 const direction = z.enum(["up", "down"]);
 
 const fields = {
-  // Placeholder copy: DESIGN.md words only the taken-name message.
+  // Only the taken-name message has approved wording; the rest is placeholder copy.
   name: z
     .string()
     .trim()

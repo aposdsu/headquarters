@@ -4,7 +4,7 @@ import type { Database } from "../db/index.ts";
 import { outbox, scheduledJob } from "../db/schema.ts";
 import { appUrl, getQStash, type QStashClient } from "./qstash.ts";
 
-// The outbox (docs/adr/0005): work outside HQ is written as a row in the same
+// The outbox: work outside HQ is written as a row in the same
 // transaction as the change, then carried out by the delivery route, which
 // QStash calls. How to add a kind of work: .claude/skills/side-effects/SKILL.md.
 

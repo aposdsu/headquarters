@@ -20,9 +20,8 @@ import {
   type NotificationFilters,
 } from "@/server/notifications/model";
 
-// The Filter button and its panel (DESIGN.md › Bell and notifications ›
-// Filtering, and Components › Filter panel): a popover on tablet and desktop
-// and a sheet on phones. The page shows no chips: the button's counter says
+// The Filter button and its panel: a popover on tablet and desktop and a
+// sheet on phones. The page shows no chips: the button's counter says
 // how many filters are on, and "Clear all" is inside the panel.
 
 export type FilterCounts = {

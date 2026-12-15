@@ -8,8 +8,7 @@ import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // Members' records. Adding a member by hand needs
 // "Manage the roster"; a member edits their own profile without it.
-// Placeholder copy throughout: the brief and DESIGN.md word none of these
-// messages.
+// Placeholder copy throughout, not yet worded by the designer.
 
 /** Text a member may leave empty: "" and null both clear it. */
 const optionalText = (max: number, tooLong: string) =>
@@ -217,7 +216,7 @@ export const changeMemberEmail = defineAction({
           ne(members.id, input.memberId),
         ),
       );
-    // Placeholder copy: DESIGN.md has no words for this yet.
+    // Placeholder copy, not yet worded by the designer.
     if (taken) {
       throw new InvalidInput("email", "Another member already has this email.");
     }

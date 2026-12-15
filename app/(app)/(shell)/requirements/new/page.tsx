@@ -9,7 +9,7 @@ import { NoPermission } from "../../settings/frame";
 import { RequirementForm } from "../requirement-form";
 import { NeedsJavaScript } from "../needs-javascript";
 
-// New requirement (DESIGN.md › The requirement form), for the current term.
+// New requirement, for the current term.
 export const instant = false;
 
 export default async function NewRequirementPage() {

@@ -1,7 +1,8 @@
 import { formatDuration } from "@/lib/duration";
 import type { Kind, Requirement } from "@/server/requirements";
 
-// DESIGN.md › Requirements, credit and tasks › How figures are written.
+// How requirement figures are written: hours as "15h" or "12h 30m" (never
+// decimals), counts as "6", percentages as "75%".
 
 export const KIND_WORDS: Record<Kind, string> = {
   hours: "Hours",

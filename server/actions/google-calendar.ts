@@ -11,7 +11,7 @@ import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { defineAction } from "./define.ts";
 
-// A member's own Google Calendar connection (#113). Connecting is Better
+// A member's own Google Calendar connection. Connecting is Better
 // Auth's (server/auth.ts); these are what a member changes afterwards.
 
 /** Shows or hides one of the member's Google calendars in HQ. Changes nothing in Google. */
@@ -33,7 +33,7 @@ export const setGoogleCalendarShown = defineAction({
             eq(hiddenGoogleCalendars.calendarId, input.calendarId),
           ),
         );
-      // Its busy times weren't kept while it was hidden: read again at the next visit (#114).
+      // Its busy times weren't kept while it was hidden: read again at the next visit.
       await tx
         .update(memberBusySync)
         .set({ syncedAt: new Date(0) })
@@ -89,7 +89,7 @@ export const disconnectGoogleCalendar = defineAction({
     await tx
       .delete(hiddenGoogleCalendars)
       .where(eq(hiddenGoogleCalendars.memberId, actor.memberId));
-    // The busy times for the free-time heat map go with the connection (#114).
+    // The busy times for the free-time heat map go with the connection.
     await tx
       .delete(memberBusyTimes)
       .where(eq(memberBusyTimes.memberId, actor.memberId));

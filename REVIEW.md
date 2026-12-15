@@ -5,7 +5,8 @@ The reviewer checks correctness against the ticket, the brief or spec, the decis
 ## Fail the review (blocking)
 
 - The change doesn't do what the ticket's acceptance criteria say, or does more than the ticket.
-- An acceptance test in `tests/acceptance/` was changed or deleted by anyone other than the test author.
+- An acceptance test in `tests/acceptance/` was changed or deleted by anyone other than the test author, or changed after it was first written with no reason in the PR.
+- Code, tests, workflows or scripts that mention a ticket number, a docs path (`docs/...`, a decision record) or a `DESIGN.md` section. The repo has to make sense without the tracker or the docs folder: a comment states the reason itself, and an error or script message says what's wrong and how to fix it.
 - A decision record is contradicted without a new decision record.
 - Security: missing auth or permission check, unvalidated input reaching a query or the page, a secret in code, personal data in logs.
 - Data integrity: a write that can leave things half-done, a missing constraint, a side effect (email, calendar, payment) that can be lost or sent twice.

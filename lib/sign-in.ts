@@ -1,6 +1,6 @@
 // Helpers for the sign-in, forgot-password and reset-password screens, which
 // run in the browser and talk to Better Auth's own endpoints, so its rate
-// limits apply (docs/adr/0012).
+// limits apply.
 
 const ORIGIN = "https://hq.invalid";
 

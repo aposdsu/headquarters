@@ -26,11 +26,10 @@ import { cn } from "@/lib/utils";
 import type { Roster, RosterMember } from "@/server/members/roster";
 import { VIEW_COOKIE, type MembersView } from "./view-cookie";
 
-// DESIGN.md › Members (phone) and Members (desktop), Member cards, Table and
-// Page patterns › Summary column. Phones and tablets show rows (or cards)
-// that open the profile; desktop shows a table (or cards) where picking a
-// member shows their basics beside it. The tab, search and view live in the
-// address (Page patterns › How a list loads more › D).
+// Phones and tablets show rows (or cards) that open the profile; desktop
+// shows a table (or cards) where picking a member shows their basics in a
+// column beside it. The tab, search and view live in the address, so a
+// filtered list can be shared and survives a reload.
 
 const OFFICERS = "officers";
 const PAGE_SIZES = ["25", "50", "100", "All"] as const;
@@ -133,13 +132,13 @@ export function MembersDirectory({
 
   const tabLabel = tabs.find((t) => t.value === tab)?.label ?? "";
   const empty = words ? (
-    // Placeholder copy: not in DESIGN.md.
+    // Placeholder copy, not yet worded by the designer.
     <>No members match &ldquo;{query.trim()}&rdquo;.</>
   ) : tab === OFFICERS ? (
-    // Placeholder copy, after DESIGN.md's "No associates this term."
+    // Placeholder copy, patterned on the designer's "No associates this term."
     "No officers this term."
   ) : (
-    // DESIGN.md › Members (phone): "No associates this term."
+    // The designer's wording, e.g. "No associates this term."
     `No ${tabLabel.toLowerCase()} this term.`
   );
 
@@ -316,7 +315,7 @@ export function Rows({
   );
 }
 
-/** The first position, and "+2" for the rest (Page patterns › The list). */
+/** The first position, and "+2" for the rest. */
 function Positions({ positions }: { positions: string[] }) {
   if (positions.length === 0) return null;
   return (
@@ -334,7 +333,7 @@ function Positions({ positions }: { positions: string[] }) {
 function copy(value: string) {
   void navigator.clipboard.writeText(value).then(
     () => toast.success("Copied."),
-    // Placeholder copy: not in DESIGN.md.
+    // Placeholder copy, not yet worded by the designer.
     () => toast.error("Couldn't copy. Select the text instead."),
   );
 }
@@ -456,7 +455,7 @@ function Table({
   );
 }
 
-/** DESIGN.md › Components › Member cards. */
+/** Face-first grid for putting names to faces: the whole card links to the member. */
 export function Cards({
   members,
   total,
@@ -517,7 +516,7 @@ export function Cards({
   );
 }
 
-/** DESIGN.md › Components › Table › Pagination, with All. */
+/** Rows per page (25, 50, 100 or All) with Previous and Next. */
 function Pagination({
   size,
   onSize,
@@ -578,7 +577,7 @@ function Pagination({
   );
 }
 
-/** Desktop: the chosen member's basics beside the list (Members (desktop) › Picking a member). */
+/** Desktop: the chosen member's basics beside the list. */
 function ChosenMember({
   member: m,
   onClose,

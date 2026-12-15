@@ -31,13 +31,13 @@ import { pressRowButton, readNotifications } from "./actions";
 import { FilterPanel, type FilterCounts } from "./filter-panel";
 import { NotificationRow } from "./notification-row";
 
-// The notifications page (DESIGN.md › Bell and notifications): one endless
-// list, newest first, that marks what it shows read while the member is
-// looking, loads older ones as they scroll, and takes new ones live.
+// The notifications page: one endless list, newest first, that marks what it
+// shows read while the member is looking, loads older ones as they scroll, and
+// takes new ones live.
 
 /** How often the page looks for new ones while it's visible. */
 const CHECK_EVERY_MS = 30_000;
-/** A request that hasn't answered by then has failed (DESIGN.md › Loading). */
+/** A request that hasn't answered by then has failed, so nothing loads forever. */
 const TIMEOUT_MS = 15_000;
 /** Scrolled less than this far, the top of the list counts as in view. */
 const AT_TOP_PX = 120;

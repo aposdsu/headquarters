@@ -19,8 +19,7 @@ import {
 
 // What the Members page and profiles read. Reading isn't an action:
 // nothing changes and nothing goes in the audit log. Contact phone and email
-// show to every member to start (DESIGN.md › Members and access › Profile
-// fields › Starting values); once each field has its own setting, these read
+// show to every member to start; once each field has its own setting, these read
 // only what the viewer may see.
 
 export type RosterMember = MemberName & {

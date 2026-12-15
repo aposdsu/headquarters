@@ -12,11 +12,11 @@ import {
 } from "../db/schema.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
-// Terms (#48, DESIGN.md › Chapter settings › Terms). Naming a term and making
+// Terms. Naming a term and making
 // it current need "change chapter settings"; its dates need "change term
 // dates" (admins have both). A term's last day is when its positions' grants
 // stop counting, so changing it needs no other work: the permission check
-// reads the dates (docs/adr/0010).
+// reads the dates.
 
 const day = z.iso.date("Enter a date.");
 const termName = z

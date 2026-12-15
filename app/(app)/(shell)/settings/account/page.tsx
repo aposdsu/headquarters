@@ -9,9 +9,8 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
-// Settings › You › Account (DESIGN.md › Member settings › Account): the
-// "Email and password" box. Google sign-in (#46) and two-step sign-in (#38,
-// #47) add their boxes with their tickets.
+// Settings › You › Account: the "Email and password" box. Google sign-in and
+// two-step sign-in have no boxes here yet.
 export const instant = false;
 
 export default async function AccountPage() {
@@ -37,7 +36,7 @@ export default async function AccountPage() {
         Email and password
       </h3>
       <ul>
-        {/* Change email is its own ticket, so the row isn't a link yet. */}
+        {/* Changing the email isn't built yet, so the row isn't a link. */}
         <Row icon={<Mail aria-hidden />} title="Email" line={account.email} />
         <Row
           icon={<RectangleEllipsis aria-hidden />}

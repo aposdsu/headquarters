@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Components › Status label › requirement: a filled label in the
+// The status label's requirement variant: a filled label in the
 // requirement's color, for requirement names and credit ("Service 3h").
 
 export function RequirementLabel({

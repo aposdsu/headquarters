@@ -16,7 +16,7 @@ export function register() {
   }
 }
 
-// Errors in pages, form actions and route handlers (docs/adr/0015).
+// Errors in pages, form actions and route handlers.
 export const onRequestError = createOnRequestError({
   client: errors,
   env: process.env,

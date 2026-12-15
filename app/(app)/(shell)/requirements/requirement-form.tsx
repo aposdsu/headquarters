@@ -19,9 +19,9 @@ import { cn, within15s } from "@/lib/utils";
 import type { Kind } from "@/server/requirements";
 import { create, describeDelete, remove, update } from "./actions";
 
-// DESIGN.md › Requirements, credit and tasks › The requirement form, on the
-// form page pattern. Required amounts by account type are #88's; this form
-// has the name, color, how it's counted, parts and outside credit.
+// The requirement form, a form page. Required amounts by account type aren't
+// part of it yet; it has the name, color, how it's counted, parts and outside
+// credit.
 
 export type Saved = {
   id: string;
@@ -111,7 +111,7 @@ export function RequirementForm({
     JSON.stringify(parts.map((p) => p.name)) !==
       JSON.stringify(saved?.parts.map((p) => p.name) ?? []);
 
-  // Checked on save, then on each change once shown (DESIGN.md › Forms).
+  // Checked on save, then on each change once shown.
   const errors: Errors = checked
     ? {
         ...check(name, kind, blocked, cap),
@@ -120,7 +120,7 @@ export function RequirementForm({
       }
     : refused;
 
-  // Leaving the page with changes asks first (DESIGN.md › Form page).
+  // Leaving the page with changes asks first.
   useEffect(() => {
     if (!changed || saving) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -191,7 +191,7 @@ export function RequirementForm({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, after DESIGN.md › Error states › An action failed.
+      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the requirement. Try again.");
     }
     setSaving(false);
@@ -455,7 +455,7 @@ type Changes = {
   upcomingMainEvents: number;
 };
 
-/** DESIGN.md › The requirement form › Delete, with its confirmation. */
+/** Delete, behind a confirmation that lists what the deletion changes. */
 function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   const router = useRouter();
   const [changes, setChanges] = useState<Changes | null>(null);
@@ -470,7 +470,7 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
       if (!result.ok) throw new Error(result.error);
       setChanges(result.data);
     } catch {
-      // Placeholder copy, after DESIGN.md › Error states › An action failed.
+      // Placeholder copy, not yet worded by the designer.
       toast.error(`Couldn't delete ${name}. Try again.`);
     }
     setLoading(false);

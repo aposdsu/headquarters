@@ -5,8 +5,7 @@ name: preview
 # purpose instead, about twice per pull request: when it's opened (or marked
 # ready for review), and when the `preview` label is added after review
 # passes. Run it by hand from the Actions tab for any pull request.
-# docs/agents/platform.md says when; docs/setup-accounts.md, section 10, has
-# the VERCEL_TOKEN secret.
+# It needs the VERCEL_TOKEN repository secret.
 
 on:
   pull_request:
@@ -77,7 +76,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           if [ -z "$VERCEL_TOKEN" ]; then
-            echo "::error::The VERCEL_TOKEN repository secret isn't set, so no preview can be built. docs/setup-accounts.md, section 10, says how to make and add it."
+            echo "::error::The VERCEL_TOKEN repository secret isn't set, so no preview can be built. In Vercel, open Account Settings > Tokens and create a token for the project's team, then add it under GitHub Settings > Secrets and variables > Actions > New repository secret, named VERCEL_TOKEN."
             exit 1
           fi
 

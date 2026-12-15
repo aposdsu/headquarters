@@ -57,7 +57,7 @@ runs:
         pnpm exec playwright install-deps chromium
         cp /var/cache/apt/archives/*.deb "$debs"/ 2>/dev/null || true
 
-    # The backup scripts' tests (#58) dump and restore the Postgres 17 service,
+    # The backup scripts' tests dump and restore the Postgres 17 service,
     # and the runner's own pg_dump is older, so it would refuse. Not cached: it
     # takes about 5 seconds.
     - name: Install the Postgres 17 client

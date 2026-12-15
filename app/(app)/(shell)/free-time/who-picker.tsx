@@ -6,9 +6,8 @@ import { buttonClass } from "@/components/ui/button";
 import { useId, useState, useTransition } from "react";
 import type { Audience, Choices } from "@/server/free-time";
 
-// "Who" on the Free time page (DESIGN.md › Free time and the create-event
-// form): a search field over account types, groups and positions (never single
-// members), and the chosen ones below it. Each change is the page's address,
+// "Who" on the Free time page: a search field over account types, groups and
+// positions (never single members), and the chosen ones below it. Each change is the page's address,
 // so a choice can be shared and survives a reload.
 
 type Kind = "accountTypes" | "groups" | "positions";

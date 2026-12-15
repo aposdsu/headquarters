@@ -25,10 +25,8 @@ import type { AccountTypeRow } from "@/server/account-types";
 import { moveType } from "../../actions";
 import { DeleteAccountTypeDialog, rosterTab } from "./delete-dialog";
 
-// DESIGN.md › Chapter settings › Account types: rows on phones, a table from
-// tablet up, every action on the row's "…" menu. Each change saves on its
-// own. (Graduation order and the link to the roster's tab come with those
-// pages.)
+// Account types: rows on phones, a table from tablet up, every action on the
+// row's "…" menu. Each change saves on its own.
 
 const small =
   "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
@@ -61,7 +59,7 @@ export function AccountTypesList({
       setFocus(`more-${type.id}`);
       toast.success("Moved.");
     } catch {
-      // Placeholder copy, after DESIGN.md › Error states › An action failed.
+      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't move the account type. Try again.");
     } finally {
       setBusy(false);

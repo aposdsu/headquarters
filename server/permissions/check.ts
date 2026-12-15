@@ -31,7 +31,7 @@ export type Source =
 /**
  * Everything the permission check needs about one member today, read once
  * per request. Feature switches reuse the groups, positions and account type
- * so they add no database read (#27).
+ * so they add no database read.
  */
 export type Access = {
   memberId: string;
@@ -44,7 +44,7 @@ export type Access = {
   accountTypeId: string | null;
   /**
    * That account type and every type it builds on, so a role given to one of
-   * them reaches the member (#49). Grants use these; switches use only the
+   * them reaches the member. Grants use these; switches use only the
    * member's own type.
    */
   accountTypeIds: string[];

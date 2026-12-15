@@ -38,7 +38,7 @@ async function route(request: NextRequest): Promise<Response> {
   }
 
   // `/` is home for a signed-in member and the static sign-in screen for
-  // everyone else (ADR 0002), chosen from the cookie alone.
+  // everyone else, chosen from the cookie alone so no database read is needed.
   if (pathname === "/" && !getSessionCookie(request)) {
     return NextResponse.rewrite(
       new URL(`/sign-in${request.nextUrl.search}`, request.url),

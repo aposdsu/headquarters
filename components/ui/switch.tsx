@@ -4,7 +4,7 @@ import { Switch as SwitchPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-// shadcn/ui's Switch, styled from DESIGN.md › Fields › Switch: a 32 × 20px
+// shadcn/ui's Switch: a 32 × 20px
 // track, green when on, with a white 16px knob. The button itself is the
 // 44px tap area on phones and tablets (24px tall on desktop), so the
 // accessibility scan measures the real target; the track is drawn inside it.

@@ -6,7 +6,7 @@ import { decryptToken } from "./member-calendar.ts";
 import { googleUrl } from "./urls.ts";
 
 // Revokes a member's Google Calendar connection with Google after they
-// disconnect (#113, docs/adr/0008), then forgets the token, so nothing of
+// disconnect, then forgets the token, so nothing of
 // the connection is left in HQ.
 
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";

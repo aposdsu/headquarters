@@ -12,9 +12,8 @@ import { checkNewPassword } from "@/lib/new-password";
 import { FORGOT_EMAIL_KEY, postAuth } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Member settings › Change password. Better Auth checks the
-// current password and, with revokeOtherSessions, signs out every other
-// device while keeping this one.
+// Change password. Better Auth checks the current password and, with
+// revokeOtherSessions, signs out every other device while keeping this one.
 
 type Fields = { current: string; password: string; confirm: string };
 type Errors = Partial<Record<keyof Fields, string>>;
@@ -101,7 +100,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
     setFailed(
       answer.status === 429
         ? "Too many tries. Try again in a few minutes."
-        : // Placeholder copy, after DESIGN.md › Error states › An action failed.
+        : // Placeholder copy, not yet worded by the designer.
           "Couldn't change your password. Try again.",
     );
   }

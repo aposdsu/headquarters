@@ -10,7 +10,7 @@ import { postAuth } from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
 import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
 
-// DESIGN.md › Layout › Set a new password. The emailed link goes to Better
+// The emailed link goes to Better
 // Auth, which checks the token and sends the browser here with `?token=`, or
 // with `?error=INVALID_TOKEN` once it has expired or been used.
 
@@ -88,7 +88,7 @@ export function ResetForm() {
     setFailed(
       answer.status === 429
         ? "Too many tries. Try again in a few minutes."
-        : // Placeholder copy, after DESIGN.md › Error states.
+        : // Placeholder copy, not yet worded by the designer.
           "Couldn't set your password. Check your connection and try again.",
     );
   }

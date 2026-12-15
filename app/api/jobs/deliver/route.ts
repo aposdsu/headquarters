@@ -5,7 +5,8 @@ import { handleDeliver } from "@/server/jobs/routes";
 
 export { handleDeliver };
 
-// QStash calls this to carry out queued work (docs/adr/0005).
+// QStash calls this to carry out queued work: each queued side effect (email,
+// calendar change, push) is delivered here, and QStash retries if this fails.
 export function POST(request: Request) {
   return handleDeliver(request, { db: getDb(), qstash: getQStash(), handlers });
 }

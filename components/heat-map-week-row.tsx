@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 
-// The heat map's week row (DESIGN.md › Components › Heat map › The week row).
+// The heat map's week row.
 // Changing week swaps the grid at once, with no slide. Each control is a link
 // to the page's address with another `week`, so it works before the page has
 // finished loading; it's a button to assistive technology, since it acts on

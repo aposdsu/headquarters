@@ -14,9 +14,8 @@ import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
 
 // Which Settings groups the signed-in member can open, with each one's
-// summary line (DESIGN.md › Chapter settings › Groups). Groups added later
-// (Terms, Account types, Google connection…) go here, before Google
-// connection, each with its permission.
+// summary line. Groups added later go here, before Google connection, each
+// with its permission.
 
 export type SettingsGroup = {
   slug:
@@ -56,7 +55,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     getAccountSettings(db, access.memberId),
   ]);
   const groups: SettingsGroup[] = [];
-  // DESIGN.md › Member settings › Groups: Account is always there (#42).
+  // Account is always there.
   if (account) {
     groups.push({
       slug: "account",
@@ -68,7 +67,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     });
   }
   const on = await featuresOn(access);
-  // DESIGN.md › Member settings › Groups (#113).
+  // Google Calendar shows only while calendar-reading is on.
   if (on("calendar-reading")) {
     const connection = await getCalendarConnection(db, access.memberId);
     groups.push({
@@ -133,7 +132,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       label: "Account types",
       href: "/settings/chapter/account-types",
       icon: "users",
-      // Placeholder copy for the empty chapter: DESIGN.md has none.
+      // Placeholder copy for the empty chapter, not yet worded by the designer.
       summary: types.length
         ? types.map((t) => t.name).join(", ")
         : "No account types yet",
@@ -153,9 +152,9 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
   return groups;
 }
 
-// DESIGN.md › Chapter settings › Groups: "Both accounts connected", or
-// "Sending account disconnected" in danger. The wording for the other cases
-// is placeholder copy: not from the brief or DESIGN.md.
+// "Both accounts connected", or "Sending account disconnected" in danger. The
+// wording for the other cases is placeholder copy, not yet worded by the
+// designer.
 function googleSummary(accounts: AccountStatus[]): {
   summary: string;
   tone?: "danger";

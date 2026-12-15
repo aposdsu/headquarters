@@ -135,7 +135,7 @@ What your computer needs, and when:
 - **Background jobs:** none. Run QStash's local server (`npx @upstash/qstash-cli dev`), which prints its own `QSTASH_URL`, token and signing keys.
 - **Files:** when the uploads ticket lands, make a second R2 Account API token limited to `<slug>-files-dev` only, so a laptop can never touch the production bucket, with `R2_BUCKET=<slug>-files-dev`.
 - **PostHog:** none.
-- **HQ's Google accounts:** none. Tests use a fake Google (`tests/acceptance/29-fake-google.ts`).
+- **HQ's Google accounts:** none. Tests use a fake Google (`tests/acceptance/fake-google.ts`).
 
 In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID` and the four `QSTASH_*` variables are all set, and it refuses `APP_SWITCHES`, a test-only setting (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
 

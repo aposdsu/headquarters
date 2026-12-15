@@ -1,4 +1,4 @@
-// DESIGN.md › Colors › Requirement and calendar colors: the eight colors a
+// The eight colors a
 // requirement (and later a calendar) can have. Their values live in
 // app/globals.css as --cal-<color>, --cal-<color>-muted and --cal-<color>-text.
 
@@ -16,7 +16,7 @@ export const REQUIREMENT_COLORS = [
 
 export type RequirementColor = (typeof REQUIREMENT_COLORS)[number];
 
-/** In the order the Color field shows them: DESIGN.md's table, Primer's order. */
+/** In the order the Color field shows them (Primer's order). */
 export const SWATCH_ORDER: readonly RequirementColor[] = [
   "gray",
   "blue",

@@ -9,17 +9,18 @@ import {
 } from "./tests/support/ports";
 
 // The end-to-end suite: every acceptance test in tests/acceptance/, run against
-// the production build at phone width and at desktop width (docs/adr/0014).
+// the production build at phone width and at desktop width, so layout bugs show
+// up before review.
 // Specs import `test` from tests/support/test.ts, which checks every page with axe.
 //
 // Servers (ports 3100 to 3103, or from E2E_PORT: tests/support/ports.ts):
 // - the app on PORT;
 // - a second app on OFF_PORT with every feature switch off, for the short set
-//   of tests that check switched-off features are hidden (docs/adr/0013). Those
+//   of tests that check a switched-off feature looks like it doesn't exist. Those
 //   specs (*.switches-off.spec.ts) point themselves at it with
 //   test.use({ baseURL }), so they still run at both widths like every other test;
 // - the fake Google on GOOGLE_PORT that members' calendar connections talk to
-//   (#113, tests/acceptance/113-fake-google-server.ts). The app swaps Google's
+//   (tests/acceptance/fake-google-server.ts). The app swaps Google's
 //   addresses for it only when APP_TEST_PAGES=1 (server/google/urls.ts).
 const ci = Boolean(process.env.CI);
 
@@ -34,7 +35,7 @@ const E2E_ENV = {
   CHAPTER_NAME: "APO",
   CHAPTER_CONTACT_EMAIL: "contact@example.org",
 };
-// The app servers' only: commands a spec runs (21-project-setup runs Vitest)
+// The app servers' only: commands a spec runs (the project-setup spec runs Vitest)
 // must not see these, or their switch and Google tests change.
 const SERVER_ENV = {
   // Test-only: every feature switch on, so the suite tests unfinished features.
@@ -42,8 +43,8 @@ const SERVER_ENV = {
   GOOGLE_TEST_URL: googleURL,
   GOOGLE_MEMBERS_CLIENT_ID: "e2e-members-client",
   GOOGLE_MEMBERS_CLIENT_SECRET: "e2e-members-secret",
-  // HQ's own accounts connect through the internal project's client (#40); the
-  // fake Google answers both clients.
+  // HQ's own accounts connect through the internal project's client, separate from
+  // the members' one; the fake Google answers both clients.
   GOOGLE_INTERNAL_CLIENT_ID: "e2e-internal-client",
   GOOGLE_INTERNAL_CLIENT_SECRET: "e2e-internal-secret",
   // 32 bytes in base64, made up for tests: encrypts HQ's own refresh tokens.
@@ -66,7 +67,7 @@ export default defineConfig({
   },
   projects: [
     {
-      // DESIGN.md › Breakpoints: phones are designed at 390px.
+      // Phones are designed at 390px wide.
       name: "phone",
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
@@ -81,7 +82,7 @@ export default defineConfig({
   // Started in order: locally the first one builds, so the second only starts.
   webServer: [
     {
-      command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/113-fake-google-server.ts`,
+      command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-google-server.ts`,
       url: `http://localhost:${GOOGLE_PORT}/__fake/health`,
       env: { PORT: String(GOOGLE_PORT) },
       reuseExistingServer: !ci,

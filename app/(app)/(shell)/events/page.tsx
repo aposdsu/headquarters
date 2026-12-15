@@ -16,10 +16,10 @@ import { getRequestAccess } from "@/server/request";
 import { Page } from "../../_shell/page-frame";
 import { EventsList, type Day, type GoogleState } from "./events-list";
 
-// The Events page (DESIGN.md › Events and the calendar). Milestone 1 is its
-// List view only, before the month calendar is built: chapter events come
-// with their own ticket, and with `calendar-reading` on, a connected
-// member's own Google events show here, read from Google as they look.
+// The Events page. For now it is the List view only, before the month
+// calendar is built: chapter events aren't listed yet, and with
+// `calendar-reading` on, a connected member's own Google events show here,
+// read from Google as they look.
 export const instant = false;
 
 type Props = { searchParams: Promise<{ date?: string }> };
@@ -35,7 +35,7 @@ export default function EventsPage({ searchParams }: Props) {
   );
 }
 
-/** DESIGN.md › Events › States › Loading: 3 skeleton rows in two day boxes. */
+/** Loading state: 3 skeleton rows in two day boxes. */
 function ListSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-busy>
@@ -71,7 +71,7 @@ async function EventsBody({ searchParams }: Props) {
       : null;
 
   // Opening Events is using HQ: keep the busy times behind the free-time heat
-  // map up to date (#114).
+  // map up to date.
   if (reading && access) after(() => refreshBusyTimes(db, access.memberId));
 
   let google: GoogleState = null;

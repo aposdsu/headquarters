@@ -12,9 +12,9 @@ import {
 import { getRequestActor } from "@/server/request";
 import { GoogleCalendarSettings } from "./settings";
 
-// Settings › You › Google Calendar (DESIGN.md › Google Calendar settings),
-// behind `calendar-reading`. Milestone 1 has no "Events you sign up for" box:
-// adding events waits for `calendar-adding` (#117).
+// Settings › You › Google Calendar, behind `calendar-reading`. There is no
+// "Events you sign up for" box yet: adding events waits for
+// `calendar-adding`.
 export const instant = false;
 
 type Props = {
@@ -53,7 +53,7 @@ async function Settings({ searchParams }: Props) {
       getChapterSettings(db),
     ]);
   // Just connected: read the busy times now, so the free-time heat map has
-  // this member from the start (#114).
+  // this member from the start.
   if (connection && connected) await refreshBusyTimes(db, actor.memberId);
   const calendars = connection
     ? await loadOwnEvents(db, actor.memberId, null)

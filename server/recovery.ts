@@ -14,7 +14,7 @@ import {
   verifications,
 } from "./db/schema.ts";
 
-// The recovery command (scripts/recover.ts, docs/adr/0012): creates or resets
+// The recovery command (scripts/recover.ts): creates or resets
 // the system admin login when nobody can get in. Either way the login has a
 // new password and must set up two-step sign-in at its next sign-in.
 

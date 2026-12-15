@@ -28,8 +28,9 @@ export function useSignOut() {
       () => false,
     );
     if (!ended) {
-      // Placeholder copy and a stand-in for DESIGN.md's toast, which isn't
-      // built yet: the session is still live, so stay on the page and say so.
+      // Placeholder copy, not yet worded by the designer, and a stand-in for
+      // an error toast, which isn't built yet: the session is still live, so
+      // stay on the page and say so.
       window.alert("Couldn't sign out. Check your connection and try again.");
       return;
     }
@@ -38,7 +39,7 @@ export function useSignOut() {
   };
 }
 
-/** DESIGN.md › Avatar: initials on avatar-bg, until members have photos. */
+/** The member's initials on the avatar background, until members have photos. */
 export function Avatar({ size }: { size: 24 | 32 }) {
   const { member } = useShell();
   return (
@@ -55,7 +56,7 @@ export function Avatar({ size }: { size: 24 | 32 }) {
 }
 
 /**
- * The account menu (DESIGN.md › Member settings › Getting there): from the
+ * The account menu: from the
  * avatar in the phone and tablet app bar, or upward from the account button
  * at the bottom of the desktop sidebar.
  */

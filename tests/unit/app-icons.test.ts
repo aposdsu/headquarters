@@ -1,5 +1,4 @@
-// The installed app's icons (server/app-icons.tsx, DESIGN.md › Logo mark and
-// app icon): each is a PNG of its size, with the monogram or a logo.
+// The installed app's icons (server/app-icons.tsx): each is a PNG of its size, with the monogram or a logo.
 
 import { describe, expect, it } from "vitest";
 import {

@@ -5,8 +5,7 @@ import { DropdownMenu as MenuPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-// shadcn/ui's DropdownMenu, styled from DESIGN.md › Menu and popover and
-// Motion (fades in and moves 8px from its button).
+// shadcn/ui's DropdownMenu: fades in and moves 8px from its button.
 
 export const DropdownMenu = MenuPrimitive.Root;
 export const DropdownMenuTrigger = MenuPrimitive.Trigger;

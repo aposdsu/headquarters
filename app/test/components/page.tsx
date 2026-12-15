@@ -3,8 +3,7 @@ import { connection } from "next/server";
 import { RequirementExamples } from "./requirement-examples";
 
 // Test-only: fixed examples of HQ's components, for the screenshot tests in
-// tests/screenshots/ (#22). Each UI ticket adds examples of its own components
-// in each state. Production never serves it: the proxy answers 404 for /test/*
+// tests/screenshots/, each component in each state. Production never serves it: the proxy answers 404 for /test/*
 // unless APP_TEST_PAGES=1 (server/features/gate.ts), and so does the page.
 
 // It reads a setting at request time, so it can't be prerendered.

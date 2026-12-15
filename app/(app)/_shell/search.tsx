@@ -18,12 +18,12 @@ import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchRow, SearchType } from "@/server/search";
 import { ICONS } from "./nav";
 
-// HQ's Search (DESIGN.md › Components › Search): a dialog on tablets and
+// HQ's Search: a dialog on tablets and
 // desktops, the whole screen on phones, opened from the Search buttons or
 // with / or Ctrl+K. It finds things; it never does them. Results come from
 // /api/search, which sends only what this member may see.
 
-/** The choices under the field, in DESIGN.md's order and wording. */
+/** The choices under the field, in the order they show. */
 export const TYPES: readonly { type: SearchType; label: string }[] = [
   { type: "members", label: "Members" },
   { type: "groups", label: "Groups and positions" },
@@ -38,7 +38,7 @@ export const typeLabel = (type: SearchType) =>
 export const searchPageHref = (q: string, types: readonly SearchType[]) =>
   `/search?q=${encodeURIComponent(q)}&types=${types.join(",")}`;
 
-// Text sizes from DESIGN.md › Typography › Hierarchy.
+// Small text: 13px on phones, 14px on tablets, 12px on desktop.
 export const SMALL =
   "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
 const INPUT = "text-base leading-6 lg:text-sm lg:leading-5";
@@ -119,7 +119,7 @@ function useResults(text: string, pause: number) {
   useEffect(() => {
     if (!q) return;
     const abort = new AbortController();
-    // A skeleton only once loading takes over 300ms (DESIGN.md › Loading).
+    // A skeleton only once loading takes over 300ms, so quick answers don't flash one.
     const late = setTimeout(() => setSlow(q), pause + 300);
     const start = setTimeout(async () => {
       setFailed(null);
@@ -188,7 +188,7 @@ export function ResultIcon({ icon }: { icon: SearchRow["icon"] }) {
   return <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />;
 }
 
-/** A toggle chip for one type (DESIGN.md › Search › What to search). */
+/** A toggle chip for one type: on shows a check and an accent outline. */
 export function TypeChip({
   label,
   on,
@@ -484,7 +484,7 @@ function Option({
   );
 }
 
-/** A skeleton heading and three rows (DESIGN.md › Loading). */
+/** A skeleton heading and three rows. */
 function Skeleton() {
   return (
     <div aria-hidden className="space-y-3 p-4">

@@ -62,7 +62,7 @@ export const changeChapterSettings = defineAction({
   }),
 });
 
-/** Saved logos are a 512-pixel PNG (DESIGN.md › Chapter settings › General). */
+/** Saved logos are a 512-pixel PNG; PNG keeps the logo's transparent background. */
 export const LOGO_SIZE = 512;
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -117,7 +117,7 @@ export const setChapterLogo = defineAction({
             isNull(storedFiles.deletedAt),
           ),
         );
-      // Placeholder copy: DESIGN.md has no words for a failed check here.
+      // Placeholder copy, not yet worded by the designer.
       const retry = "Upload the logo again.";
       if (!file) throw new InvalidInput("fileId", retry);
       const size =

@@ -14,9 +14,9 @@ import { cn, within15s } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
 import { saveGeneral, startLogoUpload } from "../../actions";
 
-// DESIGN.md › Chapter settings › General and Components › Logo and color
-// fields. The logo uploads as soon as it's chosen and is kept only when the
-// form is saved, so Cancel keeps the old one.
+// Settings › Chapter › General: name, time zone, logo and color. The logo
+// uploads as soon as it's chosen and is kept only when the form is saved, so
+// Cancel keeps the old one.
 
 type Fields = { name: string; timeZone: string; color: string };
 type Errors = Partial<Record<keyof Fields | "logo", string>>;
@@ -173,7 +173,7 @@ export function GeneralForm({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, after DESIGN.md › Error states › An action failed.
+      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save your changes. Try again.");
     } finally {
       setSaving(false);
@@ -358,7 +358,7 @@ export function GeneralForm({
   );
 }
 
-/** DESIGN.md › Components › Logo and color fields, with the upload's states. */
+/** The logo preview, with Upload logo and Remove logo and the upload's states. */
 function LogoField({
   previewUrl,
   hasLogo,

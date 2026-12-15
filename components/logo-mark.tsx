@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-// The chapter's mark (DESIGN.md › Logo mark and app icon): its uploaded logo
+// The chapter's mark: its uploaded logo
 // on white, or until there is one the placeholder: the monogram at 68% on the
 // chapter color, which comes from the --chapter and --on-chapter variables.
 export function LogoMark({

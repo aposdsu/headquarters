@@ -4,7 +4,7 @@ import { Dialog as SheetPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-// shadcn/ui's Sheet, styled from DESIGN.md › Dialog and sheet and Motion.
+// shadcn/ui's Sheet.
 // Only the left side so far (the phone menu drawer and the tablet's More).
 
 export const Sheet = SheetPrimitive.Root;

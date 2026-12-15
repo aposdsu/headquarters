@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 // Runs a command (`pnpm exec <args>`) on Linux, as CI does: here if this is
 // Linux, otherwise in Playwright's Linux image at the version package.json
 // pins, which needs Docker. `pnpm screenshots:update` uses it, so pictures
-// saved on Windows or macOS match CI's (tests/README.md).
+// saved on Windows or macOS match CI's.
 //
 // The files go into the container as a copy and only tests/screenshots comes
 // back, so no folder is ever mounted: a mounted worktree can land on Docker

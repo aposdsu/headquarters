@@ -3,7 +3,7 @@ import type { Database } from "../db/index.ts";
 import type { Handler } from "./outbox.ts";
 import { appUrl } from "./qstash.ts";
 
-// The daily sweep's QStash schedule (docs/adr/0005): one schedule, 6:00 am in
+// The daily sweep's QStash schedule: one schedule, 6:00 am in
 // the chapter's time zone. The production build sets it (scripts/
 // qstash-schedule.ts), and changing the chapter's time zone moves it through
 // the outbox.

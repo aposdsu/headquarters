@@ -1,5 +1,4 @@
-// Makes the chapter's logo in the browser before it's uploaded (DESIGN.md ›
-// Chapter settings › General): a 512-pixel square PNG, the logo fitted
+// Makes the chapter's logo in the browser before it's uploaded: a 512-pixel square PNG, the logo fitted
 // inside it at its own proportions on a transparent background. The server
 // checks the result (setChapterLogo). Browser only.
 

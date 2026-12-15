@@ -77,7 +77,7 @@ await step("email", async () => {
 - It times out after 10 seconds and retries 429 and 5xx with growing waits, then throws `GoogleUnavailable`, which reaches error tracking. Every answer is checked against `schema`; one that doesn't match throws `GoogleBadResponse`. Let these throw: the row stays pending and is retried.
 - If Google revoked the account's token, HQ marks the connection broken, reports it once, and throws `GoogleConnectionBroken`. Rows that throw it wait without counting attempts or failing the delivery, and HQ makes no calls for that account until an admin connects it again (`saveGoogleConnection` in `server/google/tokens.ts`). The first delivery after that sends them in order.
 - Refresh tokens are encrypted with `GOOGLE_TOKEN_ENCRYPTION_KEY`. Never log a token or Google's answer.
-- In tests, pass `{ fetch, sleep }` from `createFakeGoogle()` in `tests/acceptance/29-fake-google.ts` as the second argument.
+- In tests, pass `{ fetch, sleep }` from `createFakeGoogle()` in `tests/acceptance/fake-google.ts` as the second argument.
 
 ## Sending email
 
@@ -137,7 +137,7 @@ The database sleeps after 5 minutes unused and has about 13 awake hours a day (`
 
 ## Testing
 
-Use PGlite (`createTestDb()`) and the fake QStash in `tests/acceptance/28-fake-qstash.ts`: `createFakeQstash()` records what's published, and `qstashRequest(path)` makes a signed call. Call `handleDeliver` or `processOutbox` with your handler and check: the work happens once, a failing step is retried without repeating the steps before it, and nothing is queued when the action is refused or rolls back. Fake only the outside service the handler calls.
+Use PGlite (`createTestDb()`) and the fake QStash in `tests/acceptance/fake-qstash.ts`: `createFakeQstash()` records what's published, and `qstashRequest(path)` makes a signed call. Call `handleDeliver` or `processOutbox` with your handler and check: the work happens once, a failing step is retried without repeating the steps before it, and nothing is queued when the action is refused or rolls back. Fake only the outside service the handler calls.
 
 ## Environment
 

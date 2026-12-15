@@ -4,7 +4,7 @@ import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { accountTypes, memberAccountTypes, terms } from "./db/schema.ts";
 
-// The chapter's account types (Chapter settings › Account types, #49): their
+// The chapter's account types (Chapter settings › Account types): their
 // order, what each builds on, and how many members have each this term.
 
 export type AccountTypeRow = {
@@ -100,7 +100,7 @@ export function builtOnChain(
 }
 
 /**
- * Why an account type can't be deleted, in the words DESIGN.md gives, or null
+ * Why an account type can't be deleted, in words for the member, or null
  * when it can: members have it this term, or another type builds on it.
  */
 export function deleteRefusal(

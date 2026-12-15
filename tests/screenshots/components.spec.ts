@@ -106,7 +106,7 @@ for (const part of [
   });
 }
 
-// Google connection (#40): the settings group in its states, and the admins'
+// Google connection: the settings group in its states, and the admins'
 // warning banner.
 const GOOGLE = "/test/components/settings?group=google";
 

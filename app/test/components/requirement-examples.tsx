@@ -6,7 +6,7 @@ import { DurationField } from "@/components/duration-field";
 import { RequirementLabel } from "@/components/requirement-label";
 import { SWATCH_ORDER, COLOR_NAMES } from "@/lib/requirement-colors";
 
-// Examples for #87's parts: the filled requirement label in each color, the
+// Examples for the requirement parts: the filled requirement label in each color, the
 // Color field and the duration field (reading, empty and error).
 export function RequirementExamples() {
   const [color, setColor] = useState<(typeof SWATCH_ORDER)[number]>("pink");

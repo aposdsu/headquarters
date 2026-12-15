@@ -1,9 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* DESIGN.md › Colors › Tokens for shadcn/ui: light here, dark below, so HQ
-   follows the device. The shadcn variables, then HQ's own tokens. Only the
-   tokens a built screen uses so far; add the rest as screens need them. */
+/* Color tokens: light here, dark below, so HQ follows the device. The shadcn
+   variables, then HQ's own tokens. Only the tokens a built screen uses so far;
+   add the rest as screens need them. */
 :root {
   color-scheme: light dark;
   --background: #ffffff;
@@ -58,7 +58,7 @@
   --button-default-fg: #25292e;
   --button-danger: #cf222e;
   --button-danger-hover: #a40e26;
-  /* DESIGN.md › Colors › Heat map greens, and the count color printed on each. */
+  /* Heat map greens, and the count color printed on each cell. */
   --heat-0: #eff2f5;
   --heat-1: #aceebb;
   --heat-2: #4ac26b;
@@ -71,21 +71,23 @@
   --heat-4-fg: #ffffff;
   --heat-ring: rgba(31, 35, 40, 0.06);
   --success-fg: #1a7f37;
-  /* DESIGN.md › Colors › Success Green, and the success flash's border. */
+  /* Success green (saved, approved, on pace) and the success flash's border. */
   --success-muted: #dafbe1;
   --success-border: #4ac26b66;
   --danger-fg: #d1242f;
   --danger-muted: #ffebe9;
   --danger-border: #ff818266;
-  /* DESIGN.md › Colors › Attention Amber, and the attention flash's border. */
+  /* Attention amber (waiting, due soon, warnings) and the attention flash's
+     border. */
   --attention-fg: #9a6700;
   --attention-muted: #fff8c5;
   --attention-border: #d4a72c66;
   --counter-bg: #eff1f3;
-  /* DESIGN.md › Elevation & Depth › Overlay. */
+  /* Shadow under menus, popovers, dialogs and sheets, and the dimmed backdrop
+     behind dialogs and sheets. */
   --shadow-overlay: 0 8px 24px rgba(140, 149, 159, 0.2);
   --backdrop: rgba(31, 35, 40, 0.5);
-  /* DESIGN.md › Colors › Requirement and calendar colors: strong, muted
+  /* Requirement and calendar colors: strong, muted
      and text values, and a filled label's border (the muted value in light,
      the strong one in dark). */
   --cal-gray: #647182;
@@ -322,7 +324,7 @@ body {
   outline: 2px solid var(--focus-ring);
 }
 
-/* DESIGN.md › Logo mark: a 6px-radius square with a 1px inner outline. */
+/* Logo mark: a 6px-radius square with a 1px inner outline. */
 .logo-mark {
   position: relative;
   overflow: hidden;
@@ -336,7 +338,7 @@ body {
   box-shadow: inset 0 0 0 1px var(--logo-outline);
 }
 
-/* DESIGN.md › Reading pages (/about, /privacy): styled like a GitHub README. */
+/* Reading pages (/about, /privacy): styled like a GitHub README. */
 .reading-text {
   font-size: 16px;
   line-height: 24px;
@@ -401,7 +403,7 @@ body {
   font-family: var(--font-mono);
   font-size: 13px;
 }
-/* DESIGN.md › Table, inside a box. */
+/* A table inside a box. */
 .reading-text table {
   width: 100%;
   border: 1px solid var(--border-default);

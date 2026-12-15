@@ -3,7 +3,7 @@ import { z } from "zod";
 import { groups } from "../db/schema.ts";
 import { defineAction, NotFound } from "./define.ts";
 
-/** Renames a group. The example action that proves the pattern (#26). */
+/** Renames a group. The example action that proves the pattern. */
 export const renameGroup = defineAction({
   name: "groups.rename",
   input: z.object({

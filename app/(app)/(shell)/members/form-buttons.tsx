@@ -2,9 +2,8 @@
 
 import { Button } from "@/components/ui/button";
 
-// The form pattern's green submit and default Cancel (DESIGN.md › Page
-// patterns › 4. Form page): under the fields on desktop, in the sticky action
-// bar on phones and tablets.
+// A form's green submit and default Cancel: under the fields on desktop, in
+// the sticky action bar on phones and tablets.
 
 export function FormButtons({
   submit,

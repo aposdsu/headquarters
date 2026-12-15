@@ -4,8 +4,8 @@ import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 
 // What a missing page shows, including a link from a notification to
-// something the member can no longer see (#130). Placeholder copy: not from
-// the brief or DESIGN.md, for the designer to replace.
+// something the member can no longer see. Placeholder copy, not yet worded by
+// the designer.
 
 export const metadata: Metadata = {
   title: "No longer available",

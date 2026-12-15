@@ -4,7 +4,7 @@ import { countWaiting } from "../google/status.ts";
 import { saveGoogleConnection } from "../google/tokens.ts";
 import { defineAction } from "./define.ts";
 
-// HQ's own Google accounts (#40, docs/adr/0006). Starting the sign-in and
+// HQ's own Google accounts. Starting the sign-in and
 // checking who signed in are app/api/google and the screen's own code
 // (server/google/connect.ts); what changes data is saving the token.
 

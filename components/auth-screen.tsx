@@ -4,9 +4,9 @@ import { LogoMark } from "@/components/logo-mark";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Layout › Sign-in page, and Forgot password, setting a new one:
-// a 340px centred column 48px from the top on `canvas`, the 48px logo mark,
-// a 24/32 heading, then the screen's own content, and the footer links.
+// The sign-in, forgot-password and new-password screens share a 340px centred
+// column 48px from the top on `canvas`, the 48px logo mark, a 24/32 heading,
+// then the screen's own content, and the footer links.
 
 /** The `canvas-subtle` box the fields sit in, 16px below what's above it. */
 export const panelClass =

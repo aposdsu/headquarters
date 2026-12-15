@@ -41,7 +41,7 @@ import {
   type NotificationItem,
 } from "@/server/notifications/model";
 
-// One notification in the list (DESIGN.md › Bell and notifications › Rows).
+// One notification in the list.
 
 const ICONS: Record<NotificationIcon, LucideIcon> = {
   bell: Bell,

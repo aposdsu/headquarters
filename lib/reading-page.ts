@@ -113,7 +113,7 @@ export function readingPage(
   // The live site must never show "[contact address]" to Google's reviewers.
   if (env.VERCEL_ENV === "production" && !(name && contact))
     throw new Error(
-      "Set CHAPTER_NAME and CHAPTER_CONTACT_EMAIL (docs/setup-accounts.md) to build the About page and privacy notice.",
+      "Set CHAPTER_NAME and CHAPTER_CONTACT_EMAIL in Vercel's Production environment variables to build the About page and privacy notice.",
     );
 
   let md = readFileSync(path.join(process.cwd(), "content", file), "utf8");

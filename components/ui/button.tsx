@@ -2,8 +2,7 @@ import { LoaderCircle } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-// shadcn/ui's Button, styled from DESIGN.md › Components › Buttons. Sizes
-// follow Layout › Control heights: "control" is 36px on phones, 40px on
+// shadcn/ui's Button. Sizes: "control" is 36px on phones, 40px on
 // tablets and 32px on desktop; "small" is 28px everywhere; "bar" is the
 // sticky action bar's 44px. Every one keeps a 44px tap area on touch screens.
 

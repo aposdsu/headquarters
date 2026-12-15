@@ -1,6 +1,7 @@
 // The one place server code reads the current time, so tests can pin it
-// (docs/adr/0014: fixed time). Times are stored in UTC; Date is always UTC
-// underneath, and screens convert to the chapter's time zone.
+// and a countdown such as "3 days left" doesn't change mid-test. Times are
+// stored in UTC; Date is always UTC underneath, and screens convert to the
+// chapter's time zone.
 
 let pinned: number | null = null;
 
