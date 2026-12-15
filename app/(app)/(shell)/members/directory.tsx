@@ -294,7 +294,11 @@ export function Rows({
             href={`/members/${m.id}`}
             className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
           >
-            <MemberAvatar initials={m.initials} size={40} />
+            <MemberAvatar
+              initials={m.initials}
+              size={40}
+              photoUrl={m.photoUrl}
+            />
             <span className="min-w-0 flex-1">
               <span className={cn("block truncate", TYPE.itemTitle)}>
                 {m.name}
@@ -425,7 +429,11 @@ function Table({
                     }}
                     className="flex items-center gap-2"
                   >
-                    <MemberAvatar initials={m.initials} size={24} />
+                    <MemberAvatar
+                      initials={m.initials}
+                      size={24}
+                      photoUrl={m.photoUrl}
+                    />
                     <span className="font-semibold whitespace-nowrap">
                       {m.name}
                     </span>
@@ -487,7 +495,11 @@ export function Cards({
                 m.id === picked && "bg-control-hover",
               )}
             >
-              <MemberAvatar initials={m.initials} size={96} />
+              <MemberAvatar
+                initials={m.initials}
+                size={96}
+                photoUrl={m.photoUrl}
+              />
               <span className="mt-3 font-semibold break-words">{m.name}</span>
               {m.pronouns && (
                 <span
@@ -597,7 +609,7 @@ function ChosenMember({
           <X aria-hidden />
         </button>
         <div className="flex flex-col items-center text-center">
-          <MemberAvatar initials={m.initials} size={96} />
+          <MemberAvatar initials={m.initials} size={96} photoUrl={m.photoUrl} />
           <p className="mt-3 text-base leading-6 font-semibold">{m.name}</p>
           {m.pronouns && (
             <p className={cn("text-fg-muted", TYPE.small)}>{m.pronouns}</p>

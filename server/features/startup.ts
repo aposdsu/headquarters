@@ -37,6 +37,11 @@ export function checkTestSettings(
       "GOOGLE_TEST_URL is a test-only setting. HQ won't start with it in production.",
     );
   }
+  if (env.R2_TEST_URL) {
+    throw new Error(
+      "R2_TEST_URL is a test-only setting. HQ won't start with it in production.",
+    );
+  }
   if (env.APP_SWITCHES) {
     throw new Error(
       "APP_SWITCHES is a test-only setting. HQ won't start with it in production.",

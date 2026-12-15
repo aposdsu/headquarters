@@ -24,6 +24,7 @@ const MEMBERS: RosterMember[] = [
     pnmClass: "Fall 2025",
     phone: "(619) 555-0143",
     email: "lex.quill@example.test",
+    photoUrl: null,
   },
   {
     id: "00000000-0000-4000-8000-000000000102",
@@ -38,6 +39,7 @@ const MEMBERS: RosterMember[] = [
     pnmClass: null,
     phone: null,
     email: null,
+    photoUrl: null,
   },
 ];
 

@@ -18,6 +18,7 @@ import {
   type ShownField,
   type Visibility,
 } from "../profile-fields.ts";
+import { loadPhotoUrls } from "./photos.ts";
 import { termForToday, type Term } from "../terms.ts";
 import {
   memberNameColumns,
@@ -42,6 +43,8 @@ export type RosterMember = MemberName & {
   pnmClass: string | null;
   phone: string | null;
   email: string | null;
+  /** A link to their photo for this screen (128 pixels on the roster, 512 on a profile), or null. */
+  photoUrl: string | null;
 };
 
 export type Roster = {
@@ -69,13 +72,18 @@ export async function loadRoster(
       .from(members)
       .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id)),
   ]);
-  const [details, sees] = await Promise.all([
+  const [details, sees, photos] = await Promise.all([
     loadDetails(
       db,
       term,
       rows.map((r) => r.id),
     ),
     rosterVisibility(db, viewer),
+    loadPhotoUrls(
+      db,
+      rows.map((r) => r.id),
+      "small",
+    ),
   ]);
   return {
     term,
@@ -88,6 +96,7 @@ export async function loadRoster(
         ...details(r.id),
         phone: sees("phone", r.id) ? r.phone : null,
         email: sees("email", r.id) ? r.email : null,
+        photoUrl: photos.get(r.id) ?? null,
       };
     }),
   };
@@ -180,7 +189,7 @@ export async function loadProfile(
     .where(eq(members.id, memberId));
   if (!row) return null;
   const term = await termForToday(db);
-  const [details, held, fields] = await Promise.all([
+  const [details, held, fields, photos] = await Promise.all([
     loadDetails(db, term, [row.id]),
     term
       ? heldPositions(db, term.id, [row.id]).then((rows) =>
@@ -192,6 +201,7 @@ export async function loadProfile(
         )
       : [],
     loadShownFields(db, viewer, row.id).then((f) => f ?? []),
+    loadPhotoUrls(db, [row.id], "large"),
   ]);
   const shown = new Set(fields.map((f) => f.key));
   const name = toMemberName(row);
@@ -202,6 +212,7 @@ export async function loadProfile(
     ...details(row.id),
     phone: shown.has("phone") ? row.phone : null,
     email: shown.has("email") ? row.email : null,
+    photoUrl: photos.get(row.id) ?? null,
     fullFirstName: seesPrivate ? row.firstName : "",
     preferredFirstName: row.preferredFirstName,
     birthday:

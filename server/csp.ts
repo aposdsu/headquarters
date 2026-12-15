@@ -12,7 +12,11 @@ const POSTHOG = "https://us.i.posthog.com";
 const POSTHOG_ASSETS = "https://us-assets.i.posthog.com";
 // Cloudflare R2: the browser uploads to signed links there and
 // shows images straight from it.
-const R2 = "https://*.r2.cloudflarestorage.com";
+// In end-to-end tests that's the fake R2 instead.
+const R2 =
+  process.env.APP_TEST_PAGES === "1" && process.env.R2_TEST_URL
+    ? new URL(process.env.R2_TEST_URL).origin
+    : "https://*.r2.cloudflarestorage.com";
 
 // Connecting a member's Google Calendar posts a form that redirects to
 // Google's permission screen, which form-action covers. In end-to-end
