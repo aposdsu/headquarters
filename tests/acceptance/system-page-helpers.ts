@@ -74,7 +74,33 @@ type Pool = {
 };
 
 /** A test that owns the fake Neon and the backups table until it ends. */
-export const test = base.extend<{ shared: void }>({
+// The Admins tab's tests expect the seeded admin to be the only one, and hold
+// this lock for that. A test here that adds an admin holds it too, and takes
+// its admin and grant rows away when it ends.
+const ADMINS_LOCK = 40_000_078;
+let adminsLock: Awaited<ReturnType<typeof takeLock>> | null = null;
+let madeAdmins: string[] = [];
+
+async function putAdminsBack() {
+  if (!adminsLock) return;
+  const { $client } = getDb();
+  for (const id of madeAdmins) {
+    await $client.query("delete from system_grants where member_id = $1", [id]);
+    await $client.query("delete from admins where member_id = $1", [id]);
+  }
+  madeAdmins = [];
+  await adminsLock.release();
+  adminsLock = null;
+}
+
+export const test = base.extend<{ shared: void; tidy: void }>({
+  tidy: [
+    async ({}, use) => {
+      await use();
+      await putAdminsBack();
+    },
+    { auto: true },
+  ],
   shared: [
     async ({}, use) => {
       if (!process.env.DATABASE_URL) {
@@ -125,8 +151,11 @@ export async function signInMember(
     signIn: true,
   });
   const { $client } = getDb();
-  if (opts.admin || opts.grant === "removed-admin")
+  if (opts.admin || opts.grant === "removed-admin") {
+    adminsLock ??= await takeLock(ADMINS_LOCK);
+    madeAdmins.push(m.id);
     await $client.query("insert into admins (member_id) values ($1)", [m.id]);
+  }
   if (opts.grant)
     await $client.query(
       "insert into system_grants (member_id, permission) values ($1, 'see-the-system-page')",

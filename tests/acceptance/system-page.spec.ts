@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { checkAccessibility, expect, test as plain } from "../support/test";
+import { checkAccessibility, expect } from "../support/test";
 import {
   asSystemAdmin,
   neonReads,
@@ -169,23 +169,23 @@ test("Confirm an admin given 'see the System page' finds System in the Admin men
   await shot(page, testInfo, "granted-admin-system");
 });
 
-plain(
-  "Confirm an admin without the grant, an admin whose admin role was removed, and a plain member are refused and see no System menu entry",
-  async ({ page, context }) => {
-    for (const who of [
-      { admin: true },
-      { grant: "removed-admin" as const },
-      {},
-    ]) {
-      await context.clearCookies();
-      await signInMember(context, who);
-      await refused(page);
-      await page.goto("/");
-      const menu = await openMenu(page);
-      await expectNotInMenu(page, menu, [link("System")]);
-    }
-  },
-);
+test("Confirm an admin without the grant, an admin whose admin role was removed, and a plain member are refused and see no System menu entry", async ({
+  page,
+  context,
+}) => {
+  for (const who of [
+    { admin: true },
+    { grant: "removed-admin" as const },
+    {},
+  ]) {
+    await context.clearCookies();
+    await signInMember(context, who);
+    await refused(page);
+    await page.goto("/");
+    const menu = await openMenu(page);
+    await expectNotInMenu(page, menu, [link("System")]);
+  }
+});
 
 test("Confirm when Neon doesn't answer, the meters say Couldn't read with Try again, the backups and links still show, and Try again reads it", async ({
   page,
