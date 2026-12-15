@@ -1,4 +1,5 @@
 import { Briefcase, Users } from "lucide-react";
+import type { ReactNode } from "react";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import type { Holder, HolderKind } from "@/server/roles";
 
@@ -58,3 +59,14 @@ const initialsOf = (name: string) => {
     (words[0]?.[0] ?? "") + (words.length > 1 ? words.at(-1)![0] : "")
   ).toLocaleUpperCase();
 };
+
+/** Said only without JavaScript: these pages' buttons, tabs and forms need it. */
+export function NeedsJavaScript({ children }: { children: ReactNode }) {
+  return (
+    <noscript>
+      <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+        {children}
+      </p>
+    </noscript>
+  );
+}

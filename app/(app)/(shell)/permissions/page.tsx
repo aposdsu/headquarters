@@ -12,6 +12,7 @@ import { listTerms, termForToday } from "@/server/terms";
 import { Page } from "../../_shell/page-frame";
 import { plural } from "../groups/parts";
 import { NoPermission } from "../settings/frame";
+import { NeedsJavaScript } from "./parts";
 import { GrantsTab, PermissionTabs, PrimaryAction } from "./tabs";
 
 // Permissions: the Roles tab (the built-in admin role, then every role) and
@@ -59,6 +60,11 @@ export default async function PermissionsPage({
         variant="default"
         className="mt-4 w-full md:hidden"
       />
+      {/* Placeholder copy, not yet worded by the designer. */}
+      <NeedsJavaScript>
+        Changing tabs and terms, making roles and granting them need JavaScript.
+        Turn it on in your browser to use them.
+      </NeedsJavaScript>
       <PermissionTabs
         tab={tab}
         counts={{ roles: roles.length + 1, grants: grants.length }}

@@ -13,6 +13,7 @@ import { PERMISSIONS } from "@/server/permissions/list";
 import { Affected, plural } from "../groups/parts";
 import { FormButtons } from "../members/form-buttons";
 import { newRole, removeRole, saveRole } from "./actions";
+import { NeedsJavaScript } from "./parts";
 
 // A role's form: its name and a checkbox per permission under HQ's headings.
 // Saving a role that's granted asks first, since the change reaches everyone
@@ -126,6 +127,10 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      {/* Placeholder copy, not yet worded by the designer. */}
+      <NeedsJavaScript>
+        Saving a role needs JavaScript. Turn it on in your browser to save it.
+      </NeedsJavaScript>
       <div className="flex flex-col gap-6">
         <Field
           id="name"

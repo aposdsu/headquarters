@@ -10,6 +10,7 @@ import { cn, within15s } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
 import { FormButtons } from "../../../members/form-buttons";
 import { newGrant } from "../../actions";
+import { NeedsJavaScript } from "../../parts";
 
 export type Choice = {
   kind: PickableKind;
@@ -114,6 +115,11 @@ export function GrantForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      {/* Placeholder copy, not yet worded by the designer. */}
+      <NeedsJavaScript>
+        Granting a role needs JavaScript. Turn it on in your browser to grant
+        it.
+      </NeedsJavaScript>
       <div className="flex flex-col gap-4">
         <Field id="roleId" label="Role" error={errors.roleId}>
           {(props) => (
@@ -179,6 +185,12 @@ export function GrantForm({
           )}
         </Field>
       </div>
+      {roles.length === 0 && (
+        // Placeholder copy, not yet worded by the designer.
+        <p className={cn("mt-4 text-fg-muted", TYPE.small)}>
+          Make a role first, on the Roles tab.
+        </p>
+      )}
       {terms.length === 0 && (
         // Placeholder copy, not yet worded by the designer.
         <p className={cn("mt-4 text-fg-muted", TYPE.small)}>
