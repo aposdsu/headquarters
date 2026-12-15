@@ -470,14 +470,8 @@ test("Confirm an admin adds a member to a position's next term holders from its 
   await click(page.getByRole("button", { name: "Add holders" }).last());
   const picker = dialog(page);
   await expect(picker).toContainText("Add holders for Spring 2027");
-  await picker
-    .getByRole("searchbox")
-    .or(picker.getByRole("textbox"))
-    .first()
-    .fill(early.lastName);
-  await click(
-    picker.getByRole("checkbox", { name: new RegExp(early.lastName) }),
-  );
+  await picker.getByRole("combobox").fill(early.lastName);
+  await click(picker.getByRole("option", { name: new RegExp(early.lastName) }));
   await click(picker.getByRole("button", { name: "Add 1 holder" }));
   await expect(picker).toBeHidden();
 
