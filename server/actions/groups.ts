@@ -39,11 +39,14 @@ const audit = (
 /** Renames a group. The example action that proves the pattern. */
 export const renameGroup = defineAction({
   name: "groups.rename",
-  input: z.object({
-    groupId: z.uuid(),
-    name: z.string().trim().min(1).max(80),
-  }),
+  input: z
+    .object({
+      groupId: z.uuid(),
+      name: z.string().trim().min(1).max(80),
+    })
+    .strict(),
   permission: PERMISSION,
+  feature: FEATURE,
   run: async ({ tx, input }) => {
     const [group] = await tx
       .update(groups)

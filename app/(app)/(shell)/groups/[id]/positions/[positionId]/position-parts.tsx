@@ -23,8 +23,8 @@ import {
 } from "../../../actions";
 import { Affected, Box, MutedRow, plural, sideButton } from "../../../parts";
 
-// A position's page: a term's holders (remove one, add several), Rename and
-// Delete position.
+// A position's page: a term's holders (remove one, add several; next term's
+// are shown read only), Rename and Delete position.
 
 type Holder = { id: string; name: string; initials: string; also?: string };
 
@@ -35,6 +35,7 @@ export function Holders({
   aside,
   holders,
   members,
+  editable = true,
 }: {
   positionId: string;
   positionName: string;
@@ -44,6 +45,8 @@ export function Holders({
   holders: Holder[];
   /** Who can be added: everyone with an HQ account. */
   members: PickableMember[];
+  /** False for next term's holders, which are set on Assign positions. */
+  editable?: boolean;
 }) {
   const [removing, setRemoving] = useState<Holder | null>(null);
   const [adding, setAdding] = useState(false);
@@ -115,27 +118,31 @@ export function Holders({
                 </span>
               )}
             </span>
-            <Button
-              variant="invisible"
-              size="icon"
-              aria-label={`Remove ${h.name}`}
-              onClick={() => setRemoving(h)}
-              className="-mr-2"
-            >
-              <X aria-hidden className="text-fg-muted" />
-            </Button>
+            {editable && (
+              <Button
+                variant="invisible"
+                size="icon"
+                aria-label={`Remove ${h.name}`}
+                onClick={() => setRemoving(h)}
+                className="-mr-2"
+              >
+                <X aria-hidden className="text-fg-muted" />
+              </Button>
+            )}
           </li>
         ))}
-        <li className="border-t border-border-muted">
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="flex min-h-11 w-full items-center gap-2 px-4 text-link hover:bg-control-hover"
-          >
-            <Plus aria-hidden className="size-4" />
-            Add holders
-          </button>
-        </li>
+        {editable && (
+          <li className="border-t border-border-muted">
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="flex min-h-11 w-full items-center gap-2 px-4 text-link hover:bg-control-hover"
+            >
+              <Plus aria-hidden className="size-4" />
+              Add holders
+            </button>
+          </li>
+        )}
       </Box>
 
       <Dialog

@@ -20,9 +20,9 @@ import { NoPermission } from "../../../../settings/frame";
 import { DetailGrid, Facts, plural } from "../../../parts";
 import { DeletePosition, Holders, RenamePosition } from "./position-parts";
 
-// A position's page: who holds it this term and next, and its actions.
-// Hand-overs, the position account and its permissions come with their own
-// features.
+// A position's page: who holds it this term, and its actions. Next term's
+// holders are shown read only: adding them early, hand-overs, the position
+// account and its permissions come with their own features.
 export const instant = false;
 
 type Props = { params: Promise<{ id: string; positionId: string }> };
@@ -119,7 +119,8 @@ export default async function PositionPage({ params }: Props) {
                 term={{ id: next.id, name: next.name }}
                 aside={`From ${day(next.startsOn)}`}
                 holders={people(nextIds)}
-                members={members}
+                members={[]}
+                editable={false}
               />
             )}
           </>
