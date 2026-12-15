@@ -30,10 +30,12 @@ export function EmailField({
   hint?: string;
   autoFocus?: boolean;
 }) {
-  let shown: ReactNode = error;
+  // Each message is one span: the field lays its error out as a flex row, so
+  // loose pieces would be spaced apart.
+  let shown: ReactNode = error ? <span>{error}</span> : error;
   if (error && owner) {
     shown = owner.invitationId ? (
-      <>
+      <span>
         This email already has an invitation. Resend it from the{" "}
         <button
           type="button"
@@ -43,9 +45,9 @@ export function EmailField({
           invitation list
         </button>
         .
-      </>
+      </span>
     ) : (
-      <>
+      <span>
         This email belongs to {owner.name}.
         {profilesOn && (
           <>
@@ -55,7 +57,7 @@ export function EmailField({
             </Link>
           </>
         )}
-      </>
+      </span>
     );
   }
   return (

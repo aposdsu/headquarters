@@ -343,8 +343,12 @@ export function InvitationsView({
                             {LABEL[item.state].text}
                           </StatusLabel>
                         </td>
-                        <td className="px-4 py-2">{item.sent}</td>
-                        <td className="px-4 py-2">{item.ends}</td>
+                        <td className="px-4 py-2 whitespace-nowrap">
+                          {item.sent}
+                        </td>
+                        <td className="px-4 py-2 whitespace-nowrap">
+                          {item.ends}
+                        </td>
                         <td className="px-4 py-2 text-right">{action(item)}</td>
                       </tr>
                     ))}
