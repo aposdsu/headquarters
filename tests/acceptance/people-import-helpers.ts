@@ -1,0 +1,183 @@
+// Helpers for the spreadsheet import specs. Every test makes its own officer
+// and its own people, with names and addresses no other test uses, so parallel
+// tests never share anything and nothing seeded is changed.
+//
+// Assumed markup (the tests find things by role and visible text):
+// - the page is /members/import, one page for the four steps, each with the
+//   step indicator's text ("Step 2 of 4") and the step's name as its title:
+//   "Choose a file", "Match columns", "Check the preview" and, once the people
+//   are imported, a box saying "N people imported";
+// - the green button names the next step: "Match columns" on the first,
+//   "Preview import" on the second, "Import N people" on the third;
+// - the file field is a file input labelled "Choose a file";
+// - each file column has a select named after the column, offering "Name",
+//   "Email" and "Don't import" (native or one that opens a list of options);
+// - the preview is a table whose rows hold the person's name (or email) and a
+//   result label, with the tabs "All", "Ready" and "Won't import".
+import { randomUUID } from "node:crypto";
+import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import { expect } from "../support/test";
+import { click } from "./shell-helpers";
+
+export const IMPORT = "/members/import";
+
+/** A CSV as text: every cell quoted only when it has to be. */
+export function csv(rows: string[][]): string {
+  const cell = (v: string) =>
+    /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+
+/** A file as the browser's file chooser gets it. */
+export const csvFile = (
+  text: string,
+  name = `people-${randomUUID().slice(0, 8)}.csv`,
+) => ({
+  name,
+  mimeType: "text/csv",
+  buffer: Buffer.from(text, "utf8"),
+});
+
+export const main = (page: Page) => page.getByRole("main");
+
+/** Opens the import page on its first step. */
+export async function openImport(page: Page) {
+  await page.goto(IMPORT);
+  await expectStep(page, 1, "Choose a file");
+}
+
+/** The step indicator's words and the step's title. */
+export async function expectStep(page: Page, step: number, title: string) {
+  await expect(page.getByText(`Step ${step} of 4`)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: title, level: 1 }),
+  ).toBeVisible();
+}
+
+/** Chooses a file in the file field (the same field on a phone and on a desktop). */
+export async function chooseFile(page: Page, file: ReturnType<typeof csvFile>) {
+  await page.getByLabel("Choose a file").setInputFiles(file);
+}
+
+/** Presses the green button that names the next step. */
+export async function next(page: Page, name: string | RegExp) {
+  await click(page.getByRole("button", { name }));
+}
+
+/** The select for one file column. */
+export const columnSelect = (page: Page, column: string): Locator =>
+  main(page).getByRole("combobox", { name: column });
+
+/** What a select shows as chosen, whether it is a native one or a list that opens. */
+export async function selectedLabel(control: Locator): Promise<string> {
+  return control.evaluate((el) =>
+    el.tagName === "SELECT"
+      ? ((el as HTMLSelectElement).selectedOptions[0]?.textContent ?? "").trim()
+      : (el.textContent ?? "").trim(),
+  );
+}
+
+/** Matches a file column to one of HQ's fields: "Name", "Email" or "Don't import". */
+export async function matchColumn(page: Page, column: string, field: string) {
+  const control = columnSelect(page, column);
+  if ((await control.evaluate((el) => el.tagName)) === "SELECT") {
+    await control.selectOption({ label: field });
+    return;
+  }
+  await click(control);
+  await click(page.getByRole("option", { name: field, exact: true }));
+}
+
+/** A preview row, found by text it holds: the person's name, or their email. */
+export const previewRow = (page: Page, text: string): Locator =>
+  main(page).getByRole("row").filter({ hasText: text }).first();
+
+/** Goes through the first two steps with a file whose columns need no matching by hand. */
+export async function toPreview(page: Page, file: ReturnType<typeof csvFile>) {
+  await chooseFile(page, file);
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
+  await next(page, "Preview import");
+  await expectStep(page, 3, "Check the preview");
+}
+
+/** Every table in the database that has the text somewhere in a row. */
+export async function tablesHolding(text: string): Promise<string[]> {
+  const db = getDb();
+  const { rows: tables } = await db.$client.query<{ tablename: string }>(
+    "select tablename from pg_tables where schemaname = 'public'",
+  );
+  const found: string[] = [];
+  for (const { tablename } of tables) {
+    const { rows } = await db.$client.query<{ n: number }>(
+      `select count(*)::int as n from "${tablename}" as r where r::text ilike $1`,
+      [`%${text.replace(/[\\%_]/g, "\\$&")}%`],
+    );
+    if (rows[0]!.n > 0) found.push(tablename);
+  }
+  return found;
+}
+
+/** The member's email as saved, or undefined when there is no such member. */
+export async function memberWithName(firstName: string, lastName: string) {
+  const { rows } = await getDb().$client.query<{
+    id: string;
+    email: string | null;
+  }>("select id, email from members where first_name = $1 and last_name = $2", [
+    firstName,
+    lastName,
+  ]);
+  return rows;
+}
+
+/** How many invitations a member has. */
+export async function invitationCount(memberId: string) {
+  const { rows } = await getDb().$client.query<{ n: number }>(
+    "select count(*)::int as n from invitations where member_id = $1",
+    [memberId],
+  );
+  return rows[0]!.n;
+}
+
+/** The account types a member has, by term. */
+export async function accountTypesOf(memberId: string) {
+  const { rows } = await getDb().$client.query<{
+    account_type_id: string;
+    term_id: string;
+  }>(
+    "select account_type_id, term_id from member_account_types where member_id = $1",
+    [memberId],
+  );
+  return rows;
+}
+
+/** The kinds of outbox work that mention a member's invitation. */
+export async function queuedKindsFor(memberId: string): Promise<string[]> {
+  const { rows } = await getDb().$client.query<{ kind: string }>(
+    `select o.kind from outbox o
+       join invitations i on o.payload::text like '%' || i.id::text || '%'
+      where i.member_id = $1`,
+    [memberId],
+  );
+  return rows.map((r) => r.kind);
+}
+
+/** Imports people through the screens, from a file with the columns Name and Email, and stops on the Done step. */
+export async function importThroughTheScreens(
+  page: Page,
+  people: { name: string; email: string }[],
+) {
+  await openImport(page);
+  const text = csv([
+    ["Name", "Email"],
+    ...people.map((p) => [p.name, p.email]),
+  ]);
+  await toPreview(page, csvFile(text));
+  // One person reads "Import 1 person" and "1 person imported".
+  const noun = people.length === 1 ? "person" : "people";
+  await next(page, `Import ${people.length} ${noun}`);
+  await expect(
+    page.getByText(`${people.length} ${noun} imported`),
+  ).toBeVisible();
+}

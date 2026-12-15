@@ -1,0 +1,531 @@
+import type { Page } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import { bodyText, makeOfficer } from "./roster-helpers";
+import {
+  INVITATIONS,
+  invitationRow,
+  makeInviter,
+  makeMember,
+  memberRow,
+  shortDate,
+  showOnly,
+  tag,
+} from "./invitations-helpers";
+import {
+  IMPORT,
+  accountTypesOf,
+  chooseFile,
+  columnSelect,
+  csv,
+  csvFile,
+  expectStep,
+  importThroughTheScreens,
+  invitationCount,
+  main,
+  matchColumn,
+  memberWithName,
+  next,
+  openImport,
+  previewRow,
+  queuedKindsFor,
+  selectedLabel,
+  tablesHolding,
+  toPreview,
+} from "./people-import-helpers";
+
+// Importing a spreadsheet of people, screens: choosing the file, matching its
+// columns, the preview with each row's result, the Done step, and what the
+// invitation list then shows for people imported without an email (the "No
+// email" status, "Imported <date>" and "Add email"). The rules and the emails
+// are in people-import.test.ts; the switched-off server is in
+// people-import.switches-off.spec.ts.
+//
+// SHARED STATE: every spec runs in parallel against one seeded database, so
+// each test makes its own officer and people and looks only at them. Seeded
+// data is never changed. The preview counts only the file's own rows, so its
+// numbers are exact.
+
+needsDatabase();
+
+const summary = (page: Page) =>
+  main(page)
+    .getByText(/\d+ ready/)
+    .first();
+
+async function expectRefused(page: Page, path: string) {
+  const res = await page.goto(path);
+  const text = (await bodyText(page)).toLowerCase();
+  const refused =
+    [403, 404].includes(res?.status() ?? 0) ||
+    /not found|don.t have permission|no permission/.test(text);
+  expect(refused, `${path} refuses this member`).toBe(true);
+  await expect(page.getByLabel("Choose a file")).toHaveCount(0);
+}
+
+test("Confirm an officer chooses a CSV, sees a preview of every row's result before anything is saved, imports it, and HQ keeps nothing from the file", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  const spare = `spare-${t}, ext 9`;
+  const fileName = `people-${t}.csv`;
+  const people = [1, 2, 3].map((i) => ({
+    first: "Imp",
+    last: `Row${i}${t}`,
+    email: `imp-${i}-${t}@example.test`,
+  }));
+  const text = csv([
+    ["Name", "Email", "Phone"],
+    ...people.map((p) => [`${p.first} ${p.last}`, p.email, spare]),
+  ]);
+
+  await signIn(context, officer.email);
+  await openImport(page);
+  await expect(
+    page.getByText(
+      "A CSV file with a column of names and, if you have them, a column of emails.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "choose-a-file");
+  await chooseFile(page, csvFile(text, fileName));
+  await next(page, "Match columns");
+
+  // The columns, one row each; the ones named like HQ's fields are matched already.
+  await expectStep(page, 2, "Match columns");
+  expect(await selectedLabel(columnSelect(page, "Name"))).toBe("Name");
+  expect(await selectedLabel(columnSelect(page, "Email"))).toBe("Email");
+  await matchColumn(page, "Phone", "Don't import");
+  await shot(page, testInfo, "match-columns");
+  await next(page, "Preview import");
+
+  // The preview, with nothing saved yet.
+  await expectStep(page, 3, "Check the preview");
+  await expect(
+    page.getByText(
+      "Nothing is saved until you import, and HQ doesn't keep the file.",
+    ),
+  ).toBeVisible();
+  await expect(summary(page)).toContainText("3 ready");
+  await expect(page.getByRole("tab", { name: /^All/ })).toContainText("3");
+  await expect(page.getByRole("tab", { name: /^Ready/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Won.t import/ })).toBeVisible();
+  for (const p of people) {
+    await expect(
+      previewRow(page, `${p.first} ${p.last}`).getByText("Ready", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(await memberRow(p.email), `${p.email} isn't saved yet`).toHaveLength(
+      0,
+    );
+  }
+  await shot(page, testInfo, "check-the-preview");
+
+  await next(page, "Import 3 people");
+  await expect(page.getByText("3 people imported")).toBeVisible();
+  await expect(
+    page.getByText("Invitations go out over the next few minutes."),
+  ).toBeVisible();
+  await expect(control(page, "See invitations").first()).toBeVisible();
+  await shot(page, testInfo, "people-imported");
+
+  // Each person is a member record with an account type and one invitation.
+  for (const p of people) {
+    const [made] = await memberRow(p.email);
+    expect(made, `${p.email} was imported`).toBeTruthy();
+    expect(await invitationCount(made!.id)).toBe(1);
+    expect(await accountTypesOf(made!.id)).toHaveLength(1);
+    expect(await queuedKindsFor(made!.id)).toEqual(["invite-email-batch"]);
+  }
+
+  // The file's other columns, and the file itself, are kept nowhere.
+  expect(await tablesHolding(`spare-${t}`)).toEqual([]);
+  expect(await tablesHolding(fileName)).toEqual([]);
+
+  // They are in the invitation list, waiting.
+  await click(control(page, "See invitations").first());
+  await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+  for (const p of people) {
+    await expect(
+      invitationRow(page, `${p.first} ${p.last}`).getByText("Waiting", {
+        exact: true,
+      }),
+    ).toBeVisible();
+  }
+});
+
+test("Confirm columns whose header says name or email are matched for the officer, and any other column starts as Don't import", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Matcher${t}`);
+  await signIn(context, officer.email);
+  await openImport(page);
+  const text = csv([
+    ["Full name", "Email address", "Phone"],
+    [`Auto Match${t}`, `auto-${t}@example.test`, "555-0100"],
+  ]);
+  await chooseFile(page, csvFile(text));
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
+
+  expect(await selectedLabel(columnSelect(page, "Full name"))).toBe("Name");
+  expect(await selectedLabel(columnSelect(page, "Email address"))).toBe(
+    "Email",
+  );
+  expect(await selectedLabel(columnSelect(page, "Phone"))).toBe("Don't import");
+  await next(page, "Preview import");
+  await expectStep(page, 3, "Check the preview");
+  await expect(
+    previewRow(page, `Auto Match${t}`).getByText("Ready", { exact: true }),
+  ).toBeVisible();
+});
+
+test("Confirm columns named differently from HQ's fields can be matched by hand, a missing match for Name says Match a column to Name, and the match decides what the preview shows", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Matcher${t}`);
+  await signIn(context, officer.email);
+  await openImport(page);
+  const text = csv([
+    ["Who", "Contact", "Notes"],
+    [`Hand Match${t}`, `hand-${t}@example.test`, "likes dogs"],
+  ]);
+  await chooseFile(page, csvFile(text));
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
+
+  // Nothing is matched for the officer: no header says name or email.
+  for (const column of ["Who", "Contact", "Notes"]) {
+    expect(await selectedLabel(columnSelect(page, column)), column).toBe(
+      "Don't import",
+    );
+  }
+  // Moving on without a Name is an error, and the step stays.
+  await next(page, "Preview import");
+  await expect(page.getByText("Match a column to Name.")).toBeVisible();
+  await expectStep(page, 2, "Match columns");
+  await shot(page, testInfo, "name-not-matched");
+
+  await matchColumn(page, "Who", "Name");
+  await matchColumn(page, "Contact", "Email");
+  expect(await selectedLabel(columnSelect(page, "Notes"))).toBe("Don't import");
+  await next(page, "Preview import");
+  await expectStep(page, 3, "Check the preview");
+  const row = previewRow(page, `Hand Match${t}`);
+  await expect(row.getByText("Ready", { exact: true })).toBeVisible();
+  await expect(row).toContainText(`hand-${t}@example.test`);
+  await expect(main(page)).not.toContainText("likes dogs");
+
+  // Back goes to the columns, with the match kept.
+  await next(page, "Back");
+  await expectStep(page, 2, "Match columns");
+  expect(await selectedLabel(columnSelect(page, "Who"))).toBe("Name");
+});
+
+test("Confirm rows with a missing name, a malformed email or a duplicate are marked with the reason in the preview, the rest are imported when the officer presses Import once or twice, and the marked ones are not", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  const existing = await makeMember({ lastName: `Existing${t}` });
+  const good1 = { name: `Good One${t}`, email: `good1-${t}@example.test` };
+  const good2 = { name: `Good Two${t}`, email: `good2-${t}@example.test` };
+  const noName = { name: "", email: `noname-${t}@example.test` };
+  const badMail = { name: `Bad Email${t}`, email: `not an email ${t}` };
+  const dupInFile = {
+    name: `Dup Second${t}`,
+    email: good1.email.toUpperCase(),
+  };
+  const dupMember = {
+    name: `Dup Existing${t}`,
+    email: existing.email.toUpperCase(),
+  };
+  const all = [good1, noName, badMail, good2, dupInFile, dupMember];
+
+  await signIn(context, officer.email);
+  await openImport(page);
+  await toPreview(
+    page,
+    csvFile(csv([["Name", "Email"], ...all.map((r) => [r.name, r.email])])),
+  );
+
+  await expect(summary(page)).toContainText("2 ready");
+  await expect(main(page)).toContainText(/4 won.t import/);
+  await expect(page.getByRole("tab", { name: /^All/ })).toContainText("6");
+  await expect(page.getByRole("tab", { name: /^Won.t import/ })).toContainText(
+    "4",
+  );
+  const resultOf = (text: string, label: string) =>
+    expect(
+      previewRow(page, text).getByText(label, { exact: true }),
+    ).toBeVisible();
+  await resultOf(good1.name, "Ready");
+  await resultOf(good2.name, "Ready");
+  await resultOf(noName.email, "Missing name");
+  await resultOf(badMail.name, "Bad email");
+  await resultOf(dupInFile.name, "Duplicate");
+  await resultOf(dupMember.name, "Duplicate");
+  await shot(page, testInfo, "rows-marked");
+
+  // The tabs split them.
+  await click(page.getByRole("tab", { name: /^Won.t import/ }));
+  await expect(previewRow(page, badMail.name)).toBeVisible();
+  await expect(previewRow(page, dupMember.name)).toBeVisible();
+  await expect(previewRow(page, good1.name)).toHaveCount(0);
+  await click(page.getByRole("tab", { name: /^Ready/ }));
+  await expect(previewRow(page, good1.name)).toBeVisible();
+  await expect(previewRow(page, good2.name)).toBeVisible();
+  await expect(previewRow(page, badMail.name)).toHaveCount(0);
+
+  // Pressing the button twice quickly imports once.
+  const button = page.getByRole("button", { name: "Import 2 people" });
+  await button.evaluate((el) => {
+    (el as HTMLElement).style.outline = "3px solid #e5484d";
+  });
+  await button.dblclick();
+  await expect(page.getByText("2 people imported")).toBeVisible();
+
+  for (const [first, last] of [
+    ["Good", `One${t}`],
+    ["Good", `Two${t}`],
+  ] as const) {
+    expect(await memberWithName(first, last), last).toHaveLength(1);
+  }
+  expect(await memberRow(good1.email)).toHaveLength(1);
+  expect(await memberRow(noName.email)).toHaveLength(0);
+  expect(await memberRow(existing.email)).toHaveLength(1);
+  expect(await memberWithName("Dup", `Existing${t}`)).toHaveLength(0);
+  expect(await memberWithName("Dup", `Second${t}`)).toHaveLength(0);
+  expect(await memberWithName("Bad", `Email${t}`)).toHaveLength(0);
+});
+
+test("Confirm a row without an email shows No email in the preview, is imported as a record nobody contacts, and the invitation list shows it as No email, Imported with the date, with an Add email button", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  const nia = { name: `Nia Nobody${t}`, email: "" };
+  const pat = { name: `Pat Waiting${t}`, email: `pat-${t}@example.test` };
+
+  await signIn(context, officer.email);
+  await openImport(page);
+  await toPreview(
+    page,
+    csvFile(
+      csv([
+        ["Name", "Email"],
+        [nia.name, nia.email],
+        [pat.name, pat.email],
+      ]),
+    ),
+  );
+  // Both import, so both count as ready.
+  await expect(summary(page)).toContainText("2 ready");
+  await expect(
+    previewRow(page, nia.name).getByText("No email", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    previewRow(page, pat.name).getByText("Ready", { exact: true }),
+  ).toBeVisible();
+  await shot(page, testInfo, "no-email-in-preview");
+  await next(page, "Import 2 people");
+  await expect(page.getByText("2 people imported")).toBeVisible();
+
+  // Nia has no email, and nothing is queued for her; Pat's invitation is.
+  const [niaRow] = await memberWithName("Nia", `Nobody${t}`);
+  expect(niaRow, "Nia was imported").toBeTruthy();
+  expect(niaRow!.email).toBeNull();
+  expect(await invitationCount(niaRow!.id)).toBe(1);
+  expect(await queuedKindsFor(niaRow!.id)).toEqual([]);
+  const [patRow] = await memberRow(pat.email);
+  expect(await queuedKindsFor(patRow!.id)).toEqual(["invite-email-batch"]);
+
+  await click(control(page, "See invitations").first());
+  await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+  const row = invitationRow(page, nia.name);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("No email");
+  await expect(row).toContainText(`Imported ${shortDate()}`);
+  await expect(row.getByRole("button", { name: "Add email" })).toBeVisible();
+  await expect(
+    invitationRow(page, pat.name).getByRole("button", { name: "Add email" }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "no-email-in-list");
+
+  // One choice of the Show list is just these people.
+  await showOnly(page, /^No email/);
+  await expect(invitationRow(page, nia.name)).toBeVisible();
+  await expect(invitationRow(page, pat.name)).toHaveCount(0);
+});
+
+test("Confirm Add email on a person imported without one asks for an address in a dialog, sends them their invitation, and the row becomes waiting with that address", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  const nia = { name: `Nia Nobody${t}`, email: "" };
+  const address = `nia-${t}@example.test`;
+
+  await signIn(context, officer.email);
+  await importThroughTheScreens(page, [nia]);
+  await click(control(page, "See invitations").first());
+  await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+  await click(
+    invitationRow(page, nia.name).getByRole("button", { name: "Add email" }),
+  );
+
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: `Add an email for ${nia.name}` }),
+  ).toBeVisible();
+  const field = dialog.getByLabel("Email", { exact: true });
+  await expect(field).toHaveValue("");
+  await expect(
+    dialog.getByText("HQ sends a new invitation to this address."),
+  ).toBeVisible();
+  await shot(page, testInfo, "add-email");
+
+  // An empty address is refused and the dialog stays.
+  await click(dialog.getByRole("button", { name: "Send invitation" }));
+  await expect(
+    dialog.getByText("Enter an email address, like name@example.com."),
+  ).toBeVisible();
+
+  await field.fill(address);
+  await click(dialog.getByRole("button", { name: "Send invitation" }));
+  await expect(page.getByText(`Invitation sent to ${address}.`)).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  const row = invitationRow(page, nia.name);
+  await expect(row).toContainText(address);
+  await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Add email" })).toHaveCount(0);
+
+  const [saved] = await memberRow(address);
+  expect(saved, "the address was saved").toBeTruthy();
+  expect(await queuedKindsFor(saved!.id)).toEqual(["invite-email"]);
+});
+
+test("Confirm the Invitations page has an Import button that opens the first step, the second step goes back to the first, and Cancel returns to the invitations", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  await signIn(context, officer.email);
+  await page.goto(INVITATIONS);
+  await click(control(page, /^Import$/).first());
+  await expect(page).toHaveURL(new RegExp(`${IMPORT}$`));
+  await expectStep(page, 1, "Choose a file");
+
+  // Choosing a file goes to the columns; Back returns, and Cancel leaves.
+  await chooseFile(
+    page,
+    csvFile(
+      csv([
+        ["Name", "Email"],
+        [`Back Forth${t}`, ""],
+      ]),
+    ),
+  );
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
+  await next(page, "Back");
+  await expectStep(page, 1, "Choose a file");
+  await click(control(page, /^Cancel$/).first());
+  await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+});
+
+test("Confirm a file over 1,000 rows, a file that isn't a CSV and an empty file each show an error on the first step and don't move on", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  await signIn(context, officer.email);
+
+  const tooMany = csv([
+    ["Name", "Email"],
+    ...Array.from({ length: 1001 }, (_, i) => [
+      `Many Row${i}${t}`,
+      `many-${i}-${t}@example.test`,
+    ]),
+  ]);
+  const bad = [
+    ["too many rows", csvFile(tooMany)],
+    [
+      "not a CSV",
+      {
+        name: `photo-${t}.png`,
+        mimeType: "image/png",
+        buffer: Buffer.from([
+          0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1, 2,
+        ]),
+      },
+    ],
+    ["empty", csvFile("")],
+  ] as const;
+  for (const [what, file] of bad) {
+    await openImport(page);
+    await chooseFile(page, file);
+    await expect(
+      page.getByRole("alert").filter({ hasText: /\S/ }).first(),
+      what,
+    ).toBeVisible();
+    await expectStep(page, 1, "Choose a file");
+    await shot(page, testInfo, `error-${what.replace(/ /g, "-")}`);
+    // Nothing was read into the next step.
+    await expect(
+      page.getByRole("heading", { name: "Match columns" }),
+    ).toHaveCount(0);
+  }
+  expect(await memberWithName("Many", `Row0${t}`)).toHaveLength(0);
+});
+
+test("Confirm a file of exactly 1,000 rows goes through to the preview and offers to import all 1,000", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  await signIn(context, officer.email);
+  await openImport(page);
+  const text = csv([
+    ["Name", "Email"],
+    ...Array.from({ length: 1000 }, (_, i) => [
+      `Big Row${i}${t}`,
+      `big-${i}-${t}@example.test`,
+    ]),
+  ]);
+  await toPreview(page, csvFile(text));
+  await expect(summary(page)).toContainText(/1,?000 ready/);
+  await expect(
+    page.getByRole("button", { name: /^Import 1,?000 people$/ }),
+  ).toBeVisible();
+  // Nothing is saved by looking at it.
+  expect(await memberWithName("Big", `Row0${t}`)).toHaveLength(0);
+});
+
+test("Confirm a member without the permission to invite and import, and an officer who can only manage the roster, are refused the import page", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  await signIn(context, SEEDED.plain);
+  await expectRefused(page, IMPORT);
+
+  await context.clearCookies();
+  const officer = await makeOfficer(`Roster${t}`);
+  await signIn(context, officer.email);
+  await expectRefused(page, IMPORT);
+});

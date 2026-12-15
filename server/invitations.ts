@@ -1,8 +1,9 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { invitations, members } from "./db/schema.ts";
+import { queueSideEffect } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
 
@@ -12,10 +13,17 @@ import { memberName, memberNameColumns } from "./members/name.ts";
 /** The outbox kind of the email that carries a link. */
 export const INVITE_EMAIL_KIND = "invite-email";
 
+/** The outbox kind of a batch of invitation emails, from an import. */
+export const INVITE_BATCH_KIND = "invite-email-batch";
+
+/** How many invitations one batch row holds. */
+export const INVITE_BATCH_SIZE = 25;
+
 /** How long a link works. */
 export const INVITATION_DAYS = 7;
 
-export type InvitationState = "waiting" | "accepted" | "bouncing" | "expired";
+export type InvitationState =
+  "waiting" | "accepted" | "bouncing" | "expired" | "no-email";
 
 export type InvitationRow = {
   id: string;
@@ -51,8 +59,11 @@ function stateOf(row: {
   acceptedAt: Date | null;
   bouncedAt: Date | null;
   expiresAt: Date;
+  email: string | null;
 }): InvitationState {
   if (row.acceptedAt) return "accepted";
+  // Imported without an email: nobody is contacted until one is added.
+  if (!row.email) return "no-email";
   if (row.bouncedAt) return "bouncing";
   return row.expiresAt <= now() ? "expired" : "waiting";
 }
@@ -60,11 +71,12 @@ function stateOf(row: {
 const ORDER: Record<InvitationState, number> = {
   bouncing: 0,
   expired: 1,
-  waiting: 2,
-  accepted: 3,
+  "no-email": 2,
+  waiting: 3,
+  accepted: 4,
 };
 
-/** Every invitation: bouncing first, then expired, waiting and accepted, each newest first. */
+/** Every invitation: bouncing first, then expired, no email, waiting and accepted, each newest first. */
 export async function listInvitations(db: Database): Promise<InvitationRow[]> {
   const rows = await db
     .select({
@@ -153,4 +165,47 @@ export async function emailOwner(
     name: memberName(owner),
     invitationId: owner.acceptedAt ? null : owner.invitationId,
   };
+}
+
+/** Queues the email for a link just made: ids and the one-time token, which the handler forgets once it's sent. */
+export async function queueInvitationEmail(
+  tx: Database,
+  invitationId: string,
+  token: string,
+) {
+  const sendId = randomUUID();
+  await queueSideEffect(tx, {
+    key: `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`,
+    kind: INVITE_EMAIL_KIND,
+    payload: { invitationId, sendId, token },
+  });
+}
+
+/** What a new link sets on its invitation, and the token it holds. */
+export function newLink(actorId: string) {
+  const { token, tokenHash } = newInvitationToken();
+  const sentAt = now();
+  return {
+    token,
+    columns: {
+      tokenHash,
+      sentAt,
+      expiresAt: invitationExpiry(sentAt),
+      invitedByMemberId: actorId,
+    },
+  };
+}
+
+/** Replaces an invitation's link, so the old one stops working, and queues the email. */
+export async function sendAgain(
+  tx: Database,
+  invitationId: string,
+  actorId: string,
+) {
+  const { token, columns } = newLink(actorId);
+  await tx
+    .update(invitations)
+    .set(columns)
+    .where(eq(invitations.id, invitationId));
+  await queueInvitationEmail(tx, invitationId, token);
 }

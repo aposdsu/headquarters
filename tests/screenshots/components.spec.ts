@@ -273,3 +273,18 @@ test("groups: what changes box", async ({ page }) => {
   await page.goto("/test/components/groups");
   await expect(page.getByTestId("affected")).toHaveScreenshot("affected.png");
 });
+
+// Importing a spreadsheet: the step indicator, the file field and the
+// preview's result labels.
+for (const part of [
+  "step-indicator",
+  "file-field-empty",
+  "file-field-chosen",
+  "file-field-error",
+  "import-results",
+]) {
+  test(`import: ${part}`, async ({ page }) => {
+    await page.goto("/test/components/import");
+    await expect(page.getByTestId(part)).toHaveScreenshot(`import-${part}.png`);
+  });
+}
