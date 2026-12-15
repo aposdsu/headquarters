@@ -86,7 +86,12 @@ export function CellEditor({
         <select
           {...shared}
           value=""
-          onChange={(e) => onChange([...held, e.target.value].sort().join(","))}
+          onChange={(e) => {
+            // Not every browser focuses a select on picking, and a text cell
+            // left focused would still take the next Escape.
+            e.target.focus();
+            onChange([...held, e.target.value].sort().join(","));
+          }}
         >
           <option value="" disabled>
             Add a position
