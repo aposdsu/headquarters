@@ -5,24 +5,23 @@ import { getRequestActor } from "@/server/request";
 
 // The link in a push notification or an email (DESIGN.md › Bell and
 // notifications): marks that notification read and goes to what it's about.
-// Not a page anyone sees, so it's a route: an unknown or someone else's
-// notification must answer a real 404, which a page can't once it has started
-// streaming. The proxy sends someone who isn't signed in to sign in and back,
-// and answers 404 while the feature is off.
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
+// Not a page anyone sees. It sits outside the shell's layout, so an unknown
+// or someone else's notification answers a real 404: inside the shell the
+// response has started streaming by then. The proxy sends someone who isn't
+// signed in to sign in and back, and answers 404 while the feature is off.
+export const instant = false;
+
+export default async function OpenNotification({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const { id } = await params;
   const result = await openNotification(getDb(), await getRequestActor(), {
     id,
   });
   if (!result.ok) {
-    if (result.error === "not-signed-in") {
-      const signIn = new URL("/", request.url);
-      signIn.searchParams.set("next", new URL(request.url).pathname);
-      redirect(signIn.pathname + signIn.search);
-    }
+    if (result.error === "not-signed-in") redirect("/");
     notFound();
   }
   const { href } = result.data;

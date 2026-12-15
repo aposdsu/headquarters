@@ -92,7 +92,12 @@ export function DatePicker({
       >
         {chosen ? format(chosen, "EEE, MMM d") : "Date"}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[280px] p-3">
+      <PopoverContent
+        align="start"
+        // No exit animation: choosing a day closes it at once, so the next key
+        // press (Escape, for the panel it sits in) reaches that panel.
+        className="w-[280px] p-3 data-[state=closed]:animate-none"
+      >
         <div className="mb-2 flex items-center justify-between">
           <div aria-live="polite" className="font-semibold">
             {format(month, "MMMM yyyy")}

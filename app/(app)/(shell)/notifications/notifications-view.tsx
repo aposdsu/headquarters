@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
-import { cn, saved } from "@/lib/utils";
+import { saved } from "@/lib/utils";
 import {
   filterCount,
   NO_FILTERS,
@@ -411,12 +411,9 @@ export function NotificationsView({
         <section
           aria-label="Notifications"
           aria-busy={loadingMore || refreshing}
-          className={cn(
-            "overflow-hidden rounded-md border border-border-default bg-canvas",
-            refreshing && "opacity-60",
-          )}
+          className="overflow-hidden rounded-md border border-border-default bg-canvas"
         >
-          {sections.map((group) => (
+          {(refreshing ? [] : sections).map((group) => (
             <div key={group.heading}>
               <h2 className="border-y border-border-default bg-canvas-subtle px-4 py-2 text-[13px] leading-[18px] text-fg-muted first:border-t-0 md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]">
                 {group.heading}
@@ -437,7 +434,7 @@ export function NotificationsView({
               </ul>
             </div>
           ))}
-          {loadingMore && <SkeletonRows />}
+          {(loadingMore || refreshing) && <SkeletonRows />}
           {loadError && (
             <div className="border-t border-border-default p-4">
               <Flash
