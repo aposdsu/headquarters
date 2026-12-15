@@ -8,6 +8,7 @@ import {
   PanelLeft,
   Settings,
   Shield,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -25,6 +26,7 @@ const GROUP_ICONS = {
   calendar: Calendar,
   settings: Settings,
   "panel-left": PanelLeft,
+  users: Users,
   "calendar-range": CalendarRange,
 };
 

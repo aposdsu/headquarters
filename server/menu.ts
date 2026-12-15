@@ -358,12 +358,13 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 ];
 
 /**
- * Pages below a top-level page with form pages of their own, whose way back
- * names them (DESIGN.md › Member settings › Layout: Change password goes
- * back to Account).
+ * Form pages opened from a Settings group, whose way back is that group
+ * rather than Settings (DESIGN.md › Chapter settings › Layout, and Member
+ * settings › Layout: Change password goes back to Account).
  */
-const GROUP_PAGES: readonly Page[] = [
+const SETTINGS_FORMS: readonly Page[] = [
   { label: "Account", href: "/settings/account" },
+  { label: "Account types", href: "/settings/chapter/account-types" },
 ];
 
 /**
@@ -388,7 +389,9 @@ export function parentOf(
 ): Page | null {
   const pages: Page[] = [...menu.flatMap((g) => g.items), ...OTHER_TOP_LEVEL];
   if (pages.some((p) => p.href === pathname)) return null;
-  const parents = [...pages, ...GROUP_PAGES].filter(
+  const form = SETTINGS_FORMS.find((p) => pathname.startsWith(`${p.href}/`));
+  if (form) return form;
+  const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );
   return parents.sort((a, b) => b.href.length - a.href.length)[0] ?? null;
