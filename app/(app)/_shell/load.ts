@@ -24,6 +24,7 @@ import {
 import { getMenuSettings } from "@/server/menu-settings";
 import { newCount } from "@/server/notifications/read";
 import { can } from "@/server/permissions/check";
+import { setupFinished } from "@/server/setup";
 import { memberSeesSystemPage } from "@/server/system-access";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
@@ -100,6 +101,10 @@ export async function loadShell(): Promise<Shell | null> {
         isOn: (f) => on.has(f),
         canSeeSystemPage:
           access.isAdmin && (await memberSeesSystemPage(db, actor.memberId)),
+        setupPending:
+          access.isAdmin &&
+          on.has("chapter-setup") &&
+          !(await setupFinished(db)),
       },
       menuSettings,
     ),

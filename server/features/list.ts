@@ -52,10 +52,10 @@ export const FEATURES = [
     label: "Chapter setup",
     // Placeholder copy, not yet worded by the designer.
     covers:
-      "Settings for the chapter: its name, time zone, logo and color, and the menu's pages and links",
+      "The setup checklist and the settings for the chapter: its name, time zone, logo and color, and the menu's pages and links",
     // Settings itself isn't behind it: the Chapter groups only show while
     // it's on (app/(app)/(shell)/settings/groups.ts).
-    paths: ["/settings/chapter"],
+    paths: ["/setup", "/settings/chapter"],
   },
   {
     name: "force-password-reset",

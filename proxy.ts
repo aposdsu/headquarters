@@ -77,6 +77,7 @@ export const config = {
   // Auth's API need neither.
   matcher: [
     "/((?!_next/static|_next/image|api/|favicon.ico).*)",
+    "/setup/:path*",
     "/settings/chapter/:path*",
     "/settings/google-calendar/:path*",
     "/notifications/:path*",

@@ -1,0 +1,57 @@
+import Link from "next/link";
+import { Flash } from "@/components/ui/flash";
+import { getDb } from "@/server/db";
+import { requireFeature } from "@/server/features/page";
+import { listGroups } from "@/server/groups";
+import { getRequestAccess } from "@/server/request";
+import { leaders } from "@/server/setup";
+import { Page } from "../../../_shell/page-frame";
+import { NoPermission } from "../../settings/frame";
+import { LeadersForm } from "./leaders-form";
+
+// The checklist's own step: which group is the executive board, and which
+// position is the Treasurer. Both are picked, never guessed from a name.
+export const instant = false;
+
+export default async function LeadersPage() {
+  await requireFeature("chapter-setup");
+  const access = await getRequestAccess();
+  if (!access?.isAdmin) {
+    return (
+      <Page title="Executive board and Treasurer" width="form">
+        <NoPermission />
+      </Page>
+    );
+  }
+  const db = getDb();
+  const groups = await listGroups(db, null);
+  const { board, treasurer } = await leaders(db, groups);
+  const withPositions = groups.filter((g) => g.positions.length > 0);
+
+  return (
+    <Page title="Executive board and Treasurer" width="form">
+      {withPositions.length === 0 ? (
+        <Flash
+          variant="attention"
+          action={
+            <Link href="/groups" className="text-link">
+              Groups and positions
+            </Link>
+          }
+        >
+          Add groups and positions first.
+        </Flash>
+      ) : (
+        <LeadersForm
+          groups={groups.map((g) => ({
+            id: g.id,
+            name: g.name,
+            positions: g.positions.map((p) => ({ id: p.id, name: p.name })),
+          }))}
+          groupId={board?.id ?? ""}
+          positionId={treasurer?.id ?? ""}
+        />
+      )}
+    </Page>
+  );
+}
