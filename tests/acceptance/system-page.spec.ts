@@ -274,20 +274,28 @@ test("Confirm Neon is read when the page opens and on Read again, and never whil
   await setNeon(withinLimit);
   await setBackups([30]);
   await signInMember(context, { admin: true, grant: true });
+  // Other specs open the page too, so the fake's counter can rise for reasons
+  // of their own: it must rise by at least one here, and the "never in the
+  // background" half is read from the browser's own network traffic.
   const before = await neonReads();
   await page.goto("/system");
-  await expect(meter(page, /Compute hours/)).toBeVisible();
-  const opened = await neonReads();
-  expect(opened).toBe(before + 1);
+  await expect(meter(page, /Compute hours/)).toHaveAttribute(
+    "aria-valuetext",
+    /71\.3 of 100 used/,
+  );
+  expect(await neonReads()).toBeGreaterThanOrEqual(before + 1);
 
+  const requests: string[] = [];
+  page.on("request", (r) => requests.push(r.url()));
   await page.waitForTimeout(3_000);
-  expect(await neonReads(), "nothing reads in the background").toBe(opened);
+  expect(requests, "the open page makes no requests on its own").toEqual([]);
 
+  const beforeAgain = await neonReads();
   await setNeon({ hours: 72.1 });
   await click(control(page, "Read again"));
   await expect(meter(page, /Compute hours/)).toHaveAttribute(
     "aria-valuetext",
     /72\.1 of 100 used/,
   );
-  expect(await neonReads()).toBe(opened + 1);
+  expect(await neonReads()).toBeGreaterThanOrEqual(beforeAgain + 1);
 });
