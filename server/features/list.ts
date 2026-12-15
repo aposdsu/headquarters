@@ -26,6 +26,15 @@ export const FEATURES = [
     paths: ["/admin/audit"],
   },
   {
+    name: "backup-overdue-email",
+    label: "Backup overdue email",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The daily email to the system admin and the advisor when the nightly backup is more than 48 hours old",
+    // It sends email and has no pages.
+    paths: [],
+  },
+  {
     name: "calendar-reading",
     label: "Calendar reading",
     covers:
