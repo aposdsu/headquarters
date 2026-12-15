@@ -1,0 +1,66 @@
+// The audit log's "Kind of change" filter: each kind is the actions whose
+// names start with one of its prefixes. An action outside every kind still
+// shows under "All changes".
+
+export const KINDS = [
+  {
+    value: "signups",
+    label: "Sign-ups and attendance",
+    prefixes: ["signups.", "attendance."],
+  },
+  { value: "credit", label: "Credit", prefixes: ["credit."] },
+  { value: "events", label: "Events", prefixes: ["events."] },
+  {
+    value: "members",
+    label: "Members and profiles",
+    prefixes: ["members.", "account-types."],
+  },
+  {
+    value: "permissions",
+    label: "Permissions and positions",
+    prefixes: ["groups.", "permissions.", "positions."],
+  },
+  { value: "money", label: "Money", prefixes: ["money.", "payments."] },
+  {
+    value: "settings",
+    label: "Settings",
+    prefixes: [
+      "chapter-settings.",
+      "menu.",
+      "terms.",
+      "requirements.",
+      "google-",
+      "feature-switches.",
+    ],
+  },
+  {
+    value: "security",
+    label: "Sign-in and security",
+    prefixes: ["sign-in.", "accounts."],
+  },
+] as const;
+
+export type Kind = (typeof KINDS)[number]["value"];
+
+export function isKind(value: string): value is Kind {
+  return KINDS.some((k) => k.value === value);
+}
+
+/** The "Dates" filter's choices; "custom" uses the From and To dates. */
+export const DATE_CHOICES = [
+  { value: "any", label: "Any time" },
+  { value: "today", label: "Today" },
+  { value: "7d", label: "Last 7 days" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "term", label: "This term" },
+  { value: "custom", label: "Choose dates…" },
+] as const;
+
+export type DateChoice = (typeof DATE_CHOICES)[number]["value"];
+
+export function isDateChoice(value: string): value is DateChoice {
+  return DATE_CHOICES.some((d) => d.value === value);
+}
+
+/** The person filter's value for changes made by a developer's command. */
+export const SYSTEM_ADMIN = "system-admin";

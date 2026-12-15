@@ -194,6 +194,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/admin/audit",
         icon: "scroll-text",
         anyOf: ["see-the-audit-log"],
+        feature: "audit-log",
       },
       {
         label: "Setup checklist",

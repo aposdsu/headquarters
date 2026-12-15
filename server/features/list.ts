@@ -19,6 +19,13 @@ type Entry = {
 
 export const FEATURES = [
   {
+    name: "audit-log",
+    label: "Audit log",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "The audit log page: every change in HQ, who made it and when",
+    paths: ["/admin/audit"],
+  },
+  {
     name: "calendar-reading",
     label: "Calendar reading",
     covers:
