@@ -48,6 +48,9 @@ export const members = pgTable(
     // The birthday without its year, which profiles never show.
     birthdayMonth: smallint("birthday_month"),
     birthdayDay: smallint("birthday_day"),
+    // Their id on APOonline, the national site, set by its import so a second
+    // import finds them instead of adding them again. No profile shows it.
+    apoonlineId: text("apoonline_id").unique(),
     // The account they sign in with, once they have one.
     accountId: text("account_id")
       .unique()
@@ -952,5 +955,94 @@ export const credits = pgTable(
     check("credits_amount", sql`${t.amount} >= 0`),
     index("credits_requirement_term_idx").on(t.requirementId, t.termId),
     index("credits_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * The fields a profile shows, in the order it shows them. HQ's built-in
+ * fields have a `key` and can't be renamed, moved or deleted; the chapter
+ * adds its own after them.
+ */
+export const profileFields = pgTable(
+  "profile_fields",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // "phone", "birth-year": which built-in field this is. Null for the
+    // chapter's own fields.
+    key: text("key").unique(),
+    name: text("name").notNull(),
+    // "short-text", "paragraph", "date" or "choice".
+    kind: text("kind").notNull(),
+    // A choice field's options, in order.
+    options: jsonb("options").$type<string[]>().notNull().default([]),
+    // Who sees it: "everyone", "some" (the audience below), "officers" or
+    // "private". The member and officers who manage the roster always do.
+    visibility: text("visibility").notNull(),
+    audience: jsonb("audience")
+      .$type<{
+        accountTypeIds: string[];
+        groupIds: string[];
+        positionIds: string[];
+      }>()
+      .notNull()
+      .default({ accountTypeIds: [], groupIds: [], positionIds: [] }),
+    // "chapter": everyone's answer shows to the people above. "member": that's
+    // where each member starts, and they choose for their own answer.
+    whoDecides: text("who_decides").notNull(),
+    // "member-and-officers" (officers who manage the roster), "only-officers",
+    // or "nobody" for what only an import fills.
+    whoEdits: text("who_edits").notNull(),
+    // Onboarding asks new members for it.
+    askDuringOnboarding: boolean("ask_during_onboarding")
+      .notNull()
+      .default(false),
+    sortOrder: integer("sort_order").notNull(),
+  },
+  (t) => [
+    check(
+      "profile_fields_kind",
+      sql`${t.kind} in ('short-text', 'paragraph', 'date', 'choice')`,
+    ),
+    check(
+      "profile_fields_visibility",
+      sql`${t.visibility} in ('everyone', 'some', 'officers', 'private')`,
+    ),
+    check(
+      "profile_fields_who_decides",
+      sql`${t.whoDecides} in ('chapter', 'member')`,
+    ),
+    check(
+      "profile_fields_who_edits",
+      sql`${t.whoEdits} in ('member-and-officers', 'only-officers', 'nobody')`,
+    ),
+  ],
+);
+
+/**
+ * A member's answer to a profile field, and who they chose to show it to.
+ * The built-in name, pronouns, phone, email and birthday keep their values
+ * on members; their rows here hold only the member's choice.
+ */
+export const profileAnswers = pgTable(
+  "profile_answers",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    fieldId: uuid("field_id")
+      .notNull()
+      .references(() => profileFields.id, { onDelete: "cascade" }),
+    value: text("value"),
+    // For a field each member decides: "everyone", "some" (the field's
+    // audience), "officers" or "private". Null follows the field.
+    visibility: text("visibility"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.fieldId] }),
+    index("profile_answers_field_idx").on(t.fieldId),
+    check(
+      "profile_answers_visibility",
+      sql`${t.visibility} in ('everyone', 'some', 'officers', 'private')`,
+    ),
   ],
 );
