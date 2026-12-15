@@ -1,0 +1,142 @@
+"use client";
+
+import { CircleAlert, FileSpreadsheet, Trash2, Upload } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import { Button } from "./button";
+import { TYPE } from "./type";
+
+// The file upload field for one file that HQ reads in the browser and never
+// uploads: a button on phones, a drop area on tablets and desktops, and once
+// a file is chosen, a row with Replace and a trash button.
+
+export type ChosenFile = { name: string; detail: string };
+
+export function FileUploadField({
+  id,
+  label,
+  hint,
+  accept,
+  file,
+  error,
+  onChoose,
+  onRemove,
+}: {
+  id: string;
+  label: string;
+  hint: ReactNode;
+  accept: string;
+  file: ChosenFile | null;
+  /** Why the last file couldn't be used. */
+  error?: string;
+  onChoose: (file: File) => void;
+  onRemove: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const pick = () => input.current?.click();
+  const choose = (chosen?: File) => {
+    if (chosen) onChoose(chosen);
+  };
+  return (
+    <div>
+      <label htmlFor={id} className="sr-only">
+        {label}
+      </label>
+      <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
+        {hint}
+      </p>
+      <input
+        ref={input}
+        id={id}
+        type="file"
+        accept={accept}
+        aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
+        className="sr-only"
+        onChange={(e) => {
+          const chosen = e.target.files?.[0];
+          e.target.value = "";
+          choose(chosen);
+        }}
+      />
+      {!file && (
+        <div className="mt-2">
+          <Button className="w-full md:hidden" onClick={pick}>
+            <Upload aria-hidden />
+            Choose file
+          </Button>
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(false);
+              choose(e.dataTransfer.files[0]);
+            }}
+            className={cn(
+              "hidden flex-col items-center gap-2 rounded-md border p-6 text-center md:flex",
+              over
+                ? "border-accent-emphasis bg-accent-muted"
+                : "border-dashed border-border-field bg-canvas-subtle",
+            )}
+          >
+            <Upload aria-hidden className="size-6 text-fg-muted" />
+            <p>
+              {over ? (
+                "Drop to upload"
+              ) : (
+                <>
+                  Drag a file here or{" "}
+                  <button type="button" onClick={pick} className="text-link">
+                    choose a file
+                  </button>
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+      )}
+      {file && (
+        <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
+          <li className="flex items-center gap-3 px-4 py-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted">
+              <FileSpreadsheet aria-hidden className="size-4 text-fg-muted" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={cn("block truncate", TYPE.itemTitle)}>
+                {file.name}
+              </span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {file.detail}
+              </span>
+            </span>
+            <Button size="small" onClick={pick}>
+              Replace
+            </Button>
+            <Button
+              variant="invisible"
+              size="icon"
+              aria-label={`Remove ${file.name}`}
+              onClick={onRemove}
+            >
+              <Trash2 aria-hidden className="text-fg-muted" />
+            </Button>
+          </li>
+        </ul>
+      )}
+      {error && (
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className={cn("mt-2 flex gap-2 text-danger-fg", TYPE.small)}
+        >
+          <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

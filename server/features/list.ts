@@ -97,10 +97,11 @@ export const FEATURES = [
     name: "invitations",
     label: "Invitations",
     // Placeholder copy, not yet worded by the designer.
-    covers: "Inviting a person by email, and the list of invitations",
+    covers:
+      "Inviting a person by email, importing a spreadsheet of people, and the list of invitations",
     // Listed before the roster, whose "/members" it sits under: the first
     // match wins.
-    paths: ["/members/invitations"],
+    paths: ["/members/invitations", "/members/import"],
   },
   {
     name: "roster",

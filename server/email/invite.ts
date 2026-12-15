@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
@@ -6,6 +6,7 @@ import type { Database } from "../db/index.ts";
 import { invitations, members, outbox } from "../db/schema.ts";
 import {
   findInvitationByToken,
+  INVITE_BATCH_KIND,
   INVITE_EMAIL_KIND,
   invitationLink,
 } from "../invitations.ts";
@@ -44,50 +45,103 @@ export function inviteEmail(input: {
   };
 }
 
-export function sendInvitationEmail(
-  send: typeof sendEmails = sendEmails,
-): Handler {
+type Send = typeof sendEmails;
+
+/**
+ * Emails one invitation's current link. Nothing is sent when a newer link, an
+ * acceptance or a missing address makes this one pointless.
+ */
+async function emailInvitation(
+  db: Database,
+  send: Send,
+  {
+    invitationId,
+    sendId,
+    token,
+  }: { invitationId: string; sendId: string; token: string },
+) {
+  const key = `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`;
+  const current = await findInvitationByToken(db, token);
+  if (current?.id !== invitationId) return;
+  const [row] = await db
+    .select({
+      ...memberNameColumns,
+      address: members.email,
+      invitedBy: invitations.invitedByMemberId,
+    })
+    .from(invitations)
+    .innerJoin(members, eq(members.id, invitations.memberId))
+    .where(eq(invitations.id, invitationId));
+  if (!row?.address) return;
+  const settings = await getChapterSettings(db);
+  const app = appName(settings);
+  await send({
+    db,
+    jobKey: key,
+    emails: [
+      inviteEmail({
+        app,
+        chapter: settings.name,
+        inviter: await inviterName(db, row.invitedBy),
+        to: { name: memberName(row), address: row.address },
+        url: invitationLink(token),
+        until: formatChapterTime(
+          current.expiresAt,
+          settings.timeZone,
+          "EEE, MMM d",
+        ),
+      }),
+    ],
+  });
+}
+
+export function sendInvitationEmail(send: Send = sendEmails): Handler {
   return async ({ payload, db }) => {
     const { invitationId, sendId, token } = Payload.parse(payload);
     if (!token) return;
-    const key = `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`;
-    // Only the invitation's current link is sent: a newer one, or an
-    // accepted invitation, makes this one pointless.
-    const current = await findInvitationByToken(db, token);
-    if (current?.id === invitationId) {
-      const [row] = await db
-        .select({
-          ...memberNameColumns,
-          address: members.email,
-          invitedBy: invitations.invitedByMemberId,
-        })
-        .from(invitations)
-        .innerJoin(members, eq(members.id, invitations.memberId))
-        .where(eq(invitations.id, invitationId));
-      if (row?.address) {
-        const settings = await getChapterSettings(db);
-        const app = appName(settings);
-        await send({
-          db,
-          jobKey: key,
-          emails: [
-            inviteEmail({
-              app,
-              chapter: settings.name,
-              inviter: await inviterName(db, row.invitedBy),
-              to: { name: memberName(row), address: row.address },
-              url: invitationLink(token),
-              until: formatChapterTime(
-                current.expiresAt,
-                settings.timeZone,
-                "EEE, MMM d",
-              ),
-            }),
-          ],
-        });
-      }
+    await emailInvitation(db, send, { invitationId, sendId, token });
+    await forgetToken(db, `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`, {
+      invitationId,
+      sendId,
+    });
+  };
+}
+
+const BatchPayload = z.object({
+  batchId: z.string().min(1),
+  invitations: z.array(Payload),
+});
+
+/**
+ * One outbox row holds a batch of an import's invitations: one step per
+ * person, so a retry after a failure emails only the people not yet reached.
+ */
+export function sendInvitationBatch(send: Send = sendEmails): Handler {
+  return async ({ payload, step, db }) => {
+    const { batchId, invitations: batch } = BatchPayload.parse(payload);
+    for (const { invitationId, sendId, token } of batch) {
+      if (!token) continue;
+      await step(`email:${invitationId}`, () =>
+        emailInvitation(db, send, { invitationId, sendId, token }),
+      );
     }
-    await forgetToken(db, key, { invitationId, sendId });
+    await db
+      .update(outbox)
+      .set({
+        payload: {
+          batchId,
+          invitations: batch.map(({ invitationId, sendId }) => ({
+            invitationId,
+            sendId,
+          })),
+        },
+      })
+      .where(
+        and(
+          eq(outbox.kind, INVITE_BATCH_KIND),
+          sql`${outbox.payload}->>'batchId' = ${batchId}`,
+        ),
+      );
   };
 }
 

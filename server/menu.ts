@@ -394,6 +394,17 @@ const SETTINGS_FORMS: readonly Page[] = [
 ];
 
 /**
+ * Pages whose way back isn't the top-level page their address sits under:
+ * importing people goes back to Membership.
+ */
+const WAY_BACK: readonly { from: string; to: Page }[] = [
+  {
+    from: "/members/import",
+    to: { label: "Membership", href: "/members/invitations" },
+  },
+];
+
+/**
  * Whether the address is a signed-in page or one below it: every page in
  * the menu, whoever may see it, and the other top-level pages. Home (`/`)
  * isn't, since signed out it's the sign-in screen.
@@ -417,6 +428,8 @@ export function parentOf(
   if (pages.some((p) => p.href === pathname)) return null;
   const form = SETTINGS_FORMS.find((p) => pathname.startsWith(`${p.href}/`));
   if (form) return form;
+  const back = WAY_BACK.find((w) => pathname === w.from);
+  if (back) return back.to;
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );

@@ -9,14 +9,15 @@ import type { EmailOwner } from "@/server/invitations";
 import { changeEmail } from "./actions";
 import { EmailField } from "./email-form";
 
-// Fix the email for someone whose invitation bounced, or change it for
-// someone still waiting: saving sends a new invitation to the new address.
+// Fix the email for someone whose invitation bounced, change it for someone
+// still waiting, or add one for a person imported without: saving sends a
+// new invitation to the address.
 
 export function EmailDialog({
   memberId,
   name,
   current,
-  bounced,
+  kind,
   profilesOn,
   onClose,
   onShowInvitation,
@@ -24,8 +25,8 @@ export function EmailDialog({
   memberId: string;
   name: string;
   current: string;
-  /** The address bounced: "Fix", where a waiting one is "Change". */
-  bounced: boolean;
+  /** "fix" a bounced address, "change" a waiting one, "add" one that's missing. */
+  kind: "fix" | "change" | "add";
   profilesOn: boolean;
   onClose: () => void;
   onShowInvitation: (invitationId: string) => void;
@@ -67,7 +68,11 @@ export function EmailDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent
-        title={`${bounced ? "Fix" : "Change"} the email for ${name}`}
+        title={
+          kind === "add"
+            ? `Add an email for ${name}`
+            : `${kind === "fix" ? "Fix" : "Change"} the email for ${name}`
+        }
         onInteractOutside={(e) => saving && e.preventDefault()}
         onEscapeKeyDown={(e) => saving && e.preventDefault()}
         footer={

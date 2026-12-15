@@ -1,0 +1,440 @@
+"use client";
+
+import { CircleAlert, Users } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Page } from "@/app/(app)/_shell/page-frame";
+import { buttonClass } from "@/components/ui/button";
+import {
+  FileUploadField,
+  type ChosenFile,
+} from "@/components/ui/file-upload-field";
+import { Select } from "@/components/ui/select";
+import { StatusLabel } from "@/components/ui/status-label";
+import { StepIndicator } from "@/components/ui/step-indicator";
+import { TYPE } from "@/components/ui/type";
+import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { cn, within15s } from "@/lib/utils";
+import { FormButtons } from "../form-buttons";
+import { preview, runImport } from "./actions";
+import {
+  guessMapping,
+  hasName,
+  mappedRows,
+  readFile,
+  type Field,
+  type Sheet,
+} from "./read-csv";
+
+// Import a spreadsheet, in four steps. The file is read in this browser and
+// kept only in this page's memory: HQ receives the matched name and email
+// cells, never the file. Reloading the page starts over at step 1.
+// Placeholder copy where the design has none, such as the file errors.
+
+type Result = "ready" | "no-email" | "bad-email" | "missing-name" | "duplicate";
+type Previewed = {
+  rows: { result: Result }[];
+  ready: number;
+  wontImport: number;
+};
+type Tab = "all" | "ready" | "wont";
+
+const TITLE = [
+  "Choose a file",
+  "Match columns",
+  "Check the preview",
+  "Done",
+] as const;
+
+const FIELD_OPTIONS = [
+  { value: "name", label: "Name" },
+  { value: "first", label: "First name" },
+  { value: "last", label: "Last name" },
+  { value: "email", label: "Email" },
+  { value: "skip", label: "Don't import" },
+];
+
+const RESULT: Record<
+  Result,
+  { text: string; variant: "success" | "danger" | "default" }
+> = {
+  ready: { text: "Ready", variant: "success" },
+  "no-email": { text: "No email", variant: "default" },
+  "bad-email": { text: "Bad email", variant: "danger" },
+  "missing-name": { text: "Missing name", variant: "danger" },
+  duplicate: { text: "Duplicate", variant: "danger" },
+};
+
+const wont = (r: Result) =>
+  r === "bad-email" || r === "missing-name" || r === "duplicate";
+
+const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+
+export function ImportFlow({
+  accountTypeId,
+}: {
+  accountTypeId: string | null;
+}) {
+  const router = useRouter();
+  const [step, setStep] = useState(1);
+  const [file, setFile] = useState<ChosenFile | null>(null);
+  const [fileError, setFileError] = useState<string>();
+  const [sheet, setSheet] = useState<(Sheet & { ids: string[] }) | null>(null);
+  const [mapping, setMapping] = useState<Field[]>([]);
+  const [mappingError, setMappingError] = useState<string>();
+  const [checked, setChecked] = useState<Previewed | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [tab, setTab] = useState<Tab>("all");
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState(0);
+  // One id for this import, so a double submit or a retry imports once.
+  const [importId] = useState(() => crypto.randomUUID());
+
+  // Each step has its own address, so the browser's back button works. The
+  // file isn't kept, so an address past step 1 only works while the page is.
+  const go = useCallback((next: number) => {
+    window.history.pushState(
+      { step: next },
+      "",
+      next === 1 ? "/members/import" : `/members/import?step=${next}`,
+    );
+    setStep(next);
+    requestAnimationFrame(() => document.getElementById("page-title")?.focus());
+  }, []);
+  useEffect(() => {
+    // A reload on a later step lands on step 1: the file is gone.
+    if (window.location.search) {
+      window.history.replaceState(null, "", "/members/import");
+    }
+    const back = (e: PopStateEvent) => setStep(e.state?.step ?? 1);
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+
+  async function choose(chosen: File) {
+    setFileError(undefined);
+    const read = await readFile(chosen);
+    if ("error" in read) {
+      setFileError(read.error);
+      return;
+    }
+    setFile({
+      name: chosen.name,
+      detail: `CSV · ${people(read.sheet.records.length)}`,
+    });
+    setSheet({
+      ...read.sheet,
+      ids: read.sheet.records.map(() => crypto.randomUUID()),
+    });
+    setMapping(guessMapping(read.sheet));
+    setChecked(null);
+  }
+
+  function remove() {
+    setFile(null);
+    setSheet(null);
+    setFileError(undefined);
+    setChecked(null);
+  }
+
+  function setField(column: number, field: Field) {
+    // A field belongs to one column: giving it to this one frees the other.
+    setMapping((m) =>
+      m.map((f, i) =>
+        i === column ? field : field !== "skip" && f === field ? "skip" : f,
+      ),
+    );
+    setMappingError(undefined);
+    setChecked(null);
+  }
+
+  async function toPreview() {
+    if (!sheet || checking) return;
+    if (!hasName(mapping)) {
+      setMappingError("Match a column to Name.");
+      return;
+    }
+    setChecking(true);
+    try {
+      const result = await within15s(
+        preview({ rows: mappedRows(sheet, mapping) }),
+      );
+      if (!result.ok) throw new Error(result.error);
+      setChecked(result.data);
+      setTab("all");
+      go(3);
+    } catch {
+      toast.error("Couldn't check the file. Try again.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function save() {
+    if (!sheet || !checked || !accountTypeId || importing) return;
+    setImporting(true);
+    try {
+      const rows = mappedRows(sheet, mapping).map((r, i) => ({
+        id: sheet.ids[i],
+        ...r,
+      }));
+      const result = await within15s(
+        runImport({ id: importId, rows, accountTypeId }),
+      );
+      if (!result.ok) throw new Error(result.error);
+      setImported(result.data.imported);
+      // Nothing of the file stays once it's imported.
+      setSheet(null);
+      go(4);
+    } catch {
+      toast.error("Couldn't import the file. Try again.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  const rows = useMemo(
+    () =>
+      sheet && checked
+        ? mappedRows(sheet, mapping).map((r, i) => ({
+            ...r,
+            result: checked.rows[i].result,
+          }))
+        : [],
+    [sheet, checked, mapping],
+  );
+  const shown = rows.filter(
+    (r) =>
+      tab === "all" || (tab === "ready" ? !wont(r.result) : wont(r.result)),
+  );
+
+  const stepNote = (
+    <StepIndicator step={step} steps={4} className="mt-4 mb-3" />
+  );
+
+  return (
+    <Page title={TITLE[step - 1]} width="list" titleInContent>
+      <div className={cn("max-w-[640px]", step === 3 && "max-w-none")}>
+        <div className="max-w-[640px]">{stepNote}</div>
+        <h1
+          id="page-title"
+          tabIndex={-1}
+          className="max-w-[640px] text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+        >
+          {TITLE[step - 1]}
+        </h1>
+
+        {step === 1 && (
+          <form
+            className="mt-4 max-w-[640px]"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!sheet) {
+                setFileError("Choose a CSV file.");
+                return;
+              }
+              go(2);
+            }}
+          >
+            <FileUploadField
+              id="import-file"
+              label="Choose a file"
+              hint="A CSV file with a column of names and, if you have them, a column of emails."
+              accept=".csv,text/csv"
+              file={file}
+              error={fileError}
+              onChoose={(f) => void choose(f)}
+              onRemove={remove}
+            />
+            <FormButtons
+              submit="Match columns"
+              busy={false}
+              busyLabel="Reading…"
+              cancelLabel="Cancel"
+              quiet
+              onCancel={() => router.push("/members/invitations")}
+            />
+          </form>
+        )}
+
+        {step === 2 && sheet && (
+          <form
+            className="mt-4 max-w-[640px]"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void toPreview();
+            }}
+          >
+            {mappingError && (
+              <p
+                role="alert"
+                className={cn("mb-4 flex gap-2 text-danger-fg", TYPE.small)}
+              >
+                <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
+                {mappingError}
+              </p>
+            )}
+            <section
+              aria-labelledby="columns-box"
+              className="overflow-hidden rounded-md border border-border-default"
+            >
+              <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+                <h2 id="columns-box" className={TYPE.sectionTitle}>
+                  Columns
+                </h2>
+                <span className={cn("ml-auto text-fg-muted", TYPE.small)}>
+                  {sheet.columns.length}
+                </span>
+              </div>
+              <ul>
+                {sheet.columns.map((c, i) => (
+                  <li
+                    key={i}
+                    className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:flex-row md:items-center md:justify-between md:gap-4"
+                  >
+                    <div className="min-w-0">
+                      <p
+                        id={`column-${i}`}
+                        className={cn("truncate", TYPE.itemTitle)}
+                      >
+                        {c.name}
+                      </p>
+                      <p className={cn("truncate text-fg-muted", TYPE.small)}>
+                        {c.samples.join(", ") || "No values"}
+                      </p>
+                    </div>
+                    <Select
+                      aria-label={c.name}
+                      value={mapping[i]}
+                      onChange={(v) => setField(i, v as Field)}
+                      options={FIELD_OPTIONS}
+                      className="md:w-60 md:shrink-0"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <FormButtons
+              submit="Preview import"
+              busy={checking}
+              busyLabel="Checking…"
+              cancelLabel="Back"
+              onCancel={() => window.history.back()}
+            />
+          </form>
+        )}
+
+        {step === 3 && checked && (
+          <div className="mt-4">
+            <p className="text-fg-muted">
+              Nothing is saved until you import, and HQ doesn&apos;t keep the
+              file.
+            </p>
+            <p className="mt-3">
+              <strong>{checked.ready}</strong> ready
+              {checked.wontImport > 0 && (
+                <span className="font-semibold text-danger-fg">
+                  {" "}
+                  · {checked.wontImport} won&apos;t import
+                </span>
+              )}
+            </p>
+            <UnderlineTabs
+              label="Rows"
+              tabs={[
+                { value: "all", label: "All", count: rows.length },
+                { value: "ready", label: "Ready", count: checked.ready },
+                {
+                  value: "wont",
+                  label: "Won't import",
+                  count: checked.wontImport,
+                },
+              ]}
+              value={tab}
+              onChange={setTab}
+              className="mt-2 border-b border-border-default max-md:-mx-4 max-md:px-4"
+            />
+            <div
+              role="region"
+              aria-label="People in the file"
+              tabIndex={0}
+              className="mt-4 overflow-x-auto rounded-md border border-border-default"
+            >
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr
+                    className={cn("bg-canvas-subtle text-fg-muted", TYPE.small)}
+                  >
+                    <th
+                      scope="col"
+                      className="sticky left-0 bg-canvas-subtle px-4 py-2 font-semibold"
+                    >
+                      Name
+                    </th>
+                    <th scope="col" className="px-4 py-2 font-semibold">
+                      Result
+                    </th>
+                    <th scope="col" className="px-4 py-2 font-semibold">
+                      Email
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((r, i) => (
+                    <tr key={i} className="border-t border-border-muted">
+                      <td className="sticky left-0 min-w-40 bg-canvas px-4 py-2">
+                        {r.name || <span className="text-fg-muted">—</span>}
+                      </td>
+                      <td className="px-4 py-2">
+                        <StatusLabel variant={RESULT[r.result].variant}>
+                          {RESULT[r.result].text}
+                        </StatusLabel>
+                      </td>
+                      <td className="px-4 py-2">
+                        {r.email || <span className="text-fg-muted">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <form
+              className="max-w-[640px]"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
+            >
+              <FormButtons
+                submit={`Import ${people(checked.ready)}`}
+                busy={importing}
+                busyLabel="Importing…"
+                disabled={checked.ready === 0 || !accountTypeId}
+                cancelLabel="Back"
+                onCancel={() => window.history.back()}
+              />
+            </form>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
+            <Users aria-hidden className="size-6 text-fg-muted" />
+            <p className={TYPE.sectionTitle}>{people(imported)} imported</p>
+            <p className="text-fg-muted">
+              Invitations go out over the next few minutes.
+            </p>
+            <Link
+              href="/members/invitations"
+              className={cn(buttonClass("default"), "mt-2")}
+            >
+              See invitations
+            </Link>
+          </div>
+        )}
+      </div>
+    </Page>
+  );
+}
