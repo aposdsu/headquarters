@@ -146,3 +146,6 @@ export function plainText(parts: readonly TextPart[]): string {
 
 /** The list keeps this many months (DESIGN.md › One endless list). */
 export const KEEP_MONTHS = 12;
+
+/** Where a notification that is unknown, or isn't the member's, sends them: the proxy answers it with HQ's not found page. */
+export const NOTIFICATION_GONE = "/notifications/gone";

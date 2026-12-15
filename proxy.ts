@@ -5,6 +5,7 @@ import { isSignedInPath } from "@/server/menu";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
 import { featureGate } from "@/server/features/gate";
+import { NOTIFICATION_GONE } from "@/server/notifications/model";
 
 export async function proxy(request: NextRequest) {
   const response = await route(request);
@@ -45,7 +46,10 @@ async function route(request: NextRequest): Promise<Response> {
   }
 
   // Test-only pages and switched-off features answer 404 before they render.
-  if ((await featureGate(pathname, request.headers)) === "not-found") {
+  if (
+    pathname === NOTIFICATION_GONE ||
+    (await featureGate(pathname, request.headers)) === "not-found"
+  ) {
     // Next's own not-found route: it renders app's not-found page with a 404.
     // It isn't a documented rewrite target, but the switches-off e2e spec
     // checks the 404, so a Next upgrade that changes it fails CI.

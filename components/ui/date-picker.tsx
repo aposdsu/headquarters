@@ -96,7 +96,7 @@ export function DatePicker({
         align="start"
         // No exit animation: choosing a day closes it at once, so the next key
         // press (Escape, for the panel it sits in) reaches that panel.
-        className="w-[280px] p-3 data-[state=closed]:animate-none"
+        className="w-[280px] p-3 data-[state=closed]:animate-none!"
       >
         <div className="mb-2 flex items-center justify-between">
           <div aria-live="polite" className="font-semibold">
