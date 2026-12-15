@@ -137,7 +137,9 @@ test("Confirm an admin who creates a role with permissions chosen under HQ's hea
     ).toBeVisible();
     // Permissions sit under HQ's headings, with a Choose all link on each.
     for (const h of ["Members", "Events", "Money", "Chapter"]) {
-      await expect(page.getByRole("heading", { name: h })).toBeVisible();
+      await expect(
+        main(page).getByRole("heading", { name: h, exact: true }),
+      ).toBeVisible();
     }
     await expect(
       page
