@@ -1,8 +1,8 @@
 "use client";
 
-import { Check, Search, X } from "lucide-react";
+import { Briefcase, Check, Search, Users, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { MemberAvatar } from "@/components/ui/avatar";
+import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
@@ -21,7 +21,48 @@ export type PickableMember = {
   initials: string;
   /** The second line: "Fall 2025 · Active". */
   detail: string;
+  /** For a picker of more than members: what it is. Members when left out. */
+  kind?: PickableKind;
 };
+
+export type PickableKind = "account-type" | "group" | "position" | "member";
+
+// The results' headings, in their order, when a picker offers more than members.
+const KINDS: { kind: PickableKind; heading: string }[] = [
+  { kind: "account-type", heading: "Account types" },
+  { kind: "group", heading: "Groups" },
+  { kind: "position", heading: "Positions" },
+  { kind: "member", heading: "Members" },
+];
+const kindOf = (m: PickableMember) => m.kind ?? "member";
+
+/** A member's circle, or a square for an account type, group or position. */
+function PickAvatar({
+  m,
+  small = false,
+}: {
+  m: PickableMember;
+  /** 24px everywhere, for the chosen one in the field. */
+  small?: boolean;
+}) {
+  const kind = kindOf(m);
+  if (kind === "member") {
+    return (
+      <MemberAvatar
+        initials={m.initials}
+        size={small ? 24 : 32}
+        className={small ? undefined : "lg:size-6 lg:text-xs"}
+      />
+    );
+  }
+  return (
+    <SquareAvatar
+      icon={kind === "position" ? Briefcase : Users}
+      size={small ? 24 : 32}
+      className={small ? undefined : "lg:size-6"}
+    />
+  );
+}
 
 const MAX_SHOWN = 50;
 const CHOSEN_SHOWN = 10;
@@ -39,10 +80,18 @@ export function MemberSearch({
   onOpen,
   onClose,
   floating = false,
+  single = false,
+  placeholder = "Search members",
+  noMatch = (search) => `No members match "${search}".`,
 }: {
   members: PickableMember[];
   chosen: string[];
   onToggle: (id: string) => void;
+  /** Choosing one: no checkboxes. */
+  single?: boolean;
+  placeholder?: string;
+  /** The no-match line, for the search typed. */
+  noMatch?: (search: string) => string;
   /** The field's accessible name. */
   label: string;
   /** A muted line under "No members match". */
@@ -59,7 +108,7 @@ export function MemberSearch({
   const [active, setActive] = useState(0);
   const listId = useId();
   const needle = search.trim().toLocaleLowerCase();
-  const matches = needle
+  const found = needle
     ? members.filter(
         (m) =>
           m.name
@@ -69,6 +118,11 @@ export function MemberSearch({
           m.name.toLocaleLowerCase().startsWith(needle),
       )
     : members;
+  // Grouped under their headings, in the headings' order.
+  const grouped = members.some((m) => m.kind);
+  const matches = grouped
+    ? KINDS.flatMap((k) => found.filter((m) => kindOf(m) === k.kind))
+    : found;
   const shown = matches.slice(0, MAX_SHOWN);
   const optionId = (i: number) => `${listId}-${i}`;
 
@@ -113,13 +167,29 @@ export function MemberSearch({
       <ul
         id={listId}
         role="listbox"
-        aria-multiselectable
+        aria-multiselectable={!single}
         aria-label={label}
         className="py-1"
       >
         {shown.map((m, i) => {
           const picked = chosen.includes(m.id);
-          return (
+          const heading =
+            grouped && (i === 0 || kindOf(shown[i - 1]) !== kindOf(m))
+              ? KINDS.find((k) => k.kind === kindOf(m))!.heading
+              : null;
+          return [
+            heading && (
+              <li
+                key={`heading-${heading}`}
+                role="presentation"
+                className={cn(
+                  "bg-canvas-subtle px-4 py-1.5 font-semibold text-fg-muted",
+                  TYPE.small,
+                )}
+              >
+                {heading}
+              </li>
+            ),
             <li
               key={m.id}
               id={optionId(i)}
@@ -133,24 +203,22 @@ export function MemberSearch({
                 i === active && "bg-control-hover",
               )}
             >
-              <span
-                aria-hidden
-                className={cn(
-                  "flex size-4 shrink-0 items-center justify-center rounded-[3px] border",
-                  picked
-                    ? "border-accent-emphasis bg-accent-emphasis"
-                    : "border-border-field bg-canvas",
-                )}
-              >
-                {picked && (
-                  <Check className="size-3 text-white" strokeWidth={2.5} />
-                )}
-              </span>
-              <MemberAvatar
-                initials={m.initials}
-                size={32}
-                className="lg:size-6 lg:text-xs"
-              />
+              {!single && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex size-4 shrink-0 items-center justify-center rounded-[3px] border",
+                    picked
+                      ? "border-accent-emphasis bg-accent-emphasis"
+                      : "border-border-field bg-canvas",
+                  )}
+                >
+                  {picked && (
+                    <Check className="size-3 text-white" strokeWidth={2.5} />
+                  )}
+                </span>
+              )}
+              <PickAvatar m={m} />
               <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:gap-2">
                 <span className={cn(TYPE.itemTitle, "block truncate")}>
                   {m.name}
@@ -163,8 +231,8 @@ export function MemberSearch({
                   </span>
                 )}
               </span>
-            </li>
-          );
+            </li>,
+          ];
         })}
       </ul>
       {matches.length > MAX_SHOWN && (
@@ -174,7 +242,7 @@ export function MemberSearch({
       )}
       {matches.length === 0 && (
         <div className="px-4 py-3">
-          <p>{`No members match "${search.trim()}".`}</p>
+          <p>{noMatch(search.trim())}</p>
           {noMatchHint && (
             <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
               {noMatchHint}
@@ -204,7 +272,7 @@ export function MemberSearch({
           }
           autoComplete="off"
           autoFocus={autoFocus}
-          placeholder="Search members"
+          placeholder={placeholder}
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -387,5 +455,129 @@ export function ChosenList({
         </li>
       )}
     </ul>
+  );
+}
+
+/**
+ * Choosing one: the search field, then once chosen the field shows the
+ * choice (a 24px avatar and the name) with an x to clear it. Popover under
+ * the field on tablet and desktop, a sheet on phones.
+ */
+export function PickOne({
+  id,
+  items,
+  value,
+  onChange,
+  label,
+  title,
+  placeholder,
+  noMatch,
+  error,
+  describedBy,
+}: {
+  id: string;
+  items: PickableMember[];
+  value: string | null;
+  onChange: (id: string | null) => void;
+  /** The field's accessible name. */
+  label: string;
+  /** The phone sheet's title. */
+  title: string;
+  placeholder?: string;
+  noMatch?: (search: string) => string;
+  /** The field's error, which turns its border red. */
+  error?: string;
+  describedBy?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const chosen = items.find((m) => m.id === value);
+  const choose = (picked: string) => {
+    onChange(picked);
+    setOpen(false);
+    setSheet(false);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+
+  if (chosen) {
+    return (
+      <div
+        id={id}
+        aria-describedby={describedBy}
+        className={cn(fieldClass(error), "flex items-center gap-2 pr-1")}
+      >
+        <PickAvatar m={chosen} small />
+        <span className="min-w-0 flex-1 truncate">{chosen.name}</span>
+        <Button
+          variant="invisible"
+          size="icon"
+          aria-label={`Clear ${chosen.name}`}
+          onClick={() => onChange(null)}
+          className="size-8 lg:size-6"
+        >
+          <X aria-hidden className="text-fg-muted" />
+        </Button>
+      </div>
+    );
+  }
+
+  const search = (inSheet: boolean) => (
+    <MemberSearch
+      members={items}
+      chosen={[]}
+      onToggle={choose}
+      label={label}
+      single
+      placeholder={placeholder}
+      noMatch={noMatch}
+      {...(inSheet
+        ? { autoFocus: true }
+        : {
+            open,
+            onOpen: () => !window.matchMedia(PHONE).matches && setOpen(true),
+            onClose: () => setOpen(false),
+            floating: true,
+          })}
+    />
+  );
+
+  return (
+    <div>
+      <div
+        ref={box}
+        id={id}
+        aria-describedby={describedBy}
+        onPointerDownCapture={(e) => {
+          if (window.matchMedia(PHONE).matches) {
+            e.preventDefault();
+            setSheet(true);
+          }
+        }}
+      >
+        {search(false)}
+      </div>
+      <Dialog open={sheet} onOpenChange={setSheet}>
+        <DialogContent
+          title={title}
+          className="h-[90dvh] md:h-auto"
+          footer={
+            <Button variant="default" onClick={() => setSheet(false)}>
+              Cancel
+            </Button>
+          }
+        >
+          {search(true)}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

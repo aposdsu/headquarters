@@ -86,6 +86,14 @@ export const FEATURES = [
     paths: ["/members", "/profile", "/settings/chapter/profile-fields"],
   },
   {
+    name: "roles-and-grants",
+    label: "Roles and grants",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Permissions: making roles and granting them to a group, a position, an account type or one member for a term",
+    paths: ["/permissions"],
+  },
+  {
     name: "requirements",
     label: "Requirements",
     // Placeholder copy, not yet worded by the designer.

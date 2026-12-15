@@ -51,7 +51,7 @@ it("gives nothing from a grant that needs approval, until approvals exist", asyn
     .returning();
   const [role] = await t.db
     .insert(roles)
-    .values({ name: "Event organiser" })
+    .values({ name: "Event helpers" })
     .returning();
   await t.db
     .insert(rolePermissions)

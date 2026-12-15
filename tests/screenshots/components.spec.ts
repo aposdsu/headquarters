@@ -191,6 +191,24 @@ test("groups: member picker's sheet on a phone", async ({ page }) => {
   );
 });
 
+test("groups: choosing one of several kinds, its results on desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/test/components/groups");
+  await page.getByRole("combobox", { name: "Give it to" }).fill("e");
+  await expect(page.getByTestId("pick-one")).toHaveScreenshot(
+    "pick-one-results.png",
+  );
+});
+
+test("groups: choosing one, with the choice in the field", async ({ page }) => {
+  await page.goto("/test/components/groups");
+  await expect(page.getByTestId("pick-one-chosen")).toHaveScreenshot(
+    "pick-one-chosen.png",
+  );
+});
+
 test("groups: what changes box", async ({ page }) => {
   await page.goto("/test/components/groups");
   await expect(page.getByTestId("affected")).toHaveScreenshot("affected.png");
