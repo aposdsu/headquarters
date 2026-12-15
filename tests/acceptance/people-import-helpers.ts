@@ -174,8 +174,10 @@ export async function importThroughTheScreens(
     ...people.map((p) => [p.name, p.email]),
   ]);
   await toPreview(page, csvFile(text));
-  await next(page, /^Import \d+ people$/);
+  // One person reads "Import 1 person" and "1 person imported".
+  const noun = people.length === 1 ? "person" : "people";
+  await next(page, `Import ${people.length} ${noun}`);
   await expect(
-    page.getByText(`${people.length} people imported`),
+    page.getByText(`${people.length} ${noun} imported`),
   ).toBeVisible();
 }
