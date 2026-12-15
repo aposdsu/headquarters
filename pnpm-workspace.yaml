@@ -3,3 +3,10 @@ allowBuilds:
   esbuild: false
   sharp: false
   unrs-resolver: false
+
+# Patched versions for two dev-only tools that Dependabot flags: drizzle-kit's
+# old esbuild loader (dev-server advisory) and typescript-eslint's minimatch
+# (pattern ReDoS). Drop each once its parent package ships the fix itself.
+overrides:
+  "@esbuild-kit/core-utils>esbuild": ^0.25.0
+  "@typescript-eslint/typescript-estree>minimatch": ^11.0.8
