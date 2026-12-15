@@ -128,6 +128,7 @@ test("Confirm a member with 'set requirements' creates a requirement with named 
 
   // Opening it again shows what was saved, hours in HQ's way of writing them.
   await click(row);
+  await expect(page).toHaveURL(/\/requirements\/[0-9a-f-]{36}$/);
   await page.goto(page.url().replace(/\/?$/, "") + "/edit");
   await expect(
     page.getByRole("heading", { name: `Edit ${name}`, level: 1 }),
@@ -295,6 +296,7 @@ test("Confirm the Color field offers eight colors, shows a live preview, and the
   // Reopen it: the same color is picked.
   await page.goto("/requirements");
   await click(rowFor(page, name));
+  await expect(page).toHaveURL(/\/requirements\/[0-9a-f-]{36}$/);
   await page.goto(page.url().replace(/\/?$/, "") + "/edit");
   await expect(
     page
@@ -369,6 +371,7 @@ test("Confirm deleting a requirement first says what will change, and deleting r
 
   // Delete it.
   await click(rowFor(page, name));
+  await expect(page).toHaveURL(/\/requirements\/[0-9a-f-]{36}$/);
   await page.goto(page.url().replace(/\/?$/, "") + "/edit");
   await click(page.getByRole("button", { name: "Delete requirement…" }));
   await click(
