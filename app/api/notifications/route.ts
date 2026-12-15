@@ -1,3 +1,4 @@
+import { now } from "@/server/clock";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
       : null,
   ]);
   return Response.json(
-    { ...list, counts },
+    { ...list, counts, now: now().toISOString() },
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }

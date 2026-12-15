@@ -43,6 +43,8 @@ const TIMEOUT_MS = 15_000;
 const AT_TOP_PX = 120;
 
 type Batch = {
+  /** The server's time, so "2h ago" doesn't depend on the device's clock. */
+  now: string;
   items: NotificationItem[];
   hasMore: boolean;
   counts: FilterCounts | null;
@@ -173,7 +175,7 @@ export function NotificationsView({
       );
       // The filters may have changed while it was on its way.
       if (state.current.filters !== filters) return;
-      setNow(new Date());
+      setNow(new Date(batch.now));
       const known = new Set(
         [...state.current.items, ...state.current.held].map((i) => i.id),
       );
