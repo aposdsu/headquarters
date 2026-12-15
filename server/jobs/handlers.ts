@@ -1,4 +1,4 @@
-import { checkBackupAge } from "../backups.ts";
+import { backupOverdueHandlers, checkBackupAge } from "../backups.ts";
 import {
   checkDatabaseHours,
   databaseHoursHandlers,
@@ -43,6 +43,8 @@ export const handlers: Handlers = {
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.
   ...databaseHoursHandlers(),
+  // The email when the nightly backup is overdue.
+  ...backupOverdueHandlers(),
 };
 
 export type DailyTask = (ctx: {
