@@ -55,7 +55,7 @@ const CALENDARS: FakeCalendar[] = [
         start: "2027-02-12T18:00:00Z",
         end: "2027-02-12T19:00:00Z",
       },
-      { title: "Birthday", start: "2027-02-03", end: "2027-02-04" },
+      { title: "Grandma's visit", start: "2027-02-03", end: "2027-02-04" },
     ],
   },
   {
@@ -228,7 +228,7 @@ describe("Own events", () => {
         ],
       ),
     ).toEqual([
-      ["Birthday", "Personal", true],
+      ["Grandma's visit", "Personal", true],
       ["CS 210 lab", "CS classes", false],
       ["Dentist", "Personal", false],
     ]);
@@ -257,7 +257,12 @@ describe("Own events", () => {
 
     // Nothing about the events is kept anywhere in the database.
     const kept = await w.everything();
-    for (const title of ["Birthday", "CS 210 lab", "Dentist", "Moved dentist"])
+    for (const title of [
+      "Grandma's visit",
+      "CS 210 lab",
+      "Dentist",
+      "Moved dentist",
+    ])
       expect(kept, `the database keeps "${title}"`).not.toContain(title);
   });
 
