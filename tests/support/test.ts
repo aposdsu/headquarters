@@ -3,7 +3,7 @@ import { test as base, expect, type Page } from "@playwright/test";
 
 // Every end-to-end spec imports `test` and `expect` from here instead of
 // @playwright/test, so every page a test visits is checked with axe against
-// WCAG 2.2 AA (docs/adr/0014):
+// WCAG 2.2 AA:
 // - after each page.goto, which throws axe's report straight away;
 // - each time a page in the test's browser context finishes loading for any
 //   other reason (a click, a redirect, a new tab), reported when the test ends;

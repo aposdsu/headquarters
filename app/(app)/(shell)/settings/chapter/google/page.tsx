@@ -11,7 +11,7 @@ import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../frame";
 import { GoogleConnection, type AccountRow } from "./google-connection";
 
-// Settings › Chapter › Google connection (DESIGN.md › Google connection).
+// Settings › Chapter › Google connection.
 // Google brings the admin back here with `?result=` (app/api/google/callback).
 export const instant = false;
 

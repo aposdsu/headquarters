@@ -5,7 +5,7 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { cn } from "@/lib/utils";
 import { heatStep, SLOTS, type Cell, type WeekRange } from "@/server/free-time";
 
-// The free-time heat map (DESIGN.md › Components › Heat map (free time)).
+// The free-time heat map.
 // Every cell prints its count, so the green only ranks the cells; the cells
 // aren't interactive on the Free time page. Counts only, never who.
 

@@ -63,7 +63,7 @@ export async function saveGeneral(input: unknown) {
   const db = getDb();
   const actor = await getRequestActor();
   // changeChapterSettings isn't behind chapter-setup (setup and other
-  // tickets use it), so this screen's save checks the switch itself.
+  // features use it), so this screen's save checks the switch itself.
   if (
     actor &&
     !(await isOn(db, "chapter-setup", await loadAccess(db, actor.memberId)))
@@ -95,7 +95,7 @@ export async function saveGeneral(input: unknown) {
   // The inner actions queued their work (a time zone change reschedules the
   // sweep) inside savepoints, so they asked for delivery before this commit.
   await deliverSoon();
-  // #52's cached manifest and icons (APP_LOOK_TAG in server/app-icons.tsx).
+  // Expire the cached manifest and icons (APP_LOOK_TAG in server/app-icons.tsx).
   updateTag("app-look");
   refresh();
   return saved;

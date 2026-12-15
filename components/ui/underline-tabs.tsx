@@ -12,7 +12,7 @@ import {
 } from "./dropdown-menu";
 import { Counter } from "./label";
 
-// DESIGN.md › Components › Underline tabs. Phones scroll the row sideways
+// Underline tabs. Phones scroll the row sideways
 // with no scrollbar. Tablets and desktops never scroll it: the tabs that
 // don't fit go into a last "More" tab, and the current tab always takes a
 // place in the row. Each tab has its counter.

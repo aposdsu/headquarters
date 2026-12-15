@@ -8,7 +8,7 @@ import { addressIn } from "./connect.ts";
 import type { GoogleAccount } from "./tokens.ts";
 
 // What the Google connection screen and the admins' warning show about each
-// of HQ's two accounts (DESIGN.md › Google connection).
+// of HQ's two accounts.
 
 export type AccountStatus = {
   account: GoogleAccount;

@@ -8,7 +8,7 @@ import { isOn } from "../features/check.ts";
 import type { Feature } from "../features/list.ts";
 import { deliverSoon, queuedWorkIn } from "../jobs/outbox.ts";
 
-// Every change in HQ is an action (docs/adr/0011): it checks who is asking,
+// Every change in HQ is an action: it checks who is asking,
 // their input and their permission, then does its work and writes one audit
 // log entry in one transaction. Pages, Server Actions and route handlers only
 // call actions, so a phone app's API can call the same ones later. How to add
@@ -117,7 +117,8 @@ async function check<S extends z.ZodType>(
 ): Promise<Checked<S>> {
   if (!actor) return { ok: false, error: "not-signed-in" };
 
-  // A switched-off feature looks like it doesn't exist (docs/adr/0013).
+  // A switched-off feature looks like it doesn't exist, so unfinished work stays
+  // out of sight of members it isn't switched on for.
   // Access is read here only for actions behind a switch; the rest check
   // their input first, which costs no database read.
   let access = spec.feature ? await loadAccess(db, actor.memberId) : null;

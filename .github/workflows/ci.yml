@@ -19,7 +19,7 @@ concurrency:
 # The jobs below run side by side. Branch protection requires only the last
 # one, `ci`, which passes when every other job passed.
 env:
-  # Each job's own throwaway Postgres (docs/adr/0004), reached with the same pg
+  # Each job's own throwaway Postgres, reached with the same pg
   # driver as production. Integration tests use PGlite instead.
   DATABASE_URL: postgres://app:app@localhost:5432/app
   DATABASE_URL_UNPOOLED: postgres://app:app@localhost:5432/app
@@ -120,7 +120,7 @@ jobs:
           name: playwright-traces-e2e-${{ matrix.shard }}
           path: test-results/
 
-  # Compares each component example with its saved pictures (tests/README.md).
+  # Compares each component example with its saved pictures.
   screenshots:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -6,7 +6,7 @@ import type { Database } from "../db/index.ts";
 import { hiddenGoogleCalendars, members, signInMethods } from "../db/schema.ts";
 import { googleUrl } from "./urls.ts";
 
-// A member's own Google Calendar (#113, docs/adr/0006, 0008): connected
+// A member's own Google Calendar: connected
 // through the external "members" project with Better Auth, which keeps the
 // tokens encrypted (server/auth.ts). HQ reads the member's calendars and
 // events from Google whenever they look and stores none of them.

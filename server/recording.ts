@@ -11,7 +11,7 @@ import type { Database } from "./db/index.ts";
 import { accounts } from "./db/schema.ts";
 import { getSignedInAccount } from "./session.ts";
 
-// A member's "record my visits" setting (docs/adr/0015). It stops recordings
+// A member's "record my visits" setting. It stops recordings
 // of their visits, never error reports. The switch for it comes with the
 // settings page's notification settings.
 

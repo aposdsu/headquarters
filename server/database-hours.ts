@@ -11,7 +11,8 @@ import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
 
-// The database-hours alert (#34, docs/adr/0004): the daily sweep reads the
+// The database-hours alert: Neon's free plan stops the database when the
+// month's hours run out, so the daily sweep reads the
 // month's compute hours from Neon's project details endpoint, the only usage
 // Neon's free plan reports, and emails the system admin and the advisor at 50%
 // and 80% of the month's hours, or once the month is on pace to run out.
@@ -108,7 +109,7 @@ function levelReached(hours: number): 50 | 80 | null {
 
 const oneDecimal = (n: number) => (Math.round(n * 10) / 10).toString();
 
-// Placeholder copy: not from the brief or DESIGN.md. For the designer.
+// Placeholder copy, not yet worded by the designer.
 function composeMessage(usage: Usage, at: Date, timeZone: string) {
   const { monthEndHours, runsOutAt } = projectUsage(usage, at);
   const day = (d: Date) => format(new TZDate(d, timeZone), "MMMM d, yyyy");

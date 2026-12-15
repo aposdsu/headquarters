@@ -1,9 +1,9 @@
 import type { AccountStatus } from "./status.ts";
 
 // The admins' warning when Google ended HQ's access to one of its accounts
-// (DESIGN.md › Google connection). Its wording is the design's.
+// Its wording is the designer's.
 
-/** The Google connection screen, a Settings group (DESIGN.md › Google connection). */
+/** The Google connection screen, a Settings group. */
 export const GOOGLE_PAGE = "/settings/chapter/google";
 
 export type GoogleWarning = { lead: string; text: string };

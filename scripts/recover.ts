@@ -1,5 +1,5 @@
 // Creates or resets the system admin login when nobody can get in
-// (docs/adr/0012). Run from a computer with the production database's address:
+// Run from a computer with the production database's address:
 //   pnpm recover --email <address>   creates the login
 //   pnpm recover --reset             resets its password and two-step sign-in
 // Prints a password once. Two-step sign-in is set up at the next sign-in.

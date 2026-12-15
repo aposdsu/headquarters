@@ -11,7 +11,7 @@ import {
 import type { Handler } from "../jobs/outbox.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
 
-// Reading delivery failures back (docs/adr/0007 › Delivery failures). Gmail
+// Reading delivery failures back. Gmail
 // puts a failure notice from "Mail Delivery Subsystem" in the sending
 // account's inbox, or its spam. HQ reads the new ones with the read-only
 // permission and marks the member's email as bouncing; sendEmails then skips

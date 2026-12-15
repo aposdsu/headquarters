@@ -8,8 +8,8 @@ let started: Promise<PostHog> | undefined;
 
 /**
  * Starts PostHog in the browser for a signed-in member on the live site
- * (docs/adr/0015). The layout renders it only then, so if the member signs
- * out without a full page load it unmounts and recording stops.
+ * (never on previews or tests). The layout renders it only then, so if the
+ * member signs out without a full page load it unmounts and recording stops.
  */
 export function PostHogLoader({ config }: { config: BrowserConfig }) {
   useEffect(() => {

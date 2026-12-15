@@ -10,12 +10,11 @@ import {
 import { getDb } from "./db/index.ts";
 import { signDownload, getStorage } from "./storage/client.ts";
 
-// The installed app's name, colors and icons (#52, DESIGN.md › Logo mark and
-// app icon), all made from chapter settings.
+// The installed app's name, colors and icons, all made from chapter settings.
 
 /**
  * The cache tag of appLook. Whatever saves chapter settings expires it once
- * the change has saved (the settings page's Server Action, #66).
+ * the change has saved (the settings page's Server Action).
  */
 export const APP_LOOK_TAG = "app-look";
 
@@ -30,7 +29,7 @@ export type AppLook = {
 /**
  * The look, read from the database once and kept in the shared cache, so the
  * manifest and icons, which browsers fetch from the static sign-in page,
- * never wake the database (docs/adr/0004). Read again only after a deploy or
+ * never wake the database and use up Neon's free hours. Read again only after a deploy or
  * when a setting is saved.
  */
 export async function appLook(): Promise<AppLook> {
@@ -42,8 +41,8 @@ export async function appLook(): Promise<AppLook> {
   const color = /^#[0-9a-f]{6}$/i.test(settings.color)
     ? settings.color
     : CHAPTER_SETTING_DEFAULTS.color;
-  // Until the chapter saves its own name, CHAPTER_NAME (docs/setup-accounts.md)
-  // names the installed app, as it names the About page.
+  // Until the chapter saves its own name, the CHAPTER_NAME environment
+  // variable names the installed app, as it names the About page.
   const name =
     settings.name === CHAPTER_SETTING_DEFAULTS.name
       ? process.env.CHAPTER_NAME?.trim() || settings.name
@@ -84,12 +83,12 @@ type Kind = (typeof ICONS)[IconName]["kind"];
 export const isIconName = (name: string): name is IconName => name in ICONS;
 
 const MONOGRAM = `<path d="M127 196H151V245H199V196H223V316H199V267H151V316H127Z"/><path fill-rule="evenodd" d="M249 256a63.5 63.5 0 1 0 127 0a63.5 63.5 0 1 0-127 0ZM274 256a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0-77 0Z"/><path d="M334.8 271.2L382.8 319.2L365.2 336.8L317.2 288.8Z"/>`;
-// The monogram at 68% (48px and under): DESIGN.md's transform.
+// The monogram drawn at 68% of the icon's width (136%) on icons 48px and under, so it stays legible when small.
 const MONOGRAM_SMALL = `<g transform="translate(256 256) scale(1.36) translate(-256 -256)">${MONOGRAM}</g>`;
 // The 16px favicon, drawn on the pixel grid.
 const FAVICON_16 = `<path d="M2 4H4V7H6V4H8V12H6V9H4V12H2Z"/><path fill-rule="evenodd" d="M10 4H14V5H15V11H14V12H10V11H9V5H10ZM11 6V10H13V6Z"/><path d="M12 12H15V13H12Z"/>`;
 
-/** Corner radius as a share of the icon's width (DESIGN.md's table). */
+/** Corner radius as a share of the icon's width: 20% on the plain app icons, a small radius on favicons, none on the rest (the phone rounds those itself). */
 function cornerShare(kind: Kind, size: number): number {
   if (kind === "any") return 0.2;
   if (kind === "favicon") return size === 16 ? 3 / 16 : 6 / 28;
@@ -113,7 +112,7 @@ export function monogramSvg(name: IconName, color: string): string {
 
 /**
  * The icon as a PNG: the monogram on the chapter color, or, given a link to
- * the chapter's uploaded logo, the logo fitted on white (DESIGN.md's table).
+ * the chapter's uploaded logo, the logo fitted on white.
  */
 export function drawIcon(
   name: IconName,

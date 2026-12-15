@@ -15,8 +15,7 @@ import {
 import { currentTerm, KINDS, listRequirements } from "../requirements.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
-// Manage requirements (#87, DESIGN.md › Requirements, credit and tasks › The
-// requirement form). A requirement is made for the current term, and only
+// Manage requirements. A requirement is made for the current term, and only
 // a requirement set for the current term can be changed or deleted.
 
 const PERMISSION = "set-requirements";
@@ -25,7 +24,7 @@ const FEATURE = "requirements";
 const NAME_ERROR = "Give the requirement a name.";
 const COUNT_ERROR = "Enter a whole number, like 6.";
 const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
-// Placeholder copy: DESIGN.md doesn't word this refusal.
+// Placeholder copy, not yet worded by the designer.
 const KIND_LOCKED =
   "Members already have credit for it, so how it's counted can't change.";
 
@@ -302,7 +301,7 @@ export const deleteRequirement = defineAction({
  * What deleting a requirement would change, for the "Delete Service?"
  * confirmation: its credits and the members who have them, in every term.
  * Events, and the upcoming ones it's the main requirement of (which block
- * deleting), are counted once events exist (#93); until then they're 0.
+ * deleting), are counted once events exist; until then they're 0.
  */
 export const describeRequirementDelete = defineRead({
   input: z.object({ id: z.uuid() }),

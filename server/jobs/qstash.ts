@@ -1,7 +1,7 @@
 import { Client, Receiver } from "@upstash/qstash";
 import type { QStashSchedules } from "./sweep-schedule.ts";
 
-// QStash calls HQ back to carry out background work (docs/adr/0005). This is
+// QStash calls HQ back to carry out background work. This is
 // the only file that talks to it; tests pass a fake with the same shape.
 
 export type QStashClient = {
@@ -18,7 +18,7 @@ export type QStashClient = {
 
 /** HQ's address followed by `path`, the way QStash is told to call it. */
 export function appUrl(path: string): string {
-  // BETTER_AUTH_URL is the app's own public address (docs/setup-accounts.md).
+  // BETTER_AUTH_URL is the app's own public address.
   // getQStash needs it set, so the fallback only reaches a test's fake.
   return new URL(
     path,

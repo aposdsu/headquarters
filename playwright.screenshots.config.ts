@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { SCREENSHOTS_PORT as PORT } from "./tests/support/ports";
 
-// Component screenshot tests (tests/README.md): each example on the test-only
+// Component screenshot tests: each example on the test-only
 // page /test/components, at phone width in light and dark mode, compared with
 // the pictures saved next to the specs. A config of its own, because every
 // test in playwright.config.ts runs at both phone and desktop width.
@@ -25,7 +25,7 @@ export default defineConfig({
   expect: { toHaveScreenshot: { animations: "disabled", caret: "hide" } },
   use: {
     baseURL,
-    // DESIGN.md › Breakpoints: phones are designed at 390px.
+    // Phones are designed at 390px wide.
     ...devices["Pixel 7"],
     viewport: { width: 390, height: 844 },
   },

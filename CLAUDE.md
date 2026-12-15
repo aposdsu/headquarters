@@ -58,12 +58,17 @@ This replaces the platform skill's rule of starting agent comments with the role
 - Before launch, a scope change the client asks for goes straight into `docs/brief.md` (with a line in its change log), `docs/roadmap.md` and the planning sheet, on a PR. After launch, a scope change goes through a `change-request` issue. Never leave one only in a chat message or PR comment.
 - New dependencies, skills or plugins need the client's approval.
 
+## Code stands on its own
+
+Code, tests, workflows and scripts never mention a ticket number, a docs path (`docs/...`, a decision record) or a `DESIGN.md` section. The docs may leave the repo and ticket numbers go stale once the work ships, so a comment states the reason itself, an error or script message says what is wrong and how to fix it, and acceptance tests are named by feature, not ticket. Tickets are named in commit messages and PR text, not in the code.
+
 ## Git housekeeping
 
 - **Branch names** follow `<type>/<ticket>-<short-description>`: lowercase, hyphens, under about 50 characters, for example `feat/23-booking-calendar`, `fix/41-form-timeout`, `docs/stack-decision`. Types: `feat`, `fix`, `chore`, `refactor`, `test` for anything that changes the app, and `docs`, `design`, `decisions` for work that changes no app code (those never deploy, and CI fails them if they touch app code; see `docs/agents/platform.md`). Leave out the ticket number when there isn't one. The description says the same thing as the PR title, so a reader can match them at a glance. If your session started on an automatic name (for example `claude/...` or random letters), rename it with `git branch -m <name>` and push with `git push -u origin <name>` before opening a PR. If the old name was already pushed, also run `git push origin --delete <old>`. Never open a PR from an automatic name.
 - **Safe to remove without asking:** a branch or worktree whose every commit is in `main` or in a merged PR (pull requests merge with a merge commit, so `git branch --merged origin/main` shows it; one merged before that change was squashed and looks unmerged to git, so check its PR on the platform) and that has no uncommitted or untracked changes. Uncommitted changes are safe to discard only once you've confirmed the same changes are on another branch or in an open PR. These checks are never skipped, and once they pass you don't ask. If they fail, say in one line what would be lost and ask.
 - **"Clean up" means one pass:** local branches whose work is merged, worktrees of finished sessions (temporary ones in scratch folders too), the empty folders they leave, and the main checkout back on an up-to-date `main`. Do everything that passes the checks first, then ask one short question about anything that doesn't, saying what it contains. Finish with a line or two on what's left and why.
-- **After a PR merges,** the session that made it removes its own worktree and local branch, after the checks above. If that session has ended, the next session to touch the repo does it.
+- **After a PR merges,** the session that made it removes the worktree and local branch it created, after the checks above.
+- **A ticket session never deletes worktrees, branches or folders it didn't create,** unless the client asks it for a cleanup. Leftovers from ended sessions are the tech lead's housekeeping, after the checks above, never handed to ticket sessions.
 - **If a safety check or permission prompt blocks a step,** don't retry it or work around it. Give the client the exact command to run, and carry on with the rest.
 
 ## Where things live

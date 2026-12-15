@@ -1,4 +1,4 @@
-// The fixed list of feature switches (docs/adr/0013): one per feature still
+// The fixed list of feature switches: one per feature still
 // being built, in the order the Feature switches page shows them. A typo in a
 // name fails the type check instead of silently hiding a feature. A switch is
 // removed from here once its feature has been on for everyone for two weeks.
@@ -29,7 +29,7 @@ export const FEATURES = [
   {
     name: "chapter-setup",
     label: "Chapter setup",
-    // Placeholder copy: not from the brief or DESIGN.md.
+    // Placeholder copy, not yet worded by the designer.
     covers:
       "Settings for the chapter: its name, time zone, logo and color, and the menu's pages and links",
     // Settings itself isn't behind it: the Chapter groups only show while
@@ -39,14 +39,14 @@ export const FEATURES = [
   {
     name: "notifications",
     label: "Notifications",
-    // Placeholder copy: not from the brief or DESIGN.md.
+    // Placeholder copy, not yet worded by the designer.
     covers: "The bell and the notifications page, and sending notifications",
     paths: ["/notifications"],
   },
   {
     name: "roster",
     label: "Members",
-    // Placeholder copy: not from the brief or DESIGN.md.
+    // Placeholder copy, not yet worded by the designer.
     covers:
       "The Members page, member profiles and Edit profile, and adding a member by hand",
     // Your own profile is /profile (the account menu's "Your profile").
@@ -55,7 +55,7 @@ export const FEATURES = [
   {
     name: "requirements",
     label: "Requirements",
-    // Placeholder copy: not from the brief or DESIGN.md.
+    // Placeholder copy, not yet worded by the designer.
     covers:
       "Manage requirements: what members owe each term, with its parts, color and cap on outside credit",
     paths: ["/requirements"],

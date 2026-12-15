@@ -1,8 +1,8 @@
 import { googleConsentOrigin } from "./google/urls.ts";
 
-// HQ's content security policy (docs/adr/0012): pages may load only from HQ
-// itself, PostHog's US addresses (docs/adr/0015), R2 and Google's
-// permission screen. A ticket that needs another address adds it here.
+// HQ's content security policy: pages may load only from HQ itself,
+// PostHog's US addresses, R2 and Google's permission screen. A page that
+// needs another address must add it here.
 //
 // No nonces: with cacheComponents, page shells are built ahead of time and
 // can't carry a per-request nonce, so inline scripts are allowed instead, as
@@ -10,12 +10,12 @@ import { googleConsentOrigin } from "./google/urls.ts";
 
 const POSTHOG = "https://us.i.posthog.com";
 const POSTHOG_ASSETS = "https://us-assets.i.posthog.com";
-// Cloudflare R2 (docs/adr/0002): the browser uploads to signed links there and
+// Cloudflare R2: the browser uploads to signed links there and
 // shows images straight from it.
 const R2 = "https://*.r2.cloudflarestorage.com";
 
 // Connecting a member's Google Calendar posts a form that redirects to
-// Google's permission screen (#113), which form-action covers. In end-to-end
+// Google's permission screen, which form-action covers. In end-to-end
 // tests that's the fake Google instead.
 const GOOGLE_CONSENT = googleConsentOrigin();
 

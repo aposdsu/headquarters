@@ -5,7 +5,7 @@ import { Checkbox as CheckboxPrimitive } from "radix-ui";
 import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// shadcn/ui's Checkbox, styled from DESIGN.md › Fields: 16px, 3px radius,
+// shadcn/ui's Checkbox: 16px, 3px radius,
 // `border-field`; checked is `accent-emphasis` with a white check. The whole
 // row (box and label) is the tap target, 44px tall on touch screens.
 

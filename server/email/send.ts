@@ -20,7 +20,7 @@ import { Waiting } from "../jobs/outbox.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import { appUrl, getQStash } from "../jobs/qstash.ts";
 
-// The one way HQ sends email (docs/adr/0007): built with nodemailer's message
+// The one way HQ sends email: built with nodemailer's message
 // composer and sent through the Gmail API as HQ's sending account. Called
 // from outbox handlers only (.claude/skills/side-effects/SKILL.md).
 
@@ -60,14 +60,14 @@ export async function buildMessage(
   return compose(await getChapterSettings(db), email);
 }
 
-// Gmail's failure notices arrive within minutes (docs/adr/0007).
+// Gmail's failure notices arrive within minutes.
 const BOUNCE_CHECK_AFTER_MINUTES = 30;
 
 /**
  * Sends each email once per job. A record per person is written before Gmail
  * is called and marked sent after, so a retried job skips the people it
  * already reached. Failures throw, leaving the outbox row to be retried.
- * Addresses Gmail already reported undelivered are skipped (#32), and a
+ * Addresses Gmail already reported undelivered are skipped, and a
  * check for new failure notices is scheduled 30 minutes after the batch.
  */
 export async function sendEmails(
@@ -217,7 +217,6 @@ function footerFor(email: Email): { text: string; html: string } | null {
     if (!email.footer) return null;
     return { text: email.footer, html: escapeHtml(email.footer) };
   }
-  // DESIGN.md › Settings › The unsubscribe page.
   const settingsUrl = appUrl("/settings/notifications");
   const lead = "You get these emails because they're on in your settings.";
   return {
@@ -226,8 +225,8 @@ function footerFor(email: Email): { text: string; html: string } | null {
   };
 }
 
-// DESIGN.md › Group email › The email itself: no logo and no background
-// colors, so mail apps' own light and dark modes work.
+// No logo and no background colors, so mail apps' own light and dark modes
+// work.
 const FONT = `-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif`;
 
 function layout(body: string, footer: string | undefined): string {

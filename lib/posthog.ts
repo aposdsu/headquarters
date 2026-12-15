@@ -1,6 +1,6 @@
 import type { PostHogConfig } from "posthog-js";
 
-// What the browser needs to start PostHog (docs/adr/0015). Built on the
+// What the browser needs to start PostHog. Built on the
 // server, so it holds only plain data the page can be sent.
 
 /** process.env, or a test's stand-in: VERCEL_ENV and the NEXT_PUBLIC_POSTHOG_ values. */

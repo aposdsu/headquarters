@@ -1,8 +1,8 @@
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Components › Avatar: a circle with a 1px inner outline. Until
-// members have photos (their own ticket), it shows their initials in
-// fg-muted 600 on avatar-bg, at the initials size for each avatar size.
+// Avatar: a circle with a 1px inner outline. Until members have photos, it
+// shows their initials in fg-muted 600 on avatar-bg, at the initials size for
+// each avatar size.
 
 const SIZE = {
   24: "size-6 text-xs",

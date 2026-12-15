@@ -12,7 +12,7 @@ import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
 
-// The rules around stored files that the acceptance tests for #36 don't
+// The rules around stored files that the acceptance tests don't
 // cover: who may delete or open a file, confirming only a finished upload,
 // and the storage count for the System page.
 

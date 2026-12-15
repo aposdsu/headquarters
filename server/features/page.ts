@@ -14,7 +14,7 @@ import type { Feature } from "./list.ts";
  * first. This decides the "some people" case, which needs who's signed in;
  * by then the page has started, so the status may be 200 with the not-found
  * page and a noindex tag. It reads who's signed in through the request's
- * cache, so the page's own permission check reuses it (docs/adr/0013).
+ * cache, so the page's own permission check reuses it.
  */
 export async function requireFeature(feature: Feature): Promise<void> {
   await connection();

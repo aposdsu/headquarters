@@ -2,7 +2,7 @@ import { CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Components › Banner: a strip for something that concerns the
+// Banner: a strip for something that concerns the
 // whole chapter, such as an admin warning (Google disconnected). It takes the
 // flash's variant colors, has no radius and a border on its bottom only, and
 // runs through the page padding. Admin warnings have no x: they stay until

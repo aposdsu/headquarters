@@ -8,7 +8,7 @@ import {
   terms,
 } from "./db/schema.ts";
 
-// Reading requirements (#87). Changes go through server/actions/requirements.ts.
+// Reading requirements. Changes go through server/actions/requirements.ts.
 
 export const KINDS = ["hours", "count", "percentage", "counter"] as const;
 export type Kind = (typeof KINDS)[number];

@@ -8,7 +8,7 @@ import {
 } from "@/server/chapter-settings";
 import { buildMenu } from "@/server/menu";
 
-// Test-only: the signed-in shell (#37) with fixed data, for the screenshot
+// Test-only: the signed-in shell with fixed data, for the screenshot
 // tests in tests/screenshots/. It's a page of its own because the shell fills
 // the screen. Like ../page.tsx, only served when APP_TEST_PAGES=1.
 

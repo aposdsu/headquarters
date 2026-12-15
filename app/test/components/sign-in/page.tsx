@@ -5,7 +5,7 @@ import { Flash } from "@/components/ui/flash";
 import { Field, fieldClass } from "@/components/ui/field";
 import { SignInForm } from "@/app/sign-in/sign-in-form";
 
-// Test-only: the signed-out screens' parts (#42) for the screenshot tests:
+// Test-only: the signed-out screens' parts for the screenshot tests:
 // the sign-in screen as it's built, the text field in each state, and the
 // success and danger flashes. Like ../page.tsx, only served when
 // APP_TEST_PAGES=1.

@@ -15,11 +15,10 @@ import {
 import { getRequestAccess } from "@/server/request";
 import { NotificationsView } from "./notifications-view";
 
-// The notifications page (DESIGN.md › Bell and notifications): every
-// notification the member has, newest first, as one endless list. The first
-// 50 are drawn here, so the page works before its script loads; the rest
-// load as the member scrolls. Opening the page while looking at it marks what
-// it shows read (notifications-view.tsx).
+// The notifications page: every notification the member has, newest first, as
+// one endless list. The first 50 are drawn here, so the page works before its
+// script loads; the rest load as the member scrolls. Opening the page while
+// looking at it marks what it shows read (notifications-view.tsx).
 export const instant = false;
 
 export default async function NotificationsPage() {

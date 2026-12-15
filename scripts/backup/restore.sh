@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restores a backup made by make.sh into an empty database, then checks every
-# table has the row count the database had when the backup was made. Steps in
-# the README, "Restoring a backup".
+# table has the row count the database had when the backup was made.
+# BACKUP_PASSPHRASE is the one the backup was encrypted with.
 #
 #   BACKUP_PASSPHRASE=... scripts/backup/restore.sh <backup-file> <empty-database-url>
 set -euo pipefail

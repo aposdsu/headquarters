@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { WifiOff } from "lucide-react";
 import { TryAgain } from "./try-again";
 
-// The installed app's offline page (DESIGN.md › Error states › Offline): a
-// whole-page empty state. The service worker saves it with its files when it
-// installs and shows it in place of any page that can't load.
+// The installed app's offline page: a whole-page empty state. The
+// service worker saves it with its files when it installs and shows it in
+// place of any page that can't load.
 
 export const metadata: Metadata = {
   title: "You're offline",

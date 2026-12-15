@@ -8,7 +8,7 @@ function luminance(hex: string): number {
 }
 
 /**
- * The text color on the chapter's color (DESIGN.md › Chapter Color): white
+ * The text color on the chapter's color: white
  * or #1F2328, whichever measures higher against it.
  */
 export function onChapterColor(color: string): "#FFFFFF" | "#1F2328" {

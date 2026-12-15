@@ -40,7 +40,7 @@ export function CopyButton({ value, what }: { value: string; what: string }) {
         onClick={() =>
           navigator.clipboard.writeText(value).then(
             () => toast.success("Copied."),
-            // Placeholder copy: not in DESIGN.md.
+            // Placeholder copy, not yet worded by the designer.
             () => toast.error("Couldn't copy. Select the text instead."),
           )
         }

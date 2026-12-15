@@ -21,7 +21,7 @@ import { clearSwitchCache } from "@/server/features/check.ts";
 import { listRequirements } from "@/server/requirements.ts";
 import { createTestDb } from "../support/db.ts";
 
-// The parts of #87's requirement model the acceptance tests can't reach
+// The parts of the requirement model the acceptance tests can't reach
 // before credit exists: credit counted for the delete confirmation, credit
 // kept when a part is renamed, and a double submit making one requirement.
 

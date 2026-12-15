@@ -19,7 +19,7 @@ import {
 } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Layout › Forgot password. Better Auth answers the same whether
+// Better Auth answers the same whether
 // or not the address has an account, so this screen never says which.
 
 const WAIT_SECONDS = 60;
@@ -59,7 +59,7 @@ export function ForgotForm({ app }: { app: string }) {
     setFailed(
       answer.status === 429
         ? "Too many tries. Wait 15 minutes and try again."
-        : // Placeholder copy, after DESIGN.md › Error states.
+        : // Placeholder copy, not yet worded by the designer.
           "Couldn't send the link. Check your connection and try again.",
     );
   }

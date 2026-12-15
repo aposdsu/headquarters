@@ -10,9 +10,7 @@ import { cn } from "@/lib/utils";
 import type { Profile } from "@/server/members/roster";
 import { CopyButton, WhoCanSee } from "./profile-parts";
 
-// DESIGN.md › Screens designed so far › Member profile, and Members and
-// access › Profile fields › On profiles. Phones: a centred header, Edit
-// profile, then the About, Contact and Positions boxes. Tablet and desktop:
+// Phones: a centred header, Edit profile, then the About, Contact and Positions boxes. Tablet and desktop:
 // the header and contact facts in a left column, the boxes in the main one.
 // The full first name shows only to the member and officers who manage the
 // roster; on their own profile, the member sees who can see it.
@@ -123,7 +121,7 @@ export function MemberProfile({
           Contact into the left column beside the rest. */}
       <div className="flex flex-col gap-4 md:flow-root">
         <header className={cn("flex flex-col items-center text-center", LEFT)}>
-          {/* 96px on phones and tablets, 128px on desktop (Avatar › Sizes). */}
+          {/* 96px on phones and tablets, 128px on desktop. */}
           <MemberAvatar
             initials={p.initials}
             size={96}

@@ -8,7 +8,7 @@ import { NoPermission } from "../../frame";
 import { featuresOn } from "../../groups";
 import { MenuSettingsView } from "./menu-settings";
 
-// Settings › Chapter › Menu (DESIGN.md › Chapter settings › Menu).
+// Settings › Chapter › Menu.
 export const instant = false;
 export default async function MenuPage() {
   await requireFeature("chapter-setup");

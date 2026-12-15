@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// shadcn/ui's Dialog, styled from DESIGN.md › Dialog and sheet: a sheet from
+// shadcn/ui's Dialog: a sheet from
 // the bottom on phones (12px top corners, a grab handle, at most 90% tall),
 // and a centred 480px dialog on tablet and desktop.
 

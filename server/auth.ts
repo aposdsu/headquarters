@@ -39,7 +39,7 @@ export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH };
 export const RESET_LINK_SECONDS = 60 * 60;
 
 /**
- * HQ's Better Auth settings (docs/adr/0002, 0004, 0012). Better Auth reads its
+ * HQ's Better Auth settings. Better Auth reads its
  * secret from BETTER_AUTH_SECRET and the app's address from BETTER_AUTH_URL.
  * Kept apart from createAuth so the end-to-end sign-in helper can build a
  * test-only instance with the same settings.
@@ -62,9 +62,9 @@ export function authOptions(db: Database) {
       disableSignUp: true,
       minPasswordLength: MIN_PASSWORD_LENGTH,
       maxPasswordLength: MAX_PASSWORD_LENGTH,
-      // Forgot password (#42). Better Auth makes the one-time token, answers
+      // Forgot password. Better Auth makes the one-time token, answers
       // the same whether or not the address has an account, and calls this
-      // only when it has one. The email goes through the outbox (docs/adr/0005).
+      // only when it has one. The email goes through the outbox so a Gmail outage can't lose it.
       resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
       sendResetPassword: async ({ user, url }) => {
         const requestId = crypto.randomUUID();
@@ -78,15 +78,15 @@ export function authOptions(db: Database) {
         // above still runs first, one quick write.
         waitUntil(deliverSoon());
       },
-      // A new password signs out every device (DESIGN.md › Set a new password).
+      // A new password signs out every device.
       revokeSessionsOnPasswordReset: true,
     },
     // Names live on the member record and email changes need a confirmation
-    // link (their own ticket), so Better Auth's own edit endpoints are off.
+    // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
     disabledPaths: ["/update-user", "/change-email"],
     session: {
       // Pages trust the signed cookie for 5 minutes before asking the
-      // database again, so browsing doesn't keep Neon awake (docs/adr/0004).
+      // database again, so browsing doesn't keep Neon awake.
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     rateLimit: {
@@ -97,19 +97,19 @@ export function authOptions(db: Database) {
       enabled: true,
       storage: "database",
       // Reading a session only reads a cookie; counting it would write to
-      // the database on every check and keep Neon awake (docs/adr/0004).
+      // the database on every check and keep Neon awake.
       customRules: {
         "/get-session": false,
-        // DESIGN.md › Forgot password: 5 tries in 15 minutes.
+        // Forgot password: 5 tries in 15 minutes.
         "/request-password-reset": { window: 15 * 60, max: 5 },
       },
     },
     account: {
-      // Members' Google tokens are stored encrypted (docs/adr/0006).
+      // Members' Google tokens are stored encrypted.
       encryptOAuthTokens: true,
       accountLinking: {
         // A member's Google Calendar can be any Google account, not only
-        // their sign-in address (DESIGN.md › Google Calendar settings).
+        // their sign-in address.
         // Google sign-in, when it's built, checks the address itself.
         allowDifferentEmails: true,
       },
@@ -117,7 +117,7 @@ export function authOptions(db: Database) {
     hooks: { before: onlyLinkCalendars(db) },
     plugins: [
       nextCookies(),
-      // A member's own Google Calendar (#113): the external members project,
+      // A member's own Google Calendar: the external members project,
       // reading only, connected from Google Calendar settings.
       genericOAuth({
         config: [

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { LogoMark } from "@/components/logo-mark";
 import { readingPage } from "@/lib/reading-page";
 
-// DESIGN.md › Layout › Screens designed so far › Reading pages.
+// Shared layout for the plain reading pages (About, Privacy notice).
 
 type File = Parameters<typeof readingPage>[0];
 

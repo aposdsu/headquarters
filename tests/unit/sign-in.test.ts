@@ -35,7 +35,7 @@ describe("localPath", () => {
 });
 
 describe("maskEmail", () => {
-  it("shows the first letter and the domain (DESIGN.md › Forgot password)", () => {
+  it("shows the first letter and the domain", () => {
     expect(maskEmail("jordan.lee@example.edu")).toBe("j•••••@example.edu");
     expect(maskEmail("A@x.org")).toBe("A•••••@x.org");
   });

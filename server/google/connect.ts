@@ -8,8 +8,8 @@ import { googleConsentOrigin, googleUrl } from "./urls.ts";
 import type { GoogleAccount } from "./tokens.ts";
 export { GOOGLE_PAGE } from "./warning.ts";
 
-// Connecting one of HQ's own Google accounts: the internal project's sign-in
-// (docs/adr/0006). An admin signs in as the account on Google's screen; HQ
+// Connecting one of HQ's own Google accounts: the internal project's sign-in.
+// An admin signs in as the account on Google's screen; HQ
 // checks who signed in, then keeps the account's refresh token
 // (server/actions/google-connection.ts). Tokens never reach a log, an error
 // or an address: nothing here puts Google's answers in a message.
@@ -39,7 +39,7 @@ export const GOOGLE_ACCOUNTS: Record<
   GoogleAccount,
   {
     label: string;
-    /** Exactly the permissions in docs/adr/0006, plus who signed in. */
+    /** The permissions HQ asks this account for, plus who signed in. */
     scopes: string[];
   }
 > = {
@@ -67,7 +67,7 @@ const IDENTITY =
 
 /**
  * The address an account must be signed in as: the chapter's setting (the
- * address never comes from the code, docs/accounts.md), or null before the
+ * address never comes from the code), or null before the
  * chapter has set it, when the account can't be connected.
  */
 export async function expectedAddress(

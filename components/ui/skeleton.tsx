@@ -1,4 +1,4 @@
-// DESIGN.md › Loading: skeleton rows, a bar each, in a box's row shape.
+// Loading state: skeleton rows, a bar each, in a box's row shape.
 export function SkeletonRows({ widths = [60, 45, 70] }: { widths?: number[] }) {
   return (
     <div aria-hidden>

@@ -32,7 +32,8 @@ import { cn } from "@/lib/utils";
 import type { MenuGroup, MenuIcon, MenuItem } from "@/server/menu";
 import type { Shell } from "./load";
 
-// DESIGN.md › Layout › The shell › Icons for every destination.
+// The icon for each destination, the same in the sidebar, the rail and the
+// phone drawer.
 export const ICONS: Record<MenuIcon, LucideIcon> = {
   house: House,
   "calendar-days": CalendarDays,
@@ -90,7 +91,7 @@ export function useCurrentHref(): string | null {
 
 /**
  * The menu as a list of nav items under group headings: the desktop sidebar,
- * the phone drawer and the tablet's More (DESIGN.md › The shell).
+ * the phone drawer and the tablet's More.
  */
 export function NavGroups({
   groups,
@@ -171,7 +172,7 @@ function NavLink({
       {!iconsOnly && <span className="truncate">{item.label}</span>}
     </>
   );
-  // The chapter's links open in a new tab (DESIGN.md › Chapter settings › Menu).
+  // The chapter's links open in a new tab.
   return item.external ? (
     <a href={item.href} target="_blank" rel="noopener noreferrer" {...props}>
       {content}

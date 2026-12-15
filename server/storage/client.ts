@@ -1,7 +1,7 @@
 import { AwsClient } from "aws4fetch";
 import { now } from "../clock.ts";
 
-// HQ's only door to Cloudflare R2 (docs/adr/0002): S3 requests signed with
+// HQ's only door to Cloudflare R2: S3 requests signed with
 // aws4fetch. Buckets are private: the browser gets links signed for one
 // object, and nothing else can read or write. Callers go through the
 // stored_files record (server/storage/files.ts), never straight here.

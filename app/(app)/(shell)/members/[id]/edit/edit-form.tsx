@@ -8,8 +8,8 @@ import { within15s } from "@/lib/utils";
 import { saveProfile } from "../../actions";
 import { FormButtons } from "../../form-buttons";
 
-// Edit profile's fields (DESIGN.md › Member profile › Editing, with the
-// pronouns as in Invitation and onboarding, and the birthday as two selects).
+// Edit profile's fields: pronouns chosen from a short list (or typed under
+// "Something else"), and the birthday as a month select and a day select.
 
 type Fields = {
   preferredFirstName: string;
@@ -58,7 +58,7 @@ export function EditProfileForm({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    // Placeholder copy: DESIGN.md doesn't word these messages.
+    // Placeholder copy, not yet worded by the designer.
     if (!fields.birthdayMonth !== !fields.birthdayDay) {
       setErrors({ birthdayDay: "Choose both the month and the day." });
       return;
@@ -95,7 +95,7 @@ export function EditProfileForm({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, after DESIGN.md › Error states › An action failed.
+      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save your changes. Try again.");
     }
     setSaving(false);
@@ -116,7 +116,7 @@ export function EditProfileForm({
           id="preferredFirstName"
           label="Preferred first name"
           optional
-          // Placeholder copy, after the brief: "HQ shows the preferred first name everywhere".
+          // Placeholder copy, not yet worded by the designer.
           hint="HQ shows it everywhere in place of your first name."
           error={errors.preferredFirstName}
         >

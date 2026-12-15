@@ -5,7 +5,7 @@ import type { Database } from "../db/index.ts";
 import { googleConnections } from "../db/schema.ts";
 
 // Refresh tokens for HQ's own Google accounts, encrypted with a key from the
-// environment (docs/adr/0006, docs/adr/0012). Never logged: errors here name
+// environment. Never logged: errors here name
 // the account, never the token.
 
 export type GoogleAccount = "sending" | "calendar";
@@ -118,7 +118,7 @@ function key(env: Env): Buffer {
   const bytes = value ? Buffer.from(value, "base64") : Buffer.alloc(0);
   if (bytes.length !== 32) {
     throw new Error(
-      "GOOGLE_TOKEN_ENCRYPTION_KEY must be 32 random bytes in base64. See docs/setup-accounts.md, section 10.",
+      "GOOGLE_TOKEN_ENCRYPTION_KEY must be 32 random bytes in base64. Make one with `openssl rand -base64 32` and set it in Vercel's environment variables.",
     );
   }
   return bytes;

@@ -3,7 +3,7 @@ import type { Instrumentation } from "next";
 import { PostHog, type BeforeSendFn } from "posthog-node";
 import { isLive, type PostHogEnv } from "@/lib/posthog.ts";
 
-// Server errors go to PostHog from the live site only (docs/adr/0015). What's
+// Server errors go to PostHog from the live site only. What's
 // sent is the error itself and where in HQ it happened, never the request:
 // no body, form values, headers, cookies, query string or who was signed in,
 // and no values a failed database query was given.

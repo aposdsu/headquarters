@@ -9,7 +9,7 @@ import { buildMenu } from "@/server/menu";
 import { NotificationExamples } from "./examples";
 
 // Test-only: the bell and the notifications page's rows and Filter panel
-// (#130) with fixed data, for the screenshot tests in tests/screenshots/.
+// with fixed data, for the screenshot tests in tests/screenshots/.
 // Like ../page.tsx, only served when APP_TEST_PAGES=1.
 
 export const instant = false;

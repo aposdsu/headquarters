@@ -8,7 +8,7 @@ import { lockMenuSettings, saveMenuSettings } from "../menu-settings.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { defineAction, InvalidInput, NotFound, type Actor } from "./define.ts";
 
-// Chapter settings › Menu (#66): what everyone's menu holds and in what
+// Chapter settings › Menu: what everyone's menu holds and in what
 // order. Pages move and hide only within their group; the Admin group isn't
 // here. Each change saves on its own, under "Change the menu".
 
@@ -29,7 +29,7 @@ const linkFields = {
   name: z
     .string()
     .trim()
-    // Placeholder copy: DESIGN.md words only the too-long message.
+    // Only the too-long message has approved wording; the rest is placeholder copy.
     .min(1, "Enter the link's name.")
     .max(30, "Keep the name to 30 characters or fewer."),
   url: z

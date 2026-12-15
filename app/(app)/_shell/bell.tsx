@@ -10,7 +10,7 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 
-// The bell's badge (DESIGN.md › Components › Bell and notifications): the
+// The bell's badge: the
 // number of notifications that are new, "99+" over 99, nothing when none.
 
 /** The bell's name for screen readers and its tooltip. */

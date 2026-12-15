@@ -1,4 +1,4 @@
-// A fake Cloudflare R2 for the acceptance tests of ticket #36. It speaks the
+// A fake Cloudflare R2 for the upload tests. It speaks the
 // part of R2's S3 API that HQ uses and checks AWS Signature V4 the way R2
 // does, so a signed link only works for exactly what was signed:
 //   - presigned links (query string) and signed requests (Authorization header);

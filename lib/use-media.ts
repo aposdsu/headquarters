@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-/** DESIGN.md › Breakpoints: tablets from 768px, desktop from 1024px. */
+/** Tablets from 768px, desktop from 1024px. */
 export const TABLET_UP = "(min-width: 768px)";
 export const DESKTOP = "(min-width: 1024px)";
 

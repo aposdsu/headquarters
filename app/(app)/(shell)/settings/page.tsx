@@ -19,7 +19,7 @@ const PAGES = {
 };
 
 // Phones list the groups; tablet and desktop open the first one beside the
-// sub-navigation (DESIGN.md › Page patterns › 6. Settings).
+// sub-navigation.
 export const instant = false;
 export default async function SettingsPage() {
   const groups = await loadSettingsGroups();

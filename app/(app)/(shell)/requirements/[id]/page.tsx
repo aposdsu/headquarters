@@ -18,9 +18,8 @@ import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { KIND_WORDS, outsideCreditLine } from "../figures";
 
-// One requirement (DESIGN.md › One requirement): its header for now. The
-// Progress, Credit and Required amounts tabs come with progress, credit
-// added by hand (#89) and required amounts (#88).
+// One requirement: its header for now. There are no Progress, Credit or
+// Required amounts tabs yet.
 export const instant = false;
 
 type Props = {

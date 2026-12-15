@@ -1,13 +1,12 @@
 import type { Feature } from "./features/list.ts";
 import type { Permission } from "./permissions/list.ts";
 
-// The menu's groups and pages, in DESIGN.md's order (Layout › The shell ›
-// The menu's groups), with the 2026-12-09 names. Each page shows only with
-// its permission and while its feature is on (docs/adr/0013). Addresses of
-// pages not built yet follow DESIGN.md where it gives one; the rest are
-// provisional until their page's ticket. The chapter reorders and hides pages
-// within the first three groups and adds its own links (Chapter settings ›
-// Menu, #66); this file stays free of the database so the shell can use it.
+// The menu's groups and pages, in the order the shell shows them. Each page
+// shows only with its permission and while its feature is on. Addresses of
+// pages not built yet are provisional until the page exists. The chapter
+// reorders and hides pages within the first three groups and adds its own
+// links (Chapter settings › Menu); this file stays free of the database so
+// the shell can use it.
 
 export type MenuIcon =
   | "house"
@@ -123,9 +122,9 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         label: "Manage requirements",
         href: "/requirements",
         icon: "clipboard-list",
-        // DESIGN.md adds "create-tasks" and "approve-form-answers", for its
-        // Tasks tab; they join when tasks are built, so nobody is shown a
-        // page they can't use until then.
+        // "create-tasks" and "approve-form-answers" join for the Tasks tab
+        // when tasks are built, so nobody is shown a page they can't use
+        // until then.
         anyOf: ["set-requirements"],
         feature: "requirements",
       },
@@ -181,7 +180,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
     ],
   },
   {
-    // System joins this group once "see the System page" is stored (its ticket).
+    // System joins this group once "see the System page" is stored.
     heading: "Admin",
     items: [
       {
@@ -364,8 +363,7 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 
 /**
  * Form pages opened from a Settings group, whose way back is that group
- * rather than Settings (DESIGN.md › Chapter settings › Layout, and Member
- * settings › Layout: Change password goes back to Account).
+ * rather than Settings (for example Change password goes back to Account).
  */
 const SETTINGS_FORMS: readonly Page[] = [
   { label: "Account", href: "/settings/account" },

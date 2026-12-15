@@ -1,7 +1,7 @@
 // What a notification is, shared by the server and the notifications page.
 // Nothing here reads the database or the request, so the browser can import it.
 
-/** The kinds the Filter panel offers (DESIGN.md › Bell and notifications › Filtering), in its order. */
+/** The kinds the Filter panel offers, in its order. */
 export const NOTIFICATION_CATEGORIES = [
   "events",
   "attendance",
@@ -46,7 +46,7 @@ export const ACTION_DONE_TEXT: Record<NotificationAction, string> = {
   "mark-done": "Marked as done.",
 };
 
-/** The icons DESIGN.md › Notification wording gives each kind, as Lucide names. */
+/** The icons a notification can show, as Lucide names. */
 export const NOTIFICATION_ICONS = [
   "bell",
   "calendar-check",
@@ -107,7 +107,7 @@ export type NotificationItem = {
   announcement: AnnouncementStyle | null;
 };
 
-/** The list's filters (DESIGN.md › Filtering); each narrows the list. */
+/** The list's filters; each narrows the list. */
 export type NotificationFilters = {
   /** None means every kind. */
   categories: NotificationCategory[];
@@ -144,7 +144,7 @@ export function plainText(parts: readonly TextPart[]): string {
   return parts.map((p) => p.text).join("");
 }
 
-/** The list keeps this many months (DESIGN.md › One endless list). */
+/** The list keeps this many months. */
 export const KEEP_MONTHS = 12;
 
 /** Where a notification that is unknown, or isn't the member's, sends them: the proxy answers it with HQ's not found page. */

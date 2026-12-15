@@ -7,8 +7,8 @@ import { PostHogLoader } from "./posthog-loader";
 
 // Pages that depend on who's signed in, starting with `/` (the sign-in screen
 // or a member's home). Public pages such as About and the privacy notice sit
-// outside this group, so they stay static and never wake the database
-// (docs/adr/0004), and PostHog never loads on them (docs/adr/0015).
+// outside this group, so they stay static and never wake the database (its
+// free plan has limited awake hours), and PostHog never loads on them.
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>

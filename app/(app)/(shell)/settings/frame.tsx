@@ -17,8 +17,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { SettingsGroup } from "./groups";
 
-// DESIGN.md › Member settings › Layout and Page patterns › 6. Settings: on
-// phones `/settings` lists the groups and each group is its own page; on
+// On phones `/settings` lists the groups and each group is its own page; on
 // tablet and desktop the page is "Settings" with the sub-navigation beside
 // the group, whose name is an h2.
 
@@ -194,7 +193,7 @@ export function SettingsList({ groups: all }: { groups: SettingsGroup[] }) {
   );
 }
 
-/** DESIGN.md › Error states › No permission. */
+/** Empty state with a lock icon, for a page the member may not open. */
 export function NoPermission() {
   return (
     <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">

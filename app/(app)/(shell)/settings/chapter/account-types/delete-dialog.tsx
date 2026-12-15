@@ -9,10 +9,10 @@ import { within15s } from "@/lib/utils";
 import { deleteRefusal, type AccountTypeRow } from "@/server/account-types";
 import { removeAccountType } from "../../actions";
 
-// DESIGN.md › Chapter settings › Account types › Deleting: a dialog that
-// refuses (members have it this term, or another type builds on it) or asks.
-// The refusal is worked out here from what the page loaded, and the action
-// checks again, so a stale page is refused in the same words.
+// Deleting an account type: a dialog that refuses (members have it this term,
+// or another type builds on it) or asks. The refusal is worked out here from
+// what the page loaded, and the action checks again, so a stale page is
+// refused in the same words.
 
 /** The Members page on this account type's tab. */
 export const rosterTab = (accountTypeId: string) =>
@@ -48,14 +48,14 @@ export function DeleteAccountTypeDialog({
     try {
       const result = await within15s(removeAccountType({ id: type.id }));
       if (result.ok) {
-        // Placeholder copy: DESIGN.md has no toast for this.
+        // Placeholder copy, not yet worded by the designer.
         toast.success("Account type deleted.");
         onDeleted();
         close();
       } else if (result.error === "invalid-input") {
         setLate(result.fieldErrors.id?.[0] ?? "It can't be deleted now.");
       } else {
-        // Placeholder copy, after DESIGN.md › Error states › An action failed.
+        // Placeholder copy, not yet worded by the designer.
         toast.error("Couldn't delete the account type. Try again.");
       }
     } catch {

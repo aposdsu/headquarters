@@ -20,8 +20,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { now } from "../clock.ts";
 
-// Each ticket adds its own tables here, then runs `pnpm db:generate` to write
-// the migration. Changes are expand-then-contract: the code already deployed
+// New tables go here; run `pnpm db:generate` to write the migration. Changes
+// are expand-then-contract: the code already deployed
 // must keep working against the new schema.
 
 // Times come from server/clock.ts, so a test that pins the clock sees them;
@@ -41,14 +41,14 @@ export const members = pgTable(
     // Officers can add a member who has no email yet. Profiles show it
     // as the contact email.
     email: text("email"),
-    // Set when Gmail reported the email undelivered (#32): HQ sends nothing to
-    // it until an officer saves a corrected address.
+    // Set when Gmail reported the email undelivered: HQ sends nothing to it
+    // until an officer saves a corrected address.
     emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
     phone: text("phone"),
     // The birthday without its year, which profiles never show.
     birthdayMonth: smallint("birthday_month"),
     birthdayDay: smallint("birthday_day"),
-    // The account they sign in with, once they have one (GLOSSARY: Account).
+    // The account they sign in with, once they have one.
     accountId: text("account_id")
       .unique()
       .references((): AnyPgColumn => accounts.id, { onDelete: "set null" }),
@@ -68,9 +68,9 @@ export const members = pgTable(
   ],
 );
 
-// Better Auth's tables (docs/adr/0002). Property names are the ones Better
-// Auth asks for; columns are snake_case like the rest of HQ. An account is a
-// sign-in, not a member: the permission check ticket links members to accounts.
+// Better Auth's tables. Property names are the ones Better Auth asks for;
+// columns are snake_case like the rest of HQ. An account is a sign-in, not a
+// member: members.accountId links a member to their account.
 
 export const accounts = pgTable(
   "user",
@@ -80,12 +80,13 @@ export const accounts = pgTable(
     email: text("email").notNull(),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
-    // Better Auth's two-step plugin field (docs/adr/0012).
+    // Better Auth's two-step plugin field.
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
-    // The system admin login (GLOSSARY): outside the chapter's roles, made
-    // and reset only by the recovery command (scripts/recover.ts).
+    // The system admin login: outside the chapter's roles, made and reset only
+    // by the recovery command (scripts/recover.ts).
     isSystemAdmin: boolean("is_system_admin").notNull().default(false),
-    // "Record my visits" (docs/adr/0015): on until the member turns it off.
+    // "Record my visits": whether PostHog records this member's visits. On
+    // until the member turns it off.
     recordVisits: boolean("record_visits").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -194,7 +195,7 @@ export const verifications = pgTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
-/** Sign-in attempt counts, kept in the database so every server shares them (docs/adr/0012). */
+/** Sign-in attempt counts, kept in the database so every server shares them. */
 export const rateLimits = pgTable("rate_limit", {
   id: text("id").primaryKey(),
   key: text("key").notNull().unique(),
@@ -202,7 +203,7 @@ export const rateLimits = pgTable("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-// Terms, groups, positions and permissions (#25, docs/adr/0010). A member's
+// Terms, groups, positions and permissions. A member's
 // account type and every position are recorded per term, so past terms can
 // still be reported on. Permissions come only from grants and the admin role,
 // never from a position's or group's name.
@@ -215,7 +216,7 @@ export const terms = pgTable(
     startsOn: date("starts_on", { mode: "string" }).notNull(),
     // The term's last day, inclusive. Admins can change it.
     endsOn: date("ends_on", { mode: "string" }).notNull(),
-    // The term screens show and edit by default (#48). Permissions don't read
+    // The term screens show and edit by default. Permissions don't read
     // it: a term's dates decide whether its positions and grants count today.
     isCurrent: boolean("is_current").notNull().default(false),
   },
@@ -236,7 +237,7 @@ export const accountTypes = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
-    // "Actives", for the roster's tabs (#49). Every action sets it; the
+    // "Actives", for the roster's tabs. Every action sets it; the
     // default only keeps a row inserted without one (as earlier tests do) valid.
     pluralName: text("plural_name").notNull().default(""),
     // The place in the chapter's list, which sets the roster's tabs; equal
@@ -246,7 +247,7 @@ export const accountTypes = pgTable(
       (): AnyPgColumn => accountTypes.id,
     ),
     // Deleting a type that past terms used only sets this, so those terms'
-    // records keep it (#49). A deleted type is gone from every list, and its
+    // records keep it. A deleted type is gone from every list, and its
     // name can be used again.
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
@@ -280,8 +281,9 @@ export const groups = pgTable(
     name: text("name").notNull().unique(),
     // The group whose position holders are the chapter's officers.
     isExecutiveBoard: boolean("is_executive_board").notNull().default(false),
-    // The Testers group (ADR 0013), which the migration creates and the
-    // database won't delete. Otherwise it's an ordinary group.
+    // The Testers group, the people a feature switch is turned on for before
+    // everyone. The migration creates it and the database won't delete it.
+    // Otherwise it's an ordinary group.
     isTesters: boolean("is_testers").notNull().default(false),
   },
   (t) => [
@@ -399,7 +401,7 @@ export const admins = pgTable("admins", {
 });
 
 /**
- * Who changed what, and when (#26). One entry per action, written in the
+ * Who changed what, and when. One entry per action, written in the
  * same transaction as the change. It holds the record's id and name and a
  * summary in words, never the action's input, so no password, token or
  * personal detail can end up here.
@@ -412,7 +414,7 @@ export const auditLog = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
-    // Null only when a developer ran a command (ADR 0013). A member with
+    // Null only when a developer ran a command. A member with
     // entries can't be deleted, so their changes never read as a developer's.
     actorMemberId: uuid("actor_member_id").references(() => members.id, {
       onDelete: "restrict",
@@ -429,7 +431,7 @@ export const auditLog = pgTable(
   ],
 );
 
-// Feature switches (#27, docs/adr/0013). One row per feature still being
+// Feature switches. One row per feature still being
 // built; a feature with no row is off in production and on elsewhere.
 export const featureSwitches = pgTable(
   "feature_switch",
@@ -453,7 +455,7 @@ export const featureSwitches = pgTable(
 );
 
 /**
- * Chapter settings (#30): one row per setting the chapter has changed. A
+ * Chapter settings: one row per setting the chapter has changed. A
  * setting with no row has its default (server/chapter-settings.ts), so a new
  * database works before anyone opens the setup checklist.
  */
@@ -495,8 +497,7 @@ export const featureSwitchAudience = pgTable(
   ],
 );
 
-// Background jobs (#28, docs/adr/0005). How to use them:
-// .claude/skills/side-effects/SKILL.md.
+// Background jobs. How to use them: .claude/skills/side-effects/SKILL.md.
 
 /**
  * Work outside HQ (an email, a calendar change), written in the same
@@ -538,7 +539,8 @@ export const outbox = pgTable(
 
 /**
  * Work for later, such as a reminder, timed to a 15-minute slot
- * (docs/adr/0004). When its slot comes it moves to the outbox.
+ * so jobs that fall together share one wake of the database. When its slot
+ * comes it moves to the outbox.
  */
 export const scheduledJob = pgTable(
   "scheduled_job",
@@ -571,8 +573,8 @@ export const jobCalls = pgTable("job_calls", {
   calls: integer("calls").notNull(),
 });
 
-// HQ's own Google accounts (#29, docs/adr/0006). Members' Google tokens are
-// Better Auth's, in `account`.
+// HQ's own Google accounts. Members' Google tokens are Better Auth's, in
+// `account`.
 
 /**
  * One row per HQ Google account, made when an admin connects it. The refresh
@@ -607,10 +609,9 @@ export const googleConnections = pgTable(
   ],
 );
 
-// Stored files (#36, docs/adr/0002 › Every stored file has a record). Every
-// object HQ puts in R2 has a row, written when its upload link is made and
-// confirmed when the browser reports the upload done. Objects are deleted
-// only through their row, which is kept and marked deleted.
+// Stored files. Every object HQ puts in R2 has a row, written when its upload
+// link is made and confirmed when the browser reports the upload done. Objects
+// are deleted only through their row, which is kept and marked deleted.
 export const storedFiles = pgTable(
   "stored_files",
   {
@@ -665,7 +666,7 @@ export const unrecordedFiles = pgTable("unrecorded_files", {
 });
 
 /**
- * Each nightly backup that reached the backup bucket (#58). The backup
+ * Each nightly backup that reached the backup bucket. The backup
  * workflow inserts the row with psql (.github/workflows/backup.yml); the
  * daily sweep and the System page read the newest.
  */
@@ -678,7 +679,7 @@ export const backups = pgTable("backups", {
 });
 
 /**
- * App email (#31, docs/adr/0007): one row per job and recipient, written
+ * App email: one row per job and recipient, written
  * before Gmail is called and marked sent after, so a retried job sends only
  * to the people it hadn't reached. Also counts today's emails for the System
  * page.
@@ -709,7 +710,7 @@ export const emailSends = pgTable(
   ],
 );
 
-// Google calendars a member hid in HQ (#113, docs/adr/0008). Only the choice
+// Google calendars a member hid in HQ. Only the choice
 // is kept, never the calendar's name or events. Disconnecting deletes them.
 export const hiddenGoogleCalendars = pgTable(
   "hidden_calendars",
@@ -723,7 +724,7 @@ export const hiddenGoogleCalendars = pgTable(
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
 );
 
-// Notifications (#130, docs/adr/0005). One row per notification per member,
+// Notifications. One row per notification per member,
 // made by sendNotification (server/notifications/send.ts). Rows older than 12
 // months are deleted by the daily sweep.
 export const notifications = pgTable(
@@ -800,7 +801,7 @@ export const notificationSeen = pgTable("notification_seen", {
 });
 
 // When each connected member's calendars were last read for the free-time
-// heat map (#114, docs/adr/0008). Used to read a member again only when their
+// heat map. Used to read a member again only when their
 // times are an hour old; disconnecting deletes it with their busy times.
 export const memberBusySync = pgTable("member_busy_sync", {
   memberId: uuid("member_id")
@@ -829,7 +830,7 @@ export const memberBusyTimes = pgTable(
 );
 
 /**
- * Where HQ last read a Google account's mailbox for delivery failures (#32),
+ * Where HQ last read a Google account's mailbox for delivery failures,
  * so the next read looks only at what arrived since.
  */
 export const mailboxReads = pgTable("mailbox_reads", {
@@ -837,12 +838,12 @@ export const mailboxReads = pgTable("mailbox_reads", {
   readUntil: timestamp("read_until", { withTimezone: true }).notNull(),
 });
 
-// Requirements and credit (#87, GLOSSARY: Requirement, Credit). A
+// Requirements and credit. A
 // requirement lasts across terms, so a member's all-time progress on
 // "Service" adds up one requirement's credit; requirement_terms says which
 // terms it's set for. Its name, color, kind, parts and cap are the
 // requirement's own. Required amounts per account type and adjustments for
-// one member (#88) are per term, keyed on requirement_terms.
+// one member are per term, keyed on requirement_terms.
 export const requirements = pgTable(
   "requirements",
   {
@@ -912,10 +913,10 @@ export const requirementTerms = pgTable(
 );
 
 /**
- * Progress towards a requirement in a term (GLOSSARY: Credit). Progress is
+ * Progress towards a requirement in a term. Progress is
  * added up from these when a page loads, never stored as a total. Credit
  * added by hand has who added it and a note; credit from an event gets the
- * event's id when events exist (#93).
+ * event's id once credit can come from events.
  */
 export const credits = pgTable(
   "credits",

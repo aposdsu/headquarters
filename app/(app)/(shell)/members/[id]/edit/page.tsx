@@ -9,9 +9,8 @@ import { getRequestAccess, getRequestActor } from "@/server/request";
 import { NoPermission } from "../../../settings/frame";
 import { EditProfileForm } from "./edit-form";
 
-// Edit profile (DESIGN.md › Member profile › Editing): the member's own, or
-// anyone's for officers who manage the roster. Photos and the chapter's own
-// fields come with their tickets.
+// Edit profile: the member's own, or anyone's for officers who manage the
+// roster. Photos and the chapter's own fields aren't editable here yet.
 export const instant = false;
 export default async function EditProfilePage({
   params,

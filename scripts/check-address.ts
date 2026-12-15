@@ -1,6 +1,6 @@
 // Fails when the chapter's domain word appears in code. The app's name and
 // address aren't final and other chapters run their own copy, so they come only
-// from settings, never from the code (docs/accounts.md, docs/adr/0002-stack.md).
+// from settings, never from the code.
 //
 // Usage: node scripts/check-address.ts [dir]
 // Without a directory it checks the repository's files that git doesn't ignore,
@@ -78,7 +78,7 @@ function main() {
     .flatMap((f) => findHits(f, readFileSync(path.join(root, f), "utf8")));
   if (hits.length > 0) {
     console.error(
-      "The chapter's domain is written into the code. Read the app's address and name from settings instead (docs/accounts.md):",
+      "The chapter's domain is written into the code. Read the app's address and name from settings instead:",
     );
     for (const hit of hits) console.error(hit);
     process.exit(1);

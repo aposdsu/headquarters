@@ -6,7 +6,7 @@ import { effects } from "../notifications/effects.ts";
 import { NOTIFICATION_ACTIONS } from "../notifications/model.ts";
 import { defineAction, NotFound } from "./define.ts";
 
-// A member's own notifications (#130). Marking read is a change like any
+// A member's own notifications. Marking read is a change like any
 // other, so it goes through an action with its audit entry; the page asks
 // only when something it shows is unread or new, so a visit with nothing new
 // writes nothing.
@@ -67,8 +67,8 @@ export const markNotificationsRead = defineAction({
 /**
  * Uses one of a row's buttons, once: it marks the notification read and
  * records which button, so the row shows what happened instead of the
- * buttons. What the button does besides that is registered by the ticket
- * that sends the notification (server/notifications/effects.ts).
+ * buttons. What the button does besides that is registered by whatever
+ * sends the notification (server/notifications/effects.ts).
  */
 export const actOnNotification = defineAction({
   name: "notifications.act",

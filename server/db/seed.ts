@@ -21,9 +21,8 @@ import {
 } from "./schema.ts";
 
 // The same made-up chapter every time: fixed ids and fixed times, never the
-// clock or random values, so screenshots and tests see identical data
-// (docs/adr/0014). Every address uses example.test, which can't receive mail.
-// Later tickets add their own records here.
+// clock or random values, so screenshots and tests see identical data.
+// Every address uses example.test, which can't receive mail.
 
 const SEEDED_AT = new Date("2026-08-24T16:00:00Z");
 

@@ -2,7 +2,7 @@ import { Check, CircleAlert, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Components › Flash (shadcn's Alert): a bordered notice on the
+// Flash (shadcn's Alert): a bordered notice on the
 // variant's muted background with its icon, and an optional action.
 
 const VARIANT: Record<

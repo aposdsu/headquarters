@@ -6,7 +6,7 @@ import { createAuth } from "@/server/auth.ts";
 import { members, sessions } from "@/server/db/schema.ts";
 import { createTestDb } from "../support/db.ts";
 
-// Settings › Account › Change password (#42), through Better Auth's own
+// Settings › Account › Change password, through Better Auth's own
 // endpoint as the browser calls it.
 
 const BASE = "http://localhost:3000";

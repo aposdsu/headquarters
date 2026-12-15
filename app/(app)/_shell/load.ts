@@ -71,7 +71,7 @@ export async function loadShell(): Promise<Shell | null> {
     if (await isOn(db, name, access)) on.add(name);
   }
   // Using HQ refreshes the busy times behind the free-time heat map, after the
-  // page is sent and at most once an hour (#114).
+  // page is sent and at most once an hour.
   if (on.has("calendar-reading")) {
     after(() => refreshBusyTimesIfStale(db, actor.memberId));
   }

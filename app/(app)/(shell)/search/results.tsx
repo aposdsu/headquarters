@@ -30,9 +30,8 @@ import {
   useMedia,
 } from "../../_shell/search";
 
-// The Search results page's controls and results (DESIGN.md › Screens
-// designed so far › Search results page). Every change goes into the address
-// and the server searches again (page.tsx).
+// The Search results page's controls and results. Every change goes into the
+// address and the server searches again (page.tsx).
 
 type Filters = { status: string; date: string; calendar: string };
 
@@ -346,7 +345,8 @@ function filterFields(statuses: { id: string; name: string }[]): Field[] {
       key: "calendar",
       label: "Calendar",
       types: ["events"],
-      // The events ticket lists the calendars this member may see.
+      // Only "All calendars" until events are searched and can list the
+      // calendars this member may see.
       options: [["", "All calendars"]],
     },
   ];
@@ -517,8 +517,8 @@ function GroupBox({ group, q }: { group: SearchGroup; q: string }) {
 }
 
 /**
- * One type on: one box of 20 rows, then "Show 20 more" (DESIGN.md › How a
- * list loads more, rule B; search results never scroll endlessly).
+ * One type on: one box of 20 rows, then "Show 20 more" (search results never
+ * scroll endlessly).
  */
 function FlatBox({ group, q }: { group: SearchGroup; q: string }) {
   const [count, setCount] = useState(STEP);
@@ -600,7 +600,7 @@ function useAfter(on: boolean, ms: number): boolean {
   return on && late;
 }
 
-/** DESIGN.md › Error states › Page failed to load (error.tsx). */
+/** The page-failed flash, shared with error.tsx. */
 export function FailedFlash({ onRetry }: { onRetry: () => void }) {
   return (
     <div

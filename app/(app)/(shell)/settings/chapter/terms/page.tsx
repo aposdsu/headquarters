@@ -10,7 +10,7 @@ import { getRequestAccess } from "@/server/request";
 import { listTerms } from "@/server/terms";
 import { NoPermission } from "../../frame";
 
-// Settings › Chapter › Terms (DESIGN.md › Chapter settings › Terms).
+// Settings › Chapter › Terms.
 export const instant = false;
 export default async function TermsPage() {
   await requireFeature("chapter-setup");

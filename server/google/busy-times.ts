@@ -16,7 +16,7 @@ import {
   type MemberGoogleDeps,
 } from "./member-calendar.ts";
 
-// The busy times behind the free-time heat map (#114, docs/adr/0008): start
+// The busy times behind the free-time heat map: start
 // and end only, for the next 8 weeks, from the calendars a member shows.
 // Refreshed when the member uses HQ (at most once an hour) and in the daily
 // sweep. Nothing about an event but its time is kept.

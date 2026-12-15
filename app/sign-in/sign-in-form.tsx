@@ -9,9 +9,9 @@ import { Flash } from "@/components/ui/flash";
 import { localPath, looksLikeEmail, postAuth } from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
 
-// DESIGN.md › Layout › Sign-in page. The form posts to Better Auth from the
-// browser, so its sign-in limits apply (docs/adr/0012). A wrong password and
-// an address with no account get the same message.
+// The form posts to Better Auth from the browser, so Better Auth's limits on
+// sign-in attempts apply. A wrong password and an address with no account get
+// the same message.
 
 const WRONG = "Incorrect email or password.";
 
@@ -48,10 +48,10 @@ export function SignInForm() {
     setPassword("");
     setFailed(
       answer.status === 429
-        ? // DESIGN.md › Member settings › Change password's wording.
+        ? // The same wording as the change-password form.
           "Too many tries. Try again in a few minutes."
         : answer.status === 0 || answer.status >= 500
-          ? // Placeholder copy, after DESIGN.md › Error states.
+          ? // Placeholder copy, not yet worded by the designer.
             "Couldn't sign in. Check your connection and try again."
           : WRONG,
     );

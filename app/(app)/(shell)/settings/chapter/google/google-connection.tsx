@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { startGoogleConnect } from "./actions";
 
-// DESIGN.md › Google connection: HQ's two Google accounts, each with its
+// Google connection: HQ's two Google accounts, each with its
 // state (never connected, connecting, connected, broken), and the flashes
 // for Google's return.
 
@@ -150,7 +150,7 @@ function AccountItem({ row }: { row: AccountRow }) {
       <Icon aria-hidden className="mt-0.5 size-4 text-fg-muted" />
       <div className="min-w-0">
         <p className={ITEM_TITLE}>{label}</p>
-        {/* Placeholder copy: not from the brief or DESIGN.md. */}
+        {/* Placeholder copy, not yet worded by the designer. */}
         <p className={cn(SMALL, "truncate text-fg-muted")}>
           {row.address ?? "No address set yet."}
         </p>

@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 import { parentOf } from "@/server/menu";
 import { useShell } from "./nav";
 
-// DESIGN.md › The shell › Page width: every page starts at the same left
-// edge; how far it goes depends on what it holds.
+// Every page starts at the same left edge; how far it goes depends on what it
+// holds.
 const WIDTH = {
   /** Tables, the calendar's grids, the home page's blocks. */
   full: "",
@@ -22,8 +22,8 @@ const WIDTH = {
 };
 
 /**
- * A page inside the shell: its header row (DESIGN.md › Page patterns › Page
- * header) with the way back on desktop for a page below a top-level one, then
+ * A page inside the shell: its header row
+ * with the way back on desktop for a page below a top-level one, then
  * the page's content at its width. Phones and tablets show the way back in
  * the app bar instead.
  */

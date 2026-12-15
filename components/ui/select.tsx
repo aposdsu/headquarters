@@ -6,8 +6,7 @@ import { cn } from "@/lib/utils";
 import { fieldClass, type FieldControlProps } from "./field";
 import { TYPE } from "./type";
 
-// shadcn/ui's Select, styled from DESIGN.md › Components › Fields and Which
-// control to use: a field-shaped button that opens a list, each option's
+// shadcn/ui's Select: a field-shaped button that opens a list, each option's
 // description under its name in the list. The field says the chosen option's
 // description under itself (Field's `below`).
 

@@ -5,9 +5,9 @@ import { buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 
-// The member pages' loading and failed states (DESIGN.md › Loading and
-// Error states): skeletons in the shape of what's coming, and the page
-// failed flash with Try again, inside the shell so the menu still works.
+// The member pages' loading and failed states: skeletons in the shape of
+// what's coming, and the page failed flash with Try again, inside the shell so
+// the menu still works.
 
 const box = "overflow-hidden rounded-md border border-border-default bg-canvas";
 

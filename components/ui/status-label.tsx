@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Components › Status label (shadcn's Badge, outline): 22px tall,
+// Status label (shadcn's Badge, outline): 22px tall,
 // the words centred on their capital height, never wrapping. The variant sets
 // the text and border color.
 

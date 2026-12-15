@@ -11,7 +11,7 @@ import { featureForPath } from "./list.ts";
  * Next has already sent 200. A switch on for some people is decided by the
  * page itself (requireFeature), since that needs who's signed in.
  *
- * Switches are read only for signed-in requests (docs/adr/0013): with no
+ * Switches are read only for signed-in requests: with no
  * session cookie the request passes, and the page sends the visitor to sign
  * in, or requireFeature shows not found.
  */

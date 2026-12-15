@@ -1,5 +1,5 @@
 // Sets the daily sweep's QStash schedule: 6:00 am in the chapter's time zone,
-// calling this deployment's address (docs/adr/0005). Safe to repeat.
+// calling this deployment's address. Safe to repeat.
 // Usage: pnpm qstash:schedule
 // Vercel runs it before every build (vercel.json). Previews have no QStash
 // keys, so it skips there.

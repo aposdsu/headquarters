@@ -4,7 +4,7 @@ import { durationInWords, parseDuration } from "@/lib/duration";
 import { cn } from "@/lib/utils";
 import { Field, fieldClass } from "./ui/field";
 
-// DESIGN.md › Components › Duration field: one text field for a length of
+// Duration field: one text field for a length of
 // time, with what it read in words under it as the member types. Whether it
 // can be read is checked on save, by the form.
 

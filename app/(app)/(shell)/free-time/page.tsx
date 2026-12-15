@@ -16,7 +16,7 @@ import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
 import { WhoPicker } from "./who-picker";
 
-// Free time (DESIGN.md › Free time and the create-event form), behind
+// Free time: how many people are free at each time, behind
 // `calendar-reading`, for people who can create events. Counts only.
 export const instant = false;
 

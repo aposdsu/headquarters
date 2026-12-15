@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { TYPE } from "./type";
 
-// DESIGN.md › Components › Fields: the label, its hint, the control and its
-// error, with the control's height from Layout › Control heights.
+// Fields: the label, its hint, the control and its error. The control's height
+// matches the buttons': 36px on phones, 40px on tablets, 32px on desktop.
 
 /** A text field or select's classes, red-bordered while it's wrong. */
 export const fieldClass = (error?: string) =>

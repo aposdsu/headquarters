@@ -1,5 +1,5 @@
 name: Bug
-description: Something doesn't match the brief or spec
+description: Something doesn't work the way it was asked to
 labels: ["bug"]
 body:
   - type: textarea

@@ -3,9 +3,8 @@ import { connection } from "next/server";
 import { THEME_COLOR } from "@/lib/theme-color";
 import { appLook } from "@/server/app-icons";
 
-// The web app manifest, built from chapter settings (DESIGN.md › Logo mark and
-// app icon › The manifest). Built when asked for, not at deploy, since
-// building needs no database; appLook keeps it out of the database.
+// The web app manifest, built from chapter settings. Built when asked for, not at
+// deploy, since building needs no database; appLook keeps it out of the database.
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   await connection();
   const { name, color, logoFileKey, version } = await appLook();

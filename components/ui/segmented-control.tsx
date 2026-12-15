@@ -4,7 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { RadioGroup } from "radix-ui";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Components › Segmented control, the icon-only view switch:
+// Segmented control, the icon-only view switch:
 // a control-hover track, 36px segments on desktop and 44px on phones and
 // tablets, the chosen one on canvas with a border. Announced as a radio
 // group, each segment named by its aria-label.

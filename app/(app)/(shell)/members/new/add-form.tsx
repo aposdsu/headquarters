@@ -8,8 +8,8 @@ import { within15s } from "@/lib/utils";
 import { add } from "../actions";
 import { FormButtons } from "../form-buttons";
 
-// Placeholder copy throughout this form (hints, messages, the toast):
-// DESIGN.md has no Add member screen yet.
+// Placeholder copy throughout this form (hints, messages, the toast), not yet
+// worded by the designer.
 
 type Fields = {
   firstName: string;
@@ -87,7 +87,7 @@ export function AddMemberForm({
         throw new Error(result.error);
       }
     } catch {
-      // After DESIGN.md › Error states › An action failed.
+      // The error toast names the action that failed and says to try again.
       toast.error("Couldn't add the member. Try again.");
     }
     setSaving(false);

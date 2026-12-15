@@ -6,8 +6,7 @@ import type { ErrorClient } from "./errors.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 
 // The nightly backup runs in GitHub Actions (.github/workflows/backup.yml),
-// which can skip scheduled runs, so the daily sweep checks it happened
-// (docs/adr/0005). The email to the system admin and the advisor is #228.
+// which can skip scheduled runs, so the daily sweep checks it happened.
 
 const OVERDUE_MS = 48 * 60 * 60 * 1000;
 

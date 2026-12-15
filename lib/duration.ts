@@ -1,4 +1,4 @@
-// The duration field (DESIGN.md › Components › Duration field): one text
+// The duration field: one text
 // field for a length of time, read the same way in the browser and on the
 // server. Lengths are whole minutes everywhere else in HQ.
 

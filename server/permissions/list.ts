@@ -1,8 +1,7 @@
-// HQ's fixed list of permissions (DESIGN.md › HQ's list of permissions), in
-// its headings and order. Adding one is a code change, so a typo in a
+// HQ's fixed list of permissions, in its headings and order. Adding one is a code change, so a typo in a
 // permission name fails the type check instead of silently refusing.
 //
-// defaultHolders are who the setup checklist grants it to (docs/adr/0010):
+// defaultHolders are who the setup checklist grants it to:
 // - "executive-board": the executive board's starter role, granted to the
 //   group the chapter marks as its executive board;
 // - "chair": the starter "Chair" role, which an admin grants to each chair
@@ -27,7 +26,7 @@ export const PERMISSIONS = [
   p("invite-and-import-members", "Invite and import members", "Members"),
   p("edit-member-details", "Edit member details", "Members"),
   // Adding members by hand, and the full first name and every profile field
-  // on any profile (DESIGN.md › Members and access).
+  // on any profile.
   p("manage-the-roster", "Manage the roster", "Members"),
   p("change-a-members-status", "Change a member's status", "Members", [
     "executive-board",
@@ -102,7 +101,7 @@ export function isPermission(name: string): name is Permission {
   return names.has(name);
 }
 
-/** The permissions the setup checklist gives a default holder (docs/adr/0010). */
+/** The permissions the setup checklist gives a default holder. */
 export function defaultPermissions(holder: DefaultHolder): Permission[] {
   return PERMISSIONS.filter((e) =>
     (e.defaultHolders as readonly DefaultHolder[]).includes(holder),

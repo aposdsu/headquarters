@@ -10,8 +10,7 @@ export type AccountSettings = {
 };
 
 /**
- * What Settings › Account shows a member (DESIGN.md › Member settings ›
- * Account). Better Auth touches the password row only to change it, so a
+ * What Settings › Account shows a member. Better Auth touches the password row only to change it, so a
  * row updated after it was made means a changed password.
  */
 export async function getAccountSettings(

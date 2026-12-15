@@ -12,10 +12,9 @@ import {
 import { Page } from "../../_shell/page-frame";
 import { SearchResults } from "./results";
 
-// The Search results page (DESIGN.md › Screens designed so far › Search
-// results page): /search?q=budget&types=members,groups,events,pages. The
-// address holds the query, the types, the sort and the filters, so Back and
-// a shared link show the same results. Only what the member may see.
+// The Search results page: /search?q=budget&types=members,groups,events,pages.
+// The address holds the query, the types, the sort and the filters, so Back
+// and a shared link show the same results. Only what the member may see.
 
 // It reads who's signed in, so it renders on the server for each request.
 export const instant = false;
@@ -40,8 +39,8 @@ export default async function SearchPage({
       : SEARCH_TYPES.filter((t) => typesParam.split(",").includes(t));
   const sort: Sort = SORTS.find((s) => s === one("sort")) ?? "best";
   const statusParam = one("status");
-  // Member status applies only while Members is on (DESIGN.md: a field whose
-  // types are all off stops applying).
+  // Member status applies only while Members is on: a filter whose types are
+  // all off stops applying.
   const status =
     types.includes("members") && statusParam && UUID.test(statusParam)
       ? statusParam
@@ -69,8 +68,8 @@ export default async function SearchPage({
         sort={sort}
         filters={{
           status: status ?? "",
-          // Events' filters: kept in the address now, applied by the events
-          // ticket along with events' results.
+          // Events' filters: kept in the address, but not applied yet because
+          // events aren't searched yet.
           date: one("date") ?? "",
           calendar: one("calendar") ?? "",
         }}

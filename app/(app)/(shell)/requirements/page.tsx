@@ -21,11 +21,10 @@ import { capFigure, KIND_WORDS, outsideCreditLine } from "./figures";
 import { NeedsJavaScript } from "./needs-javascript";
 import { TermSelect } from "./term-select";
 
-// Manage requirements (DESIGN.md › Requirements, credit and tasks › Manage
-// requirements), behind `requirements`. The Tasks tab comes with tasks, so
+// Manage requirements, behind `requirements`. There is no Tasks tab yet, so
 // for now the page is the requirements list with no tabs. Required amounts
-// (#88) and who's behind (progress) come with their tickets: until then the
-// table shows "–" and 0.
+// and who's behind (progress) aren't tracked yet: until then the table shows
+// "–" and 0.
 export const instant = false;
 
 type Props = { searchParams: Promise<{ term?: string }> };
@@ -207,7 +206,7 @@ function OutsideCredit({ r }: { r: Requirement }) {
   return <span className="tabular-nums">Up to {capFigure(r.kind, r.cap)}</span>;
 }
 
-/** DESIGN.md › Empty state, the whole-page kind. */
+/** Empty state for a whole page: icon, title, one sentence, at most one button. */
 function Empty({ editable }: { editable: boolean }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">

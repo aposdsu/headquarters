@@ -10,8 +10,7 @@ import { appUrl } from "../jobs/qstash.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { plainText, type TextPart } from "./model.ts";
 
-// The email for a notification (DESIGN.md › Notification wording › Email),
-// queued by sendNotification as a "notification-email" outbox row.
+// The email for a notification, queued by sendNotification as a "notification-email" outbox row.
 
 const payload = z.object({
   notificationId: z.uuid(),
@@ -36,7 +35,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
     // Deleted since, or a member with no email yet: nothing to send.
     if (!row?.address) return;
     // The email's link opens the notifications page, so while the switch is
-    // off for this member nothing is sent (docs/adr/0013).
+    // off for this member nothing is sent.
     if (
       !(await isOn(db, "notifications", await loadAccess(db, row.memberId)))
     ) {
@@ -61,7 +60,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
             text: `${plainText(parts)}\n\nOpen in ${name}: ${open}`,
             html: `<p style="margin:0 0 16px">${parts.map(html).join("")}</p><p style="margin:0"><a href="${escapeHtml(open)}" style="color:#0969DA;text-decoration:underline">Open in ${escapeHtml(name)}</a></p>`,
             // Placeholder copy until the notification settings page and its
-            // per-kind unsubscribe link exist: DESIGN.md's footer names the kind.
+            // per-kind unsubscribe link exist; the footer will name the kind.
             footer: `You get these emails for notifications. Change that in Notification settings: ${appUrl("/settings/notifications")}`,
           },
         ],

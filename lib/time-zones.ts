@@ -1,4 +1,4 @@
-// The time zone choices on Chapter settings › General (DESIGN.md): the US
+// The time zone choices on Chapter settings › General: the US
 // zones first, then every other zone by its city.
 
 export const US_TIME_ZONES = [

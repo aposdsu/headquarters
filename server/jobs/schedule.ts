@@ -6,7 +6,7 @@ import { DELIVER_PATH } from "./outbox.ts";
 import { appUrl, type QStashClient } from "./qstash.ts";
 import { slotFor, type Timing } from "./slots.ts";
 
-// Jobs for later (docs/adr/0005). QStash holds a message for up to 7 days, so
+// Jobs for later. QStash holds a message for up to 7 days, so
 // a job due sooner is handed to it straight away; a later one waits in the
 // database for the daily sweep.
 

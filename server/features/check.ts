@@ -25,7 +25,7 @@ type Switch = {
   memberIds: Set<string>;
 };
 
-/** Each server keeps the switch list for up to a minute (docs/adr/0013). */
+/** Each server keeps the switch list for up to a minute. */
 const CACHE_MS = 60_000;
 
 // One entry per database: in the app that's the one from getDb(). Weak, so

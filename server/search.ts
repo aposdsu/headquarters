@@ -22,7 +22,7 @@ import {
 import { can, type Access } from "./permissions/check.ts";
 import type { Permission } from "./permissions/list.ts";
 
-// HQ's Search (DESIGN.md › Components › Search, and the Search results page).
+// HQ's Search.
 // It reads, so it isn't an action: nothing changes and nothing goes in the
 // audit log. Every type reads through the member's Access, so a result, and
 // every count, holds only what that member may see. Rows carry only what a
@@ -64,7 +64,7 @@ export type SearchInput = {
 type Found = SearchRow & { words: string[]; date?: Date };
 
 /**
- * Every result of each type asked for, in DESIGN.md's group order, sorted.
+ * Every result of each type asked for, in the order the groups are shown, sorted.
  * Callers show the first few; `total` is the full count.
  *
  * ponytail: reads every match and ranks in JavaScript, fine for a chapter of
@@ -82,7 +82,7 @@ export async function search(
     members: async () =>
       (await isOn(db, "roster", access)) ? findMembers(db, text, status) : [],
     groups: () => findGroups(db, text),
-    // Events have no table yet; the events ticket adds its finder here,
+    // Events have no table yet; its finder goes here once they do,
     // reading only the events this member may see.
     events: async () => [],
     pages: () => findPages(db, access, text),
@@ -151,8 +151,7 @@ async function findMembers(
     .select({ id: terms.id })
     .from(terms)
     .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
-  // Contact email shows to every member to start (DESIGN.md › Profile
-  // fields); once each field has its own setting, match email only where
+  // Contact email shows to every member to start; once each field has its own setting, match email only where
   // this member may see it.
   const rows = await db
     .select({
@@ -242,7 +241,7 @@ type ExtraPage = {
   anyOf?: readonly Permission[];
 };
 
-/** Pages outside the menu that Search finds (DESIGN.md › Search › Pages). */
+/** Pages outside the menu that Search finds. */
 const SETTINGS_PAGES: readonly ExtraPage[] = [
   {
     label: "Chapter settings",

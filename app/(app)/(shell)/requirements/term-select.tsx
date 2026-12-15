@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { Select } from "@/components/ui/select";
 
-// The list's "Term" select (DESIGN.md › Manage requirements › Term): the
-// term is part of the address, so Back and shared links keep it.
+// The list's "Term" select: the term is part of the address, so Back and
+// shared links keep it.
 
 export function TermSelect({
   value,

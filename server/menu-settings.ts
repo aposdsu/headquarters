@@ -4,7 +4,7 @@ import type { Database } from "./db/index.ts";
 import { chapterSettings } from "./db/schema.ts";
 import { NO_MENU_SETTINGS, type MenuSettings } from "./menu.ts";
 
-// The chapter's menu (Chapter settings › Menu, #66): its pages' order, the
+// The chapter's menu (Chapter settings › Menu): its pages' order, the
 // pages it hides and its links, kept as one row of chapter_settings so a
 // change reads and writes it whole under a row lock.
 
