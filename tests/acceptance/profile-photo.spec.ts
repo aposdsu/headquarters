@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { storedFiles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
@@ -187,6 +187,24 @@ async function uploads(page: Page, fail = false): Promise<Sent> {
   return sent;
 }
 
+/**
+ * A box read once the element has stopped moving: the phone's sheet slides in,
+ * and a mouse press at a position read mid-slide lands on the overlay behind it.
+ */
+async function settledBox(target: Locator) {
+  let last = "";
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await target.boundingBox());
+      const same = now === last;
+      last = now;
+      if (!same) await new Promise((r) => setTimeout(r, 100));
+      return same;
+    })
+    .toBe(true);
+  return (await target.boundingBox())!;
+}
+
 const editPath = (id: string) => `/members/${id}/edit`;
 const cropDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Crop your photo" });
@@ -266,7 +284,7 @@ test("Confirm a member adds a photo from Edit profile: the crop opens with its c
   ).toBeVisible();
 
   // A dialog on tablet and desktop, a sheet that spans the screen on phones.
-  const box = (await dialog.boundingBox())!;
+  const box = await settledBox(dialog);
   const viewport = page.viewportSize()!;
   if (isPhone(page))
     expect(box.width).toBeGreaterThanOrEqual(viewport.width - 2);
@@ -342,7 +360,7 @@ test("Confirm the crop never shows an empty edge, however far the photo is dragg
   expect(await slider.getAttribute("aria-valuenow")).toBe(min);
 
   // Drag it far off to one corner, with the mouse.
-  const box = (await stage.boundingBox())!;
+  const box = await settledBox(stage);
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
