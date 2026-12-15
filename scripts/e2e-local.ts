@@ -40,15 +40,17 @@ function isFree(port: number) {
   });
 }
 
-// Four ports in a row for the app, the switched-off app, the screenshots' app
-// and the fake Google.
+// Six ports in a row for the app, the switched-off app, the screenshots' app,
+// the fake Google, the fake R2 and the fake Neon.
 async function freePorts() {
   for (let tries = 0; tries < 50; tries++) {
-    const base = 20000 + 4 * Math.floor(Math.random() * 5000);
-    const free = await Promise.all([0, 1, 2, 3].map((i) => isFree(base + i)));
+    const base = 20000 + 6 * Math.floor(Math.random() * 3000);
+    const free = await Promise.all(
+      [0, 1, 2, 3, 4, 5].map((i) => isFree(base + i)),
+    );
     if (free.every(Boolean)) return base;
   }
-  throw new Error("Couldn't find four free ports for the test servers.");
+  throw new Error("Couldn't find six free ports for the test servers.");
 }
 
 function pnpm(pnpmArgs: string[], env: NodeJS.ProcessEnv) {
