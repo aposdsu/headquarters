@@ -1,5 +1,5 @@
 {
-  "id": "8015a362-7906-47d1-9e90-707607d1061b",
+  "id": "5eaccf57-33e9-4ef7-851c-5c3d373c8b46",
   "prevId": "420fccb7-86b0-4438-a50f-914987c14216",
   "version": "7",
   "dialect": "postgresql",
@@ -655,12 +655,6 @@
           "notNull": true,
           "default": "now()"
         },
-        "connected_by": {
-          "name": "connected_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "broken_at": {
           "name": "broken_at",
           "type": "timestamp with time zone",
@@ -669,17 +663,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "google_connections_connected_by_members_id_fk": {
-          "name": "google_connections_connected_by_members_id_fk",
-          "tableFrom": "google_connections",
-          "tableTo": "members",
-          "columnsFrom": ["connected_by"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -996,6 +980,31 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.mailbox_reads": {
+      "name": "mailbox_reads",
+      "schema": "",
+      "columns": {
+        "account": {
+          "name": "account",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "read_until": {
+          "name": "read_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.member_account_types": {
       "name": "member_account_types",
       "schema": "",
@@ -1086,6 +1095,12 @@
         "email": {
           "name": "email",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_bounced_at": {
+          "name": "email_bounced_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
