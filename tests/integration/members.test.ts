@@ -64,3 +64,17 @@ it("refuses an id that belongs to another member, and changes nothing", async ()
   expect(await t.db.select().from(members)).toHaveLength(1);
   expect(await t.db.select().from(auditLog)).toEqual([]);
 });
+
+it("refuses a status that was deleted while the form was open, and adds nobody", async () => {
+  await t.db
+    .update(accountTypes)
+    .set({ deletedAt: new Date("2027-02-10T19:00:00Z") });
+  const result = await addMember(t.db, actor, {
+    firstName: "Robin",
+    lastName: "Vale",
+    accountTypeId: active,
+  });
+  expect(result).toEqual({ ok: false, error: "not-found" });
+  expect(await t.db.select().from(members)).toHaveLength(1);
+  expect(await t.db.select().from(auditLog)).toEqual([]);
+});

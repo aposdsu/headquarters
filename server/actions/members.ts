@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountTypes, memberAccountTypes, members } from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
@@ -80,7 +80,12 @@ export const addMember = defineAction({
     const [type] = await tx
       .select({ id: accountTypes.id })
       .from(accountTypes)
-      .where(eq(accountTypes.id, input.accountTypeId));
+      .where(
+        and(
+          eq(accountTypes.id, input.accountTypeId),
+          isNull(accountTypes.deletedAt),
+        ),
+      );
     if (!type) throw new NotFound("That status");
     if (input.email) {
       const [taken] = await tx
