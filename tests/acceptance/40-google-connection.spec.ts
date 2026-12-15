@@ -14,6 +14,7 @@ import {
   queueWaiting,
   savedConnection,
   seedConnection,
+  setAddresses,
   signInOnGoogle,
   test,
 } from "./40-helpers";
@@ -111,6 +112,20 @@ test("Confirm an admin who signs in as the sending account on Google's screen ha
   expect(await savedConnection("calendar")).toBeNull();
 });
 
+test("Confirm an account with no address set in the chapter's settings shows no Continue with Google button", async ({
+  context,
+  page,
+}) => {
+  await setAddresses(false);
+  await signIn(context, SEEDED.admin);
+  await page.goto(SCREEN);
+  await expect(page.getByText("No address set yet.")).toHaveCount(2);
+  await expect(
+    page.getByRole("button", { name: "Continue with Google" }),
+  ).toHaveCount(0);
+  await expect(page.getByText(ADDRESS.sending)).toHaveCount(0);
+});
+
 test("Confirm an admin can connect the calendar account too, asking Google only for the permissions in ADR 0006", async ({
   context,
   page,
@@ -147,7 +162,7 @@ test("Confirm signing in as a different account is refused, with a message sayin
   context,
   page,
 }, testInfo) => {
-  const other = "priya.raman@example.com";
+  const other = "priya.raman@example.test";
   await signIn(context, SEEDED.admin);
   await page.goto(SCREEN);
   await click(accountButton(page, "sending", "Continue with Google"));

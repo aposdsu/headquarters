@@ -14,9 +14,13 @@
 // only look for their own content, so they don't mind.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { eq, like } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { googleConnections, outbox } from "../../server/db/schema.ts";
+import {
+  chapterSettings,
+  googleConnections,
+  outbox,
+} from "../../server/db/schema.ts";
 import { googleURL } from "../support/ports";
 import { expect, test as base } from "../support/test";
 import { click } from "./37-shell-helpers";
@@ -24,8 +28,8 @@ import { click } from "./37-shell-helpers";
 export type Account = "sending" | "calendar";
 
 export const ADDRESS: Record<Account, string> = {
-  sending: "notifications@app.aposdsu.org",
-  calendar: "calendar@app.aposdsu.org",
+  sending: "notifications@example.test",
+  calendar: "calendar@example.test",
 };
 /** The seeded admin's name, as "Connected <date> by <name>" shows it. */
 export const ADMIN_NAME = "Riley Nguyen";
@@ -40,6 +44,25 @@ export const BROKEN_TEXT = "Google ended HQ's access on Mar 14 at 9:20 AM.";
 /** What the outbox writes to last_error for a row waiting on this account (server/google/client.ts). */
 export const waitingError = (account: Account) =>
   `HQ's ${account} Google account needs connecting.`;
+
+/** The chapter settings that say which address each account must be (the code never names them). */
+const ADDRESS_SETTING = { sending: "sendingEmail", calendar: "calendarEmail" };
+const ADDRESS_SETTINGS = Object.values(ADDRESS_SETTING);
+
+/** Puts both expected addresses in the chapter's settings, or (null) takes them out. */
+export async function setAddresses(on: boolean) {
+  const db = getDb();
+  await db
+    .delete(chapterSettings)
+    .where(inArray(chapterSettings.name, ADDRESS_SETTINGS));
+  if (on)
+    await db.insert(chapterSettings).values(
+      (Object.keys(ADDRESS_SETTING) as Account[]).map((account) => ({
+        name: ADDRESS_SETTING[account],
+        value: ADDRESS[account],
+      })),
+    );
+}
 
 /** The advisory-lock number the ticket 40 tests share. */
 const LOCK = 40_000_040;
@@ -58,12 +81,25 @@ export const test = base.extend<{ hqGoogle: void }>({
         base.skip(true, "Needs DATABASE_URL (a seeded Postgres).");
       }
       const lock = await getDb().$client.connect();
+      let before: { name: string; value: string }[] = [];
       try {
         await lock.query("select pg_advisory_lock($1)", [LOCK]);
+        // What the chapter had set, to put back afterwards.
+        before = await getDb()
+          .select()
+          .from(chapterSettings)
+          .where(inArray(chapterSettings.name, ADDRESS_SETTINGS));
         await reset();
+        await setAddresses(true);
         await use();
       } finally {
         await reset().catch(() => undefined);
+        await setAddresses(false).catch(() => undefined);
+        if (before.length)
+          await getDb()
+            .insert(chapterSettings)
+            .values(before)
+            .catch(() => undefined);
         await lock.query("select pg_advisory_unlock($1)", [LOCK]);
         lock.release();
       }

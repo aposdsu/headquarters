@@ -51,7 +51,7 @@ it("Confirm when HQ notices Google ended an account's access, an error reaches e
     t.db,
     {
       account: "sending",
-      email: "notifications@app.aposdsu.org",
+      email: "notifications@example.test",
       refreshToken: TOKEN,
       scopes: ["https://www.googleapis.com/auth/gmail.send"],
     },
@@ -99,7 +99,7 @@ it("Confirm when HQ notices Google ended an account's access, an error reaches e
     t.db,
     {
       account: "sending",
-      email: "notifications@app.aposdsu.org",
+      email: "notifications@example.test",
       refreshToken: "1//0g-new",
       scopes: [],
     },
