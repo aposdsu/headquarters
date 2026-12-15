@@ -982,6 +982,46 @@ describe("Sending 200 invitations through the outbox in batches", () => {
   );
 
   it(
+    "Confirm sending 200 invitations schedules one delivery-failure check per outbox row, 8 and not 200, and a failure in the middle then a retry neither sends anyone two emails nor adds checks",
+    async () => {
+      const w = await world();
+      const checks = async () =>
+        (
+          (await w.db.select().from(w.s.scheduledJob)) as {
+            key: string;
+            kind: string;
+          }[]
+        ).filter((j) => j.kind === "bounce-check");
+      const rows = withIds(people(200));
+      expect((await w.importIt(rows)).ok).toBe(true);
+
+      // Gmail takes 60 messages, refuses one, then recovers.
+      w.google.respond(
+        SEND,
+        ...Array.from({ length: 60 }, () => w.ok),
+        { status: 400, json: { error: { message: "refused" } } },
+        w.ok,
+      );
+      expect((await w.deliver()).failed).toBeGreaterThan(0);
+      expect(w.delivered.length).toBeGreaterThanOrEqual(60);
+      expect(w.delivered.length).toBeLessThan(200);
+      expect(await w.deliver()).toMatchObject({ failed: 0 });
+
+      expect(w.delivered).toHaveLength(200);
+      expect(new Set(w.delivered).size).toBe(200);
+      const scheduled = await checks();
+      expect(scheduled).toHaveLength(8);
+      expect(new Set(scheduled.map((j) => j.key)).size).toBe(8);
+
+      // Processing again changes nothing.
+      await w.deliver();
+      expect(w.delivered).toHaveLength(200);
+      expect(await checks()).toHaveLength(8);
+    },
+    BIG,
+  );
+
+  it(
     "Confirm a failure in the middle of a batch and a retry sends nobody two emails and everybody one",
     async () => {
       const w = await world();
