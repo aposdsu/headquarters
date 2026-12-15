@@ -30,10 +30,13 @@ const WIDTH = {
 export function Page({
   title,
   width,
+  actions,
   children,
 }: {
   title: string;
   width: keyof typeof WIDTH;
+  /** Buttons at the right end of the header row. */
+  actions?: ReactNode;
   children?: ReactNode;
 }) {
   const parent = parentOf(usePathname(), useShell().menu);
@@ -58,6 +61,11 @@ export function Page({
         >
           {title}
         </h1>
+        {actions && (
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {actions}
+          </div>
+        )}
       </header>
       <div className="pt-4">{children}</div>
     </div>

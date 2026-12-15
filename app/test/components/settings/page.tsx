@@ -73,6 +73,7 @@ export default async function SettingsExamplePage({
           initials: "RN",
           email: "riley.nguyen@example.test",
         },
+        notifications: null,
         collapsed: false,
       }}
     >

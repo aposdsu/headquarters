@@ -1,0 +1,180 @@
+"use client";
+
+import {
+  addDays,
+  addMonths,
+  endOfMonth,
+  format,
+  startOfMonth,
+  startOfWeek,
+} from "date-fns";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "./popover";
+
+// DESIGN.md › Components › Date picker: a text-field-shaped button that opens
+// a month calendar, HQ's own (not shadcn's Calendar, which needs
+// react-day-picker). Dates are "yyyy-mm-dd" strings, so no time zone is
+// involved; `today` is the chapter's today.
+
+const KEY = "yyyy-MM-dd";
+
+function parse(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+export function DatePicker({
+  label,
+  value,
+  onChange,
+  today,
+  className,
+}: {
+  /** What the date is, such as "From". */
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** The chapter's today, "yyyy-mm-dd". */
+  today: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const chosen = parse(value);
+  const [month, setMonth] = useState(() =>
+    startOfMonth(chosen ?? parse(today) ?? new Date()),
+  );
+  const [focused, setFocused] = useState<string | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+
+  // Opening shows the chosen day's month, with that day (or today) focusable.
+  const show = (next: boolean) => {
+    setOpen(next);
+    if (next) {
+      const start = chosen ?? parse(today) ?? new Date();
+      setMonth(startOfMonth(start));
+      setFocused(format(start, KEY));
+    }
+  };
+
+  // After a key moves the focused day, move real focus to its button.
+  useEffect(() => {
+    if (!open || !focused) return;
+    grid.current
+      ?.querySelector<HTMLButtonElement>(`[data-day="${focused}"]`)
+      ?.focus();
+  }, [open, focused, month]);
+
+  const first = startOfWeek(month);
+  const days = Array.from({ length: 42 }, (_, i) => addDays(first, i));
+  const lastRow = days.slice(35).every((d) => d > endOfMonth(month)) ? 35 : 42;
+
+  const move = (to: Date) => {
+    setMonth(startOfMonth(to));
+    setFocused(format(to, KEY));
+  };
+
+  return (
+    <Popover open={open} onOpenChange={show}>
+      <PopoverTrigger
+        aria-label={
+          chosen
+            ? `${label} date, ${format(chosen, "EEE, MMM d")}`
+            : `${label} date`
+        }
+        className={cn(
+          "flex h-10 w-full items-center rounded-md border border-border-field bg-canvas px-3 text-left lg:h-8",
+          !chosen && "text-fg-muted",
+          className,
+        )}
+      >
+        {chosen ? format(chosen, "EEE, MMM d") : "Date"}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[280px] p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <div aria-live="polite" className="font-semibold">
+            {format(month, "MMMM yyyy")}
+          </div>
+          <div className="flex">
+            <button
+              type="button"
+              aria-label="Previous month"
+              onClick={() => move(addMonths(month, -1))}
+              className="flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover"
+            >
+              <ChevronLeft aria-hidden className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next month"
+              onClick={() => move(addMonths(month, 1))}
+              className="flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover"
+            >
+              <ChevronRight aria-hidden className="size-4" />
+            </button>
+          </div>
+        </div>
+        <div ref={grid} role="group" aria-label={format(month, "MMMM yyyy")}>
+          <div className="grid grid-cols-7 gap-0.5">
+            {days.slice(0, 7).map((d) => (
+              <div
+                key={format(d, "EEE")}
+                title={format(d, "EEEE")}
+                className="flex h-7 items-center justify-center text-xs font-semibold text-fg-muted"
+              >
+                {format(d, "EEEEE")}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-0.5">
+            {days.slice(0, lastRow).map((d) => {
+              const key = format(d, KEY);
+              const isChosen = key === value;
+              const inMonth = d.getMonth() === month.getMonth();
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  data-day={key}
+                  aria-label={format(d, "EEE, MMM d")}
+                  aria-pressed={isChosen}
+                  tabIndex={key === focused ? 0 : -1}
+                  onClick={() => {
+                    onChange(isChosen ? "" : key);
+                    setOpen(false);
+                  }}
+                  onKeyDown={(e) => {
+                    const step = {
+                      ArrowLeft: addDays(d, -1),
+                      ArrowRight: addDays(d, 1),
+                      ArrowUp: addDays(d, -7),
+                      ArrowDown: addDays(d, 7),
+                      PageUp: addMonths(d, -1),
+                      PageDown: addMonths(d, 1),
+                    }[e.key];
+                    if (!step) return;
+                    e.preventDefault();
+                    move(step);
+                  }}
+                  className={cn(
+                    "flex h-10 items-center justify-center rounded-full text-xs tabular-nums hover:bg-control-hover lg:h-8",
+                    !inMonth && "text-fg-muted",
+                    key === today &&
+                      !isChosen &&
+                      "font-semibold text-link ring-1 ring-accent-emphasis",
+                    isChosen &&
+                      "bg-accent-emphasis font-semibold text-white hover:bg-accent-emphasis",
+                  )}
+                >
+                  {d.getDate()}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

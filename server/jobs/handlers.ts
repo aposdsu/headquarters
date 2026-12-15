@@ -2,6 +2,8 @@ import { checkBackupAge } from "../backups.ts";
 import type { Database } from "../db/index.ts";
 import { createErrorClient } from "../errors.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
+import { createNotificationEmailHandler } from "../notifications/email.ts";
+import { deleteOldNotifications } from "../notifications/retention.ts";
 import { runDailyStorageCheck } from "../storage/check.ts";
 import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
 import type { Handlers } from "./outbox.ts";
@@ -16,6 +18,8 @@ export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
   // A member disconnected Google Calendar (#113).
   "google-calendar-revoke": revokeGoogleCalendar(),
+  // The email that goes with a notification (#130).
+  "notification-email": createNotificationEmailHandler(),
 };
 
 export type DailyTask = (ctx: {
@@ -31,6 +35,8 @@ export const dailyTasks: DailyTask[] = [
   // Uploads never confirmed after a day, then files in R2 with no record (#36).
   async ({ db }) => void (await sweepUnconfirmedUploads(db)),
   async ({ db }) => void (await runDailyStorageCheck(db)),
+  // Notifications older than the 12 months the page shows (#130).
+  async ({ db }) => void (await deleteOldNotifications(db)),
   // A missing or overdue nightly backup (#58).
   checkBackupAge(createErrorClient(process.env)),
 ];

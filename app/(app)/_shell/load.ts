@@ -12,6 +12,7 @@ import { isOn } from "@/server/features/check";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { buildMenu, type MenuGroup } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
+import { newCount } from "@/server/notifications/read";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
@@ -25,6 +26,8 @@ export type Shell = {
   logoUrl: string | null;
   menu: MenuGroup[];
   member: { name: string; initials: string; email: string };
+  /** The bell: how many notifications are new, or null with the feature off (no bell). */
+  notifications: { count: number } | null;
   collapsed: boolean;
 };
 
@@ -76,6 +79,9 @@ export async function loadShell(): Promise<Shell | null> {
       initials: `${member.firstName[0]}${member.lastName[0]}`,
       email: member.email,
     },
+    notifications: on.has("notifications")
+      ? { count: await newCount(db, actor.memberId) }
+      : null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
   };
 }

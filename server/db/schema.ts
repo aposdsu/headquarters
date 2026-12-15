@@ -677,3 +677,79 @@ export const hiddenGoogleCalendars = pgTable(
   },
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
 );
+
+// Notifications (#130, docs/adr/0005). One row per notification per member,
+// made by sendNotification (server/notifications/send.ts). Rows older than 12
+// months are deleted by the daily sweep.
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Built from HQ's own ids by whoever sends it, so sending twice makes one.
+    key: text("key").notNull().unique(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // One of NOTIFICATION_CATEGORIES (server/notifications/model.ts), what the
+    // Filter panel's "Kind" offers.
+    category: text("category").notNull(),
+    // What happened, such as "spot-opened".
+    kind: text("kind").notNull(),
+    // A Lucide icon name in kebab-case.
+    icon: text("icon").notNull(),
+    // The sentence as pieces, the subject bold: [{ text, bold? }].
+    parts: jsonb("parts").notNull(),
+    // Where the row goes, or null when it isn't a link.
+    href: text("href"),
+    // Buttons in the row (NOTIFICATION_ACTIONS), and the one that was used.
+    actions: text("actions")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    actionDone: text("action_done"),
+    // Announcements only: how the row is styled.
+    priority: text("priority"),
+    bannerTone: text("banner_tone"),
+    popup: boolean("popup").notNull().default(false),
+    execBoard: boolean("exec_board").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    // The page lists a member's newest first, and the bell counts their unread.
+    index("notifications_member_created_idx").on(
+      t.memberId,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    // The daily sweep deletes the oldest.
+    index("notifications_created_idx").on(t.createdAt),
+    check(
+      "notifications_category",
+      sql`${t.category} in ('events', 'attendance', 'tasks', 'money', 'announcements', 'blog', 'members', 'system')`,
+    ),
+    check(
+      "notifications_priority",
+      sql`${t.priority} is null or ${t.priority} in ('standard', 'important')`,
+    ),
+    check(
+      "notifications_banner_tone",
+      sql`${t.bannerTone} is null or ${t.bannerTone} in ('urgent', 'warning', 'notice')`,
+    ),
+    check(
+      "notifications_action_done_is_listed",
+      sql`${t.actionDone} is null or ${t.actionDone} = any(${t.actions})`,
+    ),
+  ],
+);
+
+/** When a member last opened the notifications page while looking at it: the bell counts what came after. */
+export const notificationSeen = pgTable("notification_seen", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
+});

@@ -36,6 +36,13 @@ export const FEATURES = [
     // it's on (app/(app)/(shell)/settings/groups.ts).
     paths: ["/settings/chapter"],
   },
+  {
+    name: "notifications",
+    label: "Notifications",
+    // Placeholder copy: not from the brief or DESIGN.md.
+    covers: "The bell and the notifications page, and sending notifications",
+    paths: ["/notifications"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];

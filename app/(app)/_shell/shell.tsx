@@ -35,6 +35,7 @@ import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { parentOf } from "@/server/menu";
 import { AccountMenu, useSignOut } from "./account-menu";
+import { BellBadge, BellProvider, bellLabel, useBellCount } from "./bell";
 import { signOutAction } from "./sign-out-action";
 import type { Shell } from "./load";
 import {
@@ -66,32 +67,34 @@ export function AppShell({
   };
   return (
     <ShellProvider shell={shell}>
-      <SearchProvider>
-        <TooltipProvider>
-          {/* On :root, so menus and drawers portaled to the end of <body> get
+      <BellProvider initial={shell.notifications?.count ?? 0}>
+        <SearchProvider>
+          <TooltipProvider>
+            {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
-          <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
-          <SkipLink />
-          <FocusTitleOnNavigate />
-          <AppBar />
-          <Rail />
-          {collapsed ? (
-            <Strip onPin={toggle} />
-          ) : (
-            <Sidebar onCollapse={toggle} />
-          )}
-          <main
-            className={cn(
-              "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
-              collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+            <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+            <SkipLink />
+            <FocusTitleOnNavigate />
+            <AppBar />
+            <Rail />
+            {collapsed ? (
+              <Strip onPin={toggle} />
+            ) : (
+              <Sidebar onCollapse={toggle} />
             )}
-          >
-            {children}
-          </main>
-          <TabBar />
-          <Toaster />
-        </TooltipProvider>
-      </SearchProvider>
+            <main
+              className={cn(
+                "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+              )}
+            >
+              {children}
+            </main>
+            <TabBar />
+            <Toaster />
+          </TooltipProvider>
+        </SearchProvider>
+      </BellProvider>
     </ShellProvider>
   );
 }
@@ -191,6 +194,7 @@ function IconButton({
   current,
   className,
   side,
+  badge,
 }: {
   label: string;
   href?: string;
@@ -199,13 +203,25 @@ function IconButton({
   current?: boolean;
   className: string;
   side?: "bottom" | "right";
+  /** Drawn over the button's top right corner. */
+  badge?: ReactNode;
 }) {
   const props = {
     "aria-label": label,
     "aria-current": current ? ("page" as const) : undefined,
-    className: cn(iconButton, current && "bg-control-hover", className),
+    className: cn(
+      iconButton,
+      "relative",
+      current && "bg-control-hover",
+      className,
+    ),
   };
-  const icon = <Icon aria-hidden className="size-4" />;
+  const icon = (
+    <>
+      <Icon aria-hidden className="size-4" />
+      {badge}
+    </>
+  );
   return (
     <Tooltip label={label} side={side}>
       {href ? (
@@ -228,6 +244,60 @@ function IconButton({
         </button>
       )}
     </Tooltip>
+  );
+}
+
+/** The bell in the sidebar's top row and the collapsed strip; none with the feature off. */
+function BellIconButton({
+  current,
+  className,
+  side,
+  strip = false,
+}: {
+  current: boolean;
+  className: string;
+  side?: "bottom" | "right";
+  strip?: boolean;
+}) {
+  const { notifications } = useShell();
+  const { count } = useBellCount();
+  if (!notifications) return null;
+  return (
+    <IconButton
+      label={bellLabel(count)}
+      href="/notifications"
+      icon={Bell}
+      current={current}
+      className={className}
+      side={side}
+      badge={<BellBadge count={count} ring="canvas" dot={strip} />}
+    />
+  );
+}
+
+/** The bell in the app bar (phones and tablets): a 32px button in a 44px tap area. */
+function AppBarBell({ current }: { current: boolean }) {
+  const { notifications } = useShell();
+  const { count } = useBellCount();
+  if (!notifications) return null;
+  return (
+    <Link
+      href="/notifications"
+      aria-label={bellLabel(count)}
+      aria-current={current ? "page" : undefined}
+      className="flex size-11 items-center justify-center"
+    >
+      <span
+        className={cn(
+          iconButton,
+          "relative size-8",
+          current && "bg-control-hover",
+        )}
+      >
+        <Bell aria-hidden className="size-4" />
+        <BellBadge count={count} ring="canvas-subtle" />
+      </span>
+    </Link>
   );
 }
 
@@ -281,10 +351,7 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
             icon={Search}
             className="size-8"
           />
-          <IconButton
-            label="Notifications"
-            href="/notifications"
-            icon={Bell}
+          <BellIconButton
             current={pathname === "/notifications"}
             className="size-8"
           />
@@ -345,13 +412,11 @@ function Strip({ onPin }: { onPin: () => void }) {
           className={button}
           side="right"
         />
-        <IconButton
-          label="Notifications"
-          href="/notifications"
-          icon={Bell}
+        <BellIconButton
           current={pathname === "/notifications"}
           className={button}
           side="right"
+          strip
         />
         <IconButton
           label="Settings"
@@ -375,7 +440,8 @@ function Strip({ onPin }: { onPin: () => void }) {
 /** Phones and tablets: the app bar, or a back button below a top-level page. */
 function AppBar() {
   const { appName, menu } = useShell();
-  const parent = parentOf(usePathname(), menu);
+  const pathname = usePathname();
+  const parent = parentOf(pathname, menu);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const openSearch = useOpenSearch();
   return (
@@ -422,13 +488,7 @@ function AppBar() {
             <Search aria-hidden className="size-4" />
           </span>
         </Link>
-        <Link
-          href="/notifications"
-          aria-label="Notifications"
-          className={cn(iconButton, "size-11")}
-        >
-          <Bell aria-hidden className="size-4" />
-        </Link>
+        <AppBarBell current={pathname === "/notifications"} />
         <AccountMenu variant="avatar" />
       </div>
       <MenuDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
