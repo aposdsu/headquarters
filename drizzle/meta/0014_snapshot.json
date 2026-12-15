@@ -1,5 +1,5 @@
 {
-  "id": "4ba09aaf-bfab-424f-9b23-e3997b4a1c03",
+  "id": "5eaccf57-33e9-4ef7-851c-5c3d373c8b46",
   "prevId": "420fccb7-86b0-4438-a50f-914987c14216",
   "version": "7",
   "dialect": "postgresql",
@@ -21,51 +21,14 @@
           "primaryKey": false,
           "notNull": true
         },
-        "plural_name": {
-          "name": "plural_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "builds_on_id": {
           "name": "builds_on_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
-      "indexes": {
-        "account_types_name_unique": {
-          "name": "account_types_name_unique",
-          "columns": [
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"account_types\".\"deleted_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "account_types_builds_on_id_account_types_id_fk": {
           "name": "account_types_builds_on_id_account_types_id_fk",
@@ -78,7 +41,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "account_types_name_unique": {
+          "name": "account_types_name_unique",
+          "nullsNotDistinct": false,
+          "columns": ["name"]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1011,6 +980,31 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.mailbox_reads": {
+      "name": "mailbox_reads",
+      "schema": "",
+      "columns": {
+        "account": {
+          "name": "account",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "read_until": {
+          "name": "read_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.member_account_types": {
       "name": "member_account_types",
       "schema": "",
@@ -1101,6 +1095,12 @@
         "email": {
           "name": "email",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_bounced_at": {
+          "name": "email_bounced_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
