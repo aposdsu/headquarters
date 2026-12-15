@@ -607,3 +607,269 @@ describe("the groups-and-positions feature switch", () => {
     expect(await w.auditRows()).toEqual(auditBefore);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Next term's holders, who has the position's permissions on which day, and a
+// position's own chapter Google account.
+//
+// The interface these tests build to, in addition to the above:
+//   positions.accountEmail (column account_email, text, nullable)
+//   server/actions/groups.ts
+//     setPositionAccount     { positionId, email }  saves the address
+//     removePositionAccount  { positionId }         clears it
+//     Both need "manage-groups-and-positions" and the "groups-and-positions"
+//     switch. An address outside the chapter's Google Workspace domain (the
+//     chapter setting workspaceDomain; none set means nothing is inside it) is
+//     { ok: false, error: "invalid-input", fieldErrors: { email: [message] } }
+//     with the message "Use an @aposdsu.org address. HQ can't use accounts
+//     outside the chapter's Google Workspace." and nothing is saved.
+
+describe("permissions across terms", () => {
+  afterEach(async () => {
+    (await load("@root/server/clock.ts")).unpinClock();
+  });
+
+  const pin = async (iso: string) =>
+    (await load("@root/server/clock.ts")).pinClock(new Date(iso));
+
+  /** A position whose role ("create-events") is granted to it in each of the terms. */
+  async function grantedPosition(
+    w: Awaited<ReturnType<typeof world>>,
+    termIds: string[],
+  ) {
+    await w.insert(w.s.chapterSettings, {
+      name: "timeZone",
+      value: "America/Los_Angeles",
+    });
+    const g = await w.makeGroup("Leadership", ["Leadership Chair"]);
+    const position = g.positions[0]!;
+    const role = await w.insert(w.s.roles, { name: "Chair role" });
+    await w.insert(w.s.rolePermissions, {
+      roleId: role.id,
+      permission: "create-events",
+    });
+    for (const termId of termIds) {
+      await w.insert(w.s.grants, {
+        roleId: role.id,
+        termId,
+        positionId: position.id,
+      });
+    }
+    return position;
+  }
+
+  const allowed = async (
+    w: Awaited<ReturnType<typeof world>>,
+    memberId: string,
+  ) => {
+    const check = await load("@root/server/permissions/check.ts");
+    return check.can(
+      await check.loadAccess(w.db, memberId),
+      "create-events",
+    ) as boolean;
+  };
+
+  it("Confirm next term's holders added early are listed for next term and get none of its permissions until next term starts", async () => {
+    const w = await world();
+    const position = await grantedPosition(w, [w.fall.id, w.spring.id]);
+    const early = await w.member();
+    const r = await w.actions.addHolders(w.db, w.actor, {
+      positionId: position.id,
+      termId: w.spring.id,
+      memberIds: [early.id],
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+
+    const listed = (await w.read.listGroups(w.db, w.spring.id))
+      .flatMap(
+        (g: { positions: { id: string; holderIds: string[] }[] }) =>
+          g.positions,
+      )
+      .find((p: { id: string }) => p.id === position.id);
+    expect(listed.holderIds).toEqual([early.id]);
+    // This term, the position still has no holders.
+    const now = (await w.read.listGroups(w.db, w.fall.id))
+      .flatMap(
+        (g: { positions: { id: string; holderIds: string[] }[] }) =>
+          g.positions,
+      )
+      .find((p: { id: string }) => p.id === position.id);
+    expect(now.holderIds).toEqual([]);
+
+    await pin("2026-11-10T20:00:00Z");
+    expect(await allowed(w, early.id)).toBe(false);
+    await pin("2026-12-18T20:00:00Z");
+    expect(await allowed(w, early.id)).toBe(false);
+    await pin("2027-01-19T20:00:00Z");
+    expect(await allowed(w, early.id)).toBe(true);
+  });
+
+  it("Confirm without a transition the outgoing holder keeps the permissions through the term's last day and loses them the next day, and the next term's holder has them from its first day", async () => {
+    const w = await world();
+    const position = await grantedPosition(w, [w.fall.id, w.spring.id]);
+    const outgoing = await w.member();
+    const incoming = await w.member();
+    await w.assign(w.fall.id, [
+      { positionId: position.id, memberIds: [outgoing.id] },
+    ]);
+    await w.assign(w.spring.id, [
+      { positionId: position.id, memberIds: [incoming.id] },
+    ]);
+
+    await pin("2026-12-18T20:00:00Z"); // Fall's last day
+    expect(await allowed(w, outgoing.id)).toBe(true);
+    expect(await allowed(w, incoming.id)).toBe(false);
+    await pin("2026-12-19T20:00:00Z"); // the next day
+    expect(await allowed(w, outgoing.id)).toBe(false);
+    expect(await allowed(w, incoming.id)).toBe(false);
+    await pin("2027-01-18T20:00:00Z"); // the day before Spring
+    expect(await allowed(w, incoming.id)).toBe(false);
+    await pin("2027-01-19T20:00:00Z"); // Spring's first day
+    expect(await allowed(w, incoming.id)).toBe(true);
+    expect(await allowed(w, outgoing.id)).toBe(false);
+  });
+
+  it("Confirm a member holding the position in two back-to-back terms keeps its permissions on the last day and the first day of the next with no gap", async () => {
+    const w = await world();
+    const summer = await w.insert(w.s.terms, {
+      name: "Summer 2027",
+      startsOn: "2027-05-15",
+      endsOn: "2027-08-20",
+      isCurrent: false,
+    });
+    const position = await grantedPosition(w, [w.spring.id, summer.id]);
+    const keeper = await w.member();
+    await w.assign(w.spring.id, [
+      { positionId: position.id, memberIds: [keeper.id] },
+    ]);
+    await w.assign(summer.id, [
+      { positionId: position.id, memberIds: [keeper.id] },
+    ]);
+
+    await pin("2027-05-14T20:00:00Z");
+    expect(await allowed(w, keeper.id)).toBe(true);
+    await pin("2027-05-15T20:00:00Z");
+    expect(await allowed(w, keeper.id)).toBe(true);
+  });
+});
+
+describe("a position's chapter Google account", () => {
+  const MESSAGE =
+    "Use an @aposdsu.org address. HQ can't use accounts outside the chapter's Google Workspace.";
+
+  async function accountWorld(domain: string | null = "aposdsu.org") {
+    const w = await world();
+    if (domain) {
+      await w.insert(w.s.chapterSettings, {
+        name: "workspaceDomain",
+        value: domain,
+      });
+    }
+    const g = await w.makeGroup("Leadership", ["Leadership Chair"]);
+    const position = g.positions[0]!;
+    const stored = async () =>
+      (
+        await w.db.$client.query(
+          "select account_email from positions where id = $1",
+          [position.id],
+        )
+      ).rows[0].account_email as string | null;
+    return { w, position, stored };
+  }
+
+  it("Confirm an admin sets leadership@aposdsu.org as a position's account, it is saved with an audit entry, and removing it clears it", async () => {
+    const { w, position, stored } = await accountWorld();
+    const before = (await w.auditRows()).length;
+    const r = await w.actions.setPositionAccount(w.db, w.actor, {
+      positionId: position.id,
+      email: "leadership@aposdsu.org",
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await stored()).toBe("leadership@aposdsu.org");
+    expect((await w.auditRows()).length).toBe(before + 1);
+
+    // The domain is compared without regard to case.
+    const again = await w.actions.setPositionAccount(w.db, w.actor, {
+      positionId: position.id,
+      email: "Chair@APOSDSU.org",
+    });
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+
+    const gone = await w.actions.removePositionAccount(w.db, w.actor, {
+      positionId: position.id,
+    });
+    expect(gone.ok, JSON.stringify(gone)).toBe(true);
+    expect(await stored()).toBeNull();
+  });
+
+  it("Confirm an address outside the chapter's Google Workspace domain is refused with the field error and nothing is saved", async () => {
+    const { w, position, stored } = await accountWorld();
+    await w.actions.setPositionAccount(w.db, w.actor, {
+      positionId: position.id,
+      email: "leadership@aposdsu.org",
+    });
+    for (const email of [
+      "leadership@gmail.com",
+      "leadership@evilaposdsu.org",
+      "leadership@aposdsu.org.example.com",
+      "not an address",
+    ]) {
+      const r = await w.actions.setPositionAccount(w.db, w.actor, {
+        positionId: position.id,
+        email,
+      });
+      expect(r.ok, email).toBe(false);
+      expect(r.error, email).toBe("invalid-input");
+      expect(await stored(), email).toBe("leadership@aposdsu.org");
+    }
+    const outside = await w.actions.setPositionAccount(w.db, w.actor, {
+      positionId: position.id,
+      email: "leadership@gmail.com",
+    });
+    expect(outside.fieldErrors.email).toEqual([MESSAGE]);
+  });
+
+  it("Confirm with no Google Workspace domain set for the chapter no position account is accepted", async () => {
+    const { w, position, stored } = await accountWorld(null);
+    const r = await w.actions.setPositionAccount(w.db, w.actor, {
+      positionId: position.id,
+      email: "leadership@aposdsu.org",
+    });
+    expect(r.ok).toBe(false);
+    expect(await stored()).toBeNull();
+  });
+
+  it("Confirm someone without 'Manage groups and positions' cannot set or remove a position account, and with the switch off both are not found", async () => {
+    const { w, position, stored } = await accountWorld();
+    const outsider = {
+      memberId: (await w.grantedOnly("change-permissions")).id,
+    };
+    expect(
+      await w.actions.setPositionAccount(w.db, outsider, {
+        positionId: position.id,
+        email: "leadership@aposdsu.org",
+      }),
+    ).toEqual({ ok: false, error: "forbidden" });
+    expect(
+      await w.actions.removePositionAccount(w.db, outsider, {
+        positionId: position.id,
+      }),
+    ).toEqual({ ok: false, error: "forbidden" });
+    expect(await stored()).toBeNull();
+
+    await w.db.$client.query("update feature_switch set state = 'off'");
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(
+      await w.actions.setPositionAccount(w.db, w.actor, {
+        positionId: position.id,
+        email: "leadership@aposdsu.org",
+      }),
+    ).toEqual({ ok: false, error: "not-found" });
+    expect(
+      await w.actions.removePositionAccount(w.db, w.actor, {
+        positionId: position.id,
+      }),
+    ).toEqual({ ok: false, error: "not-found" });
+    expect(await stored()).toBeNull();
+  });
+});
