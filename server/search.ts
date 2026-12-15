@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, ilike, inArray, lte, or } from "drizzle-orm";
+import { and, asc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
@@ -8,6 +8,7 @@ import {
   memberAccountTypes,
   members,
   positions,
+  profileAnswers,
   terms,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
@@ -20,6 +21,12 @@ import {
   toMemberName,
 } from "./members/name.ts";
 import { can, type Access } from "./permissions/check.ts";
+import {
+  canSee,
+  listProfileFields,
+  profileViewer,
+  type Visibility,
+} from "./profile-fields.ts";
 import type { Permission } from "./permissions/list.ts";
 
 // HQ's Search.
@@ -80,7 +87,9 @@ export async function search(
   const finders: Record<SearchType, () => Promise<Found[]>> = {
     // Results open profiles, so they need the Members feature.
     members: async () =>
-      (await isOn(db, "roster", access)) ? findMembers(db, text, status) : [],
+      (await isOn(db, "roster", access))
+        ? findMembers(db, access, text, status)
+        : [],
     groups: () => findGroups(db, text),
     // Events have no table yet; its finder goes here once they do,
     // reading only the events this member may see.
@@ -143,6 +152,7 @@ const containing = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 
 async function findMembers(
   db: Database,
+  access: Access,
   text: string,
   status: string | undefined,
 ): Promise<Found[]> {
@@ -151,13 +161,12 @@ async function findMembers(
     .select({ id: terms.id })
     .from(terms)
     .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
-  // Contact email shows to every member to start; once each field has its own setting, match email only where
-  // this member may see it.
   const rows = await db
     .select({
       ...memberNameColumns,
       createdAt: members.createdAt,
       status: accountTypes.name,
+      nameMatches: sql<boolean>`${memberNameSql} ilike ${containing(text)}`,
     })
     .from(members)
     .leftJoin(
@@ -182,18 +191,56 @@ async function findMembers(
       ),
     )
     .orderBy(asc(shownFirstNameSql), asc(members.lastName));
-  return rows.map((m) => {
-    const shown = toMemberName(m);
-    return {
-      key: `member:${m.id}`,
-      label: shown.name,
-      href: `/members/${m.id}`,
-      detail: m.status ?? "",
-      icon: { initials: shown.initials },
-      words: [shown.name, shown.firstName, shown.lastName],
-      date: m.createdAt,
-    };
-  });
+  // A match on the email alone counts only where this member may see the
+  // email; otherwise a search would tell them a hidden address.
+  const seesEmail = await emailVisibility(
+    db,
+    access,
+    rows.filter((r) => !r.nameMatches).map((r) => r.id),
+  );
+  return rows
+    .filter((m) => m.nameMatches || seesEmail(m.id))
+    .map((m) => {
+      const shown = toMemberName(m);
+      return {
+        key: `member:${m.id}`,
+        label: shown.name,
+        href: `/members/${m.id}`,
+        detail: m.status ?? "",
+        icon: { initials: shown.initials },
+        words: [shown.name, shown.firstName, shown.lastName],
+        date: m.createdAt,
+      };
+    });
+}
+
+/** Whether the searcher may see each of these members' contact email. */
+async function emailVisibility(
+  db: Database,
+  access: Access,
+  ids: string[],
+): Promise<(id: string) => boolean> {
+  if (!ids.length) return () => false;
+  const [viewer, fields] = await Promise.all([
+    profileViewer(db, access),
+    listProfileFields(db),
+  ]);
+  const email = fields.find((f) => f.key === "email")!;
+  const choices = await db
+    .select({
+      memberId: profileAnswers.memberId,
+      visibility: profileAnswers.visibility,
+    })
+    .from(profileAnswers)
+    .where(
+      and(
+        eq(profileAnswers.fieldId, email.id),
+        inArray(profileAnswers.memberId, ids),
+      ),
+    );
+  const choice = new Map(choices.map((c) => [c.memberId, c.visibility]));
+  return (id) =>
+    canSee(email, (choice.get(id) ?? null) as Visibility | null, id, viewer);
 }
 
 async function findGroups(db: Database, text: string): Promise<Found[]> {

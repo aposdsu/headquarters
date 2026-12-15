@@ -181,11 +181,32 @@ export const updateProfile = defineAction({
   permission: "manage-the-roster",
   orOwnRecord: (input) => input.memberId,
   feature: "roster",
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const { memberId, ...fields } = input;
     const changes = Object.fromEntries(
       Object.entries(fields).filter(([, v]) => v !== undefined),
     );
+    // The same who-can-edit rules as saveProfileAnswers.
+    const viewer = {
+      memberId: actor.memberId,
+      managesRoster: can(
+        await loadAccess(tx, actor.memberId),
+        "manage-the-roster",
+      ),
+    };
+    const byKey = new Map((await listProfileFields(tx)).map((f) => [f.key, f]));
+    const touched = [
+      ["pronouns", "pronouns"],
+      ["phone", "phone"],
+      ["birthdayMonth", "birthday"],
+      ["birthdayDay", "birthday"],
+    ] as const;
+    for (const [column, key] of touched) {
+      const field = byKey.get(key);
+      if (column in changes && field && !canEdit(field, memberId, viewer)) {
+        throw new InvalidInput(column, "Only officers can change this.");
+      }
+    }
     const [member] = Object.keys(changes).length
       ? await tx
           .update(members)

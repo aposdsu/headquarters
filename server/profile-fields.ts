@@ -117,12 +117,18 @@ export async function profileViewer(
   };
 }
 
-/** Who an answer shows to: the member's own choice when the field lets them choose. */
+/**
+ * Who an answer shows to: the member's own choice when the field lets them
+ * choose. "Some people" means the field's audience, so once the chapter stops
+ * choosing some people, that choice falls back to the chapter's.
+ */
 export function shownTo(
   field: Pick<ProfileField, "visibility" | "whoDecides">,
   choice: Visibility | null,
 ): Visibility {
-  return field.whoDecides === "member" && choice ? choice : field.visibility;
+  if (field.whoDecides !== "member" || !choice) return field.visibility;
+  if (choice === "some" && field.visibility !== "some") return field.visibility;
+  return choice;
 }
 
 /** Whether the viewer may see this member's answer to the field. */
