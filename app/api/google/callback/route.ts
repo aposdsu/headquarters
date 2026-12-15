@@ -1,0 +1,79 @@
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { connectGoogleAccount } from "@/server/actions/google-connection";
+import { getDb } from "@/server/db";
+import {
+  CALLBACK_PATH,
+  CONNECT_COOKIE,
+  expectedAddress,
+  finishConnect,
+  GOOGLE_PAGE,
+} from "@/server/google/connect";
+import { mayManageGoogle } from "@/server/google/guard";
+import { deliverSoon } from "@/server/jobs/outbox";
+import { appUrl } from "@/server/jobs/qstash";
+import { getRequestActor, getRequestAccess } from "@/server/request";
+
+// Where Google sends an admin back after signing in as one of HQ's accounts
+// (server/google/connect.ts). Whatever happens, they land on the Google
+// connection screen, which says how it went.
+
+export async function GET(request: Request) {
+  const back = (result: string, extra: Record<string, string> = {}) => {
+    const url = new URL(GOOGLE_PAGE, request.url);
+    url.searchParams.set("result", result);
+    for (const [k, v] of Object.entries(extra)) url.searchParams.set(k, v);
+    const response = NextResponse.redirect(url);
+    response.cookies.delete({ name: CONNECT_COOKIE, path: "/api/google" });
+    return response;
+  };
+
+  // Reads the request first, so the route is never built ahead of time.
+  const access = await getRequestAccess();
+  const db = getDb();
+  // Refused before anything is traded with Google, so nothing is kept.
+  if (!(await mayManageGoogle(db, access))) {
+    return back("refused");
+  }
+
+  const query = new URL(request.url).searchParams;
+  const [nonce, account] =
+    (await cookies()).get(CONNECT_COOKIE)?.value.split(".") ?? [];
+  if (
+    !nonce ||
+    query.get("state") !== nonce ||
+    (account !== "sending" && account !== "calendar")
+  ) {
+    return back("failed");
+  }
+  if (query.get("error") === "access_denied") return back("cancelled");
+  const code = query.get("code");
+  if (query.get("error") || !code) return back("failed");
+
+  const address = await expectedAddress(db, account);
+  if (!address) return back("failed");
+  const result = await finishConnect({
+    code,
+    redirectUri: appUrl(CALLBACK_PATH),
+    account,
+    address,
+  });
+  if (result.kind === "wrong-account") {
+    return back("wrong-account", { account, as: result.signedInAs });
+  }
+  if (result.kind === "failed") return back("failed");
+
+  const saved = await connectGoogleAccount(db, await getRequestActor(), {
+    account,
+    email: result.email,
+    refreshToken: result.refreshToken,
+    scopes: result.scopes,
+  });
+  if (!saved.ok) return back("failed");
+  // What was waiting for this account goes out now.
+  if (saved.data.waiting > 0) await deliverSoon();
+  return back("connected", {
+    account,
+    waiting: String(saved.data.waiting),
+  });
+}

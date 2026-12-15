@@ -550,6 +550,11 @@ export const googleConnections = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
+    // The admin who signed in as the account. Empty once that member's
+    // account is deleted.
+    connectedBy: uuid("connected_by").references(() => members.id, {
+      onDelete: "set null",
+    }),
     // Set when Google revoked the token. HQ makes no calls for the account
     // until an admin connects it again, and its outbox rows wait.
     brokenAt: timestamp("broken_at", { withTimezone: true }),
