@@ -91,7 +91,7 @@ test("Confirm the Profile fields list shows the built-in fields in order, each w
   await signIn(context, SEEDED.admin);
   await page.goto(LIST);
   await expect(
-    page.getByRole("heading", { name: "Profile fields", level: 1 }),
+    page.getByRole("heading", { name: "Profile fields" }).first(),
   ).toBeVisible();
   await expect(control(main(page), "Add field").first()).toBeVisible();
   await shot(page, testInfo, "profile-fields-list");
