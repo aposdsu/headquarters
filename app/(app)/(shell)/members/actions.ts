@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { requestUpload } from "@/server/actions/files";
 import {
   addMember,
+  forcePasswordReset,
   removeMemberPhoto,
   saveProfileAnswers,
   setMemberPhoto,
@@ -49,4 +50,8 @@ export async function removePhoto(input: unknown) {
   );
   if (result.ok) refresh();
   return result;
+}
+
+export async function forceReset(input: unknown) {
+  return forcePasswordReset(getDb(), await getRequestActor(), input);
 }

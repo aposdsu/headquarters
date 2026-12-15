@@ -14,6 +14,7 @@ import {
   whoCanSee,
   type ShownField,
 } from "@/server/profile-fields";
+import { ForceResetMenu } from "./force-reset";
 import { CopyButton, WhoCanSee } from "./profile-parts";
 
 // Phones: a centred header, Edit profile, then the About, Contact and Positions boxes. Tablet and desktop:
@@ -39,11 +40,14 @@ export function MemberProfile({
   profile: p,
   viewer,
   audienceNames,
+  forceReset,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
   /** Who sees each field shown to "some" people, by field id. */
   audienceNames: Record<string, string>;
+  /** Set for officers who may force a password reset: the "…" menu. */
+  forceReset?: { googleOnly: boolean };
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
   const canEdit = viewer.isSelf || viewer.managesRoster;
@@ -196,7 +200,18 @@ export function MemberProfile({
             </p>
           )}
         </header>
-        {edit && <div className={LEFT}>{edit}</div>}
+        {(edit || forceReset) && (
+          <div className={cn("flex gap-2", LEFT)}>
+            {edit && <div className="min-w-0 flex-1">{edit}</div>}
+            {forceReset && (
+              <ForceResetMenu
+                memberId={p.id}
+                name={p.name}
+                googleOnly={forceReset.googleOnly}
+              />
+            )}
+          </div>
+        )}
         {about}
         {contact.length > 0 && (
           // Phones: a box. Tablet and desktop: the facts without one.

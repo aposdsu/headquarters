@@ -1,13 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { createAuth } from "../auth.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
+  accounts,
   memberAccountTypes,
   members,
   profileAnswers,
+  sessions,
+  signInMethods,
   storedFiles,
 } from "../db/schema.ts";
 import { removeStoredFile } from "../storage/files.ts";
@@ -288,6 +292,61 @@ export const changeMemberEmail = defineAction({
   // The member's name only, never the address.
   audit: (_input, member) => ({
     summary: "Changed a member's email",
+    recordType: "member",
+    recordId: member.id,
+    recordName: member.name,
+  }),
+});
+
+/**
+ * Signs a member out everywhere and stops their old password working, then
+ * emails them Better Auth's usual link to set a new one (the one Forgot
+ * password sends), through the outbox. Their old password gets them the
+ * "Set a new password" page until they use the link.
+ */
+export const forcePasswordReset = defineAction({
+  name: "members.force-password-reset",
+  input: z.object({ memberId: z.uuid() }),
+  permission: "force-a-password-reset",
+  feature: "force-password-reset",
+  run: async ({ tx, input }) => {
+    const [member] = await tx
+      .select({ ...memberNameColumns, accountId: members.accountId })
+      .from(members)
+      .where(eq(members.id, input.memberId));
+    if (!member?.accountId) throw new NotFound("That member");
+    const [account] = await tx
+      .select({ email: accounts.email })
+      .from(accounts)
+      .where(eq(accounts.id, member.accountId));
+    const [password] = await tx
+      .select({ id: signInMethods.id })
+      .from(signInMethods)
+      .where(
+        and(
+          eq(signInMethods.userId, member.accountId),
+          eq(signInMethods.providerId, "credential"),
+        ),
+      );
+    if (!account) throw new NotFound("That member");
+    // Placeholder copy, not yet worded by the designer.
+    if (!password) {
+      throw new InvalidInput("memberId", "They sign in with Google only.");
+    }
+    await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
+    await tx
+      .update(accounts)
+      .set({ passwordResetForcedAt: now() })
+      .where(eq(accounts.id, member.accountId));
+    // Queues the email in this transaction (sendResetPassword in server/auth.ts).
+    await createAuth(tx).api.requestPasswordReset({
+      body: { email: account.email, redirectTo: "/reset-password" },
+    });
+    return { id: member.id, name: memberName(member) };
+  },
+  // The member's name only, never the link.
+  audit: (_input, member) => ({
+    summary: "Forced a member's password reset",
     recordType: "member",
     recordId: member.id,
     recordName: member.name,

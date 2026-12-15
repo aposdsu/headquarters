@@ -41,6 +41,7 @@ import {
 import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
 import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
+import { refuseForcedReset } from "./forced-reset.ts";
 import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
 import { staticAppName } from "../lib/reading-page.ts";
 
@@ -91,6 +92,13 @@ export function authOptions(db: Database) {
       },
       // A new password signs out every device.
       revokeSessionsOnPasswordReset: true,
+      // A new password ends a reset an officer forced.
+      onPasswordReset: async ({ user }) => {
+        await db
+          .update(accounts)
+          .set({ passwordResetForcedAt: null })
+          .where(eq(accounts.id, user.id));
+      },
     },
     // Names live on the member record and email changes need a confirmation
     // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
@@ -151,6 +159,7 @@ export function authOptions(db: Database) {
         await onlyLinkCalendars(db, ctx);
         await onlyWhileGoogleSignInIsOn(db, ctx);
         await systemAdminRules(db, ctx);
+        await refuseForcedReset(db, ctx);
       }),
       after: createAuthMiddleware((ctx) => endPasswordOnlySessions(db, ctx)),
     },

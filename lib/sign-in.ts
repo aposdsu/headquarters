@@ -11,6 +11,15 @@ const ORIGIN = "https://hq.invalid";
 export const FORGOT_EMAIL_KEY = "hq:forgot-password-email";
 
 /**
+ * The sign-in form leaves the email of an account an officer reset here for
+ * the page that asks for a new password, so it never goes in an address.
+ */
+export const RESET_REQUIRED_EMAIL_KEY = "hq:reset-required-email";
+
+/** What Better Auth answers for the old password of an account an officer reset. */
+export const RESET_REQUIRED = "PASSWORD_RESET_REQUIRED";
+
+/**
  * The page to open after signing in: `next` when it's a page on this site,
  * otherwise home. Sign-in links can be shared, so `next` never leaves HQ.
  */
