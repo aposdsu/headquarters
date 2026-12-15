@@ -545,7 +545,7 @@ describe("the menu entry", () => {
     expect(find(buildMenu(on))).toBe("Officer");
 
     const moved = buildMenu(on, {
-      order: ["/groups", "/membership"],
+      order: ["/groups", "/members/invitations"],
       hidden: ["/groups"],
       links: [],
     });
@@ -554,7 +554,7 @@ describe("the menu entry", () => {
       .items.map((i: { href: string }) => i.href);
     expect(officer).toContain("/groups");
     expect(officer.indexOf("/groups")).toBeLessThan(
-      officer.indexOf("/membership"),
+      officer.indexOf("/members/invitations"),
     );
   });
 
