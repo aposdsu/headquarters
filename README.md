@@ -40,6 +40,19 @@ When nobody can sign in as the system admin, someone with the production databas
 
 Set `DATABASE_URL` to the database's address in the same terminal first (PowerShell: `$env:DATABASE_URL = "<address>"`; macOS or Linux: `export DATABASE_URL="<address>"`). Without it the command stops and changes nothing. It prints a one-time password once; the system admin signs in with it and must set up an authenticator app before going any further. Each run adds an entry to the audit log saying the recovery command made the change.
 
+### Changing feature switches from a command
+
+When nobody can sign in to change a feature switch, a developer runs the switch command from their own computer, against the database named by `DATABASE_URL` (set it the same way as for the recovery command; it doesn't read `.env.local`):
+
+| Command | What it does |
+|---|---|
+| `pnpm switch list` | Prints every switch with its state, who it's on for, and when and by whom it last changed |
+| `pnpm switch <name> off` | Nobody sees the feature |
+| `pnpm switch <name> everyone` | Every member sees it |
+| `pnpm switch <name> some <who>...` | Only the people named see it, for example `pnpm switch calendar-reading some testers` |
+
+`<who>` is a group, position, account type or member by name (a member by full name or email). Write `group:Testers`, `position:...`, `type:...` or `member:...` when a name could be more than one of them. A name that isn't in the fixed list, or a person who can't be found, is refused and nothing changes. People see a change within a minute, and each one goes in the audit log as made by a developer. Who is in the Testers group is chosen in Groups and positions.
+
 ### Restoring a backup
 
 Every night `.github/workflows/backup.yml` dumps the production database, encrypts it and uploads it to the private backup bucket, which deletes backups after 30 days (`docs/adr/0005`). The same run then downloads the backup and restores it into a throwaway database, so each night's run checks that backup restores. To run it now, open **Actions › backup › Run workflow**. The daily sweep reports to error tracking when the newest backup is more than 48 hours old.

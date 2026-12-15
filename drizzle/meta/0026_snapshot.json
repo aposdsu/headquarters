@@ -1,5 +1,5 @@
 {
-  "id": "12d043be-b87b-49b3-8d4d-67560d7d0ce8",
+  "id": "8d42d20e-68de-4956-a620-e49326757da9",
   "prevId": "bf2637de-3905-4194-b45e-71da56c668c5",
   "version": "7",
   "dialect": "postgresql",
@@ -2066,6 +2066,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "account_email": {
+          "name": "account_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "timestamp with time zone",
@@ -3082,53 +3088,6 @@
           "value": "(\"stored_files\".\"deleted_at\" is null) = (\"stored_files\".\"delete_reason\" is null)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.system_grants": {
-      "name": "system_grants",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "permission": {
-          "name": "permission",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "granted_at": {
-          "name": "granted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "system_grants_member_id_members_id_fk": {
-          "name": "system_grants_member_id_members_id_fk",
-          "tableFrom": "system_grants",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "system_grants_member_id_permission_pk": {
-          "name": "system_grants_member_id_permission_pk",
-          "columns": ["member_id", "permission"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.terms": {

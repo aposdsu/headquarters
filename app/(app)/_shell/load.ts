@@ -9,7 +9,7 @@ import {
 } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { accounts, members, storedFiles } from "@/server/db/schema";
-import { isOn } from "@/server/features/check";
+import { isOn, testingFeatures } from "@/server/features/check";
 import { refreshBusyTimesIfStale } from "@/server/google/busy-times";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { mayManageGoogle } from "@/server/google/guard";
@@ -41,6 +41,8 @@ export type Shell = {
   /** A link to the chapter's uploaded logo, or null for the placeholder mark. */
   logoUrl: string | null;
   menu: MenuGroup[];
+  /** Features on only for some people, which the member is one of: their pages say "Testing". */
+  testing: Feature[];
   /** Whether "Your profile" shows: profiles are behind the roster switch. */
   profileOn: boolean;
   member: { name: string; initials: string; email: string };
@@ -101,6 +103,7 @@ export async function loadShell(): Promise<Shell | null> {
       },
       menuSettings,
     ),
+    testing: await testingFeatures(db, access),
     profileOn: on.has("roster"),
     member: {
       name: memberName(member),
@@ -131,6 +134,7 @@ export async function loadSystemShell(email: string): Promise<Shell> {
     onChapterColor: onChapterColor(color),
     logoUrl: await chapterLogoUrl(settings.logoFileKey),
     menu: SYSTEM_MENU,
+    testing: [],
     profileOn: false,
     member: { name: "System admin", initials: "SA", email },
     notifications: null,

@@ -322,6 +322,8 @@ export const positions = pgTable(
       .notNull()
       .references(() => groups.id),
     name: text("name").notNull(),
+    // The position's own chapter Google account, shared by its holders.
+    accountEmail: text("account_email"),
     // As for groups: past terms' holders keep a deleted position.
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },

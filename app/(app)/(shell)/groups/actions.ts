@@ -9,7 +9,9 @@ import {
   deleteGroup,
   deletePosition,
   removeHolder,
+  removePositionAccount,
   renamePosition,
+  setPositionAccount,
   setPositionHolders,
   updateGroup,
 } from "@/server/actions/groups";
@@ -39,3 +41,7 @@ export const addPositionHolders = async (input: unknown) =>
   run(addHolders, input);
 export const removePositionHolder = async (input: unknown) =>
   run(removeHolder, input);
+export const saveAccount = async (input: unknown) =>
+  run(setPositionAccount, input);
+export const removeAccount = async (input: unknown) =>
+  run(removePositionAccount, input);
