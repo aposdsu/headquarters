@@ -65,7 +65,9 @@
 //     and queues their invitation ("invite-email"). changeMemberEmail (permission
 //     "edit-member-details") does the same for a member whose invitation isn't
 //     accepted; for a member without an invitation, or who accepted, it sends
-//     nothing.
+//     nothing. It only sends for an acting officer who has the `invitations`
+//     switch on; with it off the email is still saved (and the bouncing mark
+//     cleared) but nothing is queued.
 //   feature "invitations" also covers "/members/import".
 //
 // Terms (the chapter's time zone is America/Los_Angeles):
@@ -1185,6 +1187,70 @@ describe("Adding an email to a person who has none", () => {
     expect(await w.byName("Nia Nobody")).toMatchObject({ state: "waiting" });
     expect(await w.byName("Jordan Lee")).toBeUndefined();
     expect(await w.byName("Ann Archer")).toMatchObject({ state: "accepted" });
+  });
+
+  it("Confirm that with invitations switched off, adding an email to a person imported without one saves it but queues and sends no invitation", async () => {
+    const w = await world();
+    const [row] = nia();
+    expect((await w.importIt([row!])).ok).toBe(true);
+    await w.deliver();
+    const queuedBefore = (await w.outboxRows()).length;
+    await w.setSwitch("off");
+
+    const r = await w.memberActions.changeMemberEmail(w.db, w.as(w.editor), {
+      memberId: row!.id,
+      email: "nia@example.test",
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await w.memberById(row!.id)).toMatchObject({
+      email: "nia@example.test",
+    });
+    expect(await w.outboxRows()).toHaveLength(queuedBefore);
+    expect(await w.singleRows()).toHaveLength(0);
+
+    await w.deliver();
+    expect(w.delivered).toHaveLength(0);
+    expect(w.mails()).toHaveLength(0);
+  });
+
+  it("Confirm that with invitations switched off, changing the email of a member with a waiting invitation saves it and clears the bouncing mark but sends nothing, for an officer with the permission and for an admin", async () => {
+    const w = await world();
+    const ids: string[] = [];
+    for (const first of ["Liam", "Lena"]) {
+      const invited = await w.invites.inviteMember(w.db, w.as(w.inviter), {
+        firstName: first,
+        lastName: "Patel",
+        email: `${first.toLowerCase()}@example.test`,
+        accountTypeId: w.pnm.id,
+      });
+      expect(invited.ok).toBe(true);
+      const id = (await w.byName(`${first} Patel`)).memberId as string;
+      await w.markBounced(id, PINNED);
+      ids.push(id);
+    }
+    await w.deliver();
+    await w.setSwitch("off");
+    const queuedBefore = (await w.outboxRows()).length;
+    const sentBefore = w.delivered.length;
+
+    for (const [id, who, email] of [
+      [ids[0]!, w.editor, "liam.new@example.test"],
+      [ids[1]!, w.admin, "lena.new@example.test"],
+    ] as const) {
+      const r = await w.memberActions.changeMemberEmail(w.db, w.as(who), {
+        memberId: id,
+        email,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect(await w.memberById(id)).toMatchObject({
+        email,
+        emailBouncedAt: null,
+      });
+    }
+    expect(await w.outboxRows()).toHaveLength(queuedBefore);
+
+    await w.deliver();
+    expect(w.delivered.slice(sentBefore)).toEqual([]);
   });
 });
 
