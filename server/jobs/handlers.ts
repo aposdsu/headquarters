@@ -8,7 +8,12 @@ import {
   createBounceCheckHandler,
   createBounceCheckTask,
 } from "../email/bounces.ts";
+import {
+  RESET_EMAIL_KIND,
+  sendPasswordResetEmail,
+} from "../email/password-reset.ts";
 import { createErrorClient } from "../errors.ts";
+import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
 import { deleteOldNotifications } from "../notifications/retention.ts";
@@ -28,6 +33,8 @@ export const handlers: Handlers = {
   "google-calendar-revoke": revokeGoogleCalendar(),
   // The email that goes with a notification (#130).
   "notification-email": createNotificationEmailHandler(),
+  // A link to set a new password, from Forgot password (#42).
+  [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
   // 30 minutes after a batch of email: read Gmail's failure notices (#32).
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails (#34).
@@ -51,6 +58,9 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await deleteOldNotifications(db)),
   // A missing or overdue nightly backup (#58).
   checkBackupAge(createErrorClient(process.env)),
+  // Members' busy times for the free-time heat map, read again (#114).
+  async ({ db }) => void (await refreshAllBusyTimes(db)),
+
   // Failure notices that arrived since the last check (#32).
   createBounceCheckTask(),
   // The month's database hours against the free plan (#34, docs/adr/0004).

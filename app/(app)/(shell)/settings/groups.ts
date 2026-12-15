@@ -1,8 +1,10 @@
+import { getAccountSettings } from "@/server/account-settings";
 import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { getCalendarConnection } from "@/server/google/member-calendar";
+import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { menuPageGroups } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
@@ -17,13 +19,29 @@ import { timeZoneSummary } from "@/lib/time-zones";
 // connection, each with its permission.
 
 export type SettingsGroup = {
-  slug: "google-calendar" | "general" | "menu" | "terms" | "account-types";
+  slug:
+    | "account"
+    | "google-calendar"
+    | "general"
+    | "menu"
+    | "terms"
+    | "account-types"
+    | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
   label: string;
   href: string;
-  icon: "calendar" | "settings" | "panel-left" | "calendar-range" | "users";
+  icon:
+    | "shield"
+    | "calendar"
+    | "settings"
+    | "panel-left"
+    | "calendar-range"
+    | "users"
+    | "link-2";
   summary: string;
+  /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
+  tone?: "danger";
 };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -32,11 +50,23 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
   const access = await getRequestAccess();
   if (!access) return [];
   const db = getDb();
-  const [settings, menu] = await Promise.all([
+  const [settings, menu, account] = await Promise.all([
     getChapterSettings(db),
     getMenuSettings(db),
+    getAccountSettings(db, access.memberId),
   ]);
   const groups: SettingsGroup[] = [];
+  // DESIGN.md › Member settings › Groups: Account is always there (#42).
+  if (account) {
+    groups.push({
+      slug: "account",
+      section: "You",
+      label: "Account",
+      href: "/settings/account",
+      icon: "shield",
+      summary: account.email,
+    });
+  }
   const on = await featuresOn(access);
   // DESIGN.md › Member settings › Groups (#113).
   if (on("calendar-reading")) {
@@ -109,7 +139,40 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
         : "No account types yet",
     });
   }
+  if (can(access, "manage-hqs-google-connection")) {
+    const { sending, calendar } = await loadGoogleStatus(db);
+    groups.push({
+      slug: "google",
+      section: "Chapter",
+      label: "Google connection",
+      href: "/settings/chapter/google",
+      icon: "link-2",
+      ...googleSummary([sending, calendar]),
+    });
+  }
   return groups;
+}
+
+// DESIGN.md › Chapter settings › Groups: "Both accounts connected", or
+// "Sending account disconnected" in danger. The wording for the other cases
+// is placeholder copy: not from the brief or DESIGN.md.
+function googleSummary(accounts: AccountStatus[]): {
+  summary: string;
+  tone?: "danger";
+} {
+  const name = (a: AccountStatus) =>
+    a.account === "sending" ? "Sending account" : "Calendar account";
+  const broken = accounts.filter((a) => a.state === "broken");
+  const never = accounts.filter((a) => a.state === "never");
+  if (broken.length) {
+    return {
+      summary: `${broken.map(name).join(" and ")} disconnected`,
+      tone: "danger",
+    };
+  }
+  if (never.length === accounts.length) return { summary: "Not connected" };
+  if (never.length) return { summary: `${name(never[0])} not connected` };
+  return { summary: "Both accounts connected" };
 }
 
 export async function featuresOn(

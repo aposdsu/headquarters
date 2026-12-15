@@ -96,7 +96,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
   {
     heading: "Chapter",
     items: [
-      { label: "Members", href: "/members", icon: "users" },
+      { label: "Members", href: "/members", icon: "users", feature: "roster" },
       { label: "Leaderboards", href: "/leaderboards", icon: "list-ordered" },
       { label: "Shared files", href: "/files", icon: "folder" },
       { label: "Announcements", href: "/announcements", icon: "megaphone" },
@@ -123,7 +123,11 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         label: "Manage requirements",
         href: "/requirements",
         icon: "clipboard-list",
-        anyOf: ["set-requirements", "create-tasks", "approve-form-answers"],
+        // DESIGN.md adds "create-tasks" and "approve-form-answers", for its
+        // Tasks tab; they join when tasks are built, so nobody is shown a
+        // page they can't use until then.
+        anyOf: ["set-requirements"],
+        feature: "requirements",
       },
       {
         label: "Money",
@@ -161,6 +165,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         icon: "user-plus",
         anyOf: [
           "invite-and-import-members",
+          "manage-the-roster",
           "edit-member-details",
           "change-a-members-status",
           "remove-members",
@@ -359,9 +364,11 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 
 /**
  * Form pages opened from a Settings group, whose way back is that group
- * rather than Settings (DESIGN.md › Chapter settings › Layout).
+ * rather than Settings (DESIGN.md › Chapter settings › Layout, and Member
+ * settings › Layout: Change password goes back to Account).
  */
 const SETTINGS_FORMS: readonly Page[] = [
+  { label: "Account", href: "/settings/account" },
   { label: "Account types", href: "/settings/chapter/account-types" },
 ];
 

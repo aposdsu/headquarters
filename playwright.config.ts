@@ -42,6 +42,12 @@ const SERVER_ENV = {
   GOOGLE_TEST_URL: googleURL,
   GOOGLE_MEMBERS_CLIENT_ID: "e2e-members-client",
   GOOGLE_MEMBERS_CLIENT_SECRET: "e2e-members-secret",
+  // HQ's own accounts connect through the internal project's client (#40); the
+  // fake Google answers both clients.
+  GOOGLE_INTERNAL_CLIENT_ID: "e2e-internal-client",
+  GOOGLE_INTERNAL_CLIENT_SECRET: "e2e-internal-secret",
+  // 32 bytes in base64, made up for tests: encrypts HQ's own refresh tokens.
+  GOOGLE_TOKEN_ENCRYPTION_KEY: "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=",
 };
 // Set here so the web server and the test workers both inherit them.
 Object.assign(process.env, E2E_ENV);

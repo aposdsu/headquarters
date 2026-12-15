@@ -1,0 +1,15 @@
+import { getAccountSettings } from "@/server/account-settings";
+import { getDb } from "@/server/db";
+import { getRequestActor } from "@/server/request";
+import { ChangePasswordForm } from "./change-password-form";
+
+// Settings › You › Account › Change password (DESIGN.md › Member settings ›
+// Change password), a form page opened from the Account group.
+export const instant = false;
+
+export default async function ChangePasswordPage() {
+  const actor = await getRequestActor();
+  const account = actor && (await getAccountSettings(getDb(), actor.memberId));
+  if (!account) return null;
+  return <ChangePasswordForm email={account.email} />;
+}

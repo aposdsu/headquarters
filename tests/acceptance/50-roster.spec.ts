@@ -1,0 +1,595 @@
+import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./37-shell-helpers";
+import {
+  LAST_TERM,
+  THIS_TERM,
+  bodyText,
+  choose,
+  expectNoStage,
+  givePosition,
+  main,
+  makeAccountType,
+  makeMany,
+  makeMember,
+  makeOfficer,
+  memberEntry,
+  openTab,
+  pickedColumn,
+  searchField,
+  tag,
+  viewChoice,
+} from "./50-roster-helpers";
+
+// Ticket 50 (member profiles and the roster), screens. Names and layouts
+// follow DESIGN.md (Members (phone), Members (desktop), Member profile,
+// Member cards, Segmented control, Table > Pagination) and the 2026-12-09
+// change log: tabs per account type with this term's count, "Officers"
+// second, and the desktop's picked-member box holding the member's basics
+// with "View profile" and "Close". The server side (name function, actions,
+// permission) is in 50-member-names-and-actions.test.ts; the switched-off
+// server is in 50-roster.switches-off.spec.ts.
+//
+// SHARED STATE: every spec runs in parallel against one seeded database, so
+// each test makes its own members, account type and officers (50-roster-
+// helpers.ts) and looks only at them. Seeded data is never changed.
+//
+// Not automated (QA checks by eye): the 96px photo circle on cards and the
+// 128px avatar on desktop profiles, the 24px table avatar, the layout of
+// the profile's columns, and the look of the marked row.
+
+needsDatabase();
+
+const profilePath = (id: string) => `/members/${id}`;
+
+/** True when the row, card or an ancestor of the text is marked as the open one. */
+async function isMarked(page: Page, name: string) {
+  return page
+    .getByText(name, { exact: false })
+    .first()
+    .evaluate((el) => {
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        if (
+          node.hasAttribute("aria-current") ||
+          node.getAttribute("aria-selected") === "true" ||
+          node.getAttribute("aria-pressed") === "true" ||
+          node.getAttribute("data-state") === "selected" ||
+          node.getAttribute("data-selected") === "true"
+        )
+          return true;
+        if (node.tagName === "MAIN") break;
+      }
+      return false;
+    });
+}
+
+async function expectRefused(page: Page, path: string) {
+  const res = await page.goto(path);
+  const text = (await bodyText(page)).toLowerCase();
+  const refused =
+    [403, 404].includes(res?.status() ?? 0) ||
+    /not found|don.t have permission|no permission/.test(text);
+  expect(refused, `${path} refuses this member`).toBe(true);
+  await expect(page.getByLabel(/preferred first name/i)).toHaveCount(0);
+  await expect(page.getByLabel("First name", { exact: true })).toHaveCount(0);
+}
+
+test("Confirm the Members page groups members under a tab per status with this term's count, each by preferred first name or first name and last name with pronouns, and Officers second", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Zeta${t}`);
+  const other = await makeAccountType(`Omega${t}`);
+  await makeMember({
+    firstName: "Alexandra",
+    preferredFirstName: "Lex",
+    lastName: `Quill${t}`,
+    pronouns: "she/her",
+    typeId: type.id,
+  });
+  await makeMember({ lastName: `Plain${t}`, typeId: type.id });
+  // Last term's only: not in this term's count or list.
+  await makeMember({
+    lastName: `Past${t}`,
+    typeId: type.id,
+    termId: LAST_TERM,
+  });
+  await makeMember({ lastName: `Elsewhere${t}`, typeId: other.id });
+
+  await signIn(context, SEEDED.plain);
+  await page.goto("/members");
+  await expect(
+    page.getByRole("heading", { name: "Members", level: 1 }),
+  ).toBeVisible();
+
+  // Officers is the second tab, after the first account type's.
+  await expect(page.getByRole("tab").nth(1)).toHaveAccessibleName(/^Officers/);
+
+  await openTab(page, new RegExp(`^Zeta${t}\\s*2$`));
+  await expect(memberEntry(page, `Lex Quill${t}`)).toBeVisible();
+  await expect(memberEntry(page, `Lex Quill${t}`)).toContainText("she/her");
+  await expect(memberEntry(page, `Pat Plain${t}`)).toBeVisible();
+  await expect(page.getByText(`Past${t}`)).toHaveCount(0);
+  await expect(page.getByText(`Elsewhere${t}`)).toHaveCount(0);
+  // The full first name is for the member and the roster's officers.
+  await expect(page.getByText("Alexandra")).toHaveCount(0);
+  await shot(page, testInfo, "members-by-status");
+
+  await openTab(page, new RegExp(`^Omega${t}\\s*1$`));
+  await expect(memberEntry(page, `Pat Elsewhere${t}`)).toBeVisible();
+  await expect(page.getByText(`Lex Quill${t}`)).toHaveCount(0);
+  expectNoStage(await bodyText(page));
+});
+
+test("Confirm a member finds someone by searching their name when 150 members are on the roster, on phones and desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Crowd${t}`);
+  await makeMany(`Many${t}`, 150, type.id);
+
+  await signIn(context, SEEDED.plain);
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Crowd${t}\\s*150$`));
+  await searchField(page).fill(`many${t}149`);
+  await expect(memberEntry(page, `Pat Many${t}149`)).toBeVisible();
+  await expect(page.getByText(`Many${t}148`)).toHaveCount(0);
+  await expect(page.getByText(`Many${t}000`)).toHaveCount(0);
+  await shot(page, testInfo, "members-search-150");
+
+  await searchField(page).fill("");
+  await searchField(page).fill(`Pat Many${t}075`);
+  await expect(memberEntry(page, `Pat Many${t}075`)).toBeVisible();
+});
+
+test("Confirm switching to Cards shows each member as a card with name, pronouns and position and no phone or email, HQ remembers the choice, and a card opens the profile on phones or the picked box on desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Cards${t}`);
+  const lex = await makeMember({
+    firstName: "Alexandra",
+    preferredFirstName: "Lex",
+    lastName: `Quill${t}`,
+    pronouns: "she/her",
+    phone: "555-0150",
+    typeId: type.id,
+  });
+  await givePosition(lex.id, `Secretary ${t}`);
+  await makeMember({ lastName: `Second${t}`, typeId: type.id });
+
+  await signIn(context, SEEDED.plain);
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Cards${t}\\s*2$`));
+  // List to start.
+  await expect(viewChoice(page, "List")).toBeChecked();
+
+  await click(viewChoice(page, "Cards"));
+  await expect(viewChoice(page, "Cards")).toBeChecked();
+  const card = page.getByRole("link", { name: new RegExp(`Lex Quill${t}`) });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("she/her");
+  await expect(card).toContainText(`Secretary ${t}`);
+  await expect(card).toContainText("LQ"); // the photo's initials
+  const text = await card.innerText();
+  expect(text).not.toContain("555-0150");
+  expect(text).not.toContain(lex.email);
+  await expect(page.getByText("2 members", { exact: true })).toBeVisible();
+  await shot(page, testInfo, "members-cards");
+
+  // Remembered across a reload.
+  await page.reload();
+  await expect(viewChoice(page, "Cards")).toBeChecked();
+  await openTab(page, new RegExp(`^Cards${t}\\s*2$`));
+  await expect(card).toBeVisible();
+
+  await click(card);
+  if (isPhone(page)) {
+    await expect(page).toHaveURL(new RegExp(`${profilePath(lex.id)}$`));
+  } else {
+    await expect(page).toHaveURL(/\/members(\?.*)?$/);
+    await expect(pickedColumn(page)).toContainText(`Lex Quill${t}`);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+
+  // And back to List, remembered too.
+  await page.goto("/members");
+  await click(viewChoice(page, "List"));
+  await page.reload();
+  await expect(viewChoice(page, "List")).toBeChecked();
+});
+
+test("Confirm clicking a row or a card on desktop marks it and opens a box with only the member's photo, name and pronouns, View profile and Close, with no drawer and no family details, and on phones a row opens the profile", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Pick${t}`);
+  const lex = await makeMember({
+    firstName: "Alexandra",
+    preferredFirstName: "Lex",
+    lastName: `Quill${t}`,
+    pronouns: "she/her",
+    typeId: type.id,
+  });
+  const sam = await makeMember({
+    lastName: `Rowe${t}`,
+    pronouns: "he/him",
+    typeId: type.id,
+  });
+
+  await signIn(context, SEEDED.plain);
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Pick${t}\\s*2$`));
+
+  if (isPhone(page)) {
+    await click(page.getByText(`Lex Quill${t}`).first());
+    await expect(page).toHaveURL(new RegExp(`${profilePath(lex.id)}$`));
+    await expect(pickedColumn(page)).toHaveCount(0);
+    return;
+  }
+
+  expect(await isMarked(page, `Lex Quill${t}`)).toBe(false);
+  await click(page.getByText(`Lex Quill${t}`).first());
+  const column = pickedColumn(page);
+  await expect(column).toBeVisible();
+  await expect(column).toContainText(`Lex Quill${t}`);
+  await expect(column).toContainText("she/her");
+  await expect(column.getByText("LQ")).toBeVisible(); // photo (initials)
+  await expect(
+    column
+      .getByRole("link", { name: "View profile" })
+      .or(column.getByRole("button", { name: "View profile" })),
+  ).toBeVisible();
+  await expect(column.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const boxText = await column.innerText();
+  expect(boxText).not.toMatch(/famil|\bbig\b|\blittle\b|\blittles\b|\bline\b/i);
+  expectNoStage(boxText);
+  expect(boxText).not.toContain("Alexandra");
+  expect(await isMarked(page, `Lex Quill${t}`)).toBe(true);
+  await shot(page, testInfo, "members-picked");
+
+  // Another row changes the box.
+  await click(page.getByText(`Pat Rowe${t}`).first());
+  await expect(column).toContainText(`Pat Rowe${t}`);
+  await expect(column).toContainText("he/him");
+  await expect(column).not.toContainText(`Lex Quill${t}`);
+  expect(await isMarked(page, `Lex Quill${t}`)).toBe(false);
+  expect(await isMarked(page, `Pat Rowe${t}`)).toBe(true);
+
+  // View profile opens the member's own page.
+  await click(
+    column
+      .getByRole("link", { name: "View profile" })
+      .or(column.getByRole("button", { name: "View profile" })),
+  );
+  await expect(page).toHaveURL(new RegExp(`${profilePath(sam.id)}$`));
+
+  // Close closes the box.
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Pick${t}\\s*2$`));
+  await click(page.getByText(`Lex Quill${t}`).first());
+  await click(pickedColumn(page).getByRole("button", { name: "Close" }));
+  await expect(pickedColumn(page)).toHaveCount(0);
+  expect(await isMarked(page, `Lex Quill${t}`)).toBe(false);
+
+  // A card picks the member in the same way.
+  await click(viewChoice(page, "Cards"));
+  await click(page.getByRole("link", { name: new RegExp(`Pat Rowe${t}`) }));
+  await expect(pickedColumn(page)).toContainText(`Pat Rowe${t}`);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Confirm Rows per page offers 25, 50, 100 and All on desktop, and All shows the whole list on one page; phones don't paginate", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Long${t}`);
+  await makeMany(`Pager${t}`, 60, type.id);
+
+  await signIn(context, SEEDED.plain);
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Long${t}\\s*60$`));
+
+  if (isPhone(page)) {
+    await expect(page.getByText("Rows per page")).toHaveCount(0);
+    return;
+  }
+
+  const field = page.getByRole("combobox", { name: "Rows per page" });
+  await expect(field).toBeVisible();
+  let offered: string[];
+  if ((await field.evaluate((el) => el.tagName)) === "SELECT") {
+    offered = await field.locator("option").allInnerTexts();
+  } else {
+    await click(field);
+    offered = await page.getByRole("option").allInnerTexts();
+    await page.keyboard.press("Escape");
+  }
+  expect(offered.map((o) => o.trim())).toEqual(["25", "50", "100", "All"]);
+
+  const rows = page.getByRole("row", { name: new RegExp(`Pager${t}`) });
+  await choose(page, "Rows per page", "25");
+  await expect(rows).toHaveCount(25);
+  await expect(page.getByText(/1.25 of 60/)).toBeVisible();
+
+  await choose(page, "Rows per page", "All");
+  await expect(rows).toHaveCount(60);
+  await expect(page.getByText(/1.60 of 60/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
+  await shot(page, testInfo, "members-rows-all");
+});
+
+test("Confirm another member's profile shows their name, pronouns, status and positions as labels, phone, email and birthday month and day, but not the full first name, no Stage and no lines about who can see a field", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Status${t}`);
+  const lex = await makeMember({
+    firstName: "Alexandra",
+    preferredFirstName: "Lex",
+    lastName: `Quill${t}`,
+    pronouns: "she/her",
+    phone: "555-0143",
+    birthday: [3, 18],
+    typeId: type.id,
+  });
+  await givePosition(lex.id, `Historian ${t}`);
+  const plain = await makeMember({
+    firstName: "Rowan",
+    lastName: `Plain${t}`,
+    typeId: type.id,
+  });
+
+  await signIn(context, SEEDED.plain);
+  await page.goto(profilePath(lex.id));
+  await expect(
+    page.getByRole("heading", { name: `Lex Quill${t}`, level: 1 }),
+  ).toBeVisible();
+  const m = main(page);
+  await expect(m.getByText("she/her").first()).toBeVisible();
+  // The status is the label under the name, next to the positions.
+  await expect(m.getByText(`Status${t}`).first()).toBeVisible();
+  await expect(m.getByText(`Historian ${t}`).first()).toBeVisible();
+  await expect(m.getByText("555-0143").first()).toBeVisible();
+  await expect(m.getByText(lex.email).first()).toBeVisible();
+  await expect(m.getByText("March 18").first()).toBeVisible();
+  await shot(page, testInfo, "profile-of-another-member");
+
+  const text = await bodyText(page);
+  expect(text).not.toContain("Alexandra");
+  expect(text).not.toContain("Full first name");
+  expectNoStage(text);
+  expect(text).not.toMatch(/Potential New Member,? then Active/i);
+  // No eye icon and no line saying who can see a field, for anyone but the member.
+  await expect(page.getByLabel(/can see this/)).toHaveCount(0);
+  await expect(m.getByText(/can see this/)).toHaveCount(0);
+  await expect(m.getByText("Officers", { exact: true })).toHaveCount(0);
+
+  // A member with no preferred first name shows their first name.
+  await page.goto(profilePath(plain.id));
+  await expect(
+    page.getByRole("heading", { name: `Rowan Plain${t}`, level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText("Full first name")).toHaveCount(0);
+
+  // Another member can't edit it.
+  await expect(control(m, /^Edit profile$/)).toHaveCount(0);
+  await expectRefused(page, `${profilePath(lex.id)}/edit`);
+});
+
+test("Confirm an officer with Manage the roster also sees the full first name on a profile, and nobody sees a line saying who can see a field", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Roster${t}`);
+  const lex = await makeMember({
+    firstName: "Alexandra",
+    preferredFirstName: "Lex",
+    lastName: `Quill${t}`,
+    pronouns: "she/her",
+    phone: "555-0144",
+    birthday: [3, 18],
+    typeId: type.id,
+  });
+  const officer = await makeOfficer(`Officer${t}`);
+
+  await signIn(context, officer.email);
+  await page.goto(profilePath(lex.id));
+  const m = main(page);
+  await expect(
+    page.getByRole("heading", { name: `Lex Quill${t}`, level: 1 }),
+  ).toBeVisible();
+  await expect(m.getByText("Full first name")).toBeVisible();
+  await expect(m.getByText("Alexandra")).toBeVisible();
+  await expect(m.getByText("March 18").first()).toBeVisible();
+  await expect(m.getByText("555-0144").first()).toBeVisible();
+  await shot(page, testInfo, "profile-as-officer");
+
+  // No line under a field and no eye icon, officers included.
+  await expect(page.getByLabel(/can see this/)).toHaveCount(0);
+  await expect(m.getByText(/can see this/)).toHaveCount(0);
+  await expect(m.getByText(/roster officers/)).toHaveCount(0);
+  await expect(m.getByText("Officers", { exact: true })).toHaveCount(0);
+  expectNoStage(await bodyText(page));
+
+  // The officer can edit someone else's profile.
+  await click(control(m, /^Edit .*profile$/).first());
+  await expect(page).toHaveURL(new RegExp(`${profilePath(lex.id)}/edit$`));
+  await expect(page.getByLabel(/preferred first name/i)).toHaveValue("Lex");
+});
+
+test("Confirm on their own profile a member sees a small eye icon after the full first name that says who can see it, as a tooltip and as its accessible name", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Own${t}`);
+  const me = await makeMember({
+    firstName: "Alexandra",
+    preferredFirstName: "Lex",
+    lastName: `Quill${t}`,
+    pronouns: "she/her",
+    signIn: true,
+    typeId: type.id,
+  });
+
+  await signIn(context, me.email);
+  await page.goto(profilePath(me.id));
+  const m = main(page);
+  await expect(
+    page.getByRole("heading", { name: `Lex Quill${t}`, level: 1 }),
+  ).toBeVisible();
+  await expect(m.getByText("Full first name")).toBeVisible();
+  await expect(m.getByText("Alexandra")).toBeVisible();
+
+  const eye = page.getByLabel("Only you and roster officers can see this");
+  await expect(eye).toHaveCount(1);
+  await expect(eye).toBeVisible();
+  await eye.focus();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "Only you and roster officers can see this",
+  );
+  await shot(page, testInfo, "profile-own-eye");
+
+  // The member's own profile offers Edit profile, and no line about Officers.
+  await expect(control(m, /^Edit profile$/).first()).toBeVisible();
+  await expect(m.getByText("Officers", { exact: true })).toHaveCount(0);
+  expectNoStage(await bodyText(page));
+});
+
+test("Confirm a member changes their own preferred first name, pronouns and phone on Edit profile and the new values show on the roster and their profile", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Edit${t}`);
+  const me = await makeMember({
+    firstName: "Alexandra",
+    lastName: `Quill${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+
+  await signIn(context, me.email);
+  await page.goto(profilePath(me.id));
+  await click(control(main(page), /^Edit profile$/).first());
+  await expect(page).toHaveURL(new RegExp(`${profilePath(me.id)}/edit$`));
+  await expect(
+    page.getByRole("heading", { name: /^Edit profile$/ }),
+  ).toBeVisible();
+
+  await page.getByLabel(/preferred first name/i).fill("Rowan");
+  await choose(page, "Pronouns", "they/them");
+  await page.getByLabel(/phone/i).fill("555-0177");
+  await shot(page, testInfo, "edit-profile");
+  await click(page.getByRole("button", { name: /^Save/ }));
+  // Edit profile opens the profile once it has saved; leaving earlier aborts the save.
+  await expect(page).toHaveURL(new RegExp(`${profilePath(me.id)}$`));
+
+  await page.goto(profilePath(me.id));
+  await expect(
+    page.getByRole("heading", { name: `Rowan Quill${t}`, level: 1 }),
+  ).toBeVisible();
+  await expect(main(page).getByText("they/them").first()).toBeVisible();
+  await expect(main(page).getByText("555-0177").first()).toBeVisible();
+  // The full first name stays on file and on their own profile.
+  await expect(main(page).getByText("Alexandra")).toBeVisible();
+
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Edit${t}\\s*1$`));
+  await expect(memberEntry(page, `Rowan Quill${t}`)).toBeVisible();
+  await expect(memberEntry(page, `Rowan Quill${t}`)).toContainText("they/them");
+  await expect(page.getByText(`Alexandra Quill${t}`)).toHaveCount(0);
+
+  const { rows } = await getDb().$client.query(
+    "select first_name, preferred_first_name from members where id = $1",
+    [me.id],
+  );
+  expect(rows[0]).toEqual({
+    first_name: "Alexandra",
+    preferred_first_name: "Rowan",
+  });
+});
+
+test("Confirm an officer with Manage the roster adds a member by hand with a name and no email and a status for this term, and the member appears on the Members page", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Added${t}`);
+  const officer = await makeOfficer(`Officer${t}`);
+
+  await signIn(context, officer.email);
+  await page.goto("/members");
+  await click(control(page, /^Add member$/).first());
+  await expect(page).toHaveURL(/\/members\/new$/);
+  await expect(
+    page.getByRole("heading", { name: "Add member" }).first(),
+  ).toBeVisible();
+
+  // Nothing is added until the name is there.
+  await click(page.getByRole("button", { name: "Add member" }));
+  await expect(page).toHaveURL(/\/members\/new$/);
+
+  await page.getByLabel("First name", { exact: true }).fill("Robin");
+  await page.getByLabel("Last name", { exact: true }).fill(`Vale${t}`);
+  await choose(page, "Status", type.name);
+  await shot(page, testInfo, "add-member");
+  await click(page.getByRole("button", { name: "Add member" }));
+  await expect(page).not.toHaveURL(/\/members\/new$/);
+
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Added${t}\\s*1$`));
+  await expect(memberEntry(page, `Robin Vale${t}`)).toBeVisible();
+
+  const { rows } = await getDb().$client.query(
+    `select m.email, mat.term_id, mat.account_type_id from members m
+       join member_account_types mat on mat.member_id = m.id
+      where m.last_name = $1`,
+    [`Vale${t}`],
+  );
+  expect(rows).toHaveLength(1);
+  expect(rows[0].email).toBeNull();
+  expect(rows[0].term_id).toBe(THIS_TERM);
+  expect(rows[0].account_type_id).toBe(type.id);
+});
+
+test("Confirm a member without Manage the roster sees no Add member button and gets no access to the Add member address", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.plain);
+  await page.goto("/members");
+  await expect(
+    page.getByRole("heading", { name: "Members", level: 1 }),
+  ).toBeVisible();
+  await expect(control(page, /^Add member$/)).toHaveCount(0);
+  await expectRefused(page, "/members/new");
+
+  // A member who has a sign-in but no grants is refused the same way.
+  await context.clearCookies();
+  const t = tag();
+  const other = await makeMember({ lastName: `Other${t}`, signIn: true });
+  await signIn(context, other.email);
+  await page.goto("/members");
+  await expect(control(page, /^Add member$/)).toHaveCount(0);
+  await expectRefused(page, "/members/new");
+});

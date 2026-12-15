@@ -5,11 +5,13 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -31,11 +33,21 @@ export const members = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
-    // Officers can add a member who has no email yet (#50).
+    // Shown everywhere in place of the first name. Read names
+    // through server/members/name.ts, never these columns directly.
+    preferredFirstName: text("preferred_first_name"),
+    // "he/him", "she/her", "they/them" or the member's own words.
+    pronouns: text("pronouns"),
+    // Officers can add a member who has no email yet. Profiles show it
+    // as the contact email.
     email: text("email"),
     // Set when Gmail reported the email undelivered (#32): HQ sends nothing to
     // it until an officer saves a corrected address.
     emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
+    phone: text("phone"),
+    // The birthday without its year, which profiles never show.
+    birthdayMonth: smallint("birthday_month"),
+    birthdayDay: smallint("birthday_day"),
     // The account they sign in with, once they have one (GLOSSARY: Account).
     accountId: text("account_id")
       .unique()
@@ -46,7 +58,14 @@ export const members = pgTable(
       .$defaultFn(now),
   },
   // One member per email, whatever its letter case.
-  (t) => [uniqueIndex("members_email_unique").on(sql`lower(${t.email})`)],
+  (t) => [
+    uniqueIndex("members_email_unique").on(sql`lower(${t.email})`),
+    // A month and day that exist in some year (February 29 included), or neither.
+    check(
+      "members_birthday",
+      sql`(${t.birthdayMonth} is null and ${t.birthdayDay} is null) or (${t.birthdayMonth} between 1 and 12 and ${t.birthdayDay} between 1 and 31 and make_date(2000, ${t.birthdayMonth}, ${t.birthdayDay}) is not null)`,
+    ),
+  ],
 );
 
 // Better Auth's tables (docs/adr/0002). Property names are the ones Better
@@ -571,6 +590,11 @@ export const googleConnections = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
+    // The admin who signed in as the account. Empty once that member's
+    // account is deleted.
+    connectedBy: uuid("connected_by").references(() => members.id, {
+      onDelete: "set null",
+    }),
     // Set when Google revoked the token. HQ makes no calls for the account
     // until an admin connects it again, and its outbox rows wait.
     brokenAt: timestamp("broken_at", { withTimezone: true }),
@@ -775,6 +799,35 @@ export const notificationSeen = pgTable("notification_seen", {
   seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
 });
 
+// When each connected member's calendars were last read for the free-time
+// heat map (#114, docs/adr/0008). Used to read a member again only when their
+// times are an hour old; disconnecting deletes it with their busy times.
+export const memberBusySync = pgTable("member_busy_sync", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  syncedAt: timestamp("synced_at", { withTimezone: true })
+    .notNull()
+    .$defaultFn(now),
+});
+
+// A member's busy times, start and end only (never a title, place or guest),
+// for the next 8 weeks. `calendarId` says which Google calendar it came from,
+// so hiding that calendar leaves its times out of the counts at once.
+export const memberBusyTimes = pgTable(
+  "member_busy_times",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    calendarId: text("calendar_id").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("member_busy_times_member_idx").on(t.memberId, t.startsAt)],
+);
+
 /**
  * Where HQ last read a Google account's mailbox for delivery failures (#32),
  * so the next read looks only at what arrived since.
@@ -783,3 +836,120 @@ export const mailboxReads = pgTable("mailbox_reads", {
   account: text("account").primaryKey(),
   readUntil: timestamp("read_until", { withTimezone: true }).notNull(),
 });
+
+// Requirements and credit (#87, GLOSSARY: Requirement, Credit). A
+// requirement lasts across terms, so a member's all-time progress on
+// "Service" adds up one requirement's credit; requirement_terms says which
+// terms it's set for. Its name, color, kind, parts and cap are the
+// requirement's own. Required amounts per account type and adjustments for
+// one member (#88) are per term, keyed on requirement_terms.
+export const requirements = pgTable(
+  "requirements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    // One of lib/requirement-colors.ts's eight.
+    color: text("color").notNull(),
+    // How it's counted. Credit amounts are in the kind's unit: minutes for
+    // "hours", a number for "count" and "counter", events for "percentage".
+    kind: text("kind").notNull(),
+    // Credit for it then comes only from events.
+    handCreditBlocked: boolean("hand_credit_blocked").notNull().default(false),
+    // The most credit added by hand that counts in a term, in the kind's
+    // unit; null for no cap. Percentage requirements never have one.
+    outsideCap: integer("outside_cap"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "requirements_kind",
+      sql`${t.kind} in ('hours', 'count', 'percentage', 'counter')`,
+    ),
+    check(
+      "requirements_color",
+      sql`${t.color} in ('blue', 'green', 'purple', 'orange', 'pink', 'yellow', 'red', 'gray')`,
+    ),
+    check(
+      "requirements_cap",
+      sql`${t.outsideCap} is null or (${t.outsideCap} >= 0 and ${t.kind} <> 'percentage')`,
+    ),
+  ],
+);
+
+/** A requirement's named parts, such as Chapter, Campus and Community. */
+export const requirementParts = pgTable(
+  "requirement_parts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // The order the form lists them in.
+    position: integer("position").notNull(),
+  },
+  (t) => [index("requirement_parts_requirement_idx").on(t.requirementId)],
+);
+
+/** The terms a requirement is set for. */
+export const requirementTerms = pgTable(
+  "requirement_terms",
+  {
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.requirementId, t.termId] }),
+    index("requirement_terms_term_idx").on(t.termId),
+  ],
+);
+
+/**
+ * Progress towards a requirement in a term (GLOSSARY: Credit). Progress is
+ * added up from these when a page loads, never stored as a total. Credit
+ * added by hand has who added it and a note; credit from an event gets the
+ * event's id when events exist (#93).
+ */
+export const credits = pgTable(
+  "credits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requirementId: uuid("requirement_id").notNull(),
+    termId: uuid("term_id").notNull(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // The part it goes to, for a requirement with parts.
+    partId: uuid("part_id").references(() => requirementParts.id, {
+      onDelete: "set null",
+    }),
+    // In the requirement's unit (see requirements.kind). May be zero.
+    amount: integer("amount").notNull(),
+    addedByMemberId: uuid("added_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    // Credit only for a term the requirement is set for; deleting the
+    // requirement deletes its credit.
+    foreignKey({
+      columns: [t.requirementId, t.termId],
+      foreignColumns: [requirementTerms.requirementId, requirementTerms.termId],
+    }).onDelete("cascade"),
+    check("credits_amount", sql`${t.amount} >= 0`),
+    index("credits_requirement_term_idx").on(t.requirementId, t.termId),
+    index("credits_member_idx").on(t.memberId),
+  ],
+);

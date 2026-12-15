@@ -160,10 +160,15 @@ export function NotificationRow({
             "mt-1 flex flex-wrap items-center gap-2 text-fg-muted",
           )}
         >
+          {/* bg-canvas keeps the label's contrast on a new row's tint. */}
           {important && (
-            <StatusLabel variant="attention">Important</StatusLabel>
+            <StatusLabel variant="attention" className="bg-canvas">
+              Important
+            </StatusLabel>
           )}
-          {a?.execBoard && <StatusLabel>Exec board</StatusLabel>}
+          {a?.execBoard && (
+            <StatusLabel className="bg-canvas">Exec board</StatusLabel>
+          )}
           <time dateTime={item.createdAt}>
             {whenText(item.createdAt, now, timeZone)}
           </time>

@@ -72,6 +72,12 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   permission: Permission | "any-member";
   /**
+   * For an action a member may also do to their own record without the
+   * permission (editing their own profile): the member the input is about.
+   * When it's the actor, the permission isn't needed.
+   */
+  orOwnRecord?: (input: z.output<S>) => string;
+  /**
    * The feature switch this action is behind, while the feature is being
    * built. When it's off for the member, the action answers not found.
    */
@@ -82,7 +88,11 @@ export type ActionSpec<S extends z.ZodType, T> = {
    * that can't be done now, to refuse instead of failing.
    */
   run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
-  audit: (input: z.output<S>, result: T) => AuditEntry;
+  /**
+   * The audit log entry, or null when the work changed nothing, such as a
+   * retried create that found its record already made.
+   */
+  audit: (input: z.output<S>, result: T) => AuditEntry | null;
 };
 
 export type Action<T> = (
@@ -91,53 +101,77 @@ export type Action<T> = (
   input: unknown,
 ) => Promise<ActionResult<T>>;
 
+type Refusal = Exclude<ActionResult<never>, { ok: true }>;
+type Checked<S extends z.ZodType> =
+  { ok: true; actor: Actor; input: z.output<S> } | Refusal;
+
+/** Steps 1 to 3: who is asking, the feature switch, the input and the permission. */
+async function check<S extends z.ZodType>(
+  spec: Pick<
+    ActionSpec<S, unknown>,
+    "input" | "permission" | "feature" | "orOwnRecord"
+  >,
+  db: Database,
+  actor: Actor | null,
+  raw: unknown,
+): Promise<Checked<S>> {
+  if (!actor) return { ok: false, error: "not-signed-in" };
+
+  // A switched-off feature looks like it doesn't exist (docs/adr/0013).
+  // Access is read here only for actions behind a switch; the rest check
+  // their input first, which costs no database read.
+  let access = spec.feature ? await loadAccess(db, actor.memberId) : null;
+  if (spec.feature && !(await isOn(db, spec.feature, access))) {
+    return { ok: false, error: "not-found" };
+  }
+
+  const parsed = spec.input.safeParse(raw);
+  if (!parsed.success) {
+    const { fieldErrors, formErrors } = z.flattenError(parsed.error);
+    return {
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        ...(formErrors.length ? { "": formErrors } : {}),
+        ...(fieldErrors as Record<string, string[]>),
+      },
+    };
+  }
+  const input = parsed.data;
+
+  // Refusals happen before the transaction, so they never hold a connection
+  // open or change anything.
+  const ownRecord = spec.orOwnRecord?.(input) === actor.memberId;
+  if (spec.permission !== "any-member" && !ownRecord) {
+    access ??= await loadAccess(db, actor.memberId);
+    if (!can(access, spec.permission)) {
+      return { ok: false, error: "forbidden" };
+    }
+  }
+  return { ok: true, actor, input };
+}
+
 export function defineAction<S extends z.ZodType, T>(
   spec: ActionSpec<S, T>,
 ): Action<T> {
   return async (db, actor, raw) => {
-    if (!actor) return { ok: false, error: "not-signed-in" };
-
-    // A switched-off feature looks like it doesn't exist (docs/adr/0013).
-    // Access is read here only for actions behind a switch; the rest check
-    // their input first, which costs no database read.
-    let access = spec.feature ? await loadAccess(db, actor.memberId) : null;
-    if (spec.feature && !(await isOn(db, spec.feature, access))) {
-      return { ok: false, error: "not-found" };
-    }
-
-    const parsed = spec.input.safeParse(raw);
-    if (!parsed.success) {
-      const { fieldErrors, formErrors } = z.flattenError(parsed.error);
-      return {
-        ok: false,
-        error: "invalid-input",
-        fieldErrors: {
-          ...(formErrors.length ? { "": formErrors } : {}),
-          ...(fieldErrors as Record<string, string[]>),
-        },
-      };
-    }
-    const input = parsed.data;
-
-    // Refusals happen before the transaction, so they never hold a connection
-    // open or change anything.
-    if (spec.permission !== "any-member") {
-      access ??= await loadAccess(db, actor.memberId);
-      if (!can(access, spec.permission)) {
-        return { ok: false, error: "forbidden" };
-      }
-    }
+    const checked = await check(spec, db, actor, raw);
+    if (!checked.ok) return checked;
+    const { actor: caller, input } = checked;
 
     try {
       let queued = false;
       const data = await db.transaction(async (tx) => {
-        const result = await spec.run({ tx, actor, input });
-        await tx.insert(auditLog).values({
-          at: now(),
-          actorMemberId: actor.memberId,
-          action: spec.name,
-          ...spec.audit(input, result),
-        });
+        const result = await spec.run({ tx, actor: caller, input });
+        const entry = spec.audit(input, result);
+        if (entry) {
+          await tx.insert(auditLog).values({
+            at: now(),
+            actorMemberId: caller.memberId,
+            action: spec.name,
+            ...entry,
+          });
+        }
         queued = queuedWorkIn(tx);
         return result;
       });
@@ -153,6 +187,39 @@ export function defineAction<S extends z.ZodType, T>(
           fieldErrors: { [error.field]: [error.message] },
         };
       }
+      throw error;
+    }
+  };
+}
+
+export type ReadSpec<S extends z.ZodType, T> = Pick<
+  ActionSpec<S, T>,
+  "input" | "permission" | "feature"
+> & {
+  /** The read. Throw `NotFound` for a record that doesn't exist. */
+  run: (ctx: { db: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
+};
+
+/**
+ * A read that needs an action's checks but changes nothing, such as what
+ * deleting something would change: the same refusals as defineAction, with
+ * no transaction and no audit log entry.
+ */
+export function defineRead<S extends z.ZodType, T>(
+  spec: ReadSpec<S, T>,
+): Action<T> {
+  return async (db, actor, raw) => {
+    const checked = await check(spec, db, actor, raw);
+    if (!checked.ok) return checked;
+    try {
+      const data = await spec.run({
+        db,
+        actor: checked.actor,
+        input: checked.input,
+      });
+      return { ok: true, data };
+    } catch (error) {
+      if (error instanceof NotFound) return { ok: false, error: "not-found" };
       throw error;
     }
   };

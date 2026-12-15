@@ -31,7 +31,9 @@ export default async function NotificationExamplesPage() {
           email: "avery.lin@example.test",
         },
         notifications: { count: 3 },
+        profileOn: true,
         collapsed: false,
+        googleWarning: null,
       }}
     >
       <NotificationExamples />

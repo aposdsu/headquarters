@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,14 +14,21 @@ import { removeAccountType } from "../../actions";
 // The refusal is worked out here from what the page loaded, and the action
 // checks again, so a stale page is refused in the same words.
 
+/** The Members page on this account type's tab. */
+export const rosterTab = (accountTypeId: string) =>
+  `/members?tab=${accountTypeId}`;
+
 export function DeleteAccountTypeDialog({
   type,
   types,
+  rosterOn,
   onClose,
   onDeleted,
 }: {
   type: AccountTypeRow | null;
   types: AccountTypeRow[];
+  /** The Members page is on, so the refusal can link to its tab. */
+  rosterOn: boolean;
   onClose: () => void;
   onDeleted: () => void;
 }) {
@@ -64,9 +72,19 @@ export function DeleteAccountTypeDialog({
           title={`${type.name} can't be deleted`}
           description={refusal}
           footer={
-            <DialogClose asChild>
-              <Button>Close</Button>
-            </DialogClose>
+            <>
+              {rosterOn && type.memberCount > 0 && (
+                <Link
+                  href={rosterTab(type.id)}
+                  className="mr-auto self-center text-link"
+                >
+                  See them on the roster
+                </Link>
+              )}
+              <DialogClose asChild>
+                <Button>Close</Button>
+              </DialogClose>
+            </>
           }
         />
       )}

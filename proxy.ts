@@ -71,5 +71,9 @@ export const config = {
     "/settings/chapter/:path*",
     "/settings/google-calendar/:path*",
     "/notifications/:path*",
+    "/members/:path*",
+    "/profile/:path*",
+    "/free-time/:path*",
+    "/requirements/:path*",
   ],
 };

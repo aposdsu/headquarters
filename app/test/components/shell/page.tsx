@@ -33,7 +33,9 @@ export default async function ShellExamplePage() {
         },
         // No badge here; the notifications examples have one.
         notifications: { count: 0 },
+        profileOn: true,
         collapsed: false,
+        googleWarning: null,
       }}
     >
       <Page title="Home" width="full" />

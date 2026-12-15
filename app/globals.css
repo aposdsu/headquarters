@@ -58,7 +58,22 @@
   --button-default-fg: #25292e;
   --button-danger: #cf222e;
   --button-danger-hover: #a40e26;
+  /* DESIGN.md › Colors › Heat map greens, and the count color printed on each. */
+  --heat-0: #eff2f5;
+  --heat-1: #aceebb;
+  --heat-2: #4ac26b;
+  --heat-3: #2da44e;
+  --heat-4: #116329;
+  --heat-0-fg: #59636e;
+  --heat-1-fg: #1f2328;
+  --heat-2-fg: #1f2328;
+  --heat-3-fg: #1f2328;
+  --heat-4-fg: #ffffff;
+  --heat-ring: rgba(31, 35, 40, 0.06);
   --success-fg: #1a7f37;
+  /* DESIGN.md › Colors › Success Green, and the success flash's border. */
+  --success-muted: #dafbe1;
+  --success-border: #4ac26b66;
   --danger-fg: #d1242f;
   --danger-muted: #ffebe9;
   --danger-border: #ff818266;
@@ -70,6 +85,41 @@
   /* DESIGN.md › Elevation & Depth › Overlay. */
   --shadow-overlay: 0 8px 24px rgba(140, 149, 159, 0.2);
   --backdrop: rgba(31, 35, 40, 0.5);
+  /* DESIGN.md › Colors › Requirement and calendar colors: strong, muted
+     and text values, and a filled label's border (the muted value in light,
+     the strong one in dark). */
+  --cal-gray: #647182;
+  --cal-gray-muted: #e8ecf2;
+  --cal-gray-text: #5c6570;
+  --cal-gray-border: #e8ecf2;
+  --cal-blue: #006edb;
+  --cal-blue-muted: #d1f0ff;
+  --cal-blue-text: #005fcc;
+  --cal-blue-border: #d1f0ff;
+  --cal-green: #2c8141;
+  --cal-green-muted: #caf7ca;
+  --cal-green-text: #2b6e3f;
+  --cal-green-border: #caf7ca;
+  --cal-yellow: #946a00;
+  --cal-yellow-muted: #ffec9e;
+  --cal-yellow-text: #805900;
+  --cal-yellow-border: #ffec9e;
+  --cal-orange: #b8500f;
+  --cal-orange-muted: #ffe7d1;
+  --cal-orange-text: #a24610;
+  --cal-orange-border: #ffe7d1;
+  --cal-red: #df0c24;
+  --cal-red-muted: #ffe2e0;
+  --cal-red-text: #c50d28;
+  --cal-red-border: #ffe2e0;
+  --cal-pink: #ce2c85;
+  --cal-pink-muted: #ffe5f1;
+  --cal-pink-text: #b12f79;
+  --cal-pink-border: #ffe5f1;
+  --cal-purple: #894ceb;
+  --cal-purple-muted: #f1e5ff;
+  --cal-purple-text: #783ae4;
+  --cal-purple-border: #f1e5ff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -123,7 +173,20 @@
     --button-default-fg: #f0f6fc;
     --button-danger: #da3633;
     --button-danger-hover: #b62324;
+    --heat-0: #151b23;
+    --heat-1: #033a16;
+    --heat-2: #196c2e;
+    --heat-3: #2ea043;
+    --heat-4: #56d364;
+    --heat-0-fg: #9198a1;
+    --heat-1-fg: #f0f6fc;
+    --heat-2-fg: #f0f6fc;
+    --heat-3-fg: #0d1117;
+    --heat-4-fg: #0d1117;
+    --heat-ring: rgba(240, 246, 252, 0.06);
     --success-fg: #3fb950;
+    --success-muted: #12261e;
+    --success-border: #2ea04366;
     --danger-fg: #f85149;
     --danger-muted: #25171c;
     --danger-border: #f8514966;
@@ -133,6 +196,39 @@
     --counter-bg: #1f232a;
     --shadow-overlay: 0 8px 24px rgba(1, 4, 9, 0.6);
     --backdrop: rgba(1, 4, 9, 0.8);
+    /* Requirement and calendar colors, dark. */
+    --cal-gray: #6e7f96;
+    --cal-gray-muted: #1c1c1c;
+    --cal-gray-text: #92a1b5;
+    --cal-gray-border: #6e7f96;
+    --cal-blue: #0576ff;
+    --cal-blue-muted: #001a47;
+    --cal-blue-text: #4da0ff;
+    --cal-blue-border: #0576ff;
+    --cal-green: #388f3f;
+    --cal-green-muted: #122117;
+    --cal-green-text: #41b445;
+    --cal-green-border: #388f3f;
+    --cal-yellow: #aa7109;
+    --cal-yellow-muted: #2e1a00;
+    --cal-yellow-text: #d3910d;
+    --cal-yellow-border: #aa7109;
+    --cal-orange: #c46212;
+    --cal-orange-muted: #311708;
+    --cal-orange-text: #ed8326;
+    --cal-orange-border: #c46212;
+    --cal-red: #eb3342;
+    --cal-red-muted: #3c0614;
+    --cal-red-text: #f27d83;
+    --cal-red-border: #eb3342;
+    --cal-pink: #d34591;
+    --cal-pink-muted: #2d1524;
+    --cal-pink-text: #e57bb2;
+    --cal-pink-border: #d34591;
+    --cal-purple: #975bf1;
+    --cal-purple-muted: #211047;
+    --cal-purple-text: #b687f7;
+    --cal-purple-border: #975bf1;
   }
 }
 
@@ -186,6 +282,8 @@
   --color-button-danger: var(--button-danger);
   --color-button-danger-hover: var(--button-danger-hover);
   --color-success-fg: var(--success-fg);
+  --color-success-muted: var(--success-muted);
+  --color-success-border: var(--success-border);
   --color-danger-fg: var(--danger-fg);
   --color-danger-muted: var(--danger-muted);
   --color-danger-border: var(--danger-border);
@@ -193,6 +291,16 @@
   --color-attention-muted: var(--attention-muted);
   --color-attention-border: var(--attention-border);
   --color-counter-bg: var(--counter-bg);
+  --color-heat-0: var(--heat-0);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
+  --color-heat-0-fg: var(--heat-0-fg);
+  --color-heat-1-fg: var(--heat-1-fg);
+  --color-heat-2-fg: var(--heat-2-fg);
+  --color-heat-3-fg: var(--heat-3-fg);
+  --color-heat-4-fg: var(--heat-4-fg);
   --shadow-overlay: var(--shadow-overlay);
   --radius-md: var(--radius);
   --radius-lg: 12px;
