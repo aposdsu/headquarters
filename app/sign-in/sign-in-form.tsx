@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import { useQuery } from "@/lib/use-query";
 const WRONG = "Incorrect email or password.";
 
 export function SignInForm() {
+  const router = useRouter();
   const query = useQuery();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,7 +54,7 @@ export function SignInForm() {
     }
     if (answer.code === RESET_REQUIRED) {
       sessionStorage.setItem(RESET_REQUIRED_EMAIL_KEY, email.trim());
-      window.location.href = "/reset-required";
+      router.push("/reset-required");
       return;
     }
     setBusy(false);
