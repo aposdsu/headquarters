@@ -1,0 +1,98 @@
+import { CalendarRange, Plus } from "lucide-react";
+import Link from "next/link";
+import { Flash } from "@/components/ui/flash";
+import { buttonClass } from "@/components/ui/button";
+import { termRange } from "@/lib/term-dates";
+import { getDb } from "@/server/db";
+import { requireFeature } from "@/server/features/page";
+import { can } from "@/server/permissions/check";
+import { getRequestAccess } from "@/server/request";
+import { listTerms } from "@/server/terms";
+import { NoPermission } from "../../frame";
+
+// Settings › Chapter › Terms (DESIGN.md › Chapter settings › Terms).
+export const instant = false;
+export default async function TermsPage() {
+  await requireFeature("chapter-setup");
+  const access = await getRequestAccess();
+  if (
+    !access ||
+    !(
+      can(access, "change-chapter-settings") || can(access, "change-term-dates")
+    )
+  ) {
+    return <NoPermission />;
+  }
+  const rows = await listTerms(getDb());
+  const canCreate = can(access, "change-chapter-settings");
+  const newTerm = (
+    <Link
+      href="/settings/chapter/terms/new"
+      className={buttonClass("default", "control")}
+    >
+      <Plus aria-hidden />
+      New term
+    </Link>
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      {rows.length > 0 && !rows.some((t) => t.isCurrent) && (
+        <Flash variant="attention">
+          No term is current. Open the term you&apos;re in and make it current,
+          so home pages and requirements know which term it is.
+        </Flash>
+      )}
+      <section
+        aria-labelledby="terms-heading"
+        className="overflow-hidden rounded-md border border-border-default"
+      >
+        <header className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+          <h3 id="terms-heading" className="text-base leading-6 font-semibold">
+            Terms
+          </h3>
+          <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+            {rows.length}
+          </span>
+          {canCreate && rows.length > 0 && (
+            <span className="ml-auto">{newTerm}</span>
+          )}
+        </header>
+        {rows.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 p-8 text-center">
+            <CalendarRange aria-hidden className="size-6 text-fg-muted" />
+            <p className="text-base leading-6 font-semibold">No terms yet</p>
+            <p className="text-fg-muted">
+              Add the term you&apos;re in now, then make it current.
+            </p>
+            {canCreate && newTerm}
+          </div>
+        ) : (
+          <ul>
+            {rows.map((t) => (
+              <li key={t.id} className="border-border-muted not-first:border-t">
+                <Link
+                  href={`/settings/chapter/terms/${t.id}`}
+                  className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] leading-5 font-semibold">
+                      {t.name}
+                    </span>
+                    <span className="block text-[13px] leading-[18px] text-fg-muted tabular-nums">
+                      {termRange(t.startsOn, t.endsOn)}
+                    </span>
+                  </span>
+                  {t.isCurrent && (
+                    <span className="text-[13px] leading-[18px] font-semibold text-link">
+                      Current
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
