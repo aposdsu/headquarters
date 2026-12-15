@@ -4,6 +4,10 @@ import {
   databaseHoursHandlers,
 } from "../database-hours.ts";
 import type { Database } from "../db/index.ts";
+import {
+  createBounceCheckHandler,
+  createBounceCheckTask,
+} from "../email/bounces.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
@@ -21,6 +25,8 @@ export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
   // A member disconnected Google Calendar (#113).
   "google-calendar-revoke": revokeGoogleCalendar(),
+  // 30 minutes after a batch of email: read Gmail's failure notices (#32).
+  "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails (#34).
   ...databaseHoursHandlers(),
 };
@@ -42,6 +48,9 @@ export const dailyTasks: DailyTask[] = [
   checkBackupAge(createErrorClient(process.env)),
   // Members' busy times for the free-time heat map, read again (#114).
   async ({ db }) => void (await refreshAllBusyTimes(db)),
+
+  // Failure notices that arrived since the last check (#32).
+  createBounceCheckTask(),
   // The month's database hours against the free plan (#34, docs/adr/0004).
   checkDatabaseHours({ errors: createErrorClient(process.env) }),
 ];
