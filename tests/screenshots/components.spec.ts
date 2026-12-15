@@ -109,6 +109,10 @@ for (const part of [
   "tabs",
   "member-rows",
   "member-cards",
+  "row-checkboxes",
+  "cell-editors",
+  "table-filters",
+  "table-columns",
 ]) {
   test(`members: ${part}`, async ({ page }) => {
     await page.goto("/test/components/members");

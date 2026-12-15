@@ -377,7 +377,10 @@ export function movePage(
   if (!group || href === "/") return null;
   const listed = new Set(
     MENU.flatMap((g) => g.items)
-      .filter((e) => !e.feature || isOn(e.feature))
+      .filter(
+        (e) =>
+          (!e.feature || isOn(e.feature)) && (!e.unless || !isOn(e.unless)),
+      )
       .map((e) => e.href),
   );
   const from = group.indexOf(href);
@@ -459,7 +462,9 @@ export function parentOf(
   const form = SETTINGS_FORMS.find((p) => pathname.startsWith(`${p.href}/`));
   if (form) return form;
   const back = WAY_BACK.find((w) => pathname === w.from);
-  if (back) return back.to;
+  // The menu's entry of that name first: which tab it opens follows the
+  // features that are on.
+  if (back) return pages.find((p) => p.label === back.to.label) ?? back.to;
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );

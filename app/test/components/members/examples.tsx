@@ -2,12 +2,21 @@
 
 import { LayoutGrid, List } from "lucide-react";
 import { useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Counter, StatusLabel } from "@/components/ui/label";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { Cards, Rows } from "@/app/(app)/(shell)/members/directory";
+import { CellEditor } from "@/app/(app)/(shell)/members/manage/cell-editor";
+import { ColumnsPanel } from "@/app/(app)/(shell)/members/manage/columns-panel";
+import { FilterPanel } from "@/app/(app)/(shell)/members/manage/filter-panel";
 import type { RosterMember } from "@/server/members/roster";
+import {
+  NO_FILTER,
+  STARTING_COLUMNS,
+  type Column,
+} from "@/server/members/table-view";
 
 // Made-up members for the examples (example.test can't receive mail).
 const MEMBERS: RosterMember[] = [
@@ -43,6 +52,29 @@ const MEMBERS: RosterMember[] = [
   },
 ];
 
+const column = (
+  id: string,
+  label: string,
+  type: Column["type"],
+  options?: Column["options"],
+): Column => ({ id, label, type, options, editable: true });
+const ACTIVE = [{ value: "a", label: "Active" }];
+const POSITIONS = [
+  { value: "s", label: "Secretary" },
+  { value: "h", label: "Historian" },
+];
+const COLUMNS = [
+  column("status", "Status", "choice", ACTIVE),
+  column("position", "Position", "positions", POSITIONS),
+  column("pnm-class", "PNM class", "choice", [
+    { value: "f", label: "Fall 2025" },
+  ]),
+  column("email", "Email", "email"),
+  column("phone", "Phone", "text"),
+  column("last-signed-in", "Last signed in", "instant"),
+  column("birthday", "Birthday", "birthday"),
+];
+
 const VIEWS = [
   { value: "list", label: "List", icon: List },
   { value: "cards", label: "Cards", icon: LayoutGrid },
@@ -51,6 +83,9 @@ const VIEWS = [
 export function MembersExamples() {
   const [view, setView] = useState<"list" | "cards">("list");
   const [tab, setTab] = useState("active");
+  const [checked, setChecked] = useState(true);
+  const [filter, setFilter] = useState(NO_FILTER);
+  const [chosen, setChosen] = useState(STARTING_COLUMNS);
   return (
     <>
       <section
@@ -99,6 +134,76 @@ export function MembersExamples() {
             { value: "alumni", label: "Alumni", count: 531 },
           ]}
         />
+      </section>
+      <section
+        data-testid="row-checkboxes"
+        aria-label="Row checkboxes"
+        className="flex gap-8 p-4"
+      >
+        <Checkbox
+          label="Picked"
+          checked={checked}
+          onCheckedChange={setChecked}
+        />
+        <Checkbox
+          label="Not picked"
+          checked={false}
+          onCheckedChange={() => {}}
+        />
+      </section>
+      <section
+        data-testid="cell-editors"
+        aria-label="Cell editors"
+        className="flex flex-col items-start gap-2"
+      >
+        <CellEditor
+          column={COLUMNS[0]!}
+          label="Status"
+          value="a"
+          saved="a"
+          onChange={() => {}}
+        />
+        <CellEditor
+          column={COLUMNS[1]!}
+          label="Position"
+          value="s"
+          saved="s"
+          onChange={() => {}}
+        />
+        <CellEditor
+          column={COLUMNS[4]!}
+          label="Phone, changed"
+          value="(619) 555-0100"
+          saved="(619) 555-0143"
+          onChange={() => {}}
+        />
+        <CellEditor
+          column={COLUMNS[3]!}
+          label="Email, wrong"
+          value="lex"
+          saved="lex"
+          error="Enter an email address, like name@example.com."
+          onChange={() => {}}
+        />
+        <CellEditor
+          column={COLUMNS[6]!}
+          label="Birthday"
+          value="03-12"
+          saved="03-12"
+          onChange={() => {}}
+        />
+      </section>
+      <section data-testid="table-filters" aria-label="Table filters">
+        <FilterPanel
+          columns={COLUMNS}
+          filter={filter}
+          onChange={setFilter}
+          saved={[]}
+          onSave={() => {}}
+        />
+      </section>
+      <section data-testid="table-columns" aria-label="Table columns">
+        <ColumnsPanel columns={COLUMNS} chosen={chosen} onChange={setChosen} />
       </section>
       <section data-testid="member-rows" aria-label="Member rows">
         <Rows members={MEMBERS} empty="No members this term." />
