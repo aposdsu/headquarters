@@ -290,7 +290,7 @@ const joinNames = (names: string[]) =>
 
 /**
  * The names of who sees each field shown to "some" people ("Actives and
- * PNMs"), by field id, for the eye's words. Deleted account types are left out.
+ * PNMs"), by field id, for the eye's words. Deleted account types, groups and positions are left out.
  */
 export async function audienceNames(
   db: Database,
@@ -307,8 +307,14 @@ export async function audienceNames(
       })
       .from(accountTypes)
       .where(isNull(accountTypes.deletedAt)),
-    db.select({ id: groups.id, name: groups.name }).from(groups),
-    db.select({ id: positions.id, name: positions.name }).from(positions),
+    db
+      .select({ id: groups.id, name: groups.name })
+      .from(groups)
+      .where(isNull(groups.deletedAt)),
+    db
+      .select({ id: positions.id, name: positions.name })
+      .from(positions)
+      .where(isNull(positions.deletedAt)),
   ]);
   const name = new Map([
     ...types.map((t) => [t.id, t.name || t.single] as const),

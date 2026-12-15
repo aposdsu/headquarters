@@ -281,15 +281,22 @@ export const groups = pgTable(
   "groups",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    name: text("name").notNull().unique(),
+    name: text("name").notNull(),
     // The group whose position holders are the chapter's officers.
     isExecutiveBoard: boolean("is_executive_board").notNull().default(false),
     // The Testers group, the people a feature switch is turned on for before
     // everyone. The migration creates it and the database won't delete it.
     // Otherwise it's an ordinary group.
     isTesters: boolean("is_testers").notNull().default(false),
+    // Deleting a group only sets this (and on its positions), so past terms'
+    // records keep them. A deleted group is gone from every list, and its
+    // name can be used again.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
+    uniqueIndex("groups_name_unique")
+      .on(t.name)
+      .where(sql`${t.deletedAt} is null`),
     uniqueIndex("groups_one_executive_board")
       .on(t.isExecutiveBoard)
       .where(sql`${t.isExecutiveBoard}`),
@@ -310,8 +317,14 @@ export const positions = pgTable(
       .notNull()
       .references(() => groups.id),
     name: text("name").notNull(),
+    // As for groups: past terms' holders keep a deleted position.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("positions_name_in_group").on(t.groupId, t.name)],
+  (t) => [
+    uniqueIndex("positions_name_in_group")
+      .on(t.groupId, t.name)
+      .where(sql`${t.deletedAt} is null`),
+  ],
 );
 
 export const positionHolders = pgTable(
@@ -1046,3 +1059,29 @@ export const profileAnswers = pgTable(
     ),
   ],
 );
+
+/**
+ * An invitation to join HQ, one per member invited: the member record is made
+ * with it. Sending it again replaces the link, so the old one stops working.
+ * Accepting is recorded in `acceptedAt`.
+ */
+export const invitations = pgTable("invitations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  memberId: uuid("member_id")
+    .notNull()
+    .unique()
+    .references(() => members.id, { onDelete: "cascade" }),
+  // SHA-256 of the link's token, never the token itself.
+  tokenHash: text("token_hash").notNull().unique(),
+  invitedByMemberId: uuid("invited_by_member_id").references(() => members.id, {
+    onDelete: "set null",
+  }),
+  // When the current link was sent, and when it stops working.
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});

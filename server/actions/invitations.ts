@@ -1,0 +1,228 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { invitations, members } from "../db/schema.ts";
+import {
+  emailOwner,
+  INVITE_EMAIL_KIND,
+  invitationExpiry,
+  newInvitationToken,
+} from "../invitations.ts";
+import { queueSideEffect } from "../jobs/outbox.ts";
+import { memberName, memberNameColumns } from "../members/name.ts";
+import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import { insertMember } from "./members.ts";
+
+// Inviting people to join HQ: the member's record is made with their
+// invitation, and the email with the link goes out through the outbox.
+// Placeholder copy throughout, not yet worded by the designer.
+
+const name = (what: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `Enter a ${what}.`)
+    .max(50, `Keep the ${what} to 50 characters or fewer.`);
+
+const email = z
+  .string()
+  .trim()
+  .max(254)
+  .pipe(z.email("Enter an email address, like name@example.com."));
+
+/** Queues the email for a link just made: ids and the one-time token, which the handler forgets once it's sent. */
+async function queueInvitationEmail(
+  tx: Database,
+  invitationId: string,
+  token: string,
+) {
+  const sendId = randomUUID();
+  await queueSideEffect(tx, {
+    key: `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`,
+    kind: INVITE_EMAIL_KIND,
+    payload: { invitationId, sendId, token },
+  });
+}
+
+/** Refuses an address another member already has, naming them. */
+async function refuseTakenEmail(
+  tx: Database,
+  address: string,
+  exceptMemberId?: string,
+) {
+  const owner = await emailOwner(tx, address);
+  if (!owner || owner.id === exceptMemberId) return;
+  throw new InvalidInput(
+    "email",
+    owner.invitationId
+      ? "This email already has an invitation. Resend it from the invitation list."
+      : `This email belongs to ${owner.name}.`,
+  );
+}
+
+/** What a new link sets on its invitation, and the token it holds. */
+function newLink(actorId: string) {
+  const { token, tokenHash } = newInvitationToken();
+  const sentAt = now();
+  return {
+    token,
+    columns: {
+      tokenHash,
+      sentAt,
+      expiresAt: invitationExpiry(sentAt),
+      invitedByMemberId: actorId,
+    },
+  };
+}
+
+/** Replaces an invitation's link, so the old one stops working, and queues the email. */
+async function sendAgain(tx: Database, invitationId: string, actorId: string) {
+  const { token, columns } = newLink(actorId);
+  await tx
+    .update(invitations)
+    .set(columns)
+    .where(eq(invitations.id, invitationId));
+  await queueInvitationEmail(tx, invitationId, token);
+}
+
+/** Invites one person: makes their member record and sends the invitation. */
+export const inviteMember = defineAction({
+  name: "invitations.invite",
+  input: z.object({
+    // The new member's id, made once by the form, so a double submit or a
+    // retry invites once.
+    id: z.uuid().optional(),
+    firstName: name("first name"),
+    lastName: name("last name"),
+    email,
+    accountTypeId: z.uuid("Choose their account type."),
+  }),
+  permission: "invite-and-import-members",
+  feature: "invitations",
+  run: async ({ tx, actor, input }) => {
+    const id = input.id ?? randomUUID();
+    const [existing] = await tx
+      .select({ ...memberNameColumns, invitationId: invitations.id })
+      .from(members)
+      .leftJoin(invitations, eq(invitations.memberId, members.id))
+      .where(eq(members.id, id));
+    if (existing) {
+      // A retry of an invitation that already went out. An id that belongs to
+      // someone else isn't a retry.
+      if (
+        !existing.invitationId ||
+        existing.firstName !== input.firstName ||
+        existing.lastName !== input.lastName
+      ) {
+        throw new InvalidInput("id", "That id belongs to another member.");
+      }
+      return { id, name: memberName(existing), sent: false };
+    }
+
+    await refuseTakenEmail(tx, input.email);
+    const member = await insertMember(tx, { ...input, id });
+    const { token, columns } = newLink(actor.memberId);
+    const [invitation] = await tx
+      .insert(invitations)
+      .values({ memberId: id, ...columns })
+      .returning({ id: invitations.id });
+    await queueInvitationEmail(tx, invitation.id, token);
+    return { id, name: memberName(member), sent: true };
+  },
+  audit: (_input, member) =>
+    member.sent
+      ? {
+          summary: "Invited a member",
+          recordType: "member",
+          recordId: member.id,
+          recordName: member.name,
+        }
+      : null,
+});
+
+/** Sends a waiting or expired invitation again, with a new link. The old one stops working. */
+export const resendInvitation = defineAction({
+  name: "invitations.resend",
+  input: z.object({ invitationId: z.uuid() }),
+  permission: "invite-and-import-members",
+  feature: "invitations",
+  run: async ({ tx, actor, input }) => {
+    const [row] = await tx
+      .select({
+        ...memberNameColumns,
+        id: members.id,
+        email: members.email,
+        bouncedAt: members.emailBouncedAt,
+        acceptedAt: invitations.acceptedAt,
+      })
+      .from(invitations)
+      .innerJoin(members, eq(members.id, invitations.memberId))
+      .where(eq(invitations.id, input.invitationId));
+    if (!row) throw new NotFound("That invitation");
+    if (row.acceptedAt) {
+      throw new InvalidInput(
+        "invitationId",
+        "They already accepted this invitation.",
+      );
+    }
+    if (!row.email || row.bouncedAt) {
+      throw new InvalidInput(
+        "invitationId",
+        "Fix their email before sending the invitation again.",
+      );
+    }
+    await sendAgain(tx, input.invitationId, actor.memberId);
+    return { id: row.id, name: memberName(row) };
+  },
+  audit: (_input, member) => ({
+    summary: "Sent an invitation again",
+    recordType: "member",
+    recordId: member.id,
+    recordName: member.name,
+  }),
+});
+
+/**
+ * Saves a corrected address for someone who hasn't accepted, clears its
+ * bouncing mark, and sends a new invitation to it.
+ */
+export const changeInvitationEmail = defineAction({
+  name: "invitations.change-email",
+  input: z.object({ memberId: z.uuid(), email }),
+  permission: "invite-and-import-members",
+  feature: "invitations",
+  run: async ({ tx, actor, input }) => {
+    const [row] = await tx
+      .select({
+        ...memberNameColumns,
+        id: members.id,
+        invitationId: invitations.id,
+        acceptedAt: invitations.acceptedAt,
+      })
+      .from(members)
+      .innerJoin(invitations, eq(invitations.memberId, members.id))
+      .where(eq(members.id, input.memberId));
+    if (!row) throw new NotFound("That invitation");
+    if (row.acceptedAt) {
+      throw new InvalidInput(
+        "email",
+        "They already accepted their invitation.",
+      );
+    }
+    await refuseTakenEmail(tx, input.email, row.id);
+    await tx
+      .update(members)
+      .set({ email: input.email, emailBouncedAt: null })
+      .where(eq(members.id, row.id));
+    await sendAgain(tx, row.invitationId, actor.memberId);
+    return { id: row.id, name: memberName(row) };
+  },
+  audit: (_input, member) => ({
+    summary: "Changed an invited member's email and sent a new invitation",
+    recordType: "member",
+    recordId: member.id,
+    recordName: member.name,
+  }),
+});

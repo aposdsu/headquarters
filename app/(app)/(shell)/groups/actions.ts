@@ -1,0 +1,41 @@
+"use server";
+
+import { refresh } from "next/cache";
+import type { Action } from "@/server/actions/define";
+import {
+  addHolders,
+  createGroup,
+  createPosition,
+  deleteGroup,
+  deletePosition,
+  removeHolder,
+  renamePosition,
+  setPositionHolders,
+  updateGroup,
+} from "@/server/actions/groups";
+import { getDb } from "@/server/db";
+import { getRequestActor } from "@/server/request";
+
+// Groups and positions' Server Actions: each calls its action for whoever is
+// signed in (the actions hold every rule), then refreshes the page.
+
+async function run<T>(action: Action<T>, input: unknown) {
+  const result = await action(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export const newGroup = async (input: unknown) => run(createGroup, input);
+export const saveGroup = async (input: unknown) => run(updateGroup, input);
+export const removeGroup = async (input: unknown) => run(deleteGroup, input);
+export const newPosition = async (input: unknown) => run(createPosition, input);
+export const renameOnePosition = async (input: unknown) =>
+  run(renamePosition, input);
+export const removePosition = async (input: unknown) =>
+  run(deletePosition, input);
+export const assignPositions = async (input: unknown) =>
+  run(setPositionHolders, input);
+export const addPositionHolders = async (input: unknown) =>
+  run(addHolders, input);
+export const removePositionHolder = async (input: unknown) =>
+  run(removeHolder, input);

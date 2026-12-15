@@ -1,0 +1,230 @@
+import { createHmac } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createAccount } from "@/server/accounts.ts";
+import { createAuth } from "@/server/auth.ts";
+import { accounts, sessions } from "@/server/db/schema.ts";
+import { recoverSystemAdmin } from "@/server/recovery.ts";
+import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "@/lib/sign-in.ts";
+import { systemAdminVisit } from "@/server/system-admin.ts";
+import { createTestDb } from "../support/db.ts";
+
+// The system admin login's rules, through Better Auth's endpoints as the
+// browser calls them.
+
+const BASE = "http://localhost:3000";
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let auth: ReturnType<typeof createAuth>;
+
+beforeAll(async () => {
+  process.env.BETTER_AUTH_SECRET = "integration-test-secret-0123456789abcdef";
+  process.env.BETTER_AUTH_URL = BASE;
+  t = await createTestDb();
+  auth = createAuth(t.db);
+});
+afterAll(() => t.close());
+
+let ip = 0;
+function post(
+  path: string,
+  body: unknown,
+  { cookie = "", system = false } = {},
+) {
+  return auth.handler(
+    new Request(`${BASE}/api/auth${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: BASE,
+        // A new address each time, so Better Auth's per-address limits on
+        // two-step requests don't slow the test.
+        "x-forwarded-for": `203.0.113.${++ip}`,
+        cookie,
+        ...(system && { [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN }),
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+const cookiesFrom = (res: Response) =>
+  res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .filter((c) => !c.endsWith("="))
+    .join("; ");
+
+/** RFC 6238's 6-digit code for a base32 key, `step` periods from now. */
+function totp(base32: string, step = 0) {
+  let bits = "";
+  for (const c of base32.replace(/=+$/, "").toUpperCase()) {
+    bits += "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+      .indexOf(c)
+      .toString(2)
+      .padStart(5, "0");
+  }
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + step));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const at = mac[mac.length - 1] & 0xf;
+  return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    "0",
+  );
+}
+
+const visit = async (cookie: string) =>
+  (await systemAdminVisit(new Headers({ cookie }), t.db, auth)).status;
+
+it("keeps the two logins apart, sets up two-step sign-in, then always asks for it", async () => {
+  const { email, password } = await recoverSystemAdmin(t.db, {
+    email: "sysadmin@example.test",
+  });
+  await createAccount(t.db, {
+    email: "member@example.test",
+    password: "a-member-password",
+    name: "Sam Lee",
+  });
+
+  // Each login refuses the other kind of account, as a wrong password.
+  for (const [body, system] of [
+    [{ email, password }, false],
+    [{ email: "member@example.test", password: "a-member-password" }, true],
+  ] as const) {
+    const res = await post("/sign-in/email", body, { system });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({
+      code: "INVALID_EMAIL_OR_PASSWORD",
+    });
+  }
+
+  // First sign-in: a session that reaches nothing until setup is done.
+  const first = await post(
+    "/sign-in/email",
+    { email, password },
+    { system: true },
+  );
+  expect(first.status).toBe(200);
+  const setupCookie = cookiesFrom(first);
+  expect(await visit(setupCookie)).toBe("setup");
+  // Another device signed in with only the password, before setup finished.
+  const other = cookiesFrom(
+    await post("/sign-in/email", { email, password }, { system: true }),
+  );
+
+  const enabled = await post(
+    "/two-factor/enable",
+    { password },
+    { cookie: setupCookie },
+  );
+  expect(enabled.status).toBe(200);
+  const { totpURI, backupCodes } = (await enabled.json()) as {
+    totpURI: string;
+    backupCodes: string[];
+  };
+  expect(backupCodes).toHaveLength(10);
+  const key = new URL(totpURI).searchParams.get("secret")!;
+
+  const wrong = await post(
+    "/two-factor/verify-totp",
+    { code: "000000" },
+    { cookie: setupCookie },
+  );
+  expect(wrong.status).toBe(401);
+  const verified = await post(
+    "/two-factor/verify-totp",
+    { code: totp(key) },
+    { cookie: setupCookie },
+  );
+  expect(verified.status).toBe(200);
+  const ready = cookiesFrom(verified);
+  expect(await visit(ready)).toBe("ready");
+  // The password-only session on the other device ended with setup.
+  expect(await visit(other)).toBe("signed-out");
+
+  // Later sign-ins ask for a code; a backup code works once.
+  const again = await post(
+    "/sign-in/email",
+    { email, password },
+    { system: true },
+  );
+  expect(await again.json()).toMatchObject({ twoFactorRedirect: true });
+  expect(await visit(cookiesFrom(again))).toBe("signed-out");
+  const byBackup = await post(
+    "/two-factor/verify-backup-code",
+    { code: backupCodes[0] },
+    { cookie: cookiesFrom(again) },
+  );
+  expect(byBackup.status).toBe(200);
+  expect(await visit(cookiesFrom(byBackup))).toBe("ready");
+
+  const later = await post(
+    "/sign-in/email",
+    { email, password },
+    { system: true },
+  );
+  const reused = await post(
+    "/two-factor/verify-backup-code",
+    { code: backupCodes[0] },
+    { cookie: cookiesFrom(later) },
+  );
+  expect(reused.status).toBe(401);
+  expect(await reused.json()).toMatchObject({ code: "INVALID_BACKUP_CODE" });
+
+  // No device is remembered, and two-step sign-in can't be turned off.
+  const trusted = await post(
+    "/two-factor/verify-totp",
+    { code: totp(key, 1), trustDevice: true },
+    { cookie: cookiesFrom(later) },
+  );
+  expect(trusted.status).toBe(400);
+  expect(
+    (await post("/two-factor/disable", { password }, { cookie: ready })).status,
+  ).toBe(404);
+});
+
+it("lets only the system admin set up two-step sign-in, and a member's session isn't the system admin's", async () => {
+  const memberEmail = "only-a-member@example.test";
+  await createAccount(t.db, {
+    email: memberEmail,
+    password: "a-member-password",
+    name: "Jo Park",
+  });
+  const member = cookiesFrom(
+    await post("/sign-in/email", {
+      email: memberEmail,
+      password: "a-member-password",
+    }),
+  );
+  expect(await visit(member)).toBe("member");
+  const res = await post(
+    "/two-factor/enable",
+    { password: "a-member-password" },
+    { cookie: member },
+  );
+  expect(res.status).toBe(404);
+  const [account] = await t.db
+    .select({ on: accounts.twoFactorEnabled })
+    .from(accounts)
+    .where(eq(accounts.email, memberEmail));
+  expect(account.on).toBe(false);
+});
+
+it("stops the system admin's sessions at once after a reset", async () => {
+  const [admin] = await t.db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.isSystemAdmin, true));
+  const { password } = await recoverSystemAdmin(t.db, { reset: true });
+  const cookie = cookiesFrom(
+    await post(
+      "/sign-in/email",
+      { email: "sysadmin@example.test", password },
+      { system: true },
+    ),
+  );
+  expect(await visit(cookie)).toBe("setup");
+  await t.db.delete(sessions).where(eq(sessions.userId, admin.id));
+  expect(await visit(cookie)).toBe("signed-out");
+});

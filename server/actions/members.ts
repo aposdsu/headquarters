@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
 import {
   accountTypes,
   memberAccountTypes,
@@ -37,6 +38,55 @@ const name = (what: string) =>
     .trim()
     .min(1, `Enter their ${what}.`)
     .max(50, `Keep the ${what} to 50 characters or fewer.`);
+
+/**
+ * Makes a member record with their status this term. Refuses when the
+ * chapter has no term yet, and with NotFound when the status doesn't exist.
+ * The caller checks the email isn't taken.
+ */
+export async function insertMember(
+  tx: Database,
+  input: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string | null;
+    accountTypeId: string;
+  },
+) {
+  const term = await termForToday(tx);
+  if (!term) {
+    throw new InvalidInput(
+      "accountTypeId",
+      "Set up this term before adding members.",
+    );
+  }
+  const [type] = await tx
+    .select({ id: accountTypes.id })
+    .from(accountTypes)
+    .where(
+      and(
+        eq(accountTypes.id, input.accountTypeId),
+        isNull(accountTypes.deletedAt),
+      ),
+    );
+  if (!type) throw new NotFound("That status");
+  const [member] = await tx
+    .insert(members)
+    .values({
+      id: input.id,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      email: input.email,
+    })
+    .returning(memberNameColumns);
+  await tx.insert(memberAccountTypes).values({
+    memberId: input.id,
+    termId: term.id,
+    accountTypeId: type.id,
+  });
+  return member;
+}
 
 /** Adds a member by hand, with their status this term. */
 export const addMember = defineAction({
@@ -81,23 +131,6 @@ export const addMember = defineAction({
       return { id, name: memberName(existing), added: false };
     }
 
-    const term = await termForToday(tx);
-    if (!term) {
-      throw new InvalidInput(
-        "accountTypeId",
-        "Set up this term before adding members.",
-      );
-    }
-    const [type] = await tx
-      .select({ id: accountTypes.id })
-      .from(accountTypes)
-      .where(
-        and(
-          eq(accountTypes.id, input.accountTypeId),
-          isNull(accountTypes.deletedAt),
-        ),
-      );
-    if (!type) throw new NotFound("That status");
     if (input.email) {
       const [taken] = await tx
         .select({ id: members.id })
@@ -108,20 +141,7 @@ export const addMember = defineAction({
       }
     }
 
-    const [member] = await tx
-      .insert(members)
-      .values({
-        id,
-        firstName: input.firstName,
-        lastName: input.lastName,
-        email: input.email,
-      })
-      .returning(memberNameColumns);
-    await tx.insert(memberAccountTypes).values({
-      memberId: id,
-      termId: term.id,
-      accountTypeId: type.id,
-    });
+    const member = await insertMember(tx, { ...input, id });
     return { id, name: memberName(member), added: true };
   },
   audit: (_input, member) =>

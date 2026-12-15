@@ -16,6 +16,7 @@ import { useShell } from "./nav";
 /** Ends the session with Better Auth, then opens the sign-in screen. */
 export function useSignOut() {
   const router = useRouter();
+  const { systemAdmin } = useShell();
   return async () => {
     const ended = await fetch("/api/auth/sign-out", {
       method: "POST",
@@ -34,7 +35,7 @@ export function useSignOut() {
       window.alert("Couldn't sign out. Check your connection and try again.");
       return;
     }
-    router.replace("/");
+    router.replace(systemAdmin ? "/system/sign-in" : "/");
     router.refresh();
   };
 }
@@ -65,7 +66,7 @@ export function AccountMenu({
 }: {
   variant: "avatar" | "sidebar" | "strip";
 }) {
-  const { member, profileOn } = useShell();
+  const { member, profileOn, systemAdmin } = useShell();
   const signOut = useSignOut();
   return (
     // Not modal: a modal menu hides the rest of the page from screen readers
@@ -120,13 +121,18 @@ export function AccountMenu({
             </Link>
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem asChild>
-          <Link href="/settings">
-            <Settings aria-hidden />
-            Settings
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
+        {/* The system admin's Settings is in its navigation. */}
+        {!systemAdmin && (
+          <>
+            <DropdownMenuItem asChild>
+              <Link href="/settings">
+                <Settings aria-hidden />
+                Settings
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem onSelect={signOut}>
           <LogOut aria-hidden />
           Sign out

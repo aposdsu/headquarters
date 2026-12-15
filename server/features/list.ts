@@ -19,6 +19,13 @@ type Entry = {
 
 export const FEATURES = [
   {
+    name: "audit-log",
+    label: "Audit log",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "The audit log page: every change in HQ, who made it and when",
+    paths: ["/admin/audit"],
+  },
+  {
     name: "calendar-reading",
     label: "Calendar reading",
     covers:
@@ -37,11 +44,28 @@ export const FEATURES = [
     paths: ["/settings/chapter"],
   },
   {
+    name: "groups-and-positions",
+    label: "Groups and positions",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Groups and positions: making groups and their positions, choosing the executive board, and assigning who holds each position for a term",
+    paths: ["/groups"],
+  },
+  {
     name: "notifications",
     label: "Notifications",
     // Placeholder copy, not yet worded by the designer.
     covers: "The bell and the notifications page, and sending notifications",
     paths: ["/notifications"],
+  },
+  {
+    name: "invitations",
+    label: "Invitations",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Inviting a person by email, and the list of invitations",
+    // Listed before the roster, whose "/members" it sits under: the first
+    // match wins.
+    paths: ["/members/invitations"],
   },
   {
     name: "roster",

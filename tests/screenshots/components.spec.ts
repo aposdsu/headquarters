@@ -166,3 +166,32 @@ test("flash: success and danger", async ({ page }) => {
   await page.goto("/test/components/sign-in");
   await expect(page.getByTestId("flashes")).toHaveScreenshot("flashes.png");
 });
+
+test("groups: member picker with its chosen list", async ({ page }) => {
+  await page.goto("/test/components/groups");
+  await expect(page.getByTestId("member-picker")).toHaveScreenshot(
+    "member-picker.png",
+  );
+});
+
+test("groups: member picker's results on desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/test/components/groups");
+  await page.getByRole("combobox", { name: "Holders for Treasurer" }).fill("e");
+  await expect(page.getByTestId("member-picker")).toHaveScreenshot(
+    "member-picker-results.png",
+  );
+});
+
+test("groups: member picker's sheet on a phone", async ({ page }) => {
+  await page.goto("/test/components/groups");
+  await page.getByRole("combobox", { name: "Holders for Treasurer" }).click();
+  await expect(page.getByRole("dialog")).toHaveScreenshot(
+    "member-picker-sheet.png",
+  );
+});
+
+test("groups: what changes box", async ({ page }) => {
+  await page.goto("/test/components/groups");
+  await expect(page.getByTestId("affected")).toHaveScreenshot("affected.png");
+});

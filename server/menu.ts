@@ -30,7 +30,11 @@ export type MenuIcon =
   | "network"
   | "key-round"
   | "scroll-text"
-  | "external-link";
+  | "external-link"
+  | "gauge"
+  | "shield"
+  | "toggle-right"
+  | "settings";
 
 export type MenuItem = {
   label: string;
@@ -44,6 +48,26 @@ export type MenuGroup = {
   heading: "Chapter" | "Officer" | "Admin" | "Links" | null;
   items: MenuItem[];
 };
+
+/**
+ * The system admin login's own short navigation: it isn't a chapter member,
+ * so it has no chapter pages.
+ */
+export const SYSTEM_MENU: MenuGroup[] = [
+  {
+    heading: null,
+    items: [
+      { label: "System", href: "/system", icon: "gauge" },
+      { label: "Admins", href: "/system/admins", icon: "shield" },
+      {
+        label: "Feature switches",
+        href: "/system/feature-switches",
+        icon: "toggle-right",
+      },
+      { label: "Settings", href: "/system/settings", icon: "settings" },
+    ],
+  },
+];
 
 /** A link the chapter adds to everyone's menu, under Links. */
 export type MenuLink = { id: string; name: string; url: string };
@@ -71,7 +95,7 @@ export const NO_MENU_SETTINGS: MenuSettings = {
  */
 export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
   "/",
-  "/membership",
+  "/members/invitations",
   "/groups",
 ]);
 
@@ -160,22 +184,19 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
       },
       {
         label: "Membership",
-        href: "/membership",
+        href: "/members/invitations",
         icon: "user-plus",
-        anyOf: [
-          "invite-and-import-members",
-          "manage-the-roster",
-          "edit-member-details",
-          "change-a-members-status",
-          "remove-members",
-          "delete-an-account",
-        ],
+        feature: "invitations",
+        // The other Membership permissions join as their tabs are built, so
+        // nobody is shown a page with nothing for them.
+        anyOf: ["invite-and-import-members"],
       },
       {
         label: "Groups and positions",
         href: "/groups",
         icon: "network",
         anyOf: ["manage-groups-and-positions"],
+        feature: "groups-and-positions",
       },
     ],
   },
@@ -194,6 +215,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/admin/audit",
         icon: "scroll-text",
         anyOf: ["see-the-audit-log"],
+        feature: "audit-log",
       },
       {
         label: "Setup checklist",
