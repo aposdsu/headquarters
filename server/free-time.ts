@@ -7,6 +7,7 @@ import {
   gt,
   gte,
   inArray,
+  isNull,
   lt,
   lte,
   notExists,
@@ -64,6 +65,7 @@ export async function loadChoices(db: Database): Promise<Choices> {
     db
       .select({ id: groups.id, name: groups.name })
       .from(groups)
+      .where(isNull(groups.deletedAt))
       .orderBy(asc(groups.name)),
     db
       .select({
@@ -73,6 +75,7 @@ export async function loadChoices(db: Database): Promise<Choices> {
       })
       .from(positions)
       .innerJoin(groups, eq(groups.id, positions.groupId))
+      .where(isNull(positions.deletedAt))
       .orderBy(asc(groups.name), asc(positions.name)),
   ]);
   return { accountTypes: types, groups: allGroups, positions: allPositions };
@@ -114,7 +117,7 @@ export async function resolveAudience(
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
       .innerJoin(terms, eq(terms.id, positionHolders.termId))
-      .where(termToday);
+      .where(and(termToday, isNull(positions.deletedAt)));
     for (const r of rows) {
       if (
         audience.groupIds.includes(r.groupId) ||

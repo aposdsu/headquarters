@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte, or, type SQL } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import { now } from "../clock.ts";
@@ -171,7 +171,7 @@ export async function listReach(
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
       .innerJoin(terms, eq(terms.id, positionHolders.termId))
-      .where(and(termToday, or(...holds)));
+      .where(and(termToday, isNull(positions.deletedAt), or(...holds)));
     for (const h of holders) reached.add(h.id);
   }
   if (accountTypeIds.length) {

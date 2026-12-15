@@ -44,6 +44,14 @@ export const FEATURES = [
     paths: ["/settings/chapter"],
   },
   {
+    name: "groups-and-positions",
+    label: "Groups and positions",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Groups and positions: making groups and their positions, choosing the executive board, and assigning who holds each position for a term",
+    paths: ["/groups"],
+  },
+  {
     name: "notifications",
     label: "Notifications",
     // Placeholder copy, not yet worded by the designer.

@@ -1,29 +1,476 @@
-import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { groups } from "../db/schema.ts";
-import { defineAction, NotFound } from "./define.ts";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import {
+  featureSwitchAudience,
+  grants,
+  groups,
+  members,
+  positionHolders,
+  positions,
+  terms,
+} from "../db/schema.ts";
+import { defineAction, InvalidInput, NotFound } from "./define.ts";
+
+// Groups and positions: the chapter's groups, the positions in each, who
+// holds each position in a term, and which group is the executive board (its
+// position holders are the officers). Groups never sit inside other groups,
+// so the inputs refuse any field they don't name. Deleting only marks a group
+// or position deleted, so past terms keep their records; what was given to it
+// (grants, feature switches) goes.
+
+const PERMISSION = "manage-groups-and-positions";
+const FEATURE = "groups-and-positions";
+
+const name = z
+  .string()
+  .trim()
+  .min(1, "Give it a name.")
+  .max(80, "Keep the name to 80 characters or fewer.");
+
+const audit = (
+  summary: string,
+  recordType: "group" | "position",
+  record: { id: string; name: string },
+) => ({ summary, recordType, recordId: record.id, recordName: record.name });
 
 /** Renames a group. The example action that proves the pattern. */
 export const renameGroup = defineAction({
   name: "groups.rename",
-  input: z.object({
-    groupId: z.uuid(),
-    name: z.string().trim().min(1).max(80),
-  }),
-  permission: "manage-groups-and-positions",
+  input: z
+    .object({
+      groupId: z.uuid(),
+      name: z.string().trim().min(1).max(80),
+    })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
   run: async ({ tx, input }) => {
     const [group] = await tx
       .update(groups)
       .set({ name: input.name })
-      .where(eq(groups.id, input.groupId))
+      .where(and(eq(groups.id, input.groupId), isNull(groups.deletedAt)))
       .returning({ id: groups.id, name: groups.name });
     if (!group) throw new NotFound("That group");
     return group;
   },
-  audit: (_input, group) => ({
-    summary: "Renamed a group",
-    recordType: "group",
-    recordId: group.id,
-    recordName: group.name,
+  audit: (_input, group) => audit("Renamed a group", "group", group),
+});
+
+/** Refuses a name another group has. */
+async function checkGroupName(tx: Database, value: string, self?: string) {
+  const [taken] = await tx
+    .select({ id: groups.id, name: groups.name })
+    .from(groups)
+    .where(
+      and(
+        isNull(groups.deletedAt),
+        sql`lower(${groups.name}) = lower(${value})`,
+      ),
+    );
+  if (taken && taken.id !== self) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      "name",
+      `There's already a group called ${taken.name}.`,
+    );
+  }
+}
+
+/** The one executive board: marking a group unmarks the one before it. */
+async function markExecutiveBoard(tx: Database, groupId: string) {
+  await tx
+    .update(groups)
+    .set({ isExecutiveBoard: false })
+    .where(
+      and(eq(groups.isExecutiveBoard, true), sql`${groups.id} <> ${groupId}`),
+    );
+  await tx
+    .update(groups)
+    .set({ isExecutiveBoard: true })
+    .where(eq(groups.id, groupId));
+}
+
+/** The form sends a new id each time it opens, so sending it twice makes one group. */
+export const createGroup = defineAction({
+  name: "groups.create",
+  input: z
+    .object({
+      id: z.uuid().optional(),
+      name,
+      isExecutiveBoard: z.boolean().optional(),
+    })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const id = input.id ?? randomUUID();
+    const [already] = await tx
+      .select({ id: groups.id, name: groups.name })
+      .from(groups)
+      .where(eq(groups.id, id));
+    if (already) return { ...already, created: false };
+    await checkGroupName(tx, input.name);
+    const [made] = await tx
+      .insert(groups)
+      .values({ id, name: input.name })
+      .returning({ id: groups.id, name: groups.name });
+    if (input.isExecutiveBoard) await markExecutiveBoard(tx, id);
+    return { ...made, created: true };
+  },
+  audit: (_input, group) =>
+    group.created ? audit("Added a group", "group", group) : null,
+});
+
+/** Renames a group, or marks or unmarks it as the executive board. */
+export const updateGroup = defineAction({
+  name: "groups.update",
+  input: z
+    .object({
+      groupId: z.uuid(),
+      name: name.optional(),
+      isExecutiveBoard: z.boolean().optional(),
+    })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [group] = await tx
+      .select()
+      .from(groups)
+      .where(and(eq(groups.id, input.groupId), isNull(groups.deletedAt)))
+      .for("update");
+    if (!group) throw new NotFound("That group");
+    if (input.name !== undefined) {
+      await checkGroupName(tx, input.name, group.id);
+      await tx
+        .update(groups)
+        .set({ name: input.name })
+        .where(eq(groups.id, group.id));
+    }
+    if (input.isExecutiveBoard === true && !group.isExecutiveBoard) {
+      await markExecutiveBoard(tx, group.id);
+    } else if (input.isExecutiveBoard === false && group.isExecutiveBoard) {
+      await tx
+        .update(groups)
+        .set({ isExecutiveBoard: false })
+        .where(eq(groups.id, group.id));
+    }
+    return { id: group.id, name: input.name ?? group.name };
+  },
+  audit: (_input, group) => audit("Changed a group", "group", group),
+});
+
+/** Takes away what was given to these groups and positions: grants and feature switches. */
+async function dropWhatWasGiven(
+  tx: Database,
+  groupIds: string[],
+  positionIds: string[],
+) {
+  const given = (t: typeof grants | typeof featureSwitchAudience) =>
+    or(inArray(t.groupId, groupIds), inArray(t.positionId, positionIds));
+  await tx.delete(grants).where(given(grants));
+  await tx.delete(featureSwitchAudience).where(given(featureSwitchAudience));
+}
+
+/**
+ * Deletes a group and its positions. The executive board can't be deleted
+ * while it's marked, and the Testers group never can.
+ */
+export const deleteGroup = defineAction({
+  name: "groups.delete",
+  input: z.object({ groupId: z.uuid() }).strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [group] = await tx
+      .select()
+      .from(groups)
+      .where(and(eq(groups.id, input.groupId), isNull(groups.deletedAt)))
+      .for("update");
+    if (!group) throw new NotFound("That group");
+    if (group.isTesters) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("groupId", "The Testers group can't be deleted.");
+    }
+    if (group.isExecutiveBoard) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "groupId",
+        "Mark another group as the executive board first.",
+      );
+    }
+    const at = now();
+    const gone = await tx
+      .update(positions)
+      .set({ deletedAt: at })
+      .where(and(eq(positions.groupId, group.id), isNull(positions.deletedAt)))
+      .returning({ id: positions.id });
+    await tx
+      .update(groups)
+      .set({ deletedAt: at })
+      .where(eq(groups.id, group.id));
+    await dropWhatWasGiven(
+      tx,
+      [group.id],
+      gone.map((p) => p.id),
+    );
+    return { id: group.id, name: group.name };
+  },
+  audit: (_input, group) => audit("Deleted a group", "group", group),
+});
+
+/** The form sends a new id each time it opens, so sending it twice makes one position. */
+export const createPosition = defineAction({
+  name: "groups.create-position",
+  input: z
+    .object({ id: z.uuid().optional(), groupId: z.uuid(), name })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const id = input.id ?? randomUUID();
+    const [already] = await tx
+      .select({ id: positions.id, name: positions.name })
+      .from(positions)
+      .where(eq(positions.id, id));
+    if (already) return { ...already, created: false };
+    const [group] = await tx
+      .select({ id: groups.id })
+      .from(groups)
+      .where(and(eq(groups.id, input.groupId), isNull(groups.deletedAt)))
+      .for("update");
+    if (!group) throw new NotFound("That group");
+    await checkPositionName(tx, input.groupId, input.name);
+    const [made] = await tx
+      .insert(positions)
+      .values({ id, groupId: input.groupId, name: input.name })
+      .returning({ id: positions.id, name: positions.name });
+    return { ...made, created: true };
+  },
+  audit: (_input, position) =>
+    position.created ? audit("Added a position", "position", position) : null,
+});
+
+async function checkPositionName(
+  tx: Database,
+  groupId: string,
+  value: string,
+  self?: string,
+) {
+  const [taken] = await tx
+    .select({ id: positions.id, name: positions.name })
+    .from(positions)
+    .where(
+      and(
+        eq(positions.groupId, groupId),
+        isNull(positions.deletedAt),
+        sql`lower(${positions.name}) = lower(${value})`,
+      ),
+    );
+  if (taken && taken.id !== self) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      "name",
+      `There's already a position called ${taken.name} in this group.`,
+    );
+  }
+}
+
+async function livePosition(tx: Database, positionId: string) {
+  const [position] = await tx
+    .select({
+      id: positions.id,
+      name: positions.name,
+      groupId: positions.groupId,
+    })
+    .from(positions)
+    .where(and(eq(positions.id, positionId), isNull(positions.deletedAt)))
+    .for("update");
+  if (!position) throw new NotFound("That position");
+  return position;
+}
+
+export const renamePosition = defineAction({
+  name: "groups.rename-position",
+  input: z.object({ positionId: z.uuid(), name }).strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const position = await livePosition(tx, input.positionId);
+    await checkPositionName(tx, position.groupId, input.name, position.id);
+    await tx
+      .update(positions)
+      .set({ name: input.name })
+      .where(eq(positions.id, position.id));
+    return { id: position.id, name: input.name };
+  },
+  audit: (_input, position) =>
+    audit("Renamed a position", "position", position),
+});
+
+/** Deletes a position: its grants and switches go, and its holders' rows stay for past terms. */
+export const deletePosition = defineAction({
+  name: "groups.delete-position",
+  input: z.object({ positionId: z.uuid() }).strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const position = await livePosition(tx, input.positionId);
+    await tx
+      .update(positions)
+      .set({ deletedAt: now() })
+      .where(eq(positions.id, position.id));
+    await dropWhatWasGiven(tx, [], [position.id]);
+    return position;
+  },
+  audit: (_input, position) =>
+    audit("Deleted a position", "position", position),
+});
+
+/**
+ * What Assign positions saves: for each position listed, its holders in the
+ * term become exactly these members. Other terms and positions aren't touched.
+ */
+export const setPositionHolders = defineAction({
+  name: "groups.assign-positions",
+  input: z
+    .object({
+      termId: z.uuid(),
+      positions: z
+        .array(
+          z
+            .object({
+              positionId: z.uuid(),
+              memberIds: z.array(z.uuid()).max(50),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(500),
+    })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const [term] = await tx
+      .select({ id: terms.id, name: terms.name })
+      .from(terms)
+      .where(eq(terms.id, input.termId));
+    if (!term) throw new NotFound("That term");
+    const positionIds = [...new Set(input.positions.map((p) => p.positionId))];
+    const live = await tx
+      .select({ id: positions.id })
+      .from(positions)
+      .where(
+        and(inArray(positions.id, positionIds), isNull(positions.deletedAt)),
+      )
+      .for("update");
+    if (live.length !== positionIds.length) throw new NotFound("That position");
+    const memberIds = [...new Set(input.positions.flatMap((p) => p.memberIds))];
+    const known = memberIds.length
+      ? await tx
+          .select({ id: members.id })
+          .from(members)
+          .where(inArray(members.id, memberIds))
+      : [];
+    if (known.length !== memberIds.length) throw new NotFound("That member");
+
+    await tx
+      .delete(positionHolders)
+      .where(
+        and(
+          eq(positionHolders.termId, term.id),
+          inArray(positionHolders.positionId, positionIds),
+        ),
+      );
+    const rows = input.positions.flatMap((p) =>
+      [...new Set(p.memberIds)].map((memberId) => ({
+        positionId: p.positionId,
+        memberId,
+        termId: term.id,
+      })),
+    );
+    if (rows.length) {
+      await tx.insert(positionHolders).values(rows).onConflictDoNothing();
+    }
+    return term;
+  },
+  audit: (_input, term) => ({
+    summary: "Assigned positions",
+    recordType: "term",
+    recordId: term.id,
+    recordName: term.name,
   }),
+});
+
+/** Adds holders to one position for a term, keeping the ones it has. */
+export const addHolders = defineAction({
+  name: "groups.add-holders",
+  input: z
+    .object({
+      positionId: z.uuid(),
+      termId: z.uuid(),
+      memberIds: z.array(z.uuid()).min(1).max(50),
+    })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const position = await livePosition(tx, input.positionId);
+    const [term] = await tx
+      .select({ id: terms.id })
+      .from(terms)
+      .where(eq(terms.id, input.termId));
+    if (!term) throw new NotFound("That term");
+    const ids = [...new Set(input.memberIds)];
+    const known = await tx
+      .select({ id: members.id })
+      .from(members)
+      .where(inArray(members.id, ids));
+    if (known.length !== ids.length) throw new NotFound("That member");
+    await tx
+      .insert(positionHolders)
+      .values(
+        ids.map((memberId) => ({
+          positionId: position.id,
+          memberId,
+          termId: term.id,
+        })),
+      )
+      .onConflictDoNothing();
+    return position;
+  },
+  audit: (_input, position) =>
+    audit("Added holders to a position", "position", position),
+});
+
+/** Takes one person off a position for a term; past terms keep that they held it. */
+export const removeHolder = defineAction({
+  name: "groups.remove-holder",
+  input: z
+    .object({ positionId: z.uuid(), termId: z.uuid(), memberId: z.uuid() })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const position = await livePosition(tx, input.positionId);
+    const gone = await tx
+      .delete(positionHolders)
+      .where(
+        and(
+          eq(positionHolders.positionId, position.id),
+          eq(positionHolders.termId, input.termId),
+          eq(positionHolders.memberId, input.memberId),
+        ),
+      )
+      .returning({ memberId: positionHolders.memberId });
+    return { ...position, removed: gone.length > 0 };
+  },
+  audit: (_input, position) =>
+    position.removed
+      ? audit("Removed a holder from a position", "position", position)
+      : null,
 });

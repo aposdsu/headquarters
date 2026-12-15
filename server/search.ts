@@ -1,4 +1,14 @@
-import { and, asc, eq, gte, ilike, inArray, lte, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  or,
+} from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
@@ -201,7 +211,9 @@ async function findGroups(db: Database, text: string): Promise<Found[]> {
     db
       .select({ id: groups.id, name: groups.name })
       .from(groups)
-      .where(ilike(groups.name, containing(text)))
+      .where(
+        and(isNull(groups.deletedAt), ilike(groups.name, containing(text))),
+      )
       .orderBy(asc(groups.name)),
     db
       .select({
@@ -210,7 +222,12 @@ async function findGroups(db: Database, text: string): Promise<Found[]> {
         groupId: positions.groupId,
       })
       .from(positions)
-      .where(ilike(positions.name, containing(text)))
+      .where(
+        and(
+          isNull(positions.deletedAt),
+          ilike(positions.name, containing(text)),
+        ),
+      )
       .orderBy(asc(positions.name)),
   ]);
   return [

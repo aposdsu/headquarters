@@ -1,0 +1,149 @@
+import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
+import { Counter } from "@/components/ui/label";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
+
+// Pieces the Groups and positions pages share: a box with a header, a row
+// that expands to names in a confirmation's "what changes" box, and the
+// detail page's two columns.
+
+export const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+export function Box({
+  title,
+  count,
+  aside,
+  children,
+}: {
+  title: string;
+  count?: number;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
+      <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+        <h2 className={TYPE.sectionTitle}>{title}</h2>
+        {count !== undefined && <Counter>{count}</Counter>}
+        {aside && (
+          <span
+            className={cn("ml-auto text-fg-muted tabular-nums", TYPE.small)}
+          >
+            {aside}
+          </span>
+        )}
+      </div>
+      <ul>{children}</ul>
+    </section>
+  );
+}
+
+/** A muted row, for an empty box. */
+export function MutedRow({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex min-h-11 items-center border-border-muted px-4 py-3 text-fg-muted not-first:border-t">
+      {children}
+    </li>
+  );
+}
+
+/** A confirmation's "what changes" box: one row each, names under the ones that have them. */
+export function Affected({
+  rows,
+}: {
+  rows: { label: string; names?: string[] }[];
+}) {
+  return (
+    <ul className="mt-3 overflow-hidden rounded-md border border-border-default">
+      {rows.map((r) => (
+        <li
+          key={r.label}
+          className="border-border-muted px-4 py-2 not-first:border-t"
+        >
+          {r.names?.length ? (
+            <details className="group">
+              <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-link">
+                <ChevronRight
+                  aria-hidden
+                  className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+                />
+                {r.label}
+              </summary>
+              <p className={cn("mt-1 pl-6 text-fg-muted", TYPE.small)}>
+                {r.names.join(", ")}
+              </p>
+            </details>
+          ) : (
+            r.label
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The detail page as one grid, so each button exists once and moves: phones
+ * stack the lines under the title, the side (facts, everyday buttons), the
+ * main column, then Delete; tablets put the side in a 256px right column with
+ * Delete under the main column; desktop has a 296px right column ending with
+ * Delete.
+ */
+export function DetailGrid({
+  head,
+  side,
+  main,
+  remove,
+}: {
+  /** The labels and lines under the title. */
+  head?: ReactNode;
+  side: ReactNode;
+  main: ReactNode;
+  /** The danger outline "Delete…" button. */
+  remove?: ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 pb-24 [grid-template-areas:'head'_'side'_'main'_'remove'] md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 md:[grid-template-areas:'head_side'_'main_side'_'remove_.'] lg:grid-cols-[minmax(0,1fr)_296px] lg:grid-rows-[auto_auto_1fr] lg:pb-0 lg:[grid-template-areas:'head_side'_'main_side'_'main_remove']">
+      <div className="flex flex-col gap-1 [grid-area:head] empty:hidden">
+        {head}
+      </div>
+      <div className="flex flex-col gap-4 [grid-area:side]">{side}</div>
+      <div className="flex min-w-0 flex-col gap-6 [grid-area:main]">{main}</div>
+      {remove && (
+        <div className="justify-self-start [grid-area:remove] lg:justify-self-stretch lg:[&>*]:w-full">
+          {remove}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** An everyday secondary action: a default button on phones, invisible and full width beside the main column. */
+export const sideButton =
+  "md:w-full md:justify-start md:border-transparent md:bg-transparent md:hover:bg-control-hover";
+
+/** Holds the primary action: the sticky action bar on phones and tablets, the top of the right column on desktop. */
+export const actionBar =
+  "max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(48px+env(safe-area-inset-bottom))] max-lg:z-20 max-lg:flex max-lg:min-h-[69px] max-lg:items-center max-lg:border-t max-lg:border-border-default max-lg:bg-canvas max-lg:px-4 max-lg:py-3 min-[480px]:max-lg:bottom-[calc(56px+env(safe-area-inset-bottom))] md:max-lg:bottom-0 md:max-lg:left-24 md:max-lg:px-6";
+
+/** The primary action's button inside `actionBar`. */
+export const actionBarButton =
+  "max-lg:h-11 max-lg:flex-1 max-lg:font-semibold md:max-lg:flex-none lg:w-full";
+
+/** The facts box: a list of short facts. */
+export function Facts({ facts }: { facts: string[] }) {
+  return (
+    <ul className="rounded-md border border-border-default bg-canvas">
+      {facts.map((f) => (
+        <li
+          key={f}
+          className="border-border-muted px-4 py-2 not-first:border-t"
+        >
+          {f}
+        </li>
+      ))}
+    </ul>
+  );
+}
