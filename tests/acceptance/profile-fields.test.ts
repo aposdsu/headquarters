@@ -981,7 +981,7 @@ describe("The roster switch", () => {
     const w = await world();
     const f = await w.add("Major");
     await w.client.query(
-      "update feature_switches set state = 'off' where name = 'roster'",
+      "update feature_switch set state = 'off' where name = 'roster'",
     );
     (await load("@root/server/features/check.ts")).clearSwitchCache();
     const me = await w.member();
