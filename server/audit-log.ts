@@ -1,0 +1,117 @@
+import { TZDate } from "@date-fns/tz";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  isNull,
+  like,
+  lt,
+  or,
+  type SQL,
+} from "drizzle-orm";
+import { z } from "zod";
+import { getChapterSettings } from "./chapter-settings.ts";
+import type { Database } from "./db/index.ts";
+import { auditLog } from "./db/schema.ts";
+import type { ActionResult, Actor } from "./actions/define.ts";
+import { isOn } from "./features/check.ts";
+import { can, loadAccess } from "./permissions/check.ts";
+import { KINDS, SYSTEM_ADMIN } from "./audit-kinds.ts";
+
+// Reading the audit log. Like an action it checks who is asking, the
+// `audit-log` switch and the permission, but it changes nothing and writes no
+// entry of its own.
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+// A bad filter in the address is dropped rather than refused, so a mistyped
+// link still shows the log.
+const query = z.object({
+  personId: z
+    .union([z.uuid(), z.literal(SYSTEM_ADMIN)])
+    .optional()
+    .catch(undefined),
+  kind: z
+    .enum(KINDS.map((k) => k.value) as [string, ...string[]])
+    .optional()
+    .catch(undefined),
+  from: day.optional().catch(undefined),
+  to: day.optional().catch(undefined),
+  page: z.number().int().min(1).catch(1),
+  pageSize: z.number().int().min(1).max(100).catch(50),
+  // The first `upTo` entries in one go, for the phone's "Show more".
+  // ponytail: capped at 500 entries; page through with `page` beyond that.
+  upTo: z.number().int().min(1).max(500).optional().catch(undefined),
+});
+
+export type AuditQuery = Partial<z.input<typeof query>>;
+
+export type AuditEntry = {
+  id: string;
+  at: Date;
+  actorMemberId: string | null;
+  summary: string;
+  recordType: string;
+  recordId: string;
+  recordName: string;
+};
+
+export type AuditPage = { entries: AuditEntry[]; total: number };
+
+/** Midnight of a "YYYY-MM-DD" day in the chapter's time zone, `plusDays` later. */
+function startOfDay(value: string, timeZone: string, plusDays = 0): Date {
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  return new Date(new TZDate(y, m - 1, d + plusDays, timeZone).getTime());
+}
+
+export async function listAuditLog(
+  db: Database,
+  actor: Actor | null,
+  raw: AuditQuery = {},
+): Promise<ActionResult<AuditPage>> {
+  if (!actor) return { ok: false, error: "not-signed-in" };
+  const access = await loadAccess(db, actor.memberId);
+  if (!(await isOn(db, "audit-log", access))) {
+    return { ok: false, error: "not-found" };
+  }
+  if (!can(access, "see-the-audit-log"))
+    return { ok: false, error: "forbidden" };
+
+  const q = query.parse(raw);
+  const { timeZone } = await getChapterSettings(db);
+  const kind = KINDS.find((k) => k.value === q.kind);
+  const where: SQL[] = [];
+  if (q.personId === SYSTEM_ADMIN) where.push(isNull(auditLog.actorMemberId));
+  else if (q.personId) where.push(eq(auditLog.actorMemberId, q.personId));
+  if (kind) {
+    where.push(
+      or(...kind.prefixes.map((p) => like(auditLog.action, `${p}%`)))!,
+    );
+  }
+  if (q.from) where.push(gte(auditLog.at, startOfDay(q.from, timeZone)));
+  if (q.to) where.push(lt(auditLog.at, startOfDay(q.to, timeZone, 1)));
+  const filter = where.length ? and(...where) : undefined;
+
+  const limit = q.upTo ?? q.pageSize;
+  const [entries, counted] = await Promise.all([
+    db
+      .select({
+        id: auditLog.id,
+        at: auditLog.at,
+        actorMemberId: auditLog.actorMemberId,
+        summary: auditLog.summary,
+        recordType: auditLog.recordType,
+        recordId: auditLog.recordId,
+        recordName: auditLog.recordName,
+      })
+      .from(auditLog)
+      .where(filter)
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(limit)
+      .offset(q.upTo ? 0 : (q.page - 1) * q.pageSize),
+    db.select({ total: count() }).from(auditLog).where(filter),
+  ]);
+  return { ok: true, data: { entries, total: counted[0]?.total ?? 0 } };
+}

@@ -70,7 +70,7 @@ export function AppShell({
   return (
     <ShellProvider shell={shell}>
       <BellProvider initial={shell.notifications?.count ?? 0}>
-        <SearchProvider>
+        <MaybeSearch on={!shell.systemAdmin}>
           <TooltipProvider>
             {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
@@ -96,10 +96,15 @@ export function AppShell({
             <TabBar />
             <Toaster />
           </TooltipProvider>
-        </SearchProvider>
+        </MaybeSearch>
       </BellProvider>
     </ShellProvider>
   );
+}
+
+/** Search, for members: the system admin has no chapter records to search. */
+function MaybeSearch({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <SearchProvider>{children}</SearchProvider> : children;
 }
 
 /** First on every page; moves focus to the page's title so keyboard and screen reader users skip the menus. */
@@ -143,10 +148,10 @@ function HomeLink({
   /** The app's name beside the mark, or none for the mark alone. */
   name?: ReactNode;
 }) {
-  const { appName, logoUrl } = useShell();
+  const { appName, logoUrl, systemAdmin } = useShell();
   return (
     <Link
-      href="/"
+      href={systemAdmin ? "/system" : "/"}
       aria-label={name ? undefined : `${appName}, home`}
       className={cn("flex min-w-0 items-center gap-2", className)}
     >
@@ -332,7 +337,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
 
 /** Desktop: the 280px sidebar. */
 function Sidebar({ onCollapse }: { onCollapse: () => void }) {
-  const { appName, menu } = useShell();
+  const { appName, menu, systemAdmin } = useShell();
   const openSearch = useOpenSearch();
   const pathname = usePathname();
   return (
@@ -347,26 +352,30 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
           name={<span className="truncate">{appName}</span>}
         />
         <div className="ml-2 flex gap-1">
-          <IconButton
-            label="Search"
-            href="/search"
-            onClick={openSearch}
-            icon={Search}
-            className="size-8"
-          />
+          {!systemAdmin && (
+            <IconButton
+              label="Search"
+              href="/search"
+              onClick={openSearch}
+              icon={Search}
+              className="size-8"
+            />
+          )}
           <BellIconButton
             current={pathname === "/notifications"}
             className="size-8"
           />
-          <IconButton
-            label="Settings"
-            href="/settings"
-            icon={Settings}
-            current={
-              pathname === "/settings" || pathname.startsWith("/settings/")
-            }
-            className="size-8"
-          />
+          {!systemAdmin && (
+            <IconButton
+              label="Settings"
+              href="/settings"
+              icon={Settings}
+              current={
+                pathname === "/settings" || pathname.startsWith("/settings/")
+              }
+              className="size-8"
+            />
+          )}
           <IconButton
             label="Collapse sidebar"
             onClick={onCollapse}
@@ -408,7 +417,7 @@ function GoogleWarningBanner() {
 
 /** Desktop, collapsed: the 56px icon strip. */
 function Strip({ onPin }: { onPin: () => void }) {
-  const { menu } = useShell();
+  const { menu, systemAdmin } = useShell();
   const openSearch = useOpenSearch();
   const pathname = usePathname();
   const button = "h-8 w-10";
@@ -428,30 +437,34 @@ function Strip({ onPin }: { onPin: () => void }) {
           className={button}
           side="right"
         />
-        <IconButton
-          label="Search"
-          href="/search"
-          onClick={openSearch}
-          icon={Search}
-          className={button}
-          side="right"
-        />
+        {!systemAdmin && (
+          <IconButton
+            label="Search"
+            href="/search"
+            onClick={openSearch}
+            icon={Search}
+            className={button}
+            side="right"
+          />
+        )}
         <BellIconButton
           current={pathname === "/notifications"}
           className={button}
           side="right"
           strip
         />
-        <IconButton
-          label="Settings"
-          href="/settings"
-          icon={Settings}
-          current={
-            pathname === "/settings" || pathname.startsWith("/settings/")
-          }
-          className={button}
-          side="right"
-        />
+        {!systemAdmin && (
+          <IconButton
+            label="Settings"
+            href="/settings"
+            icon={Settings}
+            current={
+              pathname === "/settings" || pathname.startsWith("/settings/")
+            }
+            className={button}
+            side="right"
+          />
+        )}
       </div>
       <div className="min-h-0 w-full flex-1 overflow-y-auto">
         <NavGroups groups={menu} size="sidebar" iconsOnly />
@@ -463,7 +476,7 @@ function Strip({ onPin }: { onPin: () => void }) {
 
 /** Phones and tablets: the app bar, or a back button below a top-level page. */
 function AppBar() {
-  const { appName, menu } = useShell();
+  const { appName, menu, systemAdmin } = useShell();
   const pathname = usePathname();
   const parent = parentOf(pathname, menu);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -499,19 +512,21 @@ function AppBar() {
         </>
       )}
       <div className="flex items-center gap-2">
-        <Link
-          href="/search"
-          onClick={(e) => {
-            e.preventDefault();
-            openSearch();
-          }}
-          aria-label="Search"
-          className="hidden size-11 items-center justify-center md:flex"
-        >
-          <span className="flex size-8 items-center justify-center rounded-md border border-border-default bg-canvas-subtle text-fg-muted">
-            <Search aria-hidden className="size-4" />
-          </span>
-        </Link>
+        {!systemAdmin && (
+          <Link
+            href="/search"
+            onClick={(e) => {
+              e.preventDefault();
+              openSearch();
+            }}
+            aria-label="Search"
+            className="hidden size-11 items-center justify-center md:flex"
+          >
+            <span className="flex size-8 items-center justify-center rounded-md border border-border-default bg-canvas-subtle text-fg-muted">
+              <Search aria-hidden className="size-4" />
+            </span>
+          </Link>
+        )}
         <AppBarBell current={pathname === "/notifications"} />
         <AccountMenu variant="avatar" />
       </div>
@@ -529,7 +544,7 @@ function AccountGroup({
   withProfile?: boolean;
 }) {
   const signOut = useSignOut();
-  const { profileOn } = useShell();
+  const { profileOn, systemAdmin } = useShell();
   const item = cn(
     "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover",
     itemClass,
@@ -544,10 +559,12 @@ function AccountGroup({
           Your profile
         </Link>
       )}
-      <Link href="/settings" className={item}>
-        <Settings aria-hidden className={icon} />
-        Settings
-      </Link>
+      {!systemAdmin && (
+        <Link href="/settings" className={item}>
+          <Settings aria-hidden className={icon} />
+          Settings
+        </Link>
+      )}
       <Link href="/help" className={item}>
         <CircleQuestionMark aria-hidden className={icon} />
         Help
@@ -595,7 +612,7 @@ function MenuDrawer({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { appName, menu } = useShell();
+  const { appName, menu, systemAdmin } = useShell();
   const close = () => onOpenChange(false);
   const openSearch = useOpenSearch();
   // Going to Search, the drawer leaves focus where Search puts it.
@@ -623,19 +640,23 @@ function MenuDrawer({
           </SheetClose>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-          <Link
-            href="/search"
-            onClick={(e) => {
-              e.preventDefault();
-              toSearch.current = true;
-              close();
-              openSearch();
-            }}
-            className="mt-3 mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
-          >
-            <Search aria-hidden className="size-4" />
-            Search HQ
-          </Link>
+          {systemAdmin ? (
+            <div className="mt-3" />
+          ) : (
+            <Link
+              href="/search"
+              onClick={(e) => {
+                e.preventDefault();
+                toSearch.current = true;
+                close();
+                openSearch();
+              }}
+              className="mt-3 mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
+            >
+              <Search aria-hidden className="size-4" />
+              Search HQ
+            </Link>
+          )}
           <NavGroups groups={menu} size="drawer" onNavigate={close} />
           <AccountGroup itemClass="min-h-10" />
         </div>
@@ -649,7 +670,7 @@ const railItem =
 
 /** Tablets: the 96px rail with the top group and More. */
 function Rail() {
-  const { menu } = useShell();
+  const { menu, systemAdmin } = useShell();
   const current = useCurrentHref();
   const top = menu.find((g) => g.heading === null)?.items ?? [];
   const rest = menu.filter((g) => g.heading !== null);
@@ -683,16 +704,19 @@ function Rail() {
           </Link>
         );
       })}
-      <MenuPageLink
-        onOpen={() => setMoreOpen(true)}
-        className={cn(
-          railItem,
-          moreCurrent && "bg-control-hover font-semibold text-fg-default",
-        )}
-      >
-        <Ellipsis aria-hidden className="size-6" />
-        More
-      </MenuPageLink>
+      {/* The system admin's four pages all fit, so it has no More. */}
+      {!systemAdmin && (
+        <MenuPageLink
+          onOpen={() => setMoreOpen(true)}
+          className={cn(
+            railItem,
+            moreCurrent && "bg-control-hover font-semibold text-fg-default",
+          )}
+        >
+          <Ellipsis aria-hidden className="size-6" />
+          More
+        </MenuPageLink>
+      )}
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
         <SheetContent className="text-[15px] leading-[22px]">
           <div className="flex shrink-0 items-center justify-between p-4">

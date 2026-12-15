@@ -1,0 +1,110 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { appName, getChapterSettings } from "../chapter-settings.ts";
+import { formatChapterTime } from "../chapter-time.ts";
+import type { Database } from "../db/index.ts";
+import { invitations, members, outbox } from "../db/schema.ts";
+import {
+  findInvitationByToken,
+  INVITE_EMAIL_KIND,
+  invitationLink,
+} from "../invitations.ts";
+import type { Handler } from "../jobs/outbox.ts";
+import { memberName, memberNameColumns } from "../members/name.ts";
+import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
+
+// The email with an invitation's link, queued by the invitation actions.
+
+const Payload = z.object({
+  invitationId: z.uuid(),
+  sendId: z.uuid(),
+  // The link's one-time token. Gone from the row once the email is sent.
+  token: z.string().min(1).optional(),
+});
+
+/** The invitation email for one person. */
+export function inviteEmail(input: {
+  app: string;
+  chapter: string;
+  inviter: string;
+  to: { name: string; address: string };
+  url: string;
+  until: string;
+}): Email {
+  const { app, chapter, inviter, to, url, until } = input;
+  const intro = `${inviter} invited you to ${app}, ${chapter}'s app for events, credit and dues.`;
+  const after = `This link works until ${until}. If you weren't expecting this email, you can ignore it.`;
+  return {
+    kind: INVITE_EMAIL_KIND,
+    to,
+    subject: `Join ${app}`,
+    text: `${intro}\n\nAccept the invitation: ${url}\n`,
+    html: `<p>${escapeHtml(intro)}</p>\n<p>${link(url, "Accept invitation")}</p>`,
+    footer: after,
+  };
+}
+
+export function sendInvitationEmail(
+  send: typeof sendEmails = sendEmails,
+): Handler {
+  return async ({ payload, db }) => {
+    const { invitationId, sendId, token } = Payload.parse(payload);
+    if (!token) return;
+    const key = `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`;
+    // Only the invitation's current link is sent: a newer one, or an
+    // accepted invitation, makes this one pointless.
+    const current = await findInvitationByToken(db, token);
+    if (current?.id === invitationId) {
+      const [row] = await db
+        .select({
+          ...memberNameColumns,
+          address: members.email,
+          invitedBy: invitations.invitedByMemberId,
+        })
+        .from(invitations)
+        .innerJoin(members, eq(members.id, invitations.memberId))
+        .where(eq(invitations.id, invitationId));
+      if (row?.address) {
+        const settings = await getChapterSettings(db);
+        const app = appName(settings);
+        await send({
+          db,
+          jobKey: key,
+          emails: [
+            inviteEmail({
+              app,
+              chapter: settings.name,
+              inviter: await inviterName(db, row.invitedBy),
+              to: { name: memberName(row), address: row.address },
+              url: invitationLink(token),
+              until: formatChapterTime(
+                current.expiresAt,
+                settings.timeZone,
+                "EEE, MMM d",
+              ),
+            }),
+          ],
+        });
+      }
+    }
+    await forgetToken(db, key, { invitationId, sendId });
+  };
+}
+
+async function inviterName(db: Database, id: string | null): Promise<string> {
+  if (!id) return "A chapter officer";
+  const [inviter] = await db
+    .select(memberNameColumns)
+    .from(members)
+    .where(eq(members.id, id));
+  return inviter ? memberName(inviter) : "A chapter officer";
+}
+
+/** Once sent, the token stays only as a hash in the invitation. */
+async function forgetToken(
+  db: Database,
+  key: string,
+  payload: { invitationId: string; sendId: string },
+) {
+  await db.update(outbox).set({ payload }).where(eq(outbox.key, key));
+}

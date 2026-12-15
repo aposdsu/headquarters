@@ -152,8 +152,15 @@
     {
       "idx": 21,
       "version": "7",
-      "when": 1797340825750,
-      "tag": "0021_groups_positions_deleted",
+      "when": 1797340850117,
+      "tag": "0021_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797347554316,
+      "tag": "0022_groups_positions_deleted",
       "breakpoints": true
     }
   ]
