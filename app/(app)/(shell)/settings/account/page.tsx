@@ -7,46 +7,114 @@ import { getAccountSettings } from "@/server/account-settings";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import { getRequestActor } from "@/server/request";
+import { isOn } from "@/server/features/check";
+import { getCalendarConnection } from "@/server/google/member-calendar";
+import { getGoogleSignIn, WRONG_ADDRESS } from "@/server/google/sign-in";
+import { getRequestAccess } from "@/server/request";
+import {
+  GoogleFlashes,
+  GoogleSignInBox,
+  type GoogleBack,
+} from "./google-sign-in-box";
 
-// Settings › You › Account: the "Email and password" box. Google sign-in and
-// two-step sign-in have no boxes here yet.
+// Settings › You › Account: the "Email and password" box and, while
+// `google-sign-in` is on, the "Sign in with Google" box. Two-step sign-in has
+// no box here yet.
 export const instant = false;
 
-export default async function AccountPage() {
-  const actor = await getRequestActor();
+type Props = {
+  /** None when /settings shows this group first, beside the sub-navigation. */
+  searchParams?: Promise<{
+    error?: string;
+    connected?: string;
+    google?: string;
+  }>;
+};
+
+export default async function AccountPage({ searchParams }: Props) {
+  const access = await getRequestAccess();
   const db = getDb();
-  const [account, { timeZone }] = await Promise.all([
-    actor ? getAccountSettings(db, actor.memberId) : null,
-    getChapterSettings(db),
-  ]);
-  if (!account) return null;
+  const [account, { timeZone }, { error, connected, google } = {}] =
+    await Promise.all([
+      access ? getAccountSettings(db, access.memberId) : null,
+      getChapterSettings(db),
+      searchParams,
+    ]);
+  if (!account || !access) return null;
   const changed = account.passwordChangedAt
     ? `Changed ${formatChapterTime(account.passwordChangedAt, timeZone, "MMM d")}`
     : "Set when you joined";
+
+  const googleOn = await isOn(db, "google-sign-in", access);
+  const [connection, calendar] = googleOn
+    ? await Promise.all([
+        getGoogleSignIn(db, access.memberId),
+        getCalendarConnection(db, access.memberId),
+      ])
+    : [null, null];
   return (
-    <section
-      aria-labelledby="email-and-password"
-      className="overflow-hidden rounded-md border border-border-default bg-canvas"
-    >
-      <h3
-        id="email-and-password"
-        className="border-b border-border-default bg-canvas-subtle px-4 py-3 text-base leading-6 font-semibold"
-      >
-        Email and password
-      </h3>
-      <ul>
-        {/* Changing the email isn't built yet, so the row isn't a link. */}
-        <Row icon={<Mail aria-hidden />} title="Email" line={account.email} />
-        <Row
-          icon={<RectangleEllipsis aria-hidden />}
-          title="Password"
-          line={changed}
-          href="/settings/account/password"
+    <div className="flex flex-col gap-4 lg:gap-6">
+      {googleOn && (
+        <GoogleFlashes
+          email={account.email}
+          cameBack={cameBack(connected, error, google)}
         />
-      </ul>
-    </section>
+      )}
+      <section
+        aria-labelledby="email-and-password"
+        className="overflow-hidden rounded-md border border-border-default bg-canvas"
+      >
+        <h3
+          id="email-and-password"
+          className="border-b border-border-default bg-canvas-subtle px-4 py-3 text-base leading-6 font-semibold"
+        >
+          Email and password
+        </h3>
+        <ul>
+          {/* Changing the email isn't built yet, so the row isn't a link. */}
+          <Row icon={<Mail aria-hidden />} title="Email" line={account.email} />
+          <Row
+            icon={<RectangleEllipsis aria-hidden />}
+            title="Password"
+            line={changed}
+            href="/settings/account/password"
+          />
+        </ul>
+      </section>
+      {googleOn && (
+        <GoogleSignInBox
+          connection={
+            connection && {
+              email: connection.email,
+              connectedOn: formatChapterTime(
+                connection.connectedAt,
+                timeZone,
+                "EEE, MMM d",
+              ),
+            }
+          }
+          hasPassword={account.hasPassword}
+          calendarConnected={Boolean(calendar)}
+        />
+      )}
+    </div>
   );
+}
+
+/** Better Auth's or Google's reason, as one of the design's flashes. */
+function cameBack(
+  connected: string | undefined,
+  error: string | undefined,
+  google: string | undefined,
+): GoogleBack {
+  if (connected) return { kind: "connected" };
+  if (!error) return null;
+  if (error === "access_denied") return { kind: "cancelled" };
+  if (error === "account_already_linked_to_different_user")
+    return { kind: "taken" };
+  if (error === WRONG_ADDRESS && google)
+    return { kind: "wrong-address", google };
+  return { kind: "failed" };
 }
 
 function Row({

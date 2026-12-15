@@ -7,6 +7,8 @@ export type AccountSettings = {
   email: string;
   /** When the password last changed, or null while it's the one set on joining. */
   passwordChangedAt: Date | null;
+  /** Whether they have a password, so Google isn't their only way in. */
+  hasPassword: boolean;
 };
 
 /**
@@ -22,6 +24,7 @@ export async function getAccountSettings(
       email: accounts.email,
       createdAt: signInMethods.createdAt,
       updatedAt: signInMethods.updatedAt,
+      password: signInMethods.password,
     })
     .from(members)
     .innerJoin(accounts, eq(accounts.id, members.accountId))
@@ -41,5 +44,6 @@ export async function getAccountSettings(
   return {
     email: row.email,
     passwordChangedAt: changed ? row.updatedAt : null,
+    hasPassword: Boolean(row.password),
   };
 }

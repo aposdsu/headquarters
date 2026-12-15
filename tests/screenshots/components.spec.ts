@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "./test";
 
 // One picture per example on /test/components, in light and dark mode at
@@ -148,10 +149,58 @@ test("admins' Google warning banner: desktop", async ({ page }) => {
   await expect(page).toHaveScreenshot("google-warning-desktop.png");
 });
 
-test("sign-in screen", async ({ page }) => {
+// Sign in with Google, on Settings › Account.
+const ACCOUNT = "/test/components/settings?group=account";
+
+test("sign in with Google: not connected", async ({ page }) => {
+  await page.goto(ACCOUNT);
+  await expect(page).toHaveScreenshot("google-sign-in-never.png");
+});
+
+test("sign in with Google: connected", async ({ page }) => {
+  await page.goto(`${ACCOUNT}&state=connected`);
+  await expect(page).toHaveScreenshot("google-sign-in-connected.png");
+});
+
+test("sign in with Google: connected with no password", async ({ page }) => {
+  await page.goto(`${ACCOUNT}&state=no-password`);
+  await expect(page).toHaveScreenshot("google-sign-in-no-password.png");
+});
+
+test("sign in with Google: a different Google account", async ({ page }) => {
+  await page.goto(`${ACCOUNT}&came=wrong-address`);
+  await expect(page).toHaveScreenshot("google-sign-in-wrong-address.png");
+});
+
+test("sign in with Google: desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${ACCOUNT}&state=connected`);
+  await expect(page).toHaveScreenshot("google-sign-in-desktop.png");
+});
+
+// The sign-in page learns from the server whether to show its Google button,
+// so each shot pins the answer instead of depending on the switch.
+async function signInScreen(page: Page, googleOn: boolean) {
+  await page.route("**/api/google-sign-in", (route) =>
+    route.fulfill({ json: { on: googleOn } }),
+  );
   await page.goto("/test/components/sign-in");
-  await expect(page.getByTestId("sign-in-screen")).toHaveScreenshot(
+  const screen = page.getByTestId("sign-in-screen");
+  if (googleOn)
+    await screen.getByRole("button", { name: "Sign in with Google" }).waitFor();
+  else await page.waitForLoadState("networkidle");
+  return screen;
+}
+
+test("sign-in screen", async ({ page }) => {
+  await expect(await signInScreen(page, false)).toHaveScreenshot(
     "sign-in-screen.png",
+  );
+});
+
+test("sign-in screen: with Sign in with Google", async ({ page }) => {
+  await expect(await signInScreen(page, true)).toHaveScreenshot(
+    "sign-in-screen-google.png",
   );
 });
 

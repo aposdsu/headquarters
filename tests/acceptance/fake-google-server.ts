@@ -7,9 +7,13 @@
 //   GET  /o/oauth2/v2/auth             the consent screen (a "Google account" field, "Allow", "Cancel")
 //   POST /token                        authorization_code and refresh_token grants
 //   POST /revoke                       revokes a refresh token
-//   GET  /v1/userinfo, /oauth2/v3/userinfo   the signed-in account's email
+//   GET  /v1/userinfo, /oauth2/v3/userinfo   the signed-in account's email and name
 //   GET  /calendar/v3/users/me/calendarList
 //   GET  /calendar/v3/calendars/{id}/events
+// Sign in with Google uses the same consent screen with the openid, email and
+// profile scopes (shown by their own names), and the token answer carries an id
+// token with the account's email and name. The consent screen's "Google
+// account" is the address that signs in.
 // Everything is kept per Google account address (use addresses on example.com),
 // so tests running in parallel never share state. The tests' control API:
 //   POST /__fake/set       {address, calendars: [{id, name, events: [{title, start, end}]}]}
@@ -224,6 +228,7 @@ createServer(async (req, res) => {
         sub: `sub-${address}`,
         email: address,
         email_verified: true,
+        name: nameOf(address),
       });
     }
 
@@ -292,7 +297,10 @@ function idToken(address: string): string {
     sub: `sub-${address}`,
     email: address,
     email_verified: true,
+    name: nameOf(address),
   })}.`;
 }
+
+const nameOf = (address: string) => address.split("@")[0];
 
 const SCOPE_NAMES_KEYS = Object.keys(SCOPE_NAMES);
