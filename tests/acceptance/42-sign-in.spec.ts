@@ -21,7 +21,7 @@ import { click, control, needsDatabase, shot } from "./37-shell-helpers";
 // (no /home), the account page is Settings > Account (/settings/account, its
 // "Password" row opens /settings/account/password), the forgot and reset pages
 // are in DESIGN.md > Layout > "Forgot password, setting a new one, and emailed
-// codes", the site is app.aposdsu.org. Exact strings are DESIGN.md's.
+// codes", the site's address is in settings. Exact strings are DESIGN.md's.
 //
 // Assumptions the build must meet:
 // - The reset email is queued in the outbox (server/db/schema.ts `outbox`) as
