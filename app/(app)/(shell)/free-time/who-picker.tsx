@@ -1,7 +1,8 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/button";
 import { useId, useState, useTransition } from "react";
 import type { Audience, Choices } from "@/server/free-time";
 
@@ -81,7 +82,9 @@ export function WhoPicker({
   const picked = items.filter(isChosen);
 
   return (
-    <section
+    <form
+      method="get"
+      action="/free-time"
       aria-busy={pending}
       className="flex max-w-[480px] flex-col gap-3 rounded-md border border-border-default p-4"
     >
@@ -95,22 +98,15 @@ export function WhoPicker({
           {picked.map((i) => (
             <li
               key={`${i.kind}:${i.id}`}
-              className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle py-0.5 pr-1 pl-3 text-xs leading-[18px] font-semibold"
+              className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 py-0.5 text-xs leading-[18px] font-semibold"
             >
               {i.label}
-              <button
-                type="button"
-                aria-label={`Remove ${i.label}`}
-                onClick={() => toggle(i)}
-                className="flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-control-hover"
-              >
-                <X aria-hidden className="size-3" />
-              </button>
             </li>
           ))}
         </ul>
       )}
 
+      {week && <input type="hidden" name="week" value={week} />}
       <div className="relative">
         <Search
           aria-hidden
@@ -151,6 +147,8 @@ export function WhoPicker({
                 >
                   <input
                     type="checkbox"
+                    name={kind}
+                    value={i.id}
                     checked={isChosen(i)}
                     onChange={() => toggle(i)}
                     className="size-4 accent-accent-emphasis"
@@ -165,6 +163,11 @@ export function WhoPicker({
           );
         })}
       </div>
-    </section>
+      <noscript>
+        <button type="submit" className={buttonClass("default", "control")}>
+          Show free time
+        </button>
+      </noscript>
+    </form>
   );
 }

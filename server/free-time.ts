@@ -158,7 +158,7 @@ export async function weekRange(
   const lastWeek = format(
     addDays(
       new TZDate(`${firstWeek}T12:00:00`, timeZone),
-      (BUSY_WEEKS - 1) * 7,
+      (BUSY_WEEKS - 2) * 7,
     ),
     "yyyy-MM-dd",
   );

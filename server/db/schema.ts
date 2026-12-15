@@ -679,8 +679,8 @@ export const hiddenGoogleCalendars = pgTable(
 );
 
 // When each connected member's calendars were last read for the free-time
-// heat map (#114, docs/adr/0008). A member with a row here counts as
-// connected on the map; disconnecting deletes it with their busy times.
+// heat map (#114, docs/adr/0008). Used to read a member again only when their
+// times are an hour old; disconnecting deletes it with their busy times.
 export const memberBusySync = pgTable("member_busy_sync", {
   memberId: uuid("member_id")
     .primaryKey()
