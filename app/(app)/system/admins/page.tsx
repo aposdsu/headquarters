@@ -1,6 +1,84 @@
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
+import { connection } from "next/server";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
+import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
+import { pickerMembers } from "@/server/groups";
+import { whoCanChangePermissions } from "@/server/permissions/last-admin";
+import { listAdmins } from "@/server/roles";
+import { AddAdmin, AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
+import { dropAdmin, makeAdmin } from "./actions";
 
-// The system admin's Admins page. Its contents come with their own features.
-export default function AdminsPage() {
-  return <Page title="Admins" width="list" />;
+// The system admin's Admins page: who has the admin role, and adding and
+// removing it, which is how a new chapter gets its first admins. The system
+// layout lets only the system admin in.
+export const instant = false;
+
+// The system admin sees no private profile fields in the picker.
+const OUTSIDER = {
+  memberId: "",
+  managesRoster: false,
+  isOfficer: false,
+  accountTypeId: null,
+  groupIds: [],
+  positionIds: [],
+};
+
+export default async function AdminsPage() {
+  // Read at request time: who's an admin changes, and the switch reads the clock.
+  await connection();
+  const db = getDb();
+  if (!(await isOn(db, "roles-and-grants", null))) {
+    return <Page title="Admins" width="list" />;
+  }
+  const [admins, can, everyone, { timeZone }] = await Promise.all([
+    listAdmins(db),
+    whoCanChangePermissions(db),
+    pickerMembers(db, OUTSIDER),
+    getChapterSettings(db),
+  ]);
+  const ids = new Set(admins.map((a) => a.memberId));
+  const people = everyone.filter((m) => !ids.has(m.id));
+  const add = (phone: boolean) => (
+    <AddAdmin
+      variant="system"
+      people={people}
+      add={makeAdmin}
+      buttonVariant={phone ? "default" : "primary"}
+      iconOnly={phone}
+      className={phone ? "md:hidden" : "max-md:hidden"}
+    />
+  );
+
+  return (
+    <Page
+      title="Admins"
+      width="list"
+      actions={
+        <>
+          {add(false)}
+          {add(true)}
+        </>
+      }
+    >
+      <p className={cn("mt-2 mb-4 text-fg-muted", TYPE.small)}>
+        Admins can change every permission in HQ. They don&apos;t need a
+        position, and their role has no term.
+      </p>
+      <AdminsBox
+        variant="system"
+        admins={admins.map((a) => ({
+          memberId: a.memberId,
+          name: a.name,
+          initials: a.initials,
+          meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d")} · Added by ${a.addedBy?.name ?? "System admin"}`,
+        }))}
+        last={can.size === 1 && ids.has([...can][0]) ? [...can][0] : null}
+        remove={dropAdmin}
+      />
+    </Page>
+  );
 }

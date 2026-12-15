@@ -309,6 +309,7 @@ export const forcePasswordReset = defineAction({
   input: z.object({ memberId: z.uuid() }),
   permission: "force-a-password-reset",
   feature: "force-password-reset",
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const [member] = await tx
       .select({ ...memberNameColumns, accountId: members.accountId })

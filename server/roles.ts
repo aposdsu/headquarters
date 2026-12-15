@@ -2,6 +2,7 @@ import { and, asc, count, eq, isNull, type SQL } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
+  admins,
   grants,
   groups,
   memberAccountTypes,
@@ -12,7 +13,7 @@ import {
   roles,
   terms,
 } from "./db/schema.ts";
-import { memberName } from "./members/name.ts";
+import { loadMemberNames, memberName } from "./members/name.ts";
 import { PERMISSIONS } from "./permissions/list.ts";
 
 // Roles and grants, read for the Permissions pages. The permission check
@@ -241,4 +242,40 @@ export async function coveredCount(
     for (const id of ids) people.add(id);
   }
   return people.size;
+}
+
+export type AdminRow = {
+  memberId: string;
+  name: string;
+  initials: string;
+  addedAt: Date;
+  /** Null when the system admin (or setup) added them. */
+  addedBy: { id: string; name: string } | null;
+};
+
+/** Everyone with the admin role, the longest-standing first. */
+export async function listAdmins(db: Database): Promise<AdminRow[]> {
+  const rows = await db
+    .select({
+      memberId: admins.memberId,
+      addedByMemberId: admins.addedByMemberId,
+      addedAt: admins.addedAt,
+    })
+    .from(admins)
+    .orderBy(asc(admins.addedAt));
+  const names = await loadMemberNames(db, [
+    ...rows.map((r) => r.memberId),
+    ...rows.flatMap((r) => r.addedByMemberId ?? []),
+  ]);
+  return rows.map((r) => {
+    const self = names.get(r.memberId)!;
+    const by = r.addedByMemberId ? names.get(r.addedByMemberId) : undefined;
+    return {
+      memberId: r.memberId,
+      name: self.name,
+      initials: self.initials,
+      addedAt: r.addedAt,
+      addedBy: by ? { id: by.id, name: by.name } : null,
+    };
+  });
 }

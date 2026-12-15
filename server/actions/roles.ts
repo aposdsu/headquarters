@@ -94,6 +94,7 @@ export const updateRole = defineAction({
   input: z.object({ roleId: z.uuid(), ...roleFields }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     await checkRoleName(tx, input.name, input.roleId);
     const [role] = await tx
@@ -114,6 +115,7 @@ export const deleteRole = defineAction({
   input: z.object({ roleId: z.uuid() }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const [role] = await tx
       .delete(roles)
@@ -241,6 +243,7 @@ export const removeGrant = defineAction({
   input: z.object({ grantId: z.uuid() }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const [grant] = await tx
       .select({ id: grants.id, name: roles.name })

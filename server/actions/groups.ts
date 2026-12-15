@@ -185,6 +185,7 @@ export const deleteGroup = defineAction({
   input: z.object({ groupId: z.uuid() }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const [group] = await tx
       .select()
@@ -386,6 +387,7 @@ export const deletePosition = defineAction({
   input: z.object({ positionId: z.uuid() }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const position = await livePosition(tx, input.positionId);
     await tx
@@ -423,6 +425,7 @@ export const setPositionHolders = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const [term] = await tx
       .select({ id: terms.id, name: terms.name })
@@ -524,6 +527,7 @@ export const removeHolder = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const position = await livePosition(tx, input.positionId);
     const gone = await tx
