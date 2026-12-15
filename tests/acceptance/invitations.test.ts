@@ -127,6 +127,14 @@ function headers(head: string): Record<string, string> {
   return out;
 }
 
+/** The accept link's token: what follows the app's own address and /invite/. */
+function tokenAfter(text: string): string | null {
+  const prefix = `${APP_URL}/invite/`;
+  const at = text.indexOf(prefix);
+  if (at < 0) return null;
+  return /^[A-Za-z0-9_-]+/.exec(text.slice(at + prefix.length))?.[0] ?? null;
+}
+
 /** Top-level headers, plus the decoded text of every leaf part. */
 function parse(raw: string) {
   const top = splitHead(raw);
@@ -155,10 +163,7 @@ function parse(raw: string) {
       ?.slice(1, 3)
       .find(Boolean),
     // The accept link's token: whatever follows /invite/ in the app's own address.
-    token:
-      new RegExp(
-        `${APP_URL.replace(/[.]/g, "\\.")}/invite/([A-Za-z0-9_-]+)`,
-      ).exec(text)?.[1] ?? null,
+    token: tokenAfter(text),
   };
 }
 
