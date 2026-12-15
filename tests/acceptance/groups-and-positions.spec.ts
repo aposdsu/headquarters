@@ -225,14 +225,17 @@ test("Confirm positions with nobody this term get a warning on Groups and positi
 
   await page.goto("/groups");
   const m = main(page);
-  const warning = m.getByText(
-    new RegExp(`have nobody this term.*${position}|${position}`),
-  );
-  await expect(warning.first()).toBeVisible();
-  await expect(m.getByRole("link", { name: "Fill them" })).toBeVisible();
+  // The banner names at most two positions and says "and N more", so with
+  // other tests' empty positions about, this one may not be named: check the
+  // banner and its link, and after filling that it doesn't name this one.
+  const banner = m.getByRole("status").filter({ hasText: "nobody this term" });
+  await expect(banner.first()).toBeVisible();
+  await expect(
+    m.getByRole("link", { name: "Fill them" }).first(),
+  ).toBeVisible();
   await shot(page, testInfo, "empty-positions-warning");
 
-  await click(m.getByRole("link", { name: "Fill them" }));
+  await click(m.getByRole("link", { name: "Fill them" }).first());
   await expect(page).toHaveURL(/\/groups\/assign/);
   await pick(page, position, holder.lastName);
   await click(page.getByRole("button", { name: "Save positions" }));
@@ -240,6 +243,7 @@ test("Confirm positions with nobody this term get a warning on Groups and positi
 
   await page.goto("/groups");
   await expect(m.getByText(position)).toHaveCount(0);
+  await expect(banner.filter({ hasText: position })).toHaveCount(0);
   await deleteGroup(page, url);
 });
 
