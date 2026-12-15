@@ -71,6 +71,9 @@
   --heat-4-fg: #ffffff;
   --heat-ring: rgba(31, 35, 40, 0.06);
   --success-fg: #1a7f37;
+  /* DESIGN.md › Colors › Success Green, and the success flash's border. */
+  --success-muted: #dafbe1;
+  --success-border: #4ac26b66;
   --danger-fg: #d1242f;
   --danger-muted: #ffebe9;
   --danger-border: #ff818266;
@@ -182,6 +185,8 @@
     --heat-4-fg: #0d1117;
     --heat-ring: rgba(240, 246, 252, 0.06);
     --success-fg: #3fb950;
+    --success-muted: #12261e;
+    --success-border: #2ea04366;
     --danger-fg: #f85149;
     --danger-muted: #25171c;
     --danger-border: #f8514966;
@@ -277,6 +282,8 @@
   --color-button-danger: var(--button-danger);
   --color-button-danger-hover: var(--button-danger-hover);
   --color-success-fg: var(--success-fg);
+  --color-success-muted: var(--success-muted);
+  --color-success-border: var(--success-border);
   --color-danger-fg: var(--danger-fg);
   --color-danger-muted: var(--danger-muted);
   --color-danger-border: var(--danger-border);

@@ -7,7 +7,12 @@ import {
   getSessionFromCtx,
 } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { waitUntil } from "@vercel/functions";
 import { eq } from "drizzle-orm";
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+} from "../lib/new-password.ts";
 import { getDb, type Database } from "./db/index.ts";
 import {
   accounts,
@@ -17,6 +22,7 @@ import {
   signInMethods,
   verifications,
 } from "./db/schema.ts";
+import { RESET_EMAIL_KIND, resetEmailKey } from "./email/password-reset.ts";
 import { isOn } from "./features/check.ts";
 import {
   CALENDAR_PROVIDER,
@@ -25,7 +31,12 @@ import {
   TOKEN_URL,
 } from "./google/member-calendar.ts";
 import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
+import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
+
+export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH };
+/** How long a link to set a new password works. */
+export const RESET_LINK_SECONDS = 60 * 60;
 
 /**
  * HQ's Better Auth settings (docs/adr/0002, 0004, 0012). Better Auth reads its
@@ -33,9 +44,6 @@ import { loadAccess } from "./permissions/check.ts";
  * Kept apart from createAuth so the end-to-end sign-in helper can build a
  * test-only instance with the same settings.
  */
-export const MIN_PASSWORD_LENGTH = 8;
-export const MAX_PASSWORD_LENGTH = 128;
-
 export function authOptions(db: Database) {
   return {
     database: drizzleAdapter(db, {
@@ -54,6 +62,24 @@ export function authOptions(db: Database) {
       disableSignUp: true,
       minPasswordLength: MIN_PASSWORD_LENGTH,
       maxPasswordLength: MAX_PASSWORD_LENGTH,
+      // Forgot password (#42). Better Auth makes the one-time token, answers
+      // the same whether or not the address has an account, and calls this
+      // only when it has one. The email goes through the outbox (docs/adr/0005).
+      resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
+      sendResetPassword: async ({ user, url }) => {
+        const requestId = crypto.randomUUID();
+        await queueSideEffect(db, {
+          key: resetEmailKey(requestId),
+          kind: RESET_EMAIL_KIND,
+          payload: { requestId, accountId: user.id, url },
+        });
+        // After the answer: a call to QStash would make an address with an
+        // account answer noticeably slower than one without. The insert
+        // above still runs first, one quick write.
+        waitUntil(deliverSoon());
+      },
+      // A new password signs out every device (DESIGN.md › Set a new password).
+      revokeSessionsOnPasswordReset: true,
     },
     // Names live on the member record and email changes need a confirmation
     // link (their own ticket), so Better Auth's own edit endpoints are off.
@@ -72,7 +98,11 @@ export function authOptions(db: Database) {
       storage: "database",
       // Reading a session only reads a cookie; counting it would write to
       // the database on every check and keep Neon awake (docs/adr/0004).
-      customRules: { "/get-session": false },
+      customRules: {
+        "/get-session": false,
+        // DESIGN.md › Forgot password: 5 tries in 15 minutes.
+        "/request-password-reset": { window: 15 * 60, max: 5 },
+      },
     },
     account: {
       // Members' Google tokens are stored encrypted (docs/adr/0006).

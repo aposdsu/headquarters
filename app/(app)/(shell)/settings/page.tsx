@@ -1,5 +1,6 @@
 import { NoPermission, SettingsList } from "./frame";
 import { loadSettingsGroups } from "./groups";
+import AccountPage from "./account/page";
 import AccountTypesPage from "./chapter/account-types/page";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
@@ -8,6 +9,7 @@ import TermsPage from "./chapter/terms/page";
 import GoogleCalendarPage from "./google-calendar/page";
 
 const PAGES = {
+  account: AccountPage,
   "google-calendar": GoogleCalendarPage,
   general: GeneralPage,
   menu: MenuPage,

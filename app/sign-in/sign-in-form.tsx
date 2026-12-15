@@ -1,0 +1,122 @@
+"use client";
+
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { authLinkClass, panelClass } from "@/components/auth-screen";
+import { Button } from "@/components/ui/button";
+import { Field, fieldClass } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
+import { localPath, looksLikeEmail, postAuth } from "@/lib/sign-in";
+import { useQuery } from "@/lib/use-query";
+
+// DESIGN.md › Layout › Sign-in page. The form posts to Better Auth from the
+// browser, so its sign-in limits apply (docs/adr/0012). A wrong password and
+// an address with no account get the same message.
+
+const WRONG = "Incorrect email or password.";
+
+export function SignInForm() {
+  const query = useQuery();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [emailError, setEmailError] = useState<string>();
+  const [failed, setFailed] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+
+  async function signIn(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (!looksLikeEmail(email.trim())) {
+      setEmailError("Enter an email address, like name@example.com.");
+      emailInput.current?.focus();
+      return;
+    }
+    setEmailError(undefined);
+    setBusy(true);
+    const answer = await postAuth("/sign-in/email", {
+      email: email.trim(),
+      password,
+    });
+    if (answer.ok) {
+      // A full load, so the proxy sees the new cookie and `/` is home.
+      window.location.replace(localPath(query?.get("next") ?? null));
+      return;
+    }
+    setBusy(false);
+    setPassword("");
+    setFailed(
+      answer.status === 429
+        ? // DESIGN.md › Member settings › Change password's wording.
+          "Too many tries. Try again in a few minutes."
+        : answer.status === 0 || answer.status >= 500
+          ? // Placeholder copy, after DESIGN.md › Error states.
+            "Couldn't sign in. Check your connection and try again."
+          : WRONG,
+    );
+    passwordInput.current?.focus();
+  }
+
+  return (
+    <>
+      {failed ? (
+        <Flash variant="danger" className="mt-4">
+          {failed}
+        </Flash>
+      ) : (
+        query?.get("password") === "set" && (
+          <Flash variant="success" className="mt-4">
+            Your password is set. Sign in with it now.
+          </Flash>
+        )
+      )}
+      {/* POST, so without JavaScript a password never lands in the address. */}
+      <form method="post" onSubmit={signIn} noValidate className={panelClass}>
+        <Field id="email" label="Email" error={emailError}>
+          {(props) => (
+            <input
+              {...props}
+              ref={emailInput}
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={fieldClass(emailError)}
+            />
+          )}
+        </Field>
+        <Field
+          id="password"
+          label="Password"
+          aside={
+            <Link href="/forgot-password" className={authLinkClass}>
+              Forgot password?
+            </Link>
+          }
+        >
+          {(props) => (
+            <input
+              {...props}
+              ref={passwordInput}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={fieldClass()}
+            />
+          )}
+        </Field>
+        <Button
+          type="submit"
+          variant="primary"
+          busy={busy}
+          className="h-10 w-full lg:h-10"
+        >
+          {/* "Signing in…" is placeholder copy. */}
+          {busy ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
+    </>
+  );
+}

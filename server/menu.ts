@@ -364,9 +364,11 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 
 /**
  * Form pages opened from a Settings group, whose way back is that group
- * rather than Settings (DESIGN.md › Chapter settings › Layout).
+ * rather than Settings (DESIGN.md › Chapter settings › Layout, and Member
+ * settings › Layout: Change password goes back to Account).
  */
 const SETTINGS_FORMS: readonly Page[] = [
+  { label: "Account", href: "/settings/account" },
   { label: "Account types", href: "/settings/chapter/account-types" },
 ];
 

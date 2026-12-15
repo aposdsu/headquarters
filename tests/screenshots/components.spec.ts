@@ -111,3 +111,22 @@ test("admins' Google warning banner: desktop", async ({ page }) => {
   await page.goto("/test/components/settings?group=warning");
   await expect(page).toHaveScreenshot("google-warning-desktop.png");
 });
+
+test("sign-in screen", async ({ page }) => {
+  await page.goto("/test/components/sign-in");
+  await expect(page.getByTestId("sign-in-screen")).toHaveScreenshot(
+    "sign-in-screen.png",
+  );
+});
+
+test("text field: plain, hint, label link and error", async ({ page }) => {
+  await page.goto("/test/components/sign-in");
+  await expect(page.getByTestId("input-field")).toHaveScreenshot(
+    "input-field.png",
+  );
+});
+
+test("flash: success and danger", async ({ page }) => {
+  await page.goto("/test/components/sign-in");
+  await expect(page.getByTestId("flashes")).toHaveScreenshot("flashes.png");
+});

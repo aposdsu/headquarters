@@ -240,11 +240,12 @@ ${footer === undefined ? "" : `<p style="margin:32px 0 0;padding-top:16px;border
 </body></html>`;
 }
 
-function link(href: string, label: string): string {
+/** A link in an email's HTML, in the shared layout's link style. */
+export function link(href: string, label: string): string {
   return `<a href="${escapeHtml(href)}" style="color:#0969DA;text-decoration:underline">${escapeHtml(label)}</a>`;
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

@@ -1,0 +1,67 @@
+// Helpers for the sign-in, forgot-password and reset-password screens, which
+// run in the browser and talk to Better Auth's own endpoints, so its rate
+// limits apply (docs/adr/0012).
+
+const ORIGIN = "https://hq.invalid";
+
+/**
+ * Change password's "Forgot password?" leaves the member's email here for the
+ * forgot-password page to fill in, so it never goes in an address.
+ */
+export const FORGOT_EMAIL_KEY = "hq:forgot-password-email";
+
+/**
+ * The page to open after signing in: `next` when it's a page on this site,
+ * otherwise home. Sign-in links can be shared, so `next` never leaves HQ.
+ */
+export function localPath(next: string | null): string {
+  if (!next || !next.startsWith("/") || next.includes("\\")) return "/";
+  const url = new URL(next, ORIGIN);
+  // Checked after parsing too: "/.//x" parses to "//x", another site's address.
+  if (url.origin !== ORIGIN || url.pathname.startsWith("//")) return "/";
+  return url.pathname + url.search;
+}
+
+/** An address as these screens show it: "j•••••@example.edu". */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  return `${email.slice(0, 1)}•••••${email.slice(at)}`;
+}
+
+/** A loose check before sending: Better Auth checks the address itself. */
+export const looksLikeEmail = (email: string) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+export type AuthAnswer =
+  | { ok: true }
+  | {
+      ok: false;
+      /** 0 when the request never got an answer. */
+      status: number;
+      code?: string;
+    };
+
+/** POSTs to one of Better Auth's endpoints from the browser. */
+export async function postAuth(
+  path: string,
+  body: unknown,
+): Promise<AuthAnswer> {
+  try {
+    const res = await fetch(`/api/auth${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      // engineering-principles.md › Failure in the UI.
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (res.ok) return { ok: true };
+    const data: unknown = await res.json().catch(() => null);
+    const code =
+      data && typeof data === "object" && "code" in data
+        ? String(data.code)
+        : undefined;
+    return { ok: false, status: res.status, code };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}

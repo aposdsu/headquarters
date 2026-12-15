@@ -8,6 +8,10 @@ import {
   createBounceCheckHandler,
   createBounceCheckTask,
 } from "../email/bounces.ts";
+import {
+  RESET_EMAIL_KIND,
+  sendPasswordResetEmail,
+} from "../email/password-reset.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
@@ -25,6 +29,8 @@ export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
   // A member disconnected Google Calendar (#113).
   "google-calendar-revoke": revokeGoogleCalendar(),
+  // A link to set a new password, from Forgot password (#42).
+  [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
   // 30 minutes after a batch of email: read Gmail's failure notices (#32).
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails (#34).

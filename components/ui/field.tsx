@@ -24,6 +24,7 @@ export function Field({
   id,
   label,
   optional = false,
+  aside,
   hint,
   error,
   below,
@@ -33,6 +34,8 @@ export function Field({
   label: string;
   /** Adds "(Optional)" after the label. */
   optional?: boolean;
+  /** Right-aligned on the label's line, such as "Forgot password?". */
+  aside?: ReactNode;
   hint?: string;
   error?: string;
   /**
@@ -48,14 +51,24 @@ export function Field({
   ]
     .filter(Boolean)
     .join(" ");
+  const labelled = (
+    <label htmlFor={id} className="block font-semibold">
+      {label}
+      {optional && (
+        <span className="font-normal text-fg-muted"> (Optional)</span>
+      )}
+    </label>
+  );
   return (
     <div>
-      <label htmlFor={id} className="block font-semibold">
-        {label}
-        {optional && (
-          <span className="font-normal text-fg-muted"> (Optional)</span>
-        )}
-      </label>
+      {aside ? (
+        <div className="flex items-baseline justify-between gap-2">
+          {labelled}
+          {aside}
+        </div>
+      ) : (
+        labelled
+      )}
       {hint && (
         <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
           {hint}
