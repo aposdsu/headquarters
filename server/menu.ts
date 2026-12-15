@@ -404,7 +404,10 @@ const SETTINGS_FORMS: readonly Page[] = [
  * isn't, since signed out it's the sign-in screen.
  */
 export function isSignedInPath(pathname: string): boolean {
-  return [...MENU.flatMap((g) => g.items), ...OTHER_TOP_LEVEL].some(
+  // The System page is the system admin's too, and its sign-in lives under
+  // it: the system gate decides those requests, not this check.
+  const items = MENU.flatMap((g) => g.items).filter((e) => !e.systemPage);
+  return [...items, ...OTHER_TOP_LEVEL].some(
     ({ href }) =>
       href !== "/" && (pathname === href || pathname.startsWith(`${href}/`)),
   );
