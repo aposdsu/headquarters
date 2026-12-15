@@ -58,6 +58,7 @@ afterEach(async () => {
     else process.env[k] = v;
   }
   try {
+    (await load("@root/server/clock.ts")).unpinClock();
     (await load("@root/server/features/check.ts")).clearSwitchCache();
   } catch {
     /* the test itself reports the missing module */
@@ -74,6 +75,11 @@ async function world() {
   const { createAuth } = await load("@root/server/auth.ts");
   const { createAccount } = await load("@root/server/accounts.ts");
   const { forcePasswordReset } = await load("@root/server/actions/members.ts");
+  // Grants count only in the term that includes today, so today is pinned
+  // inside the term made below.
+  (await load("@root/server/clock.ts")).pinClock(
+    new Date("2027-02-10T20:00:00Z"),
+  );
   const t: Opened = await createTestDb();
   open.push(t);
   const db = t.db;
