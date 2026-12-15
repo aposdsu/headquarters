@@ -32,8 +32,15 @@ export function maskEmail(email: string): string {
 export const looksLikeEmail = (email: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
+/**
+ * Sent by the system admin's sign-in page, so Better Auth knows which login
+ * it is: each login refuses the other kind of account.
+ */
+export const SYSTEM_LOGIN_HEADER = "x-app-login";
+export const SYSTEM_LOGIN = "system";
+
 export type AuthAnswer =
-  | { ok: true }
+  | { ok: true; data: unknown }
   | {
       ok: false;
       /** 0 when the request never got an answer. */
@@ -45,17 +52,18 @@ export type AuthAnswer =
 export async function postAuth(
   path: string,
   body: unknown,
+  headers: Record<string, string> = {},
 ): Promise<AuthAnswer> {
   try {
     const res = await fetch(`/api/auth${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify(body),
       // engineering-principles.md › Failure in the UI.
       signal: AbortSignal.timeout(15_000),
     });
-    if (res.ok) return { ok: true };
     const data: unknown = await res.json().catch(() => null);
+    if (res.ok) return { ok: true, data };
     const code =
       data && typeof data === "object" && "code" in data
         ? String(data.code)

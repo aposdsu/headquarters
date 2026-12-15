@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Folder,
   FolderCog,
+  Gauge,
   House,
   Inbox,
   KeyRound,
@@ -18,8 +19,11 @@ import {
   Megaphone,
   Network,
   ScrollText,
+  Settings,
+  Shield,
   ShoppingBag,
   SquarePen,
+  ToggleRight,
   UserPlus,
   Users,
   Wallet,
@@ -57,6 +61,10 @@ export const ICONS: Record<MenuIcon, LucideIcon> = {
   "key-round": KeyRound,
   "scroll-text": ScrollText,
   "external-link": ExternalLink,
+  gauge: Gauge,
+  shield: Shield,
+  "toggle-right": ToggleRight,
+  settings: Settings,
 };
 
 const ShellContext = createContext<Shell | null>(null);
