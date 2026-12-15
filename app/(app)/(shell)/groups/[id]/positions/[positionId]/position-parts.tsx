@@ -106,7 +106,7 @@ export function Holders({
     <>
       <Box title={`${term.name} holders`} count={holders.length} aside={aside}>
         {note && (
-          <li className={cn("px-4 pt-3 text-fg-muted", TYPE.small)}>{note}</li>
+          <li className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>{note}</li>
         )}
         {holders.length === 0 && (
           <MutedRow>No one holds this position in {term.name}.</MutedRow>
@@ -462,7 +462,6 @@ export function PositionAccount({
       if (result.ok) {
         toast.success("Removed.");
         setConfirming(false);
-        setOpen(false);
       } else toast.error(failed);
     } catch {
       toast.error(failed);
@@ -519,7 +518,11 @@ export function PositionAccount({
                   variant="invisible"
                   className="text-danger-fg md:order-first md:mr-auto"
                   disabled={saving}
-                  onClick={() => setConfirming(true)}
+                  // The confirmation takes the form's place.
+                  onClick={() => {
+                    setOpen(false);
+                    setConfirming(true);
+                  }}
                 >
                   Remove account
                 </Button>
