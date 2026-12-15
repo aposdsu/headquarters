@@ -38,7 +38,8 @@ export function ForgotForm({ app }: { app: string }) {
   const [failed, setFailed] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string>();
-  const [sentAt, setSentAt] = useState(0);
+  // Counts the links sent, so each one starts its own wait.
+  const [sends, setSends] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
   async function send(address: string) {
@@ -51,7 +52,7 @@ export function ForgotForm({ app }: { app: string }) {
     if (answer.ok) {
       setFailed(undefined);
       setSentTo(address);
-      setSentAt(Date.now());
+      setSends((n) => n + 1);
       return;
     }
     setFailed(
@@ -87,12 +88,7 @@ export function ForgotForm({ app }: { app: string }) {
             {failed}
           </Flash>
         )}
-        <SendAgain
-          key={sentAt}
-          sentAt={sentAt}
-          busy={busy}
-          onSend={() => void send(sentTo)}
-        />
+        <SendAgain key={sends} busy={busy} onSend={() => void send(sentTo)} />
         <p className="mt-4 text-center">
           <Link href="/" className={authLinkClass}>
             Back to sign in
@@ -142,28 +138,18 @@ export function ForgotForm({ app }: { app: string }) {
 }
 
 /** "Send it again", which waits 60 seconds after each send. */
-function SendAgain({
-  sentAt,
-  busy,
-  onSend,
-}: {
-  sentAt: number;
-  busy: boolean;
-  onSend: () => void;
-}) {
-  // Mounted as each link is sent (keyed by sentAt), so the wait starts full.
+function SendAgain({ busy, onSend }: { busy: boolean; onSend: () => void }) {
+  // Mounted as each link is sent (keyed by the count), so the wait starts full.
   const [seconds, setSeconds] = useState(WAIT_SECONDS);
   useEffect(() => {
     const timer = setInterval(() => {
-      const left = Math.max(
-        0,
-        WAIT_SECONDS - Math.floor((Date.now() - sentAt) / 1000),
-      );
-      setSeconds(left);
-      if (left === 0) clearInterval(timer);
+      setSeconds((left) => {
+        if (left <= 1) clearInterval(timer);
+        return Math.max(0, left - 1);
+      });
     }, 1000);
     return () => clearInterval(timer);
-  }, [sentAt]);
+  }, []);
   return (
     <p className="mt-4 text-center">
       {seconds > 0 ? (
