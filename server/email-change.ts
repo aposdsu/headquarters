@@ -151,9 +151,7 @@ export async function startEmailChange(
     requestedByMemberId: input.byMemberId,
     sentAt: sentAt.toISOString(),
   });
-  const expiresAt = new Date(
-    sentAt.getTime() + EMAIL_CHANGE_DAYS * 24 * 60 * 60 * 1000,
-  );
+  const expiresAt = expiryFrom(sentAt);
   await tx
     .delete(verifications)
     .where(eq(verifications.identifier, PREFIX + input.memberId));
@@ -198,7 +196,14 @@ export async function startEmailChange(
   }
 }
 
-/** Sends the link again with a new token, so the earlier one stops working. */
+/** When a link sent at `sentAt` stops working. */
+const expiryFrom = (sentAt: Date) =>
+  new Date(sentAt.getTime() + EMAIL_CHANGE_DAYS * 24 * 60 * 60 * 1000);
+
+/**
+ * Sends the link again with a new token and a fresh 7 days, so the earlier
+ * link stops working.
+ */
 export async function resendEmailChange(
   tx: Database,
   memberId: string,
@@ -216,6 +221,7 @@ export async function resendEmailChange(
         requestedByMemberId: pending.requestedByMemberId,
         sentAt: sentAt.toISOString(),
       }),
+      expiresAt: expiryFrom(sentAt),
       updatedAt: sentAt,
     })
     .where(eq(verifications.identifier, PREFIX + memberId));
@@ -230,7 +236,7 @@ export async function resendEmailChange(
       url: confirmLink(token),
     },
   });
-  return { ...pending, sentAt };
+  return { ...pending, sentAt, expiresAt: expiryFrom(sentAt) };
 }
 
 /** Drops the member's waiting change; true when there was one. */

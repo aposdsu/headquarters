@@ -288,6 +288,9 @@ export const changeMemberEmail = defineAction({
       .leftJoin(accounts, eq(accounts.id, members.accountId))
       .where(eq(members.id, input.memberId));
     if (target?.accountEmail) {
+      // Your own goes through Settings › Account, which asks for your
+      // password, checks Google sign-in and tells the old address.
+      if (target.id === actor.memberId) throw new Forbidden();
       if (!can(access, "force-a-password-reset")) throw new Forbidden();
       if (!(await isOn(tx, "force-password-reset", access))) {
         throw new NotFound("That member");
