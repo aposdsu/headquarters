@@ -1,0 +1,60 @@
+import { Page } from "@/app/(app)/_shell/page-frame";
+import { formatChapterTime } from "@/server/chapter-time";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
+import { requireFeature } from "@/server/features/page";
+import { listInvitations } from "@/server/invitations";
+import { loadStatuses } from "@/server/members/roster";
+import { can } from "@/server/permissions/check";
+import { getRequestAccess } from "@/server/request";
+import { termForToday } from "@/server/terms";
+import { NoPermission } from "../../settings/frame";
+import { InvitationsView, type InvitationItem } from "./invitations-view";
+
+// Membership: who has been invited, and the way to invite someone. The
+// Members and Removed tabs join it with the officer table.
+export const instant = false;
+export default async function InvitationsPage() {
+  await requireFeature("invitations");
+  const access = await getRequestAccess();
+  if (!access || !can(access, "invite-and-import-members")) {
+    return (
+      <Page title="Membership" width="list">
+        <NoPermission />
+      </Page>
+    );
+  }
+  const db = getDb();
+  const [rows, statuses, term, settings, profilesOn] = await Promise.all([
+    listInvitations(db),
+    loadStatuses(db),
+    termForToday(db),
+    getChapterSettings(db),
+    isOn(db, "roster", access),
+  ]);
+  const day = (at: Date) => formatChapterTime(at, settings.timeZone, "MMM d");
+  const items: InvitationItem[] = rows.map((r) => ({
+    id: r.id,
+    memberId: r.memberId,
+    name: r.name,
+    email: r.email,
+    state: r.state,
+    bounced: r.bouncedAt ? `Bounced ${day(r.bouncedAt)}` : null,
+    sent: day(r.sentAt),
+    ends:
+      r.state === "accepted" && r.acceptedAt
+        ? `Accepted ${day(r.acceptedAt)}`
+        : r.state === "expired"
+          ? `Expired ${day(r.expiresAt)}`
+          : day(r.expiresAt),
+  }));
+  return (
+    <InvitationsView
+      items={items}
+      statuses={statuses}
+      term={term?.name ?? null}
+      profilesOn={profilesOn}
+    />
+  );
+}

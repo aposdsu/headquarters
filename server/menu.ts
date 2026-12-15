@@ -71,7 +71,7 @@ export const NO_MENU_SETTINGS: MenuSettings = {
  */
 export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
   "/",
-  "/membership",
+  "/members/invitations",
   "/groups",
 ]);
 
@@ -160,8 +160,9 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
       },
       {
         label: "Membership",
-        href: "/membership",
+        href: "/members/invitations",
         icon: "user-plus",
+        feature: "invitations",
         anyOf: [
           "invite-and-import-members",
           "manage-the-roster",

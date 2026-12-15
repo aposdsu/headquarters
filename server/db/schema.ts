@@ -954,3 +954,33 @@ export const credits = pgTable(
     index("credits_member_idx").on(t.memberId),
   ],
 );
+
+/**
+ * An invitation to join HQ, one per member invited: the member record is made
+ * with it. Sending it again replaces the link, so the old one stops working.
+ * Accepting is recorded in `acceptedAt`.
+ */
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .unique()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // SHA-256 of the link's token, never the token itself.
+    tokenHash: text("token_hash").notNull().unique(),
+    invitedByMemberId: uuid("invited_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    // When the current link was sent, and when it stops working.
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+);
