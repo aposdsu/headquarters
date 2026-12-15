@@ -358,6 +358,14 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 ];
 
 /**
+ * Form pages opened from a Settings group, whose way back is that group
+ * rather than Settings (DESIGN.md › Chapter settings › Layout).
+ */
+const SETTINGS_FORMS: readonly Page[] = [
+  { label: "Account types", href: "/settings/chapter/account-types" },
+];
+
+/**
  * Whether the address is a signed-in page or one below it: every page in
  * the menu, whoever may see it, and the other top-level pages. Home (`/`)
  * isn't, since signed out it's the sign-in screen.
@@ -379,6 +387,8 @@ export function parentOf(
 ): Page | null {
   const pages: Page[] = [...menu.flatMap((g) => g.items), ...OTHER_TOP_LEVEL];
   if (pages.some((p) => p.href === pathname)) return null;
+  const form = SETTINGS_FORMS.find((p) => pathname.startsWith(`${p.href}/`));
+  if (form) return form;
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );
