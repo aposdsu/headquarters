@@ -163,14 +163,9 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/members/invitations",
         icon: "user-plus",
         feature: "invitations",
-        anyOf: [
-          "invite-and-import-members",
-          "manage-the-roster",
-          "edit-member-details",
-          "change-a-members-status",
-          "remove-members",
-          "delete-an-account",
-        ],
+        // The other Membership permissions join as their tabs are built, so
+        // nobody is shown a page with nothing for them.
+        anyOf: ["invite-and-import-members"],
       },
       {
         label: "Groups and positions",

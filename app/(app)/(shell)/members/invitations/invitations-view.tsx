@@ -102,8 +102,15 @@ export function InvitationsView({
     setBusy(item.id);
     try {
       const result = await within15s(resend({ invitationId: item.id }));
-      if (!result.ok) throw new Error(result.error);
-      toast.success("Sent a new invitation. The old link no longer works.");
+      if (result.ok) {
+        toast.success("Sent a new invitation. The old link no longer works.");
+      } else if (result.error === "invalid-input") {
+        toast.error(
+          result.fieldErrors.invitationId?.[0] ?? "Couldn't resend it.",
+        );
+      } else {
+        throw new Error(result.error);
+      }
     } catch {
       toast.error("Couldn't send the invitation. Try again.");
     } finally {

@@ -9,7 +9,8 @@ import {
 import type { Action, ActionResult } from "@/server/actions/define";
 import { getDb } from "@/server/db";
 import { emailOwner } from "@/server/invitations";
-import { getRequestActor } from "@/server/request";
+import { can } from "@/server/permissions/check";
+import { getRequestAccess, getRequestActor } from "@/server/request";
 
 // The Invitations page's Server Actions: each calls its action for whoever is
 // signed in (the actions hold every rule), then refreshes the list. An
@@ -24,15 +25,19 @@ async function run<T>(action: Action<T>, input: unknown) {
     input,
   );
   if (result.ok) refresh();
+  // Only someone who may invite learns who has an address.
   const address = (input as { email?: unknown } | null)?.email;
+  const access = await getRequestAccess();
   const refusedEmail =
     !result.ok &&
     result.error === "invalid-input" &&
     !!result.fieldErrors.email &&
-    typeof address === "string";
+    typeof address === "string" &&
+    !!access &&
+    can(access, "invite-and-import-members");
   return {
     ...result,
-    owner: refusedEmail ? await emailOwner(db, address) : null,
+    owner: refusedEmail ? await emailOwner(db, address.trim()) : null,
   };
 }
 
