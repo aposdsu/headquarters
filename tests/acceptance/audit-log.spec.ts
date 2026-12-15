@@ -122,7 +122,7 @@ test("Confirm an admin sees the latest changes first, each with who, what, which
   // The unfiltered list stays on screen until the filtered one replaces it, so
   // wait for the filtered pager before measuring both positions in one render.
   await expect(
-    m.getByText(isPhone(page) ? "2 of 2" : "1–2 of 2"),
+    m.getByText(isPhone(page) ? "2 of 2" : "1–2 of 2", { exact: true }),
   ).toBeVisible();
   expect((await newest.boundingBox())!.y).toBeLessThan(
     (await oldest.boundingBox())!.y,
