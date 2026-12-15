@@ -1,5 +1,5 @@
 {
-  "id": "1fb0f278-e5e9-4e48-9816-273e4708d6c4",
+  "id": "5eaccf57-33e9-4ef7-851c-5c3d373c8b46",
   "prevId": "420fccb7-86b0-4438-a50f-914987c14216",
   "version": "7",
   "dialect": "postgresql",
@@ -980,6 +980,31 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.mailbox_reads": {
+      "name": "mailbox_reads",
+      "schema": "",
+      "columns": {
+        "account": {
+          "name": "account",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "read_until": {
+          "name": "read_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.member_account_types": {
       "name": "member_account_types",
       "schema": "",
@@ -1067,39 +1092,15 @@
           "primaryKey": false,
           "notNull": true
         },
-        "preferred_first_name": {
-          "name": "preferred_first_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pronouns": {
-          "name": "pronouns",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "email": {
           "name": "email",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "birthday_month": {
-          "name": "birthday_month",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "birthday_day": {
-          "name": "birthday_day",
-          "type": "smallint",
+        "email_bounced_at": {
+          "name": "email_bounced_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -1154,12 +1155,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "members_birthday": {
-          "name": "members_birthday",
-          "value": "(\"members\".\"birthday_month\" is null and \"members\".\"birthday_day\" is null) or (\"members\".\"birthday_month\" between 1 and 12 and \"members\".\"birthday_day\" between 1 and 31 and make_date(2000, \"members\".\"birthday_month\", \"members\".\"birthday_day\") is not null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.outbox": {
