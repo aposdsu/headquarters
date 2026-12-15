@@ -217,7 +217,8 @@ export function EditProfileForm({
         {(props) => (
           <div className="flex flex-col gap-2 md:flex-row md:items-center">
             <div className="min-w-0 flex-1">{control(props, disabled)}</div>
-            <div className="shrink-0">{who(f)}</div>
+            {/* One width for this column, so the fields' right edges line up. */}
+            <div className="shrink-0 md:w-56">{who(f)}</div>
           </div>
         )}
       </Field>
@@ -449,7 +450,7 @@ export function EditProfileForm({
                   </Field>
                 </div>
               </div>
-              <div className="shrink-0">{who(birthdayField)}</div>
+              <div className="shrink-0 md:w-56">{who(birthdayField)}</div>
             </div>
           </fieldset>
         )}
@@ -539,11 +540,11 @@ function WhoSelect({
           variant="default"
           // The current choice ends the name too, so it holds the visible text.
           aria-label={`Who can see ${owner} ${field.name.toLowerCase()}: ${choiceLabel(value, field, onlyLabel)}`}
-          className="w-full justify-start md:w-auto"
+          className="w-full justify-start"
         >
           <Eye aria-hidden />
           {choiceLabel(value, field, onlyLabel)}
-          <ChevronDown aria-hidden className="ml-auto md:ml-0" />
+          <ChevronDown aria-hidden className="ml-auto" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -574,12 +575,7 @@ function ChapterDecides({ field }: { field: EditField }) {
     some: `${field.audienceName ?? "Some people"} see this.`,
   }[field.visibility];
   return (
-    <p
-      className={cn(
-        "flex items-center gap-1.5 text-fg-muted md:max-w-56",
-        TYPE.small,
-      )}
-    >
+    <p className={cn("flex items-center gap-1.5 text-fg-muted", TYPE.small)}>
       <Eye aria-hidden className="size-3 shrink-0" />
       {who} Set by the chapter.
     </p>
