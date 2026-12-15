@@ -99,7 +99,7 @@ export function AccountTypeForm({
         else setErrors({ form: "Couldn't save the account type. Try again." });
       } else if (result.error === "not-found" && editing) {
         setErrors({
-          form: "This account type was deleted. Go back to the list.",
+          form: "This account type, or the one it builds on, was deleted. Go back to the list.",
         });
       } else {
         throw new Error(result.error);

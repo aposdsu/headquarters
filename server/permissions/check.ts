@@ -81,18 +81,28 @@ export async function loadAccess(
       .innerJoin(terms, eq(terms.id, positionHolders.termId))
       .where(and(eq(positionHolders.memberId, memberId), termToday)),
     db
-      .select({ accountTypeId: memberAccountTypes.accountTypeId })
+      .select({
+        accountTypeId: memberAccountTypes.accountTypeId,
+        buildsOnId: accountTypes.buildsOnId,
+      })
       .from(memberAccountTypes)
       .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+      .innerJoin(
+        accountTypes,
+        eq(accountTypes.id, memberAccountTypes.accountTypeId),
+      )
       .where(and(eq(memberAccountTypes.memberId, memberId), termToday)),
   ]);
 
   const positionIds = unique(held.map((h) => h.positionId));
   const groupIds = unique(held.map((h) => h.groupId));
   const accountTypeId = accountType[0]?.accountTypeId ?? null;
-  const accountTypeIds = accountTypeId
-    ? await withBuiltOn(db, accountTypeId)
-    : [];
+  // Most types build on nothing, so the chain is read only when one does.
+  const accountTypeIds = !accountTypeId
+    ? []
+    : accountType[0].buildsOnId
+      ? await withBuiltOn(db, accountTypeId)
+      : [accountTypeId];
 
   const reaches: SQL[] = [eq(grants.memberId, memberId)];
   if (groupIds.length) reaches.push(inArray(grants.groupId, groupIds));
