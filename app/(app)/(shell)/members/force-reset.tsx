@@ -50,7 +50,8 @@ export function ForceResetMenu({
 
   return (
     <>
-      <DropdownMenu>
+      {/* Not modal: a modal menu hides the rest of the page from screen readers. */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button variant="default" size="icon" aria-label="More actions">
             <Ellipsis aria-hidden />
