@@ -1,5 +1,5 @@
 // A fake R2 for the end-to-end tests. Not a test file. Run with
-//   PORT=3104 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-r2-server.ts
+//   PORT=3104 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/support/fake-r2-server.ts
 // Playwright starts it (playwright.config.ts) and waits on GET /__fake/health.
 // The app talks to it instead of Cloudflare when R2_TEST_URL points here, and
 // the browser uploads to it directly, so it answers CORS preflights.
@@ -7,7 +7,7 @@
 //   GET /__fake/keys              every key held, as JSON
 //   GET /__fake/object/<key>      one object's bytes, with its content type
 import { createServer } from "node:http";
-import { createFakeR2 } from "./support/fake-r2.ts";
+import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 
 const port = Number(process.env.PORT);
 const endpoint = `http://localhost:${port}`;
