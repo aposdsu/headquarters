@@ -4,11 +4,9 @@ import { PATH_HEADER } from "@/app/(app)/_shell/path-header";
 import { isSignedInPath } from "@/server/menu";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
-import { getAuth } from "@/server/auth";
-import { getDb } from "@/server/db";
 import { featureGate } from "@/server/features/gate";
 import { NOTIFICATION_GONE } from "@/server/notifications/model";
-import { systemAdminVisit } from "@/server/system-admin";
+import { systemGate } from "@/server/system-gate";
 
 export async function proxy(request: NextRequest) {
   const response = await route(request);
@@ -40,20 +38,10 @@ async function route(request: NextRequest): Promise<Response> {
     return NextResponse.redirect(signIn);
   }
 
-  // The system admin's pages send a visitor with no session cookie to the
-  // system admin's own sign-in, and answer a chapter account 404 here, before
-  // the page starts and Next has sent 200. The layout checks again.
-  if (
-    (pathname === "/system" || pathname.startsWith("/system/")) &&
-    pathname !== "/system/sign-in"
-  ) {
-    if (!getSessionCookie(request)) {
-      return NextResponse.redirect(new URL("/system/sign-in", request.url));
-    }
-    const visit = await systemAdminVisit(request.headers, getDb(), getAuth());
-    if (visit === "member") {
-      return NextResponse.rewrite(new URL("/_not-found", request.url));
-    }
+  // The system admin's pages: its own sign-in, and not found for chapter accounts.
+  const system = await systemGate(pathname, request.headers);
+  if (system === "sign-in") {
+    return NextResponse.redirect(new URL("/system/sign-in", request.url));
   }
 
   // `/` is home for a signed-in member and the static sign-in screen for
@@ -64,8 +52,10 @@ async function route(request: NextRequest): Promise<Response> {
     );
   }
 
-  // Test-only pages and switched-off features answer 404 before they render.
+  // Test-only pages, switched-off features and the system admin's pages for
+  // chapter accounts answer 404 before they render.
   if (
+    system === "not-found" ||
     pathname === NOTIFICATION_GONE ||
     (await featureGate(pathname, request.headers)) === "not-found"
   ) {
