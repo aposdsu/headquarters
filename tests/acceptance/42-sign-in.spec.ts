@@ -39,12 +39,13 @@ import { click, control, needsDatabase, shot } from "./37-shell-helpers";
 //   account's id (used by the "expired by time" test).
 //
 // Each test makes its own member, so parallel tests share nothing. Sign-in
-// rate limits are per client address, so this file sends its own.
+// rate limits (3 per 10 seconds) are per client address, so each test sends its
+// own address.
 needsDatabase();
-test.use({
-  extraHTTPHeaders: {
-    "x-forwarded-for": `198.51.100.${1 + Math.floor(Math.random() * 250)}`,
-  },
+const randomAddress = () =>
+  `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`;
+test.beforeEach(async ({ context }) => {
+  await context.setExtraHTTPHeaders({ "x-forwarded-for": randomAddress() });
 });
 
 const PASSWORD = "a-long-made-up-password-for-tests";
@@ -456,7 +457,7 @@ test("Confirm changing the password with the right current password signs the me
   await context.addCookies(await freshSession(m.email));
   const other: BrowserContext = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
-    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.254" },
+    extraHTTPHeaders: { "x-forwarded-for": randomAddress() },
   });
   try {
     await other.addCookies(await freshSession(m.email));
