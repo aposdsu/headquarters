@@ -52,8 +52,27 @@ export function SignInForm() {
       password,
     });
     if (answer.ok) {
+      const next = localPath(query?.get("next") ?? null);
+      const data = answer.data as {
+        twoFactorRedirect?: boolean;
+        twoStepSetup?: boolean;
+      } | null;
+      // The rules require two-step sign-in, and it isn't set up yet.
+      if (data?.twoStepSetup) {
+        window.location.replace("/two-step/setup");
+        return;
+      }
+      // Two-step sign-in asks for a code next.
+      if (data?.twoFactorRedirect) {
+        router.push(
+          next === "/"
+            ? "/two-step"
+            : `/two-step?next=${encodeURIComponent(next)}`,
+        );
+        return;
+      }
       // A full load, so the proxy sees the new cookie and `/` is home.
-      window.location.replace(localPath(query?.get("next") ?? null));
+      window.location.replace(next);
       return;
     }
     if (answer.code === RESET_REQUIRED) {

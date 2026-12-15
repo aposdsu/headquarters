@@ -16,10 +16,11 @@ import {
   GoogleSignInBox,
   type GoogleBack,
 } from "./google-sign-in-box";
+import { TwoStepSection } from "./two-step-section";
 
-// Settings › You › Account: the "Email and password" box and, while
-// `google-sign-in` is on, the "Sign in with Google" box. Two-step sign-in has
-// no box here yet.
+// Settings › You › Account: the "Email and password" box, while
+// `google-sign-in` is on the "Sign in with Google" box, and the "Two-step
+// sign-in" box unless the system admin's rule for the member is Off.
 export const instant = false;
 
 type Props = {
@@ -97,6 +98,7 @@ export default async function AccountPage({ searchParams }: Props) {
           calendarConnected={Boolean(calendar)}
         />
       )}
+      <TwoStepSection memberId={access.memberId} timeZone={timeZone} />
     </div>
   );
 }

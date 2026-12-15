@@ -133,6 +133,11 @@ export const twoFactors = pgTable(
       .notNull()
       .default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    // When the authenticator app was set up or last changed, for Settings.
+    setUpAt: timestamp("set_up_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
   },
   (t) => [
     index("two_factor_user_id_idx").on(t.userId),

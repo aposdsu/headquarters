@@ -1,4 +1,4 @@
-import { Check, CircleAlert, type LucideIcon } from "lucide-react";
+import { Check, CircleAlert, Info, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -6,9 +6,15 @@ import { cn } from "@/lib/utils";
 // variant's muted background with its icon, and an optional action.
 
 const VARIANT: Record<
-  "attention" | "danger" | "success",
+  "info" | "attention" | "danger" | "success",
   { box: string; icon: string; Icon: LucideIcon }
 > = {
+  // Info has no -fg color of its own, so its icon is the link color.
+  info: {
+    box: "border-info-border bg-accent-muted",
+    icon: "text-link",
+    Icon: Info,
+  },
   attention: {
     box: "border-attention-border bg-attention-muted",
     icon: "text-attention-fg",

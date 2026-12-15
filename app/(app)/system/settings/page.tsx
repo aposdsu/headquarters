@@ -1,6 +1,17 @@
-import { Page } from "../../_shell/page-frame";
+import { SettingsList } from "../../(shell)/settings/frame";
+import TwoStepSettingsPage from "./two-step/page";
+import { systemSettingsGroups } from "./layout";
 
-// The system admin's Settings page. Its contents come with their own features.
-export default function SettingsPage() {
-  return <Page title="Settings" width="list" />;
+// Phones list the groups; tablet and desktop open the first one beside the
+// sub-navigation.
+export const instant = false;
+export default async function SettingsPage() {
+  return (
+    <>
+      <SettingsList groups={await systemSettingsGroups()} />
+      <div className="hidden md:block">
+        <TwoStepSettingsPage />
+      </div>
+    </>
+  );
 }

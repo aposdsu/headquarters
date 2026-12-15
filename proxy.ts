@@ -91,5 +91,7 @@ export const config = {
     "/groups/:path*",
     "/reset-required/:path*",
     "/permissions/:path*",
+    "/two-step/:path*",
+    "/settings/account/two-step/:path*",
   ],
 };
