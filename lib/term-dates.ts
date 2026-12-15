@@ -1,0 +1,36 @@
+// Term dates are "YYYY-MM-DD" with no time zone, so they're read and written
+// as text, never through Date (which would move them by the viewer's zone).
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+const parts = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return { y, month: MONTHS[m - 1], d };
+};
+
+/** "Aug 24, 2026". */
+export function shortDate(iso: string): string {
+  const { y, month, d } = parts(iso);
+  return `${month} ${d}, ${y}`;
+}
+
+/** "Jan 20 – May 15, 2027", or with both years when the term spans two. */
+export function termRange(startsOn: string, endsOn: string): string {
+  const a = parts(startsOn);
+  const b = parts(endsOn);
+  if (a.y !== b.y) return `${shortDate(startsOn)} – ${shortDate(endsOn)}`;
+  return `${a.month} ${a.d} – ${b.month} ${b.d}, ${b.y}`;
+}
