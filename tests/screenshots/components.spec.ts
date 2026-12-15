@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "./test";
 
 // One picture per example on /test/components, in light and dark mode at
@@ -177,10 +178,29 @@ test("sign in with Google: desktop", async ({ page }) => {
   await expect(page).toHaveScreenshot("google-sign-in-desktop.png");
 });
 
-test("sign-in screen", async ({ page }) => {
+// The sign-in page learns from the server whether to show its Google button,
+// so each shot pins the answer instead of depending on the switch.
+async function signInScreen(page: Page, googleOn: boolean) {
+  await page.route("**/api/google-sign-in", (route) =>
+    route.fulfill({ json: { on: googleOn } }),
+  );
   await page.goto("/test/components/sign-in");
-  await expect(page.getByTestId("sign-in-screen")).toHaveScreenshot(
+  const screen = page.getByTestId("sign-in-screen");
+  if (googleOn)
+    await screen.getByRole("button", { name: "Sign in with Google" }).waitFor();
+  else await page.waitForLoadState("networkidle");
+  return screen;
+}
+
+test("sign-in screen", async ({ page }) => {
+  await expect(await signInScreen(page, false)).toHaveScreenshot(
     "sign-in-screen.png",
+  );
+});
+
+test("sign-in screen: with Sign in with Google", async ({ page }) => {
+  await expect(await signInScreen(page, true)).toHaveScreenshot(
+    "sign-in-screen-google.png",
   );
 });
 
