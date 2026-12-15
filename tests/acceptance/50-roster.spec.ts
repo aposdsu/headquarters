@@ -199,7 +199,7 @@ test("Confirm switching to Cards shows each member as a card with name, pronouns
   if (isPhone(page)) {
     await expect(page).toHaveURL(new RegExp(`${profilePath(lex.id)}$`));
   } else {
-    await expect(page).toHaveURL(/\/members$/);
+    await expect(page).toHaveURL(/\/members(\?.*)?$/);
     await expect(pickedColumn(page)).toContainText(`Lex Quill${t}`);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
@@ -501,6 +501,8 @@ test("Confirm a member changes their own preferred first name, pronouns and phon
   await page.getByLabel(/phone/i).fill("555-0177");
   await shot(page, testInfo, "edit-profile");
   await click(page.getByRole("button", { name: /^Save/ }));
+  // Edit profile opens the profile once it has saved; leaving earlier aborts the save.
+  await expect(page).toHaveURL(new RegExp(`${profilePath(me.id)}$`));
 
   await page.goto(profilePath(me.id));
   await expect(
