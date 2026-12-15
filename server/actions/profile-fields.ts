@@ -51,6 +51,24 @@ type FieldInput = z.output<typeof fieldInput>;
 
 const NO_AUDIENCE = { accountTypeIds: [], groupIds: [], positionIds: [] };
 
+/** Who "Only some people" means; nobody chosen is refused. Empty for any other choice. */
+function audienceOf(input: FieldInput) {
+  if (input.visibility !== "some") return NO_AUDIENCE;
+  const audience = input.audience ?? NO_AUDIENCE;
+  if (
+    !audience.accountTypeIds.length &&
+    !audience.groupIds.length &&
+    !audience.positionIds.length
+  ) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      "audience",
+      "Choose the account types, groups or positions who can see it.",
+    );
+  }
+  return audience;
+}
+
 /** The settings a chapter field is saved with, or a refusal for the form. */
 function settings(input: FieldInput) {
   const options =
@@ -59,19 +77,7 @@ function settings(input: FieldInput) {
   if (input.kind === "choice" && options.length === 0) {
     throw new InvalidInput("options", "Add at least one option.");
   }
-  const audience =
-    input.visibility === "some" ? (input.audience ?? NO_AUDIENCE) : NO_AUDIENCE;
-  if (
-    input.visibility === "some" &&
-    !audience.accountTypeIds.length &&
-    !audience.groupIds.length &&
-    !audience.positionIds.length
-  ) {
-    throw new InvalidInput(
-      "audience",
-      "Choose the account types, groups or positions who can see it.",
-    );
-  }
+  const audience = audienceOf(input);
   if (input.whoEdits === "nobody") {
     throw new InvalidInput("whoEdits", "Choose who can edit it.");
   }
@@ -172,16 +178,11 @@ export const editProfileField = defineAction({
     if (whoEdits === "nobody" && field.whoEdits !== "nobody") {
       throw new InvalidInput("whoEdits", "Choose who can edit it.");
     }
-    const { audience, visibility } = settings({
-      ...input,
-      kind: "short-text",
-      whoEdits: "member-and-officers",
-    });
     await tx
       .update(profileFields)
       .set({
-        visibility,
-        audience,
+        visibility: input.visibility,
+        audience: audienceOf(input),
         whoDecides: input.whoDecides,
         whoEdits,
         askDuringOnboarding: input.askDuringOnboarding,

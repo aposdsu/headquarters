@@ -537,7 +537,8 @@ function WhoSelect({
       <DropdownMenuTrigger asChild>
         <Button
           variant="default"
-          aria-label={`Who can see ${owner} ${field.name.toLowerCase()}`}
+          // The current choice ends the name too, so it holds the visible text.
+          aria-label={`Who can see ${owner} ${field.name.toLowerCase()}: ${choiceLabel(value, field, onlyLabel)}`}
           className="w-full justify-start md:w-auto"
         >
           <Eye aria-hidden />
