@@ -27,7 +27,8 @@ export function ConfirmEmail() {
     confirmLink(token).then(
       (result) => {
         if (!result.ok) {
-          if (result.signedIn) router.replace("/settings/account?email=expired");
+          if (result.signedIn)
+            router.replace("/settings/account?email=expired");
           else setShown({ kind: "expired" });
           return;
         }

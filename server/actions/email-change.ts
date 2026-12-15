@@ -230,7 +230,6 @@ const confirm = defineAction({
       memberId: member.id,
       oldEmail: member.email,
       newEmail: pending.email,
-      byOfficer,
     });
     return {
       id: member.id,

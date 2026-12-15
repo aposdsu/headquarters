@@ -27,8 +27,7 @@ export async function showProfile(memberId: string | null) {
   // Officers who may force a reset see it on other members' profiles.
   const access = await getRequestAccess();
   let forceReset:
-    | { googleOnly: boolean; signIn: SignInEmail | null }
-    | undefined;
+    { googleOnly: boolean; signIn: SignInEmail | null } | undefined;
   if (
     access &&
     access.memberId !== profile.id &&
@@ -65,7 +64,9 @@ export async function showProfile(memberId: string | null) {
 }
 
 /** A member's sign-in email, for an officer changing it; null without an account. */
-export async function signInEmail(memberId: string): Promise<SignInEmail | null> {
+export async function signInEmail(
+  memberId: string,
+): Promise<SignInEmail | null> {
   const db = getDb();
   const [account] = await db
     .select({ id: accounts.id, email: accounts.email })

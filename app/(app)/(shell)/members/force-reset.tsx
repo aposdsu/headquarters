@@ -15,7 +15,10 @@ import {
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { forceReset } from "./actions";
-import { ChangeSignInEmailDialog, type SignInEmail } from "./change-sign-in-email";
+import {
+  ChangeSignInEmailDialog,
+  type SignInEmail,
+} from "./change-sign-in-email";
 
 // The "…" menu on a member's profile for officers who may force a password
 // reset: the reset and its confirmation, and changing the sign-in email.

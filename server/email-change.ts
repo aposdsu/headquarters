@@ -223,7 +223,12 @@ export async function resendEmailChange(
   await queueSideEffect(tx, {
     key: `${CONFIRM_KIND}:${memberId}:${sendId}`,
     kind: CONFIRM_KIND,
-    payload: { memberId, sendId, email: pending.email, url: confirmLink(token) },
+    payload: {
+      memberId,
+      sendId,
+      email: pending.email,
+      url: confirmLink(token),
+    },
   });
   return { ...pending, sentAt };
 }
@@ -268,9 +273,9 @@ export async function findEmailChangeByToken(
   return { ...read(row), memberId: row.identifier.slice(PREFIX.length) };
 }
 
-// The emails. Placeholder copy where DESIGN.md words only the officer's
-// change: the member's own change and the "changed" email to the old
-// address are not yet worded by the designer.
+// The emails. The designer has worded the ones for an officer's change; the
+// member's own change and the "changed" email to the old address are
+// placeholder copy, not yet worded by the designer.
 
 const Confirm = z.object({
   memberId: z.uuid(),
@@ -294,10 +299,10 @@ const Changed = z.object({
   confirmId: z.uuid(),
   oldEmail: z.string(),
   newEmail: z.string(),
-  byOfficer: z.boolean(),
 });
 
-async function firstNameOf(db: Database, memberId: string) {
+/** Who an email is to: their names, account and current sign-in email. */
+async function recipient(db: Database, memberId: string) {
   const [row] = await db
     .select({
       ...memberNameColumns,
@@ -330,13 +335,13 @@ export function sendConfirmEmail(send = sendEmails): Handler {
       findEmailChangeByToken(tx, token),
     );
     // Replaced, cancelled or already confirmed: the link no longer works.
-    const member = pending && (await firstNameOf(db, memberId));
+    const member = pending && (await recipient(db, memberId));
     if (pending && member) {
       const settings = await getChapterSettings(db);
       const app = appName(settings);
       const byOfficer = pending.requestedByMemberId !== memberId;
       const officer = byOfficer
-        ? (await firstNameOf(db, pending.requestedByMemberId))?.name
+        ? (await recipient(db, pending.requestedByMemberId))?.name
         : null;
       const google =
         byOfficer &&
@@ -379,11 +384,11 @@ export function sendNoticeEmail(send = sendEmails): Handler {
   return async ({ payload, db }) => {
     const { memberId, sendId, byMemberId, oldEmail, newEmail } =
       Notice.parse(payload);
-    const member = await firstNameOf(db, memberId);
+    const member = await recipient(db, memberId);
     if (!oldEmail || !member) return;
     const app = appName(await getChapterSettings(db));
     const officer =
-      (await firstNameOf(db, byMemberId))?.name ?? "A chapter officer";
+      (await recipient(db, byMemberId))?.name ?? "A chapter officer";
     const lines = [
       `Hi ${member.first},`,
       `${officer} asked to change the email you sign in to ${app} with to ${maskEmail(newEmail)}.`,
@@ -415,7 +420,6 @@ export async function queueChangedEmail(
     memberId: string;
     oldEmail: string;
     newEmail: string;
-    byOfficer: boolean;
   },
 ) {
   const confirmId = crypto.randomUUID();
@@ -429,7 +433,7 @@ export async function queueChangedEmail(
 export function sendChangedEmail(send = sendEmails): Handler {
   return async ({ payload, db }) => {
     const { memberId, confirmId, oldEmail, newEmail } = Changed.parse(payload);
-    const member = await firstNameOf(db, memberId);
+    const member = await recipient(db, memberId);
     if (!member) return;
     const app = appName(await getChapterSettings(db));
     const lines = [
