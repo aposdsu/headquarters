@@ -105,7 +105,7 @@ test("Confirm the system admin sees the database meters, the last backup and the
     await expect(
       page.getByText(/Last backup \w{3}, \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/),
     ).toBeVisible();
-    await expect(page.getByText("30 hours ago")).toBeVisible();
+    await expect(page.getByText("30 hours ago", { exact: true })).toBeVisible();
     for (const name of ["PostHog", "Vercel"]) {
       await expect(
         page.getByRole("link", { name: new RegExp(name) }),
@@ -131,7 +131,7 @@ test("Confirm a month on pace to run out shows Runs out early with the date, the
     "aria-valuetext",
     /Compute hours, 90 of 100 used, runs out early/,
   );
-  await expect(page.getByText("Runs out early")).toBeVisible();
+  await expect(page.getByText("Runs out early", { exact: true })).toBeVisible();
   await expect(
     page.getByText(/Runs out \w{3} \d{1,2} at this pace/),
   ).toBeVisible();
@@ -206,9 +206,11 @@ test("Confirm when Neon doesn't answer, the meters say Couldn't read with Try ag
   ).toBeVisible();
   await expect(meter(page, /Compute hours/)).toHaveCount(0);
   await expect(page.getByText(/Last backup /)).toBeVisible();
-  await expect(page.getByText("30 hours ago")).toBeVisible();
+  await expect(page.getByText("30 hours ago", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Vercel/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Couldn't read/ })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Couldn.t read/ }).first(),
+  ).toBeVisible();
   await checkAccessibility(page);
   await shot(page, testInfo, "neon-down");
 
@@ -245,8 +247,8 @@ test("Confirm a backup over 48 hours old shows Overdue with its hours, and no ba
 
   await setBackups([52]);
   await page.goto("/system");
-  await expect(page.getByText("Overdue")).toBeVisible();
-  await expect(page.getByText("52 hours ago")).toBeVisible();
+  await expect(page.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(page.getByText("52 hours ago", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Backup overdue/ }),
   ).toBeVisible();
@@ -254,8 +256,8 @@ test("Confirm a backup over 48 hours old shows Overdue with its hours, and no ba
 
   await setBackups([]);
   await page.goto("/system");
-  await expect(page.getByText("No backup yet")).toBeVisible();
-  await expect(page.getByText("Overdue")).toBeVisible();
+  await expect(page.getByText("No backup yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Overdue", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("heading", { level: 1, name: "System" }),
   ).toBeVisible();

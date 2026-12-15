@@ -24,6 +24,7 @@ import {
 import { getMenuSettings } from "@/server/menu-settings";
 import { newCount } from "@/server/notifications/read";
 import { can } from "@/server/permissions/check";
+import { memberSeesSystemPage } from "@/server/system-access";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
@@ -95,6 +96,8 @@ export async function loadShell(): Promise<Shell | null> {
         isAdmin: access.isAdmin,
         can: (p) => can(access, p),
         isOn: (f) => on.has(f),
+        canSeeSystemPage:
+          access.isAdmin && (await memberSeesSystemPage(db, actor.memberId)),
       },
       menuSettings,
     ),
