@@ -441,10 +441,11 @@ describe("Changing a switch", () => {
       lastName: "Tester",
       email: "tess@example.test",
     });
-    const [tester] = await w.db
-      .select()
-      .from(w.s.positions)
-      .where(w.eq(w.s.positions.groupId, w.s.TESTERS_GROUP_ID));
+    // The Testers group comes with the database; a position in it is made here.
+    const tester = await w.insert(w.s.positions, {
+      groupId: w.s.TESTERS_GROUP_ID,
+      name: "Early tester",
+    });
     await w.insert(w.s.positionHolders, {
       positionId: tester.id,
       memberId: holder.id,
