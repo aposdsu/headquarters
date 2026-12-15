@@ -580,6 +580,7 @@ describe("the groups-and-positions feature switch", () => {
       `update feature_switch set state = 'off' where name = $1`,
       [SWITCH],
     );
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
     const before = await w.read.listGroups(w.db, w.spring.id);
     const auditBefore = await w.auditRows();
     for (const r of [
