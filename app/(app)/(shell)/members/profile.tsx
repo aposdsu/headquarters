@@ -25,6 +25,11 @@ export type ProfileViewer = {
 
 const ONLY_YOU_AND_ROSTER = "Only you and roster officers can see this";
 
+/** Tablet and desktop: the left column (256px, 296px on desktop). */
+const LEFT = "md:float-left md:clear-left md:mb-4 md:w-64 lg:w-[296px]";
+/** Tablet and desktop: the main column, 24px right of the left one. */
+const RIGHT = "md:mb-4 md:ml-[280px] lg:ml-[320px]";
+
 export function MemberProfile({
   profile: p,
   viewer,
@@ -71,7 +76,7 @@ export function MemberProfile({
   // The full first name is shown only when a preferred one replaces it.
   const about =
     seesPrivate && p.preferredFirstName?.trim() ? (
-      <Box title="About" className="max-md:order-3">
+      <Box title="About" className={RIGHT}>
         <div className="flex gap-3 px-4 py-3">
           <span className="w-24 shrink-0 text-fg-muted md:w-[120px]">
             Full first name
@@ -86,7 +91,7 @@ export function MemberProfile({
 
   const positions =
     p.positionsHeld.length > 0 ? (
-      <Box title="Positions" className="max-md:order-5">
+      <Box title="Positions" className={RIGHT}>
         <ul className="divide-y divide-border-muted">
           {p.positionsHeld.map((h) => (
             <li key={`${h.group}/${h.name}`} className="px-4 py-3">
@@ -112,53 +117,48 @@ export function MemberProfile({
 
   return (
     <Page title={p.name} width="list" titleInContent>
-      {/* Phones show one column in DESIGN.md's order (header, Edit
-          profile, About, Contact, Positions), so both columns dissolve
-          into it there and each part takes its place. */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
-        <div className="flex flex-col gap-4 max-md:contents md:w-64 md:shrink-0 lg:w-[296px]">
-          <header className="flex flex-col items-center text-center max-md:order-1">
-            {/* 96px on phones and tablets, 128px on desktop (Avatar › Sizes). */}
-            <MemberAvatar
-              initials={p.initials}
-              size={96}
-              className="lg:size-32 lg:text-[40px]"
-            />
-            <h1
-              id="page-title"
-              tabIndex={-1}
-              className="mt-3 text-xl leading-7 font-semibold break-words lg:text-2xl lg:leading-8"
-            >
-              {p.name}
-            </h1>
-            {p.pronouns && (
-              <p className={cn("text-fg-muted", TYPE.small)}>{p.pronouns}</p>
-            )}
-            {(p.status || p.positions.length > 0) && (
-              <p className="mt-2 flex flex-wrap justify-center gap-2">
-                {p.status && <StatusLabel>{p.status.name}</StatusLabel>}
-                {p.positions.map((name) => (
-                  <StatusLabel key={name}>{name}</StatusLabel>
-                ))}
-              </p>
-            )}
-          </header>
-          {edit && <div className="max-md:order-2">{edit}</div>}
-          {contact.length > 0 && (
-            // Phones: a box. Tablet and desktop: the facts without one.
-            <Box title="Contact" bare className="max-md:order-4">
-              <ul className="divide-y divide-border-muted md:divide-y-0">
-                {contact}
-              </ul>
-            </Box>
+      {/* The parts are in phones' order (header, Edit profile, About,
+          Contact, Positions), so screen readers and Tab follow what's on
+          screen. Tablet and desktop float the header, Edit profile and
+          Contact into the left column beside the rest. */}
+      <div className="flex flex-col gap-4 md:block md:flow-root">
+        <header className={cn("flex flex-col items-center text-center", LEFT)}>
+          {/* 96px on phones and tablets, 128px on desktop (Avatar › Sizes). */}
+          <MemberAvatar
+            initials={p.initials}
+            size={96}
+            className="lg:size-32 lg:text-[40px]"
+          />
+          <h1
+            id="page-title"
+            tabIndex={-1}
+            className="mt-3 text-xl leading-7 font-semibold break-words lg:text-2xl lg:leading-8"
+          >
+            {p.name}
+          </h1>
+          {p.pronouns && (
+            <p className={cn("text-fg-muted", TYPE.small)}>{p.pronouns}</p>
           )}
-        </div>
-        {(about || positions) && (
-          <div className="flex min-w-0 flex-1 flex-col gap-4 max-md:contents">
-            {about}
-            {positions}
-          </div>
+          {(p.status || p.positions.length > 0) && (
+            <p className="mt-2 flex flex-wrap justify-center gap-2">
+              {p.status && <StatusLabel>{p.status.name}</StatusLabel>}
+              {p.positions.map((name) => (
+                <StatusLabel key={name}>{name}</StatusLabel>
+              ))}
+            </p>
+          )}
+        </header>
+        {edit && <div className={LEFT}>{edit}</div>}
+        {about}
+        {contact.length > 0 && (
+          // Phones: a box. Tablet and desktop: the facts without one.
+          <Box title="Contact" bare className={LEFT}>
+            <ul className="divide-y divide-border-muted md:divide-y-0">
+              {contact}
+            </ul>
+          </Box>
         )}
+        {positions}
       </div>
     </Page>
   );
