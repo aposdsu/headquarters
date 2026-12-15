@@ -12,9 +12,12 @@
 // request closed after its preview ran, also leaves it out of step with main.
 // The fix each time is to wipe it and migrate from scratch: a preview built
 // with RESET_PREVIEW_DATABASE=1 does that (the preview workflow's
-// reset_database option sets it). It refuses outside a Vercel preview build.
+// reset_database option sets it), then seeds the made-up chapter again, since
+// local development uses the same database. It refuses outside a Vercel
+// preview build.
 // A Neon branch per preview would remove this, if it starts happening often.
 
+import { execFileSync } from "node:child_process";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
@@ -47,3 +50,5 @@ try {
 } finally {
   await client.end();
 }
+if (reset)
+  execFileSync(process.execPath, ["scripts/seed.ts"], { stdio: "inherit" });

@@ -9,8 +9,10 @@ name: preview
 #
 # All previews share one test database. When a renumbered migration leaves it
 # out of step ("relation already exists"), run this by hand with "Wipe the
-# preview database first" ticked; the build's migration step then wipes it and
-# recreates every table from the pull request's migrations:
+# preview database first" ticked; the build's migration step then wipes it,
+# recreates every table from the pull request's migrations and seeds the
+# made-up chapter. Local development uses the same database, so its data goes
+# too:
 #   gh workflow run preview.yml -f pr=<number> -f reset_database=true
 
 on:
@@ -23,7 +25,7 @@ on:
         required: true
         type: number
       reset_database:
-        description: Wipe the preview database first (test data only)
+        description: Wipe and re-seed the shared development database first (previews and local development use it)
         type: boolean
         default: false
 
