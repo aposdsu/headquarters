@@ -3,9 +3,11 @@ import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { notifications, members } from "../db/schema.ts";
 import { sendEmails } from "../email/send.ts";
+import { isOn } from "../features/check.ts";
 import type { GoogleDeps } from "../google/client.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { appUrl } from "../jobs/qstash.ts";
+import { loadAccess } from "../permissions/check.ts";
 import { plainText, type TextPart } from "./model.ts";
 
 // The email for a notification (DESIGN.md › Notification wording › Email),
@@ -22,6 +24,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
     const { notificationId, subject } = payload.parse(raw);
     const [row] = await db
       .select({
+        memberId: notifications.memberId,
         parts: notifications.parts,
         firstName: members.firstName,
         lastName: members.lastName,
@@ -32,6 +35,13 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
       .where(eq(notifications.id, notificationId));
     // Deleted since, or a member with no email yet: nothing to send.
     if (!row?.address) return;
+    // The email's link opens the notifications page, so while the switch is
+    // off for this member nothing is sent (docs/adr/0013).
+    if (
+      !(await isOn(db, "notifications", await loadAccess(db, row.memberId)))
+    ) {
+      return;
+    }
 
     const parts = row.parts as TextPart[];
     const open = appUrl(`/notifications/open/${notificationId}`);

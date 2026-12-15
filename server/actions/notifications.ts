@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import { notificationSeen, notifications } from "../db/schema.ts";
@@ -19,25 +19,34 @@ import { defineAction, NotFound } from "./define.ts";
  */
 export const markNotificationsRead = defineAction({
   name: "notifications.read",
-  input: z.object({ ids: z.array(z.uuid()).max(200) }),
+  input: z.object({
+    ids: z.array(z.uuid()).max(200),
+    /** Also everything unread that arrived up to this moment: what the page loaded past its first batch. */
+    upTo: z.iso.datetime().optional(),
+  }),
   permission: "any-member",
   feature: "notifications",
   run: async ({ tx, actor, input }) => {
     const at = now();
-    const marked =
-      input.ids.length === 0
-        ? []
-        : await tx
-            .update(notifications)
-            .set({ readAt: at })
-            .where(
-              and(
-                eq(notifications.memberId, actor.memberId),
-                inArray(notifications.id, input.ids),
-                isNull(notifications.readAt),
-              ),
-            )
-            .returning({ id: notifications.id });
+    const listed =
+      input.ids.length > 0 ? inArray(notifications.id, input.ids) : undefined;
+    const earlier = input.upTo
+      ? lte(notifications.createdAt, new Date(input.upTo))
+      : undefined;
+    const which = listed && earlier ? or(listed, earlier) : (listed ?? earlier);
+    const marked = !which
+      ? []
+      : await tx
+          .update(notifications)
+          .set({ readAt: at })
+          .where(
+            and(
+              eq(notifications.memberId, actor.memberId),
+              which,
+              isNull(notifications.readAt),
+            ),
+          )
+          .returning({ id: notifications.id });
     await tx
       .insert(notificationSeen)
       .values({ memberId: actor.memberId, seenAt: at })

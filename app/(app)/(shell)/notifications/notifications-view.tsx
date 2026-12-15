@@ -96,7 +96,7 @@ export function NotificationsView({
   today: string;
   nowIso: string;
 }) {
-  const { setCount } = useBellCount();
+  const { count: bellCount, setCount } = useBellCount();
   const [items, setItems] = useState(initial.items);
   const [hasMore, setHasMore] = useState(initial.hasMore);
   const [filters, setFilters] = useState<NotificationFilters>(NO_FILTERS);
@@ -148,11 +148,18 @@ export function NotificationsView({
       .filter((i) => i.isNew && !markedRead.current.has(i.id))
       .map((i) => i.id)
       .slice(0, 200);
-    if (ids.length === 0 && !unseen.current) return;
+    // A visit with nothing new writes nothing.
+    if (ids.length === 0 && !(unseen.current && bellCount > 0)) return;
     for (const id of ids) markedRead.current.add(id);
     const wasUnseen = unseen.current;
     unseen.current = false;
-    void saved(readNotifications({ ids })).then((ok) => {
+    // The first batch shows only 50; opening the page also clears what was
+    // unread further down, as of when the page loaded.
+    const upTo =
+      wasUnseen && filterCount(state.current.filters) === 0
+        ? nowIso
+        : undefined;
+    void saved(readNotifications({ ids, upTo })).then((ok) => {
       if (ok) {
         // What's held back is still new: the bell keeps counting it.
         setCount(state.current.held.length);
@@ -161,7 +168,7 @@ export function NotificationsView({
       for (const id of ids) markedRead.current.delete(id);
       unseen.current = wasUnseen;
     });
-  }, [looking, items, setCount]);
+  }, [looking, items, bellCount, nowIso, setCount]);
 
   // ---- New ones arrive live ----
   const checkForNew = useCallback(async () => {
@@ -376,6 +383,16 @@ export function NotificationsView({
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
+
+      {/* Placeholder copy. The list and its links work without JavaScript; the
+          buttons on a row, Filter, newer and older notifications don't, so say
+          so (as Search and Settings do). */}
+      <noscript>
+        <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+          The buttons on a notification, Filter and loading more need
+          JavaScript. Turn it on in your browser to use them.
+        </p>
+      </noscript>
 
       {held.length > 0 && (
         <button
