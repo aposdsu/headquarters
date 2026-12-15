@@ -16,7 +16,7 @@ import { plural } from "../groups/parts";
 import { dropGrant } from "./actions";
 import { grantLine, HolderAvatar, kindName } from "./parts";
 
-type Tab = "roles" | "grants";
+type Tab = "roles" | "grants" | "admins";
 
 /**
  * The primary action, which follows the tab: "New role" or "Grant a role".
@@ -28,7 +28,7 @@ export function PrimaryAction({
   variant,
   className,
 }: {
-  tab: Tab;
+  tab: Exclude<Tab, "admins">;
   variant: "primary" | "default";
   className?: string;
 }) {
@@ -62,10 +62,11 @@ export function PermissionTabs({
       tabs={[
         { value: "roles", label: "Roles", count: counts.roles },
         { value: "grants", label: "Grants", count: counts.grants },
+        { value: "admins", label: "Admins", count: counts.admins },
       ]}
       value={tab}
       onChange={(v) =>
-        router.push(v === "grants" ? "/permissions?tab=grants" : "/permissions")
+        router.push(v === "roles" ? "/permissions" : `/permissions?tab=${v}`)
       }
       className="mt-2 border-b border-border-default max-md:-mx-4 max-md:px-4"
     />

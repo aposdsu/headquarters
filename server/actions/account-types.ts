@@ -143,6 +143,7 @@ export const editAccountType = defineAction({
   input: z.object({ id: z.uuid(), ...fields }),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx);
     const self = types.find((t) => t.id === input.id);
@@ -205,6 +206,7 @@ export const deleteAccountType = defineAction({
   input: z.object({ id: z.uuid() }),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx);
     const type = types.find((t) => t.id === input.id);

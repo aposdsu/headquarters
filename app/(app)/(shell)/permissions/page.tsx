@@ -3,20 +3,34 @@ import Link from "next/link";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
-import { getRequestAccess } from "@/server/request";
-import { audiences, holderKey, listGrants, listRoles } from "@/server/roles";
+import { pickerMembers } from "@/server/groups";
+import { whoCanChangePermissions } from "@/server/permissions/last-admin";
+import { getRequestAccess, getRequestViewer } from "@/server/request";
+import {
+  audiences,
+  holderKey,
+  listAdmins,
+  type AdminRow,
+  listGrants,
+  listRoles,
+} from "@/server/roles";
 import { listTerms, termForToday } from "@/server/terms";
 import { Page } from "../../_shell/page-frame";
 import { plural } from "../groups/parts";
 import { NoPermission } from "../settings/frame";
+import { dropAdmin, makeAdmin } from "./actions";
+import { AddAdmin, AdminsBox } from "./admins";
 import { NeedsJavaScript } from "./parts";
 import { GrantsTab, PermissionTabs, PrimaryAction } from "./tabs";
 
-// Permissions: the Roles tab (the built-in admin role, then every role) and
-// the Grants tab (one term's grants). The tab and term are in the address.
+// Permissions: the Roles tab (the built-in admin role, then every role), the
+// Grants tab (one term's grants) and the Admins tab. The tab and term are in
+// the address.
 export const instant = false;
 
 export default async function PermissionsPage({
@@ -32,12 +46,14 @@ export default async function PermissionsPage({
     );
   }
   const params = await searchParams;
-  const tab = params.tab === "grants" ? "grants" : "roles";
+  const tab =
+    params.tab === "grants" || params.tab === "admins" ? params.tab : "roles";
   const db = getDb();
-  const [roles, terms, today] = await Promise.all([
+  const [roles, terms, today, admins] = await Promise.all([
     listRoles(db),
     listTerms(db),
     termForToday(db),
+    listAdmins(db),
   ]);
   const term =
     terms.find((t) => t.id === params.term) ??
@@ -47,19 +63,29 @@ export default async function PermissionsPage({
     ? await Promise.all([listGrants(db, term.id), audiences(db, term.id)])
     : [[], new Map<string, string[]>()];
 
+  const adminsTab = tab === "admins" ? await adminsTabData(db, admins) : null;
+  const primary = (variant: "primary" | "default", className: string) =>
+    adminsTab ? (
+      <AddAdmin
+        variant="chapter"
+        people={adminsTab.people}
+        add={makeAdmin}
+        buttonVariant={variant}
+        className={className}
+      />
+    ) : (
+      tab !== "admins" && (
+        <PrimaryAction tab={tab} variant={variant} className={className} />
+      )
+    );
+
   return (
     <Page
       title="Permissions"
       width="list"
-      actions={
-        <PrimaryAction tab={tab} variant="primary" className="max-md:hidden" />
-      }
+      actions={primary("primary", "max-md:hidden")}
     >
-      <PrimaryAction
-        tab={tab}
-        variant="default"
-        className="mt-4 w-full md:hidden"
-      />
+      {primary("default", "mt-4 w-full md:hidden")}
       {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
         Changing tabs and terms, making roles and granting them need JavaScript.
@@ -67,10 +93,22 @@ export default async function PermissionsPage({
       </NeedsJavaScript>
       <PermissionTabs
         tab={tab}
-        counts={{ roles: roles.length + 1, grants: grants.length }}
+        counts={{
+          roles: roles.length + 1,
+          grants: grants.length,
+          admins: admins.length,
+        }}
       />
       <div className="mt-4">
-        {tab === "roles" ? (
+        {adminsTab ? (
+          <AdminsBox
+            variant="chapter"
+            admins={adminsTab.admins}
+            last={adminsTab.last}
+            remove={dropAdmin}
+            hint="Admins can change everyone's permissions. The role has no term, and hand-overs never change it."
+          />
+        ) : tab === "roles" ? (
           <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
             <RoleRow
               href="/permissions/roles/admin"
@@ -134,4 +172,29 @@ function RoleRow({
       </Link>
     </li>
   );
+}
+
+/**
+ * The Admins tab: each admin's row, the only person who can change
+ * permissions when that's one admin (their row offers nothing), and everyone
+ * with an HQ account who isn't an admin yet, for Add an admin.
+ */
+async function adminsTabData(db: ReturnType<typeof getDb>, admins: AdminRow[]) {
+  const viewer = await getRequestViewer();
+  const [can, everyone, { timeZone }] = await Promise.all([
+    whoCanChangePermissions(db),
+    viewer ? pickerMembers(db, viewer) : [],
+    getChapterSettings(db),
+  ]);
+  const ids = new Set(admins.map((a) => a.memberId));
+  return {
+    admins: admins.map((a) => ({
+      memberId: a.memberId,
+      name: a.name,
+      initials: a.initials,
+      meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d, yyyy")} · added by ${a.addedBy?.name ?? "the system admin"}`,
+    })),
+    last: can.size === 1 && ids.has([...can][0]) ? [...can][0] : null,
+    people: everyone.filter((m) => !ids.has(m.id)),
+  };
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { addAdmin, removeAdmin } from "@/server/actions/admins";
 import type { Action } from "@/server/actions/define";
 import {
   createRole,
@@ -26,3 +27,7 @@ export const saveRole = async (input: unknown) => run(updateRole, input);
 export const removeRole = async (input: unknown) => run(deleteRole, input);
 export const newGrant = async (input: unknown) => run(grantRole, input);
 export const dropGrant = async (input: unknown) => run(removeGrant, input);
+export const makeAdmin = async (input: { memberId: string }) =>
+  run(addAdmin, input);
+export const dropAdmin = async (input: { memberId: string }) =>
+  run(removeAdmin, input);

@@ -1,7 +1,13 @@
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { auditLog } from "../db/schema.ts";
+import { loadMemberNames } from "../members/name.ts";
+import {
+  lastAdminMessage,
+  whoCanChangePermissions,
+} from "../permissions/last-admin.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import type { Permission } from "../permissions/list.ts";
 import { isOn } from "../features/check.ts";
@@ -83,6 +89,13 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   feature?: Feature;
   /**
+   * The work could take "Change permissions" away from someone (removing an
+   * admin, a grant or a position holder, locking someone out). It's undone
+   * with the one last-admin refusal when it leaves nobody who can change
+   * permissions.
+   */
+  lastAdminCheck?: true;
+  /**
    * The work. Runs inside the transaction; throw to undo everything. Throw
    * `NotFound` for a record that doesn't exist, or `InvalidInput` for input
    * that can't be done now, to refuse instead of failing.
@@ -105,6 +118,23 @@ type Refusal = Exclude<ActionResult<never>, { ok: true }>;
 type Checked<S extends z.ZodType> =
   { ok: true; actor: Actor; input: z.output<S> } | Refusal;
 
+function parse<S extends z.ZodType>(
+  schema: S,
+  raw: unknown,
+): { ok: true; input: z.output<S> } | Refusal {
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return { ok: true, input: parsed.data };
+  const { fieldErrors, formErrors } = z.flattenError(parsed.error);
+  return {
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: {
+      ...(formErrors.length ? { "": formErrors } : {}),
+      ...(fieldErrors as Record<string, string[]>),
+    },
+  };
+}
+
 /** Steps 1 to 3: who is asking, the feature switch, the input and the permission. */
 async function check<S extends z.ZodType>(
   spec: Pick<
@@ -126,19 +156,9 @@ async function check<S extends z.ZodType>(
     return { ok: false, error: "not-found" };
   }
 
-  const parsed = spec.input.safeParse(raw);
-  if (!parsed.success) {
-    const { fieldErrors, formErrors } = z.flattenError(parsed.error);
-    return {
-      ok: false,
-      error: "invalid-input",
-      fieldErrors: {
-        ...(formErrors.length ? { "": formErrors } : {}),
-        ...(fieldErrors as Record<string, string[]>),
-      },
-    };
-  }
-  const input = parsed.data;
+  const parsed = parse(spec.input, raw);
+  if (!parsed.ok) return parsed;
+  const { input } = parsed;
 
   // Refusals happen before the transaction, so they never hold a connection
   // open or change anything.
@@ -159,38 +179,95 @@ export function defineAction<S extends z.ZodType, T>(
     const checked = await check(spec, db, actor, raw);
     if (!checked.ok) return checked;
     const { actor: caller, input } = checked;
-
-    try {
-      let queued = false;
-      const data = await db.transaction(async (tx) => {
-        const result = await spec.run({ tx, actor: caller, input });
-        const entry = spec.audit(input, result);
-        if (entry) {
-          await tx.insert(auditLog).values({
-            at: now(),
-            actorMemberId: caller.memberId,
-            action: spec.name,
-            ...entry,
-          });
-        }
-        queued = queuedWorkIn(tx);
-        return result;
-      });
-      // Work queued in the outbox goes out once the change has committed.
-      if (queued) await deliverSoon();
-      return { ok: true, data };
-    } catch (error) {
-      if (error instanceof NotFound) return { ok: false, error: "not-found" };
-      if (error instanceof InvalidInput) {
-        return {
-          ok: false,
-          error: "invalid-input",
-          fieldErrors: { [error.field]: [error.message] },
-        };
-      }
-      throw error;
-    }
+    return perform(db, spec, caller.memberId, input, (tx) =>
+      spec.run({ tx, actor: caller, input }),
+    );
   };
+}
+
+export type SystemActionSpec<S extends z.ZodType, T> = Pick<
+  ActionSpec<S, T>,
+  "name" | "input" | "audit" | "lastAdminCheck"
+> & {
+  run: (ctx: { tx: Database; input: z.output<S> }) => Promise<T>;
+};
+
+/**
+ * An action for the system admin login, which is no member, so it has no
+ * permissions to check and its audit entries have no actor member ("System
+ * admin" in the audit log). Its caller must have checked the visit is the
+ * system admin's (systemAdminVisit) first.
+ */
+export function defineSystemAction<S extends z.ZodType, T>(
+  spec: SystemActionSpec<S, T>,
+): (db: Database, input: unknown) => Promise<ActionResult<T>> {
+  return async (db, raw) => {
+    const parsed = parse(spec.input, raw);
+    if (!parsed.ok) return parsed;
+    const { input } = parsed;
+    return perform(db, spec, null, input, (tx) => spec.run({ tx, input }));
+  };
+}
+
+/** Step 4 on: the work and its audit entry in one transaction, and its refusals. */
+async function perform<S extends z.ZodType, T>(
+  db: Database,
+  spec: Pick<ActionSpec<S, T>, "name" | "audit" | "lastAdminCheck">,
+  actorMemberId: string | null,
+  input: z.output<S>,
+  run: (tx: Database) => Promise<T>,
+): Promise<ActionResult<T>> {
+  try {
+    let queued = false;
+    const data = await db.transaction(async (tx) => {
+      const result = spec.lastAdminCheck
+        ? await keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
+        : await run(tx);
+      const entry = spec.audit(input, result);
+      if (entry) {
+        await tx.insert(auditLog).values({
+          at: now(),
+          actorMemberId,
+          action: spec.name,
+          ...entry,
+        });
+      }
+      queued = queuedWorkIn(tx);
+      return result;
+    });
+    // Work queued in the outbox goes out once the change has committed.
+    if (queued) await deliverSoon();
+    return { ok: true, data };
+  } catch (error) {
+    if (error instanceof NotFound) return { ok: false, error: "not-found" };
+    if (error instanceof InvalidInput) {
+      return {
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { [error.field]: [error.message] },
+      };
+    }
+    throw error;
+  }
+}
+
+async function keepingSomeoneWhoCanChangePermissions<T>(
+  tx: Database,
+  run: () => Promise<T>,
+): Promise<T> {
+  // One of these at a time across HQ: otherwise two admins removing each
+  // other at once would each still see the other and both go through.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-admin'))`);
+  const before = await whoCanChangePermissions(tx);
+  const result = await run();
+  if (before.size > 0 && (await whoCanChangePermissions(tx)).size === 0) {
+    // ponytail: names one person even when a change took it from several at
+    // once; the refusal's words only have the one-person form.
+    const [first] = before;
+    const name = (await loadMemberNames(tx, [first])).get(first)?.name ?? "";
+    throw new InvalidInput("", lastAdminMessage(name));
+  }
+  return result;
 }
 
 export type ReadSpec<S extends z.ZodType, T> = Pick<

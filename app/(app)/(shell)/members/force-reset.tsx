@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Flash } from "@/components/ui/flash";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,12 +31,19 @@ export function ForceResetMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The last-admin refusal, shown above the buttons.
+  const [refused, setRefused] = useState<string | null>(null);
 
   async function reset() {
     if (busy) return;
     setBusy(true);
     try {
       const result = await within15s(forceReset({ memberId }));
+      if (!result.ok && result.error === "invalid-input") {
+        setRefused(Object.values(result.fieldErrors).flat()[0] ?? null);
+        setBusy(false);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
       toast.success(
         `Password reset. ${name.split(" ")[0]} was emailed a link.`,
@@ -60,7 +68,10 @@ export function ForceResetMenu({
         <DropdownMenuContent align="end">
           <DropdownMenuItem
             disabled={googleOnly}
-            onSelect={() => setOpen(true)}
+            onSelect={() => {
+              setRefused(null);
+              setOpen(true);
+            }}
           >
             <KeyRound aria-hidden />
             <span className="flex flex-col">
@@ -91,7 +102,11 @@ export function ForceResetMenu({
             </>
           }
         >
-          {null}
+          {refused && (
+            <Flash variant="danger" className="whitespace-pre-line">
+              {refused}
+            </Flash>
+          )}
         </DialogContent>
       </Dialog>
     </>

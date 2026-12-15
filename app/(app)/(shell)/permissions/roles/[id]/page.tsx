@@ -41,7 +41,13 @@ export default async function RolePage({
             Admins have every permission. The role is given by name on the
             Admins tab and has no term.
           </p>
-          {/* The Admins tab comes with the admin role's own pages. */}
+          <Link
+            href="/permissions?tab=admins"
+            prefetch={false}
+            className="text-link"
+          >
+            Go to Admins
+          </Link>
         </div>
       </Page>
     );
