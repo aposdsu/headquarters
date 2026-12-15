@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { PageFrame } from "@/app/(app)/_shell/page-frame";
+import { WaitsForSwitch } from "@/components/waits-for-switch";
 import { RequirementExamples } from "./requirement-examples";
 
 // Test-only: fixed examples of HQ's components, for the screenshot tests in
@@ -25,6 +27,21 @@ export default async function ComponentExamplesPage() {
         <p>Fixture example</p>
       </section>
       <RequirementExamples />
+      <section
+        data-testid="page-title-testing"
+        aria-label="Page title for a feature being tested"
+      >
+        <PageFrame title="Calendar reading" width="list" testing />
+      </section>
+      <section
+        data-testid="page-title-plain"
+        aria-label="Page title for a feature that is out"
+      >
+        <PageFrame title="Events" width="list" />
+      </section>
+      <section aria-label="A setting that waits for a switch">
+        <WaitsForSwitch what="Two-step sign-in for members" />
+      </section>
     </main>
   );
 }
