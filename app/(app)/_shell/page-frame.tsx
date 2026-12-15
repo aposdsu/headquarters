@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { StatusLabel } from "@/components/ui/status-label";
+import { featureForPath } from "@/server/features/list";
 import { parentOf } from "@/server/menu";
 import { useShell } from "./nav";
 
@@ -21,19 +23,7 @@ const WIDTH = {
   reading: "max-w-[720px]",
 };
 
-/**
- * A page inside the shell: its header row
- * with the way back on desktop for a page below a top-level one, then
- * the page's content at its width. Phones and tablets show the way back in
- * the app bar instead.
- */
-export function Page({
-  title,
-  width,
-  actions,
-  titleInContent = false,
-  children,
-}: {
+type FrameProps = {
   title: string;
   width: keyof typeof WIDTH;
   /** The header row's buttons, right-aligned on the title's line. */
@@ -44,8 +34,41 @@ export function Page({
    */
   titleInContent?: boolean;
   children?: ReactNode;
+};
+
+/**
+ * A page inside the shell: its header row
+ * with the way back on desktop for a page below a top-level one, then
+ * the page's content at its width. Phones and tablets show the way back in
+ * the app bar instead. A page whose feature is on only for some people,
+ * the member among them, shows a "Testing" label after its title.
+ */
+export function Page(props: FrameProps) {
+  const pathname = usePathname();
+  const { menu, testing } = useShell();
+  const feature = featureForPath(pathname);
+  return (
+    <PageFrame
+      {...props}
+      parent={parentOf(pathname, menu)}
+      testing={feature !== null && testing.includes(feature)}
+    />
+  );
+}
+
+/** The page frame's drawing, which needs nothing from the shell. */
+export function PageFrame({
+  title,
+  width,
+  actions,
+  titleInContent = false,
+  parent,
+  testing = false,
+  children,
+}: FrameProps & {
+  parent?: ReturnType<typeof parentOf>;
+  testing?: boolean;
 }) {
-  const parent = parentOf(usePathname(), useShell().menu);
   const back = parent && (
     <span className="hidden items-center gap-2 text-xs leading-[18px] lg:flex">
       <Link href={parent.href} className="flex items-center text-link">
@@ -73,6 +96,7 @@ export function Page({
           >
             {title}
           </h1>
+          {testing && <StatusLabel>Testing</StatusLabel>}
           {actions && (
             <div className="ml-auto flex shrink-0 items-center gap-2">
               {actions}

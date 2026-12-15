@@ -13,7 +13,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import type { Access } from "../permissions/check.ts";
-import type { Feature } from "./list.ts";
+import { FEATURES, type Feature } from "./list.ts";
 
 type State = "off" | "some" | "everyone";
 
@@ -125,6 +125,28 @@ export async function isOn(
     (access.accountTypeId !== null &&
       s.accountTypeIds.has(access.accountTypeId))
   );
+}
+
+/**
+ * The features that are on for this member only because they were chosen: the
+ * ones whose pages show the "Testing" label. Empty while the test-only
+ * override forces the switches.
+ */
+export async function testingFeatures(
+  db: Database,
+  access: Access | null,
+): Promise<Feature[]> {
+  if (!access || forcedSwitches() !== null) return [];
+  const testing: Feature[] = [];
+  for (const { name } of FEATURES) {
+    if (
+      (await switchState(db, name)) === "some" &&
+      (await isOn(db, name, access))
+    ) {
+      testing.push(name);
+    }
+  }
+  return testing;
 }
 
 /**

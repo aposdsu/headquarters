@@ -17,6 +17,17 @@ for (const id of ["requirement-labels", "color-field", "duration-field"]) {
   });
 }
 
+for (const id of [
+  "page-title-testing",
+  "page-title-plain",
+  "waits-for-switch",
+]) {
+  test(`feature switches: ${id}`, async ({ page }) => {
+    await page.goto("/test/components");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
 test("signed-in shell: app bar and tab bar", async ({ page }) => {
   await page.goto("/test/components/shell");
   await expect(page).toHaveScreenshot("shell.png");
