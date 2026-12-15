@@ -121,7 +121,7 @@ export function MemberProfile({
           Contact, Positions), so screen readers and Tab follow what's on
           screen. Tablet and desktop float the header, Edit profile and
           Contact into the left column beside the rest. */}
-      <div className="flex flex-col gap-4 md:block md:flow-root">
+      <div className="flex flex-col gap-4 md:flow-root">
         <header className={cn("flex flex-col items-center text-center", LEFT)}>
           {/* 96px on phones and tablets, 128px on desktop (Avatar › Sizes). */}
           <MemberAvatar
