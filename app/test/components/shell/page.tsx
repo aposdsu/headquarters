@@ -32,6 +32,7 @@ export default async function ShellExamplePage() {
           email: "avery.lin@example.test",
         },
         collapsed: false,
+        googleWarning: null,
       }}
     >
       <Page title="Home" width="full" />

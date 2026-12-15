@@ -1,0 +1,79 @@
+import { and, eq, isNull, sql } from "drizzle-orm";
+import type { Database } from "../db/index.ts";
+import { googleConnections, members, outbox } from "../db/schema.ts";
+import { GoogleConnectionBroken } from "./client.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { addressIn } from "./connect.ts";
+import type { GoogleAccount } from "./tokens.ts";
+
+// What the Google connection screen and the admins' warning show about each
+// of HQ's two accounts (DESIGN.md › Google connection).
+
+export type AccountStatus = {
+  account: GoogleAccount;
+  /** The address the account must be signed in as; null until the chapter sets it. */
+  address: string | null;
+  state: "never" | "connected" | "broken";
+  connectedAt: Date | null;
+  /** The member who signed in as it, as their name. */
+  connectedBy: string | null;
+  brokenAt: Date | null;
+  /** Email or calendar changes held back until the account is connected again. */
+  waiting: number;
+};
+
+/**
+ * Outbox rows that stopped because this account isn't connected: pending, and
+ * last tried while it was broken (GoogleConnectionBroken's message, which
+ * processOutbox records for work that is Waiting).
+ */
+export async function countWaiting(
+  db: Database,
+  account: GoogleAccount,
+): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(outbox)
+    .where(
+      and(
+        isNull(outbox.doneAt),
+        eq(outbox.lastError, new GoogleConnectionBroken(account).message),
+      ),
+    );
+  return row.n;
+}
+
+export async function loadGoogleStatus(
+  db: Database,
+): Promise<Record<GoogleAccount, AccountStatus>> {
+  const rows = await db
+    .select({
+      account: googleConnections.account,
+      connectedAt: googleConnections.connectedAt,
+      brokenAt: googleConnections.brokenAt,
+      firstName: members.firstName,
+      lastName: members.lastName,
+    })
+    .from(googleConnections)
+    .leftJoin(members, eq(members.id, googleConnections.connectedBy));
+  // Read once for both accounts.
+  const settings = await getChapterSettings(db);
+  const status = async (account: GoogleAccount): Promise<AccountStatus> => {
+    const row = rows.find((r) => r.account === account);
+    const waiting = row?.brokenAt ? await countWaiting(db, account) : 0;
+    return {
+      account,
+      address: addressIn(settings, account),
+      state: !row ? "never" : row.brokenAt ? "broken" : "connected",
+      connectedAt: row?.connectedAt ?? null,
+      connectedBy: row?.firstName ? `${row.firstName} ${row.lastName}` : null,
+      brokenAt: row?.brokenAt ?? null,
+      waiting,
+    };
+  };
+  const [sending, calendar] = await Promise.all([
+    status("sending"),
+    status("calendar"),
+  ]);
+  return { sending, calendar };
+}

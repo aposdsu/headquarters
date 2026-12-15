@@ -18,6 +18,8 @@ export type GoogleConnection = {
   scopes: string[];
   status: "connected" | "broken";
   connectedAt: Date;
+  /** The admin who signed in as the account, or null if unknown or deleted. */
+  connectedBy: string | null;
   brokenAt: Date | null;
 };
 
@@ -32,6 +34,7 @@ export async function saveGoogleConnection(
     email: string;
     refreshToken: string;
     scopes: string[];
+    connectedBy?: string | null;
   },
   env: Env = process.env,
 ): Promise<void> {
@@ -41,6 +44,7 @@ export async function saveGoogleConnection(
     scopes: connection.scopes,
     refreshToken: encrypt(connection.refreshToken, key(env)),
     connectedAt: now(),
+    connectedBy: connection.connectedBy ?? null,
     brokenAt: null,
   };
   await db
@@ -64,6 +68,7 @@ export async function getGoogleConnection(
     scopes: row.scopes,
     status: row.brokenAt ? "broken" : "connected",
     connectedAt: row.connectedAt,
+    connectedBy: row.connectedBy,
     brokenAt: row.brokenAt,
   };
 }

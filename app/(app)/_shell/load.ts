@@ -10,6 +10,9 @@ import { getDb } from "@/server/db";
 import { accounts, members, storedFiles } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { FEATURES, type Feature } from "@/server/features/list";
+import { mayManageGoogle } from "@/server/google/guard";
+import { loadGoogleStatus } from "@/server/google/status";
+import { googleWarning, type GoogleWarning } from "@/server/google/warning";
 import { buildMenu, type MenuGroup } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
@@ -26,6 +29,8 @@ export type Shell = {
   menu: MenuGroup[];
   member: { name: string; initials: string; email: string };
   collapsed: boolean;
+  /** The admins' warning, for someone who can reconnect Google; null if nothing is broken. */
+  googleWarning: GoogleWarning | null;
 };
 
 /** What the shell shows the signed-in member, or null when nobody is. */
@@ -77,6 +82,9 @@ export async function loadShell(): Promise<Shell | null> {
       email: member.email,
     },
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
+    googleWarning: (await mayManageGoogle(db, access))
+      ? googleWarning(await loadGoogleStatus(db))
+      : null,
   };
 }
 
