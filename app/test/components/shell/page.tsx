@@ -31,6 +31,7 @@ export default async function ShellExamplePage() {
           initials: "AL",
           email: "avery.lin@example.test",
         },
+        profileOn: true,
         collapsed: false,
         googleWarning: null,
       }}

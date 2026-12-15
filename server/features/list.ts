@@ -36,6 +36,15 @@ export const FEATURES = [
     // it's on (app/(app)/(shell)/settings/groups.ts).
     paths: ["/settings/chapter"],
   },
+  {
+    name: "roster",
+    label: "Members",
+    // Placeholder copy: not from the brief or DESIGN.md.
+    covers:
+      "The Members page, member profiles and Edit profile, and adding a member by hand",
+    // Your own profile is /profile (the account menu's "Your profile").
+    paths: ["/members", "/profile"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];

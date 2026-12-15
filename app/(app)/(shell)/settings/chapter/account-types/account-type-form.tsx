@@ -27,9 +27,12 @@ const joinNames = (names: string[]) =>
 export function AccountTypeForm({
   editing,
   types,
+  rosterOn = false,
 }: {
   editing: AccountTypeRow | null;
   types: AccountTypeRow[];
+  /** The Members page is on, so a refused delete can link to its tab. */
+  rosterOn?: boolean;
 }) {
   const router = useRouter();
   const [name, setName] = useState(editing?.name ?? "");
@@ -225,6 +228,7 @@ export function AccountTypeForm({
           <DeleteAccountTypeDialog
             type={deleting ? editing : null}
             types={types}
+            rosterOn={rosterOn}
             onClose={() => setDeleting(false)}
             onDeleted={() => router.push(LIST)}
           />

@@ -130,6 +130,7 @@ export default async function SettingsExamplePage({
           initials: "RN",
           email: "riley.nguyen@example.test",
         },
+        profileOn: true,
         collapsed: false,
         googleWarning:
           group === "warning"

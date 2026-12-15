@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { googleConnections, members, outbox } from "../db/schema.ts";
+import { memberName } from "../members/name.ts";
 import { GoogleConnectionBroken } from "./client.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { addressIn } from "./connect.ts";
@@ -52,6 +53,7 @@ export async function loadGoogleStatus(
       connectedAt: googleConnections.connectedAt,
       brokenAt: googleConnections.brokenAt,
       firstName: members.firstName,
+      preferredFirstName: members.preferredFirstName,
       lastName: members.lastName,
     })
     .from(googleConnections)
@@ -66,7 +68,14 @@ export async function loadGoogleStatus(
       address: addressIn(settings, account),
       state: !row ? "never" : row.brokenAt ? "broken" : "connected",
       connectedAt: row?.connectedAt ?? null,
-      connectedBy: row?.firstName ? `${row.firstName} ${row.lastName}` : null,
+      connectedBy:
+        row?.firstName != null && row.lastName != null
+          ? memberName({
+              firstName: row.firstName,
+              preferredFirstName: row.preferredFirstName,
+              lastName: row.lastName,
+            })
+          : null,
       brokenAt: row?.brokenAt ?? null,
       waiting,
     };

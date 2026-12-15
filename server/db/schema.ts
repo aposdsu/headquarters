@@ -10,6 +10,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -31,11 +32,21 @@ export const members = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
-    // Officers can add a member who has no email yet (#50).
+    // Shown everywhere in place of the first name. Read names
+    // through server/members/name.ts, never these columns directly.
+    preferredFirstName: text("preferred_first_name"),
+    // "he/him", "she/her", "they/them" or the member's own words.
+    pronouns: text("pronouns"),
+    // Officers can add a member who has no email yet. Profiles show it
+    // as the contact email.
     email: text("email"),
     // Set when Gmail reported the email undelivered (#32): HQ sends nothing to
     // it until an officer saves a corrected address.
     emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
+    phone: text("phone"),
+    // The birthday without its year, which profiles never show.
+    birthdayMonth: smallint("birthday_month"),
+    birthdayDay: smallint("birthday_day"),
     // The account they sign in with, once they have one (GLOSSARY: Account).
     accountId: text("account_id")
       .unique()
@@ -46,7 +57,14 @@ export const members = pgTable(
       .$defaultFn(now),
   },
   // One member per email, whatever its letter case.
-  (t) => [uniqueIndex("members_email_unique").on(sql`lower(${t.email})`)],
+  (t) => [
+    uniqueIndex("members_email_unique").on(sql`lower(${t.email})`),
+    // A month and day that exist in some year (February 29 included), or neither.
+    check(
+      "members_birthday",
+      sql`(${t.birthdayMonth} is null and ${t.birthdayDay} is null) or (${t.birthdayMonth} between 1 and 12 and ${t.birthdayDay} between 1 and 31 and make_date(2000, ${t.birthdayMonth}, ${t.birthdayDay}) is not null)`,
+    ),
+  ],
 );
 
 // Better Auth's tables (docs/adr/0002). Property names are the ones Better

@@ -47,6 +47,22 @@ test("signed-in shell: collapsed desktop sidebar", async ({ page }) => {
   await expect(page).toHaveScreenshot("shell-desktop-collapsed.png");
 });
 
+for (const part of [
+  "avatars",
+  "labels",
+  "segmented",
+  "tabs",
+  "member-rows",
+  "member-cards",
+]) {
+  test(`members: ${part}`, async ({ page }) => {
+    await page.goto("/test/components/members");
+    await expect(page.getByTestId(part)).toHaveScreenshot(
+      `members-${part}.png`,
+    );
+  });
+}
+
 // Google connection (#40): the settings group in its states, and the admins'
 // warning banner.
 const GOOGLE = "/test/components/settings?group=google";

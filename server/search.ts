@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, ilike, inArray, lte, or } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
@@ -13,6 +13,12 @@ import {
 import { isOn } from "./features/check.ts";
 import { FEATURES, type Feature } from "./features/list.ts";
 import { buildMenu, type MenuIcon } from "./menu.ts";
+import {
+  memberNameColumns,
+  memberNameSql,
+  shownFirstNameSql,
+  toMemberName,
+} from "./members/name.ts";
 import { can, type Access } from "./permissions/check.ts";
 import type { Permission } from "./permissions/list.ts";
 
@@ -72,7 +78,9 @@ export async function search(
   const text = q.trim().toLowerCase();
   if (!text) return [];
   const finders: Record<SearchType, () => Promise<Found[]>> = {
-    members: () => findMembers(db, text, status),
+    // Results open profiles, so they need the Members feature.
+    members: async () =>
+      (await isOn(db, "roster", access)) ? findMembers(db, text, status) : [],
     groups: () => findGroups(db, text),
     // Events have no table yet; the events ticket adds its finder here,
     // reading only the events this member may see.
@@ -143,15 +151,12 @@ async function findMembers(
     .select({ id: terms.id })
     .from(terms)
     .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
-  const name = sql<string>`${members.firstName} || ' ' || ${members.lastName}`;
   // Contact email shows to every member to start (DESIGN.md › Profile
   // fields); once each field has its own setting, match email only where
   // this member may see it.
   const rows = await db
     .select({
-      id: members.id,
-      firstName: members.firstName,
-      lastName: members.lastName,
+      ...memberNameColumns,
       createdAt: members.createdAt,
       status: accountTypes.name,
     })
@@ -170,22 +175,23 @@ async function findMembers(
     .where(
       and(
         or(
-          ilike(name, containing(text)),
+          // The name as HQ shows it: the full first name is private.
+          ilike(memberNameSql, containing(text)),
           ilike(members.email, containing(text)),
         ),
         status ? eq(accountTypes.id, status) : undefined,
       ),
     )
-    .orderBy(asc(members.firstName), asc(members.lastName));
+    .orderBy(asc(shownFirstNameSql), asc(members.lastName));
   return rows.map((m) => {
-    const label = `${m.firstName} ${m.lastName}`;
+    const shown = toMemberName(m);
     return {
       key: `member:${m.id}`,
-      label,
+      label: shown.name,
       href: `/members/${m.id}`,
       detail: m.status ?? "",
-      icon: { initials: `${m.firstName[0] ?? ""}${m.lastName[0] ?? ""}` },
-      words: [label, m.firstName, m.lastName],
+      icon: { initials: shown.initials },
+      words: [shown.name, shown.firstName, shown.lastName],
       date: m.createdAt,
     };
   });
