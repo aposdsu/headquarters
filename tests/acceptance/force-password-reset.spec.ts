@@ -275,6 +275,8 @@ test("Confirm signing in with the old password after a forced reset answers 403 
 
   const post = (password: string) =>
     page.request.post("/api/auth/sign-in/email", {
+      // Better Auth refuses a post with no Origin before it looks at the password.
+      headers: { origin: new URL(page.url()).origin },
       data: { email: target.email, password },
     });
   const old = await post(PASSWORD);
