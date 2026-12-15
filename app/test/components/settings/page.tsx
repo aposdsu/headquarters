@@ -147,6 +147,7 @@ export default async function SettingsExamplePage({
         },
         notifications: { count: 0 },
         profileOn: true,
+        testing: [],
         collapsed: false,
         googleWarning:
           group === "warning"
