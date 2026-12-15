@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { AuthScreen, panelClass } from "@/components/auth-screen";
 import { Button, buttonClass } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { InputField } from "@/components/ui/input-field";
 import { Flash } from "@/components/ui/flash";
 import { postAuth } from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
@@ -102,7 +102,7 @@ export function ResetForm() {
         </Flash>
       )}
       <form method="post" onSubmit={submit} noValidate className={panelClass}>
-        <Field
+        <InputField
           ref={passwordInput}
           id="new-password"
           label="New password"
@@ -113,7 +113,7 @@ export function ResetForm() {
           onChange={(e) => set("password")(e.target.value)}
           error={errors.password}
         />
-        <Field
+        <InputField
           ref={confirmInput}
           id="confirm-password"
           label="Confirm new password"

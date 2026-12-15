@@ -2,7 +2,8 @@ import { CircleAlert } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md › Components › Fields: the label above (600), an optional hint
+// DESIGN.md › Components › Fields, for a text input: the label above (600)
+// with an optional link beside it, an optional hint
 // between it and the field, and the error 4px under the field.
 
 export const smallText =
@@ -15,7 +16,7 @@ export const fieldClass = (error?: string) =>
     error ? "border-danger-fg" : "border-border-field",
   );
 
-export function Field({
+export function InputField({
   id,
   label,
   aside,

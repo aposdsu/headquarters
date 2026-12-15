@@ -7,7 +7,7 @@ import { ResetForm } from "./reset-form";
 
 export const metadata: Metadata = {
   title: "Set a new password",
-  // The address can hold the token until the page takes it out.
+  // The address holds the one-time token, so no page it links to sees it.
   referrer: "no-referrer",
   robots: { index: false },
 };

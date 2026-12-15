@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { InputField } from "@/components/ui/input-field";
 import { Flash } from "@/components/ui/flash";
 import { localPath, looksLikeEmail, postAuth } from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
@@ -73,7 +73,7 @@ export function SignInForm() {
       )}
       {/* POST, so without JavaScript a password never lands in the address. */}
       <form method="post" onSubmit={signIn} noValidate className={panelClass}>
-        <Field
+        <InputField
           ref={emailInput}
           id="email"
           label="Email"
@@ -83,7 +83,7 @@ export function SignInForm() {
           onChange={(e) => setEmail(e.target.value)}
           error={emailError}
         />
-        <Field
+        <InputField
           ref={passwordInput}
           id="password"
           label="Password"

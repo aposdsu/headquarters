@@ -8,7 +8,7 @@ import {
   panelClass,
 } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
-import { Field, smallText } from "@/components/ui/field";
+import { InputField, smallText } from "@/components/ui/input-field";
 import { Flash } from "@/components/ui/flash";
 import {
   FORGOT_EMAIL_KEY,
@@ -113,7 +113,7 @@ export function ForgotForm({ app }: { app: string }) {
         </Flash>
       )}
       <form method="post" onSubmit={submit} noValidate className={panelClass}>
-        <Field
+        <InputField
           ref={input}
           id="email"
           label="Email"

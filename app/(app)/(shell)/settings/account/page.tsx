@@ -1,7 +1,7 @@
 import { ChevronRight, Mail, RectangleEllipsis } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { smallText } from "@/components/ui/field";
+import { smallText } from "@/components/ui/input-field";
 import { cn } from "@/lib/utils";
 import { getAccountSettings } from "@/server/account-settings";
 import { getChapterSettings } from "@/server/chapter-settings";

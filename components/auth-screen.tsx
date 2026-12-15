@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/components/logo-mark";
-import { smallText } from "@/components/ui/field";
+import { smallText } from "@/components/ui/input-field";
 import { cn } from "@/lib/utils";
 
 // DESIGN.md › Layout › Sign-in page, and Forgot password, setting a new one:

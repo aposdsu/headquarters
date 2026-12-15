@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Field, smallText } from "@/components/ui/field";
+import { InputField, smallText } from "@/components/ui/input-field";
 import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
 import { FORGOT_EMAIL_KEY, postAuth } from "@/lib/sign-in";
@@ -174,7 +174,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
           readOnly
           hidden
         />
-        <Field
+        <InputField
           id={IDS.current}
           label="Current password"
           type="password"
@@ -192,7 +192,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
             </Link>
           }
         />
-        <Field
+        <InputField
           id={IDS.password}
           label="New password"
           hint="At least 8 characters."
@@ -202,7 +202,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
           onChange={(e) => set("password")(e.target.value)}
           error={errors.password}
         />
-        <Field
+        <InputField
           id={IDS.confirm}
           label="Confirm new password"
           type="password"
