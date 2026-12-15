@@ -4,7 +4,10 @@ import type { ReactNode } from "react";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { systemAdminVisit } from "@/server/system-admin";
-import { loadSystemShell } from "../_shell/load";
+import { memberSeesSystemPage } from "@/server/system-access";
+import { getRequestActor } from "@/server/request";
+import { loadShell, loadSystemShell } from "../_shell/load";
+import { PATH_HEADER } from "../_shell/path-header";
 import { AppShell } from "../_shell/shell";
 
 // The system admin's pages, in its own shell. Only the system admin with
@@ -17,9 +20,24 @@ export default async function SystemLayout({
   children: ReactNode;
 }) {
   const visit = await systemAdminVisit(await headers(), getDb(), getAuth());
-  if (visit.status === "member") notFound();
+  if (visit.status === "member")
+    return <ChapterAdminVisit>{children}</ChapterAdminVisit>;
   if (visit.status !== "ready" || !visit.email) redirect("/system/sign-in");
   return (
     <AppShell shell={await loadSystemShell(visit.email)}>{children}</AppShell>
   );
+}
+
+/**
+ * An admin the system admin gave "see the System page" sees that one page, in
+ * the chapter's shell. Every other system page, and anyone else, is not found.
+ */
+async function ChapterAdminVisit({ children }: { children: ReactNode }) {
+  const path = ((await headers()).get(PATH_HEADER) ?? "").split("?")[0];
+  const actor = await getRequestActor();
+  if (path !== "/system" || !actor) notFound();
+  if (!(await memberSeesSystemPage(getDb(), actor.memberId))) notFound();
+  const shell = await loadShell();
+  if (!shell) notFound();
+  return <AppShell shell={shell}>{children}</AppShell>;
 }

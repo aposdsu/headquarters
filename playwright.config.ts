@@ -1,11 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 import {
   GOOGLE_PORT,
+  NEON_PORT,
   OFF_PORT,
   PORT,
   R2_PORT,
   baseURL,
   googleURL,
+  neonURL,
   offURL,
   r2URL,
 } from "./tests/support/ports";
@@ -15,7 +17,7 @@ import {
 // up before review.
 // Specs import `test` from tests/support/test.ts, which checks every page with axe.
 //
-// Servers (ports 3100 to 3103, or from E2E_PORT: tests/support/ports.ts):
+// Servers (ports 3100 to 3105, or from E2E_PORT: tests/support/ports.ts):
 // - the app on PORT;
 // - a second app on OFF_PORT with every feature switch off, for the short set
 //   of tests that check a switched-off feature looks like it doesn't exist. Those
@@ -43,6 +45,10 @@ const SERVER_ENV = {
   // Test-only: every feature switch on, so the suite tests unfinished features.
   APP_SWITCHES: "on",
   GOOGLE_TEST_URL: googleURL,
+  // The fake Neon (tests/acceptance/fake-neon-server.ts) the System page reads.
+  NEON_API_URL: `${neonURL}/api/v2`,
+  NEON_API_KEY: "e2e-neon-key",
+  NEON_PROJECT_ID: "e2e-neon-project",
   // The fake R2 (tests/support/fake-r2-server.ts); its made-up keys are
   // the ones the fake checks signatures with.
   R2_TEST_URL: r2URL,
@@ -100,6 +106,12 @@ export default defineConfig({
       command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-google-server.ts`,
       url: `http://localhost:${GOOGLE_PORT}/__fake/health`,
       env: { PORT: String(GOOGLE_PORT) },
+      reuseExistingServer: !ci,
+    },
+    {
+      command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-neon-server.ts`,
+      url: `http://localhost:${NEON_PORT}/__fake/health`,
+      env: { PORT: String(NEON_PORT) },
       reuseExistingServer: !ci,
     },
     {

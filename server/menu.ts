@@ -103,6 +103,8 @@ type Entry = MenuItem & {
   /** Shown when the member has any of these. None: everyone. */
   anyOf?: readonly Permission[];
   adminOnly?: boolean;
+  /** Shown to an admin the system admin gave "see the System page". */
+  systemPage?: true;
   feature?: Feature;
 };
 
@@ -201,7 +203,6 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
     ],
   },
   {
-    // System joins this group once "see the System page" is stored.
     heading: "Admin",
     items: [
       {
@@ -218,6 +219,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         anyOf: ["see-the-audit-log"],
         feature: "audit-log",
       },
+      { label: "System", href: "/system", icon: "gauge", systemPage: true },
       {
         label: "Setup checklist",
         href: "/setup",
@@ -249,6 +251,8 @@ export type MenuAccess = {
   isAdmin: boolean;
   can: (permission: Permission) => boolean;
   isOn: (feature: Feature) => boolean;
+  /** An admin the system admin gave "see the System page". */
+  canSeeSystemPage?: boolean;
 };
 
 /**
@@ -269,6 +273,7 @@ export function buildMenu(
             !settings.hidden.includes(e.href)) &&
           (!e.feature || access.isOn(e.feature)) &&
           (!e.adminOnly || access.isAdmin) &&
+          (!e.systemPage || access.canSeeSystemPage) &&
           (!e.anyOf || e.anyOf.some(access.can)),
       )
       .map(({ label, href, icon }) => ({ label, href, icon })),
@@ -410,7 +415,10 @@ const WAY_BACK: readonly { from: string; to: Page }[] = [
  * isn't, since signed out it's the sign-in screen.
  */
 export function isSignedInPath(pathname: string): boolean {
-  return [...MENU.flatMap((g) => g.items), ...OTHER_TOP_LEVEL].some(
+  // The System page is the system admin's too, and its sign-in lives under
+  // it: the system gate decides those requests, not this check.
+  const items = MENU.flatMap((g) => g.items).filter((e) => !e.systemPage);
+  return [...items, ...OTHER_TOP_LEVEL].some(
     ({ href }) =>
       href !== "/" && (pathname === href || pathname.startsWith(`${href}/`)),
   );

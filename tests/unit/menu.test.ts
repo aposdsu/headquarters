@@ -110,6 +110,9 @@ describe("isSignedInPath", () => {
       "/privacy",
       "/health",
       "/tasksx",
+      // The system admin signs in under /system; the system gate decides those.
+      "/system",
+      "/system/sign-in",
     ]) {
       expect(isSignedInPath(path), path).toBe(false);
     }

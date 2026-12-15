@@ -1,6 +1,6 @@
-// The e2e servers' ports. E2E_PORT moves all four together, so several test
+// The e2e servers' ports. E2E_PORT moves all of them together, so several test
 // runs can share one machine (`pnpm e2e:local`). Unset, they
-// are 3100 to 3103.
+// are 3100 to 3105.
 const base = Number(process.env.E2E_PORT || 3100);
 
 /** The app with every feature switch on. */
@@ -13,8 +13,11 @@ export const SCREENSHOTS_PORT = base + 2;
 export const GOOGLE_PORT = base + 3;
 /** The fake R2. */
 export const R2_PORT = base + 4;
+/** The fake Neon. */
+export const NEON_PORT = base + 5;
 
 export const baseURL = `http://localhost:${PORT}`;
 export const offURL = `http://localhost:${OFF_PORT}`;
 export const googleURL = `http://localhost:${GOOGLE_PORT}`;
 export const r2URL = `http://localhost:${R2_PORT}`;
+export const neonURL = `http://localhost:${NEON_PORT}`;

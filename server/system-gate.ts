@@ -1,6 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { getAuth } from "./auth.ts";
 import { getDb } from "./db/index.ts";
+import { canSeeSystemPage } from "./system-access.ts";
 import { systemAdminVisit } from "./system-admin.ts";
 
 const isSystemPage = (pathname: string) =>
@@ -20,5 +21,13 @@ export async function systemGate(
   if (!isSystemPage(pathname)) return "pass";
   if (!getSessionCookie(headers)) return "sign-in";
   const { status } = await systemAdminVisit(headers, getDb(), getAuth());
-  return status === "member" ? "not-found" : "pass";
+  if (status !== "member") return "pass";
+  // The System page alone is also open to admins the system admin gave it.
+  if (pathname === "/system") {
+    const session = await getAuth().api.getSession({ headers });
+    if (session && (await canSeeSystemPage(getDb(), session.user.id))) {
+      return "pass";
+    }
+  }
+  return "not-found";
 }
