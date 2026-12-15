@@ -41,10 +41,19 @@ const open: Opened[] = [];
 afterEach(async () => {
   if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
   else process.env.APP_SWITCHES = savedSwitches;
+  try {
+    (await load("@root/server/clock.ts")).unpinClock();
+  } catch {
+    /* the test itself reports the missing module */
+  }
   while (open.length) await open.pop()!.close();
 });
 
 async function world(switchState: "everyone" | "off" = "everyone") {
+  // Inside the made-up Spring 2027 term below, so its grants count.
+  (await load("@root/server/clock.ts")).pinClock(
+    new Date("2027-02-10T20:00:00Z"),
+  );
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const t: Opened = await createTestDb();
