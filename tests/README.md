@@ -61,6 +61,7 @@ On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On
 
 ## Rules for specific areas
 
+- Onboarding: a profile field asked during onboarding adds a step for every new member. A test that turns one on uses `changingFieldsTest` from `acceptance/onboarding-helpers.ts`, and a test that walks onboarding uses its `test`, so the two never run at the same time.
 - PostHog: it loads only when `VERCEL_ENV=production` and a member is signed in (never decided by page address). Every page carries the content security policy from `server/csp.ts`; a new outside address has to change that test's allowed list. The public surface is in the header of `acceptance/posthog.test.ts`.
 - Signed-in shell: the tests use the menu names "Requirements" (route `/tasks`), "Manage requirements" and "Membership", and there is no More tab on phones (the app bar's "Open menu" opens the drawer). Shared helpers are in `acceptance/shell-helpers.ts`.
 - Backups: the backup tests (`acceptance/backup-*.test.ts`) need bash, gpg, pg_dump, pg_restore, psql and a Postgres server; they skip locally without them and fail when `CI` is set. **Manual check (can't be automated):** in Cloudflare, open the backup bucket's Settings, then Object lifecycle rules, and confirm a rule deletes objects 30 days after upload. Write what you saw in the pull request.
