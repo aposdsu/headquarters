@@ -72,8 +72,9 @@ runs:
       uses: actions/cache@v4
       with:
         path: .next/cache
+        # Exact match only. Restoring another commit's cache let Turbopack
+        # serve a stale globals.css, so styles a PR added were missing in CI.
         key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('app/**', 'components/**', 'content/**', 'lib/**', 'public/**', 'server/**', '*.ts', '*.mjs', '*.json') }}
-        restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
     # Tests and e2e expect the made-up chapter to be there.
     - name: Set up the throwaway database
