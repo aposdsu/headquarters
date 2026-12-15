@@ -252,12 +252,17 @@ test("Confirm the member forced to reset sees Set a new password with where the 
   await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
   await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
   await click(page.getByRole("button", { name: /^(Set|Save|Change)/ }));
+  // Wait for the save to finish: leaving now would abort the request.
+  await page.waitForURL(/password=set/);
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Sign in to APO HQ" }),
   ).toBeVisible();
   await signInWithForm(page, target.email, NEW_PASSWORD);
-  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+  // Home renders cold after a fresh sign-in, which can take longer than the default.
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible({
+    timeout: 20_000,
+  });
 });
 
 test("Confirm signing in with the old password after a forced reset answers 403 PASSWORD_RESET_REQUIRED, and a wrong password still gets the ordinary answer", async ({
