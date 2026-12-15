@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { addMember, updateProfile } from "@/server/actions/members";
+import { addMember, saveProfileAnswers } from "@/server/actions/members";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -16,7 +16,11 @@ export async function add(input: unknown) {
 }
 
 export async function saveProfile(input: unknown) {
-  const result = await updateProfile(getDb(), await getRequestActor(), input);
+  const result = await saveProfileAnswers(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
   if (result.ok) refresh();
   return result;
 }

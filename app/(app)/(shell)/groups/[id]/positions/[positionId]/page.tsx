@@ -13,6 +13,7 @@ import {
 } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
+import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listTerms, termForToday } from "@/server/terms";
 import { Page } from "../../../../../_shell/page-frame";
@@ -63,7 +64,7 @@ export default async function PositionPage({ params }: Props) {
     loadMemberNames(db, [...position.holderIds, ...nextIds]),
     term ? deleteDetail(db, [position.id], term.id) : null,
     createdBy(db, "position", position.id),
-    pickerMembers(db),
+    profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
   ]);
   const people = (ids: string[]) =>
     ids

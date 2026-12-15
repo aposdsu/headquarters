@@ -14,6 +14,7 @@ export function CheckboxRow({
   onCheckedChange,
   children,
   detail,
+  disabled = false,
   className,
 }: {
   checked: boolean;
@@ -22,6 +23,8 @@ export function CheckboxRow({
   children: ReactNode;
   /** A second line in small `fg-muted`. */
   detail?: ReactNode;
+  /** Locked, as a setting HQ doesn't let anyone change. */
+  disabled?: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -30,14 +33,16 @@ export function CheckboxRow({
       htmlFor={id}
       className={cn(
         "flex min-h-11 cursor-pointer items-center gap-2 lg:min-h-8",
+        disabled && "cursor-not-allowed",
         className,
       )}
     >
       <CheckboxPrimitive.Root
         id={id}
         checked={checked}
+        disabled={disabled}
         onCheckedChange={(value) => onCheckedChange(value === true)}
-        className="flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-border-field bg-canvas data-[state=checked]:border-accent-emphasis data-[state=checked]:bg-accent-emphasis"
+        className="flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-border-field bg-canvas disabled:opacity-50 data-[state=checked]:border-accent-emphasis data-[state=checked]:bg-accent-emphasis"
       >
         <CheckboxPrimitive.Indicator>
           <Check aria-hidden className="size-3 text-white" strokeWidth={2.5} />

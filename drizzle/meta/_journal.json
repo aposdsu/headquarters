@@ -162,6 +162,13 @@
       "when": 1797347554316,
       "tag": "0022_groups_positions_deleted",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797348838586,
+      "tag": "0023_profile_fields",
+      "breakpoints": true
     }
   ]
 }

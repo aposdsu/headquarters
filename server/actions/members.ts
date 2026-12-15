@@ -1,9 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { accountTypes, memberAccountTypes, members } from "../db/schema.ts";
+import {
+  accountTypes,
+  memberAccountTypes,
+  members,
+  profileAnswers,
+} from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import { can, loadAccess } from "../permissions/check.ts";
+import {
+  canEdit,
+  listProfileFields,
+  type ProfileField,
+} from "../profile-fields.ts";
 import { termForToday } from "../terms.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
@@ -189,11 +201,32 @@ export const updateProfile = defineAction({
   permission: "manage-the-roster",
   orOwnRecord: (input) => input.memberId,
   feature: "roster",
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const { memberId, ...fields } = input;
     const changes = Object.fromEntries(
       Object.entries(fields).filter(([, v]) => v !== undefined),
     );
+    // The same who-can-edit rules as saveProfileAnswers.
+    const viewer = {
+      memberId: actor.memberId,
+      managesRoster: can(
+        await loadAccess(tx, actor.memberId),
+        "manage-the-roster",
+      ),
+    };
+    const byKey = new Map((await listProfileFields(tx)).map((f) => [f.key, f]));
+    const touched = [
+      ["pronouns", "pronouns"],
+      ["phone", "phone"],
+      ["birthdayMonth", "birthday"],
+      ["birthdayDay", "birthday"],
+    ] as const;
+    for (const [column, key] of touched) {
+      const field = byKey.get(key);
+      if (column in changes && field && !canEdit(field, memberId, viewer)) {
+        throw new InvalidInput(column, "Only officers can change this.");
+      }
+    }
     const [member] = Object.keys(changes).length
       ? await tx
           .update(members)
@@ -251,6 +284,184 @@ export const changeMemberEmail = defineAction({
   // The member's name only, never the address.
   audit: (_input, member) => ({
     summary: "Changed a member's email",
+    recordType: "member",
+    recordId: member.id,
+    recordName: member.name,
+  }),
+});
+
+const answerText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .transform((v) => v || null);
+
+/** What an answer to each kind of field may be; a message for the form when it isn't. */
+function checkAnswer(field: ProfileField, value: string): string | null {
+  // Placeholder copy throughout, not yet worded by the designer.
+  switch (field.key) {
+    case "pronouns":
+      return value.length > 40 ? PRONOUNS_TOO_LONG : null;
+    case "phone":
+      return value.length > 30 || !/^[0-9+().\-\s]+$/.test(value)
+        ? "Enter a phone number, like (619) 555-0134."
+        : null;
+    case "birthday": {
+      const [, m, d] = /^(\d{2})-(\d{2})$/.exec(value) ?? [];
+      const ok =
+        m &&
+        d &&
+        // 2000 was a leap year, so February 29 counts.
+        new Date(Date.UTC(2000, Number(m) - 1, Number(d))).getUTCDate() ===
+          Number(d);
+      return ok ? null : "Choose the month and the day.";
+    }
+    case "birth-year": {
+      const year = Number(value);
+      return /^\d{4}$/.test(value) &&
+        year >= 1900 &&
+        year <= now().getUTCFullYear()
+        ? null
+        : "Enter the year, like 2004.";
+    }
+  }
+  switch (field.kind) {
+    case "choice":
+      return field.options.includes(value)
+        ? null
+        : "Choose one of the options.";
+    case "date":
+      return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+        ? null
+        : "Enter a date.";
+    case "paragraph":
+      return value.length > 2000
+        ? "Keep it to 2,000 characters or fewer."
+        : null;
+    case "short-text":
+      return value.length > 200 ? "Keep it to 200 characters or fewer." : null;
+  }
+}
+
+/** The member's choice on Edit profile, as stored. */
+const CHOICE_STORED = {
+  everyone: "everyone",
+  some: "some",
+  officers: "officers",
+  "only-me": "private",
+} as const;
+
+/**
+ * Saves a member's answers to their profile fields and, for fields each
+ * member decides, who sees their answer. Members change their own fields
+ * they may edit; officers who manage the roster change anyone's, except what
+ * only an import fills. Name and email change elsewhere (the preferred first
+ * name here, the sign-in email on its own page). Any refused field refuses
+ * the whole save.
+ */
+export const saveProfileAnswers = defineAction({
+  name: "members.saveProfileAnswers",
+  input: z.object({
+    memberId: z.uuid(),
+    preferredFirstName: optionalText(
+      50,
+      "Keep the preferred first name to 50 characters or fewer.",
+    ).optional(),
+    answers: z.record(z.uuid(), answerText(2000)).optional(),
+    visibility: z
+      .record(z.uuid(), z.enum(["everyone", "some", "officers", "only-me"]))
+      .optional(),
+  }),
+  permission: "manage-the-roster",
+  orOwnRecord: (input) => input.memberId,
+  feature: "roster",
+  run: async ({ tx, actor, input }) => {
+    const [member] = await tx
+      .select(memberNameColumns)
+      .from(members)
+      .where(eq(members.id, input.memberId));
+    if (!member) throw new NotFound("That member");
+    const viewer = {
+      memberId: actor.memberId,
+      managesRoster: can(
+        await loadAccess(tx, actor.memberId),
+        "manage-the-roster",
+      ),
+    };
+    const fields = new Map((await listProfileFields(tx)).map((f) => [f.id, f]));
+    const field = (id: string) => {
+      const f = fields.get(id);
+      if (!f) throw new NotFound("That field");
+      return f;
+    };
+
+    const onMember: Partial<typeof members.$inferInsert> = {};
+    if (input.preferredFirstName !== undefined) {
+      onMember.preferredFirstName = input.preferredFirstName;
+    }
+    const answers: { fieldId: string; value: string | null }[] = [];
+    for (const [id, value] of Object.entries(input.answers ?? {})) {
+      const f = field(id);
+      if (f.key === "name" || f.key === "email") {
+        throw new InvalidInput(id, "This can't be changed here.");
+      }
+      if (!canEdit(f, input.memberId, viewer)) {
+        throw new InvalidInput(id, "Only officers can change this.");
+      }
+      const problem = value === null ? null : checkAnswer(f, value);
+      if (problem) throw new InvalidInput(id, problem);
+      if (f.key === "pronouns") onMember.pronouns = value;
+      else if (f.key === "phone") onMember.phone = value;
+      else if (f.key === "birthday") {
+        onMember.birthdayMonth = value ? Number(value.slice(0, 2)) : null;
+        onMember.birthdayDay = value ? Number(value.slice(3)) : null;
+      } else answers.push({ fieldId: id, value });
+    }
+
+    const choices: { fieldId: string; visibility: string }[] = [];
+    for (const [id, choice] of Object.entries(input.visibility ?? {})) {
+      const f = field(id);
+      if (f.whoDecides !== "member") {
+        throw new InvalidInput(id, "The chapter decides who sees this.");
+      }
+      if (choice === "some" && f.visibility !== "some") {
+        throw new InvalidInput(id, "Choose who can see it.");
+      }
+      choices.push({ fieldId: id, visibility: CHOICE_STORED[choice] });
+    }
+
+    if (Object.keys(onMember).length) {
+      await tx.update(members).set(onMember).where(eq(members.id, member.id));
+    }
+    for (const a of answers) {
+      await tx
+        .insert(profileAnswers)
+        .values({ memberId: member.id, ...a })
+        .onConflictDoUpdate({
+          target: [profileAnswers.memberId, profileAnswers.fieldId],
+          set: { value: a.value },
+        });
+    }
+    for (const c of choices) {
+      await tx
+        .insert(profileAnswers)
+        .values({ memberId: member.id, ...c })
+        .onConflictDoUpdate({
+          target: [profileAnswers.memberId, profileAnswers.fieldId],
+          set: { visibility: c.visibility },
+        });
+    }
+    const [named] = await tx
+      .select(memberNameColumns)
+      .from(members)
+      .where(eq(members.id, member.id));
+    return { id: member.id, name: memberName(named!) };
+  },
+  audit: (_input, member) => ({
+    summary: "Changed a member's profile",
     recordType: "member",
     recordId: member.id,
     recordName: member.name,

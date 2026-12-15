@@ -2,6 +2,7 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { can } from "@/server/permissions/check";
+import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listTerms, termForToday } from "@/server/terms";
 import { Page } from "../../../_shell/page-frame";
@@ -33,7 +34,7 @@ export default async function AssignPage({ searchParams }: Props) {
     terms.find((t) => t.id === asked) ?? terms.find((t) => t.id === today?.id);
   const [groups, members] = await Promise.all([
     term ? listGroups(db, term.id) : [],
-    pickerMembers(db),
+    profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
   ]);
   return (
     <Page title="Assign positions" width="form">

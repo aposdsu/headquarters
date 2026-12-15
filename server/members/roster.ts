@@ -7,8 +7,17 @@ import {
   members,
   positionHolders,
   positions,
+  profileAnswers,
   terms,
 } from "../db/schema.ts";
+import {
+  canSee,
+  listProfileFields,
+  loadShownFields,
+  type ProfileViewer,
+  type ShownField,
+  type Visibility,
+} from "../profile-fields.ts";
 import { termForToday, type Term } from "../terms.ts";
 import {
   memberNameColumns,
@@ -18,9 +27,9 @@ import {
 } from "./name.ts";
 
 // What the Members page and profiles read. Reading isn't an action:
-// nothing changes and nothing goes in the audit log. Contact phone and email
-// show to every member to start; once each field has its own setting, these read
-// only what the viewer may see.
+// nothing changes and nothing goes in the audit log. Pronouns, phone and email
+// follow their profile fields' settings: what the viewer may not see is null,
+// so it never reaches their browser.
 
 export type RosterMember = MemberName & {
   /** Their account type this term; null when none is recorded. */
@@ -43,8 +52,11 @@ export type Roster = {
   members: RosterMember[];
 };
 
-/** Everyone on the chapter's records, with what the roster shows of them. */
-export async function loadRoster(db: Database): Promise<Roster> {
+/** Everyone on the chapter's records, with what the roster shows them of each. */
+export async function loadRoster(
+  db: Database,
+  viewer: ProfileViewer,
+): Promise<Roster> {
   const term = await termForToday(db);
   const [statuses, rows] = await Promise.all([
     loadStatuses(db),
@@ -57,20 +69,57 @@ export async function loadRoster(db: Database): Promise<Roster> {
       .from(members)
       .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id)),
   ]);
-  const details = await loadDetails(
-    db,
-    term,
-    rows.map((r) => r.id),
-  );
+  const [details, sees] = await Promise.all([
+    loadDetails(
+      db,
+      term,
+      rows.map((r) => r.id),
+    ),
+    rosterVisibility(db, viewer),
+  ]);
   return {
     term,
     statuses,
-    members: rows.map((r) => ({
-      ...toMemberName(r),
-      ...details(r.id),
-      phone: r.phone,
-      email: r.email,
-    })),
+    members: rows.map((r) => {
+      const m = toMemberName(r);
+      return {
+        ...m,
+        pronouns: sees("pronouns", r.id) ? m.pronouns : null,
+        ...details(r.id),
+        phone: sees("phone", r.id) ? r.phone : null,
+        email: sees("email", r.id) ? r.email : null,
+      };
+    }),
+  };
+}
+
+/** Whether the viewer may see a member's pronouns, phone or email: two queries for everyone. */
+async function rosterVisibility(db: Database, viewer: ProfileViewer) {
+  const fields = (await listProfileFields(db)).filter(
+    (f) => f.key === "pronouns" || f.key === "phone" || f.key === "email",
+  );
+  const choices = await db
+    .select({
+      memberId: profileAnswers.memberId,
+      fieldId: profileAnswers.fieldId,
+      visibility: profileAnswers.visibility,
+    })
+    .from(profileAnswers)
+    .where(
+      inArray(
+        profileAnswers.fieldId,
+        fields.map((f) => f.id),
+      ),
+    );
+  const choice = new Map(
+    choices.map((c) => [`${c.fieldId}/${c.memberId}`, c.visibility]),
+  );
+  const byKey = new Map(fields.map((f) => [f.key, f]));
+  return (key: "pronouns" | "phone" | "email", memberId: string) => {
+    const f = byKey.get(key)!;
+    const chosen = (choice.get(`${f.id}/${memberId}`) ??
+      null) as Visibility | null;
+    return canSee(f, chosen, memberId, viewer);
   };
 }
 
@@ -105,12 +154,19 @@ export type Profile = RosterMember & {
   birthday: { month: number; day: number } | null;
   /** Every position this term, with its group and the term's name. */
   positionsHeld: { name: string; group: string; term: string }[];
+  /**
+   * Every profile field the viewer may see, answered or not, in profile
+   * order. The pronouns, phone, email and birthday above are null when the
+   * viewer may not see them.
+   */
+  fields: ShownField[];
 };
 
-/** One member's profile, or null when there's no such member. */
+/** One member's profile as the viewer may see it, or null when there's no such member. */
 export async function loadProfile(
   db: Database,
   memberId: string,
+  viewer: ProfileViewer,
 ): Promise<Profile | null> {
   const [row] = await db
     .select({
@@ -124,7 +180,7 @@ export async function loadProfile(
     .where(eq(members.id, memberId));
   if (!row) return null;
   const term = await termForToday(db);
-  const [details, held] = await Promise.all([
+  const [details, held, fields] = await Promise.all([
     loadDetails(db, term, [row.id]),
     term
       ? heldPositions(db, term.id, [row.id]).then((rows) =>
@@ -135,19 +191,25 @@ export async function loadProfile(
           })),
         )
       : [],
+    loadShownFields(db, viewer, row.id).then((f) => f ?? []),
   ]);
+  const shown = new Set(fields.map((f) => f.key));
+  const name = toMemberName(row);
+  const seesPrivate = viewer.memberId === row.id || viewer.managesRoster;
   return {
-    ...toMemberName(row),
+    ...name,
+    pronouns: shown.has("pronouns") ? name.pronouns : null,
     ...details(row.id),
-    phone: row.phone,
-    email: row.email,
-    fullFirstName: row.firstName,
+    phone: shown.has("phone") ? row.phone : null,
+    email: shown.has("email") ? row.email : null,
+    fullFirstName: seesPrivate ? row.firstName : "",
     preferredFirstName: row.preferredFirstName,
     birthday:
-      row.birthdayMonth && row.birthdayDay
+      shown.has("birthday") && row.birthdayMonth && row.birthdayDay
         ? { month: row.birthdayMonth, day: row.birthdayDay }
         : null,
     positionsHeld: held,
+    fields,
   };
 }
 

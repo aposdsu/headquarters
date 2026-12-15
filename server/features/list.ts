@@ -72,9 +72,9 @@ export const FEATURES = [
     label: "Members",
     // Placeholder copy, not yet worded by the designer.
     covers:
-      "The Members page, member profiles and Edit profile, and adding a member by hand",
+      "The Members page, member profiles and Edit profile, adding a member by hand, and the chapter's profile fields",
     // Your own profile is /profile (the account menu's "Your profile").
-    paths: ["/members", "/profile"],
+    paths: ["/members", "/profile", "/settings/chapter/profile-fields"],
   },
   {
     name: "requirements",
@@ -104,10 +104,16 @@ const TEST_PAGES: Readonly<Record<string, Feature>> = {
 export function featureForPath(pathname: string): Feature | null {
   const test = TEST_PAGES[pathname];
   if (test) return test;
+  // The longest path wins, so a page under another feature's path can have
+  // a switch of its own.
+  let found: { feature: Feature; length: number } | null = null;
   for (const f of FEATURES as readonly Entry[]) {
-    if (f.paths.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
-      return f.name as Feature;
+    for (const p of f.paths) {
+      const matches = pathname === p || pathname.startsWith(`${p}/`);
+      if (matches && p.length > (found?.length ?? -1)) {
+        found = { feature: f.name as Feature, length: p.length };
+      }
     }
   }
-  return null;
+  return found?.feature ?? null;
 }

@@ -83,6 +83,7 @@ export const config = {
     "/members/:path*",
     "/members/invitations/:path*",
     "/profile/:path*",
+    "/settings/chapter/profile-fields/:path*",
     "/free-time/:path*",
     "/requirements/:path*",
     "/admin/audit/:path*",

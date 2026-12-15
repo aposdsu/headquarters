@@ -12,6 +12,7 @@ import {
 } from "./db/schema.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
 import { loadRoster } from "./members/roster.ts";
+import type { ProfileViewer } from "./profile-fields.ts";
 
 // What Groups and positions reads. A deleted group or position is left out
 // of everything here; its holders' rows stay, so past terms keep their record.
@@ -229,9 +230,12 @@ export type PickerMember = MemberName & { detail: string };
  * The people the holders picker offers: everyone with an HQ account, by
  * name, each with their PNM class and status ("Fall 2025 · Active").
  */
-export async function pickerMembers(db: Database): Promise<PickerMember[]> {
+export async function pickerMembers(
+  db: Database,
+  viewer: ProfileViewer,
+): Promise<PickerMember[]> {
   const [roster, withAccount] = await Promise.all([
-    loadRoster(db),
+    loadRoster(db, viewer),
     db
       .select({ id: members.id })
       .from(members)

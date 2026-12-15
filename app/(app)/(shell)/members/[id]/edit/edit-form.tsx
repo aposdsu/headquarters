@@ -1,28 +1,59 @@
 "use client";
 
+import { Check, ChevronDown, Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Field, fieldClass } from "@/components/ui/field";
-import { within15s } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Field,
+  fieldClass,
+  type FieldControlProps,
+} from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
 import { saveProfile } from "../../actions";
 import { FormButtons } from "../../form-buttons";
 
-// Edit profile's fields: pronouns chosen from a short list (or typed under
-// "Something else"), and the birthday as a month select and a day select.
+// Edit profile: the names, the pronouns (from a short list, or typed under
+// "Something else"), the contact fields, then the chapter's details. Beside
+// each field the member decides, a select of who sees their answer; beside one
+// the chapter decides, a line saying who does.
 
-type Fields = {
-  preferredFirstName: string;
-  pronouns: string;
-  phone: string;
-  birthdayMonth: string;
-  birthdayDay: string;
+export type Choice = "everyone" | "some" | "officers" | "only-me";
+
+/** A profile field as Edit profile needs it. */
+export type EditField = {
+  id: string;
+  key: string | null;
+  name: string;
+  kind: "short-text" | "paragraph" | "date" | "choice";
+  options: string[];
+  value: string;
+  /** The member's choice when they decide, else null. */
+  choice: Choice | null;
+  /** The chapter's starting choice, or the chapter's decision. */
+  visibility: Choice;
+  whoDecides: "chapter" | "member";
+  /** "only-officers" shows the field disabled to the member. */
+  whoEdits: "member-and-officers" | "only-officers" | "nobody";
+  editable: boolean;
+  /** Who sees a field shown to "some" people ("Actives and PNMs"). */
+  audienceName?: string;
 };
-type Errors = Partial<Record<keyof Fields, string>>;
 
 /** The pronouns members pick from; anything else is "Something else". */
 const PRONOUNS = ["he/him", "she/her", "they/them"];
 const OTHER = "other";
+
+/** Built-ins with places of their own on the form; the rest are chapter details. */
+const CONTACT = ["phone", "email", "birthday", "birth-year", "home-address"];
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(Date.UTC(2000, i, 1)).toLocaleDateString("en-US", {
@@ -35,46 +66,88 @@ const daysIn = (month: string) =>
 
 export function EditProfileForm({
   memberId,
-  saved,
+  firstName,
+  isSelf,
+  preferredFirstName,
+  fields,
 }: {
   memberId: string;
-  saved: Fields;
+  /** The member's shown first name, for "Only Jordan" when an officer edits. */
+  firstName: string;
+  isSelf: boolean;
+  preferredFirstName: string;
+  fields: EditField[];
 }) {
   const router = useRouter();
-  const [fields, setFields] = useState(saved);
-  const [choice, setChoice] = useState(
-    !saved.pronouns || PRONOUNS.includes(saved.pronouns)
-      ? saved.pronouns
-      : OTHER,
+  const byKey = new Map(fields.map((f) => [f.key, f]));
+  const [preferred, setPreferred] = useState(preferredFirstName);
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(fields.map((f) => [f.id, f.value])),
   );
-  const [errors, setErrors] = useState<Errors>({});
+  const [choices, setChoices] = useState<Record<string, Choice>>(() =>
+    Object.fromEntries(
+      fields
+        .filter((f) => f.whoDecides === "member")
+        .map((f) => [f.id, f.choice ?? f.visibility]),
+    ),
+  );
+  const pronounsField = byKey.get("pronouns");
+  const savedPronouns = pronounsField?.value ?? "";
+  const [pronounChoice, setPronounChoice] = useState(
+    !savedPronouns || PRONOUNS.includes(savedPronouns) ? savedPronouns : OTHER,
+  );
+  const birthdayField = byKey.get("birthday");
+  const [month, setMonth] = useState(
+    birthdayField?.value ? String(Number(birthdayField.value.slice(0, 2))) : "",
+  );
+  const [day, setDay] = useState(
+    birthdayField?.value ? String(Number(birthdayField.value.slice(3))) : "",
+  );
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saving, setSaving] = useState(false);
-  const set = (key: keyof Fields) => (value: string) => {
-    setFields((f) => ({ ...f, [key]: value }));
+
+  const setValue = (id: string, value: string) => {
+    setValues((v) => ({ ...v, [id]: value }));
     // A field's message goes once the member changes it.
-    setErrors((e) => ({ ...e, [key]: undefined }));
+    setErrors((e) => ({ ...e, [id]: undefined }));
   };
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     // Placeholder copy, not yet worded by the designer.
-    if (!fields.birthdayMonth !== !fields.birthdayDay) {
-      setErrors({ birthdayDay: "Choose both the month and the day." });
+    if (birthdayField && !month !== !day) {
+      setErrors({ [birthdayField.id]: "Choose both the month and the day." });
       return;
     }
+    const answers: Record<string, string | null> = {};
+    for (const f of fields) {
+      if (!f.editable || f.key === "email") continue;
+      let value = values[f.id] ?? "";
+      if (f.key === "pronouns")
+        value = pronounChoice === OTHER ? value : pronounChoice;
+      if (f.key === "birthday") {
+        value =
+          month && day
+            ? `${month.padStart(2, "0")}-${day.padStart(2, "0")}`
+            : "";
+      }
+      if (value.trim() !== f.value) answers[f.id] = value.trim() || null;
+    }
+    const visibility = Object.fromEntries(
+      fields
+        .filter((f) => f.whoDecides === "member")
+        .filter((f) => choices[f.id] !== (f.choice ?? f.visibility))
+        .map((f) => [f.id, choices[f.id]!]),
+    );
     setSaving(true);
     try {
       const result = await within15s(
         saveProfile({
           memberId,
-          preferredFirstName: fields.preferredFirstName,
-          pronouns: choice === OTHER ? fields.pronouns : choice,
-          phone: fields.phone,
-          birthdayMonth: fields.birthdayMonth
-            ? Number(fields.birthdayMonth)
-            : null,
-          birthdayDay: fields.birthdayDay ? Number(fields.birthdayDay) : null,
+          preferredFirstName: preferred,
+          answers,
+          visibility,
         }),
       );
       if (result.ok) {
@@ -83,14 +156,12 @@ export function EditProfileForm({
         return;
       }
       if (result.error === "invalid-input") {
-        const f = result.fieldErrors;
-        setErrors({
-          preferredFirstName: f.preferredFirstName?.[0],
-          pronouns: f.pronouns?.[0],
-          phone: f.phone?.[0],
-          birthdayMonth: f.birthdayMonth?.[0],
-          birthdayDay: f.birthdayDay?.[0],
-        });
+        const next = Object.fromEntries(
+          Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]]),
+        );
+        setErrors(next);
+        const first = fields.find((f) => next[f.id]);
+        if (first) document.getElementById(`field-${first.id}`)?.focus();
       } else {
         throw new Error(result.error);
       }
@@ -100,6 +171,108 @@ export function EditProfileForm({
     }
     setSaving(false);
   }
+
+  /** Who sees the field: the select when the member decides, else the chapter's line. */
+  const who = (f: EditField) => {
+    if (f.whoDecides === "chapter") {
+      return <ChapterDecides field={f} />;
+    }
+    return (
+      <WhoSelect
+        field={f}
+        owner={isSelf ? "your" : `${firstName}'s`}
+        onlyLabel={isSelf ? "Only me" : `Only ${firstName}`}
+        value={choices[f.id]!}
+        onChange={(c) => setChoices((x) => ({ ...x, [f.id]: c }))}
+      />
+    );
+  };
+
+  /** A field with its control, and who sees it beside it (under it on phones). */
+  const field = (
+    f: EditField | undefined,
+    control: (props: FieldControlProps, disabled: boolean) => ReactNode,
+    label = f?.name ?? "",
+    // Chapter details are labelled by their names alone.
+    optional = false,
+  ) => {
+    if (!f) return null;
+    const disabled = !f.editable;
+    return (
+      <Field
+        key={f.id}
+        id={`field-${f.id}`}
+        label={label}
+        optional={optional && f.editable}
+        hint={
+          // Placeholder copy for the import-only fields, not yet worded by the designer.
+          f.whoEdits === "nobody"
+            ? "Filled in by the APOonline import."
+            : disabled
+              ? "Only officers can change this."
+              : undefined
+        }
+        error={errors[f.id]}
+      >
+        {(props) => (
+          <div className="flex flex-col gap-2 md:flex-row md:items-center">
+            <div className="min-w-0 flex-1">{control(props, disabled)}</div>
+            {/* One width for this column, so the fields' right edges line up. */}
+            <div className="shrink-0 md:w-56">{who(f)}</div>
+          </div>
+        )}
+      </Field>
+    );
+  };
+
+  /** The control for a field by its kind, for field(). */
+  const text = (f: EditField) =>
+    function control(props: FieldControlProps, disabled: boolean) {
+      return f.kind === "paragraph" ? (
+        <textarea
+          {...props}
+          value={values[f.id] ?? ""}
+          disabled={disabled}
+          rows={3}
+          onChange={(e) => setValue(f.id, e.target.value)}
+          className={cn(fieldClass(errors[f.id]), "h-auto py-1.5")}
+        />
+      ) : f.kind === "choice" ? (
+        <select
+          {...props}
+          value={values[f.id] ?? ""}
+          disabled={disabled}
+          onChange={(e) => setValue(f.id, e.target.value)}
+          className={fieldClass(errors[f.id])}
+        >
+          {/* Placeholder copy, not yet worded by the designer. */}
+          <option value="">Choose one</option>
+          {f.options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          {...props}
+          type={f.kind === "date" ? "date" : "text"}
+          value={values[f.id] ?? ""}
+          disabled={disabled}
+          onChange={(e) => setValue(f.id, e.target.value)}
+          autoComplete="off"
+          className={fieldClass(errors[f.id])}
+        />
+      );
+    };
+
+  const details = fields.filter(
+    (f) => !f.key || !["name", "pronouns", ...CONTACT].includes(f.key),
+  );
+  const phone = byKey.get("phone");
+  const email = byKey.get("email");
+  const year = byKey.get("birth-year");
+  const address = byKey.get("home-address");
 
   return (
     <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
@@ -123,26 +296,26 @@ export function EditProfileForm({
           {(props) => (
             <input
               {...props}
-              value={fields.preferredFirstName}
-              onChange={(e) => set("preferredFirstName")(e.target.value)}
+              value={preferred}
+              onChange={(e) => {
+                setPreferred(e.target.value);
+                setErrors((x) => ({ ...x, preferredFirstName: undefined }));
+              }}
               autoComplete="nickname"
               className={fieldClass(errors.preferredFirstName)}
             />
           )}
         </Field>
 
-        <Field
-          id="pronounChoice"
-          label="Pronouns"
-          optional
-          error={choice === OTHER ? undefined : errors.pronouns}
-        >
-          {(props) => (
+        {field(
+          pronounsField,
+          (props, disabled) => (
             <select
               {...props}
-              value={choice}
-              onChange={(e) => setChoice(e.target.value)}
-              className={fieldClass(errors.pronouns)}
+              value={pronounChoice}
+              disabled={disabled}
+              onChange={(e) => setPronounChoice(e.target.value)}
+              className={fieldClass(errors[pronounsField!.id])}
             >
               <option value="">Choose your pronouns</option>
               {PRONOUNS.map((p) => (
@@ -152,90 +325,160 @@ export function EditProfileForm({
               ))}
               <option value={OTHER}>Something else</option>
             </select>
-          )}
-        </Field>
-        {choice === OTHER && (
-          <Field id="pronouns" label="Your pronouns" error={errors.pronouns}>
+          ),
+          "Pronouns",
+          true,
+        )}
+        {pronounsField && pronounChoice === OTHER && (
+          <Field
+            id="pronouns"
+            label="Your pronouns"
+            error={errors[pronounsField.id]}
+          >
             {(props) => (
               <input
                 {...props}
-                value={fields.pronouns}
-                onChange={(e) => set("pronouns")(e.target.value)}
+                value={values[pronounsField.id] ?? ""}
+                disabled={!pronounsField.editable}
+                onChange={(e) => setValue(pronounsField.id, e.target.value)}
                 placeholder="For example, ze/zir"
                 autoComplete="off"
-                className={fieldClass(errors.pronouns)}
+                className={fieldClass(errors[pronounsField.id])}
               />
             )}
           </Field>
         )}
+      </div>
 
-        <Field id="phone" label="Phone" optional error={errors.phone}>
-          {(props) => (
+      <Section title="Contact">
+        {field(
+          phone,
+          (props, disabled) => (
             <input
               {...props}
               type="tel"
-              value={fields.phone}
-              onChange={(e) => set("phone")(e.target.value)}
+              value={values[phone!.id] ?? ""}
+              disabled={disabled}
+              onChange={(e) => setValue(phone!.id, e.target.value)}
               autoComplete="tel"
-              className={fieldClass(errors.phone)}
+              className={fieldClass(errors[phone!.id])}
             />
+          ),
+          "Phone",
+          true,
+        )}
+        {email &&
+          // Read only: it's also the sign-in email, changed on its own page.
+          field(
+            { ...email, editable: true },
+            (props) => (
+              <input
+                {...props}
+                type="email"
+                value={values[email.id] ?? ""}
+                readOnly
+                className={cn(fieldClass(), "bg-canvas-subtle")}
+              />
+            ),
+            "Email",
           )}
-        </Field>
-
-        <fieldset>
-          <legend className="font-semibold">
-            Birthday{" "}
-            <span className="font-normal text-fg-muted">(Optional)</span>
-          </legend>
-          <div className="mt-2 flex gap-2">
-            <div className="flex-1">
-              <Field
-                id="birthdayMonth"
-                label="Month"
-                error={errors.birthdayMonth}
-              >
-                {(props) => (
-                  <select
-                    {...props}
-                    value={fields.birthdayMonth}
-                    onChange={(e) => set("birthdayMonth")(e.target.value)}
-                    className={fieldClass(errors.birthdayMonth)}
+        {birthdayField && (
+          <fieldset>
+            <legend className="font-semibold">
+              Birthday{" "}
+              <span className="font-normal text-fg-muted">(Optional)</span>
+            </legend>
+            <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+              Month and day.
+            </p>
+            <div className="mt-2 flex flex-col gap-2 md:flex-row md:items-end">
+              <div className="flex flex-1 gap-2">
+                <div className="flex-1">
+                  <Field
+                    id="birthdayMonth"
+                    label="Month"
+                    error={errors[birthdayField.id]}
                   >
-                    <option value="">Month</option>
-                    {MONTHS.map((m, i) => (
-                      <option key={m} value={String(i + 1)}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-            </div>
-            <div className="w-28">
-              <Field id="birthdayDay" label="Day" error={errors.birthdayDay}>
-                {(props) => (
-                  <select
-                    {...props}
-                    value={fields.birthdayDay}
-                    onChange={(e) => set("birthdayDay")(e.target.value)}
-                    className={fieldClass(errors.birthdayDay)}
-                  >
-                    <option value="">Day</option>
-                    {Array.from(
-                      { length: daysIn(fields.birthdayMonth) },
-                      (_, i) => (
-                        <option key={i} value={String(i + 1)}>
-                          {i + 1}
-                        </option>
-                      ),
+                    {(props) => (
+                      <select
+                        {...props}
+                        value={month}
+                        disabled={!birthdayField.editable}
+                        onChange={(e) => {
+                          setMonth(e.target.value);
+                          setErrors((x) => ({
+                            ...x,
+                            [birthdayField.id]: undefined,
+                          }));
+                        }}
+                        className={fieldClass(errors[birthdayField.id])}
+                      >
+                        <option value="">Month</option>
+                        {MONTHS.map((m, i) => (
+                          <option key={m} value={String(i + 1)}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
                     )}
-                  </select>
-                )}
-              </Field>
+                  </Field>
+                </div>
+                <div className="w-28">
+                  <Field id="birthdayDay" label="Day">
+                    {(props) => (
+                      <select
+                        {...props}
+                        value={day}
+                        disabled={!birthdayField.editable}
+                        onChange={(e) => {
+                          setDay(e.target.value);
+                          setErrors((x) => ({
+                            ...x,
+                            [birthdayField.id]: undefined,
+                          }));
+                        }}
+                        className={fieldClass(errors[birthdayField.id])}
+                      >
+                        <option value="">Day</option>
+                        {Array.from({ length: daysIn(month) }, (_, i) => (
+                          <option key={i} value={String(i + 1)}>
+                            {i + 1}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
+                </div>
+              </div>
+              <div className="shrink-0 md:w-56">{who(birthdayField)}</div>
             </div>
-          </div>
-        </fieldset>
-      </div>
+          </fieldset>
+        )}
+        {field(
+          year,
+          (props, disabled) => (
+            <input
+              {...props}
+              inputMode="numeric"
+              value={values[year!.id] ?? ""}
+              disabled={disabled}
+              onChange={(e) => setValue(year!.id, e.target.value)}
+              autoComplete="bday-year"
+              className={fieldClass(errors[year!.id])}
+            />
+          ),
+          undefined,
+          true,
+        )}
+        {address && field(address, text(address), undefined, true)}
+      </Section>
+
+      {details.length > 0 && (
+        <Section title="Chapter details">
+          {details.map((f) => field(f, text(f)))}
+        </Section>
+      )}
+
       <FormButtons
         submit="Save changes"
         busy={saving}
@@ -243,5 +486,98 @@ export function EditProfileForm({
         onCancel={() => router.push(`/members/${memberId}`)}
       />
     </form>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-8 flex flex-col gap-4">
+      <h2 className={TYPE.sectionTitle}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** Who sees each choice, as the select and its menu name it. */
+function choiceLabel(c: Choice, field: EditField, onlyLabel: string) {
+  switch (c) {
+    case "everyone":
+      return "Every member";
+    case "officers":
+      return "Officers";
+    case "only-me":
+      return onlyLabel;
+    case "some":
+      return field.audienceName ?? "Some people";
+  }
+}
+
+/** The select button beside a field each member decides, as tall as the field. */
+function WhoSelect({
+  field,
+  owner,
+  onlyLabel,
+  value,
+  onChange,
+}: {
+  field: EditField;
+  /** "your", or "Jordan's" when an officer edits someone else's profile. */
+  owner: string;
+  onlyLabel: string;
+  value: Choice;
+  onChange: (c: Choice) => void;
+}) {
+  const options: Choice[] = [
+    ...(field.visibility === "some" ? (["some"] as const) : []),
+    "everyone",
+    "officers",
+    "only-me",
+  ];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="default"
+          // The current choice ends the name too, so it holds the visible text.
+          aria-label={`Who can see ${owner} ${field.name.toLowerCase()}: ${choiceLabel(value, field, onlyLabel)}`}
+          className="w-full justify-start"
+        >
+          <Eye aria-hidden />
+          {choiceLabel(value, field, onlyLabel)}
+          <ChevronDown aria-hidden className="ml-auto" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {options.map((c) => (
+          <DropdownMenuItem key={c} onSelect={() => onChange(c)}>
+            <span className="flex size-4 shrink-0">
+              {c === value && <Check aria-hidden />}
+            </span>
+            {choiceLabel(c, field, onlyLabel)}
+          </DropdownMenuItem>
+        ))}
+        <p className={cn("px-2 pt-2 text-fg-muted", TYPE.small)}>
+          Officers who manage the roster always see it.
+        </p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The line beside a field the chapter decides. */
+function ChapterDecides({ field }: { field: EditField }) {
+  // Only the Every member wording is approved; the rest is placeholder copy,
+  // not yet worded by the designer.
+  const who = {
+    everyone: "Every member sees this.",
+    officers: "Officers see this.",
+    "only-me": "Only you and roster officers see this.",
+    some: `${field.audienceName ?? "Some people"} see this.`,
+  }[field.visibility];
+  return (
+    <p className={cn("flex items-center gap-1.5 text-fg-muted", TYPE.small)}>
+      <Eye aria-hidden className="size-3 shrink-0" />
+      {who} Set by the chapter.
+    </p>
   );
 }

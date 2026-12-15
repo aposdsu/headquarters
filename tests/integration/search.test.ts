@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { pinClock, unpinClock } from "@/server/clock.ts";
+import { profileFields } from "@/server/db/schema.ts";
 import { seed, seedAccountTypes, seedMembers } from "@/server/db/seed.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { rank, search, SEARCH_TYPES } from "@/server/search.ts";
@@ -37,6 +39,30 @@ describe("search", () => {
     const membersGroup = groups.find((g) => g.type === "members")!;
     expect(membersGroup.rows.map((r) => r.label)).toEqual(["Jamie Chen"]);
     expect(JSON.stringify(groups)).not.toContain("@example.test");
+  });
+
+  it("matches an email only where the searcher may see it", async () => {
+    const hide = (visibility: string) =>
+      t.db
+        .update(profileFields)
+        .set({ visibility })
+        .where(eq(profileFields.key, "email"));
+    await hide("private");
+    try {
+      // A hidden email can't be guessed through search; the name still finds them.
+      expect(
+        await labels(taylor, "jamie.chen", { types: ["members"] }),
+      ).toEqual([]);
+      expect(await labels(taylor, "jamie", { types: ["members"] })).toEqual([
+        "Jamie Chen",
+      ]);
+      // Officers who manage the roster see every field.
+      expect(await labels(riley, "jamie.chen", { types: ["members"] })).toEqual(
+        ["Jamie Chen"],
+      );
+    } finally {
+      await hide("everyone");
+    }
   });
 
   it("shows this term's status and filters by it", async () => {

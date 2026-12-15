@@ -4,13 +4,13 @@ import { Page } from "@/app/(app)/_shell/page-frame";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { loadProfile } from "@/server/members/roster";
-import { can } from "@/server/permissions/check";
-import { getRequestAccess, getRequestActor } from "@/server/request";
+import { audienceNames, canEdit } from "@/server/profile-fields";
+import { getRequestViewer } from "@/server/request";
 import { NoPermission } from "../../../settings/frame";
-import { EditProfileForm } from "./edit-form";
+import { EditProfileForm, type Choice } from "./edit-form";
 
 // Edit profile: the member's own, or anyone's for officers who manage the
-// roster. Photos and the chapter's own fields aren't editable here yet.
+// roster. Every profile field is on it; photos aren't editable here yet.
 export const instant = false;
 export default async function EditProfilePage({
   params,
@@ -18,32 +18,46 @@ export default async function EditProfilePage({
   await requireFeature("roster");
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const [actor, access] = await Promise.all([
-    getRequestActor(),
-    getRequestAccess(),
-  ]);
-  const allowed =
-    actor?.memberId === id || (!!access && can(access, "manage-the-roster"));
-  if (!allowed) {
+  const viewer = await getRequestViewer();
+  if (!viewer || (viewer.memberId !== id && !viewer.managesRoster)) {
     return (
       <Page title="Edit profile" width="form">
         <NoPermission />
       </Page>
     );
   }
-  const profile = await loadProfile(getDb(), id);
+  const db = getDb();
+  const profile = await loadProfile(db, id, viewer);
   if (!profile) notFound();
+  const names = await audienceNames(
+    db,
+    profile.fields.map((f) => ({ ...f, shownTo: f.visibility })),
+  );
+  const stored = (v: string): Choice =>
+    v === "private" ? "only-me" : (v as Choice);
   return (
     <Page title="Edit profile" width="form">
       <EditProfileForm
         memberId={profile.id}
-        saved={{
-          preferredFirstName: profile.preferredFirstName ?? "",
-          pronouns: profile.pronouns ?? "",
-          phone: profile.phone ?? "",
-          birthdayMonth: profile.birthday ? String(profile.birthday.month) : "",
-          birthdayDay: profile.birthday ? String(profile.birthday.day) : "",
-        }}
+        firstName={profile.firstName}
+        isSelf={viewer.memberId === profile.id}
+        preferredFirstName={profile.preferredFirstName ?? ""}
+        fields={profile.fields
+          .filter((f) => f.key !== "name")
+          .map((f) => ({
+            id: f.id,
+            key: f.key,
+            name: f.name,
+            kind: f.kind,
+            options: f.options,
+            value: f.value ?? "",
+            choice: f.choice && stored(f.choice),
+            visibility: stored(f.visibility),
+            whoDecides: f.whoDecides,
+            whoEdits: f.whoEdits,
+            editable: canEdit(f, profile.id, viewer),
+            audienceName: names[f.id],
+          }))}
       />
     </Page>
   );

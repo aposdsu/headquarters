@@ -8,12 +8,19 @@ import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import type { Profile } from "@/server/members/roster";
+import {
+  ON_MEMBER,
+  onProfile,
+  whoCanSee,
+  type ShownField,
+} from "@/server/profile-fields";
 import { CopyButton, WhoCanSee } from "./profile-parts";
 
 // Phones: a centred header, Edit profile, then the About, Contact and Positions boxes. Tablet and desktop:
 // the header and contact facts in a left column, the boxes in the main one.
 // The full first name shows only to the member and officers who manage the
-// roster; on their own profile, the member sees who can see it.
+// roster. Every profile field arrives already filtered to what the viewer may
+// see; on their own profile only, an eye after a value says who else can.
 
 export type ProfileViewer = {
   isSelf: boolean;
@@ -31,12 +38,26 @@ const RIGHT = "md:mb-4 md:ml-[280px] lg:ml-[320px]";
 export function MemberProfile({
   profile: p,
   viewer,
+  audienceNames,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
+  /** Who sees each field shown to "some" people, by field id. */
+  audienceNames: Record<string, string>;
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
   const canEdit = viewer.isSelf || viewer.managesRoster;
+  const byKey = new Map(p.fields.map((f) => [f.key, f]));
+  /** The eye after a value, on the member's own profile only. */
+  const eye = (field: ShownField | undefined) => {
+    if (!viewer.isSelf || !field) return null;
+    const who = whoCanSee(field.shownTo, audienceNames[field.id]);
+    return who && <WhoCanSee who={who} />;
+  };
+  const facts = onProfile(
+    p.fields.filter((f) => !f.key || !ON_MEMBER.includes(f.key)),
+    viewer.isSelf,
+  );
   const birthday =
     p.birthday &&
     new Date(
@@ -50,40 +71,65 @@ export function MemberProfile({
   const contact = [
     p.phone && (
       <Fact key="phone" icon={<Phone aria-hidden />}>
-        <a href={`tel:${p.phone}`} className="text-link tabular-nums">
-          {p.phone}
-        </a>
+        <span className="min-w-0">
+          <a href={`tel:${p.phone}`} className="text-link tabular-nums">
+            {p.phone}
+          </a>
+          {eye(byKey.get("phone"))}
+        </span>
         <CopyButton value={p.phone} what="phone number" />
       </Fact>
     ),
     p.email && (
       <Fact key="email" icon={<Mail aria-hidden />}>
-        <a href={`mailto:${p.email}`} className="min-w-0 truncate text-link">
-          {p.email}
-        </a>
+        <span className="flex min-w-0 items-center">
+          <a href={`mailto:${p.email}`} className="min-w-0 truncate text-link">
+            {p.email}
+          </a>
+          {eye(byKey.get("email"))}
+        </span>
         <CopyButton value={p.email} what="email" />
       </Fact>
     ),
     birthday && (
       <Fact key="birthday" icon={<Cake aria-hidden />}>
-        {birthday}
+        <span>
+          {birthday}
+          {eye(byKey.get("birthday"))}
+        </span>
       </Fact>
     ),
   ].filter(Boolean);
 
   // The full first name is shown only when a preferred one replaces it.
+  const fullFirstName = seesPrivate && p.preferredFirstName?.trim();
   const about =
-    seesPrivate && p.preferredFirstName?.trim() ? (
+    fullFirstName || facts.length > 0 ? (
       <Box title="About" className={RIGHT}>
-        <div className="flex gap-3 px-4 py-3">
-          <span className="w-24 shrink-0 text-fg-muted md:w-[120px]">
-            Full first name
-          </span>
-          <span className="min-w-0">
-            {p.fullFirstName}
-            {viewer.isSelf && <WhoCanSee who={ONLY_YOU_AND_ROSTER} />}
-          </span>
-        </div>
+        <ul className="divide-y divide-border-muted">
+          {fullFirstName && (
+            <AboutFact label="Full first name">
+              <span>{p.fullFirstName}</span>
+              {viewer.isSelf && <WhoCanSee who={ONLY_YOU_AND_ROSTER} />}
+            </AboutFact>
+          )}
+          {facts.map((f) => (
+            <AboutFact key={f.id} label={f.name}>
+              {f.value === null ? (
+                <span className="text-fg-muted">Not filled in</span>
+              ) : (
+                <span
+                  className={cn(
+                    f.kind === "paragraph" && "whitespace-pre-line",
+                  )}
+                >
+                  {shownValue(f.kind, f.value)}
+                </span>
+              )}
+              {f.value !== null && eye(f)}
+            </AboutFact>
+          ))}
+        </ul>
       </Box>
     ) : null;
 
@@ -135,7 +181,10 @@ export function MemberProfile({
             {p.name}
           </h1>
           {p.pronouns && (
-            <p className={cn("text-fg-muted", TYPE.small)}>{p.pronouns}</p>
+            <p className={cn("text-fg-muted", TYPE.small)}>
+              {p.pronouns}
+              {eye(byKey.get("pronouns"))}
+            </p>
           )}
           {(p.status || p.positions.length > 0) && (
             <p className="mt-2 flex flex-wrap justify-center gap-2">
@@ -204,4 +253,34 @@ function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
       {children}
     </li>
   );
+}
+
+/** One labelled fact in the About box. */
+function AboutFact({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <li className="flex gap-3 px-4 py-3">
+      <span className="w-24 shrink-0 text-fg-muted md:w-[120px]">{label}</span>
+      <span className="min-w-0 break-words">{children}</span>
+    </li>
+  );
+}
+
+/** A date answer as "March 18, 2024"; anything else as it was written. */
+function shownValue(kind: ShownField["kind"], value: string) {
+  if (kind !== "date") return value;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      });
 }
