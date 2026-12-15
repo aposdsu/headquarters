@@ -4,6 +4,10 @@ import {
   databaseHoursHandlers,
 } from "../database-hours.ts";
 import type { Database } from "../db/index.ts";
+import {
+  createBounceCheckHandler,
+  createBounceCheckTask,
+} from "../email/bounces.ts";
 import { createErrorClient } from "../errors.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
@@ -24,6 +28,8 @@ export const handlers: Handlers = {
   "google-calendar-revoke": revokeGoogleCalendar(),
   // The email that goes with a notification (#130).
   "notification-email": createNotificationEmailHandler(),
+  // 30 minutes after a batch of email: read Gmail's failure notices (#32).
+  "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails (#34).
   ...databaseHoursHandlers(),
 };
@@ -45,6 +51,8 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await deleteOldNotifications(db)),
   // A missing or overdue nightly backup (#58).
   checkBackupAge(createErrorClient(process.env)),
+  // Failure notices that arrived since the last check (#32).
+  createBounceCheckTask(),
   // The month's database hours against the free plan (#34, docs/adr/0004).
   checkDatabaseHours({ errors: createErrorClient(process.env) }),
 ];
