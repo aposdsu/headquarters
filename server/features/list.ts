@@ -53,6 +53,16 @@ export const FEATURES = [
     paths: ["/settings/chapter"],
   },
   {
+    name: "google-sign-in",
+    label: "Google sign-in",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Connecting a Google account from the account page, and signing in with it",
+    // No pages of its own: the box lives on the account page and the button
+    // on the sign-in page, which each decide for themselves.
+    paths: [],
+  },
+  {
     name: "groups-and-positions",
     label: "Groups and positions",
     // Placeholder copy, not yet worded by the designer.

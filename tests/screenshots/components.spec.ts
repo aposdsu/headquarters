@@ -148,6 +148,35 @@ test("admins' Google warning banner: desktop", async ({ page }) => {
   await expect(page).toHaveScreenshot("google-warning-desktop.png");
 });
 
+// Sign in with Google, on Settings › Account.
+const ACCOUNT = "/test/components/settings?group=account";
+
+test("sign in with Google: not connected", async ({ page }) => {
+  await page.goto(ACCOUNT);
+  await expect(page).toHaveScreenshot("google-sign-in-never.png");
+});
+
+test("sign in with Google: connected", async ({ page }) => {
+  await page.goto(`${ACCOUNT}&state=connected`);
+  await expect(page).toHaveScreenshot("google-sign-in-connected.png");
+});
+
+test("sign in with Google: connected with no password", async ({ page }) => {
+  await page.goto(`${ACCOUNT}&state=no-password`);
+  await expect(page).toHaveScreenshot("google-sign-in-no-password.png");
+});
+
+test("sign in with Google: a different Google account", async ({ page }) => {
+  await page.goto(`${ACCOUNT}&came=wrong-address`);
+  await expect(page).toHaveScreenshot("google-sign-in-wrong-address.png");
+});
+
+test("sign in with Google: desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${ACCOUNT}&state=connected`);
+  await expect(page).toHaveScreenshot("google-sign-in-desktop.png");
+});
+
 test("sign-in screen", async ({ page }) => {
   await page.goto("/test/components/sign-in");
   await expect(page.getByTestId("sign-in-screen")).toHaveScreenshot(
