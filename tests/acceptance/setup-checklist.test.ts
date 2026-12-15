@@ -497,6 +497,8 @@ describe("naming the executive board and the Treasurer", () => {
       .update(w.s.featureSwitches)
       .set({ state: "off" })
       .where(eq(w.s.featureSwitches.name, "chapter-setup"));
+    // The app keeps the switch list for a minute, so drop the cached list.
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
     expect(await w.actions.chooseLeaders(w.db, w.actor, input)).toMatchObject({
       ok: false,
       error: "not-found",
