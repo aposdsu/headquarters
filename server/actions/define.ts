@@ -105,6 +105,23 @@ type Refusal = Exclude<ActionResult<never>, { ok: true }>;
 type Checked<S extends z.ZodType> =
   { ok: true; actor: Actor; input: z.output<S> } | Refusal;
 
+function parse<S extends z.ZodType>(
+  schema: S,
+  raw: unknown,
+): { ok: true; input: z.output<S> } | Refusal {
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return { ok: true, input: parsed.data };
+  const { fieldErrors, formErrors } = z.flattenError(parsed.error);
+  return {
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: {
+      ...(formErrors.length ? { "": formErrors } : {}),
+      ...(fieldErrors as Record<string, string[]>),
+    },
+  };
+}
+
 /** Steps 1 to 3: who is asking, the feature switch, the input and the permission. */
 async function check<S extends z.ZodType>(
   spec: Pick<
@@ -126,19 +143,9 @@ async function check<S extends z.ZodType>(
     return { ok: false, error: "not-found" };
   }
 
-  const parsed = spec.input.safeParse(raw);
-  if (!parsed.success) {
-    const { fieldErrors, formErrors } = z.flattenError(parsed.error);
-    return {
-      ok: false,
-      error: "invalid-input",
-      fieldErrors: {
-        ...(formErrors.length ? { "": formErrors } : {}),
-        ...(fieldErrors as Record<string, string[]>),
-      },
-    };
-  }
-  const input = parsed.data;
+  const parsed = parse(spec.input, raw);
+  if (!parsed.ok) return parsed;
+  const { input } = parsed;
 
   // Refusals happen before the transaction, so they never hold a connection
   // open or change anything.
@@ -159,38 +166,74 @@ export function defineAction<S extends z.ZodType, T>(
     const checked = await check(spec, db, actor, raw);
     if (!checked.ok) return checked;
     const { actor: caller, input } = checked;
-
-    try {
-      let queued = false;
-      const data = await db.transaction(async (tx) => {
-        const result = await spec.run({ tx, actor: caller, input });
-        const entry = spec.audit(input, result);
-        if (entry) {
-          await tx.insert(auditLog).values({
-            at: now(),
-            actorMemberId: caller.memberId,
-            action: spec.name,
-            ...entry,
-          });
-        }
-        queued = queuedWorkIn(tx);
-        return result;
-      });
-      // Work queued in the outbox goes out once the change has committed.
-      if (queued) await deliverSoon();
-      return { ok: true, data };
-    } catch (error) {
-      if (error instanceof NotFound) return { ok: false, error: "not-found" };
-      if (error instanceof InvalidInput) {
-        return {
-          ok: false,
-          error: "invalid-input",
-          fieldErrors: { [error.field]: [error.message] },
-        };
-      }
-      throw error;
-    }
+    return perform(db, spec, caller.memberId, input, (tx) =>
+      spec.run({ tx, actor: caller, input }),
+    );
   };
+}
+
+export type SystemActionSpec<S extends z.ZodType, T> = Pick<
+  ActionSpec<S, T>,
+  "name" | "input" | "audit"
+> & {
+  run: (ctx: { tx: Database; input: z.output<S> }) => Promise<T>;
+};
+
+/**
+ * An action for the system admin login, which is no member, so it has no
+ * permissions to check and its audit entries have no actor member ("System
+ * admin" in the audit log). Its caller must have checked the visit is the
+ * system admin's (systemAdminVisit) first.
+ */
+export function defineSystemAction<S extends z.ZodType, T>(
+  spec: SystemActionSpec<S, T>,
+): (db: Database, input: unknown) => Promise<ActionResult<T>> {
+  return async (db, raw) => {
+    const parsed = parse(spec.input, raw);
+    if (!parsed.ok) return parsed;
+    const { input } = parsed;
+    return perform(db, spec, null, input, (tx) => spec.run({ tx, input }));
+  };
+}
+
+/** Step 4 on: the work and its audit entry in one transaction, and its refusals. */
+async function perform<S extends z.ZodType, T>(
+  db: Database,
+  spec: Pick<ActionSpec<S, T>, "name" | "audit">,
+  actorMemberId: string | null,
+  input: z.output<S>,
+  run: (tx: Database) => Promise<T>,
+): Promise<ActionResult<T>> {
+  try {
+    let queued = false;
+    const data = await db.transaction(async (tx) => {
+      const result = await run(tx);
+      const entry = spec.audit(input, result);
+      if (entry) {
+        await tx.insert(auditLog).values({
+          at: now(),
+          actorMemberId,
+          action: spec.name,
+          ...entry,
+        });
+      }
+      queued = queuedWorkIn(tx);
+      return result;
+    });
+    // Work queued in the outbox goes out once the change has committed.
+    if (queued) await deliverSoon();
+    return { ok: true, data };
+  } catch (error) {
+    if (error instanceof NotFound) return { ok: false, error: "not-found" };
+    if (error instanceof InvalidInput) {
+      return {
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { [error.field]: [error.message] },
+      };
+    }
+    throw error;
+  }
 }
 
 export type ReadSpec<S extends z.ZodType, T> = Pick<

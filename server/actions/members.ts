@@ -25,6 +25,7 @@ import {
   type ProfileField,
 } from "../profile-fields.ts";
 import { termForToday } from "../terms.ts";
+import { keepSomeoneWhoCanChangePermissions } from "../permissions/last-admin.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // Members' records. Adding a member by hand needs
@@ -309,41 +310,43 @@ export const forcePasswordReset = defineAction({
   input: z.object({ memberId: z.uuid() }),
   permission: "force-a-password-reset",
   feature: "force-password-reset",
-  run: async ({ tx, input }) => {
-    const [member] = await tx
-      .select({ ...memberNameColumns, accountId: members.accountId })
-      .from(members)
-      .where(eq(members.id, input.memberId));
-    if (!member?.accountId) throw new NotFound("That member");
-    const [account] = await tx
-      .select({ email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.id, member.accountId));
-    const [password] = await tx
-      .select({ id: signInMethods.id })
-      .from(signInMethods)
-      .where(
-        and(
-          eq(signInMethods.userId, member.accountId),
-          eq(signInMethods.providerId, "credential"),
-        ),
-      );
-    if (!account) throw new NotFound("That member");
-    // Placeholder copy, not yet worded by the designer.
-    if (!password) {
-      throw new InvalidInput("memberId", "They sign in with Google only.");
-    }
-    await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
-    await tx
-      .update(accounts)
-      .set({ passwordResetForcedAt: now() })
-      .where(eq(accounts.id, member.accountId));
-    // Queues the email in this transaction (sendResetPassword in server/auth.ts).
-    await createAuth(tx).api.requestPasswordReset({
-      body: { email: account.email, redirectTo: "/reset-password" },
-    });
-    return { id: member.id, name: memberName(member) };
-  },
+  run: ({ tx, input }) =>
+    // Their old password stops working, so they count as locked out.
+    keepSomeoneWhoCanChangePermissions(tx, async () => {
+      const [member] = await tx
+        .select({ ...memberNameColumns, accountId: members.accountId })
+        .from(members)
+        .where(eq(members.id, input.memberId));
+      if (!member?.accountId) throw new NotFound("That member");
+      const [account] = await tx
+        .select({ email: accounts.email })
+        .from(accounts)
+        .where(eq(accounts.id, member.accountId));
+      const [password] = await tx
+        .select({ id: signInMethods.id })
+        .from(signInMethods)
+        .where(
+          and(
+            eq(signInMethods.userId, member.accountId),
+            eq(signInMethods.providerId, "credential"),
+          ),
+        );
+      if (!account) throw new NotFound("That member");
+      // Placeholder copy, not yet worded by the designer.
+      if (!password) {
+        throw new InvalidInput("memberId", "They sign in with Google only.");
+      }
+      await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
+      await tx
+        .update(accounts)
+        .set({ passwordResetForcedAt: now() })
+        .where(eq(accounts.id, member.accountId));
+      // Queues the email in this transaction (sendResetPassword in server/auth.ts).
+      await createAuth(tx).api.requestPasswordReset({
+        body: { email: account.email, redirectTo: "/reset-password" },
+      });
+      return { id: member.id, name: memberName(member) };
+    }),
   // The member's name only, never the link.
   audit: (_input, member) => ({
     summary: "Forced a member's password reset",

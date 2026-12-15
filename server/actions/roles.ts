@@ -13,6 +13,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { memberName } from "../members/name.ts";
+import { keepSomeoneWhoCanChangePermissions } from "../permissions/last-admin.ts";
 import { isPermission } from "../permissions/list.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
@@ -94,17 +95,18 @@ export const updateRole = defineAction({
   input: z.object({ roleId: z.uuid(), ...roleFields }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, input }) => {
-    await checkRoleName(tx, input.name, input.roleId);
-    const [role] = await tx
-      .update(roles)
-      .set({ name: input.name })
-      .where(eq(roles.id, input.roleId))
-      .returning({ id: roles.id, name: roles.name });
-    if (!role) throw new NotFound("That role");
-    await setPermissions(tx, role.id, input.permissions);
-    return role;
-  },
+  run: ({ tx, input }) =>
+    keepSomeoneWhoCanChangePermissions(tx, async () => {
+      await checkRoleName(tx, input.name, input.roleId);
+      const [role] = await tx
+        .update(roles)
+        .set({ name: input.name })
+        .where(eq(roles.id, input.roleId))
+        .returning({ id: roles.id, name: roles.name });
+      if (!role) throw new NotFound("That role");
+      await setPermissions(tx, role.id, input.permissions);
+      return role;
+    }),
   audit: (_input, role) => roleAudit("Changed a role", role),
 });
 
@@ -114,14 +116,15 @@ export const deleteRole = defineAction({
   input: z.object({ roleId: z.uuid() }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, input }) => {
-    const [role] = await tx
-      .delete(roles)
-      .where(eq(roles.id, input.roleId))
-      .returning({ id: roles.id, name: roles.name });
-    if (!role) throw new NotFound("That role");
-    return role;
-  },
+  run: ({ tx, input }) =>
+    keepSomeoneWhoCanChangePermissions(tx, async () => {
+      const [role] = await tx
+        .delete(roles)
+        .where(eq(roles.id, input.roleId))
+        .returning({ id: roles.id, name: roles.name });
+      if (!role) throw new NotFound("That role");
+      return role;
+    }),
   audit: (_input, role) => roleAudit("Deleted a role", role),
 });
 
@@ -241,16 +244,17 @@ export const removeGrant = defineAction({
   input: z.object({ grantId: z.uuid() }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, input }) => {
-    const [grant] = await tx
-      .select({ id: grants.id, name: roles.name })
-      .from(grants)
-      .innerJoin(roles, eq(roles.id, grants.roleId))
-      .where(eq(grants.id, input.grantId));
-    if (!grant) throw new NotFound("That grant");
-    await tx.delete(grants).where(eq(grants.id, grant.id));
-    return grant;
-  },
+  run: ({ tx, input }) =>
+    keepSomeoneWhoCanChangePermissions(tx, async () => {
+      const [grant] = await tx
+        .select({ id: grants.id, name: roles.name })
+        .from(grants)
+        .innerJoin(roles, eq(roles.id, grants.roleId))
+        .where(eq(grants.id, input.grantId));
+      if (!grant) throw new NotFound("That grant");
+      await tx.delete(grants).where(eq(grants.id, grant.id));
+      return grant;
+    }),
   audit: (_input, grant) => ({
     summary: "Removed a grant",
     recordType: "grant",

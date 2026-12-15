@@ -72,6 +72,14 @@ export const renameGroup = defineAction({
 });
 ```
 
+## Never leave nobody who can change permissions
+
+An action that could take "Change permissions" away from someone (removing an admin, a grant or a role, an override, removing someone from the chapter, deleting their account, forcing a reset or turning off their sign-in) wraps everything it changes in `keepSomeoneWhoCanChangePermissions(tx, async () => { ... })` from `server/permissions/last-admin.ts`. It undoes the change with the one last-admin refusal (invalid input under the key `""`) when nobody could change permissions afterwards. If the action locks someone out in a new way, teach `whoCanChangePermissions` in the same file not to count them.
+
+## The system admin's actions
+
+The system admin login is no member, so its changes use `defineSystemAction` (no actor, no permission; the audit log shows "System admin"). Its Server Action checks `systemAdminVisit(...)` is `"ready"` first, as `app/(app)/system/admins/actions.ts` does.
+
 ## Emails, calendar changes and jobs
 
 They never happen inside `run` directly: queue them with `tx` through the outbox. See the `side-effects` skill.

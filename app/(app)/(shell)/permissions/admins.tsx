@@ -1,0 +1,357 @@
+"use client";
+
+import { Ellipsis, Plus, Shield, ShieldOff } from "lucide-react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { PickOne, type PickableMember } from "@/components/member-picker";
+import { MemberAvatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Flash } from "@/components/ui/flash";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
+import type { ActionResult } from "@/server/actions/define";
+import { Box } from "../groups/parts";
+
+// The admins list, on the Permissions page's Admins tab ("chapter") and the
+// system admin's Admins page ("system"): the same rows, picker and
+// confirmations, each with its own words.
+
+export type AdminItem = {
+  memberId: string;
+  name: string;
+  initials: string;
+  /** "Admin since Dec 10, 2026 · added by Diego Flores" */
+  meta: string;
+};
+
+type Change = (input: {
+  memberId: string;
+}) => Promise<ActionResult<{ name: string }>>;
+type Variant = "chapter" | "system";
+
+const COPY = {
+  chapter: {
+    addHint: "Officers, members and alumni can all be admins.",
+    add: "Make admin",
+    adding: "Make admin",
+    added: (name: string) => `${name} is now an admin.`,
+    removeTitle: (name: string) => `Remove ${name} as an admin?`,
+    removeBody: () =>
+      "They lose every admin permission now. Anything else they've been granted stays. This is recorded in the audit log.",
+    remove: "Remove admin",
+  },
+  system: {
+    addHint:
+      "They can change every permission until an admin or you remove it.",
+    add: "Add admin",
+    adding: "Adding…",
+    added: (name: string) => `${name} is an admin.`,
+    removeTitle: (name: string) => `Remove ${name}'s admin role?`,
+    removeBody: (name: string) =>
+      `${name} can no longer change permissions. Roles that come from positions stay.`,
+    remove: "Remove admin role",
+  },
+} satisfies Record<Variant, unknown>;
+
+/** The refusal's words, when the action refused; null for any other failure. */
+const refusal = (r: ActionResult<unknown>) =>
+  !r.ok && r.error === "invalid-input"
+    ? (Object.values(r.fieldErrors).flat()[0] ?? null)
+    : null;
+
+/** "Add an admin" and its dialog (a sheet on phones), choosing one person. */
+export function AddAdmin({
+  variant,
+  people,
+  add,
+  buttonVariant,
+  className,
+  iconOnly = false,
+}: {
+  variant: Variant;
+  people: PickableMember[];
+  add: Change;
+  buttonVariant: "primary" | "default";
+  className?: string;
+  /** The phone's `plus` icon button on the system admin's page. */
+  iconOnly?: boolean;
+}) {
+  const copy = COPY[variant];
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (busy) return;
+    // Placeholder copy, not yet worded by the designer.
+    if (!chosen) return setError("Choose someone.");
+    setBusy(true);
+    try {
+      const result = await within15s(add({ memberId: chosen }));
+      if (result.ok) {
+        toast.success(copy.added(result.data.name));
+        setOpen(false);
+        setChosen(null);
+      } else {
+        // Placeholder copy, not yet worded by the designer.
+        setError(refusal(result) ?? "Couldn't add the admin. Try again.");
+      }
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      setError("Couldn't add the admin. Try again.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <>
+      <Button
+        variant={buttonVariant}
+        size={iconOnly ? "icon" : undefined}
+        aria-label={iconOnly ? "Add an admin" : undefined}
+        onClick={() => {
+          setError(undefined);
+          setOpen(true);
+        }}
+        className={className}
+      >
+        {iconOnly ? <Plus aria-hidden /> : "Add an admin"}
+      </Button>
+      <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+        <DialogContent
+          title="Add an admin"
+          onInteractOutside={(e) => busy && e.preventDefault()}
+          onEscapeKeyDown={(e) => busy && e.preventDefault()}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={busy}>Cancel</Button>
+              </DialogClose>
+              <Button variant="primary" busy={busy} onClick={save}>
+                {busy ? copy.adding : copy.add}
+              </Button>
+            </>
+          }
+        >
+          <PickOne
+            id={`${id}-person`}
+            describedBy={`${id}-hint`}
+            items={people}
+            value={chosen}
+            onChange={(next) => {
+              setChosen(next);
+              setError(undefined);
+            }}
+            label="Search everyone with an HQ account"
+            title="Add an admin"
+            placeholder="Search everyone with an HQ account"
+            noMatch={(s) => `No one matches "${s}".`}
+            error={error}
+          />
+          <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
+            {copy.addHint}
+          </p>
+          {error && (
+            <Flash variant="danger" className="mt-4 whitespace-pre-line">
+              {error}
+            </Flash>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** The "Admins" box: a row per admin, each with "Remove admin role…". */
+export function AdminsBox({
+  variant,
+  admins,
+  last,
+  remove,
+  hint,
+}: {
+  variant: Variant;
+  admins: AdminItem[];
+  /** The admin who's the only person who can change permissions, if there's one. */
+  last: string | null;
+  remove: Change;
+  hint?: string;
+}) {
+  const [removing, setRemoving] = useState<AdminItem | null>(null);
+  const [refusing, setRefusing] = useState<AdminItem | null>(null);
+  const only = admins.find((a) => a.memberId === last);
+
+  return (
+    <>
+      <Box title="Admins" count={admins.length}>
+        {hint && (
+          <li className={cn("px-4 pt-3 text-fg-muted", TYPE.small)}>{hint}</li>
+        )}
+        {admins.length === 0 && <NoAdmins />}
+        {admins.map((a) => (
+          <li
+            key={a.memberId}
+            className="flex min-h-14 items-center gap-3 border-t border-border-muted px-4 py-2 first:border-0"
+          >
+            <MemberAvatar initials={a.initials} size={32} />
+            <span className="min-w-0 flex-1">
+              <span className={cn("block", TYPE.itemTitle)}>{a.name}</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {a.meta}
+              </span>
+            </span>
+            {/* On the Permissions page the only admin's row offers nothing. */}
+            {(variant === "system" || a !== only) && (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="invisible"
+                    size="icon"
+                    aria-label={`More for ${a.name}`}
+                  >
+                    <Ellipsis aria-hidden className="text-fg-muted" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      a === only ? setRefusing(a) : setRemoving(a)
+                    }
+                    className="text-danger-fg [&_svg]:text-danger-fg"
+                  >
+                    <ShieldOff aria-hidden />
+                    Remove admin role…
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </li>
+        ))}
+      </Box>
+      {variant === "chapter" && only && (
+        <p className="mt-2 text-fg-muted">
+          {only.name} is the only admin. Add another admin before removing them.
+        </p>
+      )}
+      <RemoveAdmin
+        variant={variant}
+        admin={removing}
+        remove={remove}
+        onClose={() => setRemoving(null)}
+      />
+      <Dialog
+        open={refusing !== null}
+        onOpenChange={(o) => !o && setRefusing(null)}
+      >
+        {refusing && (
+          <DialogContent
+            title={`${refusing.name} is the only admin`}
+            description="HQ needs someone who can change permissions. Add another admin first."
+            hideX
+            footer={
+              <DialogClose asChild>
+                <Button>Close</Button>
+              </DialogClose>
+            }
+          />
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+function NoAdmins() {
+  return (
+    <li className="flex flex-col items-center gap-2 p-8 text-center">
+      <Shield aria-hidden className="size-6 text-fg-muted" />
+      <h3 className="text-base leading-6 font-semibold">No admins yet</h3>
+      <p className="text-fg-muted">
+        Add the first admin. They set up the chapter from there.
+      </p>
+    </li>
+  );
+}
+
+function RemoveAdmin({
+  variant,
+  admin,
+  remove,
+  onClose,
+}: {
+  variant: Variant;
+  admin: AdminItem | null;
+  remove: Change;
+  onClose: () => void;
+}) {
+  const copy = COPY[variant];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm(a: AdminItem) {
+    if (busy) return;
+    setBusy(true);
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't remove the admin role. Try again.";
+    try {
+      const result = await within15s(remove({ memberId: a.memberId }));
+      if (result.ok || result.error === "not-found") {
+        setError(null);
+        onClose();
+      } else {
+        setError(refusal(result) ?? failed);
+      }
+    } catch {
+      setError(failed);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <Dialog
+      open={admin !== null}
+      onOpenChange={(o) => {
+        if (o || busy) return;
+        setError(null);
+        onClose();
+      }}
+    >
+      {admin && (
+        <DialogContent
+          title={copy.removeTitle(admin.name)}
+          description={copy.removeBody(admin.name)}
+          onInteractOutside={(e) => busy && e.preventDefault()}
+          onEscapeKeyDown={(e) => busy && e.preventDefault()}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={busy}>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="danger"
+                busy={busy}
+                onClick={() => void confirm(admin)}
+              >
+                {copy.remove}
+              </Button>
+            </>
+          }
+        >
+          {error && (
+            <Flash variant="danger" className="whitespace-pre-line">
+              {error}
+            </Flash>
+          )}
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}
