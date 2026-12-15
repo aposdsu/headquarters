@@ -15,7 +15,7 @@ import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
 // The nightly backup runs in GitHub Actions (.github/workflows/backup.yml),
 // which can skip scheduled runs, so the daily sweep checks it happened.
 
-const OVERDUE_MS = 48 * 60 * 60 * 1000;
+export const OVERDUE_MS = 48 * 60 * 60 * 1000;
 const KIND = "backup-overdue-email";
 
 /** When the newest backup reached the bucket, or null if none has. */

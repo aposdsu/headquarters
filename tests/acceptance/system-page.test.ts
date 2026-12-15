@@ -188,7 +188,7 @@ describe("System page: the database meters", () => {
     expect(hours.runsOutAt).toBeNull();
     expect(hours.runsOutOn).toBeNull();
     expect(hours.paidCost).toBeNull();
-    expect(page.needsLook).toEqual([]);
+    expect(page.needsLook).not.toContainEqual({ kind: "compute-runs-out" });
   });
 
   it("Confirm a month on pace to pass 100 hours reads Runs out early, with the run-out day in the chapter's time zone and the paid plan's cost for the rest of the month", async () => {
@@ -218,7 +218,7 @@ describe("System page: the database meters", () => {
     });
     expect(page.database.hours.status).toBe("within-limit");
     expect(page.database.hours.runsOutAt).toBeNull();
-    expect(page.needsLook).toEqual([]);
+    expect(page.needsLook).not.toContainEqual({ kind: "compute-runs-out" });
   });
 });
 

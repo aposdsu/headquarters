@@ -433,6 +433,26 @@ export const admins = pgTable("admins", {
 });
 
 /**
+ * What the system admin gives an admin beyond the admin role, such as
+ * seeing the System page. Not part of the permissions list: only the system
+ * admin gives these, and the Permissions page never shows them.
+ */
+export const systemGrants = pgTable(
+  "system_grants",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    permission: text("permission").notNull(),
+    grantedAt: timestamp("granted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.permission] })],
+);
+
+/**
  * Who changed what, and when. One entry per action, written in the
  * same transaction as the change. It holds the record's id and name and a
  * summary in words, never the action's input, so no password, token or

@@ -18,9 +18,9 @@ import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
 // and 80% of the month's hours, or once the month is on pace to run out.
 
 const KIND = "database-hours-alert";
-const FREE_CU_HOURS = 100;
-const PAID_DOLLARS_PER_CU_HOUR = 0.106;
-const TIMEOUT_MS = 10_000;
+export const FREE_CU_HOURS = 100;
+export const PAID_DOLLARS_PER_CU_HOUR = 0.106;
+export const TIMEOUT_MS = 10_000;
 // The first days of a month say too little about its pace.
 const MIN_PACE_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -44,23 +44,25 @@ const Payload = z.object({
   ),
 });
 
-type Usage = {
+export type Usage = {
   /** Compute-hours (CU-hours) used since the period started. */
   hours: number;
   transferBytes: number;
   periodStart: Date;
 };
 
-async function readUsage(
+export async function readUsage(
   fetchImpl: typeof fetch,
   env: Record<string, string | undefined>,
 ): Promise<Usage> {
   const { NEON_API_KEY: key, NEON_PROJECT_ID: id } = env;
+  // Tests point this at a fake Neon.
+  const base = env.NEON_API_URL || "https://console.neon.tech/api/v2";
   if (!key || !id) {
     throw new Error("NEON_API_KEY and NEON_PROJECT_ID aren't both set.");
   }
   const response = await fetchImpl(
-    `https://console.neon.tech/api/v2/projects/${encodeURIComponent(id)}`,
+    `${base}/projects/${encodeURIComponent(id)}`,
     {
       headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -75,7 +77,7 @@ async function readUsage(
   };
 }
 
-function periodEnd(start: Date): Date {
+export function periodEnd(start: Date): Date {
   const end = new Date(start);
   end.setUTCMonth(end.getUTCMonth() + 1);
   return end;
@@ -85,7 +87,7 @@ function periodEnd(start: Date): Date {
  * Where the month is heading from the hours used so far: the hours it ends
  * on, and when the free hours run out if that's before the month does.
  */
-function projectUsage(usage: Usage, at: Date) {
+export function projectUsage(usage: Usage, at: Date) {
   const start = usage.periodStart.getTime();
   const length = periodEnd(usage.periodStart).getTime() - start;
   const elapsed = at.getTime() - start;
