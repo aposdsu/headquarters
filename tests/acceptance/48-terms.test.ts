@@ -1,0 +1,561 @@
+// Acceptance tests for ticket #48 (Terms), server side. Vitest + PGlite. The
+// screens are in 48-terms.spec.ts (Playwright). Making a term current, saving
+// dates and deleting are tested here, not in the browser, because every e2e
+// spec shares one seeded database whose current term other specs rely on.
+//
+// The interface these tests build to (server/actions/terms.ts, all behind the
+// "chapter-setup" switch; off: "not-found"; called as action(db, {memberId}, input)):
+//   createTerm       { name, startsOn, endsOn, isCurrent? }  "change-chapter-settings"; data { id, name }
+//   updateTerm       { termId, name?, isCurrent? }           "change-chapter-settings"
+//                    (making a term current switches the old one off)
+//   changeTermDates  { termId, startsOn, endsOn }            "change-term-dates"
+//   deleteTerm       { termId }                              "change-chapter-settings"
+//   termUsage(db, termId) -> { label, count }[]  labels "members' account types",
+//                    "positions held", "grants"; only kinds that have records.
+// Refusals are { ok: false, error: "invalid-input", fieldErrors } with
+// (DESIGN.md > Chapter settings > Terms):
+//   name taken       fieldErrors.name    "There's already a term called Spring 2027."
+//   last < first     fieldErrors.endsOn  "Enter a last day after the first day."
+//   overlap          fieldErrors.endsOn  "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it."
+//   used by records  fieldErrors.termId  one message naming each kind with its count
+//   current term     fieldErrors.termId  "The current term can't be deleted."
+// Terms are read straight from the terms table; dates are "YYYY-MM-DD".
+//
+// Manual checks left out: none.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function load(specifier: string): Promise<any> {
+  const target = specifier.startsWith("@root/")
+    ? "../../" + specifier.slice("@root/".length)
+    : specifier;
+  return import(/* @vite-ignore */ target);
+}
+
+type Opened = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  db: any;
+  close: () => Promise<void>;
+};
+
+// The e2e run sets APP_SWITCHES=on, which overrides the switch table; clear it
+// so the switch states these tests set up are the real ones.
+let savedSwitches: string | undefined;
+beforeEach(() => {
+  savedSwitches = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+});
+
+const open: Opened[] = [];
+afterEach(async () => {
+  if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = savedSwitches;
+  try {
+    (await load("@root/server/clock.ts")).unpinClock();
+  } catch {
+    /* the test itself reports the missing module */
+  }
+  while (open.length) await open.pop()!.close();
+});
+
+const SWITCH = "chapter-setup";
+const day = (iso: string) => new Date(`${iso}T20:00:00Z`); // noon in Pacific time
+
+type Term = {
+  id: string;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  isCurrent: boolean;
+};
+
+async function world() {
+  const clock = await load("@root/server/clock.ts");
+  clock.pinClock(day("2027-02-10"));
+
+  const { createTestDb } = await load("@root/tests/support/db.ts");
+  const s = await load("@root/server/db/schema.ts");
+  const t: Opened = await createTestDb();
+  open.push(t);
+  const db = t.db;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const insert = async (table: unknown, values: any) =>
+    (await db.insert(table).values(values).returning())[0] as { id: string };
+
+  const fall = await insert(s.terms, {
+    name: "Fall 2026",
+    startsOn: "2026-08-24",
+    endsOn: "2026-12-18",
+    isCurrent: false,
+  });
+  const spring = await insert(s.terms, {
+    name: "Spring 2027",
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+    isCurrent: true,
+  });
+
+  let n = 0;
+  const member = () =>
+    insert(s.members, {
+      firstName: "Test",
+      lastName: `Person${++n}`,
+      email: `person${n}@example.test`,
+    });
+  const admin = async () => {
+    const m = await member();
+    await insert(s.admins, { memberId: m.id });
+    return m;
+  };
+  const grantedOnly = async (...permissions: string[]) => {
+    const m = await member();
+    const role = await insert(s.roles, { name: `Role ${m.id}` });
+    for (const permission of permissions) {
+      await insert(s.rolePermissions, { roleId: role.id, permission });
+    }
+    await insert(s.grants, {
+      roleId: role.id,
+      termId: spring.id,
+      memberId: m.id,
+    });
+    return m;
+  };
+  const switchState = (state: string) =>
+    insert(s.featureSwitches, { name: SWITCH, state });
+  const auditRows = async () =>
+    (await db.select().from(s.auditLog)) as { action: string }[];
+
+  const actions = await load("@root/server/actions/terms.ts");
+  const perms = await load("@root/server/permissions/check.ts");
+
+  // Newest first, as the list shows them.
+  const terms = async () =>
+    ((await db.select().from(s.terms)) as Term[]).sort((a, b) =>
+      b.startsOn.localeCompare(a.startsOn),
+    );
+  const byName = async (name: string) =>
+    (await terms()).find((x) => x.name === name);
+
+  return {
+    ...t,
+    s,
+    insert,
+    fall,
+    spring,
+    member,
+    admin,
+    grantedOnly,
+    switchState,
+    auditRows,
+    terms,
+    byName,
+    perms,
+    createTerm: actions.createTerm,
+    updateTerm: actions.updateTerm,
+    changeTermDates: actions.changeTermDates,
+    deleteTerm: actions.deleteTerm,
+    termUsage: actions.termUsage,
+    asActor: (m: { id: string }) => ({ memberId: m.id }),
+  };
+}
+
+/** The switch on and an admin who can do everything. */
+async function adminWorld() {
+  const w = await world();
+  await w.switchState("everyone");
+  const me = await w.admin();
+  return { ...w, me, actor: { memberId: me.id } };
+}
+
+const summer = {
+  name: "Summer 2027",
+  startsOn: "2027-06-01",
+  endsOn: "2027-08-14",
+  isCurrent: false,
+};
+
+// ---------------------------------------------------------------------------
+
+describe("creating terms", () => {
+  it("Confirm an admin who creates Spring 2028 with a start and end date sees it listed with its dates, newest first", async () => {
+    const w = await adminWorld();
+    const r = await w.createTerm(w.db, w.actor, {
+      name: "Spring 2028",
+      startsOn: "2028-01-18",
+      endsOn: "2028-05-12",
+      isCurrent: false,
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const list = await w.terms();
+    expect(list.map((x) => x.name)).toEqual([
+      "Spring 2028",
+      "Spring 2027",
+      "Fall 2026",
+    ]);
+    expect(list[0]).toMatchObject({
+      id: r.data.id,
+      startsOn: "2028-01-18",
+      endsOn: "2028-05-12",
+      isCurrent: false,
+    });
+    expect(
+      (await w.auditRows()).filter((a) => /^terms\./.test(a.action)),
+    ).toHaveLength(1);
+  });
+
+  it("Confirm creating a term as current makes it the only current term", async () => {
+    const w = await adminWorld();
+    const r = await w.createTerm(w.db, w.actor, { ...summer, isCurrent: true });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const current = (await w.terms()).filter((x) => x.isCurrent);
+    expect(current.map((x) => x.name)).toEqual(["Summer 2027"]);
+  });
+});
+
+describe("the current term", () => {
+  it("Confirm marking Fall 2026 as current makes it the only current term, and Spring 2027 stops being current", async () => {
+    const w = await adminWorld();
+    const r = await w.updateTerm(w.db, w.actor, {
+      termId: w.fall.id,
+      isCurrent: true,
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const terms = await w.terms();
+    expect(terms.filter((x) => x.isCurrent).map((x) => x.name)).toEqual([
+      "Fall 2026",
+    ]);
+    expect(
+      (await w.auditRows()).filter((a) => /^terms\./.test(a.action)),
+    ).toHaveLength(1);
+  });
+});
+
+describe("refusing bad terms", () => {
+  it("Confirm a term that ends before it starts is refused with 'Enter a last day after the first day.' and nothing is saved", async () => {
+    const w = await adminWorld();
+    const before = await w.terms();
+    const made = await w.createTerm(w.db, w.actor, {
+      ...summer,
+      startsOn: "2027-08-14",
+      endsOn: "2027-06-01",
+    });
+    expect(made.ok).toBe(false);
+    expect(made.error).toBe("invalid-input");
+    expect(made.fieldErrors.endsOn).toEqual([
+      "Enter a last day after the first day.",
+    ]);
+    const changed = await w.changeTermDates(w.db, w.actor, {
+      termId: w.spring.id,
+      startsOn: "2027-05-14",
+      endsOn: "2027-01-19",
+    });
+    expect(changed.error).toBe("invalid-input");
+    expect(changed.fieldErrors.endsOn).toEqual([
+      "Enter a last day after the first day.",
+    ]);
+    expect(await w.terms()).toEqual(before);
+    expect(await w.auditRows()).toEqual([]);
+  });
+
+  it("Confirm a term that overlaps another is refused naming that term and its dates, and nothing is saved", async () => {
+    const w = await adminWorld();
+    const before = await w.terms();
+
+    const inside = await w.createTerm(w.db, w.actor, {
+      ...summer,
+      startsOn: "2026-10-01",
+      endsOn: "2026-11-01",
+    });
+    expect(inside.error).toBe("invalid-input");
+    expect(inside.fieldErrors.endsOn).toEqual([
+      "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it.",
+    ]);
+
+    // Running from inside Fall 2026 into Spring 2027 overlaps both: it names one.
+    const across = await w.createTerm(w.db, w.actor, {
+      ...summer,
+      startsOn: "2026-12-01",
+      endsOn: "2027-02-01",
+    });
+    expect(across.fieldErrors.endsOn?.[0]).toMatch(
+      /^These dates overlap (Fall 2026 \(Aug 24 – Dec 18, 2026\)|Spring 2027 \(Jan 19 – May 14, 2027\))\. Choose dates outside it\.$/,
+    );
+
+    // Changing a term's dates so they reach into its neighbour is refused too,
+    // but a term never overlaps itself.
+    const stretched = await w.changeTermDates(w.db, w.actor, {
+      termId: w.fall.id,
+      startsOn: "2026-08-24",
+      endsOn: "2027-02-01",
+    });
+    expect(stretched.error).toBe("invalid-input");
+    expect(stretched.fieldErrors.endsOn?.[0]).toBe(
+      "These dates overlap Spring 2027 (Jan 19 – May 14, 2027). Choose dates outside it.",
+    );
+    expect(await w.terms()).toEqual(before);
+
+    const shorter = await w.changeTermDates(w.db, w.actor, {
+      termId: w.fall.id,
+      startsOn: "2026-08-24",
+      endsOn: "2026-12-11",
+    });
+    expect(shorter.ok, JSON.stringify(shorter)).toBe(true);
+    expect((await w.byName("Fall 2026"))!.endsOn).toBe("2026-12-11");
+    expect(await w.byName("Summer 2027")).toBeUndefined();
+  });
+
+  it("Confirm a name that is already a term's is refused with 'There's already a term called Spring 2027.'", async () => {
+    const w = await adminWorld();
+    const made = await w.createTerm(w.db, w.actor, {
+      ...summer,
+      name: "Spring 2027",
+    });
+    expect(made.error).toBe("invalid-input");
+    expect(made.fieldErrors.name).toEqual([
+      "There's already a term called Spring 2027.",
+    ]);
+    const renamed = await w.updateTerm(w.db, w.actor, {
+      termId: w.fall.id,
+      name: "Spring 2027",
+    });
+    expect(renamed.error).toBe("invalid-input");
+    expect(renamed.fieldErrors.name).toEqual([
+      "There's already a term called Spring 2027.",
+    ]);
+    expect((await w.terms()).length).toBe(2);
+  });
+});
+
+describe("changing the current term's last day", () => {
+  it("Confirm a member with 'Change term dates' who moves the current term's last day ends position permissions on the new date, not the old one", async () => {
+    const w = await world();
+    await w.switchState("everyone");
+    const dates = await w.grantedOnly("change-term-dates");
+
+    // An officer: holds a position this term, and the position's role gives view-reports.
+    const group = await w.insert(w.s.groups, { name: "Officers" });
+    const position = await w.insert(w.s.positions, {
+      groupId: group.id,
+      name: "Historian",
+    });
+    const officer = await w.member();
+    await w.insert(w.s.positionHolders, {
+      positionId: position.id,
+      memberId: officer.id,
+      termId: w.spring.id,
+    });
+    const role = await w.insert(w.s.roles, { name: "Historian role" });
+    await w.insert(w.s.rolePermissions, {
+      roleId: role.id,
+      permission: "view-reports",
+    });
+    await w.insert(w.s.grants, {
+      roleId: role.id,
+      termId: w.spring.id,
+      positionId: position.id,
+    });
+
+    const clock = await load("@root/server/clock.ts");
+    const hasReports = async (iso: string) => {
+      clock.pinClock(day(iso));
+      const access = await w.perms.loadAccess(w.db, officer.id);
+      return w.perms.can(access, "view-reports") as boolean;
+    };
+
+    // Before: the position's permissions last to the term's last day, May 14.
+    expect(await hasReports("2027-05-10")).toBe(true);
+    expect(await hasReports("2027-05-14")).toBe(true);
+    expect(await hasReports("2027-05-15")).toBe(false);
+
+    clock.pinClock(day("2027-02-10"));
+    const r = await w.changeTermDates(w.db, w.asActor(dates), {
+      termId: w.spring.id,
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-08",
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect((await w.byName("Spring 2027"))!.endsOn).toBe("2027-05-08");
+
+    // After: they last to the new last day, May 8, and stop the day after.
+    expect(await hasReports("2027-05-08")).toBe(true);
+    expect(await hasReports("2027-05-09")).toBe(false);
+    expect(await hasReports("2027-05-10")).toBe(false);
+  });
+
+  it("Confirm admins can change dates, and 'Change term dates' covers the dates only: the name and the current mark need 'Change chapter settings', which in turn can't change dates", async () => {
+    const w = await world();
+    await w.switchState("everyone");
+    const admin = await w.admin();
+    const dates = await w.grantedOnly("change-term-dates");
+    const settings = await w.grantedOnly("change-chapter-settings");
+    const before = await w.terms();
+    const forbidden = { ok: false, error: "forbidden" };
+    const newDates = {
+      termId: w.spring.id,
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-08",
+    };
+
+    expect(
+      await w.updateTerm(w.db, w.asActor(dates), {
+        termId: w.spring.id,
+        name: "Spring 2027 (new)",
+      }),
+    ).toEqual(forbidden);
+    expect(
+      await w.updateTerm(w.db, w.asActor(dates), {
+        termId: w.fall.id,
+        isCurrent: true,
+      }),
+    ).toEqual(forbidden);
+    expect(await w.createTerm(w.db, w.asActor(dates), summer)).toEqual(
+      forbidden,
+    );
+    expect(
+      await w.deleteTerm(w.db, w.asActor(dates), { termId: w.fall.id }),
+    ).toEqual(forbidden);
+    expect(
+      await w.changeTermDates(w.db, w.asActor(settings), newDates),
+    ).toEqual(forbidden);
+    expect(await w.terms()).toEqual(before);
+
+    // Each does their own part, and an admin does both.
+    const renamed = await w.updateTerm(w.db, w.asActor(settings), {
+      termId: w.spring.id,
+      name: "Spring 2027 (new)",
+    });
+    expect(renamed.ok, JSON.stringify(renamed)).toBe(true);
+    const moved = await w.changeTermDates(w.db, w.asActor(dates), newDates);
+    expect(moved.ok, JSON.stringify(moved)).toBe(true);
+    const adminMoved = await w.changeTermDates(w.db, w.asActor(admin), {
+      ...newDates,
+      endsOn: "2027-05-07",
+    });
+    expect(adminMoved.ok, JSON.stringify(adminMoved)).toBe(true);
+    const now = (await w.byName("Spring 2027 (new)"))!;
+    expect(now.endsOn).toBe("2027-05-07");
+  });
+
+  it("Confirm a member with no permission, and a signed-out caller, are refused every term action and nothing changes", async () => {
+    const w = await world();
+    await w.switchState("everyone");
+    const nobody = await w.grantedOnly("view-reports");
+    const before = await w.terms();
+    const calls = [
+      (a: unknown) => w.createTerm(w.db, a, summer),
+      (a: unknown) =>
+        w.updateTerm(w.db, a, { termId: w.fall.id, name: "Autumn 2026" }),
+      (a: unknown) =>
+        w.changeTermDates(w.db, a, {
+          termId: w.spring.id,
+          startsOn: "2027-01-19",
+          endsOn: "2027-05-08",
+        }),
+      (a: unknown) => w.deleteTerm(w.db, a, { termId: w.fall.id }),
+    ];
+    for (const call of calls) {
+      expect(await call(w.asActor(nobody))).toEqual({
+        ok: false,
+        error: "forbidden",
+      });
+      expect(await call(null)).toEqual({ ok: false, error: "not-signed-in" });
+    }
+    expect(await w.terms()).toEqual(before);
+    expect(await w.auditRows()).toEqual([]);
+  });
+});
+
+describe("deleting terms", () => {
+  it("Confirm deleting a term that records belong to is refused saying what uses it with counts, and the term and its records stay", async () => {
+    const w = await adminWorld();
+    const type = await w.insert(w.s.accountTypes, { name: "Active" });
+    for (let i = 0; i < 2; i++) {
+      const m = await w.member();
+      await w.insert(w.s.memberAccountTypes, {
+        memberId: m.id,
+        termId: w.fall.id,
+        accountTypeId: type.id,
+      });
+    }
+    const group = await w.insert(w.s.groups, { name: "Officers" });
+    const position = await w.insert(w.s.positions, {
+      groupId: group.id,
+      name: "Historian",
+    });
+    for (let i = 0; i < 2; i++) {
+      const m = await w.member();
+      await w.insert(w.s.positionHolders, {
+        positionId: position.id,
+        memberId: m.id,
+        termId: w.fall.id,
+      });
+    }
+
+    expect(await w.termUsage(w.db, w.fall.id)).toEqual(
+      expect.arrayContaining([
+        { label: "members' account types", count: 2 },
+        { label: "positions held", count: 2 },
+      ]),
+    );
+    expect(await w.termUsage(w.db, w.spring.id)).toEqual([]);
+
+    const r = await w.deleteTerm(w.db, w.actor, { termId: w.fall.id });
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    const message = JSON.stringify(r.fieldErrors.termId);
+    expect(message).toContain("2 members' account types");
+    expect(message).toContain("2 positions held");
+    expect(await w.byName("Fall 2026")).toBeDefined();
+    expect((await w.db.select().from(w.s.memberAccountTypes)).length).toBe(2);
+    expect(await w.auditRows()).toEqual([]);
+  });
+
+  it("Confirm a term nothing uses can be deleted, and it leaves the list", async () => {
+    const w = await adminWorld();
+    const made = await w.createTerm(w.db, w.actor, summer);
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const r = await w.deleteTerm(w.db, w.actor, { termId: made.data.id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await w.byName("Summer 2027")).toBeUndefined();
+    // A term that isn't there any more isn't there to delete.
+    expect(
+      (await w.deleteTerm(w.db, w.actor, { termId: made.data.id })).error,
+    ).toBe("not-found");
+  });
+
+  it("Confirm the current term can't be deleted even when nothing uses it", async () => {
+    const w = await adminWorld();
+    const r = await w.deleteTerm(w.db, w.actor, { termId: w.spring.id });
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(r.fieldErrors.termId).toEqual([
+      "The current term can't be deleted.",
+    ]);
+    expect(await w.byName("Spring 2027")).toBeDefined();
+  });
+});
+
+describe("the chapter-setup feature switch", () => {
+  it("Confirm every term action answers not found while chapter-setup is off, even for an admin, and nothing changes", async () => {
+    const w = await world();
+    await w.switchState("off");
+    const me = await w.admin();
+    const actor = w.asActor(me);
+    const before = await w.terms();
+    for (const r of [
+      await w.createTerm(w.db, actor, summer),
+      await w.updateTerm(w.db, actor, { termId: w.fall.id, isCurrent: true }),
+      await w.changeTermDates(w.db, actor, {
+        termId: w.spring.id,
+        startsOn: "2027-01-19",
+        endsOn: "2027-05-08",
+      }),
+      await w.deleteTerm(w.db, actor, { termId: w.fall.id }),
+    ]) {
+      expect(r).toEqual({ ok: false, error: "not-found" });
+    }
+    expect(await w.terms()).toEqual(before);
+    expect(await w.auditRows()).toEqual([]);
+  });
+});

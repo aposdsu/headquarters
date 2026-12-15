@@ -3,6 +3,7 @@ import { loadSettingsGroups } from "./groups";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
 import GooglePage from "./chapter/google/page";
+import TermsPage from "./chapter/terms/page";
 import GoogleCalendarPage from "./google-calendar/page";
 
 const PAGES = {
@@ -10,6 +11,7 @@ const PAGES = {
   general: GeneralPage,
   menu: MenuPage,
   google: GooglePage,
+  terms: TermsPage,
 };
 
 // Phones list the groups; tablet and desktop open the first one beside the

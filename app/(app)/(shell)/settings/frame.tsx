@@ -2,6 +2,7 @@
 
 import {
   Calendar,
+  CalendarRange,
   ChevronRight,
   Link2,
   Lock,
@@ -24,6 +25,7 @@ const GROUP_ICONS = {
   settings: Settings,
   "panel-left": PanelLeft,
   "link-2": Link2,
+  "calendar-range": CalendarRange,
 };
 
 /** The groups under their headings, You before Chapter, leaving out empty ones. */
