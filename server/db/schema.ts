@@ -677,3 +677,32 @@ export const hiddenGoogleCalendars = pgTable(
   },
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
 );
+
+// When each connected member's calendars were last read for the free-time
+// heat map (#114, docs/adr/0008). A member with a row here counts as
+// connected on the map; disconnecting deletes it with their busy times.
+export const memberBusySync = pgTable("member_busy_sync", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  syncedAt: timestamp("synced_at", { withTimezone: true })
+    .notNull()
+    .$defaultFn(now),
+});
+
+// A member's busy times, start and end only (never a title, place or guest),
+// for the next 8 weeks. `calendarId` says which Google calendar it came from,
+// so hiding that calendar leaves its times out of the counts at once.
+export const memberBusyTimes = pgTable(
+  "member_busy_times",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    calendarId: text("calendar_id").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("member_busy_times_member_idx").on(t.memberId, t.startsAt)],
+);

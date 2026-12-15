@@ -1,6 +1,7 @@
 import { checkBackupAge } from "../backups.ts";
 import type { Database } from "../db/index.ts";
 import { createErrorClient } from "../errors.ts";
+import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { runDailyStorageCheck } from "../storage/check.ts";
 import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
@@ -33,4 +34,6 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await runDailyStorageCheck(db)),
   // A missing or overdue nightly backup (#58).
   checkBackupAge(createErrorClient(process.env)),
+  // Members' busy times for the free-time heat map, read again (#114).
+  async ({ db }) => void (await refreshAllBusyTimes(db)),
 ];

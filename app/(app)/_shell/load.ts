@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import {
   appName,
   CHAPTER_SETTING_DEFAULTS,
@@ -9,6 +10,7 @@ import {
 import { getDb } from "@/server/db";
 import { accounts, members, storedFiles } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
+import { refreshBusyTimesIfStale } from "@/server/google/busy-times";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { buildMenu, type MenuGroup } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
@@ -53,6 +55,11 @@ export async function loadShell(): Promise<Shell | null> {
   const on = new Set<Feature>();
   for (const { name } of FEATURES) {
     if (await isOn(db, name, access)) on.add(name);
+  }
+  // Using HQ refreshes the busy times behind the free-time heat map, after the
+  // page is sent and at most once an hour (#114).
+  if (on.has("calendar-reading")) {
+    after(() => refreshBusyTimesIfStale(db, actor.memberId));
   }
   // The shell writes it into a <style> tag, so only ever a #RRGGBB color.
   const color = /^#[0-9a-f]{6}$/i.test(settings.color)
