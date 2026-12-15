@@ -357,7 +357,11 @@ test("Confirm a new account type can be created, shows in the list with what it 
   }
 
   // Its form, from its link, holds what was saved.
-  await main(page).getByRole("link", { name, exact: true }).first().click();
+  // On phones the row is one link, named by its name and its meta line.
+  await main(page)
+    .getByRole("link", { name: new RegExp(`^${name}(?!\\w)`) })
+    .first()
+    .click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(name);
   await expect(page.getByLabel("Name for more than one")).toHaveValue(
     `${name}s`,
