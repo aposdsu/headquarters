@@ -18,9 +18,12 @@ export function DialogContent({
   footer,
   children,
   className,
+  hideX = false,
   ...props
 }: Omit<ComponentProps<typeof DialogPrimitive.Content>, "title"> & {
   title: string;
+  /** Leaves out the corner X, for a dialog whose one button is "Close". */
+  hideX?: boolean;
   description?: ReactNode;
   footer: ReactNode;
 }) {
@@ -51,12 +54,14 @@ export function DialogContent({
               </DialogPrimitive.Description>
             )}
           </div>
-          <DialogPrimitive.Close
-            aria-label="Close"
-            className="-m-1 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
-          >
-            <X aria-hidden className="size-4" />
-          </DialogPrimitive.Close>
+          {!hideX && (
+            <DialogPrimitive.Close
+              aria-label="Close"
+              className="-m-1 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+            >
+              <X aria-hidden className="size-4" />
+            </DialogPrimitive.Close>
+          )}
         </div>
         {children && (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">

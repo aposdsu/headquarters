@@ -1,4 +1,8 @@
 import { checkBackupAge } from "../backups.ts";
+import {
+  checkDatabaseHours,
+  databaseHoursHandlers,
+} from "../database-hours.ts";
 import type { Database } from "../db/index.ts";
 import { createErrorClient } from "../errors.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
@@ -20,6 +24,8 @@ export const handlers: Handlers = {
   "google-calendar-revoke": revokeGoogleCalendar(),
   // The email that goes with a notification (#130).
   "notification-email": createNotificationEmailHandler(),
+  // The database-hours alert's emails (#34).
+  ...databaseHoursHandlers(),
 };
 
 export type DailyTask = (ctx: {
@@ -39,4 +45,6 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await deleteOldNotifications(db)),
   // A missing or overdue nightly backup (#58).
   checkBackupAge(createErrorClient(process.env)),
+  // The month's database hours against the free plan (#34, docs/adr/0004).
+  checkDatabaseHours({ errors: createErrorClient(process.env) }),
 ];
