@@ -184,10 +184,10 @@ export function ImportFlow({
         runImport({ id: importId, rows, accountTypeId }),
       );
       if (!result.ok) throw new Error(result.error);
-      // Nothing new and nothing skipped: an earlier try that timed out had
-      // already imported everyone.
-      const { imported: made, skipped } = result.data;
-      setImported(made === 0 && skipped === 0 ? checked.ready : made);
+      // Nothing new: an earlier try that timed out had already imported
+      // everyone who could be.
+      const { imported: made } = result.data;
+      setImported(made === 0 ? checked.ready : made);
       // Nothing of the file stays once it's imported.
       setSheet(null);
       go(4);
