@@ -422,3 +422,164 @@ test("Confirm Groups and positions is in the Officer group of the menu for someo
   expect(refused, "/groups refuses this member").toBe(true);
   await expect(page.getByRole("button", { name: "New group" })).toHaveCount(0);
 });
+
+// Next term's holders and a position's chapter Google account, on the
+// position's page. Assumptions: next term is Spring 2027 (seeded; this term is
+// Fall 2026); the next term's box is the second "Add holders" control on the
+// page; a member who holds the position this term but has no permission to
+// manage groups opens the page by its address and sees the account read only
+// (no "Change", "Set an account" or "Remove account"); the chapter's Google
+// Workspace domain is example.org.
+
+async function openPosition(page: Page, groupUrl: string, name: string) {
+  await page.goto(groupUrl);
+  await click(main(page).getByRole("link", { name: new RegExp(name) }));
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  return page.url();
+}
+
+async function workspaceDomain() {
+  await getDb().$client.query(
+    "insert into chapter_settings (name, value) values ('workspaceDomain', 'example.org') on conflict (name) do nothing",
+  );
+}
+
+test("Confirm an admin adds a member to a position's next term holders from its page and they are listed there, with next term's holders told they get the permissions on its first day", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const early = await makeMember({ lastName: `Ee${t}`, signIn: true });
+  const position = `Leadership Chair ${t}`;
+  const url = await groupWith(page, `Next ${t}`, [position]);
+  await openPosition(page, url, position);
+
+  await expect(
+    page.getByRole("heading", { name: /Spring 2027 holders/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "They get the position's permissions on Jan 19. Fall 2026 holders keep theirs until Dec 18.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No one holds this position in Spring 2027."),
+  ).toBeVisible();
+
+  await click(page.getByRole("button", { name: "Add holders" }).last());
+  const picker = dialog(page);
+  await expect(picker).toContainText("Add holders for Spring 2027");
+  await picker.getByRole("combobox").fill(early.lastName);
+  await click(picker.getByRole("option", { name: new RegExp(early.lastName) }));
+  await click(picker.getByRole("button", { name: "Add 1 holder" }));
+  await expect(picker).toBeHidden();
+
+  await expect(main(page).getByText(early.lastName)).toBeVisible();
+  await expect(
+    page.getByText("No one holds this position in Spring 2027."),
+  ).toHaveCount(0);
+  // This term still has no holder.
+  await expect(
+    page.getByText("No one holds this position in Fall 2026."),
+  ).toBeVisible();
+  await shot(page, testInfo, "next-term-holders-added");
+  await deleteGroup(page, url);
+});
+
+test("Confirm an admin sets a position's chapter Google account, an address outside the chapter's domain is refused with the error, and removing it asks first", async ({
+  context,
+  page,
+}, testInfo) => {
+  await workspaceDomain();
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const position = `Historian ${t}`;
+  const url = await groupWith(page, `Account ${t}`, [position]);
+  await openPosition(page, url, position);
+
+  await expect(
+    page.getByRole("heading", { name: "Position account" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No chapter Google account for this position."),
+  ).toBeVisible();
+
+  await click(page.getByRole("button", { name: "Set an account" }));
+  const form = dialog(page);
+  await expect(form).toContainText("Position account");
+  await form.getByLabel("Chapter Google account").fill(`h${t}@gmail.com`);
+  await click(form.getByRole("button", { name: "Save" }));
+  await expect(form).toContainText(
+    "Use an @example.org address. HQ can't use accounts outside the chapter's Google Workspace.",
+  );
+  await shot(page, testInfo, "position-account-outside-domain");
+
+  await form.getByLabel("Chapter Google account").fill(`h${t}@example.org`);
+  await click(form.getByRole("button", { name: "Save" }));
+  await expect(form).toBeHidden();
+  await expect(main(page).getByText(`h${t}@example.org`)).toBeVisible();
+  await shot(page, testInfo, "position-account-saved");
+
+  await page.reload();
+  await expect(main(page).getByText(`h${t}@example.org`)).toBeVisible();
+
+  await click(page.getByRole("button", { name: "Change" }));
+  await click(dialog(page).getByRole("button", { name: "Remove account" }));
+  const confirm = dialog(page);
+  await expect(confirm).toContainText("Remove the position account?");
+  await click(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(main(page).getByText(`h${t}@example.org`)).toBeVisible();
+
+  await click(page.getByRole("button", { name: "Change" }));
+  await click(dialog(page).getByRole("button", { name: "Remove account" }));
+  await click(dialog(page).getByRole("button", { name: "Remove account" }));
+  await expect(page.getByText("Removed.")).toBeVisible();
+  await expect(
+    page.getByText("No chapter Google account for this position."),
+  ).toBeVisible();
+  await deleteGroup(page, url);
+});
+
+test("Confirm a holder of the position without permission to manage groups sees its chapter Google account read only", async ({
+  context,
+  page,
+}, testInfo) => {
+  await workspaceDomain();
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const holder = await makeMember({ lastName: `Hh${t}`, signIn: true });
+  const position = `Secretary ${t}`;
+  const url = await groupWith(page, `Shared ${t}`, [position]);
+  const id = await positionId(position);
+  await getDb().$client.query(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+    [id, holder.id, THIS_TERM],
+  );
+  await getDb().$client.query(
+    "update positions set account_email = $2 where id = $1",
+    [id, `s${t}@example.org`],
+  );
+  const groupId = (
+    await getDb().$client.query(
+      "select group_id from positions where id = $1",
+      [id],
+    )
+  ).rows[0].group_id as string;
+
+  await context.clearCookies();
+  await signIn(context, holder.email);
+  await page.goto(`/groups/${groupId}/positions/${id}`);
+  await expect(main(page).getByText(`s${t}@example.org`)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Copy address" }),
+  ).toBeVisible();
+  for (const name of ["Change", "Set an account", "Remove account"]) {
+    await expect(page.getByRole("button", { name })).toHaveCount(0);
+  }
+  await shot(page, testInfo, "position-account-read-only");
+
+  await context.clearCookies();
+  await signIn(context, SEEDED.admin);
+  await deleteGroup(page, url);
+});
