@@ -22,7 +22,7 @@ import { resend } from "./actions";
 import { EmailDialog } from "./email-dialog";
 import { InviteDialog } from "./invite-dialog";
 
-// Placeholder copy where DESIGN.md has none, such as the empty state's line:
+// Placeholder copy where the design has none, such as the empty state's line:
 // the designer words it.
 
 export type InvitationItem = {
