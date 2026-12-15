@@ -186,7 +186,8 @@ export async function loadOfficerTable(
       type: "instant",
       editable: false,
     },
-    {
+    // How someone's account stands is for those who run the roster.
+    seesAll && {
       id: "two-step",
       label: "Two-step sign-in",
       type: "choice",
@@ -196,7 +197,7 @@ export async function loadOfficerTable(
       ],
       editable: false,
     },
-    {
+    seesAll && {
       id: "email-bounces",
       label: "Email bounces",
       type: "choice",

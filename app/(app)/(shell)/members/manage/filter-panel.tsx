@@ -144,18 +144,24 @@ export function FilterPanel({
         </select>
       </Labelled>
       <div>
-        <CheckboxRow
-          checked={filter.bounces}
-          onCheckedChange={(bounces) => onChange({ ...filter, bounces })}
-        >
-          Email bounces
-        </CheckboxRow>
-        <CheckboxRow
-          checked={filter.twoStepOff}
-          onCheckedChange={(twoStepOff) => onChange({ ...filter, twoStepOff })}
-        >
-          Two-step sign-in off
-        </CheckboxRow>
+        {column("email-bounces") && (
+          <CheckboxRow
+            checked={filter.bounces}
+            onCheckedChange={(bounces) => onChange({ ...filter, bounces })}
+          >
+            Email bounces
+          </CheckboxRow>
+        )}
+        {column("two-step") && (
+          <CheckboxRow
+            checked={filter.twoStepOff}
+            onCheckedChange={(twoStepOff) =>
+              onChange({ ...filter, twoStepOff })
+            }
+          >
+            Two-step sign-in off
+          </CheckboxRow>
+        )}
       </div>
 
       <div className="flex flex-col gap-2">

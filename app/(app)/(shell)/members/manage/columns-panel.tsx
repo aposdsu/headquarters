@@ -2,6 +2,7 @@
 
 import { GripVertical } from "lucide-react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -30,11 +31,10 @@ export function ColumnsPanel({
     if (to < 0 || to >= chosen.length || to === at) return;
     const next = chosen.filter((c) => c !== id);
     next.splice(to, 0, id);
-    onChange(next);
-    // Moving a row can take the focus off its handle.
-    requestAnimationFrame(() =>
-      document.getElementById(`reorder-${id}`)?.focus(),
-    );
+    // Moving a row can take the focus off its handle, so give it back before
+    // the next key arrives.
+    flushSync(() => onChange(next));
+    document.getElementById(`reorder-${id}`)?.focus();
   }
 
   return (

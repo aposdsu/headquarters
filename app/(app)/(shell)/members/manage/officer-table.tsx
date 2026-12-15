@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -177,10 +177,14 @@ export function OfficerTableView({
     setPage(0);
   }
 
-  function choose(next: string[]) {
-    setChosen(next);
-    const starting = next.join() === STARTING_COLUMNS.join();
-    void saveView({ columns: starting ? null : next });
+  // Saved once, as the panel closes: saving each step would queue them up, and
+  // leaving straight after would lose the last ones.
+  const saved = useRef(table.chosen.join());
+  function saveColumns() {
+    if (chosen.join() === saved.current) return;
+    saved.current = chosen.join();
+    const starting = saved.current === STARTING_COLUMNS.join();
+    void saveView({ columns: starting ? null : chosen });
   }
 
   function stopEditing() {
@@ -555,7 +559,10 @@ export function OfficerTableView({
           wide={tablet}
           title="Columns"
           open={open === "columns"}
-          onOpenChange={(o) => setOpen(o ? "columns" : null)}
+          onOpenChange={(o) => {
+            setOpen(o ? "columns" : null);
+            if (!o) saveColumns();
+          }}
           button={
             <Button>
               <Columns3 aria-hidden />
@@ -566,7 +573,7 @@ export function OfficerTableView({
           <ColumnsPanel
             columns={table.columns}
             chosen={chosen}
-            onChange={choose}
+            onChange={setChosen}
           />
         </TablePanel>
       </div>
@@ -577,14 +584,14 @@ export function OfficerTableView({
             <button
               key={chip.key}
               type="button"
-              aria-label={`Remove filter: ${chip.name} ${chip.value}`}
               onClick={() => narrow(chip.without)}
               className={cn(
                 "relative flex h-8 items-center gap-1 rounded-full border border-border-default bg-button-default pr-2.5 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5 lg:before:hidden",
                 TYPE.small,
               )}
             >
-              <span className="text-fg-muted">{chip.name}</span>
+              <span className="sr-only">Remove filter: </span>
+              <span className="text-fg-muted">{chip.name}</span>{" "}
               <span className="font-semibold">{chip.value}</span>
               <X aria-hidden className="size-3" />
             </button>
@@ -617,7 +624,7 @@ export function OfficerTableView({
                   )
                   ?.focus();
               }}
-              className="block text-link"
+              className="block py-1 text-link"
             >
               {table.members.find((m) => m.id === f.memberId)?.name}:{" "}
               {f.message.charAt(0).toLowerCase()}

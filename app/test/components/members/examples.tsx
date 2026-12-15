@@ -73,6 +73,8 @@ const COLUMNS = [
   column("phone", "Phone", "text"),
   column("last-signed-in", "Last signed in", "instant"),
   column("birthday", "Birthday", "birthday"),
+  column("two-step", "Two-step sign-in", "choice"),
+  column("email-bounces", "Email bounces", "choice"),
 ];
 
 const VIEWS = [
