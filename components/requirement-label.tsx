@@ -26,7 +26,9 @@ export function RequirementLabel({
         color: `var(--cal-${color}-text)`,
       }}
     >
-      <span className="truncate leading-none [text-box:trim-both_cap_alphabetic]">
+      {/* Even padding keeps descenders (g, y, p) inside the clip while the
+          words stay centred on their capital height. */}
+      <span className="truncate py-[3px] leading-none [text-box:trim-both_cap_alphabetic]">
         {children}
       </span>
     </span>
