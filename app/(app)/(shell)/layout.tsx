@@ -1,6 +1,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { getAuth } from "@/server/auth";
+import { getDb } from "@/server/db";
+import { systemAdminVisit } from "@/server/system-admin";
 import { loadShell } from "../_shell/load";
 import { AppShell } from "../_shell/shell";
 import { PATH_HEADER } from "../_shell/path-header";
@@ -20,6 +23,9 @@ export default async function ShellLayout({
 }) {
   const shell = await loadShell();
   if (!shell) {
+    // The system admin has no member pages: home for it is its own.
+    const visit = await systemAdminVisit(await headers(), getDb(), getAuth());
+    if (visit === "ready" || visit === "setup") redirect("/system");
     const path = (await headers()).get(PATH_HEADER) ?? "/";
     redirect(`/session-ended?next=${encodeURIComponent(path)}`);
   }

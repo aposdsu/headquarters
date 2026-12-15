@@ -30,7 +30,11 @@ export type MenuIcon =
   | "network"
   | "key-round"
   | "scroll-text"
-  | "external-link";
+  | "external-link"
+  | "gauge"
+  | "shield"
+  | "toggle-right"
+  | "settings";
 
 export type MenuItem = {
   label: string;
@@ -44,6 +48,26 @@ export type MenuGroup = {
   heading: "Chapter" | "Officer" | "Admin" | "Links" | null;
   items: MenuItem[];
 };
+
+/**
+ * The system admin login's own short navigation: it isn't a chapter member,
+ * so it has no chapter pages.
+ */
+export const SYSTEM_MENU: MenuGroup[] = [
+  {
+    heading: null,
+    items: [
+      { label: "System", href: "/system", icon: "gauge" },
+      { label: "Admins", href: "/system/admins", icon: "shield" },
+      {
+        label: "Feature switches",
+        href: "/system/feature-switches",
+        icon: "toggle-right",
+      },
+      { label: "Settings", href: "/system/settings", icon: "settings" },
+    ],
+  },
+];
 
 /** A link the chapter adds to everyone's menu, under Links. */
 export type MenuLink = { id: string; name: string; url: string };

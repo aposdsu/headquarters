@@ -1,0 +1,40 @@
+import QRCode from "qrcode";
+import { cn } from "@/lib/utils";
+
+/**
+ * A QR code for an authenticator app to scan: 160px, dark on white with an
+ * 8px quiet zone in both themes, so phones can read it. Hidden from screen
+ * readers, since the key beside it says the same thing.
+ */
+export function QrCode({
+  value,
+  className,
+}: {
+  value: string;
+  className?: string;
+}) {
+  const { size, data } = QRCode.create(value).modules;
+  let path = "";
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (data[y * size + x]) path += `M${x} ${y}h1v1h-1z`;
+    }
+  }
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        "size-40 rounded-md border border-border-default bg-white p-2",
+        className,
+      )}
+    >
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        shapeRendering="crispEdges"
+        className="size-full"
+      >
+        <path d={path} fill="black" />
+      </svg>
+    </div>
+  );
+}

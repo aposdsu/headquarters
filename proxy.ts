@@ -4,8 +4,11 @@ import { PATH_HEADER } from "@/app/(app)/_shell/path-header";
 import { isSignedInPath } from "@/server/menu";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
+import { getAuth } from "@/server/auth";
+import { getDb } from "@/server/db";
 import { featureGate } from "@/server/features/gate";
 import { NOTIFICATION_GONE } from "@/server/notifications/model";
+import { systemAdminVisit } from "@/server/system-admin";
 
 export async function proxy(request: NextRequest) {
   const response = await route(request);
@@ -35,6 +38,22 @@ async function route(request: NextRequest): Promise<Response> {
     const signIn = new URL("/", request.url);
     signIn.searchParams.set("next", pathname + request.nextUrl.search);
     return NextResponse.redirect(signIn);
+  }
+
+  // The system admin's pages send a visitor with no session cookie to the
+  // system admin's own sign-in, and answer a chapter account 404 here, before
+  // the page starts and Next has sent 200. The layout checks again.
+  if (
+    (pathname === "/system" || pathname.startsWith("/system/")) &&
+    pathname !== "/system/sign-in"
+  ) {
+    if (!getSessionCookie(request)) {
+      return NextResponse.redirect(new URL("/system/sign-in", request.url));
+    }
+    const visit = await systemAdminVisit(request.headers, getDb(), getAuth());
+    if (visit === "member") {
+      return NextResponse.rewrite(new URL("/_not-found", request.url));
+    }
   }
 
   // `/` is home for a signed-in member and the static sign-in screen for

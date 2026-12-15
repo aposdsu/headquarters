@@ -7,6 +7,7 @@ import {
   getSessionFromCtx,
 } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { waitUntil } from "@vercel/functions";
 import { eq } from "drizzle-orm";
 import {
@@ -20,6 +21,7 @@ import {
   rateLimits,
   sessions,
   signInMethods,
+  twoFactors,
   verifications,
 } from "./db/schema.ts";
 import { RESET_EMAIL_KIND, resetEmailKey } from "./email/password-reset.ts";
@@ -33,6 +35,8 @@ import {
 import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
 import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
+import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
+import { staticAppName } from "../lib/reading-page.ts";
 
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH };
 /** How long a link to set a new password works. */
@@ -54,6 +58,7 @@ export function authOptions(db: Database) {
         account: signInMethods,
         verification: verifications,
         rateLimit: rateLimits,
+        twoFactor: twoFactors,
       },
     }),
     emailAndPassword: {
@@ -83,7 +88,8 @@ export function authOptions(db: Database) {
     },
     // Names live on the member record and email changes need a confirmation
     // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
-    disabledPaths: ["/update-user", "/change-email"],
+    // The system admin's two-step sign-in is always on, so it can't be turned off.
+    disabledPaths: ["/update-user", "/change-email", "/two-factor/disable"],
     session: {
       // Pages trust the signed cookie for 5 minutes before asking the
       // database again, so browsing doesn't keep Neon awake.
@@ -114,9 +120,17 @@ export function authOptions(db: Database) {
         allowDifferentEmails: true,
       },
     },
-    hooks: { before: onlyLinkCalendars(db) },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        await onlyLinkCalendars(db, ctx);
+        await systemAdminRules(db, ctx);
+      }),
+      after: createAuthMiddleware((ctx) => endPasswordOnlySessions(db, ctx)),
+    },
     plugins: [
-      nextCookies(),
+      // Two-step sign-in with an authenticator app and backup codes, for the
+      // system admin login (server/system-admin.ts).
+      twoFactor({ issuer: staticAppName() }),
       // A member's own Google Calendar: the external members project,
       // reading only, connected from Google Calendar settings.
       genericOAuth({
@@ -140,6 +154,9 @@ export function authOptions(db: Database) {
           },
         ],
       }),
+      // Last, so cookies set by the plugins' own hooks (two-step sign-in's)
+      // reach Next's cookie store too.
+      nextCookies(),
     ],
   } satisfies BetterAuthOptions;
 }
@@ -150,26 +167,27 @@ export function authOptions(db: Database) {
  * sign anyone in, and it's removed only by disconnecting, which also revokes
  * it with Google (server/actions/google-calendar.ts).
  */
-function onlyLinkCalendars(db: Database) {
-  return createAuthMiddleware(async (ctx) => {
-    const body = (ctx.body ?? {}) as {
-      provider?: unknown;
-      providerId?: unknown;
-    };
-    if ((body.provider ?? body.providerId) !== CALENDAR_PROVIDER) return;
-    if (ctx.path === "/link-social") {
-      const session = await getSessionFromCtx(ctx);
-      const [member] = session
-        ? await db
-            .select({ id: members.id })
-            .from(members)
-            .where(eq(members.accountId, session.user.id))
-        : [];
-      const access = member ? await loadAccess(db, member.id) : null;
-      if (access && (await isOn(db, "calendar-reading", access))) return;
-    }
-    throw new APIError("NOT_FOUND");
-  });
+async function onlyLinkCalendars(
+  db: Database,
+  ctx: Parameters<typeof systemAdminRules>[1],
+) {
+  const body = (ctx.body ?? {}) as {
+    provider?: unknown;
+    providerId?: unknown;
+  };
+  if ((body.provider ?? body.providerId) !== CALENDAR_PROVIDER) return;
+  if (ctx.path === "/link-social") {
+    const session = await getSessionFromCtx(ctx);
+    const [member] = session
+      ? await db
+          .select({ id: members.id })
+          .from(members)
+          .where(eq(members.accountId, session.user.id))
+      : [];
+    const access = member ? await loadAccess(db, member.id) : null;
+    if (access && (await isOn(db, "calendar-reading", access))) return;
+  }
+  throw new APIError("NOT_FOUND");
 }
 
 export function createAuth(db: Database) {

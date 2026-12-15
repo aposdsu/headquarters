@@ -15,7 +15,7 @@ import { FEATURES, type Feature } from "@/server/features/list";
 import { mayManageGoogle } from "@/server/google/guard";
 import { loadGoogleStatus } from "@/server/google/status";
 import { googleWarning, type GoogleWarning } from "@/server/google/warning";
-import { buildMenu, type MenuGroup } from "@/server/menu";
+import { buildMenu, SYSTEM_MENU, type MenuGroup } from "@/server/menu";
 import {
   memberInitials,
   memberName,
@@ -29,6 +29,11 @@ import { signDownload } from "@/server/storage/client";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
 export type Shell = {
+  /**
+   * The system admin login's shell: its own four pages, no chapter pages,
+   * Search or settings button, and an account menu with only Sign out.
+   */
+  systemAdmin?: true;
   appName: string;
   chapterColor: string;
   onChapterColor: string;
@@ -44,6 +49,10 @@ export type Shell = {
   /** The admins' warning, for someone who can reconnect Google; null if nothing is broken. */
   googleWarning: GoogleWarning | null;
 };
+
+/** The shell writes it into a <style> tag, so only ever a #RRGGBB color. */
+const shellColor = (color: string) =>
+  /^#[0-9a-f]{6}$/i.test(color) ? color : CHAPTER_SETTING_DEFAULTS.color;
 
 /** What the shell shows the signed-in member, or null when nobody is. */
 export async function loadShell(): Promise<Shell | null> {
@@ -75,10 +84,7 @@ export async function loadShell(): Promise<Shell | null> {
   if (on.has("calendar-reading")) {
     after(() => refreshBusyTimesIfStale(db, actor.memberId));
   }
-  // The shell writes it into a <style> tag, so only ever a #RRGGBB color.
-  const color = /^#[0-9a-f]{6}$/i.test(settings.color)
-    ? settings.color
-    : CHAPTER_SETTING_DEFAULTS.color;
+  const color = shellColor(settings.color);
   return {
     appName: appName(settings),
     chapterColor: color,
@@ -105,6 +111,28 @@ export async function loadShell(): Promise<Shell | null> {
     googleWarning: (await mayManageGoogle(db, access))
       ? googleWarning(await loadGoogleStatus(db))
       : null,
+  };
+}
+
+/** The system admin's shell, for its pages under /system. */
+export async function loadSystemShell(email: string): Promise<Shell> {
+  const [settings, cookieStore] = await Promise.all([
+    getChapterSettings(getDb()),
+    cookies(),
+  ]);
+  const color = shellColor(settings.color);
+  return {
+    systemAdmin: true,
+    appName: appName(settings),
+    chapterColor: color,
+    onChapterColor: onChapterColor(color),
+    logoUrl: await chapterLogoUrl(settings.logoFileKey),
+    menu: SYSTEM_MENU,
+    profileOn: false,
+    member: { name: "System admin", initials: "SA", email },
+    notifications: null,
+    collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
+    googleWarning: null,
   };
 }
 
