@@ -100,6 +100,7 @@ await sendEmails({
 - It writes a record per job and person (`email_sends`) before calling Gmail and marks it sent after, so a retried job sends only to the people it hadn't reached. Don't wrap it in a `step`.
 - From is the chapter's sender name (or the app's name) at the sending address; Reply-To is `replyTo` or the chapter's contact address. With `unsubscribe` the email gets the one-click unsubscribe headers and the "Turn off these emails · Notification settings" footer; otherwise pass `footer` for the line DESIGN.md gives that email.
 - If Gmail refuses for being over its daily limit, the person's record is held until the next chapter day and the row waits (`Waiting`, no attempt counted); the next day's sweep sends it. A Gmail outage throws as usual, so the row is retried.
+- It skips anyone whose address is a member's email marked bouncing (`members.emailBouncedAt`, #32), without failing the rest, and schedules a `bounce-check` job 30 minutes after the batch that reads Gmail's failure notices (`server/email/bounces.ts`; the daily sweep reads them too). `changeMemberEmail` (`server/actions/members.ts`) clears the mark when an officer saves a corrected address.
 - `emailsSentToday(db)` is the System page's count.
 - Test with `createFakeGoogle()`: respond to `https://gmail.googleapis.com/gmail/v1/users/me/messages/send` and pass its `{ fetch, sleep }` as the second argument.
 

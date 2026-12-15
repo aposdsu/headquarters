@@ -5,6 +5,10 @@ import {
 } from "../database-hours.ts";
 import type { Database } from "../db/index.ts";
 import {
+  createBounceCheckHandler,
+  createBounceCheckTask,
+} from "../email/bounces.ts";
+import {
   RESET_EMAIL_KIND,
   sendPasswordResetEmail,
 } from "../email/password-reset.ts";
@@ -26,6 +30,8 @@ export const handlers: Handlers = {
   "google-calendar-revoke": revokeGoogleCalendar(),
   // A link to set a new password, from Forgot password (#42).
   [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
+  // 30 minutes after a batch of email: read Gmail's failure notices (#32).
+  "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails (#34).
   ...databaseHoursHandlers(),
 };
@@ -45,6 +51,8 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await runDailyStorageCheck(db)),
   // A missing or overdue nightly backup (#58).
   checkBackupAge(createErrorClient(process.env)),
+  // Failure notices that arrived since the last check (#32).
+  createBounceCheckTask(),
   // The month's database hours against the free plan (#34, docs/adr/0004).
   checkDatabaseHours({ errors: createErrorClient(process.env) }),
 ];
