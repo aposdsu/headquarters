@@ -27,6 +27,12 @@ import {
   deleteTerm,
   updateTerm,
 } from "@/server/actions/terms";
+import {
+  addProfileField,
+  deleteProfileField,
+  editProfileField,
+  moveProfileField,
+} from "@/server/actions/profile-fields";
 import { getDb } from "@/server/db";
 import { getTerm } from "@/server/terms";
 import { isOn } from "@/server/features/check";
@@ -175,3 +181,9 @@ export const changeAccountType = async (input: unknown) =>
 export const moveType = async (input: unknown) => run(moveAccountType, input);
 export const removeAccountType = async (input: unknown) =>
   run(deleteAccountType, input);
+
+export const addField = async (input: unknown) => run(addProfileField, input);
+export const editField = async (input: unknown) => run(editProfileField, input);
+export const moveField = async (input: unknown) => run(moveProfileField, input);
+export const removeField = async (input: unknown) =>
+  run(deleteProfileField, input);

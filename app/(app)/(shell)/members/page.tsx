@@ -1,9 +1,9 @@
 import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { loadRoster } from "@/server/members/roster";
-import { can } from "@/server/permissions/check";
-import { getRequestAccess } from "@/server/request";
+import { getRequestViewer } from "@/server/request";
 import { MembersDirectory } from "./directory";
 import { VIEW_COOKIE } from "./view-cookie";
 
@@ -18,15 +18,16 @@ export default async function MembersPage({
   const { tab, q, view } = await searchParams;
   const one = (v: string | string[] | undefined) =>
     typeof v === "string" ? v : undefined;
-  const [access, roster, cookieStore] = await Promise.all([
-    getRequestAccess(),
-    loadRoster(getDb()),
+  const viewer = await getRequestViewer();
+  if (!viewer) notFound();
+  const [roster, cookieStore] = await Promise.all([
+    loadRoster(getDb(), viewer),
     cookies(),
   ]);
   return (
     <MembersDirectory
       roster={roster}
-      canAdd={!!access && can(access, "manage-the-roster")}
+      canAdd={viewer.managesRoster}
       remembered={
         cookieStore.get(VIEW_COOKIE)?.value === "cards" ? "cards" : "list"
       }

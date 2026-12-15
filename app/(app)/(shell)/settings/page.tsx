@@ -5,6 +5,7 @@ import AccountTypesPage from "./chapter/account-types/page";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
 import GooglePage from "./chapter/google/page";
+import ProfileFieldsPage from "./chapter/profile-fields/page";
 import TermsPage from "./chapter/terms/page";
 import GoogleCalendarPage from "./google-calendar/page";
 
@@ -16,6 +17,7 @@ const PAGES = {
   google: GooglePage,
   "account-types": AccountTypesPage,
   terms: TermsPage,
+  "profile-fields": ProfileFieldsPage,
 };
 
 // Phones list the groups; tablet and desktop open the first one beside the

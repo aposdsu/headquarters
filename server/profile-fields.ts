@@ -1,8 +1,10 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import {
+  accountTypes,
   groups,
   members,
+  positions,
   profileAnswers,
   profileFields,
   terms,
@@ -54,8 +56,12 @@ export async function listProfileFields(db: Database): Promise<ProfileField[]> {
       .orderBy(asc(profileFields.sortOrder), asc(profileFields.name)),
     db.select({ name: terms.name }).from(terms).orderBy(asc(terms.startsOn)),
   ]);
-  return rows.map(({ sortOrder: _, ...f }) => ({
-    ...f,
+  return rows.map((f) => ({
+    id: f.id,
+    key: f.key,
+    name: f.name,
+    audience: f.audience,
+    askDuringOnboarding: f.askDuringOnboarding,
     kind: f.kind as Kind,
     // Graduation class is a choice of the chapter's terms.
     options:
@@ -268,4 +274,75 @@ export async function readProfileFields(
     kind,
     value,
   }));
+}
+
+/** "Actives, Service Committee and VP Service" */
+const joinNames = (names: string[]) =>
+  names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/**
+ * The names of who sees each field shown to "some" people ("Actives and
+ * PNMs"), by field id, for the eye's words. Deleted account types are left out.
+ */
+export async function audienceNames(
+  db: Database,
+  fields: Pick<ShownField, "id" | "shownTo" | "audience">[],
+): Promise<Record<string, string>> {
+  const some = fields.filter((f) => f.shownTo === "some");
+  if (!some.length) return {};
+  const [types, groupRows, positionRows] = await Promise.all([
+    db
+      .select({
+        id: accountTypes.id,
+        name: accountTypes.pluralName,
+        single: accountTypes.name,
+      })
+      .from(accountTypes)
+      .where(isNull(accountTypes.deletedAt)),
+    db.select({ id: groups.id, name: groups.name }).from(groups),
+    db.select({ id: positions.id, name: positions.name }).from(positions),
+  ]);
+  const name = new Map([
+    ...types.map((t) => [t.id, t.name || t.single] as const),
+    ...groupRows.map((g) => [g.id, g.name] as const),
+    ...positionRows.map((p) => [p.id, p.name] as const),
+  ]);
+  return Object.fromEntries(
+    some.map((f) => {
+      const a = f.audience;
+      const ids = [...a.accountTypeIds, ...a.groupIds, ...a.positionIds];
+      return [f.id, joinNames(ids.flatMap((id) => name.get(id) ?? []))];
+    }),
+  );
+}
+
+/**
+ * The eye's words on the member's own profile, or null for a field every
+ * member sees. `some` is the audience's names.
+ */
+export function whoCanSee(shown: Visibility, some = ""): string | null {
+  switch (shown) {
+    case "everyone":
+      return null;
+    case "officers":
+      return "Only officers can see this";
+    case "private":
+      return "Only you and roster officers can see this";
+    case "some":
+      return `Only ${some} can see this`;
+  }
+}
+
+/** How many members answered each field, by field id: for "Delete field?". */
+export async function answerCounts(
+  db: Database,
+): Promise<Record<string, number>> {
+  const rows = await db
+    .select({ fieldId: profileAnswers.fieldId, n: count() })
+    .from(profileAnswers)
+    .where(isNotNull(profileAnswers.value))
+    .groupBy(profileAnswers.fieldId);
+  return Object.fromEntries(rows.map((r) => [r.fieldId, r.n]));
 }

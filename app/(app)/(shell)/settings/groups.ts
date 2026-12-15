@@ -10,6 +10,7 @@ import { menuPageGroups } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
 
@@ -25,6 +26,7 @@ export type SettingsGroup = {
     | "menu"
     | "terms"
     | "account-types"
+    | "profile-fields"
     | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
@@ -37,6 +39,7 @@ export type SettingsGroup = {
     | "panel-left"
     | "calendar-range"
     | "users"
+    | "id-card"
     | "link-2";
   summary: string;
   /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
@@ -136,6 +139,17 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       summary: types.length
         ? types.map((t) => t.name).join(", ")
         : "No account types yet",
+    });
+  }
+  if (on("roster") && can(access, "change-chapter-settings")) {
+    const fields = await listProfileFields(db);
+    groups.push({
+      slug: "profile-fields",
+      section: "Chapter",
+      label: "Profile fields",
+      href: "/settings/chapter/profile-fields",
+      icon: "id-card",
+      summary: plural(fields.length, "field"),
     });
   }
   if (can(access, "manage-hqs-google-connection")) {
