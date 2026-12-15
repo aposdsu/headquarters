@@ -41,13 +41,15 @@ export default async function InvitationsPage() {
     email: r.email,
     state: r.state,
     bounced: r.bouncedAt ? `Bounced ${day(r.bouncedAt)}` : null,
-    sent: day(r.sentAt),
+    sent: r.state === "no-email" ? `Imported ${day(r.sentAt)}` : day(r.sentAt),
     ends:
       r.state === "accepted" && r.acceptedAt
         ? `Accepted ${day(r.acceptedAt)}`
         : r.state === "expired"
           ? `Expired ${day(r.expiresAt)}`
-          : day(r.expiresAt),
+          : r.state === "no-email"
+            ? "—"
+            : day(r.expiresAt),
   }));
   return (
     <InvitationsView

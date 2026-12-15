@@ -8,12 +8,12 @@ import {
   createBounceCheckHandler,
   createBounceCheckTask,
 } from "../email/bounces.ts";
-import { sendInvitationEmail } from "../email/invite.ts";
+import { sendInvitationBatch, sendInvitationEmail } from "../email/invite.ts";
 import {
   RESET_EMAIL_KIND,
   sendPasswordResetEmail,
 } from "../email/password-reset.ts";
-import { INVITE_EMAIL_KIND } from "../invitations.ts";
+import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "../invitations.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
@@ -39,6 +39,8 @@ export const handlers: Handlers = {
   [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
   // The link that invites someone to join HQ.
   [INVITE_EMAIL_KIND]: sendInvitationEmail(),
+  // The same, for the people of an imported spreadsheet, a batch at a time.
+  [INVITE_BATCH_KIND]: sendInvitationBatch(),
   // 30 minutes after a batch of email: read Gmail's failure notices.
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.

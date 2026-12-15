@@ -1,16 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { invitations, members } from "../db/schema.ts";
 import {
   emailOwner,
-  INVITE_EMAIL_KIND,
-  invitationExpiry,
-  newInvitationToken,
+  newLink,
+  queueInvitationEmail,
+  sendAgain,
 } from "../invitations.ts";
-import { queueSideEffect } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { insertMember } from "./members.ts";
@@ -32,20 +30,6 @@ const email = z
   .max(254)
   .pipe(z.email("Enter an email address, like name@example.com."));
 
-/** Queues the email for a link just made: ids and the one-time token, which the handler forgets once it's sent. */
-async function queueInvitationEmail(
-  tx: Database,
-  invitationId: string,
-  token: string,
-) {
-  const sendId = randomUUID();
-  await queueSideEffect(tx, {
-    key: `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`,
-    kind: INVITE_EMAIL_KIND,
-    payload: { invitationId, sendId, token },
-  });
-}
-
 /** Refuses an address another member already has, naming them. */
 async function refuseTakenEmail(
   tx: Database,
@@ -60,31 +44,6 @@ async function refuseTakenEmail(
       ? "This email already has an invitation. Resend it from the invitation list."
       : `This email belongs to ${owner.name}.`,
   );
-}
-
-/** What a new link sets on its invitation, and the token it holds. */
-function newLink(actorId: string) {
-  const { token, tokenHash } = newInvitationToken();
-  const sentAt = now();
-  return {
-    token,
-    columns: {
-      tokenHash,
-      sentAt,
-      expiresAt: invitationExpiry(sentAt),
-      invitedByMemberId: actorId,
-    },
-  };
-}
-
-/** Replaces an invitation's link, so the old one stops working, and queues the email. */
-async function sendAgain(tx: Database, invitationId: string, actorId: string) {
-  const { token, columns } = newLink(actorId);
-  await tx
-    .update(invitations)
-    .set(columns)
-    .where(eq(invitations.id, invitationId));
-  await queueInvitationEmail(tx, invitationId, token);
 }
 
 /** Invites one person: makes their member record and sends the invitation. */

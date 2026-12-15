@@ -1,11 +1,11 @@
 "use client";
 
-import { Ellipsis, Mail, UserPlus } from "lucide-react";
+import { Ellipsis, Mail, Upload, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,7 +40,13 @@ export type InvitationItem = {
 };
 
 type Show =
-  "not-accepted" | "bouncing" | "expired" | "waiting" | "accepted" | "all";
+  | "not-accepted"
+  | "bouncing"
+  | "expired"
+  | "no-email"
+  | "waiting"
+  | "accepted"
+  | "all";
 
 const LABEL: Record<
   InvitationState,
@@ -48,6 +54,7 @@ const LABEL: Record<
 > = {
   bouncing: { text: "Email bounces", variant: "danger" },
   expired: { text: "Expired", variant: "attention" },
+  "no-email": { text: "No email", variant: "default" },
   waiting: { text: "Waiting", variant: "default" },
   accepted: { text: "Accepted", variant: "success" },
 };
@@ -56,6 +63,7 @@ const NONE: Record<Exclude<Show, "all">, string> = {
   "not-accepted": "No one is waiting to accept.",
   bouncing: "No invitations are bouncing.",
   expired: "No invitations have expired.",
+  "no-email": "Everyone has an email.",
   waiting: "No invitations are waiting.",
   accepted: "No one has accepted yet.",
 };
@@ -92,6 +100,7 @@ export function InvitationsView({
       ["not-accepted", "Not accepted"],
       ["bouncing", "Email bounces"],
       ["expired", "Expired"],
+      ["no-email", "No email"],
       ["waiting", "Waiting"],
       ["accepted", "Accepted"],
       ["all", "All"],
@@ -149,6 +158,13 @@ export function InvitationsView({
         </Button>
       );
     }
+    if (item.state === "no-email") {
+      return (
+        <Button size="small" onClick={() => setEditing(item)}>
+          Add email
+        </Button>
+      );
+    }
     if (item.state === "waiting") {
       return (
         <DropdownMenu>
@@ -187,6 +203,20 @@ export function InvitationsView({
 
   const invite = (
     <>
+      <Link
+        href="/members/import"
+        className={cn(buttonClass("default"), "hidden md:inline-flex")}
+      >
+        <Upload aria-hidden />
+        Import
+      </Link>
+      <Link
+        href="/members/import"
+        aria-label="Import"
+        className={cn(buttonClass("default", "icon"), "md:hidden")}
+      >
+        <Upload aria-hidden />
+      </Link>
       <Button
         variant="primary"
         onClick={() => setInviting(true)}
@@ -226,7 +256,9 @@ export function InvitationsView({
         <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <Mail aria-hidden className="size-6 text-fg-muted" />
           <p className={TYPE.sectionTitle}>No invitations yet</p>
-          <p className="text-fg-muted">Invite people one at a time.</p>
+          <p className="text-fg-muted">
+            Invite people one at a time, or import a spreadsheet.
+          </p>
           <Button onClick={() => setInviting(true)} className="mt-2">
             Invite someone
           </Button>
@@ -292,7 +324,8 @@ export function InvitationsView({
                         {item.bounced ?? when(item)}
                       </p>
                       {(item.state === "bouncing" ||
-                        item.state === "expired") && (
+                        item.state === "expired" ||
+                        item.state === "no-email") && (
                         <div className="mt-2">{action(item)}</div>
                       )}
                     </div>
@@ -374,12 +407,18 @@ export function InvitationsView({
           onShowInvitation={showInvitation}
         />
       )}
-      {editing && editing.email && (
+      {editing && (
         <EmailDialog
           memberId={editing.memberId}
           name={editing.name}
-          current={editing.email}
-          bounced={editing.state === "bouncing"}
+          current={editing.email ?? ""}
+          kind={
+            editing.state === "bouncing"
+              ? "fix"
+              : editing.state === "no-email"
+                ? "add"
+                : "change"
+          }
           profilesOn={profilesOn}
           onClose={() => setEditing(null)}
           onShowInvitation={showInvitation}
@@ -393,6 +432,7 @@ export function InvitationsView({
 function when(item: InvitationItem): string {
   if (item.state === "waiting")
     return `Sent ${item.sent} · expires ${item.ends}`;
+  if (item.state === "no-email") return item.sent;
   return item.ends;
 }
 

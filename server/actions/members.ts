@@ -7,6 +7,7 @@ import type { Database } from "../db/index.ts";
 import {
   accountTypes,
   accounts,
+  invitations,
   memberAccountTypes,
   members,
   profileAnswers,
@@ -14,6 +15,8 @@ import {
   signInMethods,
   storedFiles,
 } from "../db/schema.ts";
+import { isOn } from "../features/check.ts";
+import { sendAgain } from "../invitations.ts";
 import { removeStoredFile } from "../storage/files.ts";
 import { confirmUpload } from "./files.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
@@ -267,7 +270,7 @@ export const changeMemberEmail = defineAction({
     email: z.email().max(254),
   }),
   permission: "edit-member-details",
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [taken] = await tx
       .select({ id: members.id })
       .from(members)
@@ -287,6 +290,25 @@ export const changeMemberEmail = defineAction({
       .where(eq(members.id, input.memberId))
       .returning(memberNameColumns);
     if (!member) throw new NotFound("That member");
+    // Someone who hasn't accepted their invitation, such as a person imported
+    // without an email, is invited at the address just saved, but only for an
+    // officer who has invitations switched on: the switch is what stops HQ
+    // emailing real people before launch.
+    const [pending] = await tx
+      .select({ id: invitations.id })
+      .from(invitations)
+      .where(
+        and(
+          eq(invitations.memberId, input.memberId),
+          isNull(invitations.acceptedAt),
+        ),
+      );
+    if (
+      pending &&
+      (await isOn(tx, "invitations", await loadAccess(tx, actor.memberId)))
+    ) {
+      await sendAgain(tx, pending.id, actor.memberId);
+    }
     return { id: member.id, name: memberName(member) };
   },
   // The member's name only, never the address.

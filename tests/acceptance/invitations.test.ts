@@ -813,7 +813,7 @@ describe("The invitations feature switch", () => {
     expect(names.indexOf("invitations")).toBeLessThan(names.indexOf("roster"));
     expect(
       list.FEATURES.find((f: any) => f.name === "invitations").paths,
-    ).toEqual(["/members/invitations"]);
+    ).toContain("/members/invitations");
     expect(list.featureForPath("/members/invitations")).toBe("invitations");
     expect(list.featureForPath("/members/invitations/extra")).toBe(
       "invitations",
