@@ -385,10 +385,10 @@ describe("The feature switch", () => {
     expect((await w.signIn(target.email, PASSWORD)).status).toBe(200);
   });
 
-  it("Confirm the force-password-reset switch is in the fixed list of feature switches with no pages of its own", async () => {
+  it("Confirm the force-password-reset switch is in the fixed list of feature switches and covers the member's Set a new password page", async () => {
     const { FEATURES } = await load("@root/server/features/list.ts");
     const entry = FEATURES.find((f: any) => f.name === "force-password-reset");
     expect(entry, "a switch named force-password-reset").toBeTruthy();
-    expect(entry.paths).toEqual([]);
+    expect(entry.paths).toEqual(["/reset-required"]);
   });
 });

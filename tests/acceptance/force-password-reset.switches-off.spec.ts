@@ -52,3 +52,13 @@ test("Confirm no menu entry or link offers Force password reset while the force-
     ).toHaveCount(0);
   }
 });
+
+test("Confirm the Set a new password page for a forced reset answers not found while the force-password-reset switch is off, for a signed-out visitor", async ({
+  page,
+}) => {
+  const res = await page.goto("/reset-required");
+  expect(res?.status()).toBe(404);
+  await expect(
+    page.getByRole("heading", { name: "Set a new password" }),
+  ).toHaveCount(0);
+});
