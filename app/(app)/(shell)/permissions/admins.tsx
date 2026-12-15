@@ -194,7 +194,7 @@ export function AdminsBox({
     <>
       <Box title="Admins" count={admins.length}>
         {hint && (
-          <li className={cn("px-4 pt-3 text-fg-muted", TYPE.small)}>{hint}</li>
+          <li className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>{hint}</li>
         )}
         {admins.length === 0 && <NoAdmins />}
         {admins.map((a) => (
