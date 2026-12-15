@@ -155,7 +155,7 @@ export default async function PositionPage({ params }: Props) {
                 <Box title="Next term's holders">
                   <MutedRow>
                     <span>
-                      Next term isn't set up yet.
+                      Next term isn&apos;t set up yet.
                       {can(access, "change-chapter-settings") && (
                         <>
                           {" "}
