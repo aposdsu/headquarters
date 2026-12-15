@@ -42,6 +42,8 @@
   --link: #0969da;
   --accent-emphasis: #0969da;
   --accent-muted: #ddf4ff;
+  /* The info flash's border. */
+  --accent-border: #54aeff66;
   --button-default: #f6f8fa;
   --counter-bg: #eff1f3;
   --danger-fg: #d1242f;
@@ -162,6 +164,7 @@
     --link: #4493f8;
     --accent-emphasis: #1f6feb;
     --accent-muted: #121d2f;
+    --accent-border: #388bfd66;
     --button-default: #212830;
     --counter-bg: #1f232a;
     --danger-fg: #f85149;
@@ -273,6 +276,7 @@
   --color-link: var(--link);
   --color-accent-emphasis: var(--accent-emphasis);
   --color-accent-muted: var(--accent-muted);
+  --color-accent-border: var(--accent-border);
   --color-button-default: var(--button-default);
   --color-counter-bg: var(--counter-bg);
   --color-danger-fg: var(--danger-fg);

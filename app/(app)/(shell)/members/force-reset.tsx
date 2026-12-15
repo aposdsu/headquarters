@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, KeyRound } from "lucide-react";
+import { Ellipsis, KeyRound, Mail } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,21 +15,28 @@ import {
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { forceReset } from "./actions";
+import { ChangeSignInEmailDialog, type SignInEmail } from "./change-sign-in-email";
 
 // The "…" menu on a member's profile for officers who may force a password
-// reset, and its confirmation. Without a password (Google only) there's
-// nothing to reset, so the item is disabled.
+// reset: the reset and its confirmation, and changing the sign-in email.
+// Without a password (Google only) there's nothing to reset, so that item is
+// disabled. Someone who doesn't sign in yet has no sign-in email to change.
 
 export function ForceResetMenu({
   memberId,
   name,
+  firstName,
   googleOnly,
+  signIn,
 }: {
   memberId: string;
   name: string;
+  firstName: string;
   googleOnly: boolean;
+  signIn: SignInEmail | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   // The last-admin refusal, shown above the buttons.
   const [refused, setRefused] = useState<string | null>(null);
@@ -83,8 +90,24 @@ export function ForceResetMenu({
               )}
             </span>
           </DropdownMenuItem>
+          {signIn && (
+            <DropdownMenuItem onSelect={() => setChanging(true)}>
+              <Mail aria-hidden />
+              Change sign-in email…
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {signIn && (
+        <ChangeSignInEmailDialog
+          open={changing}
+          onOpenChange={setChanging}
+          memberId={memberId}
+          name={name}
+          firstName={firstName}
+          signIn={signIn}
+        />
+      )}
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <DialogContent
           title={`Reset ${name}'s password?`}

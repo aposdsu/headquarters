@@ -20,6 +20,10 @@ import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { saveProfile } from "../../actions";
 import { FormButtons } from "../../form-buttons";
+import {
+  ChangeSignInEmailDialog,
+  type SignInEmail,
+} from "../../change-sign-in-email";
 import { PhotoField } from "./photo-field";
 
 // Edit profile: the names, the pronouns (from a short list, or typed under
@@ -72,6 +76,8 @@ export function EditProfileForm({
   photoUrl,
   firstName,
   isSelf,
+  signsIn,
+  changer,
   preferredFirstName,
   fields,
 }: {
@@ -82,12 +88,17 @@ export function EditProfileForm({
   /** The member's shown first name, for "Only Jordan" when an officer edits. */
   firstName: string;
   isSelf: boolean;
+  /** Their email is also the one they sign in with. */
+  signsIn: boolean;
+  /** For an officer who may change it: the sign-in email and any waiting change. */
+  changer: SignInEmail | null;
   preferredFirstName: string;
   fields: EditField[];
 }) {
   const router = useRouter();
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const [preferred, setPreferred] = useState(preferredFirstName);
+  const [changing, setChanging] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((f) => [f.id, f.value])),
   );
@@ -202,6 +213,9 @@ export function EditProfileForm({
     label = f?.name ?? "",
     // Chapter details are labelled by their names alone.
     optional = false,
+    // In place of the usual hint, such as the read-only email's.
+    hint?: string,
+    below?: ReactNode,
   ) => {
     if (!f) return null;
     const disabled = !f.editable;
@@ -211,13 +225,15 @@ export function EditProfileForm({
         id={`field-${f.id}`}
         label={label}
         optional={optional && f.editable}
+        below={below}
         hint={
+          hint ??
           // Placeholder copy for the import-only fields, not yet worded by the designer.
-          f.whoEdits === "nobody"
+          (f.whoEdits === "nobody"
             ? "Filled in by the APOonline import."
             : disabled
               ? "Only officers can change this."
-              : undefined
+              : undefined)
         }
         error={errors[f.id]}
       >
@@ -382,7 +398,8 @@ export function EditProfileForm({
           true,
         )}
         {email &&
-          // Read only: it's also the sign-in email, changed on its own page.
+          // Read only: it's also the sign-in email, changed on its own page
+          // or, for an officer, in the Change sign-in email dialog.
           field(
             { ...email, editable: true },
             (props) => (
@@ -390,12 +407,37 @@ export function EditProfileForm({
                 {...props}
                 type="email"
                 value={values[email.id] ?? ""}
-                readOnly
+                disabled
                 className={cn(fieldClass(), "bg-canvas-subtle")}
               />
             ),
             "Email",
+            false,
+            isSelf
+              ? "Change it in Settings, under Account."
+              : signsIn
+                ? `${firstName} also signs in with this.`
+                : undefined,
+            changer && (
+              <button
+                type="button"
+                onClick={() => setChanging(true)}
+                className={cn("text-link hover:underline", TYPE.small)}
+              >
+                Change sign-in email
+              </button>
+            ),
           )}
+        {changer && (
+          <ChangeSignInEmailDialog
+            open={changing}
+            onOpenChange={setChanging}
+            memberId={memberId}
+            name={name}
+            firstName={firstName}
+            signIn={changer}
+          />
+        )}
         {birthdayField && (
           <fieldset>
             <legend className="font-semibold">

@@ -28,7 +28,12 @@ import {
   type ProfileField,
 } from "../profile-fields.ts";
 import { termForToday } from "../terms.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import {
+  addressTaken,
+  newEmailInput,
+  startEmailChange,
+} from "../email-change.ts";
+import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
 
 // Members' records. Adding a member by hand needs
 // "Manage the roster"; a member edits their own profile without it.
@@ -260,17 +265,50 @@ export const updateProfile = defineAction({
 });
 
 /**
- * Saves a member's corrected email and clears its bouncing mark, so email to
- * it resumes. Saving the same address again clears the mark too.
+ * An officer changing a member's email. For someone who signs in, it's their
+ * sign-in email too, so nothing switches yet: HQ emails a link to the new
+ * address and tells the old one at once (with "force a password reset",
+ * behind its switch). For someone who doesn't sign in yet, it saves the
+ * corrected address and clears its bouncing mark, so email to it resumes;
+ * saving the same address again clears the mark too.
  */
 export const changeMemberEmail = defineAction({
   name: "members.change-email",
   input: z.object({
     memberId: z.uuid(),
-    email: z.email().max(254),
+    email: newEmailInput,
   }),
-  permission: "edit-member-details",
+  // Which permission depends on whether the member signs in; checked in run.
+  permission: "any-member",
   run: async ({ tx, actor, input }) => {
+    const access = await loadAccess(tx, actor.memberId);
+    const [target] = await tx
+      .select({ ...memberNameColumns, accountEmail: accounts.email })
+      .from(members)
+      .leftJoin(accounts, eq(accounts.id, members.accountId))
+      .where(eq(members.id, input.memberId));
+    if (target?.accountEmail) {
+      if (!can(access, "force-a-password-reset")) throw new Forbidden();
+      if (!(await isOn(tx, "force-password-reset", access))) {
+        throw new NotFound("That member");
+      }
+      if (input.email.toLowerCase() === target.accountEmail.toLowerCase()) {
+        throw new InvalidInput("email", "That's already their email.");
+      }
+      if (await addressTaken(tx, input.email, target.id)) {
+        throw new InvalidInput(
+          "email",
+          "Another HQ account uses that address.",
+        );
+      }
+      await startEmailChange(tx, {
+        memberId: target.id,
+        email: input.email,
+        byMemberId: actor.memberId,
+      });
+      return { id: target.id, name: memberName(target), waiting: true };
+    }
+    if (!can(access, "edit-member-details")) throw new Forbidden();
     const [taken] = await tx
       .select({ id: members.id })
       .from(members)
@@ -303,17 +341,16 @@ export const changeMemberEmail = defineAction({
           isNull(invitations.acceptedAt),
         ),
       );
-    if (
-      pending &&
-      (await isOn(tx, "invitations", await loadAccess(tx, actor.memberId)))
-    ) {
+    if (pending && (await isOn(tx, "invitations", access))) {
       await sendAgain(tx, pending.id, actor.memberId);
     }
-    return { id: member.id, name: memberName(member) };
+    return { id: member.id, name: memberName(member), waiting: false };
   },
   // The member's name only, never the address.
   audit: (_input, member) => ({
-    summary: "Changed a member's email",
+    summary: member.waiting
+      ? "Asked to change a member's sign-in email"
+      : "Changed a member's email",
     recordType: "member",
     recordId: member.id,
     recordName: member.name,

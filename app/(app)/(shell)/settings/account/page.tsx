@@ -7,10 +7,14 @@ import { getAccountSettings } from "@/server/account-settings";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
+import { members } from "@/server/db/schema";
+import { getPendingEmailChange, hasGoogleSignIn } from "@/server/email-change";
+import { eq } from "drizzle-orm";
 import { isOn } from "@/server/features/check";
 import { getCalendarConnection } from "@/server/google/member-calendar";
 import { getGoogleSignIn, WRONG_ADDRESS } from "@/server/google/sign-in";
 import { getRequestAccess } from "@/server/request";
+import { EmailChangeFlash } from "./email-flash";
 import {
   GoogleFlashes,
   GoogleSignInBox,
@@ -28,13 +32,15 @@ type Props = {
     error?: string;
     connected?: string;
     google?: string;
+    /** Back from a sign-in email link: "changed", or "expired" when it no longer works. */
+    email?: string;
   }>;
 };
 
 export default async function AccountPage({ searchParams }: Props) {
   const access = await getRequestAccess();
   const db = getDb();
-  const [account, { timeZone }, { error, connected, google } = {}] =
+  const [account, { timeZone }, { error, connected, google, email } = {}] =
     await Promise.all([
       access ? getAccountSettings(db, access.memberId) : null,
       getChapterSettings(db),
@@ -45,6 +51,15 @@ export default async function AccountPage({ searchParams }: Props) {
     ? `Changed ${formatChapterTime(account.passwordChangedAt, timeZone, "MMM d")}`
     : "Set when you joined";
 
+  const [member] = await db
+    .select({ accountId: members.accountId })
+    .from(members)
+    .where(eq(members.id, access.memberId));
+  const [waiting, googleSignIn] = await Promise.all([
+    getPendingEmailChange(db, access.memberId),
+    member?.accountId ? hasGoogleSignIn(db, member.accountId) : false,
+  ]);
+
   const googleOn = await isOn(db, "google-sign-in", access);
   const [connection, calendar] = googleOn
     ? await Promise.all([
@@ -54,6 +69,12 @@ export default async function AccountPage({ searchParams }: Props) {
     : [null, null];
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
+      <EmailChangeFlash
+        memberId={access.memberId}
+        current={account.email}
+        waiting={waiting?.email ?? null}
+        cameBack={email === "changed" || email === "expired" ? email : null}
+      />
       {googleOn && (
         <GoogleFlashes
           email={account.email}
@@ -71,8 +92,23 @@ export default async function AccountPage({ searchParams }: Props) {
           Email and password
         </h3>
         <ul>
-          {/* Changing the email isn't built yet, so the row isn't a link. */}
-          <Row icon={<Mail aria-hidden />} title="Email" line={account.email} />
+          {/* A connected Google account must use the sign-in email, so it
+              can't change on its own while Google sign-in is connected. */}
+          <Row
+            icon={<Mail aria-hidden />}
+            title="Email"
+            line={
+              waiting
+                ? `Changing to ${waiting.email}, waiting for you to confirm`
+                : account.email
+            }
+            more={
+              googleSignIn
+                ? "To change it, disconnect Google sign-in first."
+                : undefined
+            }
+            href={googleSignIn ? undefined : "/settings/account/email"}
+          />
           <Row
             icon={<RectangleEllipsis aria-hidden />}
             title="Password"
@@ -121,11 +157,14 @@ function Row({
   icon,
   title,
   line,
+  more,
   href,
 }: {
   icon: ReactNode;
   title: string;
   line: string;
+  /** A third line, such as why the row isn't a link. */
+  more?: string;
   href?: string;
 }) {
   const content = (
@@ -138,6 +177,9 @@ function Row({
         <span className={cn("block truncate text-fg-muted", TYPE.small)}>
           {line}
         </span>
+        {more && (
+          <span className={cn("block text-fg-muted", TYPE.small)}>{more}</span>
+        )}
       </span>
       {href && (
         <ChevronRight

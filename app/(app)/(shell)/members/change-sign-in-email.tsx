@@ -1,0 +1,206 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Field, fieldClass } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
+import {
+  cancelSignInEmail,
+  changeSignInEmail,
+  resendSignInEmail,
+} from "./actions";
+
+// An officer changing a member's sign-in email, from the "…" menu on their
+// profile and from Edit profile. Nothing switches until the member opens the
+// link HQ sends to the new address.
+
+export type SignInEmail = {
+  /** The address they sign in with now. */
+  current: string;
+  /** Google sign-in is connected; opening the link disconnects it. */
+  google: boolean;
+  /** A change waiting to be confirmed, and the day its link was sent ("Mar 15"). */
+  waiting: { email: string; sentOn: string } | null;
+};
+
+export function ChangeSignInEmailDialog({
+  open,
+  onOpenChange,
+  memberId,
+  name,
+  firstName,
+  signIn,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  memberId: string;
+  name: string;
+  firstName: string;
+  signIn: SignInEmail;
+}) {
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  function close(next: boolean) {
+    if (busy) return;
+    if (!next) {
+      setEmail("");
+      setError(undefined);
+    }
+    onOpenChange(next);
+  }
+
+  async function send() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await within15s(
+        changeSignInEmail({ memberId, email: email.trim() }),
+      );
+      if (!result.ok && result.error === "invalid-input") {
+        setError(Object.values(result.fieldErrors).flat()[0]);
+        setBusy(false);
+        return;
+      }
+      if (!result.ok) throw new Error(result.error);
+      toast.success(`Link sent to ${email.trim()}.`);
+      setBusy(false);
+      setEmail("");
+      setError(undefined);
+      onOpenChange(false);
+      return;
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't send the link. Try again.");
+    }
+    setBusy(false);
+  }
+
+  async function act(
+    action: (input: { memberId: string }) => Promise<{ ok: boolean }>,
+    done: string,
+  ) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await within15s(action({ memberId }));
+      if (!result.ok) throw new Error("refused");
+      toast.success(done);
+      setBusy(false);
+      onOpenChange(false);
+      return;
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't do that. Try again.");
+    }
+    setBusy(false);
+  }
+
+  const { waiting } = signIn;
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent
+        title={`Change ${name}'s sign-in email`}
+        description={`${firstName} signs in with this address, and members see it as ${firstName}'s contact email. It changes once ${firstName} opens the link we send to the new address.`}
+        onInteractOutside={(e) => busy && e.preventDefault()}
+        onEscapeKeyDown={(e) => busy && e.preventDefault()}
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button disabled={busy}>Cancel</Button>
+            </DialogClose>
+            <Button
+              variant="primary"
+              busy={busy}
+              disabled={Boolean(waiting) && !email.trim()}
+              onClick={send}
+            >
+              {busy ? "Sending…" : "Send link"}
+            </Button>
+          </>
+        }
+      >
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            // React passes events up through the portal: opened from Edit
+            // profile, this would also submit that form.
+            e.stopPropagation();
+            if (!waiting || email.trim()) void send();
+          }}
+          className="flex flex-col gap-4"
+        >
+          {waiting && (
+            <Flash variant="info">
+              <p>
+                Waiting for {firstName} to confirm {waiting.email}.
+              </p>
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                We sent the link {waiting.sentOn}.
+              </p>
+              <p className={cn("mt-2 flex gap-4", TYPE.small)}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act(resendSignInEmail, "Link sent.")}
+                  className="text-link hover:underline disabled:opacity-50"
+                >
+                  Send it again
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act(cancelSignInEmail, "Change cancelled.")}
+                  className="text-link hover:underline disabled:opacity-50"
+                >
+                  Cancel the change
+                </button>
+              </p>
+            </Flash>
+          )}
+          {signIn.google && (
+            <Flash variant="attention">
+              <p>
+                {firstName} signs in with Google. When {firstName} opens the
+                link, HQ disconnects Google sign-in first, because a connected
+                Google account must use the HQ email.
+              </p>
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                {firstName} can connect a Google account with the new address
+                afterwards.
+              </p>
+            </Flash>
+          )}
+          <Field
+            id="new-sign-in-email"
+            label="New email"
+            hint={
+              waiting
+                ? "To use a different address, enter it here. The first link stops working."
+                : `Now ${signIn.current}.`
+            }
+            error={error}
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="email"
+                autoComplete="off"
+                autoFocus
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={fieldClass(error)}
+              />
+            )}
+          </Field>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

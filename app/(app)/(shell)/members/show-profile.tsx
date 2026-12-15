@@ -7,8 +7,12 @@ import { audienceNames } from "@/server/profile-fields";
 import { isOn } from "@/server/features/check";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
-import { signInMethods, members } from "@/server/db/schema";
+import { accounts, signInMethods, members } from "@/server/db/schema";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
+import { getPendingEmailChange, hasGoogleSignIn } from "@/server/email-change";
 import { and, eq } from "drizzle-orm";
+import type { SignInEmail } from "./change-sign-in-email";
 import { MemberProfile } from "./profile";
 
 /** A member's profile page, for `/members/{id}` and the member's own `/profile`. */
@@ -22,7 +26,9 @@ export async function showProfile(memberId: string | null) {
   if (!profile) notFound();
   // Officers who may force a reset see it on other members' profiles.
   const access = await getRequestAccess();
-  let forceReset: { googleOnly: boolean } | undefined;
+  let forceReset:
+    | { googleOnly: boolean; signIn: SignInEmail | null }
+    | undefined;
   if (
     access &&
     access.memberId !== profile.id &&
@@ -40,7 +46,10 @@ export async function showProfile(memberId: string | null) {
         ),
       )
       .where(eq(members.id, profile.id));
-    forceReset = { googleOnly: !password };
+    forceReset = {
+      googleOnly: !password,
+      signIn: await signInEmail(profile.id),
+    };
   }
   return (
     <MemberProfile
@@ -53,4 +62,28 @@ export async function showProfile(memberId: string | null) {
       audienceNames={await audienceNames(getDb(), profile.fields)}
     />
   );
+}
+
+/** A member's sign-in email, for an officer changing it; null without an account. */
+export async function signInEmail(memberId: string): Promise<SignInEmail | null> {
+  const db = getDb();
+  const [account] = await db
+    .select({ id: accounts.id, email: accounts.email })
+    .from(members)
+    .innerJoin(accounts, eq(accounts.id, members.accountId))
+    .where(eq(members.id, memberId));
+  if (!account) return null;
+  const [google, waiting, { timeZone }] = await Promise.all([
+    hasGoogleSignIn(db, account.id),
+    getPendingEmailChange(db, memberId),
+    getChapterSettings(db),
+  ]);
+  return {
+    current: account.email,
+    google,
+    waiting: waiting && {
+      email: waiting.email,
+      sentOn: formatChapterTime(waiting.sentAt, timeZone, "MMM d"),
+    },
+  };
 }
