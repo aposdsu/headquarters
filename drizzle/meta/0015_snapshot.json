@@ -1,5 +1,5 @@
 {
-  "id": "f5c48dcb-db8d-4ca7-93d0-bb3da57abeea",
+  "id": "59015b9b-1511-4cb1-b111-fa6b1c163a29",
   "prevId": "5eaccf57-33e9-4ef7-851c-5c3d373c8b46",
   "version": "7",
   "dialect": "postgresql",
@@ -21,14 +21,51 @@
           "primaryKey": false,
           "notNull": true
         },
+        "plural_name": {
+          "name": "plural_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "builds_on_id": {
           "name": "builds_on_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "account_types_name_unique": {
+          "name": "account_types_name_unique",
+          "columns": [
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"account_types\".\"deleted_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "account_types_builds_on_id_account_types_id_fk": {
           "name": "account_types_builds_on_id_account_types_id_fk",
@@ -41,13 +78,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "account_types_name_unique": {
-          "name": "account_types_name_unique",
-          "nullsNotDistinct": false,
-          "columns": ["name"]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -655,12 +686,6 @@
           "notNull": true,
           "default": "now()"
         },
-        "connected_by": {
-          "name": "connected_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "broken_at": {
           "name": "broken_at",
           "type": "timestamp with time zone",
@@ -669,17 +694,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "google_connections_connected_by_members_id_fk": {
-          "name": "google_connections_connected_by_members_id_fk",
-          "tableFrom": "google_connections",
-          "tableTo": "members",
-          "columnsFrom": ["connected_by"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

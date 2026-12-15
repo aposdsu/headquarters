@@ -1,5 +1,6 @@
 import { NoPermission, SettingsList } from "./frame";
 import { loadSettingsGroups } from "./groups";
+import AccountTypesPage from "./chapter/account-types/page";
 import GeneralPage from "./chapter/general/page";
 import MenuPage from "./chapter/menu/page";
 import GooglePage from "./chapter/google/page";
@@ -11,6 +12,7 @@ const PAGES = {
   general: GeneralPage,
   menu: MenuPage,
   google: GooglePage,
+  "account-types": AccountTypesPage,
   terms: TermsPage,
 };
 

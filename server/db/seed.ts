@@ -111,10 +111,34 @@ export const seedTerms = {
 };
 
 export const seedAccountTypes = {
-  pnm: { id: fixedId(2, 1), name: "Potential New Member", buildsOnId: null },
-  active: { id: fixedId(2, 2), name: "Active", buildsOnId: fixedId(2, 1) },
-  associate: { id: fixedId(2, 3), name: "Associate", buildsOnId: null },
-  alumni: { id: fixedId(2, 4), name: "Alumni", buildsOnId: null },
+  pnm: {
+    id: fixedId(2, 1),
+    name: "Potential New Member",
+    pluralName: "PNMs",
+    sortOrder: 1,
+    buildsOnId: null,
+  },
+  active: {
+    id: fixedId(2, 2),
+    name: "Active",
+    pluralName: "Actives",
+    sortOrder: 2,
+    buildsOnId: fixedId(2, 1),
+  },
+  associate: {
+    id: fixedId(2, 3),
+    name: "Associate",
+    pluralName: "Associates",
+    sortOrder: 3,
+    buildsOnId: null,
+  },
+  alumni: {
+    id: fixedId(2, 4),
+    name: "Alumni",
+    pluralName: "Alumni",
+    sortOrder: 4,
+    buildsOnId: null,
+  },
 };
 
 export const seedGroups = {

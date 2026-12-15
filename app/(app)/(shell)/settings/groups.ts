@@ -1,3 +1,4 @@
+import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -17,12 +18,24 @@ import { timeZoneSummary } from "@/lib/time-zones";
 // connection, each with its permission.
 
 export type SettingsGroup = {
-  slug: "google-calendar" | "general" | "menu" | "terms" | "google";
+  slug:
+    | "google-calendar"
+    | "general"
+    | "menu"
+    | "terms"
+    | "account-types"
+    | "google";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
   label: string;
   href: string;
-  icon: "calendar" | "settings" | "panel-left" | "calendar-range" | "link-2";
+  icon:
+    | "calendar"
+    | "settings"
+    | "panel-left"
+    | "calendar-range"
+    | "users"
+    | "link-2";
   summary: string;
   /** Danger when the group needs attention, as Google connection does when an account is disconnected. */
   tone?: "danger";
@@ -95,6 +108,20 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       href: "/settings/chapter/terms",
       icon: "calendar-range",
       summary: current ? `${current.name} is current` : "No current term",
+    });
+  }
+  if (can(access, "change-chapter-settings")) {
+    const types = await listAccountTypes(db);
+    groups.push({
+      slug: "account-types",
+      section: "Chapter",
+      label: "Account types",
+      href: "/settings/chapter/account-types",
+      icon: "users",
+      // Placeholder copy for the empty chapter: DESIGN.md has none.
+      summary: types.length
+        ? types.map((t) => t.name).join(", ")
+        : "No account types yet",
     });
   }
   if (can(access, "manage-hqs-google-connection")) {
