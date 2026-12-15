@@ -108,6 +108,8 @@ function ListSkeleton() {
   );
 }
 
+// Rows open on click. Prefetching every row would render each requirement's
+// page on the server, a database read per row, before anyone clicks.
 async function List({
   termId,
   editable,
@@ -127,6 +129,7 @@ async function List({
           >
             <Link
               href={`/requirements/${r.id}`}
+              prefetch={false}
               className="flex min-h-11 items-center gap-2 px-4 py-3 hover:bg-control-hover"
             >
               <span className="min-w-0 flex-1">
@@ -165,6 +168,7 @@ async function List({
                 {/* The link covers the row, so the whole row opens it. */}
                 <Link
                   href={`/requirements/${r.id}`}
+                  prefetch={false}
                   className="after:absolute after:inset-0"
                 >
                   <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
