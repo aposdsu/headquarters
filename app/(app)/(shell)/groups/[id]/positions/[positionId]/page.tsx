@@ -1,9 +1,12 @@
 import { format, parseISO } from "date-fns";
 import Link from "next/link";
+import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { positions } from "@/server/db/schema";
 import { requireFeature } from "@/server/features/page";
 import {
   createdBy,
@@ -18,12 +21,17 @@ import { getRequestAccess } from "@/server/request";
 import { listTerms, termForToday } from "@/server/terms";
 import { Page } from "../../../../../_shell/page-frame";
 import { NoPermission } from "../../../../settings/frame";
-import { DetailGrid, Facts, plural } from "../../../parts";
-import { DeletePosition, Holders, RenamePosition } from "./position-parts";
+import { Box, DetailGrid, Facts, MutedRow, plural } from "../../../parts";
+import {
+  DeletePosition,
+  Holders,
+  PositionAccount,
+  RenamePosition,
+} from "./position-parts";
 
-// A position's page: who holds it this term, and its actions. Next term's
-// holders are shown read only: adding them early, hand-overs, the position
-// account and its permissions come with their own features.
+// A position's page: who holds it this term and next, its own Google
+// account, and its actions. Its holders see it read only. Hand-overs and the
+// position's permissions come with their own features.
 export const instant = false;
 
 type Props = { params: Promise<{ id: string; positionId: string }> };
@@ -33,13 +41,13 @@ const day = (date: string) => format(parseISO(date), "MMM d");
 export default async function PositionPage({ params }: Props) {
   await requireFeature("groups-and-positions");
   const access = await getRequestAccess();
-  if (!access || !can(access, "manage-groups-and-positions")) {
-    return (
-      <Page title="Position" width="list">
-        <NoPermission />
-      </Page>
-    );
-  }
+  const denied = (
+    <Page title="Position" width="list">
+      <NoPermission />
+    </Page>
+  );
+  if (!access) return denied;
+  const manage = can(access, "manage-groups-and-positions");
   const { id, positionId } = await params;
   if (![id, positionId].every((v) => /^[0-9a-f-]{36}$/i.test(v))) notFound();
   const db = getDb();
@@ -59,12 +67,23 @@ export default async function PositionPage({ params }: Props) {
   const nextIds =
     later.flatMap((g) => g.positions).find((p) => p.id === position.id)
       ?.holderIds ?? [];
+  // Its holders, this term's and next's, see the page without changing it.
+  const holds = [...position.holderIds, ...nextIds].includes(access.memberId);
+  if (!manage && !holds) return denied;
 
-  const [names, impact, made, members] = await Promise.all([
+  const [names, impact, made, members, account, settings] = await Promise.all([
     loadMemberNames(db, [...position.holderIds, ...nextIds]),
-    term ? deleteDetail(db, [position.id], term.id) : null,
+    term && manage ? deleteDetail(db, [position.id], term.id) : null,
     createdBy(db, "position", position.id),
-    profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
+    manage
+      ? profileViewer(db, access).then((viewer) => pickerMembers(db, viewer))
+      : [],
+    db
+      .select({ email: positions.accountEmail })
+      .from(positions)
+      .where(eq(positions.id, position.id))
+      .then(([row]) => row?.email ?? null),
+    getChapterSettings(db),
   ]);
   const people = (ids: string[]) =>
     ids
@@ -92,7 +111,7 @@ export default async function PositionPage({ params }: Props) {
         side={
           <>
             <Facts facts={facts} />
-            <RenamePosition position={position} />
+            {manage && <RenamePosition position={position} />}
           </>
         }
         main={
@@ -111,19 +130,55 @@ export default async function PositionPage({ params }: Props) {
                       : undefined,
                 }))}
                 members={members}
+                editable={manage}
               />
             )}
-            {next && (
+            {next ? (
               <Holders
                 positionId={position.id}
                 positionName={position.name}
                 term={{ id: next.id, name: next.name }}
                 aside={`From ${day(next.startsOn)}`}
+                // Without a hand-over, positions follow the terms' dates.
+                note={
+                  term &&
+                  `They get the position's permissions on ${day(next.startsOn)}. ${term.name} holders keep theirs until ${day(term.endsOn)}.`
+                }
                 holders={people(nextIds)}
-                members={[]}
-                editable={false}
+                members={members}
+                editable={manage}
               />
+            ) : (
+              term && (
+                // Placeholder copy, not yet worded by the designer: the box
+                // can't name a term that doesn't exist yet.
+                <Box title="Next term's holders">
+                  <MutedRow>
+                    <span>
+                      Next term isn't set up yet.
+                      {can(access, "change-chapter-settings") && (
+                        <>
+                          {" "}
+                          <Link
+                            href="/settings/chapter/terms"
+                            className="text-link"
+                          >
+                            Add it in Settings, under Terms
+                          </Link>
+                        </>
+                      )}
+                    </span>
+                  </MutedRow>
+                </Box>
+              )
             )}
+            <PositionAccount
+              positionId={position.id}
+              positionName={position.name}
+              email={account}
+              domain={settings.workspaceDomain}
+              editable={manage}
+            />
           </>
         }
         remove={
