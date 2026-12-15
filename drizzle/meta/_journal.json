@@ -141,6 +141,13 @@
       "when": 1797306865861,
       "tag": "0019_requirements",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797307997951,
+      "tag": "0020_notifications",
+      "breakpoints": true
     }
   ]
 }

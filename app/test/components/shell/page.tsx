@@ -31,6 +31,8 @@ export default async function ShellExamplePage() {
           initials: "AL",
           email: "avery.lin@example.test",
         },
+        // No badge here; the notifications examples have one.
+        notifications: { count: 0 },
         profileOn: true,
         collapsed: false,
         googleWarning: null,

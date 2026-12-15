@@ -37,6 +37,13 @@ export const FEATURES = [
     paths: ["/settings/chapter"],
   },
   {
+    name: "notifications",
+    label: "Notifications",
+    // Placeholder copy: not from the brief or DESIGN.md.
+    covers: "The bell and the notifications page, and sending notifications",
+    paths: ["/notifications"],
+  },
+  {
     name: "roster",
     label: "Members",
     // Placeholder copy: not from the brief or DESIGN.md.

@@ -22,6 +22,7 @@ import {
   memberNameColumns,
 } from "@/server/members/name";
 import { getMenuSettings } from "@/server/menu-settings";
+import { newCount } from "@/server/notifications/read";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
@@ -37,6 +38,8 @@ export type Shell = {
   /** Whether "Your profile" shows: profiles are behind the roster switch. */
   profileOn: boolean;
   member: { name: string; initials: string; email: string };
+  /** The bell: how many notifications are new, or null with the feature off (no bell). */
+  notifications: { count: number } | null;
   collapsed: boolean;
   /** The admins' warning, for someone who can reconnect Google; null if nothing is broken. */
   googleWarning: GoogleWarning | null;
@@ -95,6 +98,9 @@ export async function loadShell(): Promise<Shell | null> {
       initials: memberInitials(member),
       email: member.email,
     },
+    notifications: on.has("notifications")
+      ? { count: await newCount(db, actor.memberId) }
+      : null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
     googleWarning: (await mayManageGoogle(db, access))
       ? googleWarning(await loadGoogleStatus(db))

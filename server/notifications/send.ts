@@ -1,0 +1,86 @@
+import { eq } from "drizzle-orm";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { notifications } from "../db/schema.ts";
+import { queueSideEffect } from "../jobs/outbox.ts";
+import type {
+  AnnouncementStyle,
+  NotificationAction,
+  NotificationCategory,
+  NotificationIcon,
+  TextPart,
+} from "./model.ts";
+
+export { NOTIFICATION_CATEGORIES } from "./model.ts";
+
+// The one way to tell a member something (#130): a row for the notifications
+// page and, if asked, an email through the outbox. Which events send one is
+// up to the ticket for that event. Push to phones comes in milestone 4.
+
+export type NewNotification = {
+  /** Built from HQ's own ids, such as `spot-opened:<hold id>`. Sending a key twice makes one notification. */
+  key: string;
+  memberId: string;
+  category: NotificationCategory;
+  /** What happened, such as "spot-opened". */
+  kind: string;
+  /** The kind's icon from DESIGN.md › Notification wording, such as "clock". */
+  icon: NotificationIcon;
+  /** The sentence, with the subject (an event, a person) bold. */
+  text: TextPart[];
+  /** Where the row goes, or null when it isn't a link. */
+  href: string | null;
+  /** Buttons in the row for a decision made there and then. */
+  actions?: NotificationAction[];
+  /** For an announcement: how its row is styled. */
+  announcement?: AnnouncementStyle;
+  /** Also send an email with this subject. */
+  email?: { subject: string };
+  /** When it happened; now unless a test or a backfill says otherwise. */
+  createdAt?: Date;
+};
+
+/**
+ * Makes the notification, and queues its email, inside the caller's
+ * transaction, so neither exists unless the change commits. `created` is
+ * false when the key was sent before, and nothing changes.
+ */
+export async function sendNotification(
+  tx: Database,
+  n: NewNotification,
+): Promise<{ id: string; created: boolean }> {
+  const [row] = await tx
+    .insert(notifications)
+    .values({
+      key: n.key,
+      memberId: n.memberId,
+      category: n.category,
+      kind: n.kind,
+      icon: n.icon,
+      parts: n.text,
+      href: n.href,
+      actions: n.actions ?? [],
+      priority: n.announcement?.priority ?? null,
+      bannerTone: n.announcement?.tone ?? null,
+      popup: n.announcement?.popup ?? false,
+      execBoard: n.announcement?.execBoard ?? false,
+      createdAt: n.createdAt ?? now(),
+    })
+    .onConflictDoNothing({ target: notifications.key })
+    .returning({ id: notifications.id });
+  if (!row) {
+    const [existing] = await tx
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(eq(notifications.key, n.key));
+    return { id: existing.id, created: false };
+  }
+  if (n.email) {
+    await queueSideEffect(tx, {
+      key: `notification-email:${row.id}`,
+      kind: "notification-email",
+      payload: { notificationId: row.id, subject: n.email.subject },
+    });
+  }
+  return { id: row.id, created: true };
+}

@@ -54,6 +54,42 @@ test("signed-in shell: collapsed desktop sidebar", async ({ page }) => {
   await expect(page).toHaveScreenshot("shell-desktop-collapsed.png");
 });
 
+test("notifications: rows in every state", async ({ page }) => {
+  await page.goto("/test/components/notifications");
+  await expect(page.getByTestId("notification-rows")).toHaveScreenshot(
+    "notification-rows.png",
+  );
+});
+
+test("notifications: the bell with a badge in the app bar", async ({
+  page,
+}) => {
+  await page.goto("/test/components/notifications");
+  await expect(page.getByRole("banner")).toHaveScreenshot("bell-app-bar.png");
+});
+
+test("notifications: the bell in the desktop sidebar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/test/components/notifications");
+  await expect(page.getByRole("navigation", { name: "Menu" })).toHaveScreenshot(
+    "bell-sidebar.png",
+  );
+});
+
+test("notifications: the Filter sheet on a phone", async ({ page }) => {
+  await page.goto("/test/components/notifications");
+  await page.getByRole("button", { name: /^Filter/ }).click();
+  await expect(page.getByRole("dialog")).toHaveScreenshot("filter-sheet.png");
+});
+
+test("notifications: the Filter popover on desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/test/components/notifications");
+  await page.getByRole("button", { name: /^Filter/ }).click();
+  await expect(page.getByLabel("Filter notifications")).toHaveScreenshot(
+    "filter-popover.png",
+  );
+});
 for (const part of [
   "avatars",
   "labels",
