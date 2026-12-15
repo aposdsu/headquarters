@@ -8,6 +8,12 @@ import {
 } from "@/server/actions/chapter-settings";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
 import {
+  createAccountType,
+  deleteAccountType,
+  editAccountType,
+  moveAccountType,
+} from "@/server/actions/account-types";
+import {
   addMenuLink,
   editMenuLink,
   moveMenuLink,
@@ -98,3 +104,11 @@ export const addLink = async (input: unknown) => run(addMenuLink, input);
 export const editLink = async (input: unknown) => run(editMenuLink, input);
 export const moveLink = async (input: unknown) => run(moveMenuLink, input);
 export const removeLink = async (input: unknown) => run(removeMenuLink, input);
+
+export const addAccountType = async (input: unknown) =>
+  run(createAccountType, input);
+export const changeAccountType = async (input: unknown) =>
+  run(editAccountType, input);
+export const moveType = async (input: unknown) => run(moveAccountType, input);
+export const removeAccountType = async (input: unknown) =>
+  run(deleteAccountType, input);

@@ -1,3 +1,4 @@
+import { listAccountTypes } from "@/server/account-types";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -15,12 +16,12 @@ import { timeZoneSummary } from "@/lib/time-zones";
 // connection, each with its permission.
 
 export type SettingsGroup = {
-  slug: "google-calendar" | "general" | "menu";
+  slug: "google-calendar" | "general" | "menu" | "account-types";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
   label: string;
   href: string;
-  icon: "calendar" | "settings" | "panel-left";
+  icon: "calendar" | "settings" | "panel-left" | "users";
   summary: string;
 };
 
@@ -77,6 +78,20 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
           : plural(pages.length, "page"),
         ...(links ? [plural(links, "link")] : []),
       ].join(" · "),
+    });
+  }
+  if (can(access, "change-chapter-settings")) {
+    const types = await listAccountTypes(db);
+    groups.push({
+      slug: "account-types",
+      section: "Chapter",
+      label: "Account types",
+      href: "/settings/chapter/account-types",
+      icon: "users",
+      // Placeholder copy for the empty chapter: DESIGN.md has none.
+      summary: types.length
+        ? types.map((t) => t.name).join(", ")
+        : "No account types yet",
     });
   }
   return groups;

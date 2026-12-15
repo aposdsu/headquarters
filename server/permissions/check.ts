@@ -3,6 +3,7 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
+  accountTypes,
   admins,
   grants,
   memberAccountTypes,
@@ -41,6 +42,12 @@ export type Access = {
   positionIds: string[];
   /** Their account type in the term that includes today, if recorded. */
   accountTypeId: string | null;
+  /**
+   * That account type and every type it builds on, so a role given to one of
+   * them reaches the member (#49). Grants use these; switches use only the
+   * member's own type.
+   */
+  accountTypeIds: string[];
   permissions: Map<Permission, Source[]>;
 };
 
@@ -83,11 +90,16 @@ export async function loadAccess(
   const positionIds = unique(held.map((h) => h.positionId));
   const groupIds = unique(held.map((h) => h.groupId));
   const accountTypeId = accountType[0]?.accountTypeId ?? null;
+  const accountTypeIds = accountTypeId
+    ? await withBuiltOn(db, accountTypeId)
+    : [];
 
   const reaches: SQL[] = [eq(grants.memberId, memberId)];
   if (groupIds.length) reaches.push(inArray(grants.groupId, groupIds));
   if (positionIds.length) reaches.push(inArray(grants.positionId, positionIds));
-  if (accountTypeId) reaches.push(eq(grants.accountTypeId, accountTypeId));
+  if (accountTypeIds.length) {
+    reaches.push(inArray(grants.accountTypeId, accountTypeIds));
+  }
 
   const granted = await db
     .select({
@@ -143,8 +155,29 @@ export async function loadAccess(
     groupIds,
     positionIds,
     accountTypeId,
+    accountTypeIds,
     permissions,
   };
+}
+
+/**
+ * An account type and every type it builds on, one after another, so a loop
+ * (which the actions refuse) could never make this run on.
+ */
+async function withBuiltOn(db: Database, id: string): Promise<string[]> {
+  const all = await db
+    .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
+    .from(accountTypes);
+  const buildsOn = new Map(all.map((t) => [t.id, t.buildsOnId]));
+  const chain = [id];
+  for (
+    let next = buildsOn.get(id);
+    next && !chain.includes(next);
+    next = buildsOn.get(next)
+  ) {
+    chain.push(next);
+  }
+  return chain;
 }
 
 /** Whether the member may take an action that needs this permission. */
