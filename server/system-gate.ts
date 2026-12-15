@@ -19,6 +19,6 @@ export async function systemGate(
 ): Promise<"pass" | "sign-in" | "not-found"> {
   if (!isSystemPage(pathname)) return "pass";
   if (!getSessionCookie(headers)) return "sign-in";
-  const visit = await systemAdminVisit(headers, getDb(), getAuth());
-  return visit === "member" ? "not-found" : "pass";
+  const { status } = await systemAdminVisit(headers, getDb(), getAuth());
+  return status === "member" ? "not-found" : "pass";
 }

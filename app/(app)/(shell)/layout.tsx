@@ -24,8 +24,12 @@ export default async function ShellLayout({
   const shell = await loadShell();
   if (!shell) {
     // The system admin has no member pages: home for it is its own.
-    const visit = await systemAdminVisit(await headers(), getDb(), getAuth());
-    if (visit === "ready" || visit === "setup") redirect("/system");
+    const { status } = await systemAdminVisit(
+      await headers(),
+      getDb(),
+      getAuth(),
+    );
+    if (status === "ready" || status === "setup") redirect("/system");
     const path = (await headers()).get(PATH_HEADER) ?? "/";
     redirect(`/session-ended?next=${encodeURIComponent(path)}`);
   }

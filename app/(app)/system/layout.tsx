@@ -3,7 +3,6 @@ import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
-import { getSignedInAccount } from "@/server/session";
 import { systemAdminVisit } from "@/server/system-admin";
 import { loadSystemShell } from "../_shell/load";
 import { AppShell } from "../_shell/shell";
@@ -17,12 +16,10 @@ export default async function SystemLayout({
 }: {
   children: ReactNode;
 }) {
-  const requestHeaders = await headers();
-  const visit = await systemAdminVisit(requestHeaders, getDb(), getAuth());
-  if (visit === "member") notFound();
-  const account = await getSignedInAccount(requestHeaders);
-  if (visit !== "ready" || !account) redirect("/system/sign-in");
+  const visit = await systemAdminVisit(await headers(), getDb(), getAuth());
+  if (visit.status === "member") notFound();
+  if (visit.status !== "ready" || !visit.email) redirect("/system/sign-in");
   return (
-    <AppShell shell={await loadSystemShell(account.email)}>{children}</AppShell>
+    <AppShell shell={await loadSystemShell(visit.email)}>{children}</AppShell>
   );
 }

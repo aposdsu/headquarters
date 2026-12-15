@@ -70,14 +70,18 @@ export async function systemAdminVisit(
   headers: Headers,
   db: Database,
   auth: Pick<ReturnType<typeof getAuth>, "api">,
-): Promise<"ready" | "setup" | "member" | "signed-out"> {
+): Promise<{
+  status: "ready" | "setup" | "member" | "signed-out";
+  /** The system admin login's email, once it's signed in. */
+  email?: string;
+}> {
   // Past the 5-minute cookie cache: these are HQ's most powerful pages, so a
   // session the recovery command ended stops working at once.
   const session = await auth.api.getSession({
     headers,
     query: { disableCookieCache: true },
   });
-  if (!session) return "signed-out";
+  if (!session) return { status: "signed-out" };
   const [account] = await db
     .select({
       isSystemAdmin: accounts.isSystemAdmin,
@@ -85,8 +89,11 @@ export async function systemAdminVisit(
     })
     .from(accounts)
     .where(eq(accounts.id, session.user.id));
-  if (!account?.isSystemAdmin) return "member";
-  return account.twoFactorEnabled ? "ready" : "setup";
+  if (!account?.isSystemAdmin) return { status: "member" };
+  return {
+    status: account.twoFactorEnabled ? "ready" : "setup",
+    email: session.user.email,
+  };
 }
 
 /**

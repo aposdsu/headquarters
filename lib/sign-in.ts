@@ -36,7 +36,7 @@ export const looksLikeEmail = (email: string) =>
  * Sent by the system admin's sign-in page, so Better Auth knows which login
  * it is: each login refuses the other kind of account.
  */
-export const SYSTEM_LOGIN_HEADER = "x-hq-login";
+export const SYSTEM_LOGIN_HEADER = "x-app-login";
 export const SYSTEM_LOGIN = "system";
 
 export type AuthAnswer =

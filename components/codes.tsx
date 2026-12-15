@@ -68,7 +68,8 @@ export function BackupCodes({ codes }: { codes: string[] }) {
             );
             link.download = "apo-hq-backup-codes.txt";
             link.click();
-            URL.revokeObjectURL(link.href);
+            // Later, so the browser has started the download first.
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
           }}
         >
           <Download aria-hidden />

@@ -74,8 +74,8 @@ function totp(base32: string, step = 0) {
   );
 }
 
-const visit = (cookie: string) =>
-  systemAdminVisit(new Headers({ cookie }), t.db, auth);
+const visit = async (cookie: string) =>
+  (await systemAdminVisit(new Headers({ cookie }), t.db, auth)).status;
 
 it("keeps the two logins apart, sets up two-step sign-in, then always asks for it", async () => {
   const { email, password } = await recoverSystemAdmin(t.db, {
