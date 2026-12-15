@@ -89,6 +89,14 @@ export function AddMemberForm({
 
   return (
     <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+      {/* Placeholder copy. Saving needs JavaScript, so say so instead of
+          letting the button do nothing. */}
+      <noscript>
+        <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+          Adding a member needs JavaScript. Turn it on in your browser to add
+          them.
+        </p>
+      </noscript>
       <div className="flex flex-col gap-4">
         <Field id="firstName" label="First name" error={errors.firstName}>
           {(props) => (

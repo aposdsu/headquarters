@@ -4,6 +4,7 @@ import { Copy, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { buttonClass } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useHydrated } from "@/lib/use-media";
 
 // The profile's interactive bits; the rest of the profile renders on the
 // server, so fields the viewer may not see never reach their browser.
@@ -29,6 +30,8 @@ export function WhoCanSee({ who }: { who: string }) {
 
 /** The copy icon button on the right of a contact fact. */
 export function CopyButton({ value, what }: { value: string; what: string }) {
+  // Copying needs JavaScript; without it the value stays a link to select.
+  if (!useHydrated()) return null;
   return (
     <Tooltip label={`Copy ${what}`}>
       <button

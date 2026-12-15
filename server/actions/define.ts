@@ -88,7 +88,11 @@ export type ActionSpec<S extends z.ZodType, T> = {
    * that can't be done now, to refuse instead of failing.
    */
   run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
-  audit: (input: z.output<S>, result: T) => AuditEntry;
+  /**
+   * The audit log entry, or null when the work changed nothing, such as a
+   * retried create that found its record already made.
+   */
+  audit: (input: z.output<S>, result: T) => AuditEntry | null;
 };
 
 export type Action<T> = (
@@ -139,12 +143,15 @@ export function defineAction<S extends z.ZodType, T>(
       let queued = false;
       const data = await db.transaction(async (tx) => {
         const result = await spec.run({ tx, actor, input });
-        await tx.insert(auditLog).values({
-          at: now(),
-          actorMemberId: actor.memberId,
-          action: spec.name,
-          ...spec.audit(input, result),
-        });
+        const entry = spec.audit(input, result);
+        if (entry) {
+          await tx.insert(auditLog).values({
+            at: now(),
+            actorMemberId: actor.memberId,
+            action: spec.name,
+            ...entry,
+          });
+        }
         queued = queuedWorkIn(tx);
         return result;
       });

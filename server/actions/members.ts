@@ -58,7 +58,17 @@ export const addMember = defineAction({
       .select(memberNameColumns)
       .from(members)
       .where(eq(members.id, id));
-    if (existing) return { id, name: memberName(existing) };
+    if (existing) {
+      // A retry of a save that already went through. An id that belongs to
+      // someone else isn't a retry.
+      if (
+        existing.firstName !== input.firstName ||
+        existing.lastName !== input.lastName
+      ) {
+        throw new InvalidInput("id", "That id belongs to another member.");
+      }
+      return { id, name: memberName(existing), added: false };
+    }
 
     const term = await termForToday(tx);
     if (!term) {
@@ -96,14 +106,17 @@ export const addMember = defineAction({
       termId: term.id,
       accountTypeId: type.id,
     });
-    return { id, name: memberName(member) };
+    return { id, name: memberName(member), added: true };
   },
-  audit: (_input, member) => ({
-    summary: "Added a member by hand",
-    recordType: "member",
-    recordId: member.id,
-    recordName: member.name,
-  }),
+  audit: (_input, member) =>
+    member.added
+      ? {
+          summary: "Added a member by hand",
+          recordType: "member",
+          recordId: member.id,
+          recordName: member.name,
+        }
+      : null,
 });
 
 const PRONOUNS_TOO_LONG = "Keep your pronouns to 40 characters or fewer.";

@@ -21,3 +21,14 @@ export function useMedia(query: string, serverDefault = true): boolean {
     () => serverDefault,
   );
 }
+
+const noSubscription = () => () => {};
+
+/** False on the server and without JavaScript; true once the page runs. */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+}

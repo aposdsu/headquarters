@@ -21,7 +21,7 @@ import { StatusLabel } from "@/components/ui/label";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
-import { DESKTOP, useMedia } from "@/lib/use-media";
+import { DESKTOP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import type { Roster, RosterMember } from "@/server/members/roster";
 import { VIEW_COOKIE, type MembersView } from "./view-cookie";
@@ -175,24 +175,44 @@ export function MembersDirectory({
             }}
             className="border-b border-border-default max-md:-mx-4 max-md:px-4"
           />
+          {/* Placeholder copy. Search works without JavaScript (the form
+              sends ?q=); the tabs and the view switch don't, so say so. */}
+          <noscript>
+            <p className="mt-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+              Changing tabs and switching between List and Cards need
+              JavaScript. Turn it on in your browser to use them.
+            </p>
+          </noscript>
           <div className="my-4 flex items-center gap-2">
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">Search members</span>
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPage(0);
-                }}
-                placeholder="Search members"
-                className="h-10 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 lg:h-8 lg:text-sm lg:leading-5"
-              />
-            </label>
+            <form
+              action="/members"
+              role="search"
+              onSubmit={(e) => e.preventDefault()}
+              className="min-w-0 flex-1"
+            >
+              {tab !== tabs[0].value && (
+                <input type="hidden" name="tab" value={tab} />
+              )}
+              <input type="hidden" name="view" value={view} />
+              <label className="relative block">
+                <span className="sr-only">Search members</span>
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
+                />
+                <input
+                  type="search"
+                  name="q"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(0);
+                  }}
+                  placeholder="Search members"
+                  className="h-10 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 lg:h-8 lg:text-sm lg:leading-5"
+                />
+              </label>
+            </form>
             <IconSegmentedControl
               label="View"
               value={view}
@@ -319,7 +339,10 @@ function copy(value: string) {
 }
 
 function CopyValue({ value, label }: { value: string | null; label: string }) {
+  // Copying needs JavaScript; without it the value is plain text to select.
+  const hydrated = useHydrated();
   if (!value) return null;
+  if (!hydrated) return <span className="block truncate">{value}</span>;
   return (
     <button
       type="button"
