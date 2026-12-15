@@ -54,13 +54,9 @@ type Send = typeof sendEmails;
 async function emailInvitation(
   db: Database,
   send: Send,
-  {
-    invitationId,
-    sendId,
-    token,
-  }: { invitationId: string; sendId: string; token: string },
+  jobKey: string,
+  { invitationId, token }: { invitationId: string; token: string },
 ) {
-  const key = `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`;
   const current = await findInvitationByToken(db, token);
   if (current?.id !== invitationId) return;
   const [row] = await db
@@ -77,7 +73,7 @@ async function emailInvitation(
   const app = appName(settings);
   await send({
     db,
-    jobKey: key,
+    jobKey,
     emails: [
       inviteEmail({
         app,
@@ -99,11 +95,9 @@ export function sendInvitationEmail(send: Send = sendEmails): Handler {
   return async ({ payload, db }) => {
     const { invitationId, sendId, token } = Payload.parse(payload);
     if (!token) return;
-    await emailInvitation(db, send, { invitationId, sendId, token });
-    await forgetToken(db, `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`, {
-      invitationId,
-      sendId,
-    });
+    const key = `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`;
+    await emailInvitation(db, send, key, { invitationId, token });
+    await forgetToken(db, key, { invitationId, sendId });
   };
 }
 
@@ -119,10 +113,13 @@ const BatchPayload = z.object({
 export function sendInvitationBatch(send: Send = sendEmails): Handler {
   return async ({ payload, step, db }) => {
     const { batchId, invitations: batch } = BatchPayload.parse(payload);
-    for (const { invitationId, sendId, token } of batch) {
+    // One job key for the whole batch, so Gmail's failure notices are checked
+    // once for it and not once for every person.
+    const jobKey = `${INVITE_BATCH_KIND}:${batchId}`;
+    for (const { invitationId, token } of batch) {
       if (!token) continue;
       await step(`email:${invitationId}`, () =>
-        emailInvitation(db, send, { invitationId, sendId, token }),
+        emailInvitation(db, send, jobKey, { invitationId, token }),
       );
     }
     await db
