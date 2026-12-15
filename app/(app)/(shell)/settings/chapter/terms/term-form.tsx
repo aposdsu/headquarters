@@ -152,7 +152,6 @@ export function TermForm({
       } else if (result.error === "invalid-input") {
         // Records were added since the page opened.
         setDeleting(null);
-        router.refresh();
         toast.error(result.fieldErrors.termId?.[0] ?? "Couldn't delete.");
       } else {
         throw new Error(result.error);
@@ -340,6 +339,7 @@ export function TermForm({
         <DialogContent
           title={`${term?.name} can't be deleted`}
           description="These records belong to it:"
+          hideX
           footer={
             <DialogClose asChild>
               <Button>Close</Button>

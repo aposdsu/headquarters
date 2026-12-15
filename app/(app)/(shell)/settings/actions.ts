@@ -118,7 +118,7 @@ export async function saveTerm(input: unknown) {
   const actor = await getRequestActor();
   const db = getDb();
   if (termId === undefined) {
-    return run(createTerm, rest);
+    return createTerm(db, actor, rest);
   }
   const before = typeof termId === "string" ? await getTerm(db, termId) : null;
   if (!before) return { ok: false, error: "not-found" } as const;
@@ -155,8 +155,9 @@ export async function saveTerm(input: unknown) {
     if (error instanceof Refused) return error.result;
     throw error;
   }
-  refresh();
   return saved;
 }
 
-export const removeTerm = async (input: unknown) => run(deleteTerm, input);
+export async function removeTerm(input: unknown) {
+  return deleteTerm(getDb(), await getRequestActor(), input);
+}
