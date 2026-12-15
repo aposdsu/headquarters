@@ -18,6 +18,7 @@ import {
 import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
 import { capFigure, KIND_WORDS, outsideCreditLine } from "./figures";
+import { NeedsJavaScript } from "./needs-javascript";
 import { TermSelect } from "./term-select";
 
 // Manage requirements (DESIGN.md › Requirements, credit and tasks › Manage
@@ -54,6 +55,7 @@ export default async function RequirementsPage({ searchParams }: Props) {
       width="list"
       actions={editable && <NewRequirement />}
     >
+      <NeedsJavaScript />
       {term && (
         <div className="mb-4">
           <TermSelect value={term.id} terms={terms} />
@@ -118,6 +120,8 @@ async function List({
   editable: boolean;
 }) {
   const rows = termId ? await listRequirements(getDb(), termId) : [];
+  // A past term's rows open the requirement as it was set for that term.
+  const termQuery = editable || !termId ? "" : `?term=${termId}`;
   if (!rows.length) return <Empty editable={editable} />;
   return (
     <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
@@ -128,7 +132,7 @@ async function List({
             className="border-t border-border-muted first:border-0"
           >
             <Link
-              href={`/requirements/${r.id}`}
+              href={`/requirements/${r.id}${termQuery}`}
               prefetch={false}
               className="flex min-h-11 items-center gap-2 px-4 py-3 hover:bg-control-hover"
             >
@@ -167,7 +171,7 @@ async function List({
               <td className="px-4 py-2">
                 {/* The link covers the row, so the whole row opens it. */}
                 <Link
-                  href={`/requirements/${r.id}`}
+                  href={`/requirements/${r.id}${termQuery}`}
                   prefetch={false}
                   className="after:absolute after:inset-0"
                 >

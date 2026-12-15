@@ -7,6 +7,7 @@ import { listRequirements } from "@/server/requirements";
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { RequirementForm } from "../requirement-form";
+import { NeedsJavaScript } from "../needs-javascript";
 
 // New requirement (DESIGN.md › The requirement form), for the current term.
 export const instant = false;
@@ -24,6 +25,7 @@ export default async function NewRequirementPage() {
   const colors = (await listRequirements(getDb())).map((r) => r.color);
   return (
     <Page title="New requirement" width="form">
+      <NeedsJavaScript />
       <RequirementForm newColor={nextRequirementColor(colors)} />
     </Page>
   );

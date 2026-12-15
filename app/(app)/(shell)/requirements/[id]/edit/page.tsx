@@ -8,6 +8,7 @@ import { currentTerm, getRequirement } from "@/server/requirements";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
 import { RequirementForm } from "../../requirement-form";
+import { NeedsJavaScript } from "../../needs-javascript";
 
 // Edit a requirement (DESIGN.md › The requirement form). Only the current
 // term's requirements change: a past term's open read only.
@@ -35,6 +36,7 @@ export default async function EditRequirementPage({ params }: Props) {
   if (!r) notFound();
   return (
     <Page title={`Edit ${r.name}`} width="form">
+      <NeedsJavaScript />
       <RequirementForm
         newColor={r.color}
         saved={{
