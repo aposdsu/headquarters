@@ -6,6 +6,12 @@ name: preview
 # ready for review), and when the `preview` label is added after review
 # passes. Run it by hand from the Actions tab for any pull request.
 # It needs the VERCEL_TOKEN repository secret.
+#
+# All previews share one test database. When a renumbered migration leaves it
+# out of step ("relation already exists"), run this by hand with "Wipe the
+# preview database first" ticked; the build then recreates every table from
+# the pull request's migrations:
+#   gh workflow run preview.yml -f pr=<number> -f reset_database=true
 
 on:
   pull_request:
@@ -16,6 +22,10 @@ on:
         description: Pull request number
         required: true
         type: number
+      reset_database:
+        description: Wipe the preview database first (test data only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -79,6 +89,36 @@ jobs:
             echo "::error::The VERCEL_TOKEN repository secret isn't set, so no preview can be built. In Vercel, open Account Settings > Tokens and create a token for the project's team, then add it under GitHub Settings > Secrets and variables > Actions > New repository secret, named VERCEL_TOKEN."
             exit 1
           fi
+
+      # The addresses come from Vercel's Preview and Production settings into
+      # a temporary folder, never the checkout, so the upload can't carry
+      # them. It stops if the Preview address is production's.
+      - name: Wipe the preview database
+        if: inputs.reset_database && steps.pr.outputs.skip != 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          address() {
+            npx --yes vercel@69.0.0 env pull "$1.env" --environment="$1" --yes --token "$VERCEL_TOKEN" > /dev/null
+            (set -a; . "./$1.env"; echo "${DATABASE_URL_UNPOOLED:-$DATABASE_URL}")
+            rm "$1.env"
+          }
+          preview=$(address preview)
+          production=$(address production)
+          echo "::add-mask::$preview"
+          echo "::add-mask::$production"
+          if [ -z "$preview" ] || [ -z "$production" ]; then
+            echo "::error::Couldn't read both database addresses from Vercel, so nothing was wiped."
+            exit 1
+          fi
+          if [ "${preview#*@}" = "${production#*@}" ]; then
+            echo "::error::The Preview database is production's. Nothing was wiped."
+            exit 1
+          fi
+          psql "$preview" -v ON_ERROR_STOP=1 -q \
+            -c 'DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          echo "Wiped the preview database; this build recreates its tables."
 
       - uses: actions/checkout@v5
         if: steps.pr.outputs.skip != 'true'
