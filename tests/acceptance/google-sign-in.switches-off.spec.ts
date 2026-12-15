@@ -1,7 +1,7 @@
 import { offURL } from "../support/ports";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { SEEDED, needsDatabase, openMenu } from "./shell-helpers";
+import { SEEDED, isPhone, needsDatabase, openMenu } from "./shell-helpers";
 
 // With every feature switch off (second server, port 3101), Sign in with Google
 // looks like it doesn't exist: no box on Settings > Account, no Google button
@@ -25,7 +25,11 @@ test("Confirm Settings, Account has no Sign in with Google box and nothing links
   await signIn(context, SEEDED.plain);
   for (const path of ["/", "/settings", "/settings/account"]) {
     await page.goto(path);
-    const menu = await openMenu(page);
+    // Nested pages at phone width show a back link instead of the menu button.
+    const hasMenu =
+      !isPhone(page) ||
+      (await page.getByRole("button", { name: "Open menu" }).count()) > 0;
+    const menu = hasMenu ? await openMenu(page) : page.locator("body");
     const hrefs = await page
       .getByRole("link")
       .or(menu.getByRole("link"))
