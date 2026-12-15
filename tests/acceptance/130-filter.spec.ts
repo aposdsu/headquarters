@@ -43,28 +43,62 @@ async function seed(m: Member) {
   await note(m, { text: "Spot at Trivia.", ago: 60_000, actions: [...spot] });
   await note(m, { text: "Beach cleanup moved.", ago: 120_000 });
   await note(m, { text: "Yesterday's event.", createdAt: middayAgo(1) });
-  const task = { category: "tasks", kind: "task-added", icon: "list-checks" } as const;
-  await note(m, { ...task, text: "Task A.", ago: 180_000, actions: ["mark-done"] });
+  const task = {
+    category: "tasks",
+    kind: "task-added",
+    icon: "list-checks",
+  } as const;
+  await note(m, {
+    ...task,
+    text: "Task A.",
+    ago: 180_000,
+    actions: ["mark-done"],
+  });
   await note(m, { ...task, text: "Task B.", ago: 240_000 });
-  await note(m, { category: "money", kind: "dues", icon: "wallet", text: "Dues due.", ago: 300_000 });
-  const ann = { category: "announcements", kind: "announcement", icon: "megaphone" } as const;
+  await note(m, {
+    category: "money",
+    kind: "dues",
+    icon: "wallet",
+    text: "Dues due.",
+    ago: 300_000,
+  });
+  const ann = {
+    category: "announcements",
+    kind: "announcement",
+    icon: "megaphone",
+  } as const;
   await note(m, {
     ...ann,
     text: "Important announcement.",
     ago: 360_000,
-    announcement: { tone: null, priority: "important", popup: false, execBoard: false },
+    announcement: {
+      tone: null,
+      priority: "important",
+      popup: false,
+      execBoard: false,
+    },
   });
   await note(m, {
     ...ann,
     text: "Plain announcement.",
     ago: 420_000,
-    announcement: { tone: null, priority: "standard", popup: false, execBoard: false },
+    announcement: {
+      tone: null,
+      priority: "standard",
+      popup: false,
+      execBoard: false,
+    },
   });
   await note(m, {
     ...ann,
     text: "Banner announcement.",
     ago: 480_000,
-    announcement: { tone: "warning", priority: "standard", popup: false, execBoard: false },
+    announcement: {
+      tone: "warning",
+      priority: "standard",
+      popup: false,
+      execBoard: false,
+    },
   });
 }
 
@@ -97,9 +131,12 @@ test("Confirm pressing Filter offers Kind with a count for each kind, Only with 
   await signIn(context, m.email);
   await openNotifications(page);
   await expectShown(page, ALL);
-  await expect(page.getByRole("link", { name: "Notification settings" }).or(
-    page.getByRole("button", { name: "Notification settings" }),
-  ).first()).toBeVisible();
+  await expect(
+    page
+      .getByRole("link", { name: "Notification settings" })
+      .or(page.getByRole("button", { name: "Notification settings" }))
+      .first(),
+  ).toBeVisible();
 
   await openFilter(page);
   const counts: [string, RegExp][] = [
@@ -112,14 +149,22 @@ test("Confirm pressing Filter offers Kind with a count for each kind, Only with 
     await expect(kindBox(page, kind)).toHaveAccessibleName(count);
   for (const kind of ["Attendance and credit", "Members and access", "System"])
     await expect(kindBox(page, kind)).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: /^Needs something from me/ })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: /^Important, banners and pop-ups/ })).toBeVisible();
+  await expect(
+    page.getByRole("checkbox", { name: /^Needs something from me/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("checkbox", { name: /^Important, banners and pop-ups/ }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: /^From/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^To/ })).toBeVisible();
   if (isPhone(page)) {
-    await expect(page.getByRole("dialog", { name: "Filter notifications" })).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: "Filter notifications" }),
+    ).toBeVisible();
     await expect(control(page, "Clear all")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Show 9 notifications" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Show 9 notifications" }),
+    ).toBeVisible();
   }
   await shot(page, info, "filter-panel");
 });
@@ -136,11 +181,15 @@ test("Confirm choosing a kind narrows the list, the Filter button counts the fil
   await openFilter(page);
   await kindBox(page, "Tasks").check();
   if (isPhone(page))
-    await expect(page.getByRole("button", { name: "Show 2 notifications" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Show 2 notifications" }),
+    ).toBeVisible();
   await closeFilter(page);
   await expectShown(page, ["Task A.", "Task B."]);
   await expect(filterButton(page, "Filter 1")).toBeVisible();
-  await expect(main(page).getByRole("button", { name: /^Remove filter/ })).toHaveCount(0);
+  await expect(
+    main(page).getByRole("button", { name: /^Remove filter/ }),
+  ).toHaveCount(0);
   await expect(main(page).getByText("Today", { exact: true })).toBeVisible();
 
   await openFilter(page);
@@ -160,19 +209,29 @@ test("Confirm the Only choices narrow the list to rows that need something or ar
   await openNotifications(page);
 
   await openFilter(page);
-  await page.getByRole("checkbox", { name: /^Needs something from me/ }).check();
+  await page
+    .getByRole("checkbox", { name: /^Needs something from me/ })
+    .check();
   await closeFilter(page);
   await expectShown(page, ["Spot at Trivia.", "Task A."]);
 
   await openFilter(page);
-  await page.getByRole("checkbox", { name: /^Needs something from me/ }).uncheck();
-  await page.getByRole("checkbox", { name: /^Important, banners and pop-ups/ }).check();
+  await page
+    .getByRole("checkbox", { name: /^Needs something from me/ })
+    .uncheck();
+  await page
+    .getByRole("checkbox", { name: /^Important, banners and pop-ups/ })
+    .check();
   await closeFilter(page);
   await expectShown(page, ["Important announcement.", "Banner announcement."]);
 
   await openFilter(page);
-  await page.getByRole("checkbox", { name: /^Important, banners and pop-ups/ }).uncheck();
-  await page.getByRole("checkbox", { name: /^Needs something from me/ }).check();
+  await page
+    .getByRole("checkbox", { name: /^Important, banners and pop-ups/ })
+    .uncheck();
+  await page
+    .getByRole("checkbox", { name: /^Needs something from me/ })
+    .check();
   await kindBox(page, "Tasks").check();
   await closeFilter(page);
   await expectShown(page, ["Task A."]);
@@ -213,9 +272,13 @@ test("Confirm filters that match nothing show No notifications match these filte
 
   await openFilter(page);
   await kindBox(page, "Money").check();
-  await page.getByRole("checkbox", { name: /^Needs something from me/ }).check();
+  await page
+    .getByRole("checkbox", { name: /^Needs something from me/ })
+    .check();
   await closeFilter(page);
-  await expect(page.getByText("No notifications match these filters.")).toBeVisible();
+  await expect(
+    page.getByText("No notifications match these filters."),
+  ).toBeVisible();
   await shot(page, info, "filter-nothing-matches");
   await control(page, "Clear filters").click();
   await expectShown(page, ALL);
@@ -284,7 +347,10 @@ test("Confirm with filters on, only the notifications the page shows are marked 
   await expect(row(page, "An event the filter hides.")).toHaveCount(0);
   await expect.poll(() => readStates([shown])).toEqual({ [shown]: true });
   await page.waitForTimeout(1000);
-  expect((await readStates([hidden]))[hidden], "a hidden row isn't marked").toBe(false);
+  expect(
+    (await readStates([hidden]))[hidden],
+    "a hidden row isn't marked",
+  ).toBe(false);
 
   // Leave and come back: the filters are off.
   await page.goto("/settings");

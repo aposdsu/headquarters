@@ -38,7 +38,10 @@ test("Confirm the bell's name says how many notifications arrived since the memb
 
   await page.clock.install();
   await page.goto("/");
-  await expect(bell(page)).toHaveAttribute("aria-label", "Notifications, 3 new");
+  await expect(bell(page)).toHaveAttribute(
+    "aria-label",
+    "Notifications, 3 new",
+  );
   await expect(bell(page)).toHaveAttribute("href", "/notifications");
   await expect(bell(page).getByText("3", { exact: true })).toBeVisible();
   await shot(page, info, "bell-with-three-new");
@@ -69,7 +72,9 @@ test("Confirm more than 99 new notifications show 99+ on the bell", async ({
 }) => {
   test.setTimeout(60_000);
   const m = await makeMember();
-  await Promise.all(Array.from({ length: 100 }, (_, i) => note(m, { text: `Bulk ${i}.` })));
+  await Promise.all(
+    Array.from({ length: 100 }, (_, i) => note(m, { text: `Bulk ${i}.` })),
+  );
   await signIn(context, m.email);
   await page.goto("/");
   await expect(bell(page).getByText("99+", { exact: true })).toBeVisible();
@@ -116,13 +121,16 @@ test("Confirm pressing the bell opens the notifications page as one list, with n
   await expect(page.getByText(/^(Unread|All)$/)).toHaveCount(0);
   await expect(page.getByText("Mark all as read")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /show more/i })).toHaveCount(0);
-  await expect(here.getByRole("link", { name: /^(Home|Back)/i })).toHaveCount(0);
-  await expect(here.getByRole("button", { name: /^Back/i })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Notification settings" })).toHaveAttribute(
-    "href",
-    "/settings/notifications",
+  await expect(here.getByRole("link", { name: /^(Home|Back)/i })).toHaveCount(
+    0,
   );
+  await expect(here.getByRole("button", { name: /^Back/i })).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: /breadcrumb/i }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Notification settings" }),
+  ).toHaveAttribute("href", "/settings/notifications");
   await shot(page, info, "notifications-page-chrome");
 });
 
@@ -136,11 +144,12 @@ test("Confirm each row links to what it is about, and a row with no destination 
   await signIn(context, m.email);
   await openNotifications(page);
 
-  await expect(page.getByRole("link", { name: /Goes nowhere\./ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Goes to settings\./ })).toHaveAttribute(
-    "href",
-    "/settings",
+  await expect(page.getByRole("link", { name: /Goes nowhere\./ })).toHaveCount(
+    0,
   );
+  await expect(
+    page.getByRole("link", { name: /Goes to settings\./ }),
+  ).toHaveAttribute("href", "/settings");
   await row(page, "Goes to settings.").getByText("Goes to settings.").click();
   await expect(page).toHaveURL(/\/settings$/);
 });

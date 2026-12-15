@@ -87,7 +87,10 @@ test("Confirm a member scrolled down keeps their place when one arrives, and a p
   await comeBack(page);
   const pill = control(page, "1 new notification");
   await expect(pill).toBeVisible();
-  expect(Math.abs((await y(anchor)) - before), "their place doesn't move").toBeLessThanOrEqual(2);
+  expect(
+    Math.abs((await y(anchor)) - before),
+    "their place doesn't move",
+  ).toBeLessThanOrEqual(2);
 
   await note(m, { text: "Second new one." });
   await comeBack(page);
@@ -120,7 +123,11 @@ test("Confirm a page open in a background tab marks nothing read and the badge k
   const elsewhere = await context.newPage();
   await elsewhere.goto("/");
   expect(await bellName(elsewhere)).toBe("Notifications, 3 new");
-  expect(await readStates(ids)).toEqual({ [ids[0]]: false, [ids[1]]: false, [ids[2]]: false });
+  expect(await readStates(ids)).toEqual({
+    [ids[0]]: false,
+    [ids[1]]: false,
+    [ids[2]]: false,
+  });
 
   // One more arrives and the page is still hidden: still nothing marked.
   const late = await note(m, { text: "Background D." });

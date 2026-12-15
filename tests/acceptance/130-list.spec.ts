@@ -56,7 +56,10 @@ test("Confirm all of the member's notifications show newest first under Today, Y
   const forty = middayAgo(40);
   await note(m, { text: "Forty days one.", createdAt: forty });
   await note(m, { text: "Eleven months one.", createdAt: middayAgo(330) });
-  await note(m, { text: "Too old one.", createdAt: new Date(Date.now() - 400 * DAY) });
+  await note(m, {
+    text: "Too old one.",
+    createdAt: new Date(Date.now() - 400 * DAY),
+  });
   await signIn(context, m.email);
   await openNotifications(page);
 
@@ -107,7 +110,9 @@ test("Confirm a member with no notifications sees No notifications yet and what 
   await openNotifications(page);
   await expect(page.getByText("No notifications yet")).toBeVisible();
   await expect(
-    page.getByText("HQ tells you here when an event, task or payment needs you."),
+    page.getByText(
+      "HQ tells you here when an event, task or payment needs you.",
+    ),
   ).toBeVisible();
   await expect(page.getByText(END_MESSAGE)).toHaveCount(0);
 });
@@ -147,11 +152,16 @@ test("Confirm the first 50 come with the page itself, scrolling loads 50 older a
   // Rows scrolled past are still on the page, in order (DESIGN.md, 2026-12-09).
   await expect(row(page, "Item 001.")).toBeAttached();
   expect(await itemTexts(page)).toEqual(
-    Array.from({ length: 130 }, (_, i) => `Item ${String(i + 1).padStart(3, "0")}.`),
+    Array.from(
+      { length: 130 },
+      (_, i) => `Item ${String(i + 1).padStart(3, "0")}.`,
+    ),
   );
   await expect(page.getByText(END_MESSAGE)).toBeVisible();
   await expect(page.getByRole("button", { name: /show more/i })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^(Next|Page \d)/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^(Next|Page \d)/ })).toHaveCount(
+    0,
+  );
   await shot(page, info, "list-at-the-end");
 });
 
@@ -177,7 +187,10 @@ test("Confirm the scroll position never jumps when a batch loads", async ({
     }
     return Math.max(...tops) - Math.min(...tops);
   }, handle);
-  expect(drift, "the row stayed where it was while batches loaded").toBeLessThanOrEqual(2);
+  expect(
+    drift,
+    "the row stayed where it was while batches loaded",
+  ).toBeLessThanOrEqual(2);
   await expect(row(page, "Item 060.")).toBeAttached();
 });
 
@@ -189,7 +202,12 @@ test("Confirm an announcement's row is styled by its banner's tone or its priori
   const announce = (
     text: string,
     ago: number,
-    a: { tone: "urgent" | "warning" | "notice" | null; priority?: "standard" | "important"; popup?: boolean; execBoard?: boolean },
+    a: {
+      tone: "urgent" | "warning" | "notice" | null;
+      priority?: "standard" | "important";
+      popup?: boolean;
+      execBoard?: boolean;
+    },
   ) =>
     note(m, {
       text,
@@ -197,12 +215,20 @@ test("Confirm an announcement's row is styled by its banner's tone or its priori
       category: "announcements",
       kind: "announcement",
       icon: "megaphone",
-      announcement: { priority: "standard", popup: false, execBoard: false, ...a },
+      announcement: {
+        priority: "standard",
+        popup: false,
+        execBoard: false,
+        ...a,
+      },
     });
   await announce("Urgent one.", 60_000, { tone: "urgent", popup: true });
   await announce("Warning one.", 120_000, { tone: "warning" });
   await announce("Notice one.", 180_000, { tone: "notice" });
-  await announce("Important one.", 240_000, { tone: null, priority: "important" });
+  await announce("Important one.", 240_000, {
+    tone: null,
+    priority: "important",
+  });
   await announce("Standard one.", 300_000, { tone: null, popup: true });
   await announce("Board one.", 360_000, { tone: null, execBoard: true });
   await signIn(context, m.email);
@@ -216,14 +242,33 @@ test("Confirm an announcement's row is styled by its banner's tone or its priori
     await colour("Important one."),
     await colour("Standard one."),
   ];
-  expect(important, "Important without a banner uses the Warning colour").toBe(warning);
-  expect(new Set([urgent, warning, notice, standard]).size, "each tone has its own colour").toBe(4);
+  expect(important, "Important without a banner uses the Warning colour").toBe(
+    warning,
+  );
+  expect(
+    new Set([urgent, warning, notice, standard]).size,
+    "each tone has its own colour",
+  ).toBe(4);
 
-  await expect(row(page, "Important one.").getByText("Important", { exact: true })).toBeVisible();
-  for (const text of ["Urgent one.", "Warning one.", "Notice one.", "Standard one.", "Board one."])
-    await expect(row(page, text).getByText("Important", { exact: true })).toHaveCount(0);
-  await expect(row(page, "Board one.").getByText("Exec board", { exact: true })).toBeVisible();
-  await expect(row(page, "Standard one.").getByText("Exec board", { exact: true })).toHaveCount(0);
+  await expect(
+    row(page, "Important one.").getByText("Important", { exact: true }),
+  ).toBeVisible();
+  for (const text of [
+    "Urgent one.",
+    "Warning one.",
+    "Notice one.",
+    "Standard one.",
+    "Board one.",
+  ])
+    await expect(
+      row(page, text).getByText("Important", { exact: true }),
+    ).toHaveCount(0);
+  await expect(
+    row(page, "Board one.").getByText("Exec board", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    row(page, "Standard one.").getByText("Exec board", { exact: true }),
+  ).toHaveCount(0);
   await expect(main(page).getByText(/^(Banner|Pop-up)$/)).toHaveCount(0);
   await shot(page, info, "announcement-rows");
 });
@@ -234,8 +279,16 @@ test("Confirm a held spot has Accept spot and Decline in its row, using one swap
 }, info) => {
   const m = await makeMember();
   const spot = ["accept-spot", "decline-spot"] as const;
-  const newer = await note(m, { text: "Spot at Newer night.", ago: 60_000, actions: [...spot] });
-  const older = await note(m, { text: "Spot at Older night.", ago: 300_000, actions: [...spot] });
+  const newer = await note(m, {
+    text: "Spot at Newer night.",
+    ago: 60_000,
+    actions: [...spot],
+  });
+  const older = await note(m, {
+    text: "Spot at Older night.",
+    ago: 300_000,
+    actions: [...spot],
+  });
   const task = await note(m, {
     text: "New task: Pay dues.",
     ago: 600_000,
@@ -249,35 +302,69 @@ test("Confirm a held spot has Accept spot and Decline in its row, using one swap
   await startInBackground(page);
   await openNotifications(page);
 
-  const accept = (text: string) => row(page, text).getByRole("button", { name: "Accept spot" });
+  const accept = (text: string) =>
+    row(page, text).getByRole("button", { name: "Accept spot" });
   await expect(accept("Spot at Newer night.")).toBeVisible();
-  await expect(row(page, "Spot at Newer night.").getByRole("button", { name: "Decline" })).toBeVisible();
-  await expect(row(page, "New task: Pay dues.").getByRole("button", { name: "Mark as done" })).toBeVisible();
+  await expect(
+    row(page, "Spot at Newer night.").getByRole("button", { name: "Decline" }),
+  ).toBeVisible();
+  await expect(
+    row(page, "New task: Pay dues.").getByRole("button", {
+      name: "Mark as done",
+    }),
+  ).toBeVisible();
   expect(
     await paintedBackground(accept("Spot at Newer night.")),
     "only the newest held spot's Accept is green",
   ).not.toBe(await paintedBackground(accept("Spot at Older night.")));
-  expect(await readStates([newer, older, task])).toEqual({ [newer]: false, [older]: false, [task]: false });
+  expect(await readStates([newer, older, task])).toEqual({
+    [newer]: false,
+    [older]: false,
+    [task]: false,
+  });
 
   const before = await y(row(page, "Spot at Older night."));
   await accept("Spot at Newer night.").click();
-  await expect(row(page, "Spot at Newer night.")).toContainText("You accepted the spot.");
+  await expect(row(page, "Spot at Newer night.")).toContainText(
+    "You accepted the spot.",
+  );
   await expect(
-    row(page, "Spot at Newer night.").getByRole("button", { name: /^(Accept spot|Decline)$/ }),
+    row(page, "Spot at Newer night.").getByRole("button", {
+      name: /^(Accept spot|Decline)$/,
+    }),
   ).toHaveCount(0);
-  expect(Math.abs((await y(row(page, "Spot at Older night."))) - before), "nothing moves under the thumb").toBeLessThanOrEqual(2);
+  expect(
+    Math.abs((await y(row(page, "Spot at Older night."))) - before),
+    "nothing moves under the thumb",
+  ).toBeLessThanOrEqual(2);
   await shot(page, info, "spot-accepted");
 
-  await row(page, "Spot at Older night.").getByRole("button", { name: "Decline" }).click();
-  await expect(row(page, "Spot at Older night.")).toContainText("You declined the spot.");
-  await row(page, "New task: Pay dues.").getByRole("button", { name: "Mark as done" }).click();
-  await expect(row(page, "New task: Pay dues.")).toContainText("Marked as done.");
+  await row(page, "Spot at Older night.")
+    .getByRole("button", { name: "Decline" })
+    .click();
+  await expect(row(page, "Spot at Older night.")).toContainText(
+    "You declined the spot.",
+  );
+  await row(page, "New task: Pay dues.")
+    .getByRole("button", { name: "Mark as done" })
+    .click();
+  await expect(row(page, "New task: Pay dues.")).toContainText(
+    "Marked as done.",
+  );
 
-  expect(await readStates([newer, older, task])).toEqual({ [newer]: true, [older]: true, [task]: true });
+  expect(await readStates([newer, older, task])).toEqual({
+    [newer]: true,
+    [older]: true,
+    [task]: true,
+  });
   // The outcome is kept: the buttons don't come back.
   await page.reload();
-  await expect(row(page, "Spot at Newer night.")).toContainText("You accepted the spot.");
-  await expect(page.getByRole("button", { name: "Accept spot" })).toHaveCount(0);
+  await expect(row(page, "Spot at Newer night.")).toContainText(
+    "You accepted the spot.",
+  );
+  await expect(page.getByRole("button", { name: "Accept spot" })).toHaveCount(
+    0,
+  );
 });
 
 test("Confirm the notifications list answers only a signed-in member, and only with that member's own notifications", async ({

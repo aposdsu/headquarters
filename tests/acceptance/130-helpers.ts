@@ -53,7 +53,11 @@ type Options = Partial<Omit<NewNotification, "text">> & {
 /** Sends one notification to the member and returns its id. */
 export async function note(
   member: Member,
-  { text = `Something happened ${randomUUID().slice(0, 6)}.`, ago, ...rest }: Options = {},
+  {
+    text = `Something happened ${randomUUID().slice(0, 6)}.`,
+    ago,
+    ...rest
+  }: Options = {},
 ): Promise<string> {
   const { id } = await sendNotification(getDb(), {
     key: `n130-${randomUUID()}`,
@@ -70,7 +74,11 @@ export async function note(
 }
 
 /** `count` notifications "Item 001." ... newest first (001 is the newest). */
-export async function noteMany(member: Member, count: number, extra: Options = {}) {
+export async function noteMany(
+  member: Member,
+  count: number,
+  extra: Options = {},
+) {
   const ids: string[] = [];
   for (let from = 1; from <= count; from += 15) {
     const batch = Array.from(
@@ -104,12 +112,16 @@ export async function markRead(member: Member, ids: string[]) {
 }
 
 /** Which of these notifications are read, by id. */
-export async function readStates(ids: string[]): Promise<Record<string, boolean>> {
+export async function readStates(
+  ids: string[],
+): Promise<Record<string, boolean>> {
   const { rows } = await getDb().$client.query(
     "select id, read_at is not null as read from notifications where id = any($1::uuid[])",
     [ids],
   );
-  return Object.fromEntries(rows.map((r: { id: string; read: boolean }) => [r.id, r.read]));
+  return Object.fromEntries(
+    rows.map((r: { id: string; read: boolean }) => [r.id, r.read]),
+  );
 }
 
 // --- time, in the chapter's time zone -----------------------------------------------
@@ -193,7 +205,10 @@ export function paintedBackground(target: Locator): Promise<string> {
 
 /** The colour of the row's kind icon (its first svg). */
 export const iconColor = (target: Locator) =>
-  target.locator("svg").first().evaluate((svg) => getComputedStyle(svg).color);
+  target
+    .locator("svg")
+    .first()
+    .evaluate((svg) => getComputedStyle(svg).color);
 
 /** Scrolls the list down until its very end shows, loading batches as it goes. */
 export async function scrollToEnd(page: Page) {
@@ -253,7 +268,9 @@ export async function openFilter(page: Page) {
 /** Applies the panel's choices: the sheet's "Show N notifications" on a phone, Escape elsewhere. */
 export async function closeFilter(page: Page) {
   if (isPhone(page))
-    await page.getByRole("button", { name: /^Show \d+ notifications?$/ }).click();
+    await page
+      .getByRole("button", { name: /^Show \d+ notifications?$/ })
+      .click();
   else await page.keyboard.press("Escape");
 }
 

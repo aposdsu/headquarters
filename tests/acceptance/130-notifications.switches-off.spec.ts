@@ -48,8 +48,12 @@ test("Confirm there is no bell in the shell, and neither the menu nor search poi
   await signIn(context, m.email);
   await page.goto("/");
 
-  await expect(page.getByRole("link", { name: /^Notifications/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Notifications/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Notifications/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("button", { name: /^Notifications/ }),
+  ).toHaveCount(0);
 
   const menu = await openMenu(page);
   const hrefs = await menu
@@ -58,11 +62,16 @@ test("Confirm there is no bell in the shell, and neither the menu nor search poi
       as.map((a) => new URL((a as HTMLAnchorElement).href).pathname),
     );
   for (const href of hrefs)
-    expect(href.startsWith("/notifications"), `${href} is not under /notifications`).toBe(false);
+    expect(
+      href.startsWith("/notifications"),
+      `${href} is not under /notifications`,
+    ).toBe(false);
 
   // Close the drawer on a phone before opening search.
   await page.keyboard.press("Escape");
   const field = await openSearch(page);
   await field.fill("Notifications");
-  await expect(page.getByRole("option", { name: /^Notifications/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("option", { name: /^Notifications/ }),
+  ).toHaveCount(0);
 });

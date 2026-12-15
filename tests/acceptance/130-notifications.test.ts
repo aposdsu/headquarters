@@ -44,7 +44,12 @@ const DAY = 24 * HOUR;
 const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const APP_URL = "https://hq.example.test";
 
-type Row = { id: string; member_id: string; read_at: Date | null; created_at: Date };
+type Row = {
+  id: string;
+  member_id: string;
+  read_at: Date | null;
+  created_at: Date;
+};
 
 type Sent = {
   key: string;
@@ -87,9 +92,7 @@ async function world(options: { switchOff?: boolean } = {}) {
   const ana = await makeMember("Ana");
   const ben = await makeMember("Ben");
 
-  const { sendNotification } = await load(
-    "@root/server/notifications/send.ts",
-  );
+  const { sendNotification } = await load("@root/server/notifications/send.ts");
   const sendTo = (memberId: string, extra: Partial<Sent> = {}) =>
     sendNotification(db, {
       key: `k-${randomUUID()}`,
@@ -132,16 +135,30 @@ async function world(options: { switchOff?: boolean } = {}) {
     }[];
   const audits = async () =>
     Number(
-      (await t.client.query("select count(*)::int as n from audit_log"))
-        .rows[0].n,
+      (await t.client.query("select count(*)::int as n from audit_log")).rows[0]
+        .n,
     );
-  return { ...t, db, s, clock, ana, ben, sendTo, rows, seen, outboxRows, audits };
+  return {
+    ...t,
+    db,
+    s,
+    clock,
+    ana,
+    ben,
+    sendTo,
+    rows,
+    seen,
+    outboxRows,
+    audits,
+  };
 }
 
 describe("The feature switch (criterion 16)", () => {
   it("Confirm there is a notifications switch for /notifications, and the email and the daily clean-up are registered", async () => {
     const { FEATURES } = await load("@root/server/features/list.ts");
-    const entry = FEATURES.find((f: { name: string }) => f.name === "notifications");
+    const entry = FEATURES.find(
+      (f: { name: string }) => f.name === "notifications",
+    );
     expect(entry, "a `notifications` entry in FEATURES").toBeTruthy();
     expect(entry.paths).toContain("/notifications");
 
@@ -173,7 +190,9 @@ describe("Sending a notification (the send function)", () => {
     const old = new Date(NOW.getTime() - 400 * DAY);
     await w.sendTo(w.ana.memberId, { createdAt: old });
     await w.sendTo(w.ana.memberId);
-    const times = (await w.rows()).map((r: Row) => new Date(r.created_at).getTime());
+    const times = (await w.rows()).map((r: Row) =>
+      new Date(r.created_at).getTime(),
+    );
     expect(times).toEqual([old.getTime(), NOW.getTime()]);
   });
 
@@ -244,7 +263,8 @@ function parts(raw: string) {
     const h: Record<string, string> = {};
     for (const line of head.split(/\r?\n/)) {
       const at = line.indexOf(":");
-      if (at > 0) h[line.slice(0, at).toLowerCase()] = line.slice(at + 1).trim();
+      if (at > 0)
+        h[line.slice(0, at).toLowerCase()] = line.slice(at + 1).trim();
     }
     return { h, body: text.slice(i).replace(/^\r?\n\r?\n/, "") };
   };
@@ -348,8 +368,12 @@ describe("The notification email (the send function and the email handler)", () 
     const [message] = w.accepted();
     expect(message.h.to).toContain("ana@example.test");
     expect(message.h.subject).toBe("A spot opened for you at Trivia night");
-    const plain = message.parts.find((p: { type: string }) => p.type === "text/plain")!;
-    const html = message.parts.find((p: { type: string }) => p.type === "text/html")!;
+    const plain = message.parts.find(
+      (p: { type: string }) => p.type === "text/plain",
+    )!;
+    const html = message.parts.find(
+      (p: { type: string }) => p.type === "text/html",
+    )!;
     const link = `${APP_URL}/notifications/open/${id}`;
     expect(plain.text).toContain("A spot opened for you at Trivia night.");
     expect(plain.text).toContain(link);
@@ -402,7 +426,9 @@ describe("markNotificationsRead (criterion 3)", () => {
       ids: [mine.id, his.id],
     });
     expect(result).toMatchObject({ ok: true });
-    const byId = new Map<string, Row>((await w.rows()).map((r: Row) => [r.id, r]));
+    const byId = new Map<string, Row>(
+      (await w.rows()).map((r: Row) => [r.id, r]),
+    );
     expect(byId.get(mine.id)!.read_at).not.toBeNull();
     expect(byId.get(alsoMine.id)!.read_at).toBeNull();
     expect(byId.get(his.id)!.read_at).toBeNull();
