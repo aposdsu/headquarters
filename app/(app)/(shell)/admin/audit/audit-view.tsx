@@ -3,14 +3,14 @@
 import { ChevronRight, Shield, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { useMedia, TABLET_UP } from "@/lib/use-media";
+import { useHydrated, useMedia, TABLET_UP } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { DATE_CHOICES, KINDS } from "@/server/audit-kinds";
 
@@ -43,6 +43,8 @@ const NO_FILTERS: Filters = {
   from: "",
   to: "",
 };
+// The most a phone's "Show more" loads; the server stops at the same number.
+const MOST_ON_A_PHONE = 500;
 const SYSTEM_ADMIN_NAME = "System admin";
 const box = "overflow-hidden rounded-md border border-border-default bg-canvas";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -95,11 +97,13 @@ export function AuditView({
   // kind) don't undo each other while the page reloads.
   const [filters, setFilters] = useState(applied);
 
-  const go = (next: Record<string, string>) => {
+  const href = (next: Record<string, string>) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(next)) if (v) q.set(k, v);
-    start(() => router.replace(q.size ? `${path}?${q}` : path));
+    return q.size ? `${path}?${q}` : path;
   };
+  const go = (next: Record<string, string>) =>
+    start(() => router.replace(href(next)));
   const change = (patch: Partial<Filters>) => {
     const next = { ...filters, ...patch };
     // "Choose dates" is the only choice that uses From and To.
@@ -126,6 +130,7 @@ export function AuditView({
 
   const controls = (
     <FilterControls
+      action={path}
       filters={filters}
       people={people}
       onChange={change}
@@ -299,34 +304,38 @@ export function AuditView({
             </span>
             {wide ? (
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => go({ ...filters, page: String(page - 1) })}
-                  className={buttonClass("default")}
+                <PageLink
+                  href={
+                    page > 1
+                      ? href({ ...filters, page: String(page - 1) })
+                      : null
+                  }
                 >
                   Previous
-                </button>
-                <button
-                  type="button"
-                  disabled={toRow >= total}
-                  onClick={() => go({ ...filters, page: String(page + 1) })}
-                  className={buttonClass("default")}
+                </PageLink>
+                <PageLink
+                  href={
+                    toRow < total
+                      ? href({ ...filters, page: String(page + 1) })
+                      : null
+                  }
                 >
                   Next
-                </button>
+                </PageLink>
               </div>
             ) : (
-              shownCount < total && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    go({ ...filters, show: String(shownCount + pageSize) })
-                  }
-                  className={buttonClass("default")}
+              shownCount < total &&
+              shownCount < MOST_ON_A_PHONE && (
+                <PageLink
+                  href={href({
+                    ...filters,
+                    show: String(
+                      Math.min(shownCount + pageSize, MOST_ON_A_PHONE),
+                    ),
+                  })}
                 >
                   Show {Math.min(pageSize, total - shownCount)} more
-                </button>
+                </PageLink>
               )
             )}
           </div>
@@ -336,26 +345,67 @@ export function AuditView({
   );
 }
 
+/**
+ * A paging control: a link until the page's script has loaded (so paging works
+ * without it), then a button, with a disabled one when there's nowhere to go.
+ */
+function PageLink({
+  href,
+  children,
+}: {
+  href: string | null;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  if (href && !hydrated) {
+    return (
+      <Link href={href} className={buttonClass("default")}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      disabled={!href}
+      onClick={() => href && router.replace(href)}
+      className={buttonClass("default")}
+    >
+      {children}
+    </button>
+  );
+}
+
 function FilterControls({
+  action,
   filters,
   people,
   onChange,
   stacked,
 }: {
+  action: string;
   filters: Filters;
   people: { value: string; label: string }[];
   onChange: (patch: Partial<Filters>) => void;
   stacked: boolean;
 }) {
+  // Without a script the controls are a plain form that reloads the page.
+  const hydrated = useHydrated();
   const label = cn("block font-semibold", TYPE.label);
-  const wrap = stacked ? "flex flex-col gap-4" : "contents";
   return (
-    <div className={wrap}>
+    <form
+      method="get"
+      action={action}
+      onSubmit={(e) => e.preventDefault()}
+      className={stacked ? "flex flex-col gap-4" : "contents"}
+    >
       <PersonPicker
         people={people}
         value={filters.person}
         onChange={(person) => onChange({ person })}
         stacked={stacked}
+        hydrated={hydrated}
       />
       <div className={stacked ? "" : "w-[200px]"}>
         {stacked && (
@@ -365,6 +415,7 @@ function FilterControls({
         )}
         <select
           id="kind"
+          name="kind"
           aria-label={stacked ? undefined : "Kind of change"}
           value={filters.kind}
           onChange={(e) => onChange({ kind: e.target.value })}
@@ -386,6 +437,7 @@ function FilterControls({
         )}
         <select
           id="dates"
+          name="dates"
           aria-label={stacked ? undefined : "Dates"}
           value={filters.dates}
           onChange={(e) => onChange({ dates: e.target.value })}
@@ -398,12 +450,13 @@ function FilterControls({
           ))}
         </select>
       </div>
-      {filters.dates === "custom" && (
+      {(filters.dates === "custom" || !hydrated) && (
         <div className="flex items-center gap-2">
           <label className={TYPE.small}>
             From
             <input
               type="date"
+              name="from"
               value={filters.from}
               onChange={(e) => onChange({ from: e.target.value })}
               className={fieldClass()}
@@ -413,6 +466,7 @@ function FilterControls({
             To
             <input
               type="date"
+              name="to"
               value={filters.to}
               onChange={(e) => onChange({ to: e.target.value })}
               className={fieldClass()}
@@ -420,38 +474,74 @@ function FilterControls({
           </label>
         </div>
       )}
-    </div>
+      {!hydrated && (
+        <button type="submit" className={buttonClass("default")}>
+          Apply
+        </button>
+      )}
+    </form>
   );
 }
 
-/** Choose one person: type to narrow the list, then pick. */
+/**
+ * Choose one person: type to narrow the list, then pick with the mouse or the
+ * arrow keys and Enter. Without a script it's a plain select.
+ */
 function PersonPicker({
   people,
   value,
   onChange,
   stacked,
+  hydrated,
 }: {
   people: { value: string; label: string }[];
   value: string;
   onChange: (person: string) => void;
   stacked: boolean;
+  hydrated: boolean;
 }) {
   const chosen = people.find((p) => p.value === value)?.label ?? "";
   const [text, setText] = useState<string | null>(null);
+  const [active, setActive] = useState(0);
   const shown = text ?? chosen;
   const matches = people
     .filter((p) => p.label.toLowerCase().includes((text ?? "").toLowerCase()))
     .slice(0, 8);
+  const pick = (person: string) => {
+    setText(null);
+    onChange(person);
+  };
+  const heading = stacked && (
+    <label htmlFor="person" className={cn("block font-semibold", TYPE.label)}>
+      Person
+    </label>
+  );
+
+  if (!hydrated) {
+    return (
+      <div className={stacked ? "" : "w-[240px]"}>
+        {heading}
+        <select
+          id="person"
+          name="person"
+          aria-label={stacked ? undefined : "Person"}
+          defaultValue={value}
+          className={fieldClass()}
+        >
+          <option value="">Anyone</option>
+          {people.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+
   return (
     <div className={cn("relative", stacked ? "" : "w-[240px]")}>
-      {stacked && (
-        <label
-          htmlFor="person"
-          className={cn("block font-semibold", TYPE.label)}
-        >
-          Person
-        </label>
-      )}
+      {heading}
       <input
         id="person"
         role="combobox"
@@ -459,13 +549,33 @@ function PersonPicker({
         aria-expanded={text !== null}
         aria-controls="person-options"
         aria-autocomplete="list"
+        aria-activedescendant={
+          text !== null && matches[active] ? `person-${active}` : undefined
+        }
         autoComplete="off"
         placeholder="Anyone"
         value={shown}
         onFocus={() => setText("")}
         onBlur={() => setTimeout(() => setText(null), 150)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            if (text === null) setText("");
+            else setActive((a) => Math.min(a + 1, matches.length - 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((a) => Math.max(a - 1, 0));
+          } else if (e.key === "Enter" && text !== null && matches[active]) {
+            e.preventDefault();
+            pick(matches[active].value);
+          } else if (e.key === "Escape" && text !== null) {
+            e.preventDefault();
+            setText(null);
+          }
+        }}
         onChange={(e) => {
           setText(e.target.value);
+          setActive(0);
           if (!e.target.value && value) onChange("");
         }}
         className={fieldClass()}
@@ -477,17 +587,20 @@ function PersonPicker({
           aria-label="People"
           className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border-default bg-canvas p-1 shadow-overlay"
         >
-          {matches.map((p) => (
+          {matches.map((p, i) => (
             <li
               key={p.value}
+              id={`person-${i}`}
               role="option"
-              aria-selected={p.value === value}
+              aria-selected={i === active}
               onMouseDown={(e) => {
                 e.preventDefault();
-                setText(null);
-                onChange(p.value);
+                pick(p.value);
               }}
-              className="cursor-default rounded-md px-3 py-2 hover:bg-control-hover"
+              className={cn(
+                "cursor-default rounded-md px-3 py-2 hover:bg-control-hover",
+                i === active && "bg-control-hover",
+              )}
             >
               {p.label}
             </li>
