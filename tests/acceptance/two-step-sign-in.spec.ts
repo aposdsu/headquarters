@@ -58,6 +58,11 @@ import { choose } from "./roster-helpers";
 // - Setup and the code step at sign-in are on the sign-in page, with the system
 //   admin login's wording. Emailed codes are in the outbox as six digits.
 //
+// Each test puts the settings back in a finally. If a test times out, Playwright
+// may not let that finally finish, so a timed-out run can leave the settings on;
+// the next test's configure() always sets both levels itself, and the last
+// restore (or the system admin) puts them back to Off.
+//
 // Codes are RFC 6238 TOTP computed from the key the setup screen shows. Better
 // Auth refuses a code twice in one 30-second window, so a second sign-in in the
 // same test uses a backup code.
@@ -104,6 +109,8 @@ test("Confirm when two-step sign-in is required for admins with an authenticator
         await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
 
         await submitPassword(m, admin.email);
+        await expect(setupHeading(m)).toBeVisible();
+        await expect(m.getByLabel("Code", { exact: true })).toBeVisible();
         const secret = await readKey(m);
         await enterCode(m, wrongCode(secret));
         await expect(m.getByText(BAD_CODE)).toBeVisible();

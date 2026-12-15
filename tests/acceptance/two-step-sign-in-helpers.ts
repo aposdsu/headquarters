@@ -188,6 +188,10 @@ export async function submitPassword(
   email: string,
   password = PASSWORD,
 ) {
+  // Sign-ins are limited per client address (3 in 10 seconds), so each one comes from a new address.
+  await page.context().setExtraHTTPHeaders({
+    "x-forwarded-for": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`,
+  });
   await page.goto("/");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
