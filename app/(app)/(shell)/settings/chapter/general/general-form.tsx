@@ -17,6 +17,7 @@ import { US_TIME_ZONES } from "@/lib/time-zones";
 import { cn, within15s } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
 import { saveGeneral, startLogoUpload } from "../../actions";
+import { Field, FieldError, field, small } from "../../fields";
 
 // DESIGN.md › Chapter settings › General and Components › Logo and color
 // fields. The logo uploads as soon as it's chosen and is kept only when the

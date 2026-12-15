@@ -98,7 +98,7 @@ A named period with a start and end date, such as Spring 2027. Exactly one is cu
 ## Requirements and credit
 
 **Requirement**:
-A rule a **Member** has to meet in a **Term**, such as 15 service hours. It may have named parts.
+A rule a **Member** has to meet in each **Term** it's set for, such as 15 service hours. One requirement lasts across terms, so its credit adds up over all of them (docs/adr/0017). It may have named parts.
 
 **Target**:
 How much of a **Requirement** a member owes, set by their **Account type** or by an **Override**. Screens call it the "required amount" or the "requirement for this term", never "target".

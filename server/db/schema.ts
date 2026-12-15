@@ -34,6 +34,9 @@ export const members = pgTable(
     lastName: text("last_name").notNull(),
     // Officers can add a member who has no email yet (#50).
     email: text("email"),
+    // Set when Gmail reported the email undelivered (#32): HQ sends nothing to
+    // it until an officer saves a corrected address.
+    emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
     // The account they sign in with, once they have one (GLOSSARY: Account).
     accountId: text("account_id")
       .unique()
@@ -678,6 +681,15 @@ export const hiddenGoogleCalendars = pgTable(
   },
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
 );
+
+/**
+ * Where HQ last read a Google account's mailbox for delivery failures (#32),
+ * so the next read looks only at what arrived since.
+ */
+export const mailboxReads = pgTable("mailbox_reads", {
+  account: text("account").primaryKey(),
+  readUntil: timestamp("read_until", { withTimezone: true }).notNull(),
+});
 
 // Requirements and credit (#87, GLOSSARY: Requirement, Credit). A
 // requirement lasts across terms, so a member's all-time progress on

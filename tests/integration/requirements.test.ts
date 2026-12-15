@@ -16,6 +16,7 @@ import {
   requirementParts,
   terms,
 } from "@/server/db/schema.ts";
+import { deleteTerm } from "@/server/actions/terms.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { listRequirements } from "@/server/requirements.ts";
 import { createTestDb } from "../support/db.ts";
@@ -178,4 +179,24 @@ it("hands out colors evenly once all eight are used", async () => {
   // order isn't the order they were made in).
   expect(new Set(colors).size).toBe(8);
   expect(colors.filter((c) => c === "blue")).toHaveLength(2);
+});
+
+it("refuses to delete a term that requirements are set for, saying so, instead of failing", async () => {
+  await make();
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "chapter-setup", state: "everyone" });
+  // The chapter moves on, so Spring 2027 is no longer current.
+  await t.db.update(terms).set({ isCurrent: false });
+  await t.db.insert(terms).values({
+    name: "Fall 2027",
+    startsOn: "2027-08-23",
+    endsOn: "2027-12-17",
+    isCurrent: true,
+  });
+  const r = await deleteTerm(t.db, actor, { termId });
+  expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+  if (r.ok || r.error !== "invalid-input") return;
+  expect(r.fieldErrors.termId?.[0]).toContain("1 requirements");
+  expect(await listRequirements(t.db, termId)).toHaveLength(1);
 });
