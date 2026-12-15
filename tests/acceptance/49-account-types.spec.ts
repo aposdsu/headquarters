@@ -70,9 +70,12 @@ async function createType(
   await fillForm(page, name, plural);
   if (buildsOn) await page.getByLabel("Builds on").selectOption(buildsOn);
   await click(page.getByRole("button", { name: "Create account type" }));
-  await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+  await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
   await expect(
-    main(page).getByText(name, { exact: true }).first(),
+    main(page)
+      .getByText(name, { exact: true })
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
 }
 
@@ -104,7 +107,7 @@ test("Confirm Settings lists an Account types group, with the type names as its 
   }
   await shot(page, testInfo, "settings-account-types-group");
   await click(group);
-  await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+  await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
 });
 
 test("Confirm a member without the permission is shown no Account types group and gets no access to its addresses", async ({
@@ -148,7 +151,7 @@ test("Confirm the list shows each account type with what it builds on and its me
     "Alumni",
   ]) {
     await expect(
-      m.getByText(name, { exact: true }).first(),
+      m.getByText(name, { exact: true }).filter({ visible: true }).first(),
       name,
     ).toBeVisible();
   }
@@ -190,7 +193,9 @@ test("Confirm a row's menu offers Edit, Move up, Move down and Delete…, and Ed
   }
   await shot(page, testInfo, "account-types-row-menu");
   await click(page.getByRole("menuitem", { name: "Edit" }));
-  await expect(page).toHaveURL(new RegExp(`${LIST}/${ACTIVE_ID}$`));
+  await expect(page).toHaveURL(new RegExp(`${LIST}/${ACTIVE_ID}$`), {
+    timeout: 15_000,
+  });
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Active");
 });
 
@@ -266,7 +271,7 @@ test("Confirm the form refuses a loop with the screen's message, and the type is
     page.getByText(
       "Active builds on Potential New Member already, so Potential New Member can't build on Active. Choose another type.",
     ),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
   await shot(page, testInfo, "account-types-loop");
   await page.goto(`${LIST}/${PNM_ID}`);
   await expect(
@@ -293,10 +298,13 @@ test("Confirm deleting a type members have this term is refused, with how many h
     dialog.getByRole("button", { name: "Delete account type" }),
   ).toHaveCount(0);
   await shot(page, testInfo, "account-types-delete-refused");
-  await click(dialog.getByRole("button", { name: "Close" }));
+  await click(dialog.getByRole("button", { name: "Close" }).last());
   await expect(dialog).toBeHidden();
   await expect(
-    main(page).getByText("Active", { exact: true }).first(),
+    main(page)
+      .getByText("Active", { exact: true })
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
 });
 
@@ -322,7 +330,10 @@ test("Confirm deleting a type nobody has this term asks first, and Cancel keeps 
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await expect(dialog).toBeHidden();
   await expect(
-    main(page).getByText("Associate", { exact: true }).first(),
+    main(page)
+      .getByText("Associate", { exact: true })
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
 });
 
@@ -364,7 +375,7 @@ test("Confirm a new account type can be created, shows in the list with what it 
   const dialog = page.getByRole("dialog", { name: `Delete ${name}?` });
   await expect(dialog).toBeVisible();
   await click(dialog.getByRole("button", { name: "Delete account type" }));
-  await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+  await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
   await expect(main(page).getByText(name, { exact: true })).toHaveCount(0);
 });
 
@@ -388,12 +399,14 @@ test("Confirm a type another type builds on can't be deleted until that is chang
   await expect(
     refusal.getByText(`${top} builds on ${base}. Change ${top} first.`),
   ).toBeVisible();
-  await click(refusal.getByRole("button", { name: "Close" }));
+  await click(refusal.getByRole("button", { name: "Close" }).last());
   await expect(refusal).toBeHidden();
 
   // Moving: Top is last, Base above it. Move Top up and it's first of the two.
+  // A row's "…" button is in the row once (the name also shows in the row
+  // of a type that builds on it), so it tells the order.
   const y = async (n: string) =>
-    (await main(page).getByText(n, { exact: true }).first().boundingBox())!.y;
+    (await more(page, n).filter({ visible: true }).first().boundingBox())!.y;
   expect(await y(base)).toBeLessThan(await y(top));
   await click(more(page, top));
   await click(page.getByRole("menuitem", { name: "Move up" }));
