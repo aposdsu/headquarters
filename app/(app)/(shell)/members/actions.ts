@@ -1,7 +1,11 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { addMember, saveProfileAnswers } from "@/server/actions/members";
+import {
+  addMember,
+  forcePasswordReset,
+  saveProfileAnswers,
+} from "@/server/actions/members";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -23,4 +27,8 @@ export async function saveProfile(input: unknown) {
   );
   if (result.ok) refresh();
   return result;
+}
+
+export async function forceReset(input: unknown) {
+  return forcePasswordReset(getDb(), await getRequestActor(), input);
 }

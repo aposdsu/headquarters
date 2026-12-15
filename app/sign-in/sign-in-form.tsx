@@ -1,12 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
-import { localPath, looksLikeEmail, postAuth } from "@/lib/sign-in";
+import {
+  localPath,
+  looksLikeEmail,
+  postAuth,
+  RESET_REQUIRED,
+  RESET_REQUIRED_EMAIL_KEY,
+} from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
 import { GoogleSignInButton } from "./google-button";
 
@@ -20,6 +27,7 @@ const GOOGLE_REFUSED =
   "Couldn't sign in with Google. Use your email and password, or connect Google from Settings first.";
 
 export function SignInForm() {
+  const router = useRouter();
   const query = useQuery();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,6 +54,11 @@ export function SignInForm() {
     if (answer.ok) {
       // A full load, so the proxy sees the new cookie and `/` is home.
       window.location.replace(localPath(query?.get("next") ?? null));
+      return;
+    }
+    if (answer.code === RESET_REQUIRED) {
+      sessionStorage.setItem(RESET_REQUIRED_EMAIL_KEY, email.trim());
+      router.push("/reset-required");
       return;
     }
     setBusy(false);
