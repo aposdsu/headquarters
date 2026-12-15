@@ -23,7 +23,7 @@ import {
 import { cn, within15s } from "@/lib/utils";
 import type { AccountTypeRow } from "@/server/account-types";
 import { moveType } from "../../actions";
-import { DeleteAccountTypeDialog } from "./delete-dialog";
+import { DeleteAccountTypeDialog, rosterTab } from "./delete-dialog";
 
 // DESIGN.md › Chapter settings › Account types: rows on phones, a table from
 // tablet up, every action on the row's "…" menu. Each change saves on its
@@ -37,7 +37,14 @@ const itemTitle =
 
 const countText = (n: number) => `${n} member${n === 1 ? "" : "s"} this term`;
 
-export function AccountTypesList({ types }: { types: AccountTypeRow[] }) {
+export function AccountTypesList({
+  types,
+  rosterOn,
+}: {
+  types: AccountTypeRow[];
+  /** The Members page is on, so counts can link to its tabs. */
+  rosterOn: boolean;
+}) {
   const [deleting, setDeleting] = useState<AccountTypeRow | null>(null);
   const [busy, setBusy] = useState(false);
   // What was just moved keeps keyboard focus once the page re-renders.
@@ -208,7 +215,13 @@ export function AccountTypesList({ types }: { types: AccountTypeRow[] }) {
                     )}
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">
-                    {type.memberCount}
+                    {rosterOn && type.memberCount > 0 ? (
+                      <Link href={rosterTab(type.id)} className="text-link">
+                        {type.memberCount}
+                      </Link>
+                    ) : (
+                      type.memberCount
+                    )}
                   </td>
                   <td className="px-4 py-2 text-right">{menu(type, i)}</td>
                 </tr>
@@ -222,6 +235,7 @@ export function AccountTypesList({ types }: { types: AccountTypeRow[] }) {
       <DeleteAccountTypeDialog
         type={deleting}
         types={types}
+        rosterOn={rosterOn}
         onClose={() => setDeleting(null)}
         onDeleted={() => setFocus(null)}
       />

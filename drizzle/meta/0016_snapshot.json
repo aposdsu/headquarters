@@ -1,5 +1,5 @@
 {
-  "id": "d42d894a-772d-4e77-9b02-1ae3d12fc6d6",
+  "id": "110f339e-a056-4fd9-821b-69ec337b2262",
   "prevId": "59015b9b-1511-4cb1-b111-fa6b1c163a29",
   "version": "7",
   "dialect": "postgresql",
@@ -406,154 +406,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.credits": {
-      "name": "credits",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "requirement_id": {
-          "name": "requirement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "part_id": {
-          "name": "part_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount": {
-          "name": "amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_by_member_id": {
-          "name": "added_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "credits_requirement_term_idx": {
-          "name": "credits_requirement_term_idx",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "term_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "credits_member_idx": {
-          "name": "credits_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "credits_member_id_members_id_fk": {
-          "name": "credits_member_id_members_id_fk",
-          "tableFrom": "credits",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "credits_part_id_requirement_parts_id_fk": {
-          "name": "credits_part_id_requirement_parts_id_fk",
-          "tableFrom": "credits",
-          "tableTo": "requirement_parts",
-          "columnsFrom": ["part_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "credits_added_by_member_id_members_id_fk": {
-          "name": "credits_added_by_member_id_members_id_fk",
-          "tableFrom": "credits",
-          "tableTo": "members",
-          "columnsFrom": ["added_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "credits_requirement_id_term_id_requirement_terms_requirement_id_term_id_fk": {
-          "name": "credits_requirement_id_term_id_requirement_terms_requirement_id_term_id_fk",
-          "tableFrom": "credits",
-          "tableTo": "requirement_terms",
-          "columnsFrom": ["requirement_id", "term_id"],
-          "columnsTo": ["requirement_id", "term_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "credits_amount": {
-          "name": "credits_amount",
-          "value": "\"credits\".\"amount\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.email_sends": {
       "name": "email_sends",
       "schema": "",
@@ -834,6 +686,12 @@
           "notNull": true,
           "default": "now()"
         },
+        "connected_by": {
+          "name": "connected_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "broken_at": {
           "name": "broken_at",
           "type": "timestamp with time zone",
@@ -842,7 +700,17 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "google_connections_connected_by_members_id_fk": {
+          "name": "google_connections_connected_by_members_id_fk",
+          "tableFrom": "google_connections",
+          "tableTo": "members",
+          "columnsFrom": ["connected_by"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1622,206 +1490,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.requirement_parts": {
-      "name": "requirement_parts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "requirement_id": {
-          "name": "requirement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "requirement_parts_requirement_idx": {
-          "name": "requirement_parts_requirement_idx",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "requirement_parts_requirement_id_requirements_id_fk": {
-          "name": "requirement_parts_requirement_id_requirements_id_fk",
-          "tableFrom": "requirement_parts",
-          "tableTo": "requirements",
-          "columnsFrom": ["requirement_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.requirement_terms": {
-      "name": "requirement_terms",
-      "schema": "",
-      "columns": {
-        "requirement_id": {
-          "name": "requirement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "requirement_terms_term_idx": {
-          "name": "requirement_terms_term_idx",
-          "columns": [
-            {
-              "expression": "term_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "requirement_terms_requirement_id_requirements_id_fk": {
-          "name": "requirement_terms_requirement_id_requirements_id_fk",
-          "tableFrom": "requirement_terms",
-          "tableTo": "requirements",
-          "columnsFrom": ["requirement_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "requirement_terms_term_id_terms_id_fk": {
-          "name": "requirement_terms_term_id_terms_id_fk",
-          "tableFrom": "requirement_terms",
-          "tableTo": "terms",
-          "columnsFrom": ["term_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "requirement_terms_requirement_id_term_id_pk": {
-          "name": "requirement_terms_requirement_id_term_id_pk",
-          "columns": ["requirement_id", "term_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.requirements": {
-      "name": "requirements",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "color": {
-          "name": "color",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hand_credit_blocked": {
-          "name": "hand_credit_blocked",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "outside_cap": {
-          "name": "outside_cap",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "requirements_kind": {
-          "name": "requirements_kind",
-          "value": "\"requirements\".\"kind\" in ('hours', 'count', 'percentage', 'counter')"
-        },
-        "requirements_color": {
-          "name": "requirements_color",
-          "value": "\"requirements\".\"color\" in ('blue', 'green', 'purple', 'orange', 'pink', 'yellow', 'red', 'gray')"
-        },
-        "requirements_cap": {
-          "name": "requirements_cap",
-          "value": "\"requirements\".\"outside_cap\" is null or (\"requirements\".\"outside_cap\" >= 0 and \"requirements\".\"kind\" <> 'percentage')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.role_permissions": {

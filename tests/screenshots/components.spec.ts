@@ -53,3 +53,61 @@ test("signed-in shell: collapsed desktop sidebar", async ({ page }) => {
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(page).toHaveScreenshot("shell-desktop-collapsed.png");
 });
+
+for (const part of [
+  "avatars",
+  "labels",
+  "segmented",
+  "tabs",
+  "member-rows",
+  "member-cards",
+]) {
+  test(`members: ${part}`, async ({ page }) => {
+    await page.goto("/test/components/members");
+    await expect(page.getByTestId(part)).toHaveScreenshot(
+      `members-${part}.png`,
+    );
+  });
+}
+
+// Google connection (#40): the settings group in its states, and the admins'
+// warning banner.
+const GOOGLE = "/test/components/settings?group=google";
+
+test("google connection: disconnected sending account", async ({ page }) => {
+  await page.goto(GOOGLE);
+  await expect(page).toHaveScreenshot("google-connection-broken.png");
+});
+
+test("google connection: never connected", async ({ page }) => {
+  await page.goto(`${GOOGLE}&state=never`);
+  await expect(page).toHaveScreenshot("google-connection-never.png");
+});
+
+test("google connection: wrong account signed in", async ({ page }) => {
+  await page.goto(`${GOOGLE}&state=connected&came=wrong-account`);
+  await expect(page).toHaveScreenshot("google-connection-wrong-account.png");
+});
+
+test("google connection: tablet", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1000 });
+  await page.goto(GOOGLE);
+  await expect(page).toHaveScreenshot("google-connection-tablet.png");
+});
+
+test("google connection: desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(GOOGLE);
+  await expect(page).toHaveScreenshot("google-connection-desktop.png");
+});
+
+test("admins' Google warning banner: phone", async ({ page }) => {
+  await page.goto("/test/components/settings?group=warning");
+  await expect(page).toHaveScreenshot("google-warning.png");
+});
+
+test("admins' Google warning banner: desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/test/components/settings?group=warning");
+  await expect(page).toHaveScreenshot("google-warning-desktop.png");
+});

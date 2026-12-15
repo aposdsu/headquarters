@@ -8,7 +8,7 @@ import {
   type RequirementColor,
 } from "@/lib/requirement-colors";
 import { cn } from "@/lib/utils";
-import { small } from "./ui/field";
+import { TYPE } from "./ui/type";
 
 // DESIGN.md › Colors › Requirement and calendar colors › The "Color" field:
 // the eight swatches as a radio group, in one row of eight on tablet and
@@ -28,7 +28,7 @@ export function ColorField({
       <p id="color-label" className="font-semibold">
         Color
       </p>
-      <p id="color-hint" className={cn("mt-1 text-fg-muted", small)}>
+      <p id="color-hint" className={cn("mt-1 text-fg-muted", TYPE.small)}>
         {hint}
       </p>
       <RadioGroup.Root

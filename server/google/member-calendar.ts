@@ -51,6 +51,11 @@ export type GoogleEvent = {
   start: Date;
   end: Date;
   allDay: boolean;
+  /**
+   * Whether it makes the member busy: false for an event Google shows as
+   * "free" (a birthday, say) and one the member declined.
+   */
+  busy: boolean;
 };
 
 export type OwnEvents =
@@ -266,6 +271,15 @@ const Events = z.object({
         summary: z.string().optional(),
         start: When.optional(),
         end: When.optional(),
+        transparency: z.string().optional(),
+        attendees: z
+          .array(
+            z.object({
+              self: z.boolean().optional(),
+              responseStatus: z.string().optional(),
+            }),
+          )
+          .optional(),
       }),
     )
     .default([]),
@@ -289,6 +303,9 @@ function toEvent(
       start,
       end,
       allDay,
+      busy:
+        e.transparency !== "transparent" &&
+        !e.attendees?.some((a) => a.self && a.responseStatus === "declined"),
     },
   ];
 }

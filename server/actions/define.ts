@@ -72,6 +72,12 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   permission: Permission | "any-member";
   /**
+   * For an action a member may also do to their own record without the
+   * permission (editing their own profile): the member the input is about.
+   * When it's the actor, the permission isn't needed.
+   */
+  orOwnRecord?: (input: z.output<S>) => string;
+  /**
    * The feature switch this action is behind, while the feature is being
    * built. When it's off for the member, the action answers not found.
    */
@@ -82,7 +88,11 @@ export type ActionSpec<S extends z.ZodType, T> = {
    * that can't be done now, to refuse instead of failing.
    */
   run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
-  audit: (input: z.output<S>, result: T) => AuditEntry;
+  /**
+   * The audit log entry, or null when the work changed nothing, such as a
+   * retried create that found its record already made.
+   */
+  audit: (input: z.output<S>, result: T) => AuditEntry | null;
 };
 
 export type Action<T> = (
@@ -97,7 +107,10 @@ type Checked<S extends z.ZodType> =
 
 /** Steps 1 to 3: who is asking, the feature switch, the input and the permission. */
 async function check<S extends z.ZodType>(
-  spec: Pick<ActionSpec<S, unknown>, "input" | "permission" | "feature">,
+  spec: Pick<
+    ActionSpec<S, unknown>,
+    "input" | "permission" | "feature" | "orOwnRecord"
+  >,
   db: Database,
   actor: Actor | null,
   raw: unknown,
@@ -128,7 +141,8 @@ async function check<S extends z.ZodType>(
 
   // Refusals happen before the transaction, so they never hold a connection
   // open or change anything.
-  if (spec.permission !== "any-member") {
+  const ownRecord = spec.orOwnRecord?.(input) === actor.memberId;
+  if (spec.permission !== "any-member" && !ownRecord) {
     access ??= await loadAccess(db, actor.memberId);
     if (!can(access, spec.permission)) {
       return { ok: false, error: "forbidden" };
@@ -149,12 +163,15 @@ export function defineAction<S extends z.ZodType, T>(
       let queued = false;
       const data = await db.transaction(async (tx) => {
         const result = await spec.run({ tx, actor: caller, input });
-        await tx.insert(auditLog).values({
-          at: now(),
-          actorMemberId: caller.memberId,
-          action: spec.name,
-          ...spec.audit(input, result),
-        });
+        const entry = spec.audit(input, result);
+        if (entry) {
+          await tx.insert(auditLog).values({
+            at: now(),
+            actorMemberId: caller.memberId,
+            action: spec.name,
+            ...entry,
+          });
+        }
         queued = queuedWorkIn(tx);
         return result;
       });

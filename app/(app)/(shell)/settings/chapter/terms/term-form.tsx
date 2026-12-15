@@ -8,7 +8,8 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { shortDate } from "@/lib/term-dates";
 import { within15s } from "@/lib/utils";
 import { removeTerm, saveTerm } from "../../actions";
-import { Field, field, small } from "../../fields";
+import { Field, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
 
 // DESIGN.md › Chapter settings › Terms › The term form. Changes that reach
 // everyone (making a term current, moving the current term's last day) ask
@@ -174,7 +175,7 @@ export function TermForm({
         {term ? term.name : "New term"}
       </h3>
       {namesLocked && (
-        <p className={`-mt-2 mb-4 text-fg-muted ${small}`}>
+        <p className={`-mt-2 mb-4 text-fg-muted ${TYPE.small}`}>
           You can change this term&apos;s dates.
         </p>
       )}
@@ -188,7 +189,7 @@ export function TermForm({
               placeholder="Spring 2027"
               autoComplete="off"
               disabled={namesLocked}
-              className={field(errors.name)}
+              className={fieldClass(errors.name)}
             />
           )}
         </Field>
@@ -210,7 +211,7 @@ export function TermForm({
                   aria-invalid={
                     errors.startsOn || overlapping ? true : undefined
                   }
-                  className={`${field(errors.startsOn || overlapping ? "error" : undefined)} md:w-[200px]`}
+                  className={`${fieldClass(errors.startsOn || overlapping ? "error" : undefined)} md:w-[200px]`}
                 />
               )}
             </Field>
@@ -222,12 +223,12 @@ export function TermForm({
                   value={fields.endsOn}
                   onChange={(e) => set("endsOn", e.target.value)}
                   disabled={datesLocked}
-                  className={`${field(errors.endsOn)} md:w-[200px]`}
+                  className={`${fieldClass(errors.endsOn)} md:w-[200px]`}
                 />
               )}
             </Field>
           </div>
-          <p className={`mt-2 text-fg-muted ${small}`}>
+          <p className={`mt-2 text-fg-muted ${TYPE.small}`}>
             Position permissions end on the last day, unless a transition ends
             them sooner.
           </p>
@@ -245,7 +246,7 @@ export function TermForm({
             />
             This is the current term
           </label>
-          <p id="term-isCurrent-hint" className={`text-fg-muted ${small}`}>
+          <p id="term-isCurrent-hint" className={`text-fg-muted ${TYPE.small}`}>
             Only one term is current. Home pages, requirements and the roster
             use it.
           </p>
@@ -260,7 +261,7 @@ export function TermForm({
       {term && canRename && (
         <div className="mt-8">
           {term.isCurrent ? (
-            <p className={`text-fg-muted ${small}`}>
+            <p className={`text-fg-muted ${TYPE.small}`}>
               The current term can&apos;t be deleted.
             </p>
           ) : (

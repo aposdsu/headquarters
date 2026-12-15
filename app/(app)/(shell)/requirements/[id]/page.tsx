@@ -2,7 +2,7 @@ import { Pencil } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/components/ui/button";
-import { small } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
 import { RequirementLabel } from "@/components/requirement-label";
 import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
@@ -74,12 +74,12 @@ export default async function RequirementPage({ params, searchParams }: Props) {
     >
       <div className="flex flex-wrap items-center gap-2">
         <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
-        <span className={cn("text-fg-muted", small)}>
+        <span className={cn("text-fg-muted", TYPE.small)}>
           {[KIND_WORDS[r.kind], term.name, cap].filter(Boolean).join(" · ")}
         </span>
       </div>
       {r.parts.length > 0 && (
-        <p className={cn("mt-2 text-fg-muted", small)}>
+        <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
           Parts: {r.parts.join(", ")}
         </p>
       )}

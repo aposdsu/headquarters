@@ -1,0 +1,653 @@
+"use client";
+
+import {
+  LayoutGrid,
+  List,
+  Mail,
+  Phone,
+  Search,
+  User,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { toast } from "sonner";
+import { Page } from "@/app/(app)/_shell/page-frame";
+import { MemberAvatar } from "@/components/ui/avatar";
+import { buttonClass } from "@/components/ui/button";
+import { StatusLabel } from "@/components/ui/label";
+import { IconSegmentedControl } from "@/components/ui/segmented-control";
+import { TYPE } from "@/components/ui/type";
+import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { DESKTOP, useHydrated, useMedia } from "@/lib/use-media";
+import { cn } from "@/lib/utils";
+import type { Roster, RosterMember } from "@/server/members/roster";
+import { VIEW_COOKIE, type MembersView } from "./view-cookie";
+
+// DESIGN.md › Members (phone) and Members (desktop), Member cards, Table and
+// Page patterns › Summary column. Phones and tablets show rows (or cards)
+// that open the profile; desktop shows a table (or cards) where picking a
+// member shows their basics beside it. The tab, search and view live in the
+// address (Page patterns › How a list loads more › D).
+
+const OFFICERS = "officers";
+const PAGE_SIZES = ["25", "50", "100", "All"] as const;
+type PageSize = (typeof PAGE_SIZES)[number];
+
+const VIEWS = [
+  { value: "list", label: "List", icon: List },
+  { value: "cards", label: "Cards", icon: LayoutGrid },
+] as const;
+
+/** What the address asked for: `?tab=`, `?q=` and `?view=`. */
+export type DirectoryAddress = { tab?: string; q?: string; view?: string };
+
+export function MembersDirectory({
+  roster,
+  canAdd,
+  remembered,
+  address,
+}: {
+  roster: Roster;
+  canAdd: boolean;
+  /** The List or Cards choice kept on this device. */
+  remembered: MembersView;
+  address: DirectoryAddress;
+}) {
+  const desktop = useMedia(DESKTOP);
+
+  const tabs = useMemo(() => {
+    const counted = roster.statuses.map((s) => ({
+      value: s.id,
+      label: s.pluralName,
+      count: roster.members.filter((m) => m.status?.id === s.id).length,
+    }));
+    const officers = {
+      value: OFFICERS,
+      label: "Officers",
+      count: roster.members.filter((m) => m.isOfficer).length,
+    };
+    return [...counted.slice(0, 1), officers, ...counted.slice(1)];
+  }, [roster]);
+
+  const [tab, setTab] = useState(
+    () => tabs.find((t) => t.value === address.tab)?.value ?? tabs[0].value,
+  );
+  const [query, setQuery] = useState(address.q ?? "");
+  const [view, setView] = useState<MembersView>(() =>
+    address.view === "cards" || address.view === "list"
+      ? address.view
+      : remembered,
+  );
+  const [size, setSize] = useState<PageSize>("50");
+  const [page, setPage] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+
+  // Keeps the tab, search and view in the address, so back, a refresh and
+  // a shared link show the same list.
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (tab !== tabs[0].value) next.set("tab", tab);
+    if (query) next.set("q", query);
+    next.set("view", view);
+    window.history.replaceState(null, "", `/members?${next}`);
+  }, [tab, query, view, tabs]);
+
+  const inTab = roster.members.filter((m) =>
+    tab === OFFICERS ? m.isOfficer : m.status?.id === tab,
+  );
+  const words = query.trim().toLowerCase();
+  const found = words
+    ? inTab.filter((m) =>
+        [m.name, m.pnmClass ?? "", ...m.positions].some((w) =>
+          w.toLowerCase().includes(words),
+        ),
+      )
+    : inTab;
+
+  const perPage = size === "All" ? found.length : Number(size);
+  const paged = desktop && found.length > Number(PAGE_SIZES[0]);
+  const pages = Math.max(1, Math.ceil(found.length / Math.max(perPage, 1)));
+  const at = Math.min(page, pages - 1);
+  const shown = paged ? found.slice(at * perPage, (at + 1) * perPage) : found;
+
+  const pickedMember = desktop
+    ? roster.members.find((m) => m.id === picked)
+    : undefined;
+
+  function changeView(next: MembersView) {
+    setView(next);
+    document.cookie = `${VIEW_COOKIE}=${next}; path=/members; max-age=31536000; samesite=lax`;
+  }
+
+  /** On desktop a row or card picks the member; elsewhere its link opens the profile. */
+  function open(m: RosterMember, e: MouseEvent) {
+    if (!desktop || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    setPicked(m.id);
+  }
+
+  const tabLabel = tabs.find((t) => t.value === tab)?.label ?? "";
+  const empty = words ? (
+    // Placeholder copy: not in DESIGN.md.
+    <>No members match &ldquo;{query.trim()}&rdquo;.</>
+  ) : tab === OFFICERS ? (
+    // Placeholder copy, after DESIGN.md's "No associates this term."
+    "No officers this term."
+  ) : (
+    // DESIGN.md › Members (phone): "No associates this term."
+    `No ${tabLabel.toLowerCase()} this term.`
+  );
+
+  return (
+    <Page
+      title="Members"
+      width={pickedMember ? "full" : "list"}
+      actions={
+        canAdd && (
+          <Link
+            href="/members/new"
+            className={buttonClass(
+              "primary",
+              "control",
+              "max-md:w-10 max-md:px-0",
+            )}
+          >
+            <UserPlus aria-hidden className="md:hidden" />
+            <span className="max-md:sr-only">Add member</span>
+          </Link>
+        )
+      }
+    >
+      <div className="flex gap-6">
+        <div className="min-w-0 flex-1">
+          <UnderlineTabs
+            label="Members by status"
+            tabs={tabs}
+            value={tab}
+            onChange={(v) => {
+              setTab(v);
+              setPage(0);
+              setPicked(null);
+            }}
+            className="border-b border-border-default max-md:-mx-4 max-md:px-4"
+          />
+          {/* Placeholder copy. Search works without JavaScript (the form
+              sends ?q=); the tabs and the view switch don't, so say so. */}
+          <noscript>
+            <p className="mt-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+              Changing tabs and switching between List and Cards need
+              JavaScript. Turn it on in your browser to use them.
+            </p>
+          </noscript>
+          <div className="my-4 flex items-center gap-2">
+            <form
+              action="/members"
+              role="search"
+              onSubmit={(e) => e.preventDefault()}
+              className="min-w-0 flex-1"
+            >
+              {tab !== tabs[0].value && (
+                <input type="hidden" name="tab" value={tab} />
+              )}
+              <input type="hidden" name="view" value={view} />
+              <label className="relative block">
+                <span className="sr-only">Search members</span>
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
+                />
+                <input
+                  type="search"
+                  name="q"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(0);
+                  }}
+                  placeholder="Search members"
+                  className="h-10 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 lg:h-8 lg:text-sm lg:leading-5"
+                />
+              </label>
+            </form>
+            <IconSegmentedControl
+              label="View"
+              value={view}
+              segments={VIEWS}
+              onChange={changeView}
+            />
+          </div>
+
+          {view === "cards" ? (
+            <Cards
+              members={shown}
+              total={found.length}
+              picked={pickedMember?.id ?? null}
+              onOpen={open}
+              empty={empty}
+            />
+          ) : desktop ? (
+            <Table
+              members={shown}
+              picked={pickedMember?.id ?? null}
+              onOpen={open}
+              onPick={setPicked}
+              empty={empty}
+            />
+          ) : (
+            <Rows members={shown} empty={empty} />
+          )}
+
+          {paged && (
+            <Pagination
+              size={size}
+              onSize={(s) => {
+                setSize(s);
+                setPage(0);
+              }}
+              from={at * perPage + 1}
+              to={Math.min((at + 1) * perPage, found.length)}
+              total={found.length}
+              onPrevious={at > 0 ? () => setPage(at - 1) : undefined}
+              onNext={at < pages - 1 ? () => setPage(at + 1) : undefined}
+            />
+          )}
+        </div>
+
+        {pickedMember && (
+          <ChosenMember member={pickedMember} onClose={() => setPicked(null)} />
+        )}
+      </div>
+    </Page>
+  );
+}
+
+/** Pronouns, then " · " and the PNM class: "she/her · Fall 2025". */
+const metadata = (m: RosterMember) =>
+  [m.pronouns, m.pnmClass].filter(Boolean).join(" · ");
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded-md border border-border-default bg-canvas px-4 py-3 text-fg-muted">
+      {children}
+    </div>
+  );
+}
+
+/** Phones and tablets: one box of rows, each opening the profile. */
+export function Rows({
+  members,
+  empty,
+}: {
+  members: RosterMember[];
+  empty: React.ReactNode;
+}) {
+  if (members.length === 0) return <Empty>{empty}</Empty>;
+  return (
+    <ul className="divide-y divide-border-muted rounded-md border border-border-default bg-canvas">
+      {members.map((m) => (
+        <li key={m.id}>
+          <Link
+            href={`/members/${m.id}`}
+            className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+          >
+            <MemberAvatar initials={m.initials} size={40} />
+            <span className="min-w-0 flex-1">
+              <span className={cn("block truncate", TYPE.itemTitle)}>
+                {m.name}
+              </span>
+              {metadata(m) && (
+                <span
+                  className={cn("block truncate text-fg-muted", TYPE.small)}
+                >
+                  {metadata(m)}
+                </span>
+              )}
+            </span>
+            <Positions positions={m.positions} />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The first position, and "+2" for the rest (Page patterns › The list). */
+function Positions({ positions }: { positions: string[] }) {
+  if (positions.length === 0) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      <StatusLabel>{positions[0]}</StatusLabel>
+      {positions.length > 1 && (
+        <span title={positions.join(", ")}>
+          <StatusLabel>+{positions.length - 1}</StatusLabel>
+        </span>
+      )}
+    </span>
+  );
+}
+
+function copy(value: string) {
+  void navigator.clipboard.writeText(value).then(
+    () => toast.success("Copied."),
+    // Placeholder copy: not in DESIGN.md.
+    () => toast.error("Couldn't copy. Select the text instead."),
+  );
+}
+
+function CopyValue({ value, label }: { value: string | null; label: string }) {
+  // Copying needs JavaScript; without it the value is plain text to select.
+  const hydrated = useHydrated();
+  if (!value) return null;
+  if (!hydrated) return <span className="block truncate">{value}</span>;
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        copy(value);
+      }}
+      aria-label={`Copy ${label} ${value}`}
+      className="max-w-full truncate rounded-sm text-left hover:underline"
+    >
+      {value}
+    </button>
+  );
+}
+
+/** Desktop: a table in a box; a row picks the member. */
+function Table({
+  members,
+  picked,
+  onOpen,
+  onPick,
+  empty,
+}: {
+  members: RosterMember[];
+  picked: string | null;
+  onOpen: (m: RosterMember, e: MouseEvent) => void;
+  onPick: (id: string) => void;
+  empty: React.ReactNode;
+}) {
+  const head = cn("h-9 px-4 text-left font-semibold text-fg-muted", TYPE.label);
+  return (
+    <div className="overflow-x-auto rounded-md border border-border-default bg-canvas">
+      <table className="w-full border-collapse">
+        <thead className="bg-canvas-subtle">
+          <tr className="border-b border-border-default">
+            <th scope="col" className={head}>
+              Name
+            </th>
+            <th scope="col" className={head}>
+              Position
+            </th>
+            <th scope="col" className={head}>
+              PNM class
+            </th>
+            <th scope="col" className={head}>
+              Phone
+            </th>
+            <th scope="col" className={head}>
+              Email
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {members.length === 0 && (
+            <tr>
+              <td colSpan={5} className="px-4 py-3 text-fg-muted">
+                {empty}
+              </td>
+            </tr>
+          )}
+          {members.map((m) => {
+            const current = m.id === picked;
+            return (
+              <tr
+                key={m.id}
+                data-state={current ? "selected" : undefined}
+                onClick={() => onPick(m.id)}
+                className={cn(
+                  "h-11 cursor-pointer border-b border-border-muted last:border-b-0 hover:bg-control-hover",
+                  current && "bg-control-hover",
+                )}
+              >
+                <td className="px-4 py-2">
+                  <Link
+                    href={`/members/${m.id}`}
+                    aria-current={current || undefined}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpen(m, e);
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    <MemberAvatar initials={m.initials} size={24} />
+                    <span className="font-semibold whitespace-nowrap">
+                      {m.name}
+                    </span>
+                    {m.pronouns && (
+                      <span className={cn("text-fg-muted", TYPE.small)}>
+                        {m.pronouns}
+                      </span>
+                    )}
+                  </Link>
+                </td>
+                <td className="px-4 py-2">
+                  <Positions positions={m.positions} />
+                </td>
+                <td className="px-4 py-2 whitespace-nowrap">{m.pnmClass}</td>
+                <td className="px-4 py-2 whitespace-nowrap tabular-nums">
+                  <CopyValue value={m.phone} label="phone" />
+                </td>
+                <td className="max-w-64 px-4 py-2">
+                  <CopyValue value={m.email} label="email" />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** DESIGN.md › Components › Member cards. */
+export function Cards({
+  members,
+  total,
+  picked,
+  onOpen,
+  empty,
+}: {
+  members: RosterMember[];
+  total: number;
+  picked: string | null;
+  onOpen: (m: RosterMember, e: MouseEvent) => void;
+  empty: React.ReactNode;
+}) {
+  if (members.length === 0) return <Empty>{empty}</Empty>;
+  return (
+    <section aria-labelledby="cards-count">
+      <h2 id="cards-count" className={cn("mb-3", TYPE.sectionTitle)}>
+        {total === 1 ? "1 member" : `${total} members`}
+      </h2>
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fill,minmax(184px,1fr))] md:gap-4">
+        {members.map((m) => (
+          <li key={m.id} className="flex">
+            <Link
+              href={`/members/${m.id}`}
+              aria-current={m.id === picked || undefined}
+              onClick={(e) => onOpen(m, e)}
+              className={cn(
+                "flex w-full flex-col items-center rounded-md border border-border-default bg-canvas px-2 pt-4 pb-3 text-center hover:bg-control-hover md:px-3 md:pt-5 md:pb-4",
+                m.id === picked && "bg-control-hover",
+              )}
+            >
+              <MemberAvatar initials={m.initials} size={96} />
+              <span className="mt-3 font-semibold break-words">{m.name}</span>
+              {m.pronouns && (
+                <span
+                  className={cn("w-full truncate text-fg-muted", TYPE.small)}
+                >
+                  {m.pronouns}
+                </span>
+              )}
+              {m.pnmClass && (
+                <span
+                  className={cn("w-full truncate text-fg-muted", TYPE.small)}
+                >
+                  {m.pnmClass} PNM class
+                </span>
+              )}
+              {m.positions[0] && (
+                <span className="mt-2">
+                  <StatusLabel>{m.positions[0]}</StatusLabel>
+                </span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** DESIGN.md › Components › Table › Pagination, with All. */
+function Pagination({
+  size,
+  onSize,
+  from,
+  to,
+  total,
+  onPrevious,
+  onNext,
+}: {
+  size: PageSize;
+  onSize: (size: PageSize) => void;
+  from: number;
+  to: number;
+  total: number;
+  onPrevious?: () => void;
+  onNext?: () => void;
+}) {
+  return (
+    <div className="mt-4 flex items-center justify-between gap-4">
+      <label
+        className={cn("flex items-center gap-2 text-fg-muted", TYPE.small)}
+      >
+        Rows per page
+        <select
+          value={size}
+          onChange={(e) => onSize(e.target.value as PageSize)}
+          className="h-10 rounded-md border border-border-field bg-canvas px-2 text-fg-default lg:h-8"
+        >
+          {PAGE_SIZES.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex items-center gap-2">
+        <span className={cn("text-fg-muted tabular-nums", TYPE.small)}>
+          {from}–{to} of {total}
+        </span>
+        <button
+          type="button"
+          disabled={!onPrevious}
+          onClick={onPrevious}
+          className={buttonClass("default")}
+        >
+          Previous
+        </button>
+        <button
+          type="button"
+          disabled={!onNext}
+          onClick={onNext}
+          className={buttonClass("default")}
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Desktop: the chosen member's basics beside the list (Members (desktop) › Picking a member). */
+function ChosenMember({
+  member: m,
+  onClose,
+}: {
+  member: RosterMember;
+  onClose: () => void;
+}) {
+  return (
+    <aside aria-label="Chosen member" className="w-[296px] shrink-0">
+      <div className="relative rounded-md border border-border-default bg-canvas p-4">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className={buttonClass("invisible", "icon", "absolute top-2 right-2")}
+        >
+          <X aria-hidden />
+        </button>
+        <div className="flex flex-col items-center text-center">
+          <MemberAvatar initials={m.initials} size={96} />
+          <p className="mt-3 text-base leading-6 font-semibold">{m.name}</p>
+          {m.pronouns && (
+            <p className={cn("text-fg-muted", TYPE.small)}>{m.pronouns}</p>
+          )}
+          {(m.status || m.positions.length > 0) && (
+            <p className="mt-2 flex flex-wrap justify-center gap-2">
+              {m.status && <StatusLabel>{m.status.name}</StatusLabel>}
+              {m.positions.map((p) => (
+                <StatusLabel key={p}>{p}</StatusLabel>
+              ))}
+            </p>
+          )}
+        </div>
+        <ul className="mt-4 flex flex-col gap-2">
+          {m.pnmClass && <Fact icon={Users}>{m.pnmClass} PNM class</Fact>}
+          {m.phone && (
+            <Fact icon={Phone}>
+              <CopyValue value={m.phone} label="phone" />
+            </Fact>
+          )}
+          {m.email && (
+            <Fact icon={Mail}>
+              <CopyValue value={m.email} label="email" />
+            </Fact>
+          )}
+        </ul>
+        <Link
+          href={`/members/${m.id}`}
+          className={buttonClass("default", "control", "mt-4 w-full")}
+        >
+          <User aria-hidden />
+          View profile
+        </Link>
+      </div>
+    </aside>
+  );
+}
+
+function Fact({
+  icon: Icon,
+  children,
+}: {
+  icon: typeof Users;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className="flex min-w-0 items-center gap-3">
+      <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
+      <span className="min-w-0 truncate">{children}</span>
+    </li>
+  );
+}

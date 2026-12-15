@@ -2,7 +2,7 @@ import { ChevronRight, ClipboardList, Plus } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
-import { small } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { RequirementLabel } from "@/components/requirement-label";
 import { cn } from "@/lib/utils";
@@ -60,7 +60,7 @@ export default async function RequirementsPage({ searchParams }: Props) {
         <div className="mb-4">
           <TermSelect value={term.id} terms={terms} />
           {!editable && (
-            <p className={cn("mt-1 text-fg-muted", small)}>
+            <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
               Past terms can&apos;t be changed.
             </p>
           )}
@@ -138,11 +138,11 @@ async function List({
             >
               <span className="min-w-0 flex-1">
                 <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
-                <span className={cn("mt-1 block text-fg-muted", small)}>
+                <span className={cn("mt-1 block text-fg-muted", TYPE.small)}>
                   {KIND_WORDS[r.kind]}
                 </span>
                 {outsideCreditLine(r) && (
-                  <span className={cn("block text-fg-muted", small)}>
+                  <span className={cn("block text-fg-muted", TYPE.small)}>
                     {outsideCreditLine(r)}
                   </span>
                 )}

@@ -96,7 +96,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
   {
     heading: "Chapter",
     items: [
-      { label: "Members", href: "/members", icon: "users" },
+      { label: "Members", href: "/members", icon: "users", feature: "roster" },
       { label: "Leaderboards", href: "/leaderboards", icon: "list-ordered" },
       { label: "Shared files", href: "/files", icon: "folder" },
       { label: "Announcements", href: "/announcements", icon: "megaphone" },
@@ -165,6 +165,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         icon: "user-plus",
         anyOf: [
           "invite-and-import-members",
+          "manage-the-roster",
           "edit-member-details",
           "change-a-members-status",
           "remove-members",

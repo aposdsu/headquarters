@@ -3,7 +3,8 @@
 import { Check, ChevronDown } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
-import { fieldClass, small, type FieldProps } from "./field";
+import { fieldClass, type FieldControlProps } from "./field";
+import { TYPE } from "./type";
 
 // shadcn/ui's Select, styled from DESIGN.md › Components › Fields and Which
 // control to use: a field-shaped button that opens a list, each option's
@@ -19,7 +20,7 @@ export function Select({
   error,
   className,
   ...field
-}: Partial<FieldProps> & {
+}: Partial<FieldControlProps> & {
   /** For a select with no visible label. */
   "aria-label"?: string;
   value: string;
@@ -62,7 +63,7 @@ export function Select({
                 <span className="flex flex-col">
                   <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
                   {o.description && (
-                    <span className={cn("text-fg-muted", small)}>
+                    <span className={cn("text-fg-muted", TYPE.small)}>
                       {o.description}
                     </span>
                   )}

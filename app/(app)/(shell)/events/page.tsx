@@ -1,12 +1,13 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import { refreshBusyTimes } from "@/server/google/busy-times";
 import {
   loadOwnEvents,
   type GoogleEvent,
@@ -68,6 +69,10 @@ async function EventsBody({ searchParams }: Props) {
     reading && access
       ? await loadOwnEvents(db, access.memberId, { from, to })
       : null;
+
+  // Opening Events is using HQ: keep the busy times behind the free-time heat
+  // map up to date (#114).
+  if (reading && access) after(() => refreshBusyTimes(db, access.memberId));
 
   let google: GoogleState = null;
   let days: Day[] = [];

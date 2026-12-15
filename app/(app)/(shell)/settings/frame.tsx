@@ -4,6 +4,7 @@ import {
   Calendar,
   CalendarRange,
   ChevronRight,
+  Link2,
   Lock,
   PanelLeft,
   Settings,
@@ -24,6 +25,7 @@ const GROUP_ICONS = {
   calendar: Calendar,
   settings: Settings,
   "panel-left": PanelLeft,
+  "link-2": Link2,
   users: Users,
   "calendar-range": CalendarRange,
 };
@@ -155,7 +157,14 @@ export function SettingsList({ groups: all }: { groups: SettingsGroup[] }) {
                       <span className="block text-[15px] leading-5 font-semibold">
                         {g.label}
                       </span>
-                      <span className="block truncate text-[13px] leading-[18px] text-fg-muted">
+                      <span
+                        className={cn(
+                          "block truncate text-[13px] leading-[18px]",
+                          g.tone === "danger"
+                            ? "font-semibold text-danger-fg"
+                            : "text-fg-muted",
+                        )}
+                      >
                         {g.summary}
                       </span>
                     </span>

@@ -9,7 +9,8 @@ import { DurationField } from "@/components/duration-field";
 import { RequirementLabel } from "@/components/requirement-label";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Field, fieldClass, small } from "@/components/ui/field";
+import { Field, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { parseDuration } from "@/lib/duration";
@@ -277,7 +278,7 @@ export function RequirementForm({
             hint="Its calendar and credit labels use this color."
           />
           <div className="mt-2 flex items-center gap-2">
-            <span className={cn("text-fg-muted", small)}>Preview</span>
+            <span className={cn("text-fg-muted", TYPE.small)}>Preview</span>
             <RequirementLabel color={color}>
               {name.trim() || "…"} {kind === "hours" ? "3h" : "1"}
             </RequirementLabel>
@@ -310,7 +311,7 @@ export function RequirementForm({
         <p className="font-semibold">
           Parts <span className="font-normal text-fg-muted">Optional</span>
         </p>
-        <p id="parts-hint" className={cn("mt-1 text-fg-muted", small)}>
+        <p id="parts-hint" className={cn("mt-1 text-fg-muted", TYPE.small)}>
           Split it into named parts, like Chapter, Campus and Community. Each
           credit goes to one part.
         </p>
@@ -381,7 +382,7 @@ export function RequirementForm({
             </span>
             <span
               id="blocked-hint"
-              className={cn("block text-fg-muted", small)}
+              className={cn("block text-fg-muted", TYPE.small)}
             >
               Credit for it then comes only from events.
             </span>
@@ -502,7 +503,7 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   return (
     <section className="mt-8 border-t border-border-default pt-6">
       <h2 className="text-base leading-6 font-semibold">Delete requirement</h2>
-      <p className={cn("mt-1 text-fg-muted", small)}>
+      <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
         Its credit and required amounts are deleted for every term.
       </p>
       <Button

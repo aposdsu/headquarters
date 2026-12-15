@@ -11,6 +11,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -32,11 +33,21 @@ export const members = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
-    // Officers can add a member who has no email yet (#50).
+    // Shown everywhere in place of the first name. Read names
+    // through server/members/name.ts, never these columns directly.
+    preferredFirstName: text("preferred_first_name"),
+    // "he/him", "she/her", "they/them" or the member's own words.
+    pronouns: text("pronouns"),
+    // Officers can add a member who has no email yet. Profiles show it
+    // as the contact email.
     email: text("email"),
     // Set when Gmail reported the email undelivered (#32): HQ sends nothing to
     // it until an officer saves a corrected address.
     emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
+    phone: text("phone"),
+    // The birthday without its year, which profiles never show.
+    birthdayMonth: smallint("birthday_month"),
+    birthdayDay: smallint("birthday_day"),
     // The account they sign in with, once they have one (GLOSSARY: Account).
     accountId: text("account_id")
       .unique()
@@ -47,7 +58,14 @@ export const members = pgTable(
       .$defaultFn(now),
   },
   // One member per email, whatever its letter case.
-  (t) => [uniqueIndex("members_email_unique").on(sql`lower(${t.email})`)],
+  (t) => [
+    uniqueIndex("members_email_unique").on(sql`lower(${t.email})`),
+    // A month and day that exist in some year (February 29 included), or neither.
+    check(
+      "members_birthday",
+      sql`(${t.birthdayMonth} is null and ${t.birthdayDay} is null) or (${t.birthdayMonth} between 1 and 12 and ${t.birthdayDay} between 1 and 31 and make_date(2000, ${t.birthdayMonth}, ${t.birthdayDay}) is not null)`,
+    ),
+  ],
 );
 
 // Better Auth's tables (docs/adr/0002). Property names are the ones Better
@@ -572,6 +590,11 @@ export const googleConnections = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
+    // The admin who signed in as the account. Empty once that member's
+    // account is deleted.
+    connectedBy: uuid("connected_by").references(() => members.id, {
+      onDelete: "set null",
+    }),
     // Set when Google revoked the token. HQ makes no calls for the account
     // until an admin connects it again, and its outbox rows wait.
     brokenAt: timestamp("broken_at", { withTimezone: true }),
@@ -698,6 +721,35 @@ export const hiddenGoogleCalendars = pgTable(
     calendarId: text("calendar_id").notNull(),
   },
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
+);
+
+// When each connected member's calendars were last read for the free-time
+// heat map (#114, docs/adr/0008). Used to read a member again only when their
+// times are an hour old; disconnecting deletes it with their busy times.
+export const memberBusySync = pgTable("member_busy_sync", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  syncedAt: timestamp("synced_at", { withTimezone: true })
+    .notNull()
+    .$defaultFn(now),
+});
+
+// A member's busy times, start and end only (never a title, place or guest),
+// for the next 8 weeks. `calendarId` says which Google calendar it came from,
+// so hiding that calendar leaves its times out of the counts at once.
+export const memberBusyTimes = pgTable(
+  "member_busy_times",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    calendarId: text("calendar_id").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("member_busy_times_member_idx").on(t.memberId, t.startsAt)],
 );
 
 /**

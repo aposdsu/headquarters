@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import {
   appName,
   CHAPTER_SETTING_DEFAULTS,
@@ -9,8 +10,17 @@ import {
 import { getDb } from "@/server/db";
 import { accounts, members, storedFiles } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
+import { refreshBusyTimesIfStale } from "@/server/google/busy-times";
 import { FEATURES, type Feature } from "@/server/features/list";
+import { mayManageGoogle } from "@/server/google/guard";
+import { loadGoogleStatus } from "@/server/google/status";
+import { googleWarning, type GoogleWarning } from "@/server/google/warning";
 import { buildMenu, type MenuGroup } from "@/server/menu";
+import {
+  memberInitials,
+  memberName,
+  memberNameColumns,
+} from "@/server/members/name";
 import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
@@ -24,8 +34,12 @@ export type Shell = {
   /** A link to the chapter's uploaded logo, or null for the placeholder mark. */
   logoUrl: string | null;
   menu: MenuGroup[];
+  /** Whether "Your profile" shows: profiles are behind the roster switch. */
+  profileOn: boolean;
   member: { name: string; initials: string; email: string };
   collapsed: boolean;
+  /** The admins' warning, for someone who can reconnect Google; null if nothing is broken. */
+  googleWarning: GoogleWarning | null;
 };
 
 /** What the shell shows the signed-in member, or null when nobody is. */
@@ -40,8 +54,7 @@ export async function loadShell(): Promise<Shell | null> {
       getMenuSettings(db),
       db
         .select({
-          firstName: members.firstName,
-          lastName: members.lastName,
+          ...memberNameColumns,
           email: accounts.email,
         })
         .from(members)
@@ -53,6 +66,11 @@ export async function loadShell(): Promise<Shell | null> {
   const on = new Set<Feature>();
   for (const { name } of FEATURES) {
     if (await isOn(db, name, access)) on.add(name);
+  }
+  // Using HQ refreshes the busy times behind the free-time heat map, after the
+  // page is sent and at most once an hour (#114).
+  if (on.has("calendar-reading")) {
+    after(() => refreshBusyTimesIfStale(db, actor.memberId));
   }
   // The shell writes it into a <style> tag, so only ever a #RRGGBB color.
   const color = /^#[0-9a-f]{6}$/i.test(settings.color)
@@ -71,12 +89,16 @@ export async function loadShell(): Promise<Shell | null> {
       },
       menuSettings,
     ),
+    profileOn: on.has("roster"),
     member: {
-      name: `${member.firstName} ${member.lastName}`,
-      initials: `${member.firstName[0]}${member.lastName[0]}`,
+      name: memberName(member),
+      initials: memberInitials(member),
       email: member.email,
     },
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
+    googleWarning: (await mayManageGoogle(db, access))
+      ? googleWarning(await loadGoogleStatus(db))
+      : null,
   };
 }
 
