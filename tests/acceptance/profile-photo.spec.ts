@@ -1,7 +1,8 @@
-import type { Browser, Page, Route } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { storedFiles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { r2URL } from "../support/ports";
 import { test, expect } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -27,10 +28,10 @@ import {
 // photo". Saving shows the toast "Photo saved."; removing asks "Remove your
 // photo?" and shows "Photo removed.".
 //
-// The browser sends each copy straight to storage with a signed link. These
-// tests answer those requests themselves (uploads() below), so they read the
-// exact bytes HQ would store. The server still checks each upload exists when
-// the photo is saved, so the e2e server needs a storage the checks can reach.
+// The browser sends each copy straight to the fake storage (fake-r2-server.ts)
+// with a signed link. uploads() notes the keys a test's browser sent to and
+// reads the stored bytes back from the fake, so the tests see exactly what HQ
+// stored. The fake is shared, so tests only look at their own keys.
 //
 // Manual checks: the circle's 2px white border and the dimmed outside, the
 // slider's look, pinch zoom on a real phone.
@@ -148,33 +149,41 @@ async function inspect(browser: Browser, bytes: Buffer) {
   }
 }
 
-type Sent = { bodies: Buffer[] };
+type Sent = { keys: string[]; read: () => Promise<Buffer[]> };
 
 /**
- * Answers the browser's direct-to-storage requests (the signed links) and keeps
- * what was sent. `fail` makes them fail instead.
+ * Watches the browser's direct uploads to the fake storage and remembers the
+ * keys it sent to, so a test reads back exactly its own files. `fail` makes
+ * those requests fail instead.
  */
 async function uploads(page: Page, fail = false): Promise<Sent> {
-  const sent: Sent = { bodies: [] };
-  const cors = {
-    "access-control-allow-origin": "*",
-    "access-control-allow-methods": "PUT, GET, HEAD, OPTIONS",
-    "access-control-allow-headers": "*",
+  const sent: Sent = {
+    keys: [],
+    read: async () =>
+      Promise.all(
+        sent.keys.map(async (key) => {
+          const res = await fetch(
+            `${r2URL}/__fake/object/${encodeURIComponent(key)}`,
+          );
+          expect(res.status, key).toBe(200);
+          return Buffer.from(await res.arrayBuffer());
+        }),
+      ),
   };
-  await page.route(
-    (url) => url.searchParams.has("X-Amz-Signature"),
-    async (route: Route) => {
-      const request = route.request();
-      if (request.method() === "OPTIONS") {
-        return route.fulfill({ status: 204, headers: cors });
-      }
-      if (fail) return route.fulfill({ status: 500, headers: cors });
-      if (request.method() === "PUT") {
-        sent.bodies.push(request.postDataBuffer() ?? Buffer.alloc(0));
-      }
-      return route.fulfill({ status: 200, headers: cors, body: "" });
-    },
-  );
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin !== r2URL || request.method() !== "PUT") return;
+    // The path is /<bucket>/<key>.
+    sent.keys.push(
+      decodeURIComponent(url.pathname.split("/").slice(2).join("/")),
+    );
+  });
+  if (fail) {
+    await page.route(
+      (url) => url.origin === r2URL,
+      (route) => route.abort(),
+    );
+  }
   return sent;
 }
 
@@ -274,7 +283,7 @@ test("Confirm a member adds a photo from Edit profile: the crop opens with its c
     page.getByRole("button", { name: "Remove photo" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Add photo" })).toHaveCount(0);
-  expect(sent.bodies).toHaveLength(2);
+  expect(sent.keys).toHaveLength(2);
   await shot(page, testInfo, "photo-saved");
 });
 
@@ -294,9 +303,9 @@ test("Confirm the saved copies are a 512 and a 128 pixel square JPEG at high qua
   await click(cropDialog(page).getByRole("button", { name: "Save photo" }));
   await expect(page.getByText("Photo saved.")).toBeVisible();
 
-  expect(sent.bodies).toHaveLength(2);
+  expect(sent.keys).toHaveLength(2);
   const sizes: number[] = [];
-  for (const body of sent.bodies) {
+  for (const body of await sent.read()) {
     const { width, height } = await inspect(browser, body);
     expect(width).toBe(height);
     sizes.push(width);
@@ -372,8 +381,8 @@ test("Confirm the crop never shows an empty edge, however far the photo is dragg
   await click(dialog.getByRole("button", { name: "Save photo" }));
   await expect(page.getByText("Photo saved.")).toBeVisible();
 
-  expect(sent.bodies).toHaveLength(2);
-  for (const body of sent.bodies) {
+  expect(sent.keys).toHaveLength(2);
+  for (const body of await sent.read()) {
     const { edges } = await inspect(browser, body);
     // The photo is light everywhere; an empty edge would come out dark.
     for (const luminance of edges) expect(luminance).toBeGreaterThan(120);
@@ -409,7 +418,7 @@ test("Confirm the photo can be zoomed to its limit with the slider and the keybo
   for (let i = 0; i < 200; i++) await page.keyboard.press("ArrowUp");
   await click(dialog.getByRole("button", { name: "Save photo" }));
   await expect(page.getByText("Photo saved.")).toBeVisible();
-  for (const body of sent.bodies) {
+  for (const body of await sent.read()) {
     const { edges } = await inspect(browser, body);
     for (const luminance of edges) expect(luminance).toBeGreaterThan(120);
   }
@@ -430,7 +439,7 @@ test("Confirm Cancel closes the crop without saving or uploading anything", asyn
   await expect(cropDialog(page)).toBeHidden();
   await expect(page.getByText("Photo saved.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add photo" })).toBeVisible();
-  expect(sent.bodies).toHaveLength(0);
+  expect(sent.keys).toHaveLength(0);
 });
 
 test("Confirm 'Choose another photo' reopens the chooser and the new choice replaces the one in the crop", async ({
@@ -491,7 +500,7 @@ test("Confirm a file that isn't a photo shows 'Choose a photo: a JPG, PNG, HEIC 
   await expect(
     dialog.getByRole("button", { name: "Save photo" }),
   ).toBeEnabled();
-  expect(sent.bodies).toHaveLength(0);
+  expect(sent.keys).toHaveLength(0);
 });
 
 test("Confirm a photo over 20 MB shows 'That photo is 24 MB. Choose one up to 20 MB.' in the crop", async ({
@@ -517,7 +526,7 @@ test("Confirm a photo over 20 MB shows 'That photo is 24 MB. Choose one up to 20
   const save = dialog.getByRole("button", { name: "Save photo" });
   if (await save.count()) await expect(save).toBeDisabled();
   await shot(page, testInfo, "photo-too-big");
-  expect(sent.bodies).toHaveLength(0);
+  expect(sent.keys).toHaveLength(0);
 });
 
 test("Confirm a failed save shows 'Your photo didn't save. Try again.' and the crop stays open", async ({
