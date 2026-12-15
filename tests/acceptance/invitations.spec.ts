@@ -403,6 +403,8 @@ test("Confirm resending a waiting invitation from its menu and an expired one fr
   await expect(page.getByText(toast)).toBeVisible();
   await expect(invitationRow(page, waiting.name)).toBeVisible();
 
+  // The first toast has to be gone, or it would pass for the second one.
+  await expect(page.getByText(toast)).toHaveCount(0, { timeout: 15_000 });
   // An expired one has Resend, and is waiting again afterwards.
   await click(
     invitationRow(page, expired.name).getByRole("button", {
@@ -410,7 +412,7 @@ test("Confirm resending a waiting invitation from its menu and an expired one fr
       exact: true,
     }),
   );
-  await expect(page.getByText(toast).last()).toBeVisible();
+  await expect(page.getByText(toast)).toBeVisible();
   await page.reload();
   await expect(
     invitationRow(page, expired.name).getByText("Waiting", { exact: true }),
