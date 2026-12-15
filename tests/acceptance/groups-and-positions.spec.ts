@@ -429,7 +429,7 @@ test("Confirm Groups and positions is in the Officer group of the menu for someo
 // page; a member who holds the position this term but has no permission to
 // manage groups opens the page by its address and sees the account read only
 // (no "Change", "Set an account" or "Remove account"); the chapter's Google
-// Workspace domain is aposdsu.org.
+// Workspace domain is example.org.
 
 async function openPosition(page: Page, groupUrl: string, name: string) {
   await page.goto(groupUrl);
@@ -440,7 +440,7 @@ async function openPosition(page: Page, groupUrl: string, name: string) {
 
 async function workspaceDomain() {
   await getDb().$client.query(
-    "insert into chapter_settings (name, value) values ('workspaceDomain', 'aposdsu.org') on conflict (name) do nothing",
+    "insert into chapter_settings (name, value) values ('workspaceDomain', 'example.org') on conflict (name) do nothing",
   );
 }
 
@@ -517,25 +517,25 @@ test("Confirm an admin sets a position's chapter Google account, an address outs
   await form.getByLabel("Chapter Google account").fill(`h${t}@gmail.com`);
   await click(form.getByRole("button", { name: "Save" }));
   await expect(form).toContainText(
-    "Use an @aposdsu.org address. HQ can't use accounts outside the chapter's Google Workspace.",
+    "Use an @example.org address. HQ can't use accounts outside the chapter's Google Workspace.",
   );
   await shot(page, testInfo, "position-account-outside-domain");
 
-  await form.getByLabel("Chapter Google account").fill(`h${t}@aposdsu.org`);
+  await form.getByLabel("Chapter Google account").fill(`h${t}@example.org`);
   await click(form.getByRole("button", { name: "Save" }));
   await expect(form).toBeHidden();
-  await expect(main(page).getByText(`h${t}@aposdsu.org`)).toBeVisible();
+  await expect(main(page).getByText(`h${t}@example.org`)).toBeVisible();
   await shot(page, testInfo, "position-account-saved");
 
   await page.reload();
-  await expect(main(page).getByText(`h${t}@aposdsu.org`)).toBeVisible();
+  await expect(main(page).getByText(`h${t}@example.org`)).toBeVisible();
 
   await click(page.getByRole("button", { name: "Change" }));
   await click(dialog(page).getByRole("button", { name: "Remove account" }));
   const confirm = dialog(page);
   await expect(confirm).toContainText("Remove the position account?");
   await click(confirm.getByRole("button", { name: "Cancel" }));
-  await expect(main(page).getByText(`h${t}@aposdsu.org`)).toBeVisible();
+  await expect(main(page).getByText(`h${t}@example.org`)).toBeVisible();
 
   await click(page.getByRole("button", { name: "Change" }));
   await click(dialog(page).getByRole("button", { name: "Remove account" }));
@@ -564,7 +564,7 @@ test("Confirm a holder of the position without permission to manage groups sees 
   );
   await getDb().$client.query(
     "update positions set account_email = $2 where id = $1",
-    [id, `s${t}@aposdsu.org`],
+    [id, `s${t}@example.org`],
   );
   const groupId = (
     await getDb().$client.query(
@@ -576,7 +576,7 @@ test("Confirm a holder of the position without permission to manage groups sees 
   await context.clearCookies();
   await signIn(context, holder.email);
   await page.goto(`/groups/${groupId}/positions/${id}`);
-  await expect(main(page).getByText(`s${t}@aposdsu.org`)).toBeVisible();
+  await expect(main(page).getByText(`s${t}@example.org`)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Copy address" }),
   ).toBeVisible();

@@ -621,7 +621,7 @@ describe("the groups-and-positions feature switch", () => {
 //     switch. An address outside the chapter's Google Workspace domain (the
 //     chapter setting workspaceDomain; none set means nothing is inside it) is
 //     { ok: false, error: "invalid-input", fieldErrors: { email: [message] } }
-//     with the message "Use an @aposdsu.org address. HQ can't use accounts
+//     with the message "Use an @example.org address. HQ can't use accounts
 //     outside the chapter's Google Workspace." and nothing is saved.
 
 describe("permissions across terms", () => {
@@ -755,9 +755,9 @@ describe("permissions across terms", () => {
 
 describe("a position's chapter Google account", () => {
   const MESSAGE =
-    "Use an @aposdsu.org address. HQ can't use accounts outside the chapter's Google Workspace.";
+    "Use an @example.org address. HQ can't use accounts outside the chapter's Google Workspace.";
 
-  async function accountWorld(domain: string | null = "aposdsu.org") {
+  async function accountWorld(domain: string | null = "example.org") {
     const w = await world();
     if (domain) {
       await w.insert(w.s.chapterSettings, {
@@ -777,21 +777,21 @@ describe("a position's chapter Google account", () => {
     return { w, position, stored };
   }
 
-  it("Confirm an admin sets leadership@aposdsu.org as a position's account, it is saved with an audit entry, and removing it clears it", async () => {
+  it("Confirm an admin sets leadership@example.org as a position's account, it is saved with an audit entry, and removing it clears it", async () => {
     const { w, position, stored } = await accountWorld();
     const before = (await w.auditRows()).length;
     const r = await w.actions.setPositionAccount(w.db, w.actor, {
       positionId: position.id,
-      email: "leadership@aposdsu.org",
+      email: "leadership@example.org",
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
-    expect(await stored()).toBe("leadership@aposdsu.org");
+    expect(await stored()).toBe("leadership@example.org");
     expect((await w.auditRows()).length).toBe(before + 1);
 
     // The domain is compared without regard to case.
     const again = await w.actions.setPositionAccount(w.db, w.actor, {
       positionId: position.id,
-      email: "Chair@APOSDSU.org",
+      email: "Chair@EXAMPLE.org",
     });
     expect(again.ok, JSON.stringify(again)).toBe(true);
 
@@ -806,12 +806,12 @@ describe("a position's chapter Google account", () => {
     const { w, position, stored } = await accountWorld();
     await w.actions.setPositionAccount(w.db, w.actor, {
       positionId: position.id,
-      email: "leadership@aposdsu.org",
+      email: "leadership@example.org",
     });
     for (const email of [
       "leadership@gmail.com",
-      "leadership@evilaposdsu.org",
-      "leadership@aposdsu.org.example.com",
+      "leadership@evilexample.org",
+      "leadership@example.org.example.com",
       "not an address",
     ]) {
       const r = await w.actions.setPositionAccount(w.db, w.actor, {
@@ -820,7 +820,7 @@ describe("a position's chapter Google account", () => {
       });
       expect(r.ok, email).toBe(false);
       expect(r.error, email).toBe("invalid-input");
-      expect(await stored(), email).toBe("leadership@aposdsu.org");
+      expect(await stored(), email).toBe("leadership@example.org");
     }
     const outside = await w.actions.setPositionAccount(w.db, w.actor, {
       positionId: position.id,
@@ -833,7 +833,7 @@ describe("a position's chapter Google account", () => {
     const { w, position, stored } = await accountWorld(null);
     const r = await w.actions.setPositionAccount(w.db, w.actor, {
       positionId: position.id,
-      email: "leadership@aposdsu.org",
+      email: "leadership@example.org",
     });
     expect(r.ok).toBe(false);
     expect(await stored()).toBeNull();
@@ -847,7 +847,7 @@ describe("a position's chapter Google account", () => {
     expect(
       await w.actions.setPositionAccount(w.db, outsider, {
         positionId: position.id,
-        email: "leadership@aposdsu.org",
+        email: "leadership@example.org",
       }),
     ).toEqual({ ok: false, error: "forbidden" });
     expect(
@@ -862,7 +862,7 @@ describe("a position's chapter Google account", () => {
     expect(
       await w.actions.setPositionAccount(w.db, w.actor, {
         positionId: position.id,
-        email: "leadership@aposdsu.org",
+        email: "leadership@example.org",
       }),
     ).toEqual({ ok: false, error: "not-found" });
     expect(
