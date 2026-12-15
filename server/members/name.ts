@@ -2,11 +2,11 @@ import { inArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
 
-// A member's name as HQ shows it, on every screen and in every email
-// (GLOSSARY › Preferred first name; brief: "HQ shows the preferred first name
-// everywhere it shows a name"). Nothing else in HQ builds a name from the
-// members table's columns: read them through this file, so a later change to
-// how names show (a middle name, say) changes every screen at once.
+// A member's name as HQ shows it, on every screen and in every email: their
+// preferred first name (or their first name when they haven't given one),
+// then their last name. Nothing else in HQ builds a name from the members
+// table's columns: read names through this file, so a later change to how
+// names show (a middle name, say) changes every screen at once.
 //
 // - Have the row already? `memberName(row)` and `memberInitials(row)`.
 // - Have ids? `loadMemberNames(db, ids)`: one query for any number of them.

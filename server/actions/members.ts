@@ -6,7 +6,7 @@ import { memberName, memberNameColumns } from "../members/name.ts";
 import { termForToday } from "../terms.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
-// Member profiles and the roster (#50). Adding a member by hand needs
+// Member profiles and the roster. Adding a member by hand needs
 // "Manage the roster"; a member edits their own profile without it.
 // Placeholder copy throughout: the brief and DESIGN.md word none of these
 // messages.
@@ -32,7 +32,7 @@ export const addMember = defineAction({
   name: "members.add",
   input: z.object({
     // The new member's id, made once by the form, so a double submit or a
-    // retry adds one member (engineering-principles.md › idempotency).
+    // retry adds one member.
     id: z.uuid().optional(),
     firstName: name("first name"),
     lastName: name("last name"),

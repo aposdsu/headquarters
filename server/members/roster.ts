@@ -17,7 +17,7 @@ import {
   type MemberName,
 } from "./name.ts";
 
-// What the Members page and profiles read (#50). Reading isn't an action:
+// What the Members page and profiles read. Reading isn't an action:
 // nothing changes and nothing goes in the audit log. Contact phone and email
 // show to every member to start (DESIGN.md › Members and access › Profile
 // fields › Starting values); once each field has its own setting, these read
@@ -28,7 +28,7 @@ export type RosterMember = MemberName & {
   status: { id: string; name: string } | null;
   /** The positions they hold this term, by group and then name. */
   positions: string[];
-  /** Holds a position in the executive board this term (GLOSSARY › Officer). */
+  /** Holds a position in the executive board this term: an officer. */
   isOfficer: boolean;
   /** Their PNM class by its term ("Fall 2025"): the first term HQ has a status for them in. */
   pnmClass: string | null;
@@ -77,7 +77,7 @@ export async function loadRoster(db: Database): Promise<Roster> {
 
 /** The chapter's account types, which the roster calls statuses. */
 export function loadStatuses(db: Database) {
-  // ponytail: by name until account types have the chapter's own order (#49).
+  // ponytail: by name until account types have the chapter's own order.
   return db
     .select({ id: accountTypes.id, name: accountTypes.name })
     .from(accountTypes)

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { MembersExamples } from "./examples";
 
-// Test-only: the Members page's components (#50), for the screenshot tests.
+// Test-only: the Members page's components, for the screenshot tests.
 export const instant = false;
 export default async function MembersExamplesPage() {
   await connection();

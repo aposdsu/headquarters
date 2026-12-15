@@ -78,7 +78,7 @@ export async function search(
   const text = q.trim().toLowerCase();
   if (!text) return [];
   const finders: Record<SearchType, () => Promise<Found[]>> = {
-    // Results open profiles, so they need the Members feature (#50).
+    // Results open profiles, so they need the Members feature.
     members: async () =>
       (await isOn(db, "roster", access)) ? findMembers(db, text, status) : [],
     groups: () => findGroups(db, text),

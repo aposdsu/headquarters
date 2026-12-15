@@ -32,12 +32,12 @@ export const members = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
-    // Shown everywhere in place of the first name (GLOSSARY). Read names
+    // Shown everywhere in place of the first name. Read names
     // through server/members/name.ts, never these columns directly.
     preferredFirstName: text("preferred_first_name"),
     // "he/him", "she/her", "they/them" or the member's own words.
     pronouns: text("pronouns"),
-    // Officers can add a member who has no email yet (#50). Profiles show it
+    // Officers can add a member who has no email yet. Profiles show it
     // as the contact email.
     email: text("email"),
     phone: text("phone"),
