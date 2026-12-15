@@ -15,6 +15,7 @@ import {
   signInMethods,
   storedFiles,
 } from "../db/schema.ts";
+import { isOn } from "../features/check.ts";
 import { sendAgain } from "../invitations.ts";
 import { removeStoredFile } from "../storage/files.ts";
 import { confirmUpload } from "./files.ts";
@@ -290,7 +291,9 @@ export const changeMemberEmail = defineAction({
       .returning(memberNameColumns);
     if (!member) throw new NotFound("That member");
     // Someone who hasn't accepted their invitation, such as a person imported
-    // without an email, is invited at the address just saved.
+    // without an email, is invited at the address just saved, but only for an
+    // officer who has invitations switched on: the switch is what stops HQ
+    // emailing real people before launch.
     const [pending] = await tx
       .select({ id: invitations.id })
       .from(invitations)
@@ -300,7 +303,12 @@ export const changeMemberEmail = defineAction({
           isNull(invitations.acceptedAt),
         ),
       );
-    if (pending) await sendAgain(tx, pending.id, actor.memberId);
+    if (
+      pending &&
+      (await isOn(tx, "invitations", await loadAccess(tx, actor.memberId)))
+    ) {
+      await sendAgain(tx, pending.id, actor.memberId);
+    }
     return { id: member.id, name: memberName(member) };
   },
   // The member's name only, never the address.
