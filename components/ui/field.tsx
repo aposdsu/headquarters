@@ -26,6 +26,7 @@ export function Field({
   optional = false,
   hint,
   error,
+  below,
   children,
 }: {
   id: string;
@@ -34,9 +35,17 @@ export function Field({
   optional?: boolean;
   hint?: string;
   error?: string;
+  /**
+   * A line under the control, such as the chosen option's description or
+   * what a duration field read. An error takes its place.
+   */
+  below?: ReactNode;
   children: (props: FieldControlProps) => ReactNode;
 }) {
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`]
+  const describedBy = [
+    hint && `${id}-hint`,
+    error ? `${id}-error` : below ? `${id}-below` : null,
+  ]
     .filter(Boolean)
     .join(" ");
   return (
@@ -59,7 +68,18 @@ export function Field({
           "aria-invalid": error ? true : undefined,
         })}
       </div>
-      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+      {error ? (
+        <FieldError id={`${id}-error`}>{error}</FieldError>
+      ) : (
+        below && (
+          <p
+            id={`${id}-below`}
+            className={cn("mt-1 text-fg-muted", TYPE.small)}
+          >
+            {below}
+          </p>
+        )
+      )}
     </div>
   );
 }

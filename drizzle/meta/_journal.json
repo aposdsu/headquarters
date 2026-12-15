@@ -134,6 +134,13 @@
       "when": 1797305715028,
       "tag": "0018_member_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797306865861,
+      "tag": "0019_requirements",
+      "breakpoints": true
     }
   ]
 }

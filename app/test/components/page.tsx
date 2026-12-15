@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { RequirementExamples } from "./requirement-examples";
 
 // Test-only: fixed examples of HQ's components, for the screenshot tests in
 // tests/screenshots/ (#22). Each UI ticket adds examples of its own components
@@ -24,6 +25,7 @@ export default async function ComponentExamplesPage() {
       >
         <p>Fixture example</p>
       </section>
+      <RequirementExamples />
     </main>
   );
 }

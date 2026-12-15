@@ -9,6 +9,13 @@ test("fixture example", async ({ page }) => {
   await expect(page.getByTestId("fixture")).toHaveScreenshot("fixture.png");
 });
 
+for (const id of ["requirement-labels", "color-field", "duration-field"]) {
+  test(`requirements: ${id}`, async ({ page }) => {
+    await page.goto("/test/components");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
 test("signed-in shell: app bar and tab bar", async ({ page }) => {
   await page.goto("/test/components/shell");
   await expect(page).toHaveScreenshot("shell.png");

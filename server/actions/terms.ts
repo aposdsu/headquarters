@@ -3,9 +3,11 @@ import { z } from "zod";
 import { termRange } from "../../lib/term-dates.ts";
 import type { Database } from "../db/index.ts";
 import {
+  credits,
   grants,
   memberAccountTypes,
   positionHolders,
+  requirementTerms,
   terms,
 } from "../db/schema.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
@@ -176,7 +178,12 @@ export async function termUsage(
   termId: string,
 ): Promise<{ label: string; count: number }[]> {
   const n = async (
-    table: typeof grants | typeof positionHolders | typeof memberAccountTypes,
+    table:
+      | typeof grants
+      | typeof positionHolders
+      | typeof memberAccountTypes
+      | typeof requirementTerms
+      | typeof credits,
   ) => {
     const [row] = await db
       .select({ n: count() })
@@ -188,6 +195,9 @@ export async function termUsage(
     { label: "members' account types", count: await n(memberAccountTypes) },
     { label: "positions held", count: await n(positionHolders) },
     { label: "grants", count: await n(grants) },
+    // Placeholder copy, like the labels above.
+    { label: "requirements", count: await n(requirementTerms) },
+    { label: "credits", count: await n(credits) },
   ];
   return rows.filter((r) => r.count > 0);
 }
