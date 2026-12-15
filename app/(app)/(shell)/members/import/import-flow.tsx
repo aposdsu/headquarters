@@ -395,7 +395,7 @@ export function ImportFlow({
                           {RESULT[r.result].text}
                         </StatusLabel>
                       </td>
-                      <td className="px-4 py-2">
+                      <td className="px-4 py-2 whitespace-nowrap">
                         {r.email || <span className="text-fg-muted">—</span>}
                       </td>
                     </tr>
