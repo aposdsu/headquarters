@@ -8,6 +8,7 @@ import { menuPageGroups } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
 
 // Which Settings groups the signed-in member can open, with each one's
@@ -16,12 +17,12 @@ import { timeZoneSummary } from "@/lib/time-zones";
 // connection, each with its permission.
 
 export type SettingsGroup = {
-  slug: "google-calendar" | "general" | "menu" | "account-types";
+  slug: "google-calendar" | "general" | "menu" | "terms" | "account-types";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
   label: string;
   href: string;
-  icon: "calendar" | "settings" | "panel-left" | "users";
+  icon: "calendar" | "settings" | "panel-left" | "calendar-range" | "users";
   summary: string;
 };
 
@@ -78,6 +79,20 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
           : plural(pages.length, "page"),
         ...(links ? [plural(links, "link")] : []),
       ].join(" · "),
+    });
+  }
+  if (
+    can(access, "change-chapter-settings") ||
+    can(access, "change-term-dates")
+  ) {
+    const current = (await listTerms(db)).find((t) => t.isCurrent);
+    groups.push({
+      slug: "terms",
+      section: "Chapter",
+      label: "Terms",
+      href: "/settings/chapter/terms",
+      icon: "calendar-range",
+      summary: current ? `${current.name} is current` : "No current term",
     });
   }
   if (can(access, "change-chapter-settings")) {
