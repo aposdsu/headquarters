@@ -88,5 +88,6 @@ export const config = {
     "/requirements/:path*",
     "/admin/audit/:path*",
     "/groups/:path*",
+    "/permissions/:path*",
   ],
 };
