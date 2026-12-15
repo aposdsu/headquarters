@@ -20,6 +20,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { saveProfile } from "../../actions";
 import { FormButtons } from "../../form-buttons";
+import { PhotoField } from "./photo-field";
 
 // Edit profile: the names, the pronouns (from a short list, or typed under
 // "Something else"), the contact fields, then the chapter's details. Beside
@@ -66,12 +67,18 @@ const daysIn = (month: string) =>
 
 export function EditProfileForm({
   memberId,
+  initials,
+  name,
+  photoUrl,
   firstName,
   isSelf,
   preferredFirstName,
   fields,
 }: {
   memberId: string;
+  initials: string;
+  name: string;
+  photoUrl: string | null;
   /** The member's shown first name, for "Only Jordan" when an officer edits. */
   firstName: string;
   isSelf: boolean;
@@ -285,6 +292,13 @@ export function EditProfileForm({
         </p>
       </noscript>
       <div className="flex flex-col gap-4">
+        <PhotoField
+          memberId={memberId}
+          initials={initials}
+          name={name}
+          isSelf={isSelf}
+          photoUrl={photoUrl}
+        />
         <Field
           id="preferredFirstName"
           label="Preferred first name"

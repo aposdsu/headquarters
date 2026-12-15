@@ -1,10 +1,13 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { requestUpload } from "@/server/actions/files";
 import {
   addMember,
   forcePasswordReset,
+  removeMemberPhoto,
   saveProfileAnswers,
+  setMemberPhoto,
 } from "@/server/actions/members";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
@@ -21,6 +24,26 @@ export async function add(input: unknown) {
 
 export async function saveProfile(input: unknown) {
   const result = await saveProfileAnswers(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function startPhotoUpload(input: unknown) {
+  return requestUpload(getDb(), await getRequestActor(), input);
+}
+
+export async function savePhoto(input: unknown) {
+  const result = await setMemberPhoto(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function removePhoto(input: unknown) {
+  const result = await removeMemberPhoto(
     getDb(),
     await getRequestActor(),
     input,

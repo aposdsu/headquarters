@@ -10,7 +10,7 @@ import { NoPermission } from "../../../settings/frame";
 import { EditProfileForm, type Choice } from "./edit-form";
 
 // Edit profile: the member's own, or anyone's for officers who manage the
-// roster. Every profile field is on it; photos aren't editable here yet.
+// roster. Every profile field is on it, and so is the photo.
 export const instant = false;
 export default async function EditProfilePage({
   params,
@@ -39,6 +39,9 @@ export default async function EditProfilePage({
     <Page title="Edit profile" width="form">
       <EditProfileForm
         memberId={profile.id}
+        initials={profile.initials}
+        name={profile.name}
+        photoUrl={profile.photoUrl}
         firstName={profile.firstName}
         isSelf={viewer.memberId === profile.id}
         preferredFirstName={profile.preferredFirstName ?? ""}

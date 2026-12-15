@@ -40,7 +40,12 @@ export function getStorage(): Storage {
   ].filter((name) => !env[name]);
   if (missing.length) throw new Error(`${missing.join(", ")} isn't set.`);
   return {
-    endpoint: `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    // End-to-end tests point HQ at a fake R2; production refuses to start
+    // with R2_TEST_URL set (server/features/startup.ts).
+    endpoint:
+      env.APP_TEST_PAGES === "1" && env.R2_TEST_URL
+        ? env.R2_TEST_URL.replace(/\/$/, "")
+        : `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
     bucket: env.R2_BUCKET!,
     accessKeyId: env.R2_ACCESS_KEY_ID!,
     secretAccessKey: env.R2_SECRET_ACCESS_KEY!,

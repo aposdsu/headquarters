@@ -3,9 +3,11 @@ import {
   GOOGLE_PORT,
   OFF_PORT,
   PORT,
+  R2_PORT,
   baseURL,
   googleURL,
   offURL,
+  r2URL,
 } from "./tests/support/ports";
 
 // The end-to-end suite: every acceptance test in tests/acceptance/, run against
@@ -41,6 +43,13 @@ const SERVER_ENV = {
   // Test-only: every feature switch on, so the suite tests unfinished features.
   APP_SWITCHES: "on",
   GOOGLE_TEST_URL: googleURL,
+  // The fake R2 (tests/support/fake-r2-server.ts); its made-up keys are
+  // the ones the fake checks signatures with.
+  R2_TEST_URL: r2URL,
+  R2_ACCOUNT_ID: "e2e-account",
+  R2_BUCKET: "hq-e2e-private",
+  R2_ACCESS_KEY_ID: "FAKEACCESSKEY",
+  R2_SECRET_ACCESS_KEY: "fake-secret-key",
   GOOGLE_MEMBERS_CLIENT_ID: "e2e-members-client",
   GOOGLE_MEMBERS_CLIENT_SECRET: "e2e-members-secret",
   // HQ's own accounts connect through the internal project's client, separate from
@@ -81,6 +90,12 @@ export default defineConfig({
   ],
   // Started in order: locally the first one builds, so the second only starts.
   webServer: [
+    {
+      command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/support/fake-r2-server.ts`,
+      url: `http://localhost:${R2_PORT}/__fake/health`,
+      env: { PORT: String(R2_PORT), R2_PORT: String(R2_PORT) },
+      reuseExistingServer: !ci,
+    },
     {
       command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-google-server.ts`,
       url: `http://localhost:${GOOGLE_PORT}/__fake/health`,

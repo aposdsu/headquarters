@@ -175,6 +175,7 @@ export function MemberProfile({
           <MemberAvatar
             initials={p.initials}
             size={96}
+            photoUrl={p.photoUrl}
             className="lg:size-32 lg:text-[40px]"
           />
           <h1
