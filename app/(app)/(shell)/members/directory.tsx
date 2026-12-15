@@ -403,7 +403,9 @@ function Table({
                     className="flex items-center gap-2"
                   >
                     <MemberAvatar initials={m.initials} size={24} />
-                    <span className="font-semibold">{m.name}</span>
+                    <span className="font-semibold whitespace-nowrap">
+                      {m.name}
+                    </span>
                     {m.pronouns && (
                       <span className={cn("text-fg-muted", TYPE.small)}>
                         {m.pronouns}
