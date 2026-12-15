@@ -238,6 +238,7 @@ function heldPositions(db: Database, termId: string, ids: string[]) {
         and(
           eq(positionHolders.termId, termId),
           inArray(positionHolders.memberId, ids),
+          isNull(positions.deletedAt),
         ),
       )
       // ponytail: groups and positions by name until the chapter can order them.

@@ -176,6 +176,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/groups",
         icon: "network",
         anyOf: ["manage-groups-and-positions"],
+        feature: "groups-and-positions",
       },
     ],
   },

@@ -278,15 +278,22 @@ export const groups = pgTable(
   "groups",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    name: text("name").notNull().unique(),
+    name: text("name").notNull(),
     // The group whose position holders are the chapter's officers.
     isExecutiveBoard: boolean("is_executive_board").notNull().default(false),
     // The Testers group, the people a feature switch is turned on for before
     // everyone. The migration creates it and the database won't delete it.
     // Otherwise it's an ordinary group.
     isTesters: boolean("is_testers").notNull().default(false),
+    // Deleting a group only sets this (and on its positions), so past terms'
+    // records keep them. A deleted group is gone from every list, and its
+    // name can be used again.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
+    uniqueIndex("groups_name_unique")
+      .on(t.name)
+      .where(sql`${t.deletedAt} is null`),
     uniqueIndex("groups_one_executive_board")
       .on(t.isExecutiveBoard)
       .where(sql`${t.isExecutiveBoard}`),
@@ -307,8 +314,14 @@ export const positions = pgTable(
       .notNull()
       .references(() => groups.id),
     name: text("name").notNull(),
+    // As for groups: past terms' holders keep a deleted position.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("positions_name_in_group").on(t.groupId, t.name)],
+  (t) => [
+    uniqueIndex("positions_name_in_group")
+      .on(t.groupId, t.name)
+      .where(sql`${t.deletedAt} is null`),
+  ],
 );
 
 export const positionHolders = pgTable(

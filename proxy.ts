@@ -75,5 +75,6 @@ export const config = {
     "/profile/:path*",
     "/free-time/:path*",
     "/requirements/:path*",
+    "/groups/:path*",
   ],
 };
