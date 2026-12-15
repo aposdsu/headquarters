@@ -1,5 +1,5 @@
 {
-  "id": "521188bd-9dcd-4f60-a2e4-639c496ab2f3",
+  "id": "938a77e0-3a7f-4a21-b38a-24be30b95924",
   "prevId": "64b91101-3d23-4ed5-bac4-1d5d904ad2a1",
   "version": "7",
   "dialect": "postgresql",
@@ -138,12 +138,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
-        },
-        "password_reset_forced_at": {
-          "name": "password_reset_forced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -1027,7 +1021,20 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "grants_once": {
+          "name": "grants_once",
+          "nullsNotDistinct": true,
+          "columns": [
+            "role_id",
+            "term_id",
+            "group_id",
+            "position_id",
+            "account_type_id",
+            "member_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "grants_one_holder": {

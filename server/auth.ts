@@ -32,6 +32,12 @@ import {
   primaryCalendarUser,
   TOKEN_URL,
 } from "./google/member-calendar.ts";
+import {
+  googleSignInUser,
+  SIGN_IN_PROVIDER,
+  SIGN_IN_SCOPES,
+  signInAvailable,
+} from "./google/sign-in.ts";
 import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
 import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
@@ -97,7 +103,13 @@ export function authOptions(db: Database) {
     // Names live on the member record and email changes need a confirmation
     // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
     // The system admin's two-step sign-in is always on, so it can't be turned off.
-    disabledPaths: ["/update-user", "/change-email", "/two-factor/disable"],
+    // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
+    disabledPaths: [
+      "/update-user",
+      "/change-email",
+      "/two-factor/disable",
+      "/unlink-account",
+    ],
     session: {
       // Pages trust the signed cookie for 5 minutes before asking the
       // database again, so browsing doesn't keep Neon awake.
@@ -123,14 +135,29 @@ export function authOptions(db: Database) {
       encryptOAuthTokens: true,
       accountLinking: {
         // A member's Google Calendar can be any Google account, not only
-        // their sign-in address.
-        // Google sign-in, when it's built, checks the address itself.
+        // their sign-in address. Google sign-in checks the address itself
+        // (server/google/sign-in.ts).
         allowDifferentEmails: true,
+        // A Google account signs in only once its member has connected it
+        // from their account page, even when its address is theirs.
+        disableImplicitLinking: true,
+      },
+    },
+    // The Google id token isn't needed, so it isn't kept.
+    databaseHooks: {
+      account: {
+        create: {
+          before: async (account) => ({ data: { ...account, idToken: null } }),
+        },
+        update: {
+          before: async (account) => ({ data: { ...account, idToken: null } }),
+        },
       },
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         await onlyLinkCalendars(db, ctx);
+        await onlyWhileGoogleSignInIsOn(db, ctx);
         await systemAdminRules(db, ctx);
         await refuseForcedReset(db, ctx);
       }),
@@ -158,6 +185,22 @@ export function authOptions(db: Database) {
               tokens.accessToken
                 ? primaryCalendarUser(tokens.accessToken)
                 : null,
+            disableSignUp: true,
+            disableImplicitSignUp: true,
+          },
+          // Signing in with Google, connected from the account page. The
+          // same members project, asking only who the person is.
+          {
+            providerId: SIGN_IN_PROVIDER,
+            clientId: process.env.GOOGLE_MEMBERS_CLIENT_ID ?? "",
+            clientSecret: process.env.GOOGLE_MEMBERS_CLIENT_SECRET ?? "",
+            authorizationUrl: `${googleConsentOrigin()}/o/oauth2/v2/auth`,
+            tokenUrl: googleUrl(TOKEN_URL),
+            scopes: SIGN_IN_SCOPES,
+            getUserInfo: async (tokens) =>
+              tokens.accessToken ? googleSignInUser(tokens.accessToken) : null,
+            accountSubject: ({ profile }) => String(profile.sub),
+            // Never makes an account: the sign-in page only finds one.
             disableSignUp: true,
             disableImplicitSignUp: true,
           },
@@ -196,6 +239,43 @@ async function onlyLinkCalendars(
     const access = member ? await loadAccess(db, member.id) : null;
     if (access && (await isOn(db, "calendar-reading", access))) return;
   }
+  throw new APIError("NOT_FOUND");
+}
+
+/**
+ * Google sign-in's endpoints answer not found while its switch is off. Where a
+ * member connects Google, the switch must also be on for them. Signing in
+ * with it never creates an account (disableSignUp above), and the connection
+ * only ever comes from the account page.
+ */
+async function onlyWhileGoogleSignInIsOn(
+  db: Database,
+  ctx: Parameters<typeof systemAdminRules>[1],
+) {
+  const body = (ctx.body ?? {}) as {
+    provider?: unknown;
+    providerId?: unknown;
+  };
+  const requested = ctx.path.startsWith("/callback/")
+    ? ctx.params?.id
+    : (body.provider ?? body.providerId);
+  if (requested !== SIGN_IN_PROVIDER) return;
+  if (ctx.path === "/link-social") {
+    const session = await getSessionFromCtx(ctx);
+    const [member] = session
+      ? await db
+          .select({ id: members.id })
+          .from(members)
+          .where(eq(members.accountId, session.user.id))
+      : [];
+    const access = member ? await loadAccess(db, member.id) : null;
+    if (access && (await isOn(db, "google-sign-in", access))) return;
+  } else if (
+    ctx.path === "/sign-in/social" ||
+    ctx.path.startsWith("/callback/")
+  ) {
+    if (await signInAvailable(db)) return;
+  } else return;
   throw new APIError("NOT_FOUND");
 }
 

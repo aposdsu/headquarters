@@ -15,12 +15,16 @@ import {
   RESET_REQUIRED_EMAIL_KEY,
 } from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
+import { GoogleSignInButton } from "./google-button";
 
 // The form posts to Better Auth from the browser, so Better Auth's limits on
 // sign-in attempts apply. A wrong password and an address with no account get
 // the same message.
 
 const WRONG = "Incorrect email or password.";
+// Placeholder copy, not yet worded by the designer.
+const GOOGLE_REFUSED =
+  "Couldn't sign in with Google. Use your email and password, or connect Google from Settings first.";
 
 export function SignInForm() {
   const router = useRouter();
@@ -71,11 +75,15 @@ export function SignInForm() {
     passwordInput.current?.focus();
   }
 
+  // Back from Google without being signed in: cancelled, or an account HQ
+  // doesn't know. It never says which.
+  const googleRefused = Boolean(query?.get("error"));
+
   return (
     <>
-      {failed ? (
+      {(failed ?? googleRefused) ? (
         <Flash variant="danger" className="mt-4">
-          {failed}
+          {failed ?? GOOGLE_REFUSED}
         </Flash>
       ) : (
         query?.get("password") === "set" && (
@@ -130,6 +138,10 @@ export function SignInForm() {
           {busy ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <GoogleSignInButton
+        next={query?.get("next") ?? null}
+        onFailed={setFailed}
+      />
     </>
   );
 }

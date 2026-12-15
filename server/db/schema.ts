@@ -406,6 +406,17 @@ export const grants = pgTable(
       sql`num_nonnulls(${t.groupId}, ${t.positionId}, ${t.accountTypeId}, ${t.memberId}) = 1`,
     ),
     index("grants_term_idx").on(t.termId),
+    // The same role to the same holder for the same term is one grant.
+    unique("grants_once")
+      .on(
+        t.roleId,
+        t.termId,
+        t.groupId,
+        t.positionId,
+        t.accountTypeId,
+        t.memberId,
+      )
+      .nullsNotDistinct(),
   ],
 );
 

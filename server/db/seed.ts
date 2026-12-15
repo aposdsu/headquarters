@@ -293,6 +293,9 @@ export async function seed(db: Database): Promise<void> {
       { positionId: tester.id, memberId: sam.id, termId: fall2026.id },
     ]);
 
+    // The migrations make HQ's starter roles; the seed's own, with fixed ids
+    // tests can name, take their place.
+    await tx.delete(roles);
     await tx
       .insert(roles)
       .values(Object.values(seedRoles).map(({ id, name }) => ({ id, name })));

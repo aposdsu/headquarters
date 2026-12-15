@@ -31,6 +31,15 @@ export const FEATURES = [
     paths: ["/admin/audit"],
   },
   {
+    name: "backup-overdue-email",
+    label: "Backup overdue email",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The daily email to the system admin and the advisor when the nightly backup is more than 48 hours old",
+    // It sends email and has no pages.
+    paths: [],
+  },
+  {
     name: "calendar-reading",
     label: "Calendar reading",
     covers:
@@ -58,6 +67,16 @@ export const FEATURES = [
     // and action are on a member's profile.
     paths: ["/reset-required"],
     signedOut: true,
+  },
+  {
+    name: "google-sign-in",
+    label: "Google sign-in",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Connecting a Google account from the account page, and signing in with it",
+    // No pages of its own: the box lives on the account page and the button
+    // on the sign-in page, which each decide for themselves.
+    paths: [],
   },
   {
     name: "groups-and-positions",
@@ -91,6 +110,14 @@ export const FEATURES = [
       "The Members page, member profiles and Edit profile, adding a member by hand, and the chapter's profile fields",
     // Your own profile is /profile (the account menu's "Your profile").
     paths: ["/members", "/profile", "/settings/chapter/profile-fields"],
+  },
+  {
+    name: "roles-and-grants",
+    label: "Roles and grants",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Permissions: making roles and granting them to a group, a position, an account type or one member for a term",
+    paths: ["/permissions"],
   },
   {
     name: "requirements",

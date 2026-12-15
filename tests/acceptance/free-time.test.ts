@@ -205,7 +205,7 @@ async function world(options: { switchState?: "off" } = {}) {
     const m = await makeMember({ type: false });
     const [role] = await db
       .insert(s.roles)
-      .values({ name: "Event organiser" })
+      .values({ name: "Event helpers" })
       .returning();
     await db
       .insert(s.rolePermissions)

@@ -11,6 +11,11 @@ import {
   type AccountRow,
   type CameBack,
 } from "@/app/(app)/(shell)/settings/chapter/google/google-connection";
+import {
+  GoogleFlashes,
+  GoogleSignInBox,
+  type GoogleBack,
+} from "@/app/(app)/(shell)/settings/account/google-sign-in-box";
 import { GeneralForm } from "@/app/(app)/(shell)/settings/chapter/general/general-form";
 import { MenuSettingsView } from "@/app/(app)/(shell)/settings/chapter/menu/menu-settings";
 import { otherTimeZones } from "@/lib/time-zones";
@@ -93,6 +98,16 @@ function googleCameBack(came: string | undefined): CameBack {
   return came === "cancelled" ? { kind: "cancelled" } : null;
 }
 
+// Sign in with Google on Account: `?group=account&state=` never (the
+// default), connected or no-password, and `&came=` cancelled or wrong-address.
+const MEMBER_EMAIL = "riley.nguyen@example.test";
+function accountCameBack(came: string | undefined): GoogleBack {
+  if (came === "wrong-address") {
+    return { kind: "wrong-address", google: "riley.n@example.org" };
+  }
+  return came === "cancelled" ? { kind: "cancelled" } : null;
+}
+
 const MENU: MenuSettings = {
   order: ["/owe", "/events"],
   hidden: ["/store"],
@@ -158,6 +173,24 @@ export default async function SettingsExamplePage({
             groups={menuPageGroups(() => true, MENU)}
             links={MENU.links}
           />
+        ) : group === "account" ? (
+          <div className="flex flex-col gap-4 lg:gap-6">
+            <GoogleFlashes
+              email={MEMBER_EMAIL}
+              cameBack={accountCameBack(
+                typeof came === "string" ? came : undefined,
+              )}
+            />
+            <GoogleSignInBox
+              connection={
+                state === "connected" || state === "no-password"
+                  ? { email: MEMBER_EMAIL, connectedOn: "Mon, Mar 15" }
+                  : null
+              }
+              hasPassword={state !== "no-password"}
+              calendarConnected
+            />
+          </div>
         ) : group === "google" ? (
           <GoogleConnection
             rows={googleRows(typeof state === "string" ? state : undefined)}

@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { cn } from "@/lib/utils";
 
 // Avatar: a circle with a 1px inner outline. Until members have photos, it
@@ -33,6 +34,33 @@ export function MemberAvatar({
       )}
     >
       {initials}
+    </span>
+  );
+}
+
+/**
+ * Anything that isn't a person (an account type, group or position): a
+ * square with a 6px radius and a 16px icon, as GitHub draws teams.
+ */
+export function SquareAvatar({
+  icon: Icon,
+  size,
+  className,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  size: 24 | 32;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-md bg-avatar-bg text-fg-muted shadow-[inset_0_0_0_1px_var(--logo-outline)]",
+        size === 24 ? "size-6" : "size-8",
+        className,
+      )}
+    >
+      <Icon className="size-4" />
     </span>
   );
 }

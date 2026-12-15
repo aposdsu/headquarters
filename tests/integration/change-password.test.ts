@@ -58,6 +58,7 @@ it("checks the current password, keeps this session and ends the others", async 
   expect(await getAccountSettings(t.db, member.id)).toEqual({
     email,
     passwordChangedAt: null,
+    hasPassword: true,
   });
 
   const here = cookieFrom(

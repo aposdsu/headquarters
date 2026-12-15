@@ -1,14 +1,22 @@
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
+import { z } from "zod";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import { backups } from "./db/schema.ts";
+import { accounts, backups, chapterSettings } from "./db/schema.ts";
+import { sendEmails, type Email } from "./email/send.ts";
 import type { ErrorClient } from "./errors.ts";
+import { isOn } from "./features/check.ts";
+import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
+import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
 
 // The nightly backup runs in GitHub Actions (.github/workflows/backup.yml),
 // which can skip scheduled runs, so the daily sweep checks it happened.
 
 const OVERDUE_MS = 48 * 60 * 60 * 1000;
+const KIND = "backup-overdue-email";
 
 /** When the newest backup reached the bucket, or null if none has. */
 export async function newestBackupAt(db: Database): Promise<Date | null> {
@@ -20,13 +28,60 @@ export async function newestBackupAt(db: Database): Promise<Date | null> {
   return row?.finishedAt ?? null;
 }
 
+const Payload = z.object({
+  jobKey: z.string().min(1),
+  emails: z.array(
+    z.object({
+      address: z.string().min(1),
+      subject: z.string(),
+      text: z.string(),
+      html: z.string(),
+    }),
+  ),
+});
+
+// Placeholder copy, not yet worded by the designer.
+function composeMessage(newest: Date | null, timeZone: string) {
+  const text = newest
+    ? `HQ's newest database backup finished on ${formatChapterTime(newest, timeZone, "MMMM d, yyyy")}, more than 48 hours ago. The nightly backup may be failing.`
+    : "There is no backup of HQ's database yet. The nightly backup may be failing.";
+  return {
+    subject: "HQ's nightly database backup is overdue",
+    text,
+    html: `<p>${text.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</p>`,
+  };
+}
+
+/** The system admins and the advisor, each address once. */
+async function recipients(db: Database): Promise<string[]> {
+  const [admins, advisor] = await Promise.all([
+    db
+      .select({ email: accounts.email })
+      .from(accounts)
+      .where(eq(accounts.isSystemAdmin, true)),
+    db
+      .select({ value: chapterSettings.value })
+      .from(chapterSettings)
+      .where(eq(chapterSettings.name, "advisorEmail")),
+  ]);
+  return [
+    ...new Set(
+      [...admins.map((a) => a.email), ...advisor.map((a) => a.value)]
+        .map((a) => a.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
 /**
- * Reports a missing or overdue backup to error tracking, rather than
+ * Reports a missing or overdue backup to error tracking, and, once its
+ * feature switch is on, queues an email to the system admins and the advisor,
+ * one a day while it stays overdue. It reports rather than
  * throwing: a failed task makes QStash repeat the whole sweep, which wouldn't
  * bring a backup. A database error still throws, so that retry can help.
  */
 export function checkBackupAge(errors: ErrorClient): DailyTask {
-  return async ({ db }) => {
+  return async ({ db, qstash }) => {
     const newest = await newestBackupAt(db);
     if (newest && now().getTime() - newest.getTime() <= OVERDUE_MS) return;
     errors.captureException(
@@ -37,5 +92,44 @@ export function checkBackupAge(errors: ErrorClient): DailyTask {
       ),
       { properties: { source: "daily-sweep", check: "backup-age" } },
     );
+    if (!(await isOn(db, "backup-overdue-email", null))) return;
+    const { timeZone } = await getChapterSettings(db);
+    const key = `${KIND}:${chapterToday(timeZone)}`;
+    const message = composeMessage(newest, timeZone);
+    await queueSideEffect(db, {
+      key,
+      kind: KIND,
+      payload: {
+        jobKey: key,
+        emails: (await recipients(db)).map((address) => ({
+          address,
+          ...message,
+        })),
+      },
+    });
+    // The sweep delivers the outbox before its tasks run, so ask for a
+    // delivery now rather than leave the email for the next sweep.
+    await deliverSoon(qstash);
+  };
+}
+
+/** Sends the overdue email; a retried row skips whoever already got one. */
+export function backupOverdueHandlers(
+  deps: { google?: GoogleDeps } = {},
+): Handlers {
+  return {
+    [KIND]: async ({ payload, step, db }) => {
+      const { jobKey, emails } = Payload.parse(payload);
+      await step("send", async () => {
+        const list: Email[] = emails.map((e) => ({
+          kind: KIND,
+          to: { address: e.address },
+          subject: e.subject,
+          text: e.text,
+          html: e.html,
+        }));
+        await sendEmails({ db, jobKey, emails: list }, deps.google);
+      });
+    },
   };
 }

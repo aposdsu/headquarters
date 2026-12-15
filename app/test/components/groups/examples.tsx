@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { Affected } from "@/app/(app)/(shell)/groups/parts";
-import { MemberPicker, type PickableMember } from "@/components/member-picker";
+import {
+  MemberPicker,
+  PickOne,
+  type PickableMember,
+} from "@/components/member-picker";
 
 // The examples are a client component: the picker keeps what's chosen.
 
@@ -22,8 +26,36 @@ const MEMBERS: PickableMember[] = [
   },
 ];
 
+// Choosing one of several kinds, as Grant a role does.
+const HOLDERS: PickableMember[] = [
+  {
+    id: "t",
+    kind: "account-type",
+    name: "Active",
+    initials: "",
+    detail: "18 members",
+  },
+  {
+    id: "g",
+    kind: "group",
+    name: "Executive Board",
+    initials: "",
+    detail: "6 members",
+  },
+  {
+    id: "p",
+    kind: "position",
+    name: "Treasurer",
+    initials: "",
+    detail: "Executive Board · 1 holder",
+  },
+  ...MEMBERS,
+];
+
 export function GroupsExamples() {
   const [chosen, setChosen] = useState(["a", "b"]);
+  const [holder, setHolder] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>("g");
   return (
     <>
       <div data-testid="member-picker" className="max-w-[480px] pb-48">
@@ -34,6 +66,28 @@ export function GroupsExamples() {
           label="Holders for Treasurer"
           title="Treasurer holders for Spring 2027"
           noMatchHint="Someone new joins through Membership first."
+        />
+      </div>
+      <div data-testid="pick-one" className="max-w-[480px] pb-96">
+        <PickOne
+          id="pick-one-field"
+          items={HOLDERS}
+          value={holder}
+          onChange={setHolder}
+          label="Give it to"
+          title="Give it to"
+          placeholder="Search people, groups and positions"
+          noMatch={(s) => `No one matches "${s}".`}
+        />
+      </div>
+      <div data-testid="pick-one-chosen" className="max-w-[480px]">
+        <PickOne
+          id="pick-one-chosen-field"
+          items={HOLDERS}
+          value={picked}
+          onChange={setPicked}
+          label="Given to"
+          title="Given to"
         />
       </div>
       <div data-testid="affected" className="max-w-[480px]">

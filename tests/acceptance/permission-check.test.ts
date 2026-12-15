@@ -159,7 +159,7 @@ describe("A role granted to a group", () => {
     const holder = await w.member();
     const bystander = await w.member();
     await w.hold(secretary.id, holder.id, w.terms.current.id);
-    const role = await w.role("Event organiser", [
+    const role = await w.role("Event helpers", [
       "create-events",
       "set-requirements",
     ]);
@@ -186,7 +186,7 @@ describe("A role granted to a group", () => {
     await w.hold(chair.id, a.id, w.terms.current.id);
     await w.hold(helper.id, b.id, w.terms.current.id);
     await w.hold(elsewhere.id, c.id, w.terms.current.id);
-    const role = await w.role("Chair", ["create-events"]);
+    const role = await w.role("Chair role for test", ["create-events"]);
     await w.grant(role.id, w.terms.current.id, {
       groupId: w.groups.committee.id,
     });
@@ -341,7 +341,7 @@ describe("Grants to an account type, a position or one member", () => {
     const w = await world();
     const chosen = await w.member("Alex");
     const colleague = await w.member("Casey");
-    const role = await w.role("Event organiser", ["create-events"]);
+    const role = await w.role("Event helpers", ["create-events"]);
     await w.grant(role.id, w.terms.current.id, { memberId: chosen.id });
     // A grant for last term to the other member doesn't count today.
     await w.grant(role.id, w.terms.last.id, { memberId: colleague.id });
@@ -408,7 +408,7 @@ describe("Nothing is decided by a title", () => {
     const holder = await w.member("Pat");
     await w.hold(president.id, holder.id, w.terms.current.id);
     // Roles and grants exist for other people, so the data isn't empty.
-    const role = await w.role("Event organiser", ["create-events"]);
+    const role = await w.role("Event helpers", ["create-events"]);
     const treasurer = await w.position(w.groups.board.id, "Treasurer");
     await w.grant(role.id, w.terms.current.id, { positionId: treasurer.id });
     await w.grant(role.id, w.terms.current.id, { groupId: w.groups.board.id });

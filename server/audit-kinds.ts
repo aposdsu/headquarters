@@ -18,7 +18,7 @@ export const KINDS = [
   {
     value: "permissions",
     label: "Permissions and positions",
-    prefixes: ["groups.", "permissions.", "positions."],
+    prefixes: ["groups.", "permissions.", "positions.", "roles.", "grants."],
   },
   { value: "money", label: "Money", prefixes: ["money.", "payments."] },
   {

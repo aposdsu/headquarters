@@ -1,0 +1,244 @@
+import { and, asc, count, eq, isNull, type SQL } from "drizzle-orm";
+import type { Database } from "./db/index.ts";
+import {
+  accountTypes,
+  grants,
+  groups,
+  memberAccountTypes,
+  members,
+  positionHolders,
+  positions,
+  rolePermissions,
+  roles,
+  terms,
+} from "./db/schema.ts";
+import { memberName } from "./members/name.ts";
+import { PERMISSIONS } from "./permissions/list.ts";
+
+// Roles and grants, read for the Permissions pages. The permission check
+// (permissions/check.ts) reads grants on its own; these say what's stored and
+// who each grant reaches.
+
+export type HolderKind = "group" | "position" | "account-type" | "member";
+export type Holder = { kind: HolderKind; id: string; name: string };
+
+export type RoleRow = {
+  id: string;
+  name: string;
+  /** In HQ's list order. */
+  permissions: string[];
+  grantCount: number;
+};
+
+export type GrantRow = {
+  id: string;
+  roleId: string;
+  roleName: string;
+  termId: string;
+  termName: string;
+  holder: Holder;
+};
+
+const listOrder = new Map<string, number>(
+  PERMISSIONS.map((p, i) => [p.name, i]),
+);
+const inListOrder = (names: string[]) =>
+  names.sort((a, b) => (listOrder.get(a) ?? 1e9) - (listOrder.get(b) ?? 1e9));
+
+/** Every role by name, with its permissions and how many grants it has in any term. */
+export async function listRoles(db: Database): Promise<RoleRow[]> {
+  const [rows, perms, counts] = await Promise.all([
+    db
+      .select({ id: roles.id, name: roles.name })
+      .from(roles)
+      .orderBy(asc(roles.name)),
+    db.select().from(rolePermissions),
+    db
+      .select({ roleId: grants.roleId, n: count() })
+      .from(grants)
+      .groupBy(grants.roleId),
+  ]);
+  const byRole = Map.groupBy(perms, (p) => p.roleId);
+  const grantsOf = new Map(counts.map((c) => [c.roleId, c.n]));
+  return rows.map((r) => ({
+    ...r,
+    permissions: inListOrder((byRole.get(r.id) ?? []).map((p) => p.permission)),
+    grantCount: grantsOf.get(r.id) ?? 0,
+  }));
+}
+
+export async function getRole(
+  db: Database,
+  id: string,
+): Promise<RoleRow | null> {
+  return (await listRoles(db)).find((r) => r.id === id) ?? null;
+}
+
+/** A term's grants, by role then by who has it. */
+export const listGrants = (db: Database, termId: string) =>
+  grantRows(db, eq(grants.termId, termId));
+
+/** A role's grants in every term, newest term first. */
+export const roleGrants = (db: Database, roleId: string) =>
+  grantRows(db, eq(grants.roleId, roleId));
+
+async function grantRows(db: Database, where: SQL): Promise<GrantRow[]> {
+  const rows = await db
+    .select({
+      id: grants.id,
+      roleId: grants.roleId,
+      roleName: roles.name,
+      termId: grants.termId,
+      termName: terms.name,
+      startsOn: terms.startsOn,
+      groupId: grants.groupId,
+      groupName: groups.name,
+      positionId: grants.positionId,
+      positionName: positions.name,
+      accountTypeId: grants.accountTypeId,
+      accountTypeName: accountTypes.name,
+      memberId: grants.memberId,
+      firstName: members.firstName,
+      preferredFirstName: members.preferredFirstName,
+      lastName: members.lastName,
+    })
+    .from(grants)
+    .innerJoin(roles, eq(roles.id, grants.roleId))
+    .innerJoin(terms, eq(terms.id, grants.termId))
+    .leftJoin(groups, eq(groups.id, grants.groupId))
+    .leftJoin(positions, eq(positions.id, grants.positionId))
+    .leftJoin(accountTypes, eq(accountTypes.id, grants.accountTypeId))
+    .leftJoin(members, eq(members.id, grants.memberId))
+    .where(where);
+  const listed = rows.map((r) => ({
+    startsOn: r.startsOn,
+    row: {
+      id: r.id,
+      roleId: r.roleId,
+      roleName: r.roleName,
+      termId: r.termId,
+      termName: r.termName,
+      holder: holderOf(r),
+    },
+  }));
+  return listed
+    .sort(
+      (a, b) =>
+        b.startsOn.localeCompare(a.startsOn) ||
+        a.row.roleName.localeCompare(b.row.roleName) ||
+        a.row.holder.name.localeCompare(b.row.holder.name),
+    )
+    .map((l) => l.row);
+}
+
+function holderOf(r: {
+  groupId: string | null;
+  groupName: string | null;
+  positionId: string | null;
+  positionName: string | null;
+  accountTypeId: string | null;
+  accountTypeName: string | null;
+  memberId: string | null;
+  firstName: string | null;
+  preferredFirstName: string | null;
+  lastName: string | null;
+}): Holder {
+  if (r.groupId) return { kind: "group", id: r.groupId, name: r.groupName! };
+  if (r.positionId) {
+    return { kind: "position", id: r.positionId, name: r.positionName! };
+  }
+  if (r.accountTypeId) {
+    return {
+      kind: "account-type",
+      id: r.accountTypeId,
+      name: r.accountTypeName!,
+    };
+  }
+  return {
+    kind: "member",
+    id: r.memberId!,
+    name: memberName({
+      firstName: r.firstName!,
+      preferredFirstName: r.preferredFirstName,
+      lastName: r.lastName!,
+    }),
+  };
+}
+
+export const holderKey = (h: { kind: HolderKind; id: string }) =>
+  `${h.kind}:${h.id}`;
+
+/**
+ * Who each group, position and account type reaches in a term, keyed by
+ * `holderKey`: the holders of its positions, the position's holders, and the
+ * members whose type that term is the type or builds on it, as the
+ * permission check counts them. A member reaches only themself.
+ */
+export async function audiences(
+  db: Database,
+  termId: string,
+): Promise<Map<string, string[]>> {
+  const [held, typed, types] = await Promise.all([
+    db
+      .select({
+        memberId: positionHolders.memberId,
+        positionId: positionHolders.positionId,
+        groupId: positions.groupId,
+      })
+      .from(positionHolders)
+      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+      .where(
+        and(eq(positionHolders.termId, termId), isNull(positions.deletedAt)),
+      ),
+    db
+      .select({
+        memberId: memberAccountTypes.memberId,
+        accountTypeId: memberAccountTypes.accountTypeId,
+      })
+      .from(memberAccountTypes)
+      .where(eq(memberAccountTypes.termId, termId)),
+    db
+      .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
+      .from(accountTypes),
+  ]);
+  const reach = new Map<string, Set<string>>();
+  const add = (key: string, memberId: string) =>
+    reach.set(key, (reach.get(key) ?? new Set()).add(memberId));
+  for (const h of held) {
+    add(`group:${h.groupId}`, h.memberId);
+    add(`position:${h.positionId}`, h.memberId);
+  }
+  const buildsOn = new Map(types.map((t) => [t.id, t.buildsOnId]));
+  for (const m of typed) {
+    for (
+      let type: string | null | undefined = m.accountTypeId, seen = 0;
+      type && seen < types.length;
+      type = buildsOn.get(type), seen++
+    ) {
+      add(`account-type:${type}`, m.memberId);
+    }
+  }
+  return new Map([...reach].map(([k, v]) => [k, [...v]]));
+}
+
+/** How many people these grants reach, each counted once, each in its own term. */
+export async function coveredCount(
+  db: Database,
+  rows: { termId: string; holder: { kind: HolderKind; id: string } }[],
+): Promise<number> {
+  const terms = [...new Set(rows.map((r) => r.termId))];
+  const reach = new Map(
+    await Promise.all(
+      terms.map(async (t) => [t, await audiences(db, t)] as const),
+    ),
+  );
+  const people = new Set<string>();
+  for (const r of rows) {
+    const ids =
+      r.holder.kind === "member"
+        ? [r.holder.id]
+        : (reach.get(r.termId)!.get(holderKey(r.holder)) ?? []);
+    for (const id of ids) people.add(id);
+  }
+  return people.size;
+}

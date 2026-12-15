@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { GroupsExamples } from "./examples";
 
-// Test-only: the member picker, its chosen list and a "what changes" box,
-// for the screenshot tests.
+// Test-only: the member picker, its chosen list, choosing one of several
+// kinds and a "what changes" box, for the screenshot tests.
 export const instant = false;
 export default async function GroupsExamplesPage() {
   await connection();
