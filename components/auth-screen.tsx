@@ -25,7 +25,7 @@ export function AuthScreen({
   return (
     <main className="flex flex-1 flex-col items-center bg-canvas px-4 pt-12 pb-8">
       <div className="w-full max-w-[340px]">
-        <LogoMark className="mx-auto size-12" />
+        <LogoMark className="mx-auto block size-12" />
         <h1
           id="page-title"
           tabIndex={-1}

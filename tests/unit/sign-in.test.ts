@@ -19,8 +19,13 @@ describe("localPath", () => {
       "https://evil.example/",
       "javascript:alert(1)",
       "/%2F%2Fevil.example",
+      // Dot segments that the URL parser turns into "//evil.example".
+      "/.//evil.example",
+      "/a/..//evil.example",
+      "/%2e//evil.example",
     ]) {
       expect(localPath(next), String(next)).toMatch(/^\/(?!\/)/);
+      expect(localPath(next), String(next)).not.toMatch(/^\/\//);
       expect(new URL(localPath(next), "https://app.test").origin).toBe(
         "https://app.test",
       );

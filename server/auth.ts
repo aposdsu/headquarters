@@ -73,8 +73,9 @@ export function authOptions(db: Database) {
           kind: RESET_EMAIL_KIND,
           payload: { requestId, accountId: user.id, url },
         });
-        // After the answer, so asking QStash doesn't make an address with an
-        // account answer slower than one without.
+        // After the answer: a call to QStash would make an address with an
+        // account answer noticeably slower than one without. The insert
+        // above still runs first, one quick write.
         waitUntil(deliverSoon());
       },
       // A new password signs out every device (DESIGN.md › Set a new password).

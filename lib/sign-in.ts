@@ -17,7 +17,9 @@ export const FORGOT_EMAIL_KEY = "hq:forgot-password-email";
 export function localPath(next: string | null): string {
   if (!next || !next.startsWith("/") || next.includes("\\")) return "/";
   const url = new URL(next, ORIGIN);
-  return url.origin === ORIGIN ? url.pathname + url.search : "/";
+  // Checked after parsing too: "/.//x" parses to "//x", another site's address.
+  if (url.origin !== ORIGIN || url.pathname.startsWith("//")) return "/";
+  return url.pathname + url.search;
 }
 
 /** An address as these screens show it: "j•••••@example.edu". */
