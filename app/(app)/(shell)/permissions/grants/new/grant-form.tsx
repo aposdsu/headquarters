@@ -1,0 +1,191 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { PickOne, type PickableKind } from "@/components/member-picker";
+import { Field, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
+import { plural } from "../../../groups/parts";
+import { FormButtons } from "../../../members/form-buttons";
+import { newGrant } from "../../actions";
+
+export type Choice = {
+  kind: PickableKind;
+  id: string;
+  name: string;
+  initials: string;
+  /** A member's "PNM class · status". */
+  detail?: string;
+  /** A position's group. */
+  groupName?: string;
+};
+
+const HOLDER_FIELD: Record<PickableKind, string> = {
+  group: "groupId",
+  position: "positionId",
+  "account-type": "accountTypeId",
+  member: "memberId",
+};
+
+type Errors = { roleId?: string; holder?: string; termId?: string };
+
+export function GrantForm({
+  roles,
+  terms,
+  defaults,
+  choices,
+  reach,
+}: {
+  roles: { id: string; name: string }[];
+  terms: { id: string; name: string }[];
+  defaults: { roleId: string; termId: string };
+  choices: Choice[];
+  /** People each choice covers, by term id, then by "kind:id". */
+  reach: Record<string, Record<string, number>>;
+}) {
+  const router = useRouter();
+  const [roleId, setRoleId] = useState(defaults.roleId);
+  const [holder, setHolder] = useState<string | null>(null);
+  const [termId, setTermId] = useState(defaults.termId);
+  const [errors, setErrors] = useState<Errors>({});
+  const [saving, setSaving] = useState(false);
+
+  const counts = reach[termId] ?? {};
+  const covers = (c: Choice) =>
+    c.kind === "member" ? 1 : (counts[`${c.kind}:${c.id}`] ?? 0);
+  const items = choices.map((c) => ({
+    id: `${c.kind}:${c.id}`,
+    kind: c.kind,
+    name: c.name,
+    initials: c.initials,
+    detail:
+      c.kind === "member"
+        ? (c.detail ?? "")
+        : c.kind === "position"
+          ? `${c.groupName} · ${plural(covers(c), "holder")}`
+          : plural(covers(c), "member"),
+  }));
+  const chosen = choices.find((c) => `${c.kind}:${c.id}` === holder);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const found: Errors = {};
+    if (!roleId) found.roleId = "Choose a role.";
+    if (!chosen) found.holder = "Choose who gets it.";
+    setErrors(found);
+    if (found.roleId) return document.getElementById("roleId")?.focus();
+    if (!chosen) return;
+    setSaving(true);
+    try {
+      const result = await within15s(
+        newGrant({ roleId, termId, [HOLDER_FIELD[chosen.kind]]: chosen.id }),
+      );
+      if (result.ok) {
+        const role = roles.find((r) => r.id === roleId)?.name;
+        const term = terms.find((t) => t.id === termId)?.name;
+        toast.success(`Granted ${role} to ${chosen.name} for ${term}.`);
+        router.push(`/permissions?tab=grants&term=${termId}`);
+        return;
+      }
+      if (result.error === "invalid-input") {
+        const f = result.fieldErrors;
+        setErrors({
+          roleId: f.roleId?.[0],
+          termId: f.termId?.[0],
+          holder: f.holder?.[0] ?? f[""]?.[0],
+        });
+      } else {
+        throw new Error(result.error);
+      }
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't grant the role. Try again.");
+    }
+    setSaving(false);
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      <div className="flex flex-col gap-4">
+        <Field id="roleId" label="Role" error={errors.roleId}>
+          {(props) => (
+            <select
+              {...props}
+              value={roleId}
+              onChange={(e) => setRoleId(e.target.value)}
+              className={fieldClass(errors.roleId)}
+            >
+              {/* Placeholder copy, not yet worded by the designer. */}
+              <option value="">Choose a role</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field
+          id="holder"
+          label="Give it to"
+          error={errors.holder}
+          below={chosen && `Covers ${plural(covers(chosen), "member")}`}
+        >
+          {(props) => (
+            <PickOne
+              id={props.id}
+              describedBy={props["aria-describedby"]}
+              items={items}
+              value={holder}
+              onChange={(next) => {
+                setHolder(next);
+                if (next) setErrors((e) => ({ ...e, holder: undefined }));
+              }}
+              label="Give it to"
+              title="Give it to"
+              placeholder="Search people, groups and positions"
+              noMatch={(s) => `No one matches "${s}".`}
+              error={errors.holder}
+            />
+          )}
+        </Field>
+        <Field
+          id="termId"
+          label="Term"
+          hint="The grant ends with the term."
+          error={errors.termId}
+        >
+          {(props) => (
+            <select
+              {...props}
+              value={termId}
+              onChange={(e) => setTermId(e.target.value)}
+              className={fieldClass(errors.termId)}
+            >
+              {terms.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      </div>
+      {terms.length === 0 && (
+        // Placeholder copy, not yet worded by the designer.
+        <p className={cn("mt-4 text-fg-muted", TYPE.small)}>
+          Add a term first: every grant lasts one term.
+        </p>
+      )}
+      <FormButtons
+        submit="Grant role"
+        busy={saving}
+        busyLabel="Granting…"
+        onCancel={() => router.push("/permissions?tab=grants")}
+      />
+    </form>
+  );
+}
