@@ -14,7 +14,7 @@ test.use({ baseURL: offURL });
 const AVERY = "00000000-0000-4000-8000-000000000001";
 const SAM = "00000000-0000-4000-8000-000000000003";
 
-test("Confirm the Members, profile, Edit profile and Add member addresses answer not found while the roster is off", async ({
+test("Confirm the Members, profile, Edit profile, Add member and officer table addresses answer not found while the roster is off", async ({
   context,
   page,
 }) => {
@@ -25,6 +25,7 @@ test("Confirm the Members, profile, Edit profile and Add member addresses answer
     `/members/${SAM}`,
     `/members/${AVERY}/edit`,
     "/members/new",
+    "/members/manage",
   ]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(404);

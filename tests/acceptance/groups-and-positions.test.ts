@@ -544,8 +544,12 @@ describe("the menu entry", () => {
     ) => menu.find((g) => g.items.some((i) => i.href === "/groups"))?.heading;
     expect(find(buildMenu(on))).toBe("Officer");
 
+    // Membership's address depends on which of its tabs are switched on.
+    const membership = buildMenu(on)
+      .flatMap((g: { items: { label: string; href: string }[] }) => g.items)
+      .find((i: { label: string }) => i.label === "Membership").href;
     const moved = buildMenu(on, {
-      order: ["/groups", "/members/invitations"],
+      order: ["/groups", membership],
       hidden: ["/groups"],
       links: [],
     });
@@ -554,7 +558,7 @@ describe("the menu entry", () => {
       .items.map((i: { href: string }) => i.href);
     expect(officer).toContain("/groups");
     expect(officer.indexOf("/groups")).toBeLessThan(
-      officer.indexOf("/members/invitations"),
+      officer.indexOf(membership),
     );
   });
 
