@@ -6,12 +6,6 @@ import { toast } from "sonner";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import {
-  Field,
-  FieldError,
-  fieldClass as field,
-  small,
-} from "@/components/ui/field";
 import { prepareLogo } from "@/lib/prepare-logo";
 import { US_TIME_ZONES } from "@/lib/time-zones";
 import { cn, within15s } from "@/lib/utils";
