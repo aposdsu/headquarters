@@ -1,5 +1,6 @@
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { holdSetupState } from "./setup-checklist-helpers";
 import {
   SEEDED,
   click,
@@ -121,53 +122,65 @@ test("Confirm the menu's top group and Chapter group list their pages in order",
 test("Confirm an administrator's menu lists every Officer page, then the Admin pages, in order", async ({
   context,
   page,
-}) => {
-  await signIn(context, SEEDED.admin);
-  await page.goto("/");
-  const menu = await openMenu(page);
-  await expectMenuOrder(page, menu, [
-    link("Home"),
-    heading("Chapter"),
-    link("Store"),
-    heading("Officer"),
-    link("Closing queue"),
-    link("Free time"),
-    link("Manage requirements"),
-    link("Money"),
-    link("Reports"),
-    link("Group email"),
-    link("Manage announcements"),
-    link("Manage shared files"),
-    link("Membership"),
-    link("Groups and positions"),
-    heading("Admin"),
-    link("Permissions"),
-    link("Audit log"),
-    link("Setup checklist"),
-  ]);
-  // Chapter settings live in Settings, not in the Admin group.
-  await expectNotInMenu(page, menu, [link("Chapter settings")]);
+}, testInfo) => {
+  // Setup is finished and no one else's finishing is under way.
+  const release = await holdSetupState(testInfo);
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.goto("/");
+    const menu = await openMenu(page);
+    await expectMenuOrder(page, menu, [
+      link("Home"),
+      heading("Chapter"),
+      link("Store"),
+      heading("Officer"),
+      link("Closing queue"),
+      link("Free time"),
+      link("Manage requirements"),
+      link("Money"),
+      link("Reports"),
+      link("Group email"),
+      link("Manage announcements"),
+      link("Manage shared files"),
+      link("Membership"),
+      link("Groups and positions"),
+      heading("Admin"),
+      link("Permissions"),
+      link("Audit log"),
+      link("Setup checklist"),
+    ]);
+    // Chapter settings live in Settings, not in the Admin group.
+    await expectNotInMenu(page, menu, [link("Chapter settings")]);
+  } finally {
+    await release();
+  }
 });
 
 test("Confirm the menu shows an Officer page only to a member with its permission", async ({
   context,
   page,
-}) => {
-  await signIn(context, SEEDED.treasurer);
-  await page.goto("/");
-  const menu = await openMenu(page);
-  await expectMenuOrder(page, menu, [heading("Officer"), link("Money")]);
-  // Jordan's Treasurer position is in the Executive Board group, so the
-  // executive board's permissions come too (Reports, Closing queue, ...).
-  await expectMenuOrder(page, menu, [link("Closing queue"), link("Reports")]);
-  await expectNotInMenu(page, menu, [
-    heading("Admin"),
-    link("Permissions"),
-    link("Audit log"),
-    link("Setup checklist"),
-    link("Manage shared files"),
-    link("Groups and positions"),
-  ]);
+}, testInfo) => {
+  // Setup is finished and no one else's finishing is under way.
+  const release = await holdSetupState(testInfo);
+  try {
+    await signIn(context, SEEDED.treasurer);
+    await page.goto("/");
+    const menu = await openMenu(page);
+    await expectMenuOrder(page, menu, [heading("Officer"), link("Money")]);
+    // Jordan's Treasurer position is in the Executive Board group, so the
+    // executive board's permissions come too (Reports, Closing queue, ...).
+    await expectMenuOrder(page, menu, [link("Closing queue"), link("Reports")]);
+    await expectNotInMenu(page, menu, [
+      heading("Admin"),
+      link("Permissions"),
+      link("Audit log"),
+      link("Setup checklist"),
+      link("Group email"),
+      link("Groups and positions"),
+    ]);
+  } finally {
+    await release();
+  }
 });
 
 test("Confirm a member with no permissions sees no Officer or Admin group", async ({
