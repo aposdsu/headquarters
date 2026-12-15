@@ -71,8 +71,8 @@ export function MemberProfile({
   // The full first name is shown only when a preferred one replaces it.
   const about =
     seesPrivate && p.preferredFirstName?.trim() ? (
-      <Box title="About">
-        <div className="flex px-4 py-3">
+      <Box title="About" className="max-md:order-3">
+        <div className="flex gap-3 px-4 py-3">
           <span className="w-24 shrink-0 text-fg-muted md:w-[120px]">
             Full first name
           </span>
@@ -86,7 +86,7 @@ export function MemberProfile({
 
   const positions =
     p.positionsHeld.length > 0 ? (
-      <Box title="Positions">
+      <Box title="Positions" className="max-md:order-5">
         <ul className="divide-y divide-border-muted">
           {p.positionsHeld.map((h) => (
             <li key={`${h.group}/${h.name}`} className="px-4 py-3">
@@ -112,9 +112,12 @@ export function MemberProfile({
 
   return (
     <Page title={p.name} width="list" titleInContent>
+      {/* Phones show one column in DESIGN.md's order (header, Edit
+          profile, About, Contact, Positions), so both columns dissolve
+          into it there and each part takes its place. */}
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
-        <div className="flex flex-col gap-4 md:w-64 md:shrink-0 lg:w-[296px]">
-          <header className="flex flex-col items-center text-center">
+        <div className="flex flex-col gap-4 max-md:contents md:w-64 md:shrink-0 lg:w-[296px]">
+          <header className="flex flex-col items-center text-center max-md:order-1">
             {/* 96px on phones and tablets, 128px on desktop (Avatar › Sizes). */}
             <MemberAvatar
               initials={p.initials}
@@ -140,10 +143,10 @@ export function MemberProfile({
               </p>
             )}
           </header>
-          {edit}
+          {edit && <div className="max-md:order-2">{edit}</div>}
           {contact.length > 0 && (
             // Phones: a box. Tablet and desktop: the facts without one.
-            <Box title="Contact" bare>
+            <Box title="Contact" bare className="max-md:order-4">
               <ul className="divide-y divide-border-muted md:divide-y-0">
                 {contact}
               </ul>
@@ -151,7 +154,7 @@ export function MemberProfile({
           )}
         </div>
         {(about || positions) && (
-          <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <div className="flex min-w-0 flex-1 flex-col gap-4 max-md:contents">
             {about}
             {positions}
           </div>
@@ -164,11 +167,13 @@ export function MemberProfile({
 function Box({
   title,
   bare = false,
+  className,
   children,
 }: {
   title: string;
   /** Drawn as a box on phones only. */
   bare?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -177,6 +182,7 @@ function Box({
       className={cn(
         "overflow-hidden rounded-md border border-border-default bg-canvas",
         bare && "md:rounded-none md:border-0 md:bg-transparent",
+        className,
       )}
     >
       <h2

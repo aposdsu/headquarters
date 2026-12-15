@@ -43,16 +43,22 @@ export function AddMemberForm({
     accountTypeId: "",
   });
   const [errors, setErrors] = useState<Errors>({});
+  const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   // One id for this form, so a double submit or a retry adds one member.
   const [id] = useState(() => crypto.randomUUID());
-  const set = (key: keyof Fields) => (value: string) =>
-    setFields((f) => ({ ...f, [key]: value }));
+  const set = (key: keyof Fields) => (value: string) => {
+    const next = { ...fields, [key]: value };
+    setFields(next);
+    // Fields already shown as wrong are checked again as they change.
+    if (checked) setErrors((e) => ({ ...check(next), email: e.email }));
+  };
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     const found = check(fields);
+    setChecked(true);
     setErrors(found);
     const first = (["firstName", "lastName", "accountTypeId"] as const).find(
       (k) => found[k],

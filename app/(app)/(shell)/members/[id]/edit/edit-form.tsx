@@ -49,8 +49,11 @@ export function EditProfileForm({
   );
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
-  const set = (key: keyof Fields) => (value: string) =>
+  const set = (key: keyof Fields) => (value: string) => {
     setFields((f) => ({ ...f, [key]: value }));
+    // A field's message goes once the member changes it.
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
