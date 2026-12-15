@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AuthScreen, authLinkClass } from "@/components/auth-screen";
 import { buttonClass } from "@/components/ui/button";
@@ -15,7 +15,6 @@ type Shown =
 
 export function ConfirmEmail() {
   const router = useRouter();
-  const token = usePathname().split("/").pop() ?? "";
   const [shown, setShown] = useState<Shown>({ kind: "opening" });
   // Once: the link works only once, and development renders effects twice.
   const opened = useRef(false);
@@ -23,6 +22,8 @@ export function ConfirmEmail() {
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
+    // Read here, not while rendering, so the page is built once at deploy.
+    const token = location.pathname.split("/").pop() ?? "";
     confirmLink(token).then(
       (result) => {
         if (!result.ok) {
@@ -41,7 +42,7 @@ export function ConfirmEmail() {
       },
       () => setShown({ kind: "expired" }),
     );
-  }, [token, router]);
+  }, [router]);
 
   if (shown.kind === "changed") {
     return (

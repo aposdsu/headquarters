@@ -46,14 +46,9 @@ export async function disconnectGoogle() {
   return disconnectGoogleSignIn(getDb(), await getRequestActor(), {});
 }
 
+/** The form goes back to Account itself, which then shows the waiting change. */
 export async function requestNewEmail(input: unknown) {
-  const result = await requestEmailChange(
-    getDb(),
-    await getRequestActor(),
-    input,
-  );
-  if (result.ok) refresh();
-  return result;
+  return requestEmailChange(getDb(), await getRequestActor(), input);
 }
 
 export async function resendNewEmail(input: unknown) {

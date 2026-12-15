@@ -11,6 +11,10 @@ import { cancelNewEmail, resendNewEmail } from "./actions";
 // Above Account's first box: the waiting change to the sign-in email, with
 // "Send it again" and "Cancel the change", or a link that had expired.
 
+/** A link-styled button, with a 44px tap target on touch screens. */
+const LINK =
+  "relative text-link before:absolute before:inset-x-0 before:top-1/2 before:min-h-11 before:-translate-y-1/2 hover:underline disabled:opacity-50 lg:before:hidden pointer-coarse:before:block";
+
 export function EmailChangeFlash({
   memberId,
   current,
@@ -71,7 +75,7 @@ export function EmailChangeFlash({
               type="button"
               disabled={busy}
               onClick={() => run(resendNewEmail, "Link sent.")}
-              className="text-link hover:underline disabled:opacity-50"
+              className={LINK}
             >
               Send it again
             </button>
@@ -79,7 +83,7 @@ export function EmailChangeFlash({
               type="button"
               disabled={busy}
               onClick={() => run(cancelNewEmail, "Change cancelled.")}
-              className="text-link hover:underline disabled:opacity-50"
+              className={LINK}
             >
               Cancel the change
             </button>

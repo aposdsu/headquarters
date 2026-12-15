@@ -27,6 +27,10 @@ export type SignInEmail = {
   waiting: { email: string; sentOn: string } | null;
 };
 
+/** A link-styled button, with a 44px tap target on touch screens. */
+const LINK =
+  "relative text-link before:absolute before:inset-x-0 before:top-1/2 before:min-h-11 before:-translate-y-1/2 hover:underline disabled:opacity-50 lg:before:hidden pointer-coarse:before:block";
+
 export function ChangeSignInEmailDialog({
   open,
   onOpenChange,
@@ -149,7 +153,7 @@ export function ChangeSignInEmailDialog({
                   type="button"
                   disabled={busy}
                   onClick={() => act(resendSignInEmail, "Link sent.")}
-                  className="text-link hover:underline disabled:opacity-50"
+                  className={LINK}
                 >
                   Send it again
                 </button>
@@ -157,7 +161,7 @@ export function ChangeSignInEmailDialog({
                   type="button"
                   disabled={busy}
                   onClick={() => act(cancelSignInEmail, "Change cancelled.")}
-                  className="text-link hover:underline disabled:opacity-50"
+                  className={LINK}
                 >
                   Cancel the change
                 </button>

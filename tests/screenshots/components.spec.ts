@@ -183,6 +183,16 @@ test("sign in with Google: a different Google account", async ({ page }) => {
   await expect(page).toHaveScreenshot("google-sign-in-wrong-address.png");
 });
 
+test("sign-in email: a change waiting to be confirmed", async ({ page }) => {
+  await page.goto(`${ACCOUNT}&state=email-waiting`);
+  await expect(page).toHaveScreenshot("email-change-waiting.png");
+});
+
+test("sign-in email: an expired link", async ({ page }) => {
+  await page.goto(`${ACCOUNT}&came=email-expired`);
+  await expect(page).toHaveScreenshot("email-change-expired.png");
+});
+
 test("sign in with Google: desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${ACCOUNT}&state=connected`);
