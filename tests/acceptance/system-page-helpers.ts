@@ -6,6 +6,7 @@
 // app's: E2E_PORT (or 3100) plus 5.
 import { createHmac, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
+import pg from "pg";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { accounts } from "../../server/db/schema.ts";
@@ -54,6 +55,17 @@ export async function setBackups(hoursAgo: number[]) {
   }
 }
 
+/**
+ * An advisory lock on a connection of its own: the app's pool has two
+ * connections, and a test holding two locks would leave it none to query with.
+ */
+async function takeLock(key: number) {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  await client.query("select pg_advisory_lock($1)", [key]);
+  return { release: () => client.end() };
+}
+
 type Pool = {
   query: (
     sql: string,
@@ -69,11 +81,10 @@ export const test = base.extend<{ shared: void }>({
         if (process.env.CI) throw new Error("CI must set DATABASE_URL");
         base.skip(true, "Needs DATABASE_URL (a seeded Postgres).");
       }
-      const lock = await getDb().$client.connect();
-      const client = lock as unknown as Pool;
+      const lock = await takeLock(STATE_LOCK);
+      const client = getDb().$client as unknown as Pool;
       let saved: Record<string, unknown>[] = [];
       try {
-        await client.query("select pg_advisory_lock($1)", [STATE_LOCK]);
         saved = (
           await client.query("select object_key, finished_at from backups")
         ).rows;
@@ -97,8 +108,7 @@ export const test = base.extend<{ shared: void }>({
             "insert into backups (object_key, finished_at) values ($1, $2)",
             [row.object_key, row.finished_at],
           );
-        await client.query("select pg_advisory_unlock($1)", [STATE_LOCK]);
-        lock.release();
+        await lock.release();
       }
     },
     { auto: false, timeout: 600_000 },
@@ -156,9 +166,8 @@ function totp(secret: string): string {
  */
 export async function asSystemAdmin(page: Page, body: () => Promise<void>) {
   const db = getDb();
-  const lock = await db.$client.connect();
+  const lock = await takeLock(SYSTEM_ADMIN_LOCK);
   try {
-    await lock.query("select pg_advisory_lock($1)", [SYSTEM_ADMIN_LOCK]);
     const [existing] = await db
       .select({ email: accounts.email })
       .from(accounts)
@@ -197,7 +206,6 @@ export async function asSystemAdmin(page: Page, body: () => Promise<void>) {
     await expect(page).toHaveURL(/\/system$/);
     await body();
   } finally {
-    await lock.query("select pg_advisory_unlock($1)", [SYSTEM_ADMIN_LOCK]);
-    lock.release();
+    await lock.release();
   }
 }
