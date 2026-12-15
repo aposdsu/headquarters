@@ -15,7 +15,14 @@ import {
   removeMenuLink,
   setMenuPageShown,
 } from "@/server/actions/menu";
+import {
+  changeTermDates,
+  createTerm,
+  deleteTerm,
+  updateTerm,
+} from "@/server/actions/terms";
 import { getDb } from "@/server/db";
+import { getTerm } from "@/server/terms";
 import { isOn } from "@/server/features/check";
 import { deliverSoon } from "@/server/jobs/outbox";
 import { loadAccess } from "@/server/permissions/check";
@@ -98,3 +105,59 @@ export const addLink = async (input: unknown) => run(addMenuLink, input);
 export const editLink = async (input: unknown) => run(editMenuLink, input);
 export const moveLink = async (input: unknown) => run(moveMenuLink, input);
 export const removeLink = async (input: unknown) => run(removeMenuLink, input);
+
+/**
+ * Saves the term form. A new term is created; an existing one has its name
+ * and current mark saved (change chapter settings) and its dates (change
+ * term dates), each only when it changed, so someone with one permission
+ * can save what they may. One transaction: a refusal saves nothing.
+ */
+export async function saveTerm(input: unknown) {
+  const fields = (input ?? {}) as Record<string, unknown>;
+  const { termId, ...rest } = fields;
+  const actor = await getRequestActor();
+  const db = getDb();
+  if (termId === undefined) {
+    return createTerm(db, actor, rest);
+  }
+  const before = typeof termId === "string" ? await getTerm(db, termId) : null;
+  if (!before) return { ok: false, error: "not-found" } as const;
+  let saved: ActionResult<unknown>;
+  try {
+    saved = await db.transaction(async (tx) => {
+      const step = async <T>(result: Promise<ActionResult<T>>) => {
+        const r = await result;
+        if (!r.ok) throw new Refused(r);
+        return r;
+      };
+      let last: ActionResult<unknown> = { ok: true, data: null };
+      if (rest.name !== before.name || rest.isCurrent !== before.isCurrent) {
+        last = await step(
+          updateTerm(tx, actor, {
+            termId,
+            name: rest.name,
+            isCurrent: rest.isCurrent,
+          }),
+        );
+      }
+      if (rest.startsOn !== before.startsOn || rest.endsOn !== before.endsOn) {
+        last = await step(
+          changeTermDates(tx, actor, {
+            termId,
+            startsOn: rest.startsOn,
+            endsOn: rest.endsOn,
+          }),
+        );
+      }
+      return last;
+    });
+  } catch (error) {
+    if (error instanceof Refused) return error.result;
+    throw error;
+  }
+  return saved;
+}
+
+export async function removeTerm(input: unknown) {
+  return deleteTerm(getDb(), await getRequestActor(), input);
+}

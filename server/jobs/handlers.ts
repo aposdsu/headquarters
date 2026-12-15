@@ -1,4 +1,8 @@
 import { checkBackupAge } from "../backups.ts";
+import {
+  checkDatabaseHours,
+  databaseHoursHandlers,
+} from "../database-hours.ts";
 import type { Database } from "../db/index.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
@@ -17,6 +21,8 @@ export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
   // A member disconnected Google Calendar (#113).
   "google-calendar-revoke": revokeGoogleCalendar(),
+  // The database-hours alert's emails (#34).
+  ...databaseHoursHandlers(),
 };
 
 export type DailyTask = (ctx: {
@@ -36,4 +42,6 @@ export const dailyTasks: DailyTask[] = [
   checkBackupAge(createErrorClient(process.env)),
   // Members' busy times for the free-time heat map, read again (#114).
   async ({ db }) => void (await refreshAllBusyTimes(db)),
+  // The month's database hours against the free plan (#34, docs/adr/0004).
+  checkDatabaseHours({ errors: createErrorClient(process.env) }),
 ];
