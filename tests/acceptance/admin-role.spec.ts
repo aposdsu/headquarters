@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { PoolClient } from "pg";
 import { eq, inArray } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { admins } from "../../server/db/schema.ts";
@@ -9,11 +10,11 @@ import { main, makeMember, tag } from "./roster-helpers";
 
 // The Admins tab under Permissions. Who can change what, the last-admin
 // refusals in every action, and terms leaving the role alone are tested in
-// admin-role.test.ts (Vitest). The only-admin state (no "..." button and the
-// muted line) isn't tested here: every e2e spec shares one seeded database that
-// always has other admins, so it can't be reached without breaking other specs.
+// admin-role.test.ts (Vitest).
 //
-// SHARED STATE: each test makes its own members (a random tag in the last
+// SHARED STATE: the seed has one admin, so the Admins tab starts in its
+// only-admin state. Tests here take a database lock so one never adds an admin
+// while another expects there to be only one. Each test makes its own members (a random tag in the last
 // name) and removes the admin rows it made.
 //
 // Assumed from the design: the tab is /permissions?tab=admins and is named
@@ -22,6 +23,22 @@ import { main, makeMember, tag } from "./roster-helpers";
 // name). A row's "..." button is named "More for {name}".
 
 needsDatabase();
+
+const LOCK = 40_000_078;
+test.beforeEach(async ({}, testInfo) => {
+  if (!process.env.DATABASE_URL) return;
+  const lock = await getDb().$client.connect();
+  await lock.query("select pg_advisory_lock($1)", [LOCK]);
+  testInfo.annotations.push({ type: "lock" });
+  held.set(testInfo.testId, lock);
+});
+test.afterEach(async ({}, testInfo) => {
+  const lock = held.get(testInfo.testId);
+  if (!lock) return;
+  await lock.query("select pg_advisory_unlock($1)", [LOCK]);
+  lock.release();
+});
+const held = new Map<string, PoolClient>();
 
 const dialog = (page: Page) =>
   page.getByRole("dialog").or(page.getByRole("alertdialog")).first();
@@ -45,7 +62,15 @@ test("Confirm an admin finds the Admins tab with its explanation, the seeded adm
       "Admins can change everyone's permissions. The role has no term, and hand-overs never change it.",
     ),
   ).toBeVisible();
-  await expect(m.getByText("Riley Nguyen")).toBeVisible();
+  await expect(m.getByText("Riley Nguyen", { exact: true })).toBeVisible();
+  await expect(
+    m.getByText(
+      "Riley Nguyen is the only admin. Add another admin before removing them.",
+    ),
+  ).toBeVisible();
+  await expect(
+    m.getByRole("button", { name: "More for Riley Nguyen" }),
+  ).toHaveCount(0);
   await expect(m.getByText(/Admin since/).first()).toBeVisible();
   await expect(m.getByRole("button", { name: "Add an admin" })).toBeVisible();
   await shot(page, testInfo, "admins-tab");
@@ -101,6 +126,7 @@ test("Confirm an admin gives the admin role to an alum with an HQ account by nam
     ).toBeVisible();
     await shot(page, testInfo, "remove-admin-confirmation");
     await click(confirm.getByRole("button", { name: "Remove admin" }));
+    await expect(confirm).toBeHidden();
     await expect(main(page).getByText(name)).toHaveCount(0);
     expect(
       await getDb().select().from(admins).where(eq(admins.memberId, person.id)),
