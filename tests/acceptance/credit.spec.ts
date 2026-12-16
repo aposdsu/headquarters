@@ -153,7 +153,10 @@ test("Confirm an officer adds 2 hours of credit with a note through one duration
       .first(),
   ).toBeVisible();
   await expect(
-    main.getByText(new RegExp(officer.lastName)).first(),
+    main
+      .getByText(new RegExp(officer.lastName))
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
   await shot(page, testInfo, "credit-added");
 });
