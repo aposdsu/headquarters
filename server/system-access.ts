@@ -5,10 +5,21 @@ import { accounts, admins, members, systemGrants } from "./db/schema.ts";
 /** What the system admin can give an admin on top of the admin role. */
 export const SEE_THE_SYSTEM_PAGE = "see-the-system-page";
 
-/** Whether a member is an admin the system admin gave the System page. */
-export async function memberSeesSystemPage(
+/** The Feature switches list and each switch's page. */
+export const isSwitchesPath = (pathname: string) =>
+  pathname === "/system/feature-switches" ||
+  pathname.startsWith("/system/feature-switches/");
+
+export const CHANGE_FEATURE_SWITCHES = "change-feature-switches";
+
+/**
+ * Whether a member is an admin the system admin gave this. Taking the admin
+ * role away takes it away too, whatever grant rows remain.
+ */
+async function adminHolds(
   db: Database,
   memberId: string,
+  permission: string,
 ): Promise<boolean> {
   const [granted] = await db
     .select({ memberId: admins.memberId })
@@ -17,11 +28,19 @@ export async function memberSeesSystemPage(
     .where(
       and(
         eq(admins.memberId, memberId),
-        eq(systemGrants.permission, SEE_THE_SYSTEM_PAGE),
+        eq(systemGrants.permission, permission),
       ),
     );
   return Boolean(granted);
 }
+
+/** Whether a member is an admin the system admin gave the System page. */
+export const memberSeesSystemPage = (db: Database, memberId: string) =>
+  adminHolds(db, memberId, SEE_THE_SYSTEM_PAGE);
+
+/** Whether a member is an admin who may change feature switches. */
+export const memberChangesSwitches = (db: Database, memberId: string) =>
+  adminHolds(db, memberId, CHANGE_FEATURE_SWITCHES);
 
 /**
  * Whether an account may open the System page: the system admin login, or an
@@ -43,4 +62,19 @@ export async function canSeeSystemPage(
     .from(members)
     .where(eq(members.accountId, accountId));
   return member ? memberSeesSystemPage(db, member.id) : false;
+}
+
+/**
+ * Whether an account is an admin who may change feature switches: what opens
+ * the Feature switches pages to a chapter account.
+ */
+export async function canChangeSwitches(
+  db: Database,
+  accountId: string,
+): Promise<boolean> {
+  const [member] = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.accountId, accountId));
+  return member ? memberChangesSwitches(db, member.id) : false;
 }
