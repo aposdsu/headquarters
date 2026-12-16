@@ -15,6 +15,7 @@ import { getPendingEmailChange, hasGoogleSignIn } from "@/server/email-change";
 import { and, eq } from "drizzle-orm";
 import type { SignInEmail } from "./change-sign-in-email";
 import { MemberProfile } from "./profile";
+import { MemberTimeline } from "./timeline";
 
 /** A member's profile page, for `/members/{id}` and the member's own `/profile`. */
 export async function showProfile(memberId: string | null) {
@@ -51,6 +52,7 @@ export async function showProfile(memberId: string | null) {
       signIn: await signInEmail(profile.id),
     };
   }
+  const timelineOn = await isOn(getDb(), "member-timeline", access);
   return (
     <MemberProfile
       family={
@@ -59,6 +61,17 @@ export async function showProfile(memberId: string | null) {
           : undefined
       }
       forceReset={forceReset}
+      timeline={
+        timelineOn && (
+          <MemberTimeline
+            // A new member's page starts collapsed, with no dialog open.
+            key={profile.id}
+            memberId={profile.id}
+            firstName={profile.firstName}
+            managesRoster={viewer.managesRoster}
+          />
+        )
+      }
       profile={profile}
       viewer={{
         isSelf: viewer.memberId === profile.id,

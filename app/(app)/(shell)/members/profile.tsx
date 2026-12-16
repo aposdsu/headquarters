@@ -42,6 +42,7 @@ export function MemberProfile({
   viewer,
   audienceNames,
   forceReset,
+  timeline,
   family,
 }: {
   profile: Profile;
@@ -50,6 +51,8 @@ export function MemberProfile({
   audienceNames: Record<string, string>;
   /** Set for officers who may force a password reset: the "…" menu. */
   forceReset?: { googleOnly: boolean; signIn: SignInEmail | null };
+  /** The Timeline box, the last one; left out while its switch is off. */
+  timeline?: ReactNode;
   /** Set while the family tree is on for the viewer. */
   family?: { line: string; bigs: string[] };
 }) {
@@ -260,6 +263,7 @@ export function MemberProfile({
           </Link>
         )}
         {positions}
+        {timeline && <div className={RIGHT}>{timeline}</div>}
       </div>
     </Page>
   );

@@ -246,6 +246,20 @@
       "when": 1797437267922,
       "tag": "0034_family_tree",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797439120349,
+      "tag": "0035_member_timeline",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797439127735,
+      "tag": "0036_member_account_type_changes",
+      "breakpoints": true
     }
   ]
 }

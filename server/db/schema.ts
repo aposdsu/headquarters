@@ -1252,3 +1252,43 @@ export const lineFamilies = pgTable("line_families", {
     .notNull()
     .references(() => families.id, { onDelete: "cascade" }),
 });
+
+// The day a member's account type last changed part way through a term. No
+// row means they've had it since the term's start.
+export const memberAccountTypeChanges = pgTable(
+  "member_account_type_changes",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    changedOn: date("changed_on", { mode: "string" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.termId] })],
+);
+
+// Dated notes on a member's timeline, seen only by officers who manage the
+// roster. Never edited: a wrong one is deleted and written again.
+export const memberNotes = pgTable(
+  "member_notes",
+  {
+    // Made by the form, so a double submit saves one note.
+    id: uuid("id").primaryKey(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // Null once the officer who wrote it is no longer in HQ.
+    authorId: uuid("author_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    notedOn: date("noted_on", { mode: "string" }).notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("member_notes_member_idx").on(t.memberId)],
+);

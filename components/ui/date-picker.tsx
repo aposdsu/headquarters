@@ -43,6 +43,8 @@ export function DatePicker({
 }) {
   const [open, setOpen] = useState(false);
   const chosen = parse(value);
+  // A field simply called "Date" isn't announced as "Date date".
+  const what = label === "Date" ? label : `${label} date`;
   const [month, setMonth] = useState(() =>
     startOfMonth(chosen ?? parse(today) ?? new Date()),
   );
@@ -79,11 +81,7 @@ export function DatePicker({
   return (
     <Popover open={open} onOpenChange={show}>
       <PopoverTrigger
-        aria-label={
-          chosen
-            ? `${label} date, ${format(chosen, "EEE, MMM d")}`
-            : `${label} date`
-        }
+        aria-label={chosen ? `${what}, ${format(chosen, "EEE, MMM d")}` : what}
         className={cn(
           "flex h-10 w-full items-center rounded-md border border-border-field bg-canvas px-3 text-left lg:h-8",
           !chosen && "text-fg-muted",
