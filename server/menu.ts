@@ -199,6 +199,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
           "manage-the-roster",
           "remove-members",
           "delete-an-account",
+          "change-a-members-status",
         ],
       },
       // While the Members tab is off, Membership is its Invitations tab.
