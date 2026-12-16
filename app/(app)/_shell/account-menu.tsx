@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, Settings, User } from "lucide-react";
+import { ChevronsUpDown, KeyRound, LogOut, Settings, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -70,7 +70,7 @@ export function AccountMenu({
 }: {
   variant: "avatar" | "sidebar" | "strip";
 }) {
-  const { member, profileOn, systemAdmin } = useShell();
+  const { member, profileOn, permissionsHref, systemAdmin } = useShell();
   const signOut = useSignOut();
   return (
     // Not modal: a modal menu hides the rest of the page from screen readers
@@ -134,6 +134,14 @@ export function AccountMenu({
                 Settings
               </Link>
             </DropdownMenuItem>
+            {permissionsHref && (
+              <DropdownMenuItem asChild>
+                <Link href={permissionsHref}>
+                  <KeyRound aria-hidden />
+                  Your permissions
+                </Link>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
           </>
         )}

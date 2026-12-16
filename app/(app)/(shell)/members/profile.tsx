@@ -1,4 +1,11 @@
-import { Cake, Mail, Pencil, Phone } from "lucide-react";
+import {
+  Cake,
+  ChevronRight,
+  KeyRound,
+  Mail,
+  Pencil,
+  Phone,
+} from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -42,6 +49,7 @@ export function MemberProfile({
   viewer,
   audienceNames,
   forceReset,
+  permissionsHref,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
@@ -49,6 +57,8 @@ export function MemberProfile({
   audienceNames: Record<string, string>;
   /** Set for officers who may force a password reset: the "…" menu. */
   forceReset?: { googleOnly: boolean; signIn: SignInEmail | null };
+  /** Set for whoever may see where this member's permissions come from. */
+  permissionsHref?: string;
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
   const canEdit = viewer.isSelf || viewer.managesRoster;
@@ -114,6 +124,18 @@ export function MemberProfile({
           {birthday}
           {eye(byKey.get("birthday"))}
         </span>
+      </Fact>
+    ),
+    permissionsHref && (
+      <Fact key="permissions" icon={<KeyRound aria-hidden />}>
+        <Link
+          href={permissionsHref}
+          prefetch={false}
+          className="flex min-h-11 flex-1 items-center justify-between text-link"
+        >
+          Permissions
+          <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+        </Link>
       </Fact>
     ),
   ].filter(Boolean);
