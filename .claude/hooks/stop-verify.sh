@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Stop hook: if code changed, don't let the agent finish until lint, typecheck and tests pass.
+# Stop hook: if code changed, don't let the agent finish until lint and typecheck pass.
+# Not the tests: with many sessions on one machine they overload it, and CI runs them.
 # Commands come from agency.json. Empty commands are skipped.
 set -uo pipefail
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
@@ -13,7 +14,7 @@ changed="$(git status --porcelain 2>/dev/null | awk '{print $2}' | grep -v -E '^
 [ -z "$changed" ] && exit 0
 
 [ -f agency.json ] || exit 0
-for key in lint typecheck test; do
+for key in lint typecheck; do
   cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))" 2>/dev/null)"
   [ -z "$cmd" ] && continue
   if ! out="$(bash -c "$cmd" 2>&1)"; then
