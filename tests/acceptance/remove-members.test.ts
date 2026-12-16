@@ -21,7 +21,11 @@
 //     as { ok: false, error: "invalid-input" } with the one message of the
 //     other last-admin refusals, and nothing changes.
 //   feature "remove-members" in server/features/list.ts.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Each test makes accounts with real password hashes and signs in several
+// times, which is slow.
+vi.setConfig({ testTimeout: 120_000 });
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
@@ -275,8 +279,17 @@ describe("Removing a member", () => {
       termId: w.fall.id,
       accountTypeId: type.id,
     });
+    const requirement = await w.insert(w.s.requirements, {
+      name: "Service hours",
+      color: "blue",
+      kind: "hours",
+    });
+    await w.db.insert(w.s.requirementTerms).values({
+      requirementId: requirement.id,
+      termId: w.fall.id,
+    });
     await w.insert(w.s.credits, {
-      requirementId: crypto.randomUUID(),
+      requirementId: requirement.id,
       termId: w.fall.id,
       memberId: target.id,
       amount: 3,
