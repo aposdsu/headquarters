@@ -15,6 +15,16 @@ export function formatChapterTime(
   return format(new TZDate(at, timeZone), pattern);
 }
 
+/** Midnight of a "YYYY-MM-DD" day in the chapter's time zone, `plusDays` later. */
+export function chapterDayStart(
+  value: string,
+  timeZone: string,
+  plusDays = 0,
+): Date {
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  return new Date(new TZDate(y, m - 1, d + plusDays, timeZone).getTime());
+}
+
 /** Today's date in the chapter's time zone, as "YYYY-MM-DD", the way terms store dates. */
 export function chapterToday(timeZone: string): string {
   return formatChapterTime(now(), timeZone, "yyyy-MM-dd");
