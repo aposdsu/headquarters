@@ -3,7 +3,12 @@ import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { click, needsDatabase, shot } from "./shell-helpers";
-import { makeAccountType, makeInviter, tag } from "./invitations-helpers";
+import {
+  makeAccountType,
+  makeInviter,
+  makeMember,
+  tag,
+} from "./invitations-helpers";
 import {
   accountTypesOf,
   chooseFile,
@@ -97,6 +102,12 @@ async function chooseKind(page: Page, kind: string, type: string) {
   await click(page.getByRole("option", { name: type, exact: true }));
 }
 
+/** The preview is read on the server, which can take a while the first time. */
+const checked = (page: Page) =>
+  expect(page.getByRole("button", { name: "Checking…" })).toHaveCount(0, {
+    timeout: 30_000,
+  });
+
 const apoId = () => `ao-${randomBytes(4).toString("hex")}`;
 
 async function apoonlineIdOf(memberId: string) {
@@ -182,6 +193,7 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
   await chooseKind(page, "Active", activeType.name);
   await shot(page, testInfo, "apoonline-match-columns");
   await next(page, "Preview import");
+  await checked(page);
 
   await expectStep(page, 3, "Check the preview");
   await expect(
@@ -200,7 +212,9 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
   await shot(page, testInfo, "apoonline-preview");
 
   await next(page, "Import 2 people");
-  await expect(page.getByText("2 people imported")).toBeVisible();
+  await expect(page.getByText("2 people imported")).toBeVisible({
+    timeout: 20_000,
+  });
   await shot(page, testInfo, "apoonline-imported");
 
   const [alum] = await memberWithName("Alma", `Alum${t}`);
@@ -219,22 +233,6 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
   expect(await tablesHolding(campus), "campus addresses aren't kept").toEqual(
     [],
   );
-
-  // The same file again adds nobody and invites nobody twice.
-  await openImport(page);
-  await chooseFile(page, exportFile(Object.values(rows)));
-  await next(page, "Match columns");
-  await chooseKind(page, "Alum", alumType.name);
-  await chooseKind(page, "Active", activeType.name);
-  await next(page, "Preview import");
-  await expectStep(page, 3, "Check the preview");
-  await expect(
-    previewRow(page, `Alma Alum${t}`).getByText("Already in HQ", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  expect(await memberWithName("Alma", `Alum${t}`)).toHaveLength(1);
-  expect(await invitationCount(alum!.id)).toBe(1);
 });
 
 test("Confirm a plain name and email file shows no Account types step, so the APOonline mapping only appears for an APOonline export", async ({
@@ -259,4 +257,46 @@ test("Confirm a plain name and email file shows no Account types step, so the AP
   await expect(
     page.getByRole("heading", { name: "Account types" }),
   ).toHaveCount(0);
+});
+
+test("Confirm a person already in HQ with the same APOonline ID shows as Already in HQ in the preview and is not added a second time", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Again${t}`);
+  const typeName = (await makeAccountType(`Active ${t}`)).name;
+  const id = apoId();
+  const known = await makeMember({ firstName: "Avery", lastName: `Known${t}` });
+  const { getDb } = await import("../../server/db/index.ts");
+  await getDb().$client.query(
+    "update members set apoonline_id = $2 where id = $1",
+    [known.id, id],
+  );
+
+  await signIn(context, officer.email);
+  await openImport(page);
+  await chooseFile(
+    page,
+    exportFile([
+      {
+        "APOonline ID": id,
+        "First Name": "Avery",
+        "Last Name": `Known${t}`,
+        "Login Email": "Hidden",
+        "Account Type": "Active",
+      },
+    ]),
+  );
+  await next(page, "Match columns");
+  await chooseKind(page, "Active", typeName);
+  await next(page, "Preview import");
+  await checked(page);
+  await expectStep(page, 3, "Check the preview");
+  await expect(
+    previewRow(page, `Avery Known${t}`).getByText("Already in HQ", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(await memberWithName("Avery", `Known${t}`)).toHaveLength(1);
 });

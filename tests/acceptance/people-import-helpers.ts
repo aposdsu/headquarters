@@ -67,7 +67,7 @@ export async function next(page: Page, name: string | RegExp) {
 
 /** The select for one file column. */
 export const columnSelect = (page: Page, column: string): Locator =>
-  main(page).getByRole("combobox", { name: column });
+  main(page).getByRole("combobox", { name: column, exact: true });
 
 /** What a select shows as chosen, whether it is a native one or a list that opens. */
 export async function selectedLabel(control: Locator): Promise<string> {
