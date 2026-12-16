@@ -1,4 +1,7 @@
 import type { Page, Request, TestInfo } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db";
+import { chapterSettings } from "../../server/db/schema";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeMember } from "./google-sign-in-helpers";
@@ -21,6 +24,9 @@ import { holdUploadSettings } from "./upload-settings-helpers";
 // - Both save with "Save changes", through a Server Action.
 // - Alerts tests leave every alert as it started: database hours on, the other
 //   three off.
+// - The advisor's address: below the alerts list, a box headed "The advisor"
+//   with one field "Advisor email" (Optional), "No advisor email is set." while
+//   there is none, and "Save changes"; a save shows "Saved.".
 
 const ALERTS = "/system/settings/alerts";
 const UPLOADS = "/system/settings/uploads";
@@ -368,5 +374,123 @@ test("Confirm an admin who isn't the system admin can't open or change the alert
   } finally {
     await context.close();
     await release();
+  }
+});
+
+const advisorBox = (page: Page) =>
+  page.getByRole("region", { name: "The advisor" });
+const advisorEmail = (page: Page) =>
+  advisorBox(page).getByRole("textbox", { name: /^Advisor email/ });
+
+/** Runs `body` with no advisor email stored, then puts back what was there. */
+async function withoutAdvisor(body: () => Promise<void>) {
+  const db = getDb();
+  const isAdvisor = eq(chapterSettings.name, "advisorEmail");
+  const before = await db.select().from(chapterSettings).where(isAdvisor);
+  await db.delete(chapterSettings).where(isAdvisor);
+  try {
+    await body();
+  } finally {
+    await db.delete(chapterSettings).where(isAdvisor);
+    if (before.length) await db.insert(chapterSettings).values(before);
+  }
+}
+
+test("Confirm the system admin sees that no advisor email is set, saves one, and clearing it says so again", async ({
+  page,
+}, testInfo) => {
+  const address = "advisor-e2e@example.com";
+  await asSystemAdmin(page, () =>
+    withoutAdvisor(async () => {
+      await page.goto(ALERTS);
+      await expect(advisorEmail(page)).toHaveValue("");
+      await expect(advisorBox(page)).toContainText("Optional");
+      await expect(advisorBox(page)).toContainText("No advisor email is set.");
+      await proven(page, testInfo, "advisor-none");
+
+      await advisorEmail(page).fill(address);
+      await save(page);
+      await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+      await page.goto(ALERTS);
+      await expect(advisorEmail(page)).toHaveValue(address);
+      await expect(advisorBox(page)).not.toContainText(
+        "No advisor email is set.",
+      );
+      await proven(page, testInfo, "advisor-saved");
+      await openAlert(page, "Database hours");
+      await expect(page.getByRole("main")).toContainText(address);
+
+      await page.goto(ALERTS);
+      await advisorEmail(page).fill("");
+      await save(page);
+      await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+      await page.goto(ALERTS);
+      await expect(advisorEmail(page)).toHaveValue("");
+      await expect(advisorBox(page)).toContainText("No advisor email is set.");
+      await openAlert(page, "Database hours");
+      await expect(box(page, /advisor/i)).toBeVisible();
+      await expect(page.getByRole("main")).toContainText(
+        "No advisor email is set.",
+      );
+      await proven(page, testInfo, "advisor-cleared");
+    }),
+  );
+});
+
+test("Confirm an advisor email that isn't an email address is refused with the reason and not saved", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, () =>
+    withoutAdvisor(async () => {
+      await page.goto(ALERTS);
+      await advisorEmail(page).fill("not-an-email");
+      await click(
+        advisorBox(page).getByRole("button", { name: "Save changes" }),
+      );
+      await expect(advisorBox(page)).toContainText(
+        "Enter an email address, like name@example.com.",
+      );
+      await expect(advisorEmail(page)).toHaveValue("not-an-email");
+      await proven(page, testInfo, "advisor-refused");
+      await page.goto(ALERTS);
+      await expect(advisorEmail(page)).toHaveValue("");
+    }),
+  );
+});
+
+test("Confirm an admin who isn't the system admin can't change the advisor email", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({ baseURL });
+  try {
+    const admin = await context.newPage();
+    await signIn(context, SEEDED.admin);
+    await asSystemAdmin(page, () =>
+      withoutAdvisor(async () => {
+        // A real save, then cleared, so it can be sent again.
+        await page.goto(ALERTS);
+        await advisorEmail(page).fill("replayed@example.com");
+        const sent = await save(page);
+        await page.goto(ALERTS);
+        await advisorEmail(page).fill("");
+        await save(page);
+
+        // With the admin's session, at the setting's own address and at one an
+        // admin may open.
+        await replay(admin, sent);
+        await replay(admin, sent, "/settings/account");
+        await page.goto(ALERTS);
+        await expect(advisorEmail(page)).toHaveValue("");
+
+        // The same save works when the system admin sends it again.
+        await replay(page, sent);
+        await page.goto(ALERTS);
+        await expect(advisorEmail(page)).toHaveValue("replayed@example.com");
+      }),
+    );
+  } finally {
+    await context.close();
   }
 });
