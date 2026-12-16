@@ -70,6 +70,7 @@ Every ticket and PR gets every field filled in when it's created, so the client 
   - **Low:** copy, design tokens, a small single-screen change, or 3 or fewer criteria.
   - **Medium:** everything else.
 - **Target date:** the milestone's due date, if it has one.
+- **Assignee:** `kingsleyramos`, set by the session that starts work on the ticket (`gh issue edit <n> --add-assignee kingsleyramos`), at the same time as Status moves to In Progress. A ticket nobody has started stays unassigned, so the board shows what's being worked on.
 - **Project:** the board below, with **Status** set to Todo when it's created.
 
 **PRs**
