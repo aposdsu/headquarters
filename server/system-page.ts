@@ -1,7 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays, addHours, startOfDay } from "date-fns";
 import { and, isNotNull, isNull, sum } from "drizzle-orm";
-import { z } from "zod";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
@@ -18,6 +17,7 @@ import type { Database } from "./db/index.ts";
 import { storedFiles } from "./db/schema.ts";
 import { emailsSentToday } from "./email/send.ts";
 import { loadGoogleStatus, oldestWaiting } from "./google/status.ts";
+import { jobCallsToday } from "./jobs/routes.ts";
 
 // What the System page shows, read when it opens and never in the background.
 
@@ -81,41 +81,6 @@ function dayPace(
   };
 }
 
-const QStashLogs = z.object({
-  cursor: z.string().optional(),
-  logs: z.array(z.unknown()),
-});
-
-/**
- * Today's delivery attempts, which QStash counts against its daily limit
- * (each retry too), from its logs. QStash's day starts at midnight UTC.
- */
-async function countJobs(fetchImpl: typeof fetch, env: Env, since: Date) {
-  const { QSTASH_URL: base, QSTASH_TOKEN: token } = env;
-  if (!base || !token) {
-    throw new Error("QSTASH_URL and QSTASH_TOKEN aren't both set.");
-  }
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
-  let count = 0;
-  let cursor: string | undefined;
-  do {
-    const url = new URL(`${base}/v2/logs`);
-    url.searchParams.set("state", "ACTIVE");
-    url.searchParams.set("fromDate", String(since.getTime()));
-    url.searchParams.set("count", "100");
-    if (cursor) url.searchParams.set("cursor", cursor);
-    const response = await fetchImpl(url.toString(), {
-      headers: { Authorization: `Bearer ${token}` },
-      signal,
-    });
-    if (!response.ok) throw new Error(`QStash answered ${response.status}.`);
-    const page = QStashLogs.parse(await response.json());
-    count += page.logs.length;
-    cursor = page.cursor;
-  } while (cursor);
-  return count;
-}
-
 /** The storage meter's figures, never "0.0 GB" for something small. */
 export function storageFigures(usedBytes: number): string {
   const used =
@@ -163,9 +128,14 @@ export function startSystemPage(deps: Deps) {
     const since = new Date(readAt);
     since.setUTCHours(0, 0, 0, 0);
     const resetsAt = addHours(since, 24);
-    const used = await countJobs(fetchImpl, env, since);
     return {
-      ...dayPace(used, JOBS_PER_DAY, since, resetsAt, readAt),
+      ...dayPace(
+        await jobCallsToday(db),
+        JOBS_PER_DAY,
+        since,
+        resetsAt,
+        readAt,
+      ),
       resetsAt,
     };
   }).then((r) =>

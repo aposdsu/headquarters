@@ -2,7 +2,6 @@ import { defineConfig, devices } from "@playwright/test";
 import {
   GOOGLE_PORT,
   NEON_PORT,
-  QSTASH_PORT,
   OFF_PORT,
   PORT,
   R2_PORT,
@@ -10,7 +9,6 @@ import {
   googleURL,
   neonURL,
   offURL,
-  qstashURL,
   r2URL,
 } from "./tests/support/ports";
 
@@ -19,7 +17,7 @@ import {
 // up before review.
 // Specs import `test` from tests/support/test.ts, which checks every page with axe.
 //
-// Servers (ports 3100 to 3106, or from E2E_PORT: tests/support/ports.ts):
+// Servers (ports 3100 to 3105, or from E2E_PORT: tests/support/ports.ts):
 // - the app on PORT;
 // - a second app on OFF_PORT with every feature switch off, for the short set
 //   of tests that check a switched-off feature looks like it doesn't exist. Those
@@ -51,10 +49,6 @@ const SERVER_ENV = {
   NEON_API_URL: `${neonURL}/api/v2`,
   NEON_API_KEY: "e2e-neon-key",
   NEON_PROJECT_ID: "e2e-neon-project",
-  // The fake QStash's logs, which the System page counts jobs from. With no
-  // signing keys, HQ publishes nothing to it.
-  QSTASH_URL: qstashURL,
-  QSTASH_TOKEN: "e2e-qstash-token",
   // The fake R2 (tests/support/fake-r2-server.ts); its made-up keys are
   // the ones the fake checks signatures with.
   R2_TEST_URL: r2URL,
@@ -118,12 +112,6 @@ export default defineConfig({
       command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-neon-server.ts`,
       url: `http://localhost:${NEON_PORT}/__fake/health`,
       env: { PORT: String(NEON_PORT) },
-      reuseExistingServer: !ci,
-    },
-    {
-      command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-qstash-logs-server.ts`,
-      url: `${qstashURL}/__fake/health`,
-      env: { PORT: String(QSTASH_PORT) },
       reuseExistingServer: !ci,
     },
     {
