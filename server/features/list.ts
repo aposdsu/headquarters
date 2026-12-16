@@ -40,6 +40,14 @@ export const FEATURES = [
     paths: [],
   },
   {
+    name: "bug-reports",
+    label: "Bug reports",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Report a bug in the menu, which files a public GitHub issue",
+    // No pages of its own: a dialog over whichever page the member is on.
+    paths: [],
+  },
+  {
     name: "calendar-reading",
     label: "Calendar reading",
     covers:

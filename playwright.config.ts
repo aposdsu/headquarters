@@ -1,11 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 import {
+  GITHUB_APP_ID,
+  GITHUB_APP_PRIVATE_KEY,
+} from "./tests/acceptance/fake-github-server";
+import {
+  GITHUB_PORT,
   GOOGLE_PORT,
   NEON_PORT,
   OFF_PORT,
   PORT,
   R2_PORT,
   baseURL,
+  githubURL,
   googleURL,
   neonURL,
   offURL,
@@ -17,7 +23,7 @@ import {
 // up before review.
 // Specs import `test` from tests/support/test.ts, which checks every page with axe.
 //
-// Servers (ports 3100 to 3105, or from E2E_PORT: tests/support/ports.ts):
+// Servers (ports 3100 to 3106, or from E2E_PORT: tests/support/ports.ts):
 // - the app on PORT;
 // - a second app on OFF_PORT with every feature switch off, for the short set
 //   of tests that check a switched-off feature looks like it doesn't exist. Those
@@ -25,7 +31,9 @@ import {
 //   test.use({ baseURL }), so they still run at both widths like every other test;
 // - the fake Google on GOOGLE_PORT that members' calendar connections talk to
 //   (tests/acceptance/fake-google-server.ts). The app swaps Google's
-//   addresses for it only when APP_TEST_PAGES=1 (server/google/urls.ts).
+//   addresses for it only when APP_TEST_PAGES=1 (server/google/urls.ts);
+// - the fake GitHub on GITHUB_PORT that bug reports are filed with
+//   (tests/acceptance/fake-github-server.ts), under the same rule.
 const ci = Boolean(process.env.CI);
 
 // Made-up values for the e2e server only; the sign-in helper in
@@ -45,6 +53,10 @@ const SERVER_ENV = {
   // Test-only: every feature switch on, so the suite tests unfinished features.
   APP_SWITCHES: "on",
   GOOGLE_TEST_URL: googleURL,
+  // The fake GitHub, with the key pair it checks signatures against.
+  GITHUB_TEST_URL: githubURL,
+  GITHUB_APP_ID,
+  GITHUB_APP_PRIVATE_KEY,
   // The fake Neon (tests/acceptance/fake-neon-server.ts) the System page reads.
   NEON_API_URL: `${neonURL}/api/v2`,
   NEON_API_KEY: "e2e-neon-key",
@@ -112,6 +124,16 @@ export default defineConfig({
       command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-neon-server.ts`,
       url: `http://localhost:${NEON_PORT}/__fake/health`,
       env: { PORT: String(NEON_PORT) },
+      reuseExistingServer: !ci,
+    },
+    {
+      command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-github-server.ts`,
+      url: `${githubURL}/__fake/health`,
+      // It checks signatures with the pair the app was given.
+      env: {
+        PORT: String(GITHUB_PORT),
+        FAKE_GITHUB_PRIVATE_KEY: GITHUB_APP_PRIVATE_KEY,
+      },
       reuseExistingServer: !ci,
     },
     {

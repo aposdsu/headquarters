@@ -39,6 +39,15 @@ test("signed-in shell: menu drawer", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveScreenshot("shell-menu.png");
 });
 
+test("signed-in shell: report a bug", async ({ page }) => {
+  await page.goto("/test/components/shell");
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("button", { name: "Report a bug" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Report a bug" }),
+  ).toHaveScreenshot("shell-report-bug.png");
+});
+
 test("signed-in shell: account menu", async ({ page }) => {
   await page.goto("/test/components/shell");
   await page.getByRole("button", { name: "Avery Lin" }).click();
