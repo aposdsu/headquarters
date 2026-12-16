@@ -32,6 +32,7 @@
   --canvas: #ffffff;
   --canvas-subtle: #f6f8fa;
   --canvas-dark: #0d1117;
+  --progress-fill: #1f883d;
   --progress-track: #e1e5ea;
   --progress-fill-danger: #d1242f;
   --control-hover: #eff2f5;
@@ -156,6 +157,7 @@
     --sidebar-border: #3d444d;
     --canvas: #0d1117;
     --canvas-subtle: #151b23;
+    --progress-fill: #2ea043;
     --progress-track: #262c36;
     --progress-fill-danger: #f85149;
     --control-hover: #262c36;
@@ -270,6 +272,7 @@
   --color-canvas: var(--canvas);
   --color-canvas-subtle: var(--canvas-subtle);
   --color-canvas-dark: var(--canvas-dark);
+  --color-progress-fill: var(--progress-fill);
   --color-progress-track: var(--progress-track);
   --color-progress-fill-danger: var(--progress-fill-danger);
   --color-control-hover: var(--control-hover);
