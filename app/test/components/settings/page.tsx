@@ -148,6 +148,7 @@ export default async function SettingsExamplePage({
         },
         notifications: { count: 0 },
         profileOn: true,
+        bugReports: false,
         testing: [],
         collapsed: false,
         googleWarning:

@@ -29,6 +29,14 @@ export function PostHogLoader({ config }: { config: BrowserConfig }) {
   return null;
 }
 
+/** This visit's recording, or undefined when nothing is being recorded. */
+export async function recordingUrl(): Promise<string | undefined> {
+  const posthog = await started;
+  return posthog?.sessionRecordingStarted()
+    ? posthog.get_session_replay_url()
+    : undefined;
+}
+
 function pageLoaded(): Promise<void> {
   if (document.readyState === "complete") return Promise.resolve();
   return new Promise((resolve) =>
