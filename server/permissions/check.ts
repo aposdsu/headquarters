@@ -8,6 +8,7 @@ import {
   grants,
   memberAccountTypes,
   positionHolders,
+  positionOverrides,
   positions,
   rolePermissions,
   roles,
@@ -26,7 +27,8 @@ export type Source =
       groupId?: string;
       positionId?: string;
       accountTypeId?: string;
-    };
+    }
+  | { kind: "override"; overrideId: string; positionId: string };
 
 /**
  * Everything the permission check needs about one member today, read once
@@ -49,6 +51,12 @@ export type Access = {
    */
   accountTypeIds: string[];
   permissions: Map<Permission, Source[]>;
+  /**
+   * What an override on a position they hold takes away, with the override.
+   * It beats every role and grant, so these aren't in `permissions`. Admins
+   * keep everything, so theirs is always empty.
+   */
+  takenAway: Map<Permission, Source[]>;
 };
 
 /**
@@ -57,7 +65,9 @@ export type Access = {
  * a position counts from its term's first day to its last (transitions, which
  * can move that earlier, come later), and every grant, whatever it's given
  * to, counts only during its term. Between terms only admins have
- * permissions. Grants that need approval aren't used yet.
+ * permissions. Grants that need approval aren't used yet. Overrides on a
+ * position they hold come last: one that adds gives the permission, and one
+ * that takes away removes it whatever else gives it, except from admins.
  */
 export async function loadAccess(
   db: Database,
@@ -75,10 +85,19 @@ export async function loadAccess(
       .select({
         positionId: positionHolders.positionId,
         groupId: positions.groupId,
+        // Each position's overrides come with it, one row each, so they
+        // cost no read of their own.
+        overrideId: positionOverrides.id,
+        permission: positionOverrides.permission,
+        effect: positionOverrides.effect,
       })
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
       .innerJoin(terms, eq(terms.id, positionHolders.termId))
+      .leftJoin(
+        positionOverrides,
+        eq(positionOverrides.positionId, positionHolders.positionId),
+      )
       .where(
         and(
           eq(positionHolders.memberId, memberId),
@@ -166,6 +185,27 @@ export async function loadAccess(
     else add(g.permission, { kind: "member", ...base });
   }
 
+  const takenAway = new Map<Permission, Source[]>();
+  for (const o of held) {
+    if (!o.overrideId || !o.permission || !isPermission(o.permission)) {
+      continue;
+    }
+    const source: Source = {
+      kind: "override",
+      overrideId: o.overrideId,
+      positionId: o.positionId,
+    };
+    if (o.effect === "add") add(o.permission, source);
+    else if (!admin.length) {
+      takenAway.set(o.permission, [
+        ...(takenAway.get(o.permission) ?? []),
+        source,
+      ]);
+    }
+  }
+  // Taking away wins over adding, even from another position they hold.
+  for (const permission of takenAway.keys()) permissions.delete(permission);
+
   return {
     memberId,
     isAdmin: admin.length > 0,
@@ -174,6 +214,7 @@ export async function loadAccess(
     accountTypeId,
     accountTypeIds,
     permissions,
+    takenAway,
   };
 }
 

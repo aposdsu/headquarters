@@ -7,6 +7,7 @@ import {
   PickOne,
   type PickableMember,
 } from "@/components/member-picker";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 // The examples are a client component: the picker keeps what's chosen.
 
@@ -52,10 +53,16 @@ const HOLDERS: PickableMember[] = [
   ...MEMBERS,
 ];
 
+const EFFECTS = [
+  { value: "add", label: "Add it" },
+  { value: "take-away", label: "Take it away" },
+] as const;
+
 export function GroupsExamples() {
   const [chosen, setChosen] = useState(["a", "b"]);
   const [holder, setHolder] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>("g");
+  const [effect, setEffect] = useState<"add" | "take-away" | "">("");
   return (
     <>
       <div data-testid="member-picker" className="max-w-[480px] pb-48">
@@ -88,6 +95,23 @@ export function GroupsExamples() {
           onChange={setPicked}
           label="Given to"
           title="Given to"
+        />
+      </div>
+      <div
+        data-testid="segmented-control"
+        className="flex max-w-[480px] flex-col gap-3"
+      >
+        <SegmentedControl
+          label="What it does, nothing chosen"
+          value=""
+          options={EFFECTS}
+          onChange={() => {}}
+        />
+        <SegmentedControl
+          label="What it does"
+          value={effect || "take-away"}
+          options={EFFECTS}
+          onChange={setEffect}
         />
       </div>
       <div data-testid="affected" className="max-w-[480px]">

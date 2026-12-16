@@ -3,6 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import { RadioGroup } from "radix-ui";
 import { cn } from "@/lib/utils";
+import type { FieldControlProps } from "./field";
 
 // Segmented control, the icon-only view switch:
 // a control-hover track, 36px segments on desktop and 44px on phones and
@@ -47,6 +48,51 @@ export function IconSegmentedControl<V extends string>({
           )}
         >
           <Icon aria-hidden className="size-4" />
+        </RadioGroup.Item>
+      ))}
+    </RadioGroup.Root>
+  );
+}
+
+/**
+ * Segmented control in words: one choice from 2 to 4, segments sharing the
+ * width (full width on phones, at most 320px wider up). An empty value
+ * leaves every segment unselected, for a choice nobody has made yet.
+ */
+export function SegmentedControl<V extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  ...field
+}: Partial<FieldControlProps> & {
+  /** The group's accessible name, usually its field's label. */
+  label: string;
+  value: V | "";
+  options: readonly { value: V; label: string }[];
+  onChange: (value: V) => void;
+}) {
+  return (
+    <RadioGroup.Root
+      {...field}
+      aria-label={label}
+      value={value}
+      onValueChange={(v) => onChange(v as V)}
+      orientation="horizontal"
+      className="flex w-full rounded-md bg-control-hover md:max-w-80"
+    >
+      {options.map((o) => (
+        <RadioGroup.Item
+          key={o.value}
+          value={o.value}
+          className={cn(
+            "relative flex h-9 min-w-0 flex-1 items-center justify-center rounded-md border border-transparent px-2 text-base leading-6 text-fg-default md:h-10 lg:h-8 lg:text-sm lg:leading-5",
+            // A 44px tap area on phones around the 36px segment.
+            "max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1",
+            "data-[state=checked]:border-border-field data-[state=checked]:bg-canvas data-[state=checked]:font-semibold dark:data-[state=checked]:border-fg-muted",
+          )}
+        >
+          <span className="truncate">{o.label}</span>
         </RadioGroup.Item>
       ))}
     </RadioGroup.Root>
