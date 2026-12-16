@@ -1,7 +1,11 @@
 "use server";
 
+import { refresh } from "next/cache";
 import {
+  cancelEventSignUp,
   createEvent,
+  saveSignUpNote,
+  signUpForEvent,
   updateEvent,
   volunteerToChair,
 } from "@/server/actions/events";
@@ -28,6 +32,34 @@ export async function update(input: unknown) {
 /** Adds the member as a chair, and signs them up. */
 export async function volunteer(input: unknown) {
   return volunteerToChair(getDb(), await getRequestActor(), input);
+}
+
+/** Puts the member on the event's sign-up list, with their note if they wrote one. */
+export async function signUp(input: unknown) {
+  const result = await signUpForEvent(getDb(), await getRequestActor(), input);
+  // The page's sign-up list and status come back with the answer.
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Marks the member's sign-up cancelled; they stay on the list. */
+export async function cancelSignUp(input: unknown) {
+  const result = await cancelEventSignUp(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  // The page's sign-up list and status come back with the answer.
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Changes the member's note on an event they're signed up for. */
+export async function saveNote(input: unknown) {
+  const result = await saveSignUpNote(getDb(), await getRequestActor(), input);
+  // The page's sign-up list and status come back with the answer.
+  if (result.ok) refresh();
+  return result;
 }
 
 /** A link to upload an image for an event's description. */

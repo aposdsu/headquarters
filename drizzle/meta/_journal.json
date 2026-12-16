@@ -288,6 +288,13 @@
       "when": 1797451222398,
       "tag": "0040_imported_pnm_class",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797458923287,
+      "tag": "0041_event_sign_up_notes",
+      "breakpoints": true
     }
   ]
 }

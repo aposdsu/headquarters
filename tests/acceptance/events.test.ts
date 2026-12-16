@@ -544,3 +544,158 @@ describe("Volunteering to chair", () => {
     expect((await w.get(r.data.id)).chairIds).not.toContain(m.id);
   });
 });
+
+// ---- signing up and cancelling ------------------------------------------------
+//
+// The interface these tests build to (written before any code):
+//   server/actions/events.ts  (permission "any-member", feature switch "events")
+//     signUpForEvent(db, actor, { id, note? })   puts the member on the event's list with their note
+//     cancelEventSignUp(db, actor, { id })       marks them cancelled; the row stays on the list
+//   server/events.ts getEvent(...).signUps: [{ memberId, note: string | null, cancelled: boolean }]
+//     one entry per person who ever signed up, cancelled ones included, in the order they signed up.
+//   A refusal is { ok: false, error: "invalid-input" } with the words in fieldErrors:
+//     locked: a message with "locked" in it; not open yet: a message with "open" and the day it
+//     opens in the chapter's time zone, written "Mar 1".
+
+const messages = (r: { fieldErrors?: Record<string, string[]> }) =>
+  Object.values(r.fieldErrors ?? {})
+    .flat()
+    .join(" ");
+
+describe("Signing up and cancelling", () => {
+  it("Confirm a member who signs up while sign-ups are open is on the event's list with their note", async () => {
+    const w = await world();
+    const { id } = (await w.create()).data;
+    const m = await w.member();
+    const r = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: m.id },
+      { id, note: "Bringing two friends" },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const entry = (await w.get(id)).signUps.find(
+      (s: { memberId: string }) => s.memberId === m.id,
+    );
+    expect(entry).toMatchObject({
+      note: "Bringing two friends",
+      cancelled: false,
+    });
+  });
+
+  it("Confirm a member can sign up with no note", async () => {
+    const w = await world();
+    const { id } = (await w.create()).data;
+    const m = await w.member();
+    const r = await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const entry = (await w.get(id)).signUps.find(
+      (s: { memberId: string }) => s.memberId === m.id,
+    );
+    expect(entry).toMatchObject({ note: null, cancelled: false });
+  });
+
+  it("Confirm a member who cancels before sign-ups lock is marked cancelled and stays on the list", async () => {
+    const w = await world();
+    const { id } = (await w.create({ signUpsLock: "2027-02-12T12:00" })).data;
+    const m = await w.member();
+    const other = await w.member();
+    for (const who of [m, other]) {
+      await w.actions.signUpForEvent(w.db, { memberId: who.id }, { id });
+    }
+    const r = await w.actions.cancelEventSignUp(
+      w.db,
+      { memberId: m.id },
+      { id },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const list = (await w.get(id)).signUps as {
+      memberId: string;
+      cancelled: boolean;
+    }[];
+    expect(list.map((s) => s.memberId).sort()).toEqual([m.id, other.id].sort());
+    expect(list.find((s) => s.memberId === m.id)!.cancelled).toBe(true);
+    expect(list.find((s) => s.memberId === other.id)!.cancelled).toBe(false);
+  });
+
+  it("Confirm nobody is deleted: no sign-up row is removed when a member cancels", async () => {
+    const w = await world();
+    const { id } = (await w.create()).data;
+    const m = await w.member();
+    await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    await w.actions.cancelEventSignUp(w.db, { memberId: m.id }, { id });
+    const rows = await w.db.select().from(w.s.eventSignUps);
+    expect(
+      rows.filter((r: { memberId: string }) => r.memberId === m.id),
+    ).toHaveLength(1);
+  });
+
+  it("Confirm once sign-ups have locked, signing up and cancelling are refused and say sign-ups are locked", async () => {
+    const w = await world();
+    // Locks tomorrow; the clock then moves past it.
+    const { id } = (await w.create({ signUpsLock: "2027-02-11T12:00" })).data;
+    const early = await w.member();
+    const late = await w.member();
+    await w.actions.signUpForEvent(w.db, { memberId: early.id }, { id });
+
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-02-12T20:00:00Z"),
+    );
+    const signUp = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: late.id },
+      { id },
+    );
+    expect(signUp.ok).toBe(false);
+    expect(signUp.error).toBe("invalid-input");
+    expect(messages(signUp)).toMatch(/locked/i);
+
+    const cancel = await w.actions.cancelEventSignUp(
+      w.db,
+      { memberId: early.id },
+      { id },
+    );
+    expect(cancel.ok).toBe(false);
+    expect(cancel.error).toBe("invalid-input");
+    expect(messages(cancel)).toMatch(/locked/i);
+
+    const list = (await w.get(id)).signUps as {
+      memberId: string;
+      cancelled: boolean;
+    }[];
+    expect(list.map((s) => s.memberId)).toEqual([early.id]);
+    expect(list[0]!.cancelled).toBe(false);
+  });
+
+  it("Confirm before sign-ups open, signing up is refused and says when they open", async () => {
+    const w = await world();
+    const { id } = (await w.create({ signUpsOpen: "2027-03-01T09:00" })).data;
+    const m = await w.member();
+    const r = await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(messages(r)).toMatch(/open/i);
+    expect(messages(r)).toContain("Mar 1");
+    expect((await w.get(id)).signUps).toHaveLength(0);
+  });
+
+  it("Confirm signing up and cancelling are not found while the events switch is off", async () => {
+    const w = await world();
+    const { id } = (await w.create()).data;
+    const m = await w.member();
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(
+        (await load("drizzle-orm")).eq(w.s.featureSwitches.name, "events"),
+      );
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const a = await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    const b = await w.actions.cancelEventSignUp(
+      w.db,
+      { memberId: m.id },
+      { id },
+    );
+    expect(a).toMatchObject({ ok: false, error: "not-found" });
+    expect(b).toMatchObject({ ok: false, error: "not-found" });
+  });
+});

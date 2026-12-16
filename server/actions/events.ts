@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { parseDuration } from "../../lib/duration.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
+import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -19,7 +20,9 @@ import {
   fromWallClock,
   getEvent,
   hasRoomToVolunteer,
+  signUpWindow,
   type CreditKind,
+  type EventDetail,
 } from "../events.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
@@ -330,7 +333,10 @@ export const volunteerToChair = defineAction({
     await tx
       .insert(eventSignUps)
       .values({ eventId: event.id, memberId: actor.memberId })
-      .onConflictDoNothing();
+      .onConflictDoUpdate({
+        target: [eventSignUps.eventId, eventSignUps.memberId],
+        set: { cancelledAt: null },
+      });
     await tx.insert(eventChairs).values({
       eventId: event.id,
       memberId: actor.memberId,
@@ -347,4 +353,146 @@ export const volunteerToChair = defineAction({
           recordName: event.title,
         }
       : null,
+});
+
+// Signing up and cancelling. Anyone who can sign up may, which until
+// audiences exist is every member. Each locks the event's row first, so the
+// open and lock times are read once for the whole change.
+
+/** The event, locked, refusing a change once sign-ups aren't open. */
+async function openForSignUps(tx: Database, id: string): Promise<EventDetail> {
+  await tx
+    .select({ id: events.id })
+    .from(events)
+    .where(eq(events.id, id))
+    .for("update");
+  const event = await getEvent(tx, id);
+  if (!event) throw new NotFound("That event");
+  const window = signUpWindow(event, now());
+  if (window.state === "locked") {
+    throw new InvalidInput("", "Sign-ups are locked.");
+  }
+  if (window.state === "not-open") {
+    const { timeZone } = await getChapterSettings(tx);
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      "",
+      `Sign-ups open ${formatChapterTime(window.opensAt, timeZone, "EEE, MMM d 'at' h:mm a")}.`,
+    );
+  }
+  return event;
+}
+
+const noteFields = {
+  note: z
+    .string()
+    .trim()
+    .max(200, "Keep the note to 200 characters.")
+    .optional(),
+  noteForEveryone: z.boolean().optional(),
+};
+
+export const signUpForEvent = defineAction({
+  name: "events.sign-up",
+  input: z.object({ id: z.uuid(), ...noteFields }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const event = await openForSignUps(tx, input.id);
+    // Signing up again is safe: a retry finds it done and changes nothing.
+    if (event.signedUpIds.includes(actor.memberId)) {
+      return { id: event.id, title: event.title, added: false };
+    }
+    const values = {
+      note: input.note || null,
+      noteForEveryone: input.noteForEveryone ?? false,
+      cancelledAt: null,
+    };
+    await tx
+      .insert(eventSignUps)
+      .values({ eventId: event.id, memberId: actor.memberId, ...values })
+      .onConflictDoUpdate({
+        target: [eventSignUps.eventId, eventSignUps.memberId],
+        set: values,
+      });
+    return { id: event.id, title: event.title, added: true };
+  },
+  audit: (_input, event) =>
+    event.added
+      ? {
+          summary: "Signed up for an event",
+          recordType: "event",
+          recordId: event.id,
+          recordName: event.title,
+        }
+      : null,
+});
+
+export const cancelEventSignUp = defineAction({
+  name: "events.cancel-sign-up",
+  input: z.object({ id: z.uuid() }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const event = await openForSignUps(tx, input.id);
+    if (!event.signedUpIds.includes(actor.memberId)) {
+      return { id: event.id, title: event.title, cancelled: false };
+    }
+    await tx
+      .update(eventSignUps)
+      .set({ cancelledAt: now() })
+      .where(
+        and(
+          eq(eventSignUps.eventId, event.id),
+          eq(eventSignUps.memberId, actor.memberId),
+        ),
+      );
+    return { id: event.id, title: event.title, cancelled: true };
+  },
+  audit: (_input, event) =>
+    event.cancelled
+      ? {
+          summary: "Cancelled a sign-up",
+          recordType: "event",
+          recordId: event.id,
+          recordName: event.title,
+        }
+      : null,
+});
+
+/** Changes the member's own note on an event they're signed up for; empty removes it. */
+export const saveSignUpNote = defineAction({
+  name: "events.save-sign-up-note",
+  input: z.object({
+    id: z.uuid(),
+    note: noteFields.note,
+    noteForEveryone: z.boolean(),
+  }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    // A note changes with the sign-up, so not once sign-ups lock.
+    const event = await openForSignUps(tx, input.id);
+    const saved = await tx
+      .update(eventSignUps)
+      .set({ note: input.note || null, noteForEveryone: input.noteForEveryone })
+      .where(
+        and(
+          eq(eventSignUps.eventId, event.id),
+          eq(eventSignUps.memberId, actor.memberId),
+          isNull(eventSignUps.cancelledAt),
+        ),
+      )
+      .returning({ memberId: eventSignUps.memberId });
+    // Placeholder copy, not yet worded by the designer.
+    if (!saved.length)
+      throw new InvalidInput("", "Sign up first, then add a note.");
+    return event;
+  },
+  audit: (_input, event) => ({
+    summary: "Changed a sign-up note",
+    recordType: "event",
+    recordId: event.id,
+    recordName: event.title,
+  }),
 });
