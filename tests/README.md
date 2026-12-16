@@ -55,8 +55,10 @@ On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On
 
 ## Naming and references
 
-- Acceptance tests are named by feature or capability (`roster.spec.ts`, `free-time.test.ts`), never by ticket number. Several files for one feature share a name and differ by suffix: `.test.ts` (Vitest), `.spec.ts` (Playwright) and `.switches-off.spec.ts` (Playwright against the second server with every feature switch off).
-- Test titles describe behavior, with no ticket numbers and no "criterion N".
+The test author reads this file before writing any test and adds a line when a ticket sets a rule that later tests must keep. Keep each rule to one line, with its reason.
+
+- Acceptance tests are named by feature or capability (`roster.spec.ts`, `free-time.test.ts`), never by ticket number. A later ticket adds to the feature's existing file. Several files for one feature share a name and differ by suffix: `.test.ts` (Vitest), `.spec.ts` (Playwright) and `.switches-off.spec.ts` (Playwright against the second server with every feature switch off).
+- Test titles describe behavior, with no ticket numbers and no "criterion N"; the PR's test plan maps criteria to tests.
 - Tests, comments and messages never reference tickets, docs paths or design-doc sections. State the reason in the comment itself, so the test makes sense with only the code in front of you.
 
 ## Rules for specific areas

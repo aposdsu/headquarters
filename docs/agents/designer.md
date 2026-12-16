@@ -15,6 +15,9 @@ Impeccable decides how directions are found. This list is what every design hand
 - Loading, empty, error and success states for every view and component that loads or submits data, including the copy for each.
 - What not to do.
 
+## Where the design lives
+Use the design tool `docs/agents/environment.md` names. With none, as now, the design lives in the repo: `DESIGN.md` for the rules and tokens, and `design-file/`, a self-contained HTML design file that shows the tokens, components and screens and opens in any browser. Keep the two in step on every design PR. Never ask the client to get a design tool.
+
 ## The design stands on its own
 The code and the tickets are built from the design, never the other way round. So `DESIGN.md`, `PRODUCT.md` and the design file never mention pull requests or ticket numbers: no "(PR #159)", "Proposed in #166" or "Family tree (#74)". A PR merges and a ticket closes, and after that the number only points at history.
 - To point at something defined elsewhere in the design, name its section: "the filter panel (see Components › Filter panel)".
