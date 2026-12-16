@@ -3718,7 +3718,7 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 - **Scroll-linked changes** follow the scroll, not a clock: the line under a pinned header fades in over the first 8px scrolled, and the fade at the edge of a scrolling tab row shows only while more is past it, and so does the line at the bottom of the sidebar's scrolling middle (The shell › Sidebar).
 - **Loops are only for waiting:** the skeleton's pulse (1.5s), a button's spinner (one turn every 0.8s) and the bar under a check-in code that shrinks as its 20 seconds run out. Nothing else repeats.
 
-**Reduce motion** (the phone's or computer's setting): every transition and animation is instant, slides included, so a sheet or drawer simply appears with its backdrop. Skeletons hold still and spinners stop, and the words ("Saving…", "Still loading…") say something is happening. Dragging a sheet or drawer still follows the finger, since the member is moving it.
+**Reduce motion** (the phone's or computer's setting): every transition and animation is instant, slides included, so a sheet or drawer simply appears with its backdrop. Skeletons hold still and spinners stop, and the words ("Saving…", "Still loading…") say something is happening. Dragging a sheet still follows the finger, since the member is moving it.
 
 **Never:** bounce or overshoot, parallax, a page sliding in when it opens, motion longer than 300ms (loops aside), animating a page's width or anything that makes text rewrap, or motion that's the only sign something happened (the toast or the change itself says it).
 
@@ -3838,7 +3838,7 @@ Every button has at least a 44×44px tap area on phones and tablets, even when i
 - **Primary:** `button-primary`, white text, a `rgba(31,35,40,0.15)` border (dark: `rgba(240,246,252,0.1)`), `button-primary-hover` on hover. One per screen.
 - **Default:** `button-default`, `button-default-fg` text, `border-default`, `control-hover` on hover. Icons in it are `fg-muted`.
 - **Danger:** `button-danger` with white text and the primary's border, `button-danger-hover` on hover (darker in both modes: a lighter red fails 4.5:1 with white in dark). Used only as the final button of a confirmation.
-- **Danger outline:** a default button with `danger-fg` text, for starting something destructive ("Delete event…", which then confirms). Dark `danger-fg` is `#FF6A69` (2026-12-15), lighter than the `#F85149` it replaced, which measured 4.44:1 on the default button and 4.19:1 on its hover; `progress-fill-danger` and the danger borders keep `#F85149`, since a fill or a border needs only 3:1.
+- **Danger outline:** a default button with `danger-fg` text, for starting something destructive ("Delete event…", which then confirms). Dark `danger-fg` is `#FF6A69` (2026-12-15), lighter than the `#F85149` it replaced, which measured 4.44:1 on the default button and 4.19:1 on its hover; the `danger-border` token (`#F8514966`) and `progress-fill-danger` keep `#F85149`, since a fill or a border needs only 3:1. Anything drawn in `danger-fg` itself, such as the rejected segment border, takes the new value.
 - **Invisible:** no background or border, `fg-default` text, `control-hover` on hover. For secondary actions in toolbars and side columns.
 - **Link:** `link` color, underline on hover.
 - **Icon button:** square at its size (32px on desktop, 40px on phones and tablets), invisible style, with an `aria-label`.
