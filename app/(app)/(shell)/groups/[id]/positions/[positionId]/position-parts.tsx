@@ -439,7 +439,7 @@ export function PositionAccount({
           Set the chapter&apos;s Google Workspace domain first.{" "}
           <Link
             href="/settings/chapter/general#workspace-domain"
-            className="text-link"
+            className="text-link underline"
           >
             Go to chapter settings
           </Link>

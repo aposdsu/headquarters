@@ -396,7 +396,7 @@ export function GeneralForm({
           footer={
             <>
               <DialogClose asChild>
-                <Button>Cancel</Button>
+                <Button autoFocus>Cancel</Button>
               </DialogClose>
               <Button
                 variant="primary"
