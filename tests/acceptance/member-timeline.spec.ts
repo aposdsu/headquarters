@@ -80,13 +80,11 @@ test("Confirm a member's timeline shows when they joined and their status in eac
   const earlier = await makeAccountType(`Earlier${t}`);
   const later = await makeAccountType(`Later${t}`);
   const member = await makeMember({ lastName: `Line${t}`, typeId: later.id });
-  await getDb()
-    .insert(memberAccountTypes)
-    .values({
-      memberId: member.id,
-      termId: LAST_TERM,
-      accountTypeId: earlier.id,
-    });
+  await getDb().insert(memberAccountTypes).values({
+    memberId: member.id,
+    termId: LAST_TERM,
+    accountTypeId: earlier.id,
+  });
   // 7 PM on January 24 in the chapter's zone, already January 25 in UTC.
   await getDb().$client.query(
     "update members set created_at = $2 where id = $1",
