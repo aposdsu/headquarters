@@ -21,6 +21,7 @@ import {
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { KIND_WORDS, outsideCreditLine } from "../figures";
+import { NeedsJavaScript } from "../needs-javascript";
 import { AddCredit, CreditTab } from "./credit";
 
 // One requirement: its header and its Credit tab. There are no Progress or
@@ -120,6 +121,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
         )
       }
     >
+      <NeedsJavaScript />
       <div className="flex flex-wrap items-center gap-2">
         <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
         <span className={cn("text-fg-muted", TYPE.small)}>
