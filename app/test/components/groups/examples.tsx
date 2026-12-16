@@ -4,9 +4,11 @@ import { useState } from "react";
 import { Affected } from "@/app/(app)/(shell)/groups/parts";
 import {
   MemberPicker,
+  MemberSearch,
   PickOne,
   type PickableMember,
 } from "@/components/member-picker";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 // The examples are a client component: the picker keeps what's chosen.
 
@@ -52,10 +54,16 @@ const HOLDERS: PickableMember[] = [
   ...MEMBERS,
 ];
 
+const EFFECTS = [
+  { value: "add", label: "Add it" },
+  { value: "take-away", label: "Take it away" },
+] as const;
+
 export function GroupsExamples() {
   const [chosen, setChosen] = useState(["a", "b"]);
   const [holder, setHolder] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>("g");
+  const [effect, setEffect] = useState<"add" | "take-away" | "">("");
   return (
     <>
       <div data-testid="member-picker" className="max-w-[480px] pb-48">
@@ -90,6 +98,23 @@ export function GroupsExamples() {
           title="Given to"
         />
       </div>
+      <div
+        data-testid="segmented-control"
+        className="flex max-w-[480px] flex-col gap-3"
+      >
+        <SegmentedControl
+          label="What it does, nothing chosen"
+          value=""
+          options={EFFECTS}
+          onChange={() => {}}
+        />
+        <SegmentedControl
+          label="What it does"
+          value={effect || "take-away"}
+          options={EFFECTS}
+          onChange={setEffect}
+        />
+      </div>
       <div data-testid="affected" className="max-w-[480px]">
         <Affected
           rows={[
@@ -99,6 +124,24 @@ export function GroupsExamples() {
             },
             { label: "4 positions · 6 holders · 2 grants" },
           ]}
+        />
+      </div>
+      <div data-testid="pick-one-disabled" className="max-w-[480px]">
+        <MemberSearch
+          members={[
+            {
+              id: "me",
+              name: "Priya Raman",
+              initials: "PR",
+              detail: "You can't add credit for yourself.",
+              disabled: true,
+            },
+            ...MEMBERS,
+          ]}
+          chosen={[]}
+          onToggle={() => {}}
+          label="Search members"
+          single
         />
       </div>
     </>

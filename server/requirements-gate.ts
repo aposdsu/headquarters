@@ -3,10 +3,12 @@ import { getActor } from "./actions/actor.ts";
 import { getDb } from "./db/index.ts";
 import { can, loadAccess } from "./permissions/check.ts";
 
-// A requirement's pages (/requirements/{id} and everything under it) are for
-// officers who can set requirements: they show why one member's amount was
-// changed. Anyone else gets a real 404, decided in the proxy because once a
-// page starts rendering Next has already sent 200. The pages check again.
+// A requirement's pages are for officers: its own page (/requirements/{id})
+// for those who can set requirements or add credit by hand, and everything
+// under it (editing it, one member's adjustment) only for the first, since
+// those show why one member's amount was changed. Anyone else gets a real
+// 404, decided in the proxy because once a page starts rendering Next has
+// already sent 200. The pages check again.
 
 const REQUIREMENT_PAGE = /^\/requirements\/[0-9a-f-]{36}(\/|$)/i;
 
@@ -21,7 +23,10 @@ export async function requirementsGate(
   const actor = await getActor(headers, db);
   // No member behind the cookie: the page sends them to sign in.
   if (!actor) return "pass";
-  return can(await loadAccess(db, actor.memberId), "set-requirements")
-    ? "pass"
-    : "not-found";
+  const access = await loadAccess(db, actor.memberId);
+  const below = /^\/requirements\/[^/]+\/./.test(pathname);
+  const allowed =
+    can(access, "set-requirements") ||
+    (!below && can(access, "add-credit-by-hand"));
+  return allowed ? "pass" : "not-found";
 }

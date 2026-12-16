@@ -29,6 +29,7 @@ import { loadMemberNames, memberName } from "../members/name.ts";
 import {
   chapterTypes,
   currentTerm,
+  inChapter,
   KINDS,
   type Kind,
   listRequirements,
@@ -594,6 +595,7 @@ export const describeTargetChange = defineRead({
         and(
           eq(memberAccountTypes.termId, term.id),
           isNull(requirementOverrides.memberId),
+          inChapter(db, memberAccountTypes.memberId),
         ),
       );
     const names = await loadMemberNames(db, [

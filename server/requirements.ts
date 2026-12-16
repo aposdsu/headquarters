@@ -1,9 +1,11 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
   memberAccountTypes,
+  members,
   requirementOverrides,
   requirementParts,
   requirements,
@@ -245,6 +247,17 @@ export type EffectiveTarget = {
  * member with an account type or an override that term, or only the members
  * asked for. Never holds an override's reason, so it's safe for any screen.
  */
+/** Members still in the chapter: a removed member keeps their account type. */
+export function inChapter(db: Database, memberId: AnyPgColumn) {
+  return inArray(
+    memberId,
+    db
+      .select({ id: members.id })
+      .from(members)
+      .where(isNull(members.removedAt)),
+  );
+}
+
 export async function effectiveTargets(
   db: Database,
   requirementId: string,
@@ -265,7 +278,7 @@ export async function effectiveTargets(
           eq(memberAccountTypes.termId, termId),
           memberIds
             ? inArray(memberAccountTypes.memberId, [...memberIds])
-            : undefined,
+            : inChapter(db, memberAccountTypes.memberId),
         ),
       ),
     db
@@ -280,7 +293,7 @@ export async function effectiveTargets(
           eq(requirementOverrides.termId, termId),
           memberIds
             ? inArray(requirementOverrides.memberId, [...memberIds])
-            : undefined,
+            : inChapter(db, requirementOverrides.memberId),
         ),
       ),
   ]);

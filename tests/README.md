@@ -18,7 +18,7 @@ Nothing from the worktree is mounted into Docker. Keep it that way: Docker Deskt
 
 ## CI
 
-`.github/workflows/ci.yml` runs side by side: `quick` (lint, typecheck, Vitest and the migration check), `e2e` split across three runners, and `screenshots`. Each has its own throwaway Postgres. The required check, `ci`, passes only when all of them pass. A failed run keeps its traces in the `playwright-traces-*` artifacts.
+`.github/workflows/ci.yml` runs side by side: `quick` (lint, typecheck, Vitest and the migration check), `e2e` split across five runners (three desktop, two phone), and `screenshots`. Each has its own throwaway Postgres. The required check, `ci`, passes only when all of them pass; a change to docs and design files alone skips them. A failed run keeps its traces in the `playwright-traces-*` artifacts.
 
 `pnpm db:check` fails when a branch's migrations clash with main's: two with one number, a number main already uses, or a new one dated before main's newest. It compares with main only: two open pull requests that each add the same number both pass until one merges, so the second pull request has to be stacked on the first. CI runs it, and Vercel's preview build runs it before migrating the shared development database. To fix a clash, update the branch from main, delete the branch's own new migration (its `.sql` file, snapshot and journal entry) and run `pnpm db:generate` again.
 
@@ -55,8 +55,10 @@ On Linux `pnpm screenshots:update` runs Playwright with `--update-snapshots`. On
 
 ## Naming and references
 
-- Acceptance tests are named by feature or capability (`roster.spec.ts`, `free-time.test.ts`), never by ticket number. Several files for one feature share a name and differ by suffix: `.test.ts` (Vitest), `.spec.ts` (Playwright) and `.switches-off.spec.ts` (Playwright against the second server with every feature switch off).
-- Test titles describe behavior, with no ticket numbers and no "criterion N".
+The test author reads this file before writing any test and adds a line when a ticket sets a rule that later tests must keep. Keep each rule to one line, with its reason.
+
+- Acceptance tests are named by feature or capability (`roster.spec.ts`, `free-time.test.ts`), never by ticket number. A later ticket adds to the feature's existing file. Several files for one feature share a name and differ by suffix: `.test.ts` (Vitest), `.spec.ts` (Playwright) and `.switches-off.spec.ts` (Playwright against the second server with every feature switch off).
+- Test titles describe behavior, with no ticket numbers and no "criterion N"; the PR's test plan maps criteria to tests.
 - Tests, comments and messages never reference tickets, docs paths or design-doc sections. State the reason in the comment itself, so the test makes sense with only the code in front of you.
 
 ## Rules for specific areas

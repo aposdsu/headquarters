@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -7,10 +7,14 @@ import {
   admins,
   grants,
   members,
+  positionHolders,
+  positionOverrides,
+  positions,
   rolePermissions,
   terms,
 } from "../db/schema.ts";
 import { audiences, holderKey } from "../roles.ts";
+import { can, loadAccess } from "./check.ts";
 
 // HQ never leaves the chapter with nobody who can change permissions: no
 // admin, and nobody given "Change permissions" through a role today. Every
@@ -21,16 +25,18 @@ export const lastAdminMessage = (name: string) =>
   `HQ can't do this. ${name} is the only person who can change permissions.\nMake someone else an admin first.`;
 
 /**
- * Everyone who can change permissions today: the admins, and whoever a grant
- * of a role holding "Change permissions" reaches in a term that includes
- * today. Someone whose password was reset can't sign in until they set a new
- * one, so they don't count.
+ * Everyone who can change permissions today: the admins, and whoever else the
+ * permission check says has "Change permissions" (a grant reaching them, or an
+ * override on a position they hold, less one taking it away). Someone whose
+ * password was reset can't sign in until they set a new one, and someone
+ * removed from the chapter can't sign in at all, so neither counts.
  */
 export async function whoCanChangePermissions(
   db: Database,
 ): Promise<Set<string>> {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const [adminRows, granted] = await Promise.all([
+  const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+  const [adminRows, granted, addedTo] = await Promise.all([
     db.select({ memberId: admins.memberId }).from(admins),
     db
       .select({
@@ -45,15 +51,33 @@ export async function whoCanChangePermissions(
       .innerJoin(rolePermissions, eq(rolePermissions.roleId, grants.roleId))
       .where(
         and(
-          lte(terms.startsOn, today),
-          gte(terms.endsOn, today),
+          termToday,
           eq(grants.needsApproval, false),
           eq(rolePermissions.permission, "change-permissions"),
         ),
       ),
+    db
+      .select({ memberId: positionHolders.memberId })
+      .from(positionOverrides)
+      .innerJoin(
+        positionHolders,
+        eq(positionHolders.positionId, positionOverrides.positionId),
+      )
+      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+      .innerJoin(terms, eq(terms.id, positionHolders.termId))
+      .where(
+        and(
+          termToday,
+          isNull(positions.deletedAt),
+          eq(positionOverrides.permission, "change-permissions"),
+          eq(positionOverrides.effect, "add"),
+        ),
+      ),
   ]);
 
-  const people = new Set(adminRows.map((a) => a.memberId));
+  const adminIds = new Set(adminRows.map((a) => a.memberId));
+  // Everyone who might have it; the permission check decides below.
+  const people = new Set([...adminIds, ...addedTo.map((a) => a.memberId)]);
   const reach = new Map<string, Map<string, string[]>>();
   for (const g of granted) {
     if (g.memberId) {
@@ -71,16 +95,24 @@ export async function whoCanChangePermissions(
       people.add(id);
     }
   }
+  // The one place overrides are applied, so this never disagrees with it.
+  for (const id of people) {
+    if (adminIds.has(id)) continue;
+    if (!can(await loadAccess(db, id), "change-permissions")) people.delete(id);
+  }
   if (people.size === 0) return people;
 
   const lockedOut = await db
     .select({ id: members.id })
     .from(members)
-    .innerJoin(accounts, eq(accounts.id, members.accountId))
+    .leftJoin(accounts, eq(accounts.id, members.accountId))
     .where(
       and(
         inArray(members.id, [...people]),
-        isNotNull(accounts.passwordResetForcedAt),
+        or(
+          isNotNull(accounts.passwordResetForcedAt),
+          isNotNull(members.removedAt),
+        ),
       ),
     );
   for (const { id } of lockedOut) people.delete(id);

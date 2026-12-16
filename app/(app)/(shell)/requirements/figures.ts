@@ -17,6 +17,11 @@ export function amountFigure(kind: Kind, amount: number): string {
   return kind === "percentage" ? `${amount}%` : String(amount);
 }
 
+/** A cap or credit in the requirement's unit: "5h", "1h 30m", "6". */
+export function capFigure(kind: Kind, cap: number): string {
+  return kind === "hours" ? formatDuration(cap) : String(cap);
+}
+
 /** An amount as its field shows it: "15h 30m", "6", "75". */
 export function amountText(kind: Kind, amount: number): string {
   return kind === "hours" ? formatDuration(amount) : String(amount);

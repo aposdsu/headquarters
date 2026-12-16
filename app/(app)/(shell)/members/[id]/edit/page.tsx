@@ -31,7 +31,8 @@ export default async function EditProfilePage({
   }
   const db = getDb();
   const profile = await loadProfile(db, id, viewer);
-  if (!profile) notFound();
+  // A removed member's profile can't be edited until they're restored.
+  if (!profile || profile.removed) notFound();
   const names = await audienceNames(
     db,
     profile.fields.map((f) => ({ ...f, shownTo: f.visibility })),

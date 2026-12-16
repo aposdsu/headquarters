@@ -5,6 +5,7 @@ import { memberAccountTypes } from "@/server/db/schema";
 import { loadMemberNames } from "@/server/members/name";
 import {
   chapterTypes,
+  inChapter,
   listOverrides,
   listTargets,
   type Requirement,
@@ -61,7 +62,7 @@ export async function loadAdjustable(
           eq(memberAccountTypes.termId, r.termId),
           memberIds
             ? inArray(memberAccountTypes.memberId, memberIds)
-            : undefined,
+            : inChapter(db, memberAccountTypes.memberId),
         ),
       ),
   ]);

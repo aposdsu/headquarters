@@ -11,6 +11,7 @@ import { Cards, Rows } from "@/app/(app)/(shell)/members/directory";
 import { CellEditor } from "@/app/(app)/(shell)/members/manage/cell-editor";
 import { ColumnsPanel } from "@/app/(app)/(shell)/members/manage/columns-panel";
 import { FilterPanel } from "@/app/(app)/(shell)/members/manage/filter-panel";
+import { TimelineBox } from "@/app/(app)/(shell)/members/timeline-box";
 import type { RosterMember } from "@/server/members/roster";
 import {
   NO_FILTER,
@@ -193,6 +194,42 @@ export function MembersExamples() {
           value="03-12"
           saved="03-12"
           onChange={() => {}}
+        />
+      </section>
+      <section data-testid="timeline" aria-label="Timeline box">
+        <TimelineBox
+          memberId={MEMBERS[0]!.id}
+          firstName="Lex"
+          canAddNotes
+          today="2027-02-10"
+          terms={[
+            {
+              term: "Spring 2027",
+              entries: [
+                {
+                  kind: "note",
+                  date: "2027-02-03",
+                  id: "1",
+                  body: "Moving to the evening section.",
+                  author: "Sam Rowe",
+                  mine: true,
+                },
+                {
+                  kind: "position",
+                  date: "2027-01-19",
+                  name: "Historian",
+                  group: "Executive board",
+                },
+                { kind: "account-type", date: "2027-01-19", name: "Active" },
+              ],
+            },
+            {
+              term: "Fall 2026",
+              entries: [
+                { kind: "joined", date: "2026-09-14", pnmClass: "Fall 2026" },
+              ],
+            },
+          ]}
         />
       </section>
       <section data-testid="table-filters" aria-label="Table filters">

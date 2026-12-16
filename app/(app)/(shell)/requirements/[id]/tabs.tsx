@@ -4,23 +4,24 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 
 // One requirement's tabs, kept in the address (?tab=) so a tab can be shared
-// and survives a reload. Progress and Credit join Required amounts once
-// progress and credit are shown.
+// and survives a reload. Progress joins them once progress is shown.
 
-export const TABS = [
-  { value: "required-amounts", label: "Required amounts" },
-] as const;
+export type TabValue = "credit" | "required-amounts";
 
-export type TabValue = (typeof TABS)[number]["value"];
-
-export function RequirementTabs({ value }: { value: TabValue }) {
+export function RequirementTabs({
+  tabs,
+  value,
+}: {
+  tabs: { value: TabValue; label: string; count?: number }[];
+  value: TabValue;
+}) {
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
   return (
     <UnderlineTabs
       label="Requirement"
-      tabs={TABS}
+      tabs={tabs}
       value={value}
       onChange={(tab) => {
         const next = new URLSearchParams(params);

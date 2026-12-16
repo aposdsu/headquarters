@@ -4,6 +4,7 @@ import {
   LayoutGrid,
   List,
   Mail,
+  Network,
   Phone,
   Search,
   User,
@@ -45,11 +46,14 @@ export type DirectoryAddress = { tab?: string; q?: string; view?: string };
 export function MembersDirectory({
   roster,
   canAdd,
+  familyTree = false,
   remembered,
   address,
 }: {
   roster: Roster;
   canAdd: boolean;
+  /** The family tree is on for the viewer. */
+  familyTree?: boolean;
   /** The List or Cards choice kept on this device. */
   remembered: MembersView;
   address: DirectoryAddress;
@@ -146,19 +150,27 @@ export function MembersDirectory({
       title="Members"
       width={pickedMember ? "full" : "list"}
       actions={
-        canAdd && (
-          <Link
-            href="/members/new"
-            className={buttonClass(
-              "primary",
-              "control",
-              "max-md:w-10 max-md:px-0",
-            )}
-          >
-            <UserPlus aria-hidden className="md:hidden" />
-            <span className="max-md:sr-only">Add member</span>
-          </Link>
-        )
+        <>
+          {familyTree && (
+            <Link href="/members/family-tree" className={buttonClass()}>
+              <Network aria-hidden />
+              Family tree
+            </Link>
+          )}
+          {canAdd && (
+            <Link
+              href="/members/new"
+              className={buttonClass(
+                "primary",
+                "control",
+                "max-md:w-10 max-md:px-0",
+              )}
+            >
+              <UserPlus aria-hidden className="md:hidden" />
+              <span className="max-md:sr-only">Add member</span>
+            </Link>
+          )}
+        </>
       }
     >
       <div className="flex gap-6">

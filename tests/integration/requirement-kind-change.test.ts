@@ -14,7 +14,7 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { effectiveTarget } from "@/server/requirements.ts";
+import { effectiveTarget, effectiveTargets } from "@/server/requirements.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Amounts and adjustments are stored in the requirement's unit (minutes for
@@ -110,6 +110,37 @@ it("counts an adjusted member as affected when how it's counted changes", async 
   expect(r.data.members).toBe(1);
   expect(r.data.changes[0]!.members).toEqual([]);
   expect(r.data.unadjusted?.map((m) => m.id)).toEqual([w.member.id]);
+});
+
+it("leaves members removed from the chapter out of who a change affects", async () => {
+  const w = await world();
+  const [staying, removed] = await t.db
+    .insert(members)
+    .values([
+      { firstName: "Sam", lastName: "Ortiz" },
+      { firstName: "Riley", lastName: "Park", removedAt: new Date() },
+    ])
+    .returning();
+  const typeId = w.asCount.targets[0]!.accountTypeId;
+  await t.db.insert(memberAccountTypes).values(
+    [staying!, removed!].map((m) => ({
+      memberId: m.id,
+      termId: w.term.id,
+      accountTypeId: typeId,
+    })),
+  );
+  const r = await describeTargetChange(t.db, w.actor, {
+    ...w.asCount,
+    kind: "hours",
+    targets: [{ accountTypeId: typeId, amount: "20" }],
+  });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  if (!r.ok) return;
+  expect(r.data.members).toBe(1);
+  expect(r.data.changes[0]!.members.map((m) => m.id)).toEqual([staying!.id]);
+  const all = await effectiveTargets(t.db, w.id, w.term.id);
+  expect(all.has(removed!.id)).toBe(false);
+  expect(all.has(staying!.id)).toBe(true);
 });
 
 it("asks first when a kind change would only remove adjustments", async () => {

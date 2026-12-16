@@ -10,6 +10,7 @@ Stack-neutral rules every role follows. Stack packs add language and framework r
 ## Scope
 
 - Do what the ticket says. Anything else you notice goes in a comment or a new issue, not into this PR.
+- Effort matches the problem. Weigh a fix for a rare failure against what it costs, and prefer the smallest change that works.
 - One ticket, one branch, one PR.
 
 ## Code
@@ -18,6 +19,7 @@ Stack-neutral rules every role follows. Stack packs add language and framework r
 - Errors: never swallow them. Catch only where you can handle or add context, then rethrow or report.
 - No defensive checks for states the types or database already rule out.
 - Comments explain why, never what. Delete comments that restate the code.
+- Code stands on its own, because tickets and the docs folder may not stay with it. Code, tests, workflows and scripts never mention a ticket number, a docs path (`docs/...`, a decision record) or a `DESIGN.md` section. A comment states the reason itself. An error or script message says what's wrong and how to fix it, instead of pointing to a page. The ticket is linked only from commit messages and the PR.
 - Prefer deleting code to adding abstractions. Add an abstraction on the third use, not the first.
 
 ## Data

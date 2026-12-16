@@ -33,7 +33,7 @@ colors:
   button-primary: "#1F883D"
   button-primary-dark: "#238636"
   button-primary-hover: "#1C8139"
-  button-primary-hover-dark: "#29903B"
+  button-primary-hover-dark: "#196C2E"
   button-danger: "#CF222E"
   button-danger-dark: "#DA3633"
   button-danger-hover: "#A40E26"
@@ -494,6 +494,7 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Default text | Accent / success / attention / danger muted | 13.89 / 14.19 / 14.66 / 13.78 | 15.53 / 14.60 / 14.68 / 15.84 |
 | Muted text | Accent muted | 5.37 | 5.80 |
 | White | Primary button | 4.52 | 4.63 |
+| White | Primary button, hover | 4.94 | 6.51 |
 | White | Danger button | 5.36 | 4.61 |
 | White | Danger button, hover | 7.87 | 6.45 |
 | White | Accent emphasis (bell badge) | 5.19 | 4.63 |
@@ -1322,7 +1323,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
   - **"Edit profile":** a full-width default button with the pencil icon, 16px below, shown on the member's own profile and to officers with "manage the roster".
   - **About box,** first: the chapter's own profile fields, as the labelled facts list, each following who may see it (see Members and access › Profile fields).
   - **Contact box:** a facts list. Phone and email are links (to call and to write), each with a copy icon button on the right. The birthday shows as "March 18", with no year. A fact the viewer may not see, or with no value, is left out.
-  - **Positions box:** one row per position: "VP Service", then "Executive board · Spring 2027".
+  - **Positions box:** one row per position: "VP Service", then "Executive board · Spring 2027". Next term's positions follow this term's, with "Executive board · Fall 2027, from Aug 24". On the member's own profile each row is a link row with a chevron to the position's page, since that's where a holder finds its permissions, its account and the hand-over. On someone else's profile the rows link only for viewers who can manage groups and positions; for everyone else they're plain rows. No positions this term or next: no box.
   - **Progress box:** progress rows, shown to the member and to officers allowed to see progress. A member whose account type owes nothing this term (alumni, usually) has no Progress box, rather than an empty one.
 - **Tablet:** the desktop's two columns, with a 256px left column (the 96px avatar, the name in page title type, a full-width 40px "Edit profile" and "…", then the contact facts) and the main column (368px at 768) holding About, Positions, Progress and the timeline.
 - **Which item is current:** on someone else's profile, Members (or Membership, for an officer who came from there); on the member's own profile, reached from the account menu, nothing is.
@@ -1863,6 +1864,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - **Delete group** (confirmation): "Delete Service Committee?", "Its 4 positions go with it. Their holders lose what those positions give them now. Past terms' records keep them.", affected box: "4 positions · 6 holders · 2 grants", red "Delete group". The executive board group has no "Delete group…" button while it's marked; to delete it, mark another group first.
 
 **A position's page** (`/groups/{group}/positions/{id}`, detail page)
+- **Holders read it too.** Someone who holds the position this term or next, without permission to manage groups and positions, opens it from their own profile's Positions box (Screens designed so far › Member profile), read only: every box shows, without the x buttons, "Add holders", "Complete it for them", "Rename", "Move to another group" or "Delete position…". The group under the title is plain text, not a link, and the From roles rows have no chevron, since the group's and the roles' pages aren't theirs to open. Their way back is "Your profile". Groups and positions stays out of their menu.
 - **Back** (phones): the group's name. **Title:** the position's name. **Under it,** small `fg-muted`: the group as a link ("Executive Board"), then "· makes its holders officers" for the executive board.
 - **Sections, in this order** (main column on desktop):
   1. **This term's holders.** A box with the header "Spring 2027 holders", a counter, and the aside "Jan 20 to May 22" in small `fg-muted` tabular figures. Rows: avatar 32, name, and a meta line "Also holds it in Fall 2027" for someone in both terms. Right: an x icon button, `aria-label` "Remove Maya Chen". Under the rows, a link row with a `plus`: "Add holders", opening the people picker (several, members only). Empty: "No one holds this position in Spring 2027." as a muted row, above the link row.
@@ -2327,7 +2329,7 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
 - **An admin,** only once the system admin gives them "Change feature switches", which **no admin has to start.** It's given on the system admin's Admins page, in a box "Who can change feature switches" built like "Who can see the System page" (System admin: Admins and Settings). It isn't on the Permissions page, because admins can change every permission there and could give it to themselves.
 - **Developers** can also change a switch with a command, for when nobody can sign in (the feature switches decision record).
 
-**Where it is:** "Feature switches" (`toggle-right`), `/system/switches`, and one page per switch, `/system/switches/{name}`.
+**Where it is:** "Feature switches" (`toggle-right`), `/system/feature-switches`, and one page per switch, `/system/feature-switches/{name}`.
 - In the system admin's navigation, after Admins: System, Admins, Feature switches, Settings. On phones that makes four tabs.
 - For an admin given it: "Feature switches" in the Admin group, after System (More on phones, the sidebar on desktop).
 
@@ -2338,6 +2340,29 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
   - **Who sees it:** "Off" (default label), "Some people" (accent label) with "Testers, Diego Flores · 8 people" in small `fg-muted` after it, or "Everyone" (success label);
   - **Last changed:** small `fg-muted`, "Mar 12 by Priya Raman", "Mar 12 by a developer", or "Never changed".
 - **Phones and tablets:** one box of link rows: the name in item title type, the who-sees-it label after it, then what it covers and "Changed Mar 12 by Priya Raman" in small `fg-muted`, and the chevron.
+- **What it covers** says what appears when the switch is on, in the words members see on screen: a phrase in sentence case with no full stop, at most about 70 characters so it stays within two lines on a phone. The switches so far:
+
+  | Switch | Name | What it covers |
+  |---|---|---|
+  | `audit-log` | Audit log | The Audit log page: every change, who made it and when |
+  | `backup-overdue-email` | Backup overdue email | The email to the system admin and the advisor when a backup is late |
+  | `bug-reports` | Bug reports | Report a bug in the menu, which posts a public GitHub issue |
+  | `calendar-reading` | Calendar reading | Connecting a Google Calendar, your own events on the calendar, and Free time |
+  | `chapter-setup` | Chapter setup | The setup checklist, and the chapter's name, time zone, logo, color and menu |
+  | `force-password-reset` | Force password reset | Making a member choose a new password at their next sign-in |
+  | `two-step-sign-in` | Two-step sign-in | The two-step sign-in rules, setting it up, and the code at sign-in |
+  | `google-sign-in` | Google sign-in | Signing in with Google, and connecting a Google account in Settings |
+  | `family-tree` | Family tree | The family tree, families, and bigs and littles on profiles |
+  | `graduation-order` | Graduation order | The graduation order, and graduating members from Membership |
+  | `groups-and-positions` | Groups and positions | Groups, their positions, and who holds each one each term |
+  | `member-timeline` | Member timeline | The timeline on a member's profile, and officers' private notes |
+  | `notifications` | Notifications | The bell, the Notifications page, and the notifications HQ sends |
+  | `invitations` | Invitations | Inviting by email, importing a spreadsheet, and accepting an invitation |
+  | `roster` | Members | The Members page, profiles, and the chapter's profile fields |
+  | `roles-and-grants` | Roles and grants | Permissions: roles, and giving them to people for a term |
+  | `requirements` | Requirements | Manage requirements: what members owe each term |
+
+  A switch added later gets its line here in the same PR that designs its feature.
 - **Loading:** the header row and 5 skeleton rows (phones: 3). **Empty:** "No feature switches. Every feature is out for everyone." **Failed:** the page failed flash.
 
 **A switch's page** (form page, 640px, back "Feature switches")
@@ -2346,19 +2371,19 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
   - **Off.** "Nobody sees it. Its pages answer not found."
   - **Some people.** "Only the people you choose. Members who aren't chosen don't see it."
   - **Everyone.** "Every member sees it."
-- **Choosing who** (only while Some people is picked, indented under it): the picker, placeholder "Add people, groups, positions or account types". It finds four kinds, each with its icon in the results and the chosen list:
+- **Choosing who** (only while Some people is picked, indented under it): the picker, placeholder "Add who sees it" (short enough for a 320px phone, where the field is indented under its radio; the four kinds show in the results). On phones it opens the sheet titled "Choose who sees it". It finds four kinds, each with its icon in the results and the chosen list:
   - a **group** (`users`): "Testers · 6 people";
   - a **position** (`briefcase`): "VP Service · Diego Flores", meaning whoever holds it, so a new holder gets it and the old one loses it;
   - an **account type** (`id-card`): "Potential New Member · 18 people";
   - a **person** (their avatar): "Jordan Lee · Active".
   - The first time Some people is picked, the Testers group is already chosen.
-  - Under the chosen list, a small `fg-muted` line counts everyone it reaches, each person once: "8 people see it.", with a "See who" link that opens a dialog (a sheet on phones) listing them, A to Z.
+  - Under the chosen list, a small `fg-muted` line counts everyone it reaches, each person once: "8 people see it.", with a "See who" link that opens a dialog (a sheet on phones) titled "Who sees it" with a counter, listing them, A to Z.
   - Some people with nobody chosen: "Choose at least one person, group, position or account type."
-- **Saving:** a green "Save changes" (the sticky action bar on phones and tablets; under the form on desktop, with "Cancel"), then the toast "Saved."
+- **Saving:** a green "Save changes" ("Saving…"; the sticky action bar on phones and tablets; under the form on desktop, with "Cancel"), then the toast "Saved."
   - To Everyone, it asks first: "Turn on Blog for everyone?", "Every member sees it within a minute.", green "Turn on for everyone".
   - To Off from Some people or Everyone: "Turn off Blog?", "People stop seeing its pages within a minute. Nothing in it is deleted.", danger "Turn off".
   - Failed: the error toast "Couldn't change Blog. Try again.", and the form keeps what was chosen.
-- **"Changes" box,** under the form: every change to this switch, newest first, as audit log rows: "**Priya Raman** turned it on for some people (Testers).", "Mar 12, 4:22 PM". A developer's change reads "**A developer** turned it off.", with the `user-cog` square; the system admin's, "System admin" with the `shield` square. Ten rows, then "Show more".
+- **"Changes" box,** under the form: every change to this switch, newest first, as audit log rows: "**Priya Raman** turned it on for some people (Testers).", "Mar 12, 4:22 PM". A developer's change reads "**A developer** turned it off.", with the `user-cog` square; the system admin's, "System admin" with the `shield` square. Ten rows, then "Show more". Never changed: a muted row, "No changes yet."
 - **Ready to come out:** once a switch has been on for everyone for 14 days, an info flash at the top: "On for everyone since Mar 2. A developer can now take this switch out of HQ."
 
 **What people see**
@@ -2377,13 +2402,14 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
 Designed 2026-12-04: the list page pattern, with a table on desktop. "Audit log" (`scroll-text`) in the Admin group, for people with "See the audit log" (admins). Address `/admin/audit`, with the filters in the query string so a filtered view can be shared.
 
 - **Header:** the page title "Audit log", then a small `fg-muted` line: "Every change in HQ, newest first. Times are Pacific time." (the chapter's time zone).
-- **Filters:** three: **Person** (the picker, choosing one member, with "System admin" and "HQ" as choices too), **Kind of change** (a select: All changes, Sign-ups and attendance, Credit, Events, Members and profiles, Permissions and positions, Money, Settings, Sign-in and security), and **Dates** (a select: Any time, Today, Last 7 days, Last 30 days, This term, "Choose dates…" which shows "From" and "To" date pickers under it, in the filter panel itself, as the blog's Date filter does; Kingsley, 2026-12-09: never a dialog over the filter sheet).
+- **Filters:** three: **Person** (the picker, choosing one member, with "System admin", "HQ" and "A developer" as choices too), **Kind of change** (a select: All changes, Sign-ups and attendance, Credit, Events, Members and profiles, Permissions and positions, Money, Settings, Sign-in and security), and **Dates** (a select: Any time, Today, Last 7 days, Last 30 days, This term, "Choose dates…" which shows "From" and "To" date pickers under it, in the filter panel itself, as the blog's Date filter does; Kingsley, 2026-12-09: never a dialog over the filter sheet).
   - **Desktop:** the three inline in one row, 32px: Person 240px, Kind 200px, Dates 160px, 8px apart. A "Clear filters" link follows them while any is set.
   - **Phones and tablets:** a "Filter" button (with its counter) opening the filter panel, titled "Filter the audit log": a sheet on phones, with "Clear all" and a green "Show 38 changes" filling the rest of the footer; a 480px dialog on tablets, with the two buttons right-aligned at their own width, "Clear all" first. Filter chips under it: "Person **Priya Raman**", "Kind **Credit**", "Dates **Last 7 days**".
 - **Desktop table** in a box: **When** ("Mar 15, 9:41 AM", tabular, never wraps), **Who** (24px avatar and name), **What** (a sentence, wrapping), **Record** (the record's name as a link, and its kind under it in small `fg-muted`: "Spring 2027" / "Term").
 - **Phone and tablet rows:** a 32px avatar, then the sentence with the person's name in 600 ("**Priya Raman** changed Spring 2027's last day from May 15 to May 8."), the record's name in it as plain 600 text, and a small `fg-muted` line: "Mar 15, 9:41 AM · Term". The whole row is a link row to the record, with a chevron, so the tap target is the 44px row rather than a word inside a sentence. A deleted record's row isn't a link and has no chevron.
 - **The sentences** name the change and, for settings and dates, the old and new values: "approved Jordan Lee's attendance at Beach cleanup", "changed Maya Chen's status to Active", "gave Hana Park the admin role". They never show passwords, codes, or the values of private profile fields: "changed Jordan Lee's home address".
-- **Who isn't a member:** the system admin shows as "System admin" with the `shield` square, and changes HQ made itself (late fees, sweeps, closing a transition) as "HQ" with the `cog` square.
+- **Who isn't a member:** the system admin shows as "System admin" with the `shield` square, changes HQ made itself (late fees, sweeps, closing a transition) as "HQ" with the `cog` square, and changes a developer made with a command (a feature switch, the recovery command) as "A developer" with the `user-cog` square.
+- **The sentence never names who made the change.** It starts with the verb, because the Who column (desktop) or the name in 600 before it (phones and tablets) already says who: "**A developer** turned Blog on for everyone.", never "A developer A developer turned…". Entries written before this rule that start with the actor's words show without them.
 - **A deleted record:** its name without a link, and "Deleted" in small `fg-muted` under it.
 - **More entries:** tablet and desktop, pagination under the box ("1–50 of 2,184"), up to 100 a page (no All: the log grows every year). Phones, "50 of 2,184" and "Show 50 more" under the box (rule B of How a list loads more).
 - **States:** loading, the header row and 5 skeleton rows (phones, 3 skeleton rows); nothing yet, "Nothing has been recorded yet."; filters with no results, "Nothing matches these filters." with "Clear filters"; failed, the page failed flash.
@@ -2436,7 +2462,7 @@ Designed 2026-12-04: the boxes the System page (see Screens designed so far) gai
 7. **Usage elsewhere:** link rows that open in a new tab, each with the `external-link` icon on the right in place of the chevron: "PostHog" ("Errors and recordings") and "Vercel" ("Hosting").
 
 - **What needs a look, at the top.** Under the header's "Read when…" line, 16px above the first box, one summary so a problem never waits seven boxes down a phone:
-  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Compute hours run out Mar 24", "Backup overdue", a meter that "Couldn't read"). A danger label anywhere (Runs out early, Disconnected, Overdue) makes it a danger flash instead.
+  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Compute hours run out Mar 24", "Background jobs run out around 8 PM", "Background jobs used up until 4:00 PM", "File storage is over the free limit", "Backup overdue", and for a meter that couldn't be read, "Couldn't read" and what it is: "Couldn't read emails sent", "Couldn't read the Google connection"). A danger label anywhere (Runs out early, Limit reached, Disconnected, Overdue) makes it a danger flash instead.
   - All is well: one small `fg-muted` line, "Everything is within its limit."
   - The boxes keep their order below it.
 - **Desktop:** the service boxes sit in two equal columns, 24px apart, filling them in order and alternating as Home's blocks do (Database, Background jobs and Google connection on the left; Email, File storage and Backups on the right), so each meter is about half as long. Usage elsewhere goes full width under both. Phones and tablets keep one column.
@@ -2483,28 +2509,30 @@ Designed 2026-12-04: two more of the system admin login's pages (The shell › T
 - **Adding:** a sheet on phones, a 480px dialog on tablet and desktop, "Add an admin": the picker (choosing one; anyone with an HQ account, alumni too), then a small `fg-muted` line: "They can change every permission until an admin or you remove it." Green "Add admin" ("Adding…"), and "Cancel". The toast: "Jordan Lee is an admin."
 - **Removing:** "Remove Priya Raman's admin role?", "Priya Raman can no longer change permissions. Roles that come from positions stay.", danger "Remove admin role".
 - **The last admin:** the menu item opens a refusing dialog: "Priya Raman is the only admin", "HQ needs someone who can change permissions. Add another admin first.", a default "Close".
-- **"Who can see the System page"**, a second box, 24px below: "These admins find System in their Admin menu. They see the numbers but can't change these settings." Then a picker limited to admins ("Add an admin"), and the chosen list; on tablet and desktop both stop at 640px, as form fields do. Adding and removing save at once ("Saved."). Empty: a muted row, "Only you can see the System page."
+- **"Who can see the System page"**, a second box, 24px below: "These admins find System in their Admin menu. They see the numbers but can't change these settings." Then a picker limited to admins ("Add an admin"), and the chosen list as the box's own rows (Components › Chosen list › Inside a box). On tablet and desktop the picker field stops at 640px, as form fields do; the rows and the lines between them run the box's full width, with each x at the box's right edge. Adding and removing save at once ("Saved."). A failed save puts the list back as it was, with the error toast "Couldn't save. Try again." Empty: a muted row, "Only you can see the System page."
 - **"Who can change feature switches"** (Kingsley, 2026-12-09), a third box, 24px below, built the same way: "These admins find Feature switches in their Admin menu and can turn features still being built on or off." The picker is limited to admins ("Add an admin"). Adding and removing save at once ("Saved."). Empty, as it starts: a muted row, "Only you can change feature switches." Removing someone's admin role takes them off this list too.
 - **No admins yet** (a new copy of HQ): the empty state in the box, `shield` icon, "No admins yet", "Add the first admin. They set up the chapter from there."
 
-**Settings** (`/system/settings`): the settings pattern, laid out as Member settings with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`). Summary lines: "Database hours on; 3 off", "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
+**Settings** (`/system/settings`): the settings pattern, laid out as Member settings with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`). Summary lines: for Alerts, "Database hours on; 3 off" with one on, "2 on; 2 off" with two or three, "All 4 on" and "All off"; "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
 
 **Alerts**
-- One box, "Alerts", with a link row per meter: its name in item title type ("Database hours"), a summary in small `fg-muted` ("At 50% and 80% · System admin, Kingsley Ramos", or "Off"), an "On" success or "Off" default label on the right, and the chevron. Rows: Database hours (on), Emails sent today, Jobs run today, Files stored (off). A meter built later adds a row, off.
+- One box, "Alerts", with a link row per meter: its name in item title type ("Database hours"), a summary in small `fg-muted` ("At 50% and 80% · System admin, Advisor", "At 80% · Kingsley Ramos", or "Off"; past two people, "System admin, Advisor and 3 more"), an "On" success or "Off" default label on the right, and the chevron. Rows: Database hours (on), Emails sent today, Jobs run today, Files stored (off). A meter built later adds a row, off.
 - **An alert's page** (form page, back "Alerts"):
   - a checkbox, "Send this alert";
-  - "First alert at" and "Second alert at" (Optional), 96px number fields with a "%" suffix, side by side (on tablet and desktop each column is only as wide as its field, 16px apart). Hint: "Of the limit." (the info button on "First alert at" says when HQ checks) Errors: "Enter a level from 1 to 100." and "Make the second level higher than the first.";
+  - "First alert at" and "Second alert at" (Optional), 96px number fields with a "%" suffix, side by side (on tablet and desktop each column is only as wide as its field, 16px apart). Hint: "Of the limit." The info button (Help page and tooltips › Tooltips) sits right after the "First alert at" label, `aria-label` "About alert levels", and says when HQ checks. "Second alert at" has none, since the two sit side by side. Errors: "Enter a level from 1 to 100." and "Make the second level higher than the first.";
   - Database hours only: a checkbox, "Also when the month is on pace to run out", on to start;
-  - "Who gets it": a checkbox "Me (the system admin)" with the address in small `fg-muted` under it, then the picker (several; admins and members), placeholder "Add people", and the chosen list. With the alert on and nobody chosen: "Choose at least one person.";
+  - "Who gets it": a checkbox "Me (the system admin)" with the address in small `fg-muted` under it; a checkbox "The advisor" with the advisor's address under it the same way (the advisor gets the overdue backup email too, and starts ticked for Database hours); then the picker (several; admins and members), placeholder "Add people", and the chosen list. With the alert on and nobody chosen: "Choose at least one person.";
+  - with no advisor address set (it's set when HQ is set up, not on a page), the line under "The advisor" reads "No advisor email is set, so this sends nothing to the advisor." and the checkbox still works, so the choice is kept for when one is set;
   - a small `fg-muted` line: "Sent by email. In-app alerts come with notifications."
-  - The fields are disabled while "Send this alert" is off. Green "Save changes" and "Cancel".
+  - The fields are disabled while "Send this alert" is off. Green "Save changes" ("Saving…") and "Cancel". Saved: the toast "Saved." and back to Alerts. Failed: the error toast "Couldn't save. Try again.", and the form keeps what was typed.
+- **The alert email** (from the sending account, plain, one per level passed): subject "HQ alert: database hours at 80%". Body: "Database hours: 80 of 100 hours used this month (80%).", then a link "Open the System page", then in small type "You get this because the system admin chose you for this alert in HQ's settings." Sizes read as the System page shows them ("8.1 of 10 GB").
 
 **Uploads**. A form, following ADR 0002:
 - A section "Photos": "Quality" (96px number field, hint "From 50 to 100. 80 to start: lower is smaller and softer.") and "Longest side" (120px, "px" suffix, hint "1,600 to start. Check-in photos stay at 1,280 and profile photos at 512.").
 - A section "Graphics" (flyers and screenshots): "Quality" (92 to start) and "Longest side" (2,048 to start).
-- A section "Size caps": "Images" (96px, "MB" suffix, hint "2 MB to start, at most 5.") and "Documents" ("10 MB to start.").
+- A section "Size caps": "Images" (96px, "MB" suffix, hint "2 MB to start, at most 5.") and "Documents" ("10 MB to start, at most 100.").
 - A section "Shared file uploads" (Kingsley, 2026-12-08): a facts row with the `folder` icon, "HQ shared files", and under it in small `fg-muted` "In the HQ shared drive · as files@app.aposdsu.org", then a small default "Choose folder…" button. It opens Google's picker for folders, signed in as HQ's files account, so the system admin chooses once where uploads go. Before a folder is chosen: "Not set up yet. Uploads to shared files are off until you choose a folder." in `attention-fg`. Saved at once, with the toast "Saved."
-- Errors: "Enter a quality from 50 to 100.", "Enter a cap of 5 MB or less. Bigger images fail on phones.", "Enter a longest side from 640 to 4,096 pixels."
+- Errors: "Enter a quality from 50 to 100.", "Enter a cap of 5 MB or less. Bigger images fail on phones.", "Enter a document cap from 1 to 100 MB.", "Enter a longest side from 640 to 4,096 pixels."
 - Under the sections, a small `fg-muted` line: "Changes apply to new uploads. Files already stored don't change." and a "Put back the defaults" link, which fills in the starting values (still saved with the button).
 
 **Two-step sign-in**. A form. Each of the two settings has three values (Kingsley, 2026-12-04): Off (no one is asked), Optional (each person can turn it on for themselves in Settings › Account) and Required. Both start Off.
@@ -3053,7 +3081,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 
 **What it's for** (Kingsley, 2026-12-09: "Do you understand the difference between Membership and Reports?"): changing member data, and nothing else. It's the one place officers edit the chapter's member records, alone or many at once (an officer can still change one member's sign-in email from that member's profile, below). Anything that reports on members (progress, money, who's behind, missing fields) is in Reports (Layout › Reports), never here.
 
-**Who sees it.** "Membership" (`user-plus`; called Members and invitations until Kingsley, 2026-12-09) in the Officer group (Kingsley, 2026-12-08; More on phones and tablets, the sidebar on desktop), for anyone with "invite members", "manage the roster", "remove members" or "delete an account". Each tab, button and menu item shows only with its permission and while its feature switch is on:
+**Who sees it.** "Membership" (`user-plus`; called Members and invitations until Kingsley, 2026-12-09) in the Officer group (Kingsley, 2026-12-08; More on phones and tablets, the sidebar on desktop), for anyone with "invite members", "manage the roster", "remove members", "delete an account" or "Change a member's status" (someone with only the last sees the Members tab and changes statuses there). Each tab, button and menu item shows only with its permission and while its feature switch is on:
 
 | Part | Permission | Switch |
 |---|---|---|
@@ -3062,7 +3090,8 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 | Edit table (editing the officer table), Edit… (bulk) | manage the roster | `roster` |
 | Editing the Bigs and Littles columns | Edit the family tree | `family-tree` |
 | What PNMs see | Manage families | `family-tree` |
-| Graduate (bulk action), Graduation order | manage the roster (Graduation order: admins) | `graduation` |
+| Graduate (bulk action) | Change a member's status (the executive board, to start) | `graduation-order` |
+| Graduation order (in Settings › Chapter › Account types) | Change chapter settings (admins) | `graduation-order` |
 | Changing a member's status (the officer table's Status column, Edit…) | Change a member's status (the executive board, to start) | `roster` |
 | Timeline box, Add note, Delete note | everyone who can open the profile (notes: manage the roster; Delete note: only the officer who wrote it) | `member-timeline` |
 | Remove from chapter, Restore, Removed tab | remove members | `remove-members` |
@@ -3224,8 +3253,8 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
   - joining: `user-plus`, "Joined the chapter", with "Sep 14, 2024 · Fall 2024 PNM class". Always the last entry;
   - note: `sticky-note`, the note in body type (it wraps, up to 12 lines, then "Show all"), with "Mar 3 · Priya Raman" under it and a default "Private" label on the right (on phones the label, and the delete button, sit on that second line instead, so the note gets the row's full width). Shown only to people who manage the roster. On a note you wrote, a small invisible icon button (`trash-2`, "Delete note") follows the label; other officers' notes have none.
   Within a term, entries are newest first by date. On the same date, notes come first, then positions, then the account type. Dates are in the chapter's time zone.
-- **Add note:** with "manage the roster", the box header's aside is a small default "Add note" (`plus`). It opens a dialog (a sheet on phones), "Add a note to Jordan's timeline": "Date" (today to start) and "Note" (textarea), with the hint "Only officers who manage the roster see notes." A green "Add note" ("Adding…") and a default "Cancel". Then the toast "Note added."
-- **Delete note?** Only the officer who wrote a note can delete it. The confirmation pattern: "Delete this note?", "It comes off Jordan's timeline for everyone. The audit log keeps a record that you deleted it.", a danger "Delete note" ("Deleting…") and a default "Cancel". Then the toast "Note deleted." Notes can't be edited: to correct one, delete it and add a new note.
+- **Add note:** with "manage the roster", the box header's aside is a small default "Add note" (`plus`). It opens a dialog (a sheet on phones), "Add a note to Jordan's timeline": "Date" (today to start) and "Note" (textarea), with the hint "Only officers who manage the roster see notes." A green "Add note" ("Adding…") and a default "Cancel". Then the toast "Note added." Failed: "Couldn't add the note. Try again." as a danger flash at the top of the dialog, which stays open with the note still in it.
+- **Delete note?** Only the officer who wrote a note can delete it. The confirmation pattern: "Delete this note?", "It comes off Jordan's timeline for everyone. The audit log keeps a record that you deleted it.", a danger "Delete note" ("Deleting…") and a default "Cancel". Then the toast "Note deleted." Failed: "Couldn't delete the note. Try again." as a danger flash at the top of the confirmation, and the note stays. Notes can't be edited: to correct one, delete it and add a new note.
 - **Long timelines:** after 12 entries, a link row "Show earlier entries".
 - **Loading:** the header and 3 skeleton rows.
 
@@ -3776,9 +3805,11 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 |---|---|---|---|
 | Within limit | success "Within limit" | blue | muted: when it resets ("Resets Apr 1"), or "No monthly reset" |
 | Runs out early (on pace to pass the limit before it resets) | danger "Runs out early" | red | danger 600: "Runs out Mar 24 at this pace". Under the row, a small muted line with the cost: "The paid plan would cost about $6.40 for the rest of March." |
+| Limit reached (used up before it resets) | danger "Limit reached" | red, full | danger 600: when it's back, "Back at midnight" (Email), "Back at 4:00 PM" (Background jobs) or "Back Apr 1" (Database). It replaces "Runs out around…", which never shows once the limit is reached. Email adds a small muted line under the row: "HQ is holding emails and sends them then." |
 | Couldn't read | default "Couldn't read" | none | No figures. A small muted line, "{Service} didn't answer. The rest of this page still works.", and a small default "Try again" button |
 
-- **Accessible name:** `role="meter"`, with the words in `aria-valuetext`: "Compute hours, 71.3 of 100 used, runs out early".
+- **Accessible name:** `role="meter"`, with the words in `aria-valuetext`: "Compute hours, 71.3 of 100 used, runs out early" (or "…, limit reached").
+- **File storage has no reset,** so it never reads Limit reached: past 100% its attention label reads "Over the free limit" ("104% used"), keeping the cost line, because R2 goes on storing and charges for it.
 - **Loading:** each meter reads on its own. While it reads, its row is a skeleton (the name line and the bar), so a slow service never holds up the rest of the page.
 
 ### Status label (shadcn `Badge`, outline)
@@ -3794,8 +3825,8 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 | Variant | Words |
 |---|---|
 | success | On pace, Approved, Paid, Sent, Accepted, Connected, On, Within budget, Checked in, On (two-step sign-in), Ready, Within limit |
-| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Banner (an Urgent banner, on Manage announcements) |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending, Expired, Near the limit, Not paid, To review, Clash, Missing fields, Important (an announcement), Banner (a Warning banner, on Manage announcements) |
+| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Limit reached, Bad email, Missing name, Duplicate, Email bounces, Banner (an Urgent banner, on Manage announcements) |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending, Expired, Near the limit, Over the free limit, Not paid, To review, Clash, Missing fields, Important (an announcement), Banner (a Warning banner, on Manage announcements) |
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You, Current, Public (a blog post), Featured (a blog post), Banner (a Notice banner, on Manage announcements) |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
@@ -3835,7 +3866,7 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 Every button has at least a 44×44px tap area on phones and tablets, even when it looks smaller (see Layout › Touch targets). The padding is the same for every variant at a size: a 40px default button has 16px, like the green one. An icon before the label is 16px, 8px from the text.
 
 **Variants:**
-- **Primary:** `button-primary`, white text, a `rgba(31,35,40,0.15)` border (dark: `rgba(240,246,252,0.1)`), `button-primary-hover` on hover. One per screen.
+- **Primary:** `button-primary`, white text, a `rgba(31,35,40,0.15)` border (dark: `rgba(240,246,252,0.1)`), `button-primary-hover` on hover. One per screen. Dark hover is `#196C2E` (2026-12-16), a step darker than the button, as the danger button's hover is: the lighter `#29903B` it replaced measured 4.08:1 under white text.
 - **Default:** `button-default`, `button-default-fg` text, `border-default`, `control-hover` on hover. Icons in it are `fg-muted`.
 - **Danger:** `button-danger` with white text and the primary's border, `button-danger-hover` on hover (darker in both modes: a lighter red fails 4.5:1 with white in dark). Used only as the final button of a confirmation.
 - **Danger outline:** a default button with `danger-fg` text, for starting something destructive ("Delete event…", which then confirms). Dark `danger-fg` is `#FF6A69` (2026-12-15), lighter than the `#F85149` it replaced, which measured 4.44:1 on the default button and 4.19:1 on its hover; the `danger-border` token (`#F8514966`) and `progress-fill-danger` keep `#F85149`, since a fill or a border needs only 3:1. Anything drawn in `danger-fg` itself, such as the rejected segment border, takes the new value.
@@ -3957,6 +3988,8 @@ What a pasted link looks like when the page it opens says what it is (its social
 - Two or more errors: a danger flash at the top ("Fix 2 problems before saving.") listing each as a link to its field, plus each message under its field. On phones and tablets each link in the list has a 44px-tall tap area (padding, not a bigger font).
 - Error messages name the problem and the fix: "Enter an end time after the start time.", "Enter an email address, like name@example.com." Others found with the test data (2026-12-08): "Enter a phone number with 10 digits, like 619 555 0134.", "Write the announcement before posting it.", and for a repeating event's end date ("Repeats … until") "Pick an end date after the first one."
 - **Saved:** a toast ("Saved."), and the page stays where it is.
+- **Saving:** the button's loading state (Buttons › Loading): "Saving…", or "Adding…", "Creating…", "Deleting…" after its own verb, until the answer comes back.
+- **Failed to save** (the connection or the server, not a wrong field): the error toast "Couldn't save. Try again." (or "Couldn't add the note. Try again.", "Couldn't delete the note. Try again.", after the button's verb), and the form keeps everything typed. Inside a dialog or sheet the same words are a danger flash at the top of its body (Toast › Never over what it announces).
 
 ### Picker (choosing members, groups, positions, account types or events)
 Used wherever a form picks people or events: position holders, grants, admins, event chairs, task and announcement audiences, credit added by hand, overrides, and linked events.
@@ -3980,6 +4013,7 @@ Used wherever a form picks people or events: position holders, grants, admins, e
 
 ### Chosen list (what a picker has picked)
 - **Where:** a box 8px under a picker that chooses several.
+- **Inside a box** (the picker is itself in a box, as on the system admin's Admins page): no box of its own. Its rows are the box's rows, under a full-width `border-muted` line, running the box's full width with the x at the box's right edge, however narrow the picker field above them is.
 - **Rows:** 56px on phones and tablets, 44px on desktop. The avatar or square, the name, a small muted line with its kind and size ("Account type · 18 members", "Group · 6 members", "Member"), and an x icon button on the right, `aria-label` "Remove PNMs".
 - **Audience count:** when the list is an audience (tasks, announcements, grants), a small `fg-muted` line 8px under the box: "Covers 23 members", counting each person once.
 - **Empty:** no box, only the field.

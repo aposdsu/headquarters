@@ -327,6 +327,7 @@ export function DeletePosition({
   groupId,
   holders,
   grants,
+  overrides,
 }: {
   position: { id: string; name: string };
   groupId: string;
@@ -334,6 +335,8 @@ export function DeletePosition({
   holders: string[];
   /** The roles granted to it, by name. */
   grants: string[];
+  /** How many overrides it has. */
+  overrides: number;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -371,7 +374,7 @@ export function DeletePosition({
       <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
         <DialogContent
           title={`Delete ${position.name}?`}
-          description={`Its holders lose what ${position.name} gives them now, and its grants go. Past terms' records keep the position.`}
+          description={`Its holders lose what ${position.name} gives them now, and its grants and overrides go. Past terms' records keep the position.`}
           footer={
             <>
               <DialogClose asChild>
@@ -391,6 +394,7 @@ export function DeletePosition({
             rows={[
               { label: listed(holders.length, "holder", holders) },
               { label: listed(grants.length, "grant", grants) },
+              { label: plural(overrides, "override") },
             ]}
           />
         </DialogContent>

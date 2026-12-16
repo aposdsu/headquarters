@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, KeyRound, Mail } from "lucide-react";
+import { Ellipsis, KeyRound, Mail, UserMinus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,35 +10,46 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
-import { forceReset } from "./actions";
+import { forceReset as resetPassword } from "./actions";
 import {
   ChangeSignInEmailDialog,
   type SignInEmail,
 } from "./change-sign-in-email";
+import { RemoveDialog, type RemoveOffer } from "./remove-member";
 
-// The "…" menu on a member's profile for officers who may force a password
-// reset: the reset and its confirmation, and changing the sign-in email.
-// Without a password (Google only) there's nothing to reset, so that item is
-// disabled. Someone who doesn't sign in yet has no sign-in email to change.
+// The "…" menu on a member's profile, with the items the officer may use.
+// Forcing a password reset: the reset and its confirmation, and changing the
+// sign-in email. Without a password (Google only) there's nothing to reset,
+// so that item is disabled. Someone who doesn't sign in yet has no sign-in
+// email to change. Then Remove from chapter, with its confirmation.
 
-export function ForceResetMenu({
+export type ForceResetOffer = {
+  googleOnly: boolean;
+  signIn: SignInEmail | null;
+};
+
+export function MemberMenu({
   memberId,
   name,
   firstName,
-  googleOnly,
-  signIn,
+  forceReset,
+  remove,
 }: {
   memberId: string;
   name: string;
   firstName: string;
-  googleOnly: boolean;
-  signIn: SignInEmail | null;
+  forceReset?: ForceResetOffer;
+  remove?: RemoveOffer;
 }) {
+  const googleOnly = forceReset?.googleOnly ?? false;
+  const signIn = forceReset?.signIn ?? null;
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   // The last-admin refusal, shown above the buttons.
@@ -48,7 +59,7 @@ export function ForceResetMenu({
     if (busy) return;
     setBusy(true);
     try {
-      const result = await within15s(forceReset({ memberId }));
+      const result = await within15s(resetPassword({ memberId }));
       if (!result.ok && result.error === "invalid-input") {
         setRefused(Object.values(result.fieldErrors).flat()[0] ?? null);
         setBusy(false);
@@ -76,31 +87,52 @@ export function ForceResetMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            disabled={googleOnly}
-            onSelect={() => {
-              setRefused(null);
-              setOpen(true);
-            }}
-          >
-            <KeyRound aria-hidden />
-            <span className="flex flex-col">
-              Force password reset…
-              {googleOnly && (
-                <span className={cn("text-fg-muted", TYPE.small)}>
-                  Signs in with Google only
-                </span>
-              )}
-            </span>
-          </DropdownMenuItem>
+          {forceReset && (
+            <DropdownMenuItem
+              disabled={googleOnly}
+              onSelect={() => {
+                setRefused(null);
+                setOpen(true);
+              }}
+            >
+              <KeyRound aria-hidden />
+              <span className="flex flex-col">
+                Force password reset…
+                {googleOnly && (
+                  <span className={cn("text-fg-muted", TYPE.small)}>
+                    Signs in with Google only
+                  </span>
+                )}
+              </span>
+            </DropdownMenuItem>
+          )}
           {signIn && (
             <DropdownMenuItem onSelect={() => setChanging(true)}>
               <Mail aria-hidden />
               Change sign-in email…
             </DropdownMenuItem>
           )}
+          {forceReset && remove && <DropdownMenuSeparator />}
+          {remove && (
+            <DropdownMenuItem
+              onSelect={() => setRemoving(true)}
+              className="text-danger-fg [&_svg]:text-danger-fg"
+            >
+              <UserMinus aria-hidden />
+              Remove from chapter…
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {remove && (
+        <RemoveDialog
+          open={removing}
+          onOpenChange={setRemoving}
+          memberId={memberId}
+          name={name}
+          offer={remove}
+        />
+      )}
       {signIn && (
         <ChangeSignInEmailDialog
           open={changing}

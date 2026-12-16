@@ -51,13 +51,13 @@ export default async function MemberRequirementPage({
   ]);
   if (!member) notFound();
   const editable = term.isCurrent;
-  const termQuery = editable ? "" : `?term=${term.id}`;
+  const termQuery = editable ? "" : `&term=${term.id}`;
 
   return (
     <Page title={member.name} width="list">
       <p className={cn("-mt-2 mb-4 text-fg-muted", TYPE.small)}>
         <Link
-          href={`/requirements/${r.id}${termQuery}`}
+          href={`/requirements/${r.id}?tab=required-amounts${termQuery}`}
           className="text-link hover:underline"
         >
           {r.name}
