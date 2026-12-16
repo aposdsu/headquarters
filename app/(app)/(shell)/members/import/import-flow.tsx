@@ -294,10 +294,7 @@ export function ImportFlow({
   );
   const shown = rows.filter(
     (r) =>
-      tab === "all" ||
-      (tab === "ready"
-        ? r.result === "ready" || r.result === "no-email"
-        : wont(r.result)),
+      tab === "all" || (tab === "ready" ? !wont(r.result) : wont(r.result)),
   );
 
   const stepNote = (
@@ -490,7 +487,12 @@ export function ImportFlow({
               label="Rows"
               tabs={[
                 { value: "all", label: "All", count: rows.length },
-                { value: "ready", label: "Ready", count: checked.ready },
+                // Members already in HQ are updated, so they count here too.
+                {
+                  value: "ready",
+                  label: "Ready",
+                  count: checked.ready + checked.existing,
+                },
                 {
                   value: "wont",
                   label: "Won't import",

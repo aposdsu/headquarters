@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -352,41 +352,54 @@ export const importPeople = defineAction({
       if (answers.length > 0) await tx.insert(profileAnswers).values(answers);
     }
 
-    for (const m of matched) {
-      const { columns, answers } = reader.read(m);
+    if (matched.length > 0) {
+      // One statement each, so a second import of a whole export stays quick.
+      const read = matched.map((m) => ({ person: m, ...reader.read(m) }));
+      const excluded = (column: { name: string }) =>
+        sql`excluded.${sql.identifier(column.name)}`;
       // Only what the member doesn't have yet: HQ's own edits win.
       await tx
-        .update(members)
-        .set(
-          Object.fromEntries(
-            Object.entries(columns).map(([key, value]) => [
-              key,
-              sql`coalesce(${members[key as keyof typeof columns]}, ${value})`,
-            ]),
-          ),
+        .insert(members)
+        .values(
+          read.map((m) => ({
+            id: m.person.memberId,
+            firstName: m.person.firstName,
+            lastName: m.person.lastName,
+            ...m.columns,
+          })),
         )
-        .where(eq(members.id, m.memberId));
+        .onConflictDoUpdate({
+          target: members.id,
+          set: Object.fromEntries(
+            Object.keys(read[0].columns).map((key) => {
+              const column = members[key as keyof (typeof read)[0]["columns"]];
+              return [key, sql`coalesce(${column}, ${excluded(column)})`];
+            }),
+          ),
+        });
       await tx
         .insert(memberAccountTypes)
-        .values({
-          memberId: m.memberId,
-          termId: term.id,
-          accountTypeId: typeOf({ apoonline: m }),
-        })
+        .values(
+          read.map((m) => ({
+            memberId: m.person.memberId,
+            termId: term.id,
+            accountTypeId: typeOf({ apoonline: m.person }),
+          })),
+        )
         .onConflictDoNothing();
-      for (const answer of answers) {
-        const refreshed = reader.importOnly.has(answer.fieldId);
+      const answers = read.flatMap((m) =>
+        m.answers.map((a) => ({ memberId: m.person.memberId, ...a })),
+      );
+      if (answers.length > 0) {
         await tx
           .insert(profileAnswers)
-          .values({ memberId: m.memberId, ...answer })
+          .values(answers)
           .onConflictDoUpdate({
             target: [profileAnswers.memberId, profileAnswers.fieldId],
             // A blank answer is filled; one the member gave is kept, except
             // the APOonline dates, which only an import writes.
             set: {
-              value: refreshed
-                ? answer.value
-                : sql`coalesce(${profileAnswers.value}, ${answer.value})`,
+              value: sql`case when ${inArray(profileAnswers.fieldId, [...reader.importOnly])} then ${excluded(profileAnswers.value)} else coalesce(${profileAnswers.value}, ${excluded(profileAnswers.value)}) end`,
             },
           });
       }
