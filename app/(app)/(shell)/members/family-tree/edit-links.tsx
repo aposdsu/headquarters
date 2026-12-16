@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { PickOne, type PickableMember } from "@/components/member-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -15,12 +15,15 @@ import {
   type TreeIndex,
   type TreePerson,
 } from "@/lib/family-tree";
-import { cn } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import { saveBigs, saveLittles } from "./actions";
 
 // Edit bigs and Edit littles: one dialog, from either end of the link.
 
 type Chosen = { memberId: string; official: boolean };
+
+// Placeholder copy, not yet worded by the designer.
+const failed = "Couldn't save. Reload the page and try again.";
 
 /** "Phoenix family · Ben Carter's line". */
 export const familyAndLine = (index: TreeIndex, id: string) =>
@@ -61,7 +64,7 @@ export function EditLinks({
     () => index.familyIdOfLine(index.rootOf(id)) ?? "",
   );
   const [error, setError] = useState<string>();
-  const [busy, start] = useTransition();
+  const [busy, setBusy] = useState(false);
 
   const startsLine = bigs && !chosen.some((c) => c.official);
   const startedLine = !index.primaryBig(id);
@@ -75,17 +78,22 @@ export function EditLinks({
     .filter((p) => p.id !== id && !chosen.some((c) => c.memberId === p.id))
     .map((p) => pickable(index, p));
 
-  function save() {
+  async function save() {
     setError(undefined);
-    start(async () => {
-      const links = chosen.map((c) => ({ ...c }));
-      const result = bigs
-        ? await saveBigs({
-            memberId: id,
-            bigs: links,
-            ...(startsLine && canManage ? { familyId: familyId || null } : {}),
-          })
-        : await saveLittles({ memberId: id, littles: links });
+    setBusy(true);
+    const links = chosen.map((c) => ({ ...c }));
+    try {
+      const result = await within15s(
+        bigs
+          ? saveBigs({
+              memberId: id,
+              bigs: links,
+              ...(startsLine && canManage
+                ? { familyId: familyId || null }
+                : {}),
+            })
+          : saveLittles({ memberId: id, littles: links }),
+      );
       if (result.ok) {
         toast("Saved.");
         onClose();
@@ -93,11 +101,15 @@ export function EditLinks({
         setError(
           result.error === "invalid-input"
             ? Object.values(result.fieldErrors).flat()[0]
-            : // Placeholder copy, not yet worded by the designer.
-              "Couldn't save. Reload the page and try again.",
+            : failed,
         );
       }
-    });
+    } catch {
+      // Slow or offline: keep the dialog and what was chosen.
+      setError(failed);
+    } finally {
+      setBusy(false);
+    }
   }
 
   /** The families the member's official bigs put them in. */

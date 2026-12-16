@@ -56,6 +56,7 @@ import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { CARD_HEIGHT, Diagram, PANEL_WIDTH } from "./diagram";
 import { EditLinks } from "./edit-links";
+import { NeedsJavaScript } from "./needs-javascript";
 import {
   addressOf,
   Families,
@@ -401,6 +402,7 @@ export function FamilyTreeScreen({
         </>
       }
     >
+      <NeedsJavaScript />
       <div className="flex flex-col gap-3">
         {toolbar}
         {empty ? (
