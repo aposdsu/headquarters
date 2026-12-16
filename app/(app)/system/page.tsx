@@ -287,7 +287,10 @@ async function NeedsLook({ readings }: { readings: Readings }) {
       <ul className="mt-1 list-disc pl-5">
         {items.map((i) => (
           <li key={i.text}>
-            <a href={i.href} className="inline-block py-0.5 text-link underline">
+            <a
+              href={i.href}
+              className="inline-block py-0.5 text-link underline"
+            >
               {i.text}
             </a>
           </li>
