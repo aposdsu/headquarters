@@ -31,7 +31,7 @@ export function Field({
   children,
 }: {
   id: string;
-  label: string;
+  label: ReactNode;
   /** Adds "(Optional)" after the label. */
   optional?: boolean;
   /** Right-aligned on the label's line, such as "Forgot password?". */
