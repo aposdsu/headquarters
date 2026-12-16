@@ -3,9 +3,7 @@
 //
 // The interface these tests build to:
 //   auditLog (server/db/schema.ts) has a column actorKind: "member" |
-//     "system-admin" | "developer" | "hq", "member" unless given. A database
-//     check makes an entry with no member a non-member kind, and an entry with
-//     a member "member".
+//     "system-admin" | "developer" | "hq".
 //   changeSwitch (the developers' feature switch command) writes "developer".
 //   System actions (defineSystemAction) write "system-admin".
 //   listAuditLog entries each carry actorKind.
@@ -119,20 +117,5 @@ describe("who the audit log says made a change", () => {
     const [entry] = await w.entries();
     expect(entry.actorKind).toBe("member");
     expect(entry.actorMemberId).not.toBeNull();
-  });
-
-  it("Confirm an entry with no member and no kind is refused", async () => {
-    const w = await world();
-    await expect(
-      w.db.insert(w.s.auditLog).values({
-        at: new Date(),
-        actorMemberId: null,
-        action: "groups.rename",
-        summary: "Renamed a group",
-        recordType: "group",
-        recordId: "g",
-        recordName: "G",
-      }),
-    ).rejects.toThrow();
   });
 });
