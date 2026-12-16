@@ -84,12 +84,11 @@ export function buildTimeline({
     }
   }
 
-  // A date's term is the latest one started by then. Nothing goes before the
-  // term they joined in, so joining stays last.
+  // A date's term is the latest one started by then; a date before every
+  // term goes under the oldest.
   const termOn = (date: string) => {
-    const floor = first ? terms.indexOf(first) : 0;
     const at = terms.findLastIndex((t) => t.startsOn <= date);
-    return terms[Math.max(at, floor)]?.id ?? null;
+    return terms[Math.max(at, 0)]?.id ?? null;
   };
   for (const n of notes) add(termOn(n.date), { kind: "note", ...n });
 

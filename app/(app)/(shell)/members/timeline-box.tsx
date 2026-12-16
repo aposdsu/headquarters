@@ -164,29 +164,12 @@ function Entry({
   onDelete: (noteId: string) => void;
 }) {
   const Icon = ICON[entry.kind];
-  const muted = cn("text-fg-muted", TYPE.small);
-  // Phones put the label and button on the note's second line, so the note
-  // gets the row's full width.
-  const marks = entry.kind === "note" && (
-    <>
-      <StatusLabel>Private</StatusLabel>
-      {entry.mine && (
-        <Button
-          variant="invisible"
-          size="icon"
-          aria-label="Delete note"
-          onClick={() => onDelete(entry.id)}
-          className="text-fg-muted max-md:-my-2"
-        >
-          <Trash2 aria-hidden />
-        </Button>
-      )}
-    </>
-  );
+  // The label and button are drawn once: beside the note on tablet and
+  // desktop, and on its second line on phones, so the note gets the full width.
   return (
-    <li className="flex gap-3 px-4 py-3">
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-      <div className="min-w-0 flex-1">
+    <li className="grid grid-cols-[1rem_auto_1fr] gap-x-3 px-4 py-3 md:grid-cols-[1rem_1fr_auto]">
+      <Icon aria-hidden className="mt-0.5 size-4 text-fg-muted" />
+      <div className="col-span-2 min-w-0 md:col-span-1">
         {entry.kind === "note" ? (
           <NoteBody body={entry.body} />
         ) : (
@@ -194,25 +177,36 @@ function Entry({
             {entry.kind === "joined" ? "Joined the chapter" : entry.name}
           </p>
         )}
-        <div className={cn("flex flex-wrap items-center gap-2", muted)}>
-          <span>
-            {entry.kind === "account-type" && `From ${day(entry.date)}`}
-            {entry.kind === "position" && entry.group}
-            {entry.kind === "joined" &&
-              [day(entry.date), entry.pnmClass && `${entry.pnmClass} PNM class`]
-                .filter(Boolean)
-                .join(" · ")}
-            {entry.kind === "note" &&
-              [day(entry.date, false), entry.author]
-                .filter(Boolean)
-                .join(" · ")}
-          </span>
-          {marks && <span className="flex gap-2 md:hidden">{marks}</span>}
-        </div>
       </div>
-      {marks && (
-        <div className="flex shrink-0 items-start gap-2 max-md:hidden">
-          {marks}
+      <p
+        className={cn(
+          "col-start-2 row-start-2 self-center text-fg-muted",
+          TYPE.small,
+        )}
+      >
+        {entry.kind === "account-type" && `From ${day(entry.date)}`}
+        {entry.kind === "position" && entry.group}
+        {entry.kind === "joined" &&
+          [day(entry.date), entry.pnmClass && `${entry.pnmClass} PNM class`]
+            .filter(Boolean)
+            .join(" · ")}
+        {entry.kind === "note" &&
+          [day(entry.date, false), entry.author].filter(Boolean).join(" · ")}
+      </p>
+      {entry.kind === "note" && (
+        <div className="col-start-3 row-start-2 flex items-center gap-2 md:row-span-2 md:row-start-1 md:self-start">
+          <StatusLabel>Private</StatusLabel>
+          {entry.mine && (
+            <Button
+              variant="invisible"
+              size="icon"
+              aria-label="Delete note"
+              onClick={() => onDelete(entry.id)}
+              className="text-fg-muted"
+            >
+              <Trash2 aria-hidden />
+            </Button>
+          )}
         </div>
       )}
     </li>

@@ -54,21 +54,17 @@ describe("buildTimeline", () => {
     ]);
   });
 
-  it("puts a same-day note first, and an older note no lower than joining", () => {
+  it("puts a same-day note first, and keeps joining last under an older note", () => {
     const notes = [note("same", "2025-01-15"), note("old", "2020-01-01")];
-    expect(flat({ ...base, notes })).toEqual([
+    const later = { ...base, accountTypes: [base.accountTypes[1]!] };
+    expect(flat({ ...later, joinedOn: "2025-02-01", notes })).toEqual([
       [
         "Spring 2025",
         "note 2025-01-15",
         "position 2025-01-15",
         "account-type 2025-01-15",
       ],
-      [
-        "Fall 2024",
-        "account-type 2024-08-20",
-        "note 2020-01-01",
-        "joined 2024-09-14",
-      ],
+      ["Fall 2024", "note 2020-01-01", "joined 2025-02-01"],
     ]);
   });
 
