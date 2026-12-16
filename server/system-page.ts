@@ -80,18 +80,7 @@ function dayPace(
   return { used, limit, status: dayStatus(used, limit, runsOutAt), runsOutAt };
 }
 
-/** The storage meter's figures, never "0.0 GB" for something small. */
-export function storageFigures(usedBytes: number): string {
-  const used =
-    usedBytes >= 1e9
-      ? `${gigabytes(usedBytes)}`
-      : usedBytes >= 1e6
-        ? `${Math.round(usedBytes / 1e6)} MB`
-        : `${Math.ceil(usedBytes / 1e3)} KB`;
-  return `${used} of ${gigabytes(STORAGE_BYTES)} GB`;
-}
-
-export const gigabytes = (bytes: number) => Math.round(bytes / 1e8) / 10;
+export { storageFigures } from "./meter-alerts.ts";
 
 type Deps = { db: Database; fetch?: typeof fetch; env?: Env };
 

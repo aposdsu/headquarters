@@ -281,6 +281,13 @@
       "when": 1797445064693,
       "tag": "0039_events",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797451222398,
+      "tag": "0040_imported_pnm_class",
+      "breakpoints": true
     }
   ]
 }

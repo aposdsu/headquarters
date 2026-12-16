@@ -20,8 +20,8 @@ import { getDb } from "@/server/db";
 import { mayManageGoogle } from "@/server/google/guard";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
+import { gigabytes } from "@/server/meter-alerts";
 import {
-  gigabytes,
   startSystemPage,
   storageFigures,
   type SystemPage,

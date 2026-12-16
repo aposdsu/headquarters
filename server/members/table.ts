@@ -23,6 +23,7 @@ import {
   type Visibility,
 } from "../profile-fields.ts";
 import { getGraduationOrder } from "../graduation.ts";
+import { classStart } from "./pnm-class.ts";
 import { loadRoster, type Status } from "./roster.ts";
 import { termsFrom } from "../terms.ts";
 import {
@@ -98,7 +99,7 @@ export async function loadOfficerTable(
       .innerJoin(groups, eq(groups.id, positions.groupId))
       .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
       .orderBy(positions.name),
-    db.select({ name: terms.name }).from(terms).orderBy(terms.startsOn),
+    db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
     db
       .select()
       .from(officerTableViews)
@@ -146,6 +147,18 @@ export async function loadOfficerTable(
     return at < 0 ? order.accountTypeIds.length : at;
   };
 
+  // Every term, and any imported class that names none of them.
+  const starts = new Map(termRows.map((t) => [t.name, t.startsOn]));
+  const classes = [
+    ...new Set([
+      ...starts.keys(),
+      ...roster.members.flatMap((m) => m.pnmClass ?? []),
+    ]),
+  ]
+    .map((name) => ({ name, start: classStart(name, starts) ?? "" }))
+    // Newest first is how PNM classes are read.
+    .sort((a, b) => b.start.localeCompare(a.start));
+
   const columns: Column[] = [
     {
       id: "status",
@@ -161,10 +174,7 @@ export async function loadOfficerTable(
       id: "pnm-class",
       label: "PNM class",
       type: "choice",
-      // Newest first is how PNM classes are read.
-      options: termRows
-        .map((t) => ({ value: t.name, label: t.name }))
-        .reverse(),
+      options: classes.map((c) => ({ value: c.name, label: c.name })),
       editable: false,
     },
     {
