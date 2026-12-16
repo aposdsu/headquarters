@@ -105,6 +105,42 @@ it("counts an adjusted member as affected when how it's counted changes", async 
   const r = await describeTargetChange(t.db, w.actor, w.asCount);
   expect(r.ok, JSON.stringify(r)).toBe(true);
   if (!r.ok) return;
+  // The adjusted member is listed apart: the type's row is about members who
+  // owe its amount.
   expect(r.data.members).toBe(1);
-  expect(r.data.changes[0]!.members.map((m) => m.id)).toEqual([w.member.id]);
+  expect(r.data.changes[0]!.members).toEqual([]);
+  expect(r.data.unadjusted?.map((m) => m.id)).toEqual([w.member.id]);
+});
+
+it("asks first when a kind change would only remove adjustments", async () => {
+  const w = await world();
+  // A member with no account type can be adjusted too.
+  const [outsider] = await t.db
+    .insert(members)
+    .values({ firstName: "Sam", lastName: "Ortiz" })
+    .returning();
+  await setOverride(t.db, w.actor, {
+    requirementId: w.id,
+    memberId: outsider!.id,
+    amount: "4",
+    reason: "Joined late",
+  });
+  // No account type owes it any more, so only the adjustments are left.
+  const cleared = await updateRequirement(t.db, w.actor, {
+    ...w.asCount,
+    kind: "hours",
+    targets: [],
+  });
+  expect(cleared.ok, JSON.stringify(cleared)).toBe(true);
+  const r = await describeTargetChange(t.db, w.actor, {
+    ...w.asCount,
+    targets: [],
+  });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  if (!r.ok) return;
+  expect(r.data.members).toBe(2);
+  expect(r.data.changes).toEqual([]);
+  expect(r.data.unadjusted?.map((m) => m.id).sort()).toEqual(
+    [w.member.id, outsider!.id].sort(),
+  );
 });

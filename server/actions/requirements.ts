@@ -479,6 +479,8 @@ export type TargetChange = {
   members: number;
   /** How it was counted, when the change counts it another way; `from` amounts are in its unit. */
   wasKind?: Kind;
+  /** Members whose adjustment is removed because how it's counted changes. */
+  unadjusted?: Named[];
   /** One row per account type whose own amount changes. */
   changes: {
     accountTypeId: string;
@@ -499,8 +501,8 @@ export type TargetChange = {
 /**
  * Who saving these targets would change what they owe, for "Save new
  * required amounts?". Members with an override owe the same either way, so
- * they're left out, unless how it's counted changes too: that drops every
- * override and every amount. Saves nothing.
+ * they're left out of the rows; when how it's counted changes too, every
+ * override is dropped, so they're listed apart. Saves nothing.
  */
 export const describeTargetChange = defineRead({
   // `kind` is the form's, when it changes how the requirement is counted too.
@@ -543,7 +545,20 @@ export const describeTargetChange = defineRead({
         ? before.has(t.id) || after.has(t.id)
         : before.get(t.id) !== after.get(t.id),
     );
-    if (!changed.length) return { members: 0, changes: [] };
+    const adjusted = kindChanges
+      ? await db
+          .select({ memberId: requirementOverrides.memberId })
+          .from(requirementOverrides)
+          .where(
+            and(
+              eq(requirementOverrides.requirementId, input.id),
+              eq(requirementOverrides.termId, term.id),
+            ),
+          )
+      : [];
+    if (!changed.length && !adjusted.length) {
+      return { members: 0, changes: [] };
+    }
 
     const was = resolveTargets(types, before);
     const will = resolveTargets(types, after);
@@ -578,13 +593,13 @@ export const describeTargetChange = defineRead({
       .where(
         and(
           eq(memberAccountTypes.termId, term.id),
-          kindChanges ? undefined : isNull(requirementOverrides.memberId),
+          isNull(requirementOverrides.memberId),
         ),
       );
-    const names = await loadMemberNames(
-      db,
-      held.map((h) => h.memberId),
-    );
+    const names = await loadMemberNames(db, [
+      ...held.map((h) => h.memberId),
+      ...adjusted.map((a) => a.memberId),
+    ]);
     const rows = new Map(
       changed.map((t) => {
         const i = types.indexOf(t);
@@ -617,6 +632,12 @@ export const describeTargetChange = defineRead({
       else row.following.push(m);
     }
     const byName = (a: Named, b: Named) => a.name.localeCompare(b.name);
+    const unadjusted = adjusted
+      .flatMap((a) => {
+        const m = names.get(a.memberId);
+        return m ? [{ id: m.id, name: m.name, initials: m.initials }] : [];
+      })
+      .sort(byName);
     const changes = [...rows.values()].map((r) => ({
       ...r,
       members: r.members.sort(byName),
@@ -625,10 +646,11 @@ export const describeTargetChange = defineRead({
     return {
       members: changes.reduce(
         (n, r) => n + r.members.length + r.following.length,
-        0,
+        unadjusted.length,
       ),
       changes,
       wasKind: kindChanges ? wasKind : undefined,
+      unadjusted: kindChanges ? unadjusted : undefined,
     };
   },
 });

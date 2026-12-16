@@ -870,6 +870,7 @@ function SaveAmounts({
   const everyone = change
     ? change.changes
         .flatMap((c) => [...c.members, ...c.following])
+        .concat(change.unadjusted ?? [])
         .sort((a, b) => a.name.localeCompare(b.name))
     : [];
   const members = (count: number) =>
@@ -924,6 +925,17 @@ function SaveAmounts({
                   </span>
                 </li>
               ))}
+              {(change.unadjusted?.length ?? 0) > 0 && (
+                <li className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0">
+                  {/* Placeholder copy, not yet worded by the designer. */}
+                  <span className="min-w-0 flex-1 font-semibold">
+                    Adjustments removed
+                  </span>
+                  <span className={cn("text-fg-muted", TYPE.small)}>
+                    {members(change.unadjusted!.length)}
+                  </span>
+                </li>
+              )}
             </ul>
             <div className="border-t border-border-muted px-4 py-2">
               {showNames ? (
