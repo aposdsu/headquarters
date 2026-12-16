@@ -545,7 +545,7 @@ describe("What an import never makes", () => {
     for (const t of tables) expect(await w.count(t), t).toBe(before[t]);
     expect(await w.count("member_account_types")).toBe(3);
     const audit = await w.q(
-      "select summary from audit_log order by created_at desc limit 1",
+      "select summary from audit_log order by at desc limit 1",
     );
     expect(await w.count("audit_log")).toBe(auditBefore + 1);
     expect(audit[0].summary).toBe("Imported people from a spreadsheet");
