@@ -10,13 +10,20 @@ import { TYPE } from "./type";
 // description under its name in the list. The field says the chosen option's
 // description under itself (Field's `below`).
 
-export type Option = { value: string; label: string; description?: string };
+export type Option = {
+  value: string;
+  label: string;
+  description?: string;
+  /** Listed but can't be chosen yet. */
+  disabled?: boolean;
+};
 
 export function Select({
   value,
   onChange,
   options,
   error,
+  placeholder,
   className,
   ...field
 }: Partial<FieldControlProps> & {
@@ -26,6 +33,8 @@ export function Select({
   onChange: (value: string) => void;
   options: readonly Option[];
   error?: string;
+  /** Shown while nothing is chosen (value ""). */
+  placeholder?: string;
   className?: string;
 }) {
   return (
@@ -34,11 +43,13 @@ export function Select({
         {...field}
         className={cn(
           fieldClass(error),
-          "flex items-center justify-between gap-2 text-left",
+          "flex items-center justify-between gap-2 text-left data-[placeholder]:text-fg-muted",
           className,
         )}
       >
-        <SelectPrimitive.Value />
+        <span className="truncate">
+          <SelectPrimitive.Value placeholder={placeholder} />
+        </span>
         <SelectPrimitive.Icon asChild>
           <ChevronDown aria-hidden className="size-4 shrink-0 text-fg-muted" />
         </SelectPrimitive.Icon>
@@ -54,7 +65,8 @@ export function Select({
               <SelectPrimitive.Item
                 key={o.value}
                 value={o.value}
-                className="relative flex cursor-default rounded-md py-2 pr-3 pl-8 outline-none select-none data-[highlighted]:bg-control-hover"
+                disabled={o.disabled}
+                className="relative flex cursor-default rounded-md py-2 pr-3 pl-8 outline-none select-none data-[disabled]:text-fg-muted data-[highlighted]:bg-control-hover"
               >
                 <SelectPrimitive.ItemIndicator className="absolute top-2.5 left-2">
                   <Check aria-hidden className="size-4" />

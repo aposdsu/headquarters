@@ -1,0 +1,356 @@
+"use client";
+
+import { CircleCheck, Clock, Lock, StickyNote } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Field, fieldClass } from "@/components/ui/field";
+import { RadioGroup } from "@/components/ui/radio-group";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
+import { cancelSignUp, saveNote, signUp } from "../actions";
+
+// Where the member stands on an event and what they can do about it. One set
+// of controls for every width: on phones and tablets it's the sticky action
+// bar (the status line, then the buttons); on desktop the bar unwraps into
+// the right column, the status and the main button in the action box at the
+// top, and the note's button with the other actions under the facts.
+
+export type SignUpState =
+  | { window: "open"; signedUp: boolean }
+  | { window: "locked"; signedUp: boolean }
+  | { window: "not-open"; opens: string };
+
+type Note = { text: string; forEveryone: boolean };
+
+const NOTE_LIMIT = 200;
+
+type Result =
+  | { ok: true }
+  | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
+
+/** The refusal's own words, or a generic failure. */
+function failed(result: Result | null, fallback: string) {
+  toast.error(
+    (result && !result.ok && result.fieldErrors?.[""]?.[0]) || fallback,
+  );
+}
+
+export function SignUpActions({
+  id,
+  state,
+  note: savedNote,
+}: {
+  id: string;
+  state: SignUpState;
+  note: Note;
+}) {
+  // What the member just did, shown at once; the page's fresh data comes back
+  // with the action's answer and says the same. Kept beside the saved state
+  // rather than remounting, so the buttons stay the same elements.
+  const [justDid, setJustDid] = useState<boolean | null>(null);
+  const signedUp = justDid ?? (state.window !== "not-open" && state.signedUp);
+  const [busy, setBusy] = useState<"sign-up" | "cancel" | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+
+  const run = async (
+    which: "sign-up" | "cancel",
+    action: () => Promise<Result>,
+    done: () => void,
+    fallback: string,
+  ) => {
+    if (busy) return;
+    setBusy(which);
+    let result: Result | null = null;
+    try {
+      result = await within15s(action());
+    } catch {
+      // A dropped or slow request: trying again is safe.
+    }
+    setBusy(null);
+    if (result?.ok) {
+      done();
+      return true;
+    }
+    failed(result, fallback);
+    return false;
+  };
+
+  const doSignUp = (note?: Note) =>
+    run(
+      "sign-up",
+      () =>
+        signUp({
+          id,
+          ...(note && { note: note.text, noteForEveryone: note.forEveryone }),
+        }),
+      () => {
+        setJustDid(true);
+        toast.success("Signed up.");
+      },
+      "Couldn't sign you up. Check your connection and try again.",
+    );
+  const doCancel = () =>
+    run(
+      "cancel",
+      () => cancelSignUp({ id }),
+      () => {
+        setJustDid(false);
+        // Placeholder copy, not yet worded by the designer.
+        toast.success("Sign-up cancelled.");
+      },
+      // Placeholder copy, not yet worded by the designer.
+      "Couldn't cancel your sign-up. Check your connection and try again.",
+    );
+
+  let status: ReactNode = null;
+  let main: ReactNode = null;
+  let noteButton = false;
+  if (state.window === "not-open") {
+    status = (
+      <Status icon={<Clock aria-hidden className="text-fg-muted" />}>
+        {state.opens}
+      </Status>
+    );
+  } else if (signedUp) {
+    status = (
+      <Status
+        icon={<CircleCheck aria-hidden className="text-success-fg" />}
+        under={state.window === "locked" ? "Sign-ups are locked" : undefined}
+      >
+        {"You're signed up"}
+      </Status>
+    );
+    if (state.window === "open") {
+      noteButton = true;
+      main = (
+        <Button
+          size="bar"
+          busy={busy === "cancel"}
+          onClick={doCancel}
+          className="order-2 lg:h-10 lg:w-full lg:font-medium"
+        >
+          {busy === "cancel" ? "Cancelling…" : "Cancel sign-up"}
+        </Button>
+      );
+    }
+  } else if (state.window === "locked") {
+    status = (
+      <Status icon={<Lock aria-hidden className="text-fg-muted" />}>
+        Sign-ups are locked
+      </Status>
+    );
+  } else {
+    noteButton = true;
+    main = (
+      <Button
+        variant="primary"
+        size="bar"
+        busy={busy === "sign-up"}
+        onClick={() => doSignUp()}
+        // Fills the phone's bar; last on a tablet's, as in a tablet dialog.
+        className="flex-1 md:order-2 md:flex-none lg:order-1 lg:h-10 lg:w-full lg:font-medium"
+      >
+        {busy === "sign-up" ? "Signing up…" : "Sign up"}
+      </Button>
+    );
+  }
+
+  return (
+    <>
+      <div
+        data-bottom-bar
+        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents"
+      >
+        {status ? (
+          // The action box on desktop: the status, then its button.
+          <div className="contents lg:order-1 lg:flex lg:flex-col lg:gap-3 lg:rounded-md lg:border lg:border-border-default lg:bg-canvas lg:p-4">
+            {status}
+            {main}
+          </div>
+        ) : (
+          main
+        )}
+        {noteButton && (
+          <Button
+            size="bar"
+            onClick={() => setNoteOpen(true)}
+            aria-label={signedUp ? "Edit note" : undefined}
+            className={cn(
+              "order-1 lg:order-3 lg:h-8 lg:w-full lg:px-3 lg:font-medium",
+              signedUp && "w-11 px-0 md:w-auto md:px-4",
+            )}
+          >
+            <StickyNote aria-hidden />
+            <span className={cn(signedUp && "max-md:sr-only")}>
+              {signedUp ? "Edit note" : "Add a note"}
+            </span>
+          </Button>
+        )}
+      </div>
+      {noteOpen && (
+        <NoteDialog
+          id={id}
+          signedUp={signedUp}
+          note={savedNote}
+          onClose={() => setNoteOpen(false)}
+          onSignUp={doSignUp}
+        />
+      )}
+    </>
+  );
+}
+
+/** The status line: a 16px icon in its tone, then the words in 600. */
+function Status({
+  icon,
+  under,
+  children,
+}: {
+  icon: ReactNode;
+  under?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="flex items-start gap-2 [&_svg]:mt-[3px] [&_svg]:size-4 [&_svg]:shrink-0 lg:[&_svg]:mt-0.5">
+        {icon}
+        <span className="min-w-0 truncate font-semibold">{children}</span>
+      </p>
+      {under && <p className={cn("pl-6 text-fg-muted", TYPE.small)}>{under}</p>}
+    </div>
+  );
+}
+
+/** "Add a note" before signing up, "Edit note" after. */
+function NoteDialog({
+  id,
+  signedUp,
+  note,
+  onClose,
+  onSignUp,
+}: {
+  id: string;
+  signedUp: boolean;
+  note: Note;
+  onClose: () => void;
+  onSignUp: (note: Note) => Promise<boolean | undefined>;
+}) {
+  const [text, setText] = useState(signedUp ? note.text : "");
+  const [forEveryone, setForEveryone] = useState(
+    signedUp ? note.forEveryone : false,
+  );
+  const [busy, setBusy] = useState(false);
+  const length = text.trim().length;
+  const tooLong = length > NOTE_LIMIT;
+
+  const submit = async () => {
+    if (busy || tooLong) return;
+    setBusy(true);
+    if (!signedUp) {
+      if (await onSignUp({ text, forEveryone })) onClose();
+      setBusy(false);
+      return;
+    }
+    let result: Result | null = null;
+    try {
+      result = await within15s(
+        saveNote({ id, note: text, noteForEveryone: forEveryone }),
+      );
+    } catch {
+      result = null;
+    }
+    setBusy(false);
+    if (result?.ok) {
+      toast.success(length ? "Saved." : "Note removed.");
+      onClose();
+    } else {
+      failed(result, "Couldn't save. Try again.");
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        title={signedUp ? "Edit note" : "Sign up with a note"}
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button>Cancel</Button>
+            </DialogClose>
+            <Button
+              variant="primary"
+              busy={busy}
+              disabled={tooLong}
+              onClick={submit}
+            >
+              {signedUp
+                ? busy
+                  ? "Saving…"
+                  : "Save note"
+                : busy
+                  ? "Signing up…"
+                  : "Sign up"}
+            </Button>
+          </>
+        }
+      >
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <Field
+            id="sign-up-note"
+            label="Note"
+            error={tooLong ? "Keep the note to 200 characters." : undefined}
+          >
+            {(props) => (
+              <div>
+                <textarea
+                  {...props}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="For example, I'll be 15 minutes late."
+                  className={cn(
+                    fieldClass(tooLong ? "error" : undefined),
+                    "field-sizing-content h-auto max-h-[calc(12lh+18px)] min-h-[calc(3lh+18px)] py-2",
+                  )}
+                />
+                <p
+                  className={cn(
+                    "mt-1 text-right tabular-nums",
+                    TYPE.small,
+                    tooLong ? "font-semibold text-danger-fg" : "text-fg-muted",
+                  )}
+                >
+                  {length} of {NOTE_LIMIT}
+                </p>
+              </div>
+            )}
+          </Field>
+          <RadioGroup
+            label="Who sees it"
+            value={forEveryone ? "everyone" : "organisers"}
+            onChange={(v) => setForEveryone(v === "everyone")}
+            options={[
+              {
+                value: "organisers",
+                label: "Only the organisers",
+                hint: "The organiser and the event's chairs.",
+              },
+              {
+                value: "everyone",
+                label: "Everyone on the list",
+                hint: "Everyone signed up, and the organisers.",
+              },
+            ]}
+          />
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

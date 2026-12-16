@@ -4,7 +4,7 @@
 // whole e2e run, so every test that changes either takes one database lock and
 // puts both back before it lets go. The fake's port is the fifth after the
 // app's: E2E_PORT (or 3100) plus 5.
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mergeTests, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
 import { eq } from "drizzle-orm";
@@ -15,7 +15,6 @@ import { signIn } from "../support/auth";
 import { expect, test as base } from "../support/test";
 import { test as googleTest } from "./google-connection-helpers";
 import { makeMember } from "./roster-helpers";
-import { click } from "./shell-helpers";
 
 export const neonURL = `http://localhost:${Number(process.env.E2E_PORT || 3100) + 5}`;
 
@@ -227,31 +226,28 @@ export async function signInMember(
   return m;
 }
 
-// --- the system admin login: password, two-step setup, backup codes ----------------
+// --- the system admin login -------------------------------------------------------
 
-function base32Decode(text: string): Buffer {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = "";
-  for (const ch of text.replace(/=+$/, "").toUpperCase())
-    bits += alphabet.indexOf(ch).toString(2).padStart(5, "0");
-  const bytes: number[] = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8)
-    bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
-
-function totp(secret: string): string {
-  const msg = Buffer.alloc(8);
-  msg.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const h = createHmac("sha1", base32Decode(secret)).update(msg).digest();
-  const o = h[h.length - 1]! & 0xf;
-  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+/**
+ * Signs the browser in as the system admin, without the sign-in page: marks
+ * two-step sign-in as set up (the system pages open for nothing less) and adds a
+ * session's cookies. Signing in through the page is tested in
+ * system-admin-login.spec.ts. The caller holds the login's lock.
+ */
+export async function signInSystemAdmin(
+  context: BrowserContext,
+  email: string,
+) {
+  await getDb()
+    .update(accounts)
+    .set({ twoFactorEnabled: true })
+    .where(eq(accounts.email, email));
+  await signIn(context, email);
 }
 
 /**
- * Takes the system admin login for the test (there is only one), resets it,
- * signs in through the page and finishes two-step setup. Runs `body` with the
- * browser on /system, and lets the login go afterwards.
+ * Takes the system admin login for the test (there is only one) and signs in.
+ * Runs `body` with the browser on /system, and lets the login go afterwards.
  */
 export async function asSystemAdmin(page: Page, body: () => Promise<void>) {
   const db = getDb();
@@ -261,37 +257,13 @@ export async function asSystemAdmin(page: Page, body: () => Promise<void>) {
       .select({ email: accounts.email })
       .from(accounts)
       .where(eq(accounts.isSystemAdmin, true));
-    const made = existing
-      ? await recoverSystemAdmin(db, { reset: true })
-      : await recoverSystemAdmin(db, {
-          email: `system-${randomUUID().slice(0, 8)}@example.test`,
-        });
-    // Sign-in is limited per client address, so each run comes from a new one.
-    await page.context().setExtraHTTPHeaders({
-      "x-forwarded-for": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`,
-    });
-    await page.goto("/system/sign-in");
-    await page.getByLabel("Email").fill(made.email);
-    await page.getByLabel("Password", { exact: true }).fill(made.password);
-    await click(page.getByRole("button", { name: "Sign in", exact: true }));
-    await expect(
-      page.getByRole("heading", { name: "Set up two-step sign-in" }),
-    ).toBeVisible();
-    const app = page.getByRole("link", { name: "Add to authenticator app" });
-    const secret = (await app.count())
-      ? new URL((await app.getAttribute("href")) ?? "").searchParams.get(
-          "secret",
-        )!
-      : (await page.locator("body").innerText()).match(/\b[A-Z2-7]{16,}\b/)![0];
-    await page.getByLabel("Code", { exact: true }).fill(totp(secret));
-    await click(page.getByRole("button", { name: "Verify" }));
-    await expect(
-      page.getByRole("heading", { name: "Save your backup codes" }),
-    ).toBeVisible();
-    await page
-      .getByRole("checkbox", { name: "I've saved my backup codes" })
-      .check();
-    await click(page.getByRole("button", { name: "Continue" }));
+    const { email } =
+      existing ??
+      (await recoverSystemAdmin(db, {
+        email: `system-${randomUUID().slice(0, 8)}@example.test`,
+      }));
+    await signInSystemAdmin(page.context(), email);
+    await page.goto("/system");
     await expect(page).toHaveURL(/\/system$/);
     await body();
   } finally {

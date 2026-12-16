@@ -25,7 +25,14 @@ import {
   makeMember,
   tag,
 } from "./roster-helpers";
-import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  isPhone,
+  needsDatabase,
+  openMenu,
+  shot,
+} from "./shell-helpers";
 
 // The graduation order on Settings > Chapter > Account types, the officer
 // table's Status list, and Graduate…. The actions' rules (refusals, past
@@ -193,10 +200,7 @@ test("Confirm someone who can change statuses but not manage the roster changes 
 }, testInfo) => {
   const t = tag();
   const [pledge, brother, grad] = await threeTypes(t);
-  const officer = await officerWith(
-    "change-a-members-status",
-    "delete-an-account",
-  );
+  const officer = await officerWith("change-a-members-status");
   const people = [];
   for (const [i, type] of [pledge, brother, grad].entries()) {
     people.push(
@@ -258,16 +262,99 @@ test("Confirm someone who can change statuses but not manage the roster changes 
   expect(await auditFor(people[0]!.id, officer.id)).toHaveLength(1);
 });
 
+test("Confirm an officer whose only Membership permission is Change a member's status opens Membership on the Members tab, with Status and Graduate… and nothing that needs another permission", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const [pledge, , grad] = await threeTypes(t);
+  const officer = await officerWith("change-a-members-status");
+  const pat = await makeMember({ lastName: `Only${t}`, typeId: pledge.id });
+  const name = `Pat ${pat.lastName}`;
+  await holdOrder(testInfo);
+  await setOrder({
+    accountTypeIds: [pledge.id, grad.id],
+    graduatingTypeId: grad.id,
+  });
+
+  await signIn(context, officer.email);
+  await page.goto("/");
+  await click(
+    (await openMenu(page)).getByRole("link", {
+      name: "Membership",
+      exact: true,
+    }),
+  );
+  await expect(page).toHaveURL(/\/members\/manage$/);
+  await expect(page.getByRole("tab", { name: /^Members/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  for (const tab of [/^Invitations/, /^Removed/]) {
+    await expect(page.getByRole("tab", { name: tab })).toHaveCount(0);
+  }
+  await expect(page.getByRole("link", { name: "Import" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Invite someone" }),
+  ).toHaveCount(0);
+
+  await openTable(page, t);
+  await click(
+    row(page, name).getByRole("button", { name: `More for ${name}` }),
+  );
+  await expect(page.getByRole("menuitem")).toHaveText(
+    isPhone(page) ? ["View profile", "Edit details"] : ["View profile"],
+  );
+  if (isPhone(page)) {
+    await click(page.getByRole("menuitem", { name: "Edit details" }));
+    await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
+    await expect(main(page).getByRole("textbox")).toHaveCount(0);
+    await expect(main(page).getByRole("combobox")).toHaveCount(1);
+    await openTable(page, t);
+  } else {
+    await page.keyboard.press("Escape");
+    await startEditing(page);
+    await expect(
+      (await cell(page, name, "Status")).getByRole("combobox"),
+    ).toBeVisible();
+    await expect(
+      main(page).getByRole("table").getByRole("combobox"),
+    ).toHaveCount(1);
+    await expect(
+      main(page).getByRole("table").getByRole("textbox"),
+    ).toHaveCount(0);
+    await click(page.getByRole("button", { name: "Done" }));
+  }
+
+  await click(row(page, name).getByRole("checkbox"));
+  await expect(page.getByRole("button", { name: "Graduate…" })).toBeVisible();
+  await shot(page, testInfo, "status-only-bulk-bar");
+  await click(page.getByRole("button", { name: "Edit…" }));
+  const fields = await optionsOf(
+    page.getByRole("dialog").getByRole("combobox", { name: "Field" }),
+  );
+  expect(fields.filter((f) => f !== "Choose a field")).toEqual(["Status"]);
+
+  for (const address of [
+    "/members/invitations",
+    "/members/removed",
+    "/members/import",
+  ]) {
+    await page.goto(address);
+    await expect(
+      page.getByText("You don't have permission to see this."),
+      address,
+    ).toBeVisible();
+  }
+});
+
 test("Confirm Graduate… shows who will change before saving, then graduates them and leaves earlier terms alone", async ({
   context,
   page,
 }, testInfo) => {
   const t = tag();
   const [pledge, brother, grad] = await threeTypes(t);
-  const officer = await officerWith(
-    "change-a-members-status",
-    "delete-an-account",
-  );
+  const officer = await officerWith("change-a-members-status");
   const make = (n: string, typeId: string) =>
     makeMember({ lastName: `${n}${t}`, typeId });
   const changing = [

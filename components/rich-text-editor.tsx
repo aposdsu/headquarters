@@ -1,0 +1,335 @@
+"use client";
+
+import {
+  Bold,
+  Heading,
+  Image as ImageIcon,
+  Italic,
+  Link as LinkIcon,
+  List,
+  ListOrdered,
+  RemoveFormatting,
+  Table,
+  Underline,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { fieldClass } from "@/components/ui/field";
+import { Tooltip } from "@/components/ui/tooltip";
+import { RICH_TEXT } from "@/components/rich-text-style";
+import { sanitizeRichText } from "@/lib/rich-text";
+import { cn } from "@/lib/utils";
+
+// Rich-text editor: a toolbar over a text area the browser edits itself
+// (contenteditable), so no editor package is needed. What it holds is HTML,
+// sanitised again by the server before it's saved; pasted HTML is sanitised
+// as it comes in. Images upload as files and sit in the text by id.
+
+// The toolbar's buttons, in groups.
+const COMMANDS = [
+  [
+    { label: "Bold", icon: Bold },
+    { label: "Italic", icon: Italic },
+    { label: "Underline", icon: Underline },
+  ],
+  [
+    { label: "Heading", icon: Heading },
+    { label: "Bulleted list", icon: List },
+    { label: "Numbered list", icon: ListOrdered },
+  ],
+  [
+    { label: "Link", icon: LinkIcon },
+    { label: "Image", icon: ImageIcon },
+    { label: "Table", icon: Table },
+  ],
+  [{ label: "Clear formatting", icon: RemoveFormatting }],
+] as const satisfies readonly (readonly {
+  label: string;
+  icon: LucideIcon;
+}[])[];
+type CommandName = (typeof COMMANDS)[number][number]["label"];
+
+// The buttons the browser's own editing commands do alone.
+const EXEC: Partial<Record<CommandName, string>> = {
+  Bold: "bold",
+  Italic: "italic",
+  Underline: "underline",
+  "Bulleted list": "insertUnorderedList",
+  "Numbered list": "insertOrderedList",
+};
+
+/** Uploads an image and gives back its stored file's id, or a reason it couldn't. */
+export type UploadImage = (
+  file: File,
+) => Promise<{ ok: true; fileId: string } | { ok: false; reason: string }>;
+
+export function RichTextEditor({
+  id,
+  label,
+  initialHtml,
+  onChange,
+  placeholder,
+  uploadImage,
+}: {
+  id: string;
+  label: string;
+  /** The HTML it opens with; the editor keeps its own copy after that. */
+  initialHtml: string;
+  onChange: (html: string) => void;
+  placeholder?: string;
+  uploadImage: UploadImage;
+}) {
+  const area = useRef<HTMLDivElement>(null);
+  const saved = useRef<Range | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [linking, setLinking] = useState(false);
+  const [address, setAddress] = useState("");
+  const [empty, setEmpty] = useState(!initialHtml);
+
+  useEffect(() => {
+    if (!area.current) return;
+    area.current.innerHTML = initialHtml;
+    // New lines are paragraphs, as the saved HTML has them.
+    document.execCommand("defaultParagraphSeparator", false, "p");
+    // Only once: the editor owns its text after it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const changed = () => {
+    const html = area.current?.innerHTML ?? "";
+    setEmpty(
+      !area.current?.textContent?.trim() && !/<(img|table)\b/.test(html),
+    );
+    onChange(html);
+  };
+
+  // Toolbar buttons work on the text area's selection; with none yet, the
+  // caret goes to the end first.
+  const inArea = () => {
+    const el = area.current!;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    if (!range || !el.contains(range.commonAncestorContainer)) {
+      el.focus();
+      const end = document.createRange();
+      end.selectNodeContents(el);
+      end.collapse(false);
+      selection?.removeAllRanges();
+      selection?.addRange(end);
+    }
+  };
+  const exec = (command: string, value?: string) => {
+    inArea();
+    document.execCommand(command, false, value);
+    changed();
+  };
+
+  const openLink = () => {
+    inArea();
+    const selection = window.getSelection();
+    saved.current = selection?.rangeCount
+      ? selection.getRangeAt(0).cloneRange()
+      : null;
+    setAddress("");
+    setLinking(true);
+  };
+  const addLink = () => {
+    const typed = address.trim();
+    if (!typed) return;
+    const href = /^(https?:|mailto:)/i.test(typed) ? typed : `https://${typed}`;
+    area.current?.focus();
+    const selection = window.getSelection();
+    if (saved.current) {
+      selection?.removeAllRanges();
+      selection?.addRange(saved.current);
+    }
+    if (selection?.isCollapsed && selection.rangeCount) {
+      // With nothing selected, the address itself becomes the link's words:
+      // type it as text, then select what was typed.
+      document.execCommand("insertText", false, typed);
+      const range = selection.getRangeAt(0);
+      range.setStart(range.endContainer, range.endOffset - typed.length);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    document.execCommand("createLink", false, href);
+    selection?.collapseToEnd();
+    setLinking(false);
+    changed();
+  };
+
+  const addImage = async (file: File) => {
+    const result = await uploadImage(file);
+    if (!result.ok) {
+      toast.error(result.reason);
+      return;
+    }
+    const preview = URL.createObjectURL(file);
+    exec(
+      "insertHTML",
+      `<img data-file-id="${result.fileId}" src="${preview}" alt="">`,
+    );
+  };
+
+  const run = (command: CommandName) => {
+    switch (command) {
+      case "Heading":
+        return exec(
+          "formatBlock",
+          document.queryCommandValue("formatBlock") === "h3" ? "p" : "h3",
+        );
+      case "Link":
+        return openLink();
+      case "Image":
+        return picker.current?.click();
+      case "Table":
+        return exec(
+          "insertHTML",
+          "<table><thead><tr><th><br></th><th><br></th></tr></thead><tbody><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>",
+        );
+      case "Clear formatting":
+        exec("removeFormat");
+        exec("unlink");
+        return exec("formatBlock", "p");
+      default:
+        return exec(EXEC[command]!);
+    }
+  };
+
+  // Arrow keys move between the toolbar's buttons (one tab stop).
+  const moveInToolbar = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    const buttons = [
+      ...e.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
+    ];
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? buttons.length - 1
+          : (at + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) %
+            buttons.length;
+    e.preventDefault();
+    buttons.forEach((b, i) => (b.tabIndex = i === next ? 0 : -1));
+    buttons[next]?.focus();
+  };
+
+  return (
+    <div
+      className={cn(
+        fieldClass(),
+        "h-auto px-0 has-[[role=textbox]:focus]:border-[var(--focus-ring)] has-[[role=textbox]:focus]:outline-2 has-[[role=textbox]:focus]:outline-[var(--focus-ring)] md:h-auto lg:h-auto",
+      )}
+    >
+      <div
+        role="toolbar"
+        aria-label={`${label} formatting`}
+        aria-controls={id}
+        onKeyDown={moveInToolbar}
+        className="flex items-center gap-0.5 overflow-x-auto rounded-t-md border-b border-border-muted bg-canvas-subtle p-1"
+      >
+        {COMMANDS.map((group, g) => (
+          <div key={g} className="flex items-center gap-0.5">
+            {g > 0 && (
+              <span
+                aria-hidden
+                className="mx-1 h-5 w-px shrink-0 bg-border-default"
+              />
+            )}
+            {group.map((c) => {
+              // One tab stop: the first button.
+              const tabIndex = c.label === "Bold" ? 0 : -1;
+              return (
+                <Tooltip key={c.label} label={c.label}>
+                  <Button
+                    variant="invisible"
+                    size="icon"
+                    aria-label={c.label}
+                    tabIndex={tabIndex}
+                    // Keeps the text area's selection.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => run(c.label)}
+                  >
+                    <c.icon aria-hidden />
+                  </Button>
+                </Tooltip>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {linking && (
+        <div className="flex items-center gap-2 border-b border-border-muted p-2">
+          <input
+            aria-label="Link address"
+            type="url"
+            autoFocus
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addLink();
+              }
+              if (e.key === "Escape") setLinking(false);
+            }}
+            placeholder="https://"
+            className={fieldClass()}
+          />
+          <Button onClick={addLink}>Add link</Button>
+        </div>
+      )}
+      <div className="relative">
+        {empty && placeholder && (
+          <p
+            aria-hidden
+            className="pointer-events-none absolute top-2 left-3 text-fg-muted"
+          >
+            {placeholder}
+          </p>
+        )}
+        <div
+          ref={area}
+          id={id}
+          role="textbox"
+          aria-label={label}
+          aria-multiline
+          contentEditable
+          suppressContentEditableWarning
+          onInput={changed}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+              e.preventDefault();
+              openLink();
+            }
+          }}
+          onPaste={(e) => {
+            const html = e.clipboardData.getData("text/html");
+            if (!html) return;
+            e.preventDefault();
+            document.execCommand("insertHTML", false, sanitizeRichText(html));
+            changed();
+          }}
+          className={cn(
+            "max-h-[calc(16lh+16px)] min-h-[calc(5lh+16px)] overflow-y-auto px-3 py-2 outline-none",
+            RICH_TEXT,
+          )}
+        />
+      </div>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void addImage(file);
+        }}
+      />
+    </div>
+  );
+}

@@ -173,6 +173,9 @@ test("Confirm the service worker script has no timers or periodic sync", async (
 test("Confirm the app and its service worker send no repeated requests while a page sits open", async ({
   page,
 }) => {
+  // A clock the test can move, so a check on a timer fires without waiting for
+  // it. The worker's own timers are ruled out by the test above.
+  await page.clock.install();
   await workerScript(page);
   await page.reload();
   await page.waitForLoadState("networkidle");
@@ -181,8 +184,13 @@ test("Confirm the app and its service worker send no repeated requests while a p
   page.context().on("request", (r) => {
     if (r.url().startsWith(origin)) seen.push(r.url());
   });
-  await page.waitForTimeout(8_000);
-  expect(seen, "no request to HQ while the page sits idle").toEqual([]);
+  await page.clock.fastForward("10:00");
+  // Requests are reported in the order they start, so once this one of the
+  // test's own shows up, any a timer started is already listed.
+  const marker = `${origin}/?after-idle`;
+  await page.evaluate((url) => fetch(url), marker);
+  await expect.poll(() => seen).toContain(marker);
+  expect(seen, "no request to HQ while the page sits idle").toEqual([marker]);
 });
 
 test("Confirm the installed app shows HQ's offline page instead of the browser's error when there's no connection", async ({

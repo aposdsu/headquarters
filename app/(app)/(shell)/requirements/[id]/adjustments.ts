@@ -1,7 +1,7 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getChapterSettings } from "@/server/chapter-settings";
 import type { Database } from "@/server/db";
-import { memberAccountTypes } from "@/server/db/schema";
+import { memberAccountTypes, members } from "@/server/db/schema";
 import { loadMemberNames } from "@/server/members/name";
 import {
   chapterTypes,
@@ -69,7 +69,16 @@ export async function loadAdjustable(
   const typeNames = new Map(types.map((t) => [t.id, t.name]));
   const byType = new Map(targets.map((t) => [t.accountTypeId, t]));
   const typeOf = new Map(held.map((h) => [h.memberId, h.accountTypeId]));
-  const names = await loadMemberNames(db, memberIds ?? [...typeOf.keys()]);
+  // Members asked for by id may have been removed from the chapter since.
+  const ids = memberIds
+    ? (
+        await db
+          .select({ id: members.id })
+          .from(members)
+          .where(and(inArray(members.id, memberIds), isNull(members.removedAt)))
+      ).map((m) => m.id)
+    : [...typeOf.keys()];
+  const names = await loadMemberNames(db, ids);
   return [...names.values()]
     .map((m) => {
       const typeId = typeOf.get(m.id);

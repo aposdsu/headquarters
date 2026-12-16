@@ -378,12 +378,11 @@ describe("graduating members", () => {
 describe("the officer table without Manage the roster", () => {
   it("Confirm someone with Change a member's status but not Manage the roster can save a status from the officer table, and nothing else", async () => {
     const w = await world();
-    const officer = await w.officer(
-      "change-a-members-status",
-      "delete-an-account",
-    );
+    const officer = await w.officer("change-a-members-status");
     const a = await w.member({ [w.now]: w.pnm });
     const b = await w.member({ [w.now]: w.pnm });
+    const c = await w.member({ [w.now]: w.pnm });
+    const d = await w.member({ [w.now]: w.pnm });
     const { saveMemberRows } = await load("server/actions/officer-table.ts");
 
     let result;
@@ -391,11 +390,17 @@ describe("the officer table without Manage the roster", () => {
       result = await saveMemberRows(w.db, officer, [
         { memberId: a, status: w.active },
         { memberId: b, email: "changed@example.test" },
+        { memberId: c, positionIds: [] },
+        { memberId: d, answers: { [UNKNOWN_ID]: "Biology" } },
       ]);
     });
     expect(result).toMatchObject({
       saved: [a],
-      failed: [{ memberId: b, field: "email" }],
+      failed: [
+        { memberId: b, field: "email" },
+        { memberId: c, field: "position" },
+        { memberId: d, field: "answers" },
+      ],
     });
     expect(await w.typeOf(a, w.now)).toBe(w.active);
     expect(entries.map((e) => e.recordId)).toEqual([a]);

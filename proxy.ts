@@ -101,5 +101,6 @@ export const config = {
     "/permissions/:path*",
     "/two-step/:path*",
     "/settings/account/two-step/:path*",
+    "/events/:path+",
   ],
 };

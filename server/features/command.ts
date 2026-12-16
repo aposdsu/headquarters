@@ -234,7 +234,7 @@ export async function changeSwitch(
       "developer",
       {
         action: "feature-switches.change",
-        summary: `A developer turned ${label} ${result}`,
+        summary: `Turned ${label} ${result}`,
         recordType: "feature-switch",
         recordId: name,
         recordName: label,

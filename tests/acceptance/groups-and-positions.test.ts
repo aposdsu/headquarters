@@ -38,6 +38,15 @@
 //   server/menu.ts: the Groups and positions page has the feature
 //     "groups-and-positions", so buildMenu leaves it out while the switch is off.
 //
+//   server/members/roster.ts
+//     loadProfile(db, memberId, viewer).positionsHeld: this term's positions
+//         then next term's, each with href: the position page's address when
+//         this viewer's profile row links to it (their own profile, or they can
+//         manage groups and positions), else null. Always null while the
+//         "groups-and-positions" switch is off for the viewer, since that page
+//         answers not found. (Tested here because the switched-off e2e server
+//         has the roster off too, so it has no profile to look at.)
+//
 // Past terms keep their holders when a position is deleted: its position_holders
 // rows stay and the position row they point at still has its name.
 //
@@ -875,5 +884,62 @@ describe("a position's chapter Google account", () => {
       }),
     ).toEqual({ ok: false, error: "not-found" });
     expect(await stored()).toBeNull();
+  });
+});
+
+describe("position links on a profile", () => {
+  afterEach(async () => {
+    (await load("@root/server/clock.ts")).unpinClock();
+  });
+
+  it("Confirm profile position rows link for the member themselves and for a manager, not for others, and for nobody while groups-and-positions is off", async () => {
+    const w = await world();
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2026-11-10T20:00:00Z"),
+    );
+    const g = await w.makeGroup("Service", ["Zed", "Abe"]);
+    const [zed, abe] = g.positions;
+    const holder = await w.member();
+    const other = await w.member();
+    await w.assign(w.fall.id, [
+      { positionId: zed!.id, memberIds: [holder.id] },
+    ]);
+    await w.assign(w.spring.id, [
+      { positionId: abe!.id, memberIds: [holder.id] },
+    ]);
+
+    const { loadProfile } = await load("@root/server/members/roster.ts");
+    const { profileViewer } = await load("@root/server/profile-fields.ts");
+    const { loadAccess } = await load("@root/server/permissions/check.ts");
+    const rows = async (memberId: string) => {
+      const viewer = await profileViewer(
+        w.db,
+        await loadAccess(w.db, memberId),
+      );
+      const profile = await loadProfile(w.db, holder.id, viewer);
+      return profile.positionsHeld.map(
+        (p: { name: string; href: string | null }) => [p.name, p.href],
+      );
+    };
+    const linked = [
+      ["Zed", `/groups/${g.id}/positions/${zed!.id}`],
+      ["Abe", `/groups/${g.id}/positions/${abe!.id}`],
+    ];
+    const plain = [
+      ["Zed", null],
+      ["Abe", null],
+    ];
+
+    expect(await rows(holder.id)).toEqual(linked);
+    expect(await rows(w.me.id)).toEqual(linked);
+    expect(await rows(other.id)).toEqual(plain);
+
+    await w.db.$client.query(
+      `update feature_switch set state = 'off' where name = $1`,
+      [SWITCH],
+    );
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(await rows(holder.id)).toEqual(plain);
+    expect(await rows(w.me.id)).toEqual(plain);
   });
 });

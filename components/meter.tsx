@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 
 // Meter: usage against a limit, on the System page. The name and its status
 // label, an 8px bar, then the figures and a note. A meter that is on pace to
-// pass its limit before it resets fills red; one that couldn't be read has no
+// pass its limit before it resets, or has used it up, fills red; one that
+// couldn't be read has no
 // bar and no figures.
 
 export type MeterProps = {
@@ -19,6 +20,10 @@ export type MeterProps = {
   /** When it resets, or on pace to run out. */
   note: ReactNode;
   runsOutEarly?: boolean;
+  /** All of a limit that resets is used. */
+  limitReached?: boolean;
+  /** Past a limit that doesn't reset. */
+  overLimit?: boolean;
   /** For a limit that doesn't reset, when nearly all of it is used. */
   nearLimit?: boolean;
   /** A small muted line under the row, such as the paid plan's cost. */
@@ -33,21 +38,34 @@ export function Meter({
   limit,
   note,
   runsOutEarly,
+  limitReached,
+  overLimit,
   nearLimit,
   extra,
 }: MeterProps) {
-  const percent = Math.min(100, Math.max(0, (used / limit) * 100));
+  const percent = limitReached
+    ? 100
+    : Math.min(100, Math.max(0, (used / limit) * 100));
+  const danger = limitReached || runsOutEarly;
+  const attention = !danger && (overLimit || nearLimit);
+  const status = limitReached
+    ? "Limit reached"
+    : runsOutEarly
+      ? "Runs out early"
+      : overLimit
+        ? "Over the free limit"
+        : nearLimit
+          ? "Near the limit"
+          : "Within limit";
   return (
     <div className="border-t border-border-muted px-4 py-4 first:border-t-0">
       <div className="flex items-center justify-between gap-2">
         <span className={TYPE.itemTitle}>{name}</span>
-        {runsOutEarly ? (
-          <StatusLabel variant="danger">Runs out early</StatusLabel>
-        ) : nearLimit ? (
-          <StatusLabel variant="attention">Near the limit</StatusLabel>
-        ) : (
-          <StatusLabel variant="success">Within limit</StatusLabel>
-        )}
+        <StatusLabel
+          variant={danger ? "danger" : attention ? "attention" : "success"}
+        >
+          {status}
+        </StatusLabel>
       </div>
       <div
         role="meter"
@@ -55,13 +73,13 @@ export function Meter({
         aria-valuemin={0}
         aria-valuemax={limit}
         aria-valuenow={Math.min(used, limit)}
-        aria-valuetext={`${name}, ${spoken} used, ${runsOutEarly ? "runs out early" : nearLimit ? "near the limit" : "within limit"}`}
+        aria-valuetext={`${name}, ${spoken} used, ${status.toLowerCase()}`}
         className="mt-2 h-2 overflow-hidden rounded-full bg-progress-track"
       >
         <div
           className={cn(
             "h-full rounded-full",
-            runsOutEarly ? "bg-danger-fg" : "bg-accent-emphasis",
+            danger ? "bg-progress-fill-danger" : "bg-accent-emphasis",
           )}
           style={{ width: `${percent}%` }}
         />
@@ -75,8 +93,8 @@ export function Meter({
         <span className="tabular-nums">{figures}</span>
         <span
           className={cn(
-            runsOutEarly && "font-semibold text-danger-fg",
-            nearLimit && "font-semibold text-attention-fg",
+            danger && "font-semibold text-danger-fg",
+            attention && "font-semibold text-attention-fg",
           )}
         >
           {note}
