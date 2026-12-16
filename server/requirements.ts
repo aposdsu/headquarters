@@ -14,8 +14,6 @@ import {
 import { can, loadAccess } from "./permissions/check.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 
-export { resolveTargets, type TargetRow };
-
 // Reading requirements. Changes go through server/actions/requirements.ts.
 
 export const KINDS = ["hours", "count", "percentage", "counter"] as const;

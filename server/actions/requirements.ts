@@ -33,9 +33,8 @@ import {
   type Kind,
   listRequirements,
   ownTargets,
-  resolveTargets,
 } from "../requirements.ts";
-import { readAmount } from "../../lib/targets.ts";
+import { readAmount, resolveTargets } from "../../lib/targets.ts";
 import { now } from "../clock.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 

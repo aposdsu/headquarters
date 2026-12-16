@@ -18,12 +18,7 @@ import {
 } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
-import {
-  amountFigure,
-  capFigure,
-  KIND_WORDS,
-  outsideCreditLine,
-} from "./figures";
+import { amountFigure, KIND_WORDS, outsideCreditLine } from "./figures";
 import { NeedsJavaScript } from "./needs-javascript";
 import { TermSelect } from "./term-select";
 
@@ -222,7 +217,9 @@ function OutsideCredit({ r }: { r: Requirement }) {
   }
   if (r.kind === "percentage") return <span className="text-fg-muted">–</span>;
   if (r.cap === null) return <>No cap</>;
-  return <span className="tabular-nums">Up to {capFigure(r.kind, r.cap)}</span>;
+  return (
+    <span className="tabular-nums">Up to {amountFigure(r.kind, r.cap)}</span>
+  );
 }
 
 /** Empty state for a whole page: icon, title, one sentence, at most one button. */

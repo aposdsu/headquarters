@@ -5,6 +5,7 @@ import { AdjustedMarker } from "@/components/adjusted-marker";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
 import { RequirementLabel } from "@/components/requirement-label";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { SWATCH_ORDER, COLOR_NAMES } from "@/lib/requirement-colors";
 
 // Examples for the requirement parts: the filled requirement label in each color, the
@@ -70,10 +71,13 @@ export function RequirementExamples() {
         aria-label="Adjusted marker"
         className="p-4"
       >
-        <p className="flex items-center font-semibold">
-          Service
-          <AdjustedMarker />
-        </p>
+        {/* The app's shell provides this; the example page has no shell. */}
+        <TooltipProvider>
+          <p className="flex items-center font-semibold">
+            Service
+            <AdjustedMarker />
+          </p>
+        </TooltipProvider>
       </section>
     </>
   );

@@ -17,9 +17,6 @@ export function amountFigure(kind: Kind, amount: number): string {
   return kind === "percentage" ? `${amount}%` : String(amount);
 }
 
-/** A cap in the requirement's unit: "5h", "1h 30m", "6". */
-export const capFigure = amountFigure;
-
 /** An amount as its field shows it: "15h 30m", "6", "75". */
 export function amountText(kind: Kind, amount: number): string {
   return kind === "hours" ? formatDuration(amount) : String(amount);
@@ -29,7 +26,7 @@ export function amountText(kind: Kind, amount: number): string {
 export function outsideCreditLine(r: Requirement): string | null {
   if (r.blockHandCredit) return "Hand entry off";
   if (r.cap === null) return null;
-  return `Up to ${capFigure(r.kind, r.cap)} from outside events`;
+  return `Up to ${amountFigure(r.kind, r.cap)} from outside events`;
 }
 
 /** "Mar 2", in the chapter's time zone. */
