@@ -208,6 +208,7 @@ export function AddCredit({
                   label="Search members"
                   title="Choose a member"
                   error={errors.member}
+                  inDialog
                 />
               )}
             </Field>

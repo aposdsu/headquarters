@@ -471,7 +471,8 @@ export function ChosenList({
 /**
  * Choosing one: the search field, then once chosen the field shows the
  * choice (a 24px avatar and the name) with an x to clear it. Popover under
- * the field on tablet and desktop, a sheet on phones.
+ * the field on tablet and desktop, a sheet on phones. Inside a dialog, which
+ * is already a sheet on phones, the results open under the field there too.
  */
 export function PickOne({
   id,
@@ -484,6 +485,7 @@ export function PickOne({
   noMatch,
   error,
   describedBy,
+  inDialog = false,
 }: {
   id: string;
   items: PickableMember[];
@@ -498,6 +500,8 @@ export function PickOne({
   /** The field's error, which turns its border red. */
   error?: string;
   describedBy?: string;
+  /** In a dialog: no second sheet on phones. */
+  inDialog?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -553,7 +557,8 @@ export function PickOne({
         ? { autoFocus: true }
         : {
             open,
-            onOpen: () => !window.matchMedia(PHONE).matches && setOpen(true),
+            onOpen: () =>
+              (inDialog || !window.matchMedia(PHONE).matches) && setOpen(true),
             onClose: () => setOpen(false),
             floating: true,
           })}
@@ -567,7 +572,7 @@ export function PickOne({
         id={id}
         aria-describedby={describedBy}
         onPointerDownCapture={(e) => {
-          if (window.matchMedia(PHONE).matches) {
+          if (!inDialog && window.matchMedia(PHONE).matches) {
             e.preventDefault();
             setSheet(true);
           }
