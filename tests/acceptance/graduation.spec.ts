@@ -239,8 +239,12 @@ test("Confirm someone who can change statuses but not manage the roster changes 
     pledge.name,
     brother.name,
   ]);
-  // Types outside the order come after every type in it.
-  expect(options.filter(Boolean).slice(0, 2)).toEqual([grad.name, pledge.name]);
+  // Types outside the order come after every type in it. The blank "—" entry
+  // is no type: it can't be chosen, since a status can't be taken away.
+  expect(options.filter((o) => o !== "—").slice(0, 2)).toEqual([
+    grad.name,
+    pledge.name,
+  ]);
   await pick(status, grad.name);
   await shot(page, testInfo, "status-in-graduation-order");
   if (isPhone(page)) {
