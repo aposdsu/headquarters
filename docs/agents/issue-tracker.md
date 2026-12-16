@@ -70,12 +70,18 @@ Every ticket and PR gets every field filled in when it's created, so the client 
   - **Low:** copy, design tokens, a small single-screen change, or 3 or fewer criteria.
   - **Medium:** everything else.
 - **Target date:** the milestone's due date, if it has one.
-- **Project:** the board below.
+- **Project:** the board below, with **Status** set to Todo when it's created.
 
 **PRs**
 - **Milestone:** the ticket's milestone (`gh pr create --milestone`).
 - **Labels:** a type label for the change (`bug` for a fix, `enhancement` for a feature, `documentation` for docs or design only), plus `accessibility` if the ticket has it. Workflow labels stay on tickets. `preview` is added only to build a preview.
-- **Project:** the board below.
+- **Assignee:** `kingsleyramos` (`--assignee @me`), the account the work is done from.
+- **Project:** the board below, with **Status** In Progress.
+
+**Status on the board** follows the work:
+- **Todo:** a ticket nobody has started.
+- **In Progress:** a ticket being built, and its open PR. The engineer moves the ticket when work starts.
+- **Done:** a closed ticket or a merged PR. GitHub's built-in board workflow does this when "Item closed" is on. If it isn't, the agent that merges sets it.
 
 ## Project board
 
