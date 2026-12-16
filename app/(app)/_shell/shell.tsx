@@ -336,6 +336,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
         </Link>
       )}
       {bugReports &&
+        reportBug &&
         (iconsOnly ? (
           <IconButton
             label="Report a bug"
@@ -598,7 +599,7 @@ function AccountGroup({
         <CircleQuestionMark aria-hidden className={icon} />
         Help
       </Link>
-      {bugReports && (
+      {bugReports && reportBug && (
         <button
           type="button"
           onClick={() => {

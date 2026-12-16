@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   createContext,
@@ -29,8 +29,21 @@ type Status = Awaited<ReturnType<typeof loadBugReport>>;
 
 const ReportBug = createContext<() => void>(() => {});
 
-/** Opens the "Report a bug" dialog. */
-export const useReportBug = () => use(ReportBug);
+const never = () => () => {};
+
+/**
+ * Opens the "Report a bug" dialog. Null until the page's script runs, so the
+ * menu never shows a button that would do nothing.
+ */
+export function useReportBug() {
+  const open = use(ReportBug);
+  const ready = useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+  return ready ? open : null;
+}
 
 function subscribeOnline(onChange: () => void) {
   window.addEventListener("online", onChange);
@@ -170,7 +183,7 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
                   busy={sending}
                   disabled={!online}
                 >
-                  {sending ? "Sendingâ€¦" : "Send report"}
+                  {sending ? "Sending…" : "Send report"}
                 </Button>
               </>
             }
