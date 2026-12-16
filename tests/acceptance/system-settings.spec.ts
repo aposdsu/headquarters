@@ -2,7 +2,7 @@ import type { Page, Request, TestInfo } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeMember } from "./google-sign-in-helpers";
-import { click, needsDatabase, SEEDED } from "./shell-helpers";
+import { click, isPhone, needsDatabase, SEEDED } from "./shell-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
 import { holdUploadSettings } from "./upload-settings-helpers";
 
@@ -144,17 +144,37 @@ test("Confirm the system admin turns on the jobs alert at 80% and chooses who ge
       await field(page, /^First alert at/).fill("80");
       await box(page, /^Me \(the system admin\)/).uncheck();
       await box(page, /advisor/i).uncheck();
+      // Turning an alert off keeps who got it, so an earlier run's choice can
+      // still be listed.
+      const chosen = page
+        .getByRole("main")
+        .getByRole("button", { name: /^Remove / });
+      while (await chosen.count()) await click(chosen.first());
+      // From here a save can go through, so the alert is turned off afterwards.
+      saved = true;
       await click(page.getByRole("button", { name: "Save changes" }));
       await expect(page.getByText("Choose at least one person.")).toBeVisible();
       await expect(field(page, /^First alert at/)).toHaveValue("80");
 
-      await page.getByPlaceholder("Add people").fill(lastName);
+      // On a phone, tapping the field opens a sheet to search and pick in.
+      const add = page.getByPlaceholder("Add people");
+      const sheet = page.getByRole("dialog", { name: "Add people" });
+      if (isPhone(page)) {
+        await click(add);
+        await sheet.getByPlaceholder("Add people").fill(lastName);
+      } else {
+        await add.fill(lastName);
+      }
       await click(
         page.getByRole("option", { name: new RegExp(lastName) }).first(),
       );
-      await page.keyboard.press("Escape");
+      if (isPhone(page)) {
+        await click(sheet.getByRole("button", { name: "Done" }));
+        await expect(sheet).toBeHidden();
+      } else {
+        await page.keyboard.press("Escape");
+      }
       await save(page);
-      saved = true;
 
       await openAlert(page, "Jobs run today");
       await expect(box(page, "Send this alert")).toBeChecked();
