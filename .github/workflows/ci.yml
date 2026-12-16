@@ -111,16 +111,25 @@ jobs:
             echo "::endgroup::"
           done
 
-  # The Playwright acceptance tests, split across four runners so each stays well
-  # inside its time limit as the suite grows.
+  # The Playwright acceptance tests, split across five runners. Each width is
+  # split on its own: Playwright splits tests in order, so a plain split puts
+  # the phone tests in the first runners and every slower desktop test in the
+  # last, which then runs out of time.
   e2e:
-    name: e2e (${{ matrix.shard }}/4)
+    name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        include:
+          - { project: desktop, shard: 1, shards: 3 }
+          - { project: desktop, shard: 2, shards: 3 }
+          - { project: desktop, shard: 3, shards: 3 }
+          - { project: phone, shard: 1, shards: 2 }
+          - { project: phone, shard: 2, shards: 2 }
     services: *postgres
     steps:
       - uses: actions/checkout@v5
@@ -135,7 +144,7 @@ jobs:
           for key in install build e2e; do
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
             if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
-            if [ "$key" = e2e ]; then cmd="$cmd --shard=${{ matrix.shard }}/4"; fi
+            if [ "$key" = e2e ]; then cmd="$cmd --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }}"; fi
             echo "::group::$key: $cmd"
             bash -c "$cmd"
             echo "::endgroup::"
@@ -144,7 +153,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-e2e-${{ matrix.shard }}
+          name: playwright-traces-e2e-${{ matrix.project }}-${{ matrix.shard }}
           path: test-results/
 
   # Compares each component example with its saved pictures.
