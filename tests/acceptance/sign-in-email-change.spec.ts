@@ -1,0 +1,204 @@
+import type { Page } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { tag } from "./roster-helpers";
+import {
+  PASSWORD,
+  confirmPathFor,
+  connectGoogle,
+  makeChanger,
+  makeWithPassword,
+  newAddress,
+} from "./sign-in-email-change-helpers";
+import { click, needsDatabase, shot } from "./shell-helpers";
+
+// Changing a sign-in email, screens: Settings > Account's Email row and the
+// Change email page, the link that confirms it, and an officer changing it for
+// a member from the member's profile. The rules (who may, the audit entry, the
+// emails, expiry) are in sign-in-email-change.test.ts; the switched-off server
+// is in sign-in-email-change.switches-off.spec.ts.
+//
+// SHARED STATE: every spec runs in parallel against one seeded database, so
+// each test makes its own members and looks only at them.
+
+needsDatabase();
+
+const ACCOUNT = "/settings/account";
+const CHANGE = "/settings/account/email";
+
+const emailRow = (page: Page) => page.getByRole("link", { name: /^Email/ });
+
+async function sendLink(page: Page, address: string, password = PASSWORD) {
+  await page.getByLabel("New email").fill(address);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await click(page.getByRole("button", { name: "Send link" }));
+}
+
+test("Confirm a member changes their own email from Account: Send link shows the toast and the waiting flash, and opening the emailed link signs them in with the new address", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const m = await makeWithPassword(`Own${t}`);
+  const address = newAddress();
+  await signIn(context, m.email);
+  await page.goto(ACCOUNT);
+  await click(emailRow(page));
+  await expect(page).toHaveURL(new RegExp(`${CHANGE}$`));
+  await shot(page, testInfo, "change-email-form");
+
+  await sendLink(page, address);
+  await expect(page).toHaveURL(new RegExp(`${ACCOUNT}$`));
+  await expect(page.getByText("Link sent.")).toBeVisible();
+  await expect(page.getByText("Confirm your new email address.")).toBeVisible();
+  await expect(
+    page.getByText(`Changing to ${address}, waiting for you to confirm`),
+  ).toBeVisible();
+  await shot(page, testInfo, "change-email-waiting");
+
+  await page.goto(await confirmPathFor(address));
+  await expect(page).toHaveURL(new RegExp(`${ACCOUNT}$`));
+  await expect(page.getByText("Email changed.")).toBeVisible();
+  await expect(page.getByText(address).first()).toBeVisible();
+});
+
+test("Confirm Cancel the change drops a waiting change with the toast Change cancelled., and Send it again keeps one waiting", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const m = await makeWithPassword(`Cancel${t}`);
+  const address = newAddress();
+  await signIn(context, m.email);
+  await page.goto(CHANGE);
+  await sendLink(page, address);
+  await expect(page.getByText("Confirm your new email address.")).toBeVisible();
+
+  await click(
+    page
+      .getByRole("button", { name: "Send it again" })
+      .or(page.getByRole("link", { name: "Send it again" })),
+  );
+  await expect(page.getByText(/waiting for you to confirm/)).toBeVisible();
+
+  await click(
+    page
+      .getByRole("button", { name: "Cancel the change" })
+      .or(page.getByRole("link", { name: "Cancel the change" })),
+  );
+  await expect(page.getByText("Change cancelled.")).toBeVisible();
+  await expect(page.getByText("Confirm your new email address.")).toHaveCount(
+    0,
+  );
+  await expect(page.getByText(/waiting for you to confirm/)).toHaveCount(0);
+});
+
+test("Confirm Change email shows its errors under the fields: the wrong password, an address another account uses and their own address", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const m = await makeWithPassword(`Errs${t}`);
+  const other = await makeWithPassword(`Taken${t}`);
+  await signIn(context, m.email);
+  await page.goto(CHANGE);
+
+  await sendLink(page, newAddress(), "not-the-password");
+  await expect(page.getByText("That's not your password.")).toBeVisible();
+  await sendLink(page, other.email);
+  await expect(
+    page.getByText("Another HQ account uses that address."),
+  ).toBeVisible();
+  await sendLink(page, m.email);
+  await expect(page.getByText("That's already your email.")).toBeVisible();
+});
+
+test("Confirm with Google sign-in connected the Email row isn't a link and says to disconnect Google sign-in first", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const m = await makeWithPassword(`Goog${t}`);
+  await connectGoogle(m.accountId);
+  await signIn(context, m.email);
+  await page.goto(ACCOUNT);
+  await expect(
+    page.getByText("To change it, disconnect Google sign-in first."),
+  ).toBeVisible();
+  await expect(emailRow(page)).toHaveCount(0);
+});
+
+test("Confirm an officer changes a member's sign-in email from the profile menu: the dialog, the toast, the waiting line, and the member's link shows Email changed", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeChanger(t);
+  const m = await makeWithPassword(`Target${t}`);
+  const address = newAddress();
+  await signIn(context, officer.email);
+  await page.goto(`/members/${m.id}`);
+  await click(page.getByRole("button", { name: "More actions" }));
+  await click(page.getByRole("menuitem", { name: "Change sign-in email…" }));
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", {
+      name: `Change Pat Target${t}'s sign-in email`,
+    }),
+  ).toBeVisible();
+  await shot(page, testInfo, "change-sign-in-email-dialog");
+
+  await dialog.getByLabel("New email").fill(address);
+  await click(dialog.getByRole("button", { name: "Send link" }));
+  await expect(page.getByText(`Link sent to ${address}.`)).toBeVisible();
+  await expect(
+    page.getByText(`Changing to ${address}, waiting for Pat to confirm`),
+  ).toBeVisible();
+
+  // The member opens the link on their own device, signed out.
+  const theirs = await browser.newContext();
+  const theirPage = await theirs.newPage();
+  await theirPage.goto(await confirmPathFor(address));
+  await expect(
+    theirPage.getByRole("heading", { name: "Email changed" }),
+  ).toBeVisible();
+  await expect(
+    theirPage.getByText(`You sign in with ${address} now.`),
+  ).toBeVisible();
+  await theirs.close();
+});
+
+test("Confirm a link nobody sent opens a page that says This link has expired", async ({
+  browser,
+}) => {
+  const fresh = await browser.newContext();
+  const page = await fresh.newPage();
+  await page.goto("/confirm-email/not-a-real-token-0123456789");
+  await expect(
+    page.getByRole("heading", { name: "This link has expired" }),
+  ).toBeVisible();
+  await fresh.close();
+});
+
+test("Confirm Edit profile shows the contact email read only: on their own the hint points to Settings, and an officer editing someone else's sees that they also sign in with it", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeChanger(t);
+  const m = await makeWithPassword(`Edit${t}`);
+
+  await signIn(context, m.email);
+  await page.goto(`/members/${m.id}/edit`);
+  await expect(page.getByLabel("Email")).toBeDisabled();
+  await expect(
+    page.getByText("Change it in Settings, under Account."),
+  ).toBeVisible();
+
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  await page.goto(`/members/${m.id}/edit`);
+  await expect(page.getByLabel("Email")).toBeDisabled();
+  await expect(page.getByText(/^Pat also signs in with this/)).toBeVisible();
+});

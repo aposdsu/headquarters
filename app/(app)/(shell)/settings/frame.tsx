@@ -39,6 +39,7 @@ const GROUP_ICONS = {
  */
 const FORM_PAGES: Record<string, string> = {
   "/settings/account/password": "Change password",
+  "/settings/account/email": "Change email",
 };
 
 /** The groups under their headings, You before Chapter, leaving out empty ones. */

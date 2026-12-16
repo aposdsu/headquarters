@@ -68,6 +68,18 @@ export class InvalidInput extends Error {
   }
 }
 
+/**
+ * Thrown by an action's work when the permission it needs depends on the
+ * record (a member with an account or without one, say). The transaction is
+ * undone and the action returns `{ ok: false, error: "forbidden" }`.
+ */
+export class Forbidden extends Error {
+  constructor() {
+    super("Not allowed.");
+    this.name = "Forbidden";
+  }
+}
+
 export type ActionSpec<S extends z.ZodType, T> = {
   /** Area and verb, such as "groups.rename". Stored in the audit log. */
   name: string;
@@ -240,6 +252,7 @@ async function perform<S extends z.ZodType, T>(
     return { ok: true, data };
   } catch (error) {
     if (error instanceof NotFound) return { ok: false, error: "not-found" };
+    if (error instanceof Forbidden) return { ok: false, error: "forbidden" };
     if (error instanceof InvalidInput) {
       return {
         ok: false,
