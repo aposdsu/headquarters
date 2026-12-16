@@ -1,0 +1,22 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { chooseLeaders, finishSetup } from "@/server/actions/setup";
+import { getDb } from "@/server/db";
+import { getRequestActor } from "@/server/request";
+
+// The setup checklist's Server Actions: each calls its action for whoever is
+// signed in (the actions hold every rule), then refreshes the page and menu.
+
+export async function choose(input: unknown) {
+  const result = await chooseLeaders(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function finish() {
+  const result = await finishSetup(getDb(), await getRequestActor(), {});
+  // A refusal means the page is out of date, so it's refreshed either way.
+  refresh();
+  return result;
+}

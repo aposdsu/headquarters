@@ -22,8 +22,10 @@ import {
   memberNameColumns,
 } from "@/server/members/name";
 import { getMenuSettings } from "@/server/menu-settings";
+import { invitationsOpen } from "@/server/onboarding";
 import { newCount } from "@/server/notifications/read";
 import { can } from "@/server/permissions/check";
+import { setupFinished } from "@/server/setup";
 import { memberSeesSystemPage } from "@/server/system-access";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
@@ -49,6 +51,8 @@ export type Shell = {
   /** The bell: how many notifications are new, or null with the feature off (no bell). */
   notifications: { count: number } | null;
   collapsed: boolean;
+  /** A new member who hasn't finished onboarding, which comes before the app. */
+  onboarding?: true;
   /** The admins' warning, for someone who can reconnect Google; null if nothing is broken. */
   googleWarning: GoogleWarning | null;
 };
@@ -71,6 +75,7 @@ export async function loadShell(): Promise<Shell | null> {
         .select({
           ...memberNameColumns,
           email: accounts.email,
+          onboardingStep: members.onboardingStep,
         })
         .from(members)
         .innerJoin(accounts, eq(accounts.id, members.accountId))
@@ -100,6 +105,10 @@ export async function loadShell(): Promise<Shell | null> {
         isOn: (f) => on.has(f),
         canSeeSystemPage:
           access.isAdmin && (await memberSeesSystemPage(db, actor.memberId)),
+        setupPending:
+          access.isAdmin &&
+          on.has("chapter-setup") &&
+          !(await setupFinished(db)),
       },
       menuSettings,
     ),
@@ -114,6 +123,8 @@ export async function loadShell(): Promise<Shell | null> {
       ? { count: await newCount(db, actor.memberId) }
       : null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
+    ...(member.onboardingStep &&
+      (await invitationsOpen(db)) && { onboarding: true as const }),
     googleWarning: (await mayManageGoogle(db, access))
       ? googleWarning(await loadGoogleStatus(db))
       : null,

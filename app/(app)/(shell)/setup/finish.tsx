@@ -1,0 +1,89 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
+import type { StartingGrant } from "@/server/setup";
+import { finish } from "./actions";
+
+const FAILED = "Couldn't finish setup. Nothing was changed. Try again.";
+
+/** One row per grant: who, what kind, and what it lets them do. */
+export function StartingGrants({ grants }: { grants: StartingGrant[] }) {
+  return grants.map((g) => (
+    <li
+      key={g.kind}
+      className="border-t border-border-muted px-4 py-2 first:border-0"
+    >
+      <span className={TYPE.itemTitle}>{g.name}</span>{" "}
+      <span className={cn("text-fg-muted", TYPE.small)}>{g.kind}</span>
+      <span className={cn("block", TYPE.small)}>{g.what}</span>
+    </li>
+  ));
+}
+
+/** Finish setup, confirmed first. Disabled, not hidden, until it can be done. */
+export function FinishSetup({
+  ready,
+  grants,
+}: {
+  ready: boolean;
+  grants: StartingGrant[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  async function confirm() {
+    setSaving(true);
+    try {
+      const result = await within15s(finish());
+      if (!result.ok) throw new Error(result.error);
+      setOpen(false);
+      toast.success("Setup finished.");
+    } catch {
+      toast.error(FAILED);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        variant={ready ? "primary" : "default"}
+        disabled={!ready}
+        onClick={() => setOpen(true)}
+        className="max-lg:h-11 max-lg:font-semibold max-md:flex-1 lg:w-full"
+      >
+        Finish setup
+      </Button>
+      <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
+        <DialogContent
+          title="Finish setup?"
+          description="HQ gives these starting permissions. You can change any of them later in Permissions."
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={saving}>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="primary"
+                busy={saving}
+                onClick={() => void confirm()}
+              >
+                {saving ? "Finishing…" : "Finish setup"}
+              </Button>
+            </>
+          }
+        >
+          <ul className="overflow-hidden rounded-md border border-border-default">
+            <StartingGrants grants={grants} />
+          </ul>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

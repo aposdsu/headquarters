@@ -52,10 +52,10 @@ export const FEATURES = [
     label: "Chapter setup",
     // Placeholder copy, not yet worded by the designer.
     covers:
-      "Settings for the chapter: its name, time zone, logo and color, and the menu's pages and links",
+      "The setup checklist and the settings for the chapter: its name, time zone, logo and color, and the menu's pages and links",
     // Settings itself isn't behind it: the Chapter groups only show while
     // it's on (app/(app)/(shell)/settings/groups.ts).
-    paths: ["/settings/chapter"],
+    paths: ["/setup", "/settings/chapter"],
   },
   {
     name: "force-password-reset",
@@ -110,10 +110,12 @@ export const FEATURES = [
     label: "Invitations",
     // Placeholder copy, not yet worded by the designer.
     covers:
-      "Inviting a person by email, importing a spreadsheet of people, and the list of invitations",
-    // Listed before the roster, whose "/members" it sits under: the first
-    // match wins.
-    paths: ["/members/invitations", "/members/import"],
+      "Inviting a person by email, importing a spreadsheet of people, the list of invitations, and accepting one",
+    // The first two sit under the roster's "/members"; the longer path wins.
+    // The other two are the invited person's: the link's page, which they
+    // open signed out, and onboarding.
+    paths: ["/members/invitations", "/members/import", "/invite", "/welcome"],
+    signedOut: true,
   },
   {
     name: "roster",

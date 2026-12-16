@@ -19,7 +19,18 @@ import {
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { saveProfile } from "../../actions";
+import {
+  daysIn,
+  FieldByKind,
+  MONTHS,
+  OTHER_PRONOUNS as OTHER,
+  PRONOUNS,
+} from "../../field-by-kind";
 import { FormButtons } from "../../form-buttons";
+import {
+  ChangeSignInEmailDialog,
+  type SignInEmail,
+} from "../../change-sign-in-email";
 import { PhotoField } from "./photo-field";
 
 // Edit profile: the names, the pronouns (from a short list, or typed under
@@ -49,21 +60,8 @@ export type EditField = {
   audienceName?: string;
 };
 
-/** The pronouns members pick from; anything else is "Something else". */
-const PRONOUNS = ["he/him", "she/her", "they/them"];
-const OTHER = "other";
-
 /** Built-ins with places of their own on the form; the rest are chapter details. */
 const CONTACT = ["phone", "email", "birthday", "birth-year", "home-address"];
-
-const MONTHS = Array.from({ length: 12 }, (_, i) =>
-  new Date(Date.UTC(2000, i, 1)).toLocaleDateString("en-US", {
-    month: "long",
-    timeZone: "UTC",
-  }),
-);
-const daysIn = (month: string) =>
-  month ? new Date(Date.UTC(2000, Number(month), 0)).getUTCDate() : 31;
 
 export function EditProfileForm({
   memberId,
@@ -72,6 +70,8 @@ export function EditProfileForm({
   photoUrl,
   firstName,
   isSelf,
+  signsIn,
+  changer,
   preferredFirstName,
   fields,
 }: {
@@ -82,12 +82,17 @@ export function EditProfileForm({
   /** The member's shown first name, for "Only Jordan" when an officer edits. */
   firstName: string;
   isSelf: boolean;
+  /** Their email is also the one they sign in with. */
+  signsIn: boolean;
+  /** For an officer who may change it: the sign-in email and any waiting change. */
+  changer: SignInEmail | null;
   preferredFirstName: string;
   fields: EditField[];
 }) {
   const router = useRouter();
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const [preferred, setPreferred] = useState(preferredFirstName);
+  const [changing, setChanging] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((f) => [f.id, f.value])),
   );
@@ -202,6 +207,9 @@ export function EditProfileForm({
     label = f?.name ?? "",
     // Chapter details are labelled by their names alone.
     optional = false,
+    // In place of the usual hint, such as the read-only email's.
+    hint?: string,
+    below?: ReactNode,
   ) => {
     if (!f) return null;
     const disabled = !f.editable;
@@ -211,13 +219,15 @@ export function EditProfileForm({
         id={`field-${f.id}`}
         label={label}
         optional={optional && f.editable}
+        below={below}
         hint={
+          hint ??
           // Placeholder copy for the import-only fields, not yet worded by the designer.
-          f.whoEdits === "nobody"
+          (f.whoEdits === "nobody"
             ? "Filled in by the APOonline import."
             : disabled
               ? "Only officers can change this."
-              : undefined
+              : undefined)
         }
         error={errors[f.id]}
       >
@@ -235,40 +245,14 @@ export function EditProfileForm({
   /** The control for a field by its kind, for field(). */
   const text = (f: EditField) =>
     function control(props: FieldControlProps, disabled: boolean) {
-      return f.kind === "paragraph" ? (
-        <textarea
-          {...props}
+      return (
+        <FieldByKind
+          field={f}
+          props={props}
           value={values[f.id] ?? ""}
           disabled={disabled}
-          rows={3}
-          onChange={(e) => setValue(f.id, e.target.value)}
-          className={cn(fieldClass(errors[f.id]), "h-auto py-1.5")}
-        />
-      ) : f.kind === "choice" ? (
-        <select
-          {...props}
-          value={values[f.id] ?? ""}
-          disabled={disabled}
-          onChange={(e) => setValue(f.id, e.target.value)}
-          className={fieldClass(errors[f.id])}
-        >
-          {/* Placeholder copy, not yet worded by the designer. */}
-          <option value="">Choose one</option>
-          {f.options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          {...props}
-          type={f.kind === "date" ? "date" : "text"}
-          value={values[f.id] ?? ""}
-          disabled={disabled}
-          onChange={(e) => setValue(f.id, e.target.value)}
-          autoComplete="off"
-          className={fieldClass(errors[f.id])}
+          error={errors[f.id]}
+          onChange={(value) => setValue(f.id, value)}
         />
       );
     };
@@ -382,7 +366,8 @@ export function EditProfileForm({
           true,
         )}
         {email &&
-          // Read only: it's also the sign-in email, changed on its own page.
+          // Read only: it's also the sign-in email, changed on its own page
+          // or, for an officer, in the Change sign-in email dialog.
           field(
             { ...email, editable: true },
             (props) => (
@@ -390,12 +375,37 @@ export function EditProfileForm({
                 {...props}
                 type="email"
                 value={values[email.id] ?? ""}
-                readOnly
+                disabled
                 className={cn(fieldClass(), "bg-canvas-subtle")}
               />
             ),
             "Email",
+            false,
+            isSelf
+              ? "Change it in Settings, under Account."
+              : signsIn
+                ? `${firstName} also signs in with this.`
+                : undefined,
+            changer && (
+              <button
+                type="button"
+                onClick={() => setChanging(true)}
+                className={cn("text-link hover:underline", TYPE.small)}
+              >
+                Change sign-in email
+              </button>
+            ),
           )}
+        {changer && (
+          <ChangeSignInEmailDialog
+            open={changing}
+            onOpenChange={setChanging}
+            memberId={memberId}
+            name={name}
+            firstName={firstName}
+            signIn={changer}
+          />
+        )}
         {birthdayField && (
           <fieldset>
             <legend className="font-semibold">

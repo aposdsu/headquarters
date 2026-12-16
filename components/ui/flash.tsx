@@ -9,9 +9,9 @@ const VARIANT: Record<
   "info" | "attention" | "danger" | "success",
   { box: string; icon: string; Icon: LucideIcon }
 > = {
-  // Info has no -fg color of its own, so its icon is the link color.
+  // Info has no -fg of its own, so its icon is the link color.
   info: {
-    box: "border-info-border bg-accent-muted",
+    box: "border-accent-border bg-accent-muted",
     icon: "text-link",
     Icon: Info,
   },

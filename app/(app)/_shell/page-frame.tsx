@@ -33,6 +33,8 @@ type FrameProps = {
    * row keeps only the way back, on desktop.
    */
   titleInContent?: boolean;
+  /** A line under the title, inside the header. */
+  sub?: ReactNode;
   children?: ReactNode;
 };
 
@@ -62,6 +64,7 @@ export function PageFrame({
   width,
   actions,
   titleInContent = false,
+  sub,
   parent,
   testing = false,
   children,
@@ -87,7 +90,12 @@ export function PageFrame({
       {titleInContent ? (
         back && <div className="hidden py-2 lg:mt-1 lg:block">{back}</div>
       ) : (
-        <header className="flex min-h-12 items-center gap-2 border-b border-border-default py-2 lg:mt-1">
+        <header
+          className={cn(
+            "flex min-h-12 items-center gap-2 border-b border-border-default py-2 lg:mt-1",
+            sub && "flex-wrap",
+          )}
+        >
           {back}
           <h1
             id="page-title"
@@ -102,6 +110,7 @@ export function PageFrame({
               {actions}
             </div>
           )}
+          {sub && <p className="basis-full text-fg-muted">{sub}</p>}
         </header>
       )}
       <div className="pt-4">{children}</div>

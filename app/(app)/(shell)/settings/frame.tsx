@@ -58,6 +58,7 @@ export type FrameGroup = Pick<
  */
 const FORM_PAGES: Record<string, string> = {
   "/settings/account/password": "Change password",
+  "/settings/account/email": "Change email",
   "/settings/account/two-step": "Set up two-step sign-in",
   "/settings/account/two-step/change": "Change authenticator app",
   "/settings/account/two-step/codes": "Save your new backup codes",

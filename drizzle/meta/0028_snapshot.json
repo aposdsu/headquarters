@@ -1,5 +1,5 @@
 {
-  "id": "d61acd4b-d751-4afa-92fa-da0ab6c732f6",
+  "id": "2faba16a-1694-48fd-93c3-df0a6d60bfb3",
   "prevId": "1db08c6a-6351-4b2d-a7b1-814458b09554",
   "version": "7",
   "dialect": "postgresql",
@@ -1526,6 +1526,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "middle_name": {
+          "name": "middle_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "onboarding_step": {
+          "name": "onboarding_step",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "preferred_first_name": {
           "name": "preferred_first_name",
           "type": "text",
@@ -1631,6 +1643,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "members_onboarding_step": {
+          "name": "members_onboarding_step",
+          "value": "\"members\".\"onboarding_step\" between 1 and 3"
+        },
         "members_birthday": {
           "name": "members_birthday",
           "value": "(\"members\".\"birthday_month\" is null and \"members\".\"birthday_day\" is null) or (\"members\".\"birthday_month\" between 1 and 12 and \"members\".\"birthday_day\" between 1 and 31 and make_date(2000, \"members\".\"birthday_month\", \"members\".\"birthday_day\") is not null)"
@@ -3257,13 +3273,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "set_up_at": {
-          "name": "set_up_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
         }
       },
       "indexes": {

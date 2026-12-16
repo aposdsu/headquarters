@@ -1,7 +1,13 @@
 "use server";
 
 import { headers } from "next/headers";
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import {
+  cancelEmailChange,
+  requestEmailChange,
+  resendEmailChange,
+} from "@/server/actions/email-change";
 import { disconnectGoogleSignIn } from "@/server/actions/google-sign-in";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
@@ -38,4 +44,29 @@ export async function connectGoogleSignIn(): Promise<void> {
 
 export async function disconnectGoogle() {
   return disconnectGoogleSignIn(getDb(), await getRequestActor(), {});
+}
+
+/** The form goes back to Account itself, which then shows the waiting change. */
+export async function requestNewEmail(input: unknown) {
+  return requestEmailChange(getDb(), await getRequestActor(), input);
+}
+
+export async function resendNewEmail(input: unknown) {
+  const result = await resendEmailChange(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function cancelNewEmail(input: unknown) {
+  const result = await cancelEmailChange(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
 }

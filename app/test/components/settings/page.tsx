@@ -16,6 +16,7 @@ import {
   GoogleSignInBox,
   type GoogleBack,
 } from "@/app/(app)/(shell)/settings/account/google-sign-in-box";
+import { EmailChangeFlash } from "@/app/(app)/(shell)/settings/account/email-flash";
 import { GeneralForm } from "@/app/(app)/(shell)/settings/chapter/general/general-form";
 import { MenuSettingsView } from "@/app/(app)/(shell)/settings/chapter/menu/menu-settings";
 import { otherTimeZones } from "@/lib/time-zones";
@@ -176,6 +177,14 @@ export default async function SettingsExamplePage({
           />
         ) : group === "account" ? (
           <div className="flex flex-col gap-4 lg:gap-6">
+            {/* A change to the sign-in email waiting to be confirmed, or a
+                link that expired. */}
+            <EmailChangeFlash
+              memberId="00000000-0000-4000-8000-000000000000"
+              current={MEMBER_EMAIL}
+              waiting={state === "email-waiting" ? "riley.n@gmail.com" : null}
+              cameBack={came === "email-expired" ? "expired" : null}
+            />
             <GoogleFlashes
               email={MEMBER_EMAIL}
               cameBack={accountCameBack(
