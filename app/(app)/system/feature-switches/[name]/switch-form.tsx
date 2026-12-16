@@ -51,6 +51,9 @@ export function SwitchForm({
 }) {
   const router = useRouter();
   const [state, setState] = useState(saved);
+  // What the server holds. Kept here too, because the new page can arrive
+  // after the save's answer, and the next save must still ask first.
+  const [stored, setStored] = useState(saved);
   const items = choices.map((c) => ({ ...c, id: key(c) }));
   // A choice since deleted is no longer offered, so it drops out here.
   const [chosen, setChosen] = useState(() =>
@@ -84,6 +87,7 @@ export function SwitchForm({
       toast.error(`Couldn't change ${label}. Try again.`);
       return;
     }
+    setStored(state);
     toast.success("Saved.");
     router.refresh();
   }
@@ -91,7 +95,7 @@ export function SwitchForm({
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (state === "some" && picked.length === 0) return setError(true);
-    if (state !== "some" && state !== saved) setConfirm(state);
+    if (state !== "some" && state !== stored) setConfirm(state);
     else void save();
   }
 
