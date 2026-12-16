@@ -10,7 +10,14 @@ import { createEvent } from "../../server/actions/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import { now } from "../../server/clock.ts";
-import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
 import { makeMember } from "./roster-helpers";
 
 // Events, screens: /events/new (the form), /events/{id} (the event page) and
@@ -92,11 +99,13 @@ async function fillRow(
 
 async function pickPerson(page: Page, picker: string, name: string) {
   const field = page.getByRole("combobox", { name: picker, exact: true });
-  await field.fill(name);
-  await page
-    .getByRole("option", { name: new RegExp(name) })
-    .first()
-    .click();
+  await click(field);
+  await page.keyboard.type(name);
+  await click(page.getByRole("option", { name: new RegExp(name) }).first());
+  // A phone's sheet closes with Done; a popover closes with Escape.
+  const done = page.getByRole("button", { name: "Done" });
+  if (isPhone(page) && (await done.isVisible())) await click(done);
+  else await page.keyboard.press("Escape");
 }
 
 const openNew = async (page: Page) => {
@@ -207,7 +216,9 @@ test("Confirm the time line keeps the event's length, takes typed times, hides t
 
   // The start's list offers a time every 15 minutes.
   await click(start);
-  await expect(page.getByRole("option", { name: "2:45 PM" })).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: "2:45 PM", exact: true }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
 
   // The date field opens a month calendar.
