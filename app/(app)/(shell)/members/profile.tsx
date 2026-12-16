@@ -1,4 +1,4 @@
-import { Cake, Mail, Network, Pencil, Phone } from "lucide-react";
+import { Cake, ChevronRight, Mail, Network, Pencil, Phone } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -168,14 +168,35 @@ export function MemberProfile({
     p.positionsHeld.length > 0 ? (
       <Box title="Positions" className={RIGHT}>
         <ul className="divide-y divide-border-muted">
-          {p.positionsHeld.map((h) => (
-            <li key={`${h.group}/${h.name}`} className="px-4 py-3">
-              <p className={TYPE.itemTitle}>{h.name}</p>
-              <p className={cn("text-fg-muted", TYPE.small)}>
-                {h.group} · {h.term}
-              </p>
-            </li>
-          ))}
+          {p.positionsHeld.map((h) => {
+            const text = (
+              <span className="min-w-0 flex-1">
+                <span className={cn("block", TYPE.itemTitle)}>{h.name}</span>
+                <span className={cn("block text-fg-muted", TYPE.small)}>
+                  {h.group} · {h.term}
+                </span>
+              </span>
+            );
+            return (
+              <li key={`${h.group}/${h.name}/${h.term}`}>
+                {h.href ? (
+                  <Link
+                    href={h.href}
+                    prefetch={false}
+                    className="flex min-h-14 items-center gap-2 px-4 py-2 hover:bg-control-hover"
+                  >
+                    {text}
+                    <ChevronRight
+                      aria-hidden
+                      className="size-4 shrink-0 text-fg-muted"
+                    />
+                  </Link>
+                ) : (
+                  <div className="px-4 py-3">{text}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </Box>
     ) : null;
