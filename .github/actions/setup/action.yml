@@ -44,6 +44,13 @@ runs:
           ~/.cache/ms-playwright
           ~/.cache/playwright-debs
         key: ${{ steps.playwright.outputs.key }}
+    # The runner image lists Microsoft's package repository, which nothing
+    # here installs from. It sometimes answers 403, and then every
+    # `apt-get update` fails and takes the job with it, so drop it first.
+    - name: Drop the unused Microsoft package source
+      if: inputs.playwright == 'true' || inputs.postgres-client == 'true'
+      shell: bash
+      run: grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
     - name: Install Playwright's system libraries
       if: inputs.playwright == 'true'
       shell: bash
