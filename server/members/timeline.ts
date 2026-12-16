@@ -27,7 +27,10 @@ export async function loadTimeline(
   viewer: { memberId: string; managesRoster: boolean },
 ): Promise<TimelineTerm[] | null> {
   const [member] = await db
-    .select({ createdAt: members.createdAt })
+    .select({
+      createdAt: members.createdAt,
+      importedPnmClass: members.importedPnmClass,
+    })
     .from(members)
     .where(eq(members.id, memberId));
   if (!member) return null;
@@ -86,6 +89,7 @@ export async function loadTimeline(
     currentTermId: current?.id ?? null,
     accountTypes: types,
     positions: held,
+    importedPnmClass: member.importedPnmClass,
     notes: notes.map((n) => ({
       id: n.id,
       date: n.notedOn,
