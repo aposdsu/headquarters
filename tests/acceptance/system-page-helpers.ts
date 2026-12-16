@@ -5,7 +5,7 @@
 // puts both back before it lets go. The fake's port is the fifth after the
 // app's: E2E_PORT (or 3100) plus 5.
 import { createHmac, randomUUID } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import { mergeTests, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
@@ -13,10 +13,55 @@ import { accounts } from "../../server/db/schema.ts";
 import { recoverSystemAdmin } from "../../server/recovery.ts";
 import { signIn } from "../support/auth";
 import { expect, test as base } from "../support/test";
+import { test as googleTest } from "./google-connection-helpers";
 import { makeMember } from "./roster-helpers";
 import { click } from "./shell-helpers";
 
 export const neonURL = `http://localhost:${Number(process.env.E2E_PORT || 3100) + 5}`;
+
+// The fake QStash logs (fake-qstash-logs-server.ts) is on the port after Neon's.
+const qstashURL = `http://localhost:${Number(process.env.E2E_PORT || 3100) + 6}`;
+
+export async function setQStash(state: {
+  events?: number;
+  mode?: "ok" | "500";
+}) {
+  const res = await fetch(`${qstashURL}/__fake/set`, {
+    method: "POST",
+    body: JSON.stringify(state),
+  });
+  expect(res.ok).toBe(true);
+}
+
+/** Rows these tests add are all marked "e2e-system-page", so they can be removed. */
+export async function addSentEmails(n: number) {
+  await getDb().$client.query(
+    `insert into email_sends (job_key, address, kind, sent_at)
+     select 'e2e-system-page', 'p' || i || '@example.test', 'e2e', now()
+     from generate_series(1, $1::int) i`,
+    [n],
+  );
+}
+
+/** `rows` confirmed stored files of `size` bytes each. */
+export async function addStoredFiles(rows: number, size: number) {
+  await getDb().$client.query(
+    `insert into stored_files (key, bucket, kind, size, content_type, confirmed_at, belongs_to_type, belongs_to_id)
+     select 'e2e-system-page-' || gen_random_uuid(), 'hq-e2e-private', 'e2e', $2::int, 'image/png', now(), 'e2e', 'e2e'
+     from generate_series(1, $1::int)`,
+    [rows, size],
+  );
+}
+
+async function removeAdded() {
+  const { $client } = getDb();
+  await $client.query(
+    "delete from email_sends where job_key = 'e2e-system-page'",
+  );
+  await $client.query(
+    "delete from stored_files where key like 'e2e-system-page-%'",
+  );
+}
 
 const STATE_LOCK = 40_000_039;
 const SYSTEM_ADMIN_LOCK = 40_000_038;
@@ -93,7 +138,7 @@ async function putAdminsBack() {
   adminsLock = null;
 }
 
-export const test = base.extend<{ shared: void; tidy: void }>({
+const systemTest = base.extend<{ shared: void; tidy: void }>({
   tidy: [
     async ({}, use) => {
       await use();
@@ -120,6 +165,9 @@ export const test = base.extend<{ shared: void; tidy: void }>({
           periodDaysAgo: 10,
           mode: "ok",
         });
+        await removeAdded();
+        // Tolerates the fake being absent; tests that need it set it themselves.
+        await setQStash({ events: 40, mode: "ok" }).catch(() => undefined);
         await use();
       } finally {
         await setNeon({
@@ -128,6 +176,8 @@ export const test = base.extend<{ shared: void; tidy: void }>({
           periodDaysAgo: 10,
           mode: "ok",
         });
+        await setQStash({ events: 40, mode: "ok" }).catch(() => undefined);
+        await removeAdded();
         await client.query("delete from backups");
         for (const row of saved)
           await client.query(
@@ -140,6 +190,10 @@ export const test = base.extend<{ shared: void; tidy: void }>({
     { auto: false, timeout: 600_000 },
   ],
 });
+
+// The Google connection tests' lock comes along: they break HQ's accounts, which
+// this page reports, so no test here runs while one of them does.
+export const test = mergeTests(googleTest, systemTest);
 
 /** A chapter member with a sign-in, signed in on this browser. */
 export async function signInMember(
