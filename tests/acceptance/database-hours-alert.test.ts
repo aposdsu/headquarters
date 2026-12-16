@@ -2,8 +2,9 @@
 // these are Vitest integration tests (PGlite). The fakes are the edges HQ
 // doesn't own: Neon's project details API (below) and Gmail (fake-google.ts).
 // Project modules are loaded with load() so a missing module fails only the
-// test that needs it. Wording of the email is the Designer's, so tests look
-// only for the numbers, a dollar amount and a date.
+// test that needs it. The email has a set subject, first line, link to the
+// System page and closing line; the run-out date and paid-plan cost are only
+// looked for as a date and a dollar amount.
 //
 // The interface these tests build to:
 //   server/database-hours.ts
@@ -38,9 +39,10 @@
 //   databaseHoursHandlers(...) and `dailyTasks` calls checkDatabaseHours(...).
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
+import { expectAlertLayout, readMessage } from "./mail-reading.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -52,6 +54,7 @@ async function load(specifier: string): Promise<any> {
 
 const open: { close: () => Promise<void> }[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   try {
     (await load("@root/server/clock.ts")).unpinClock();
   } catch {
@@ -69,73 +72,6 @@ const OTHER = "someone-else@example.test";
 const CU_HOURS = (h: number) => h * 3600;
 const FEB = "2027-02-01T00:00:00Z"; // 28 days
 const MAR = "2027-03-01T00:00:00Z"; // 31 days
-
-// --- reading what Gmail got --------------------------------------------------
-
-function unquote(body: string, encoding: string): string {
-  const e = encoding.toLowerCase();
-  if (e === "base64") return Buffer.from(body, "base64").toString("utf8");
-  if (e === "quoted-printable") {
-    return body
-      .replace(/=\r?\n/g, "")
-      .replace(/=([0-9A-F]{2})/gi, (_, h) =>
-        String.fromCharCode(parseInt(h, 16)),
-      );
-  }
-  return body;
-}
-function splitHead(raw: string) {
-  const i = raw.search(/\r?\n\r?\n/);
-  return {
-    head: raw.slice(0, i).replace(/\r?\n[ \t]+/g, " "),
-    body: raw.slice(i).replace(/^\r?\n\r?\n/, ""),
-  };
-}
-function headers(head: string) {
-  const out: Record<string, string> = {};
-  for (const line of head.split(/\r?\n/)) {
-    const at = line.indexOf(":");
-    if (at > 0)
-      out[line.slice(0, at).toLowerCase()] = line.slice(at + 1).trim();
-  }
-  return out;
-}
-function decodeWords(v: string) {
-  return v.replace(/=\?utf-8\?([bq])\?([^?]*)\?=/gi, (_, k, t) =>
-    k.toLowerCase() === "b"
-      ? Buffer.from(t, "base64").toString("utf8")
-      : unquote(t.replace(/_/g, " "), "quoted-printable"),
-  );
-}
-/** To address, and the subject and every text part joined as one string. */
-function readMessage(rawJson: string) {
-  const raw = Buffer.from(
-    (JSON.parse(rawJson) as { raw: string }).raw,
-    "base64url",
-  ).toString("utf8");
-  const top = splitHead(raw);
-  const h = headers(top.head);
-  const texts: string[] = [decodeWords(h.subject ?? "")];
-  const walk = (head: Record<string, string>, body: string) => {
-    const type = (head["content-type"] ?? "text/plain").toLowerCase();
-    const boundary = /boundary="?([^";]+)"?/i.exec(head["content-type"] ?? "");
-    if (type.startsWith("multipart/") && boundary) {
-      for (const chunk of body.split("--" + boundary[1]).slice(1)) {
-        if (chunk.startsWith("--")) break;
-        const p = splitHead(chunk.replace(/^\r?\n/, ""));
-        walk(headers(p.head), p.body);
-      }
-    } else {
-      texts.push(unquote(body, head["content-transfer-encoding"] ?? ""));
-    }
-  };
-  walk(h, top.body);
-  const to = /<([^>]+)>|([^\s<>,"]+@[^\s<>,"]+)/.exec(h.to ?? "");
-  return {
-    to: (to?.[1] ?? to?.[2] ?? "").toLowerCase(),
-    text: texts.join("\n"),
-  };
-}
 
 // --- the world ---------------------------------------------------------------
 
@@ -277,6 +213,26 @@ describe("Database-hours alert", () => {
       expect(m.text).toMatch(/Feb(ruary)?\.?\s+26\b|\b26\s+Feb|2027-02-26/i);
     }
     expect(w.reported).toHaveLength(0);
+  });
+
+  it("Confirm the alert email has the used hours with the percent, the run-out date and cost, the Open the System page link and why they get it", async () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://hq.example.test");
+    const w = await world();
+    // Feb 15 00:00: 14 of 28 days gone, 80 hours used, so on pace to run out
+    // on Feb 18.
+    w.usage({ hours: 80, periodStart: FEB });
+    await w.sweep("2027-02-15T00:00:00Z");
+
+    expect(w.sent()).toHaveLength(2);
+    for (const m of w.sent()) {
+      expectAlertLayout(m, {
+        subject: "HQ alert: database hours at 80%",
+        firstLine: "Database hours: 80 of 100 hours used this month (80%).",
+        systemPage: "https://hq.example.test/system",
+      });
+      expect(m.text).toMatch(/\$\s?\d/);
+      expect(m.text).toMatch(/Feb(ruary)?\.?\s+18\b|\b18\s+Feb|2027-02-18/i);
+    }
   });
 
   it("Confirm nobody who isn't the system admin or the advisor is emailed", async () => {
