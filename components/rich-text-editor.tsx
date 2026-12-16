@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { Tooltip } from "@/components/ui/tooltip";
+import { RICH_TEXT } from "@/components/rich-text-style";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 
@@ -25,16 +26,6 @@ import { cn } from "@/lib/utils";
 // (contenteditable), so no editor package is needed. What it holds is HTML,
 // sanitised again by the server before it's saved; pasted HTML is sanitised
 // as it comes in. Images upload as files and sit in the text by id.
-
-/** How rich text reads, in the editor and wherever it's shown. */
-export const RICH_TEXT = cn(
-  "[&_p:not(:first-child)]:mt-2 [&_ul]:mt-2 [&_ol]:mt-2 [&_table]:mt-2 [&_img]:mt-2",
-  "[&_li:not(:first-child)]:mt-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6",
-  "[&_h3]:mt-2 [&_h3]:text-base [&_h3]:leading-6 [&_h3]:font-semibold",
-  "[&_a]:text-link [&_a]:underline",
-  "[&_table]:border-collapse [&_td]:border [&_td]:border-border-default [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-border-default [&_th]:bg-canvas-subtle [&_th]:px-2 [&_th]:py-1 [&_th]:text-left",
-  "[&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-md",
-);
 
 // The toolbar's buttons, in groups.
 const COMMANDS = [
