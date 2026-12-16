@@ -1,6 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays, addMinutes, startOfDay } from "date-fns";
-import { and, count, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { z } from "zod";
 import {
@@ -163,15 +163,27 @@ export async function sendEmails(
   });
 }
 
-/** Emails sent since the start of the chapter's day, for the System page. */
-export async function emailsSentToday(db: Database): Promise<number> {
-  const { timeZone } = await getChapterSettings(db);
-  const start = startOfDay(new TZDate(now(), timeZone));
+/** Emails sent during the chapter's day that starts at `start`. */
+export async function emailsSentOn(
+  db: Database,
+  start: TZDate,
+): Promise<number> {
   const [row] = await db
     .select({ sent: count() })
     .from(emailSends)
-    .where(gte(emailSends.sentAt, new Date(start.getTime())));
+    .where(
+      and(
+        gte(emailSends.sentAt, new Date(start.getTime())),
+        lt(emailSends.sentAt, new Date(addDays(start, 1).getTime())),
+      ),
+    );
   return row.sent;
+}
+
+/** Emails sent since the start of the chapter's day, for the System page. */
+export async function emailsSentToday(db: Database): Promise<number> {
+  const { timeZone } = await getChapterSettings(db);
+  return emailsSentOn(db, startOfDay(new TZDate(now(), timeZone)));
 }
 
 async function compose(

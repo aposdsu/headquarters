@@ -27,13 +27,13 @@ colors:
   attention-fg: "#9A6700"
   attention-fg-dark: "#D29922"
   danger-fg: "#D1242F"
-  danger-fg-dark: "#F85149"
+  danger-fg-dark: "#FF6A69"
   done-fg: "#8250DF"
   done-fg-dark: "#AB7DF8"
   button-primary: "#1F883D"
   button-primary-dark: "#238636"
   button-primary-hover: "#1C8139"
-  button-primary-hover-dark: "#29903B"
+  button-primary-hover-dark: "#196C2E"
   button-danger: "#CF222E"
   button-danger-dark: "#DA3633"
   button-danger-hover: "#A40E26"
@@ -484,14 +484,17 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Attention text | Canvas | 4.87 | 7.50 |
 | Attention text | Subtle canvas | 4.57 | 6.86 |
 | Attention text (`attention-subtle-fg` light, `attention-fg` dark) | Attention muted | 6.58 | 6.33 |
-| Danger text | Canvas | 5.24 | 5.65 |
-| Danger text | Subtle canvas | 4.93 | 5.16 |
-| Danger text | Danger muted | 4.57 | 5.14 |
+| Danger text | Canvas | 5.24 | 6.77 |
+| Danger text | Subtle canvas | 4.93 | 6.20 |
+| Danger text | Danger muted | 4.57 | 6.17 |
+| Danger text (the danger outline button) | Default button | 4.93 | 5.33 |
+| Danger text (the danger outline button hovered, a danger menu item selected) | Control hover | 4.67 | 5.03 |
 | Done text | Canvas | 5.05 | 6.33 |
 | Done text | Subtle canvas | 4.74 | 5.79 |
 | Default text | Accent / success / attention / danger muted | 13.89 / 14.19 / 14.66 / 13.78 | 15.53 / 14.60 / 14.68 / 15.84 |
 | Muted text | Accent muted | 5.37 | 5.80 |
 | White | Primary button | 4.52 | 4.63 |
+| White | Primary button, hover | 4.94 | 6.51 |
 | White | Danger button | 5.36 | 4.61 |
 | White | Danger button, hover | 7.87 | 6.45 |
 | White | Accent emphasis (bell badge) | 5.19 | 4.63 |
@@ -519,7 +522,7 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Meter, upload and step fill (`accent-emphasis`, UI) | Progress track | 4.10 | 3.03 |
 | Selected segment border (UI): `border-field` light, `fg-muted` dark | Control hover | 3.07 | 4.82 |
 | Approved segment border (`success-fg`, UI) | Control hover | 4.52 | 5.53 |
-| Rejected segment border (`danger-fg`, UI) | Control hover | 4.67 | 4.19 |
+| Rejected segment border (`danger-fg`, UI) | Control hover | 4.67 | 5.03 |
 | QR code (`#1F2328` on white in both modes) | White | 15.80 | 15.80 |
 
 Two exceptions are on purpose:
@@ -647,9 +650,9 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   The chapter reorders and hides pages within groups 1 to 3 (see Chapter settings › Menu); a page never moves to another group.
 - **The menu drawer** (phones; Kingsley, 2026-12-09) holds every destination, like the desktop sidebar. It slides in from the left over everything (app bar and tab bar included): up to 320px wide and never more than 85% of the screen, the screen's full height, `canvas`, 12px radius on its right corners, the overlay shadow and backdrop.
   - **Opening it:** the menu button only (Kingsley, 2026-12-09). There's no swipe in from the screen's edge: on Android and on iPhones, in the browser and installed to the home screen, that edge swipe is the phone's own Back gesture, and a web page can't take it over.
-  - **Closing it:** a swipe left on it (it starts inside the drawer, so it never clashes with Back), the backdrop, the x, Escape, Back, or choosing a page.
+  - **Closing it** (2026-12-15): the backdrop, the x, Escape, or choosing a page. Any change of page closes it, so the phone's Back goes back a page, as it does everywhere else in HQ, and the drawer closes with it instead of staying open over the page Back went to. There's no swipe to close it: a drawer whose list scrolls up and down would also catch sideways drags meant as scrolls, and the backdrop beside it is a large, easy tap.
   - **Header,** 56px with a bottom border: the logo mark (28px) and the app name ("APO HQ", from settings, 16/24 600) 8px apart, linking home, and an invisible x icon button on the right (`aria-label` "Close menu").
-  - **Search** comes first under the header: a 40px button shaped like the search field it opens (`search` icon, "Search HQ" in `fg-muted`), 12px from the header and 8px above the list.
+  - **Search** comes first under the header: a 40px button shaped like the search field it opens (`search` icon, "Search" in `fg-muted`), 12px from the header and 8px above the list. The label is "Search" alone (2026-12-15), the name the Search button has on every other size: the app's name comes from settings and is never written into a label, and the chapter's own name ("Search APO HQ") would only lengthen it.
   - **The list,** in this order, each a 40px nav item (16px icon 8px from the name) with the current page marked as in the sidebar:
   1. The top group, all of it (Home first), so the drawer is the whole map even though the tab bar holds the same pages.
   2. **Chapter**, in the chapter's order. Leaderboards uses the `list-ordered` icon and shows only while leaderboards are on; Blog only while the blog is on; Store only while the store is on. A page the chapter hides isn't here.
@@ -682,7 +685,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 | Search | `search` | Collapse the sidebar | `panel-left-close` |
 | Blog (built in Spring) | `newspaper` | Manage shared files | `folder-cog` |
 | Manage announcements | `square-pen` | | |
-| Pin navigation | `panel-left-open` | Free time | `calendar-clock` |
+| Expand the sidebar | `panel-left-open` | Free time | `calendar-clock` |
 
   Settings is one page for the member's own settings and the chapter's (see Settings), so it has one name and one icon, `settings`.
 
@@ -691,11 +694,11 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 **Tablet (768–1023px)**
 - **App bar:** the phone's earlier layout, since there's room: the logo mark and app name on the left (8px apart, linking home; a back button on detail pages), and on the right, 8px apart, **Search** (a default-style bordered 32px square button with a 16px `search` icon in `fg-muted`, `aria-label` "Search"), the bell and the avatar. Settings stays in the account menu.
 - The bottom tab bar becomes a **left rail**, 96px wide (Kingsley, 2026-12-09: wide enough that every name fits on one line, "Requirements" and "What I owe" included, never shortened), full height under the app bar, with a right border. Same five items, icon (24px) over its full name (4px apart), each 64px tall, inset 4px from the rail's edges and 4px apart. The current item gets a `control-hover` background, a 6px radius and `fg-default` 600 text. Pages reached from More mark More.
-- **More** opens the same list as a sheet from the left: 320px wide, the screen's full height (over the app bar and the rail), `canvas`, 12px radius on its right corners, the overlay shadow and backdrop. Its header is the sheet header ("More" and an x; see Dialog and sheet), and the list scrolls under it. Escape, the backdrop and the x close it.
+- **More** opens the same list as a sheet from the left: 320px wide, the screen's full height (over the app bar and the rail), `canvas`, 12px radius on its right corners, the overlay shadow and backdrop. Its header is the sheet header ("More" and an x; see Dialog and sheet), and the list scrolls under it. Escape, the backdrop and the x close it, and so does any change of page, Back included, as the phone's drawer.
 - The page uses the width right of the rail, with 24px page padding (Page width below, narrowed by the rail), arranged as Tablets says.
 
 **Desktop (1024px and up)**, laid out the way Monarch and Linear lay out an app: everything that's about the member (their notifications, their account) lives in the sidebar, and the content area belongs to the page.
-- **Sidebar:** 280px, full height, `canvas`, right border. 16px padding at the sides; nav items have 8px side padding. Its middle scrolls on its own; its top row and its bottom stay put. It was 248px until the top row gained Search, Settings and Collapse (Kingsley, 2026-12-06): four buttons and the app name need the extra 32px (the name alone needs about 60px).
+- **Sidebar:** 280px, full height, `canvas`, right border. 16px padding at the sides; nav items have 8px side padding. Its middle scrolls on its own; its top row and its bottom stay put. **The scrolling edge** (2026-12-15): while more of the list is below it, a 1px `border-muted` line runs across the top of the bottom part, and it goes once the list is scrolled to its end (a scroll-linked change, see Motion). The middle ends with 8px of padding, so its last item scrolls fully clear of the line. A row cut in half at that edge is how the member sees there's more, as in any list that scrolls; nothing else marks it. A short window (800px tall, with every Officer and Admin page shown) always scrolls here. It was 248px until the top row gained Search, Settings and Collapse (Kingsley, 2026-12-06): four buttons and the app name need the extra 32px (the name alone needs about 60px).
   - **Top row** (Kingsley, 2026-12-06, the way Monarch does it): 56px, 16px padding on the left and 8px on the right, so the last icon lines up with the 16px edge.
     - Left: the logo mark (32px) and the app name, 8px apart, linking home. A long name is cut short with an ellipsis; the buttons never move.
     - Right, 8px after the name: four invisible icon buttons, 32px square, 4px apart, each a 16px `fg-muted` icon, a 6px radius and `control-hover` on hover, with a tooltip naming it (below the button, after 400ms). In this order: **Search** (`search`, opens Search, see Components), **the bell** (see Bell and notifications), **Settings** (`settings`, the gear, opens Settings; Kingsley, 2026-12-07) and **Collapse** (`panel-left-close`, `aria-label` "Collapse sidebar").
@@ -703,14 +706,12 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
     - On the notifications page the bell is current, and on every Settings page (You or Chapter) the gear is: `control-hover` background and `aria-current="page"`.
     - The system admin's top row has Search (its own pages only), the bell and Collapse. It has no settings button, since Settings is in its navigation.
   - **Collapsed:** Collapse shrinks the sidebar to a **56px icon strip**, full height, `canvas`, right border, 8px padding at the sides. The page widens into the space it leaves (still up to 1280px).
-    - Top: the logo mark (32px, linking home), centred in a 56px row. Under it, 4px apart: Search, the bell and Settings, as 40px-wide, 32px-tall invisible icon buttons with the icon centred. The bell's badge becomes an 8px `accent-emphasis` dot with a 2px `canvas` ring at the icon's top right, and its `aria-label` still says the count.
-    - Nav: every item is its icon alone, 40 × 32px, in the same order. Group headings become 1px `border-muted` dividers with 8px around them. The current item keeps its `control-hover` background.
+    - Top: the logo mark (32px, linking home), centred in a 56px row. Under it, 4px apart: **Expand sidebar** (`panel-left-open`), Search, the bell and Settings, as 40px-wide, 32px-tall invisible icon buttons with the icon centred. The bell's badge becomes an 8px `accent-emphasis` dot with a 2px `canvas` ring at the icon's top right, and its `aria-label` still says the count.
+    - Nav: every item is its icon alone, 40 × 32px, in the same order. Group headings become 1px `border-muted` dividers with 8px around them. The current item keeps its `control-hover` background. It scrolls between the top and the bottom the way the full sidebar's middle does, with the same scrolling edge.
     - Bottom: Help and Report a bug as icons, the divider, then the account button as just the 24px avatar in a 40px square. It opens the account menu upward as before, left-aligned with the strip's padding.
     - Every icon has a tooltip with its name, 8px right of the strip, after 400ms, and the name as its `aria-label`.
-  - **Sliding out:** after the pointer rests on the strip for 150ms, the full sidebar slides out over the page from the left (200ms, ease-out), with the overlay shadow and no backdrop. The page doesn't move under it. It slides back (150ms) 300ms after the pointer leaves it, on Escape, or once a page is opened from it. Tabbing into the strip opens it the same way, with focus on the matching item in the full sidebar, and tabbing out closes it. With reduce motion on, it appears and goes at once.
-    - Its top row holds **Pin navigation** (`panel-left-open`) where Collapse was. Pinning puts the sidebar back in its place, and the page narrows again.
-    - A touch screen 1024px or wider has no pointer to rest, so there the strip shows Pin navigation as its first button under the logo mark, and the sidebar never slides out.
-  - **Remembered:** whether the sidebar is collapsed is saved to the member's account, so it stays that way on their next visit and on any computer. Everyone starts with it open. Phones and tablets are never affected.
+  - **Expanding it** (2026-12-15, replacing the slide-out): Expand sidebar (`aria-label` "Expand sidebar") puts the sidebar back in its place, and the page narrows again. Nothing slides out over the page when the pointer rests on the strip or focus moves into it: the strip is the whole collapsed sidebar, the same on a computer with a mouse and on a touch screen, and its tooltips name every icon. A sidebar that slides out on hover covers the page by accident whenever the pointer crosses the strip on its way to the browser's tabs or the page's left edge.
+  - **Remembered** (2026-12-15): whether the sidebar is collapsed is kept in this browser for a year, so it stays that way on the member's next visit on that computer. Another computer or browser starts with it open. It isn't saved to the account: whether the full sidebar fits is about the screen, not the person (a laptop and a large monitor want different answers), and the browser's own setting is there before the page draws, so the page never jumps from one width to the other. Everyone starts with it open. Phones and tablets are never affected.
   - **Nav items:** 32px tall, a 16px icon and body text, 8px between them, 6px radius.
   - **Groups** in this order (Kingsley, 2026-12-08; see The menu's groups above): the top group with no heading (Home, Events, Requirements, What I owe); **Chapter** (Members, Leaderboards, Shared files, Announcements, and Blog and Store while they're on); **Officer** and **Admin** (each item only with permission); **Links** (the chapter's own links).
   - Group headings are small type, 600, `fg-muted`, 16px above the group.
@@ -731,6 +732,15 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 - An admin given "see the System page" finds "System" in the Admin group (More on phones, the sidebar on desktop), and one given "Change feature switches" finds "Feature switches" after it.
 
 - **Skip to content** (Kingsley, 2026-12-09): every page starts with a "Skip to content" link, hidden until it has keyboard focus, that moves focus to the page's title. When HQ moves to another page without a full reload, focus goes to the new page's title (`h1`) and the page's name is announced, so a keyboard or screen reader user never starts again from the top of the sidebar.
+
+**Without JavaScript** (2026-12-15)
+- **The menu page,** at `/menu`, is the menu for a browser with JavaScript off. The phone's menu button, the tablet's More and the account button (in the app bar and at the bottom of the sidebar) are links to it; with JavaScript they open the drawer, the More sheet or the account menu instead, and nobody sees the page.
+  - A top-level page titled **"Menu"**, the name the menu button already has ("Open menu"), with nothing current in the menu. Form width (640px on desktop), with the page's usual padding.
+  - It holds the drawer's contents in the drawer's order: a 40px link shaped like a search field (1px `border-field`, 6px radius, the `search` icon and "Search" in `fg-muted`) to the Search results page, 8px above the list; then the drawer's list, 40px nav items with the group headings; then a divider and the last group with **Your profile** first (while profiles are on), since this page also stands in for the account menu: Your profile, Settings, Help, Report a bug, Sign out.
+  - Sign out works as a plain form here, so it signs out without JavaScript too.
+- **A page whose controls need JavaScript** says so at the top of what they cover, instead of letting a save or a choice do nothing: a note in a box, `canvas-subtle`, 1px `border-default`, 6px radius, 8px 12px padding, body text, 16px above what follows. With JavaScript on it isn't drawn at all. Its copy names what needs JavaScript and what turning it on gives: "{What} need(s) JavaScript. Turn it on in your browser to {what it's for}." The ones worded so far:
+  - Settings, above the form: "Settings need JavaScript. Turn it on in your browser to make changes."
+  - The Search results page, under the search field: "Choosing what to search, sorting and filtering need JavaScript. Turn it on in your browser to use them." The field itself still searches without JavaScript; the type choices, Sort and Filter don't respond.
 
 ### Page patterns
 
@@ -1313,7 +1323,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
   - **"Edit profile":** a full-width default button with the pencil icon, 16px below, shown on the member's own profile and to officers with "manage the roster".
   - **About box,** first: the chapter's own profile fields, as the labelled facts list, each following who may see it (see Members and access › Profile fields).
   - **Contact box:** a facts list. Phone and email are links (to call and to write), each with a copy icon button on the right. The birthday shows as "March 18", with no year. A fact the viewer may not see, or with no value, is left out.
-  - **Positions box:** one row per position: "VP Service", then "Executive board · Spring 2027".
+  - **Positions box:** one row per position: "VP Service", then "Executive board · Spring 2027". Next term's positions follow this term's, with "Executive board · Fall 2027, from Aug 24". On the member's own profile each row is a link row with a chevron to the position's page, since that's where a holder finds its permissions, its account and the hand-over. On someone else's profile the rows link only for viewers who can manage groups and positions; for everyone else they're plain rows. No positions this term or next: no box.
   - **Progress box:** progress rows, shown to the member and to officers allowed to see progress. A member whose account type owes nothing this term (alumni, usually) has no Progress box, rather than an empty one.
 - **Tablet:** the desktop's two columns, with a 256px left column (the 96px avatar, the name in page title type, a full-width 40px "Edit profile" and "…", then the contact facts) and the main column (368px at 768) holding About, Positions, Progress and the timeline.
 - **Which item is current:** on someone else's profile, Members (or Membership, for an officer who came from there); on the member's own profile, reached from the account menu, nothing is.
@@ -1397,7 +1407,8 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 - **Results,** in the overlay's group order, each group a box headed by its name and a counter ("Members 3"), 5 rows, and a link row "Show all 12 members" that shows the rest in place. With a single type on, one flat box with no heading, 20 rows, then "Show 20 more" on phones and pagination on tablet and desktop (Page patterns › How a list loads more, rule B; search results never scroll endlessly, (Kingsley, 2026-12-09)).
 - **A row** is the overlay's row (the same icon or avatar, the matched words in 600, the right-hand text), at the list's row heights (48px on desktop, 56px on phones and tablets). Announcements and blog posts add a one-line snippet in small `fg-muted` around the first match, cut with an ellipsis at both ends ("…the chapter's **budget** vote moves to…").
 - **Desktop:** the Filter panel's fields sit in a 240px left column (headed "Filter", with "Clear all" at its foot), applying as they change, and the results take the rest. Phones and tablets: the Filter button beside Sort, opening the sheet (phones) or the popover (tablets).
-- **States:** an empty query: the empty state, `search` icon, "Search members, groups, events and pages.", with the recent searches under it as link rows. No results: "Nothing matches "budget"." with a default "Clear filters" (when filters are on), and the "include" lines under it (Components › Search). Loading: three skeleton rows in each group's box. Failed: Error states › Page failed to load.
+- **Without JavaScript:** the note under the search field (The shell › Without JavaScript).
+- **States:** an empty query: the empty state, `search` icon, "Search members, groups, events and pages." No results: "Nothing matches "budget"." with a default "Clear filters" (when filters are on), and the "include" lines under it (Components › Search). Loading: three skeleton rows in each group's box. Failed: Error states › Page failed to load.
 - **Visibility:** as in the overlay, results and every count show only what the member may read.
 
 ### Not designed yet
@@ -1420,6 +1431,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   4. a divider;
   5. "Sign out" (`log-out`).
   It has fewer than 7 items, so phones get the menu too, not a sheet.
+- **Signing out** (2026-12-15), from the account menu, the drawer, More or the menu page, signs out at once with no confirmation and goes to the sign-in screen (the system admin's to its own sign-in). If it fails (no connection, or no answer in 15 seconds), the member stays on the page, still signed in, and an error toast says "Couldn't sign out. Check your connection and try again." (see Toast; it stays until dismissed). Never a browser alert.
 - **The menu drawer (phone) and More (tablet):** the last group is "Settings, Help, Report a bug, Sign out", Settings with the `settings` icon.
 - **The desktop sidebar** has the gear in its top row and the account button at its bottom (see The shell). Settings is in the account menu too, never in the Admin group.
 - **One page, two groups** (Kingsley, 2026-12-07, replacing the separate Your settings and Chapter settings of 2026-12-06): the member's own groups and the chapter's share one page and one sub-navigation, under "You" and "Chapter" headings, so nobody has to know which settings page holds what.
@@ -1852,6 +1864,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - **Delete group** (confirmation): "Delete Service Committee?", "Its 4 positions go with it. Their holders lose what those positions give them now. Past terms' records keep them.", affected box: "4 positions · 6 holders · 2 grants", red "Delete group". The executive board group has no "Delete group…" button while it's marked; to delete it, mark another group first.
 
 **A position's page** (`/groups/{group}/positions/{id}`, detail page)
+- **Holders read it too.** Someone who holds the position this term or next, without permission to manage groups and positions, opens it from their own profile's Positions box (Screens designed so far › Member profile), read only: every box shows, without the x buttons, "Add holders", "Complete it for them", "Rename", "Move to another group" or "Delete position…". The group under the title is plain text, not a link, and the From roles rows have no chevron, since the group's and the roles' pages aren't theirs to open. Their way back is "Your profile". Groups and positions stays out of their menu.
 - **Back** (phones): the group's name. **Title:** the position's name. **Under it,** small `fg-muted`: the group as a link ("Executive Board"), then "· makes its holders officers" for the executive board.
 - **Sections, in this order** (main column on desktop):
   1. **This term's holders.** A box with the header "Spring 2027 holders", a counter, and the aside "Jan 20 to May 22" in small `fg-muted` tabular figures. Rows: avatar 32, name, and a meta line "Also holds it in Fall 2027" for someone in both terms. Right: an x icon button, `aria-label` "Remove Maya Chen". Under the rows, a link row with a `plus`: "Add holders", opening the people picker (several, members only). Empty: "No one holds this position in Spring 2027." as a muted row, above the link row.
@@ -1866,7 +1879,8 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
      - For admins and the executive board: a default "Complete it for them" button under the rows (see the hand-over task).
   4. **Position account**. A box, header "Position account". One fact row: `mail` icon, the address in mono ("treasurer@aposdsu.org"), and a copy icon button (`aria-label` "Copy address"; toast "Copied"). The second line in small `fg-muted`: "Shared by everyone holding Treasurer. Its password and recovery details change at each hand-over." Admins get a default "Change" button: on the row's right on desktop, under the line on phones and tablets (so the address never wraps beside it). Holders see it read only.
      - **None set:** a muted row "No chapter Google account for this position." and, for admins, a default "Set an account" button.
-     - **Setting it:** a dialog (sheet on phones), "Position account", field "Chapter Google account" with hint "An address in the chapter's Google Workspace (@aposdsu.org).", green "Save". Outside the domain, the field error: "Use an @aposdsu.org address. HQ can't use accounts outside the chapter's Google Workspace." Removing it: an invisible "Remove account" in the dialog's footer, left-aligned, `danger-fg`. It asks first, with the confirmation pattern: "Remove the position account?", "The Treasurer stops using treasurer@aposdsu.org in HQ. The Google account itself isn't touched, and you can add it again.", a danger "Remove account" and a default "Cancel"; then the toast "Removed." (2026-12-08).
+     - **No Workspace domain set** (2026-12-15; Chapter settings › General): for someone who can set accounts, "Set an account" gives way to a small `fg-muted` line under the row, "Set the chapter's Google Workspace domain first.", then the link "Go to chapter settings" (to the domain field, with focus on it). Someone who can't open Chapter settings › General reads "The chapter's Google Workspace domain isn't set yet. An admin sets it in Settings." with no link. An account already set still shows and works; "Change" still opens the dialog, with that line and link in place of the field, no "Save", and "Remove account" kept.
+     - **Setting it:** a dialog (sheet on phones), "Position account", field "Chapter Google account" with hint "An address in the chapter's Google Workspace (@aposdsu.org).", the domain read from Chapter settings › General, green "Save". Outside the domain, the field error: "Use an @aposdsu.org address. HQ can't use accounts outside the chapter's Google Workspace." Removing it: an invisible "Remove account" in the dialog's footer, left-aligned, `danger-fg`. It asks first, with the confirmation pattern: "Remove the position account?", "The Treasurer stops using treasurer@aposdsu.org in HQ. The Google account itself isn't touched, and you can add it again.", a danger "Remove account" and a default "Cancel"; then the toast "Removed." (2026-12-08).
   5. **Permissions**. A box, header "What this position can do". Two parts, each a group heading row (`canvas-subtle`, small 600 `fg-muted`, as in the Picker):
      - **From roles:** a row per grant that reaches this position, title the role's name, meta the source line ("Group: Executive Board · Spring 2027", "Position: Treasurer · Spring 2027"). A chevron to the role. Empty: "No roles reach this position."
      - **Overrides:** a row per override: title the permission, a default "Added" (`plus`) or "Taken away" (`minus`) label on the right, meta "Set by Diego Flores, Mar 2". An x icon button removes it (`aria-label` "Remove override: Create events"; toast "Override removed." with Undo). Empty: "No overrides." Under the rows, a link row with a `plus`: "Add an override" (admins with "Change permissions" only).
@@ -2197,6 +2211,8 @@ A group added later goes before Google connection. There is no group for renamin
   - too small: "This logo is 300 × 300 pixels. Choose one at least 512 × 512.";
   - not square: HQ fits it inside the square on a transparent background and says so in small `fg-muted` under the preview: "Your logo isn't square, so HQ fits it inside the square."
   - Saved logos are kept as a 512-pixel PNG (ADR 0002). "Remove logo" confirms ("Remove the logo?", "HQ shows the placeholder mark until you upload another.", danger "Remove logo").
+- **"Google Workspace domain"** (2026-12-15), the last field, with the id `workspace-domain` so links can land on it. A text field (`autocapitalize="none"`, `spellcheck="false"`, `inputmode="url"`), placeholder "yourchapter.org". Hint: "The part after the @ in the chapter's Google accounts. Position accounts must be on it." HQ trims spaces, drops a leading @ and lowercases it on save. Not a domain (a `/`, an @ in the middle, no dot, a space): "Enter a domain like yourchapter.org, without the @." Empty is allowed: it starts empty, and until it's set nobody can set a position account (Groups and positions › Position account).
+  - **Changing or clearing it** while position accounts are on the old domain asks first, with the confirmation pattern and a green button, since nothing is destroyed: "Change the Google Workspace domain?", "3 position accounts are on @oldchapter.org. They keep working, but new position accounts must be on @newchapter.org.", green "Change domain"; or "Clear the Google Workspace domain?", "3 position accounts are on @oldchapter.org. They keep working, but nobody can set a position account until a domain is set.", green "Clear domain". Each with a default "Cancel". With none on the old domain it saves without asking.
 - **Saving** a new name or logo changes the app bar at once, behind the toast.
 
 **Menu** (decided 2026-12-06, Kingsley: "we should be able to hide or show certain parts of the nav if we're not using that part of the site, and reorganize the menu, as a permission"). What everyone's menu holds and in what order: the sidebar on desktop, the rail and tab bar on tablets and phones, and More. Anyone with "Change the menu" (admins, to start) can change it. It changes the menu for the whole chapter; each member's own home page order is theirs (see Page patterns › Home).
@@ -2313,7 +2329,7 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
 - **An admin,** only once the system admin gives them "Change feature switches", which **no admin has to start.** It's given on the system admin's Admins page, in a box "Who can change feature switches" built like "Who can see the System page" (System admin: Admins and Settings). It isn't on the Permissions page, because admins can change every permission there and could give it to themselves.
 - **Developers** can also change a switch with a command, for when nobody can sign in (the feature switches decision record).
 
-**Where it is:** "Feature switches" (`toggle-right`), `/system/switches`, and one page per switch, `/system/switches/{name}`.
+**Where it is:** "Feature switches" (`toggle-right`), `/system/feature-switches`, and one page per switch, `/system/feature-switches/{name}`.
 - In the system admin's navigation, after Admins: System, Admins, Feature switches, Settings. On phones that makes four tabs.
 - For an admin given it: "Feature switches" in the Admin group, after System (More on phones, the sidebar on desktop).
 
@@ -2324,6 +2340,29 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
   - **Who sees it:** "Off" (default label), "Some people" (accent label) with "Testers, Diego Flores · 8 people" in small `fg-muted` after it, or "Everyone" (success label);
   - **Last changed:** small `fg-muted`, "Mar 12 by Priya Raman", "Mar 12 by a developer", or "Never changed".
 - **Phones and tablets:** one box of link rows: the name in item title type, the who-sees-it label after it, then what it covers and "Changed Mar 12 by Priya Raman" in small `fg-muted`, and the chevron.
+- **What it covers** says what appears when the switch is on, in the words members see on screen: a phrase in sentence case with no full stop, at most about 70 characters so it stays within two lines on a phone. The switches so far:
+
+  | Switch | Name | What it covers |
+  |---|---|---|
+  | `audit-log` | Audit log | The Audit log page: every change, who made it and when |
+  | `backup-overdue-email` | Backup overdue email | The email to the system admin and the advisor when a backup is late |
+  | `bug-reports` | Bug reports | Report a bug in the menu, which posts a public GitHub issue |
+  | `calendar-reading` | Calendar reading | Connecting a Google Calendar, your own events on the calendar, and Free time |
+  | `chapter-setup` | Chapter setup | The setup checklist, and the chapter's name, time zone, logo, color and menu |
+  | `force-password-reset` | Force password reset | Making a member choose a new password at their next sign-in |
+  | `two-step-sign-in` | Two-step sign-in | The two-step sign-in rules, setting it up, and the code at sign-in |
+  | `google-sign-in` | Google sign-in | Signing in with Google, and connecting a Google account in Settings |
+  | `family-tree` | Family tree | The family tree, families, and bigs and littles on profiles |
+  | `graduation-order` | Graduation order | The graduation order, and graduating members from Membership |
+  | `groups-and-positions` | Groups and positions | Groups, their positions, and who holds each one each term |
+  | `member-timeline` | Member timeline | The timeline on a member's profile, and officers' private notes |
+  | `notifications` | Notifications | The bell, the Notifications page, and the notifications HQ sends |
+  | `invitations` | Invitations | Inviting by email, importing a spreadsheet, and accepting an invitation |
+  | `roster` | Members | The Members page, profiles, and the chapter's profile fields |
+  | `roles-and-grants` | Roles and grants | Permissions: roles, and giving them to people for a term |
+  | `requirements` | Requirements | Manage requirements: what members owe each term |
+
+  A switch added later gets its line here in the same PR that designs its feature.
 - **Loading:** the header row and 5 skeleton rows (phones: 3). **Empty:** "No feature switches. Every feature is out for everyone." **Failed:** the page failed flash.
 
 **A switch's page** (form page, 640px, back "Feature switches")
@@ -2332,19 +2371,19 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
   - **Off.** "Nobody sees it. Its pages answer not found."
   - **Some people.** "Only the people you choose. Members who aren't chosen don't see it."
   - **Everyone.** "Every member sees it."
-- **Choosing who** (only while Some people is picked, indented under it): the picker, placeholder "Add people, groups, positions or account types". It finds four kinds, each with its icon in the results and the chosen list:
+- **Choosing who** (only while Some people is picked, indented under it): the picker, placeholder "Add who sees it" (short enough for a 320px phone, where the field is indented under its radio; the four kinds show in the results). On phones it opens the sheet titled "Choose who sees it". It finds four kinds, each with its icon in the results and the chosen list:
   - a **group** (`users`): "Testers · 6 people";
   - a **position** (`briefcase`): "VP Service · Diego Flores", meaning whoever holds it, so a new holder gets it and the old one loses it;
   - an **account type** (`id-card`): "Potential New Member · 18 people";
   - a **person** (their avatar): "Jordan Lee · Active".
   - The first time Some people is picked, the Testers group is already chosen.
-  - Under the chosen list, a small `fg-muted` line counts everyone it reaches, each person once: "8 people see it.", with a "See who" link that opens a dialog (a sheet on phones) listing them, A to Z.
+  - Under the chosen list, a small `fg-muted` line counts everyone it reaches, each person once: "8 people see it.", with a "See who" link that opens a dialog (a sheet on phones) titled "Who sees it" with a counter, listing them, A to Z.
   - Some people with nobody chosen: "Choose at least one person, group, position or account type."
-- **Saving:** a green "Save changes" (the sticky action bar on phones and tablets; under the form on desktop, with "Cancel"), then the toast "Saved."
+- **Saving:** a green "Save changes" ("Saving…"; the sticky action bar on phones and tablets; under the form on desktop, with "Cancel"), then the toast "Saved."
   - To Everyone, it asks first: "Turn on Blog for everyone?", "Every member sees it within a minute.", green "Turn on for everyone".
   - To Off from Some people or Everyone: "Turn off Blog?", "People stop seeing its pages within a minute. Nothing in it is deleted.", danger "Turn off".
   - Failed: the error toast "Couldn't change Blog. Try again.", and the form keeps what was chosen.
-- **"Changes" box,** under the form: every change to this switch, newest first, as audit log rows: "**Priya Raman** turned it on for some people (Testers).", "Mar 12, 4:22 PM". A developer's change reads "**A developer** turned it off.", with the `user-cog` square; the system admin's, "System admin" with the `shield` square. Ten rows, then "Show more".
+- **"Changes" box,** under the form: every change to this switch, newest first, as audit log rows: "**Priya Raman** turned it on for some people (Testers).", "Mar 12, 4:22 PM". A developer's change reads "**A developer** turned it off.", with the `user-cog` square; the system admin's, "System admin" with the `shield` square. Ten rows, then "Show more". Never changed: a muted row, "No changes yet."
 - **Ready to come out:** once a switch has been on for everyone for 14 days, an info flash at the top: "On for everyone since Mar 2. A developer can now take this switch out of HQ."
 
 **What people see**
@@ -2363,13 +2402,14 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
 Designed 2026-12-04: the list page pattern, with a table on desktop. "Audit log" (`scroll-text`) in the Admin group, for people with "See the audit log" (admins). Address `/admin/audit`, with the filters in the query string so a filtered view can be shared.
 
 - **Header:** the page title "Audit log", then a small `fg-muted` line: "Every change in HQ, newest first. Times are Pacific time." (the chapter's time zone).
-- **Filters:** three: **Person** (the picker, choosing one member, with "System admin" and "HQ" as choices too), **Kind of change** (a select: All changes, Sign-ups and attendance, Credit, Events, Members and profiles, Permissions and positions, Money, Settings, Sign-in and security), and **Dates** (a select: Any time, Today, Last 7 days, Last 30 days, This term, "Choose dates…" which shows "From" and "To" date pickers under it, in the filter panel itself, as the blog's Date filter does; Kingsley, 2026-12-09: never a dialog over the filter sheet).
+- **Filters:** three: **Person** (the picker, choosing one member, with "System admin", "HQ" and "A developer" as choices too), **Kind of change** (a select: All changes, Sign-ups and attendance, Credit, Events, Members and profiles, Permissions and positions, Money, Settings, Sign-in and security), and **Dates** (a select: Any time, Today, Last 7 days, Last 30 days, This term, "Choose dates…" which shows "From" and "To" date pickers under it, in the filter panel itself, as the blog's Date filter does; Kingsley, 2026-12-09: never a dialog over the filter sheet).
   - **Desktop:** the three inline in one row, 32px: Person 240px, Kind 200px, Dates 160px, 8px apart. A "Clear filters" link follows them while any is set.
   - **Phones and tablets:** a "Filter" button (with its counter) opening the filter panel, titled "Filter the audit log": a sheet on phones, with "Clear all" and a green "Show 38 changes" filling the rest of the footer; a 480px dialog on tablets, with the two buttons right-aligned at their own width, "Clear all" first. Filter chips under it: "Person **Priya Raman**", "Kind **Credit**", "Dates **Last 7 days**".
 - **Desktop table** in a box: **When** ("Mar 15, 9:41 AM", tabular, never wraps), **Who** (24px avatar and name), **What** (a sentence, wrapping), **Record** (the record's name as a link, and its kind under it in small `fg-muted`: "Spring 2027" / "Term").
 - **Phone and tablet rows:** a 32px avatar, then the sentence with the person's name in 600 ("**Priya Raman** changed Spring 2027's last day from May 15 to May 8."), the record's name in it as plain 600 text, and a small `fg-muted` line: "Mar 15, 9:41 AM · Term". The whole row is a link row to the record, with a chevron, so the tap target is the 44px row rather than a word inside a sentence. A deleted record's row isn't a link and has no chevron.
 - **The sentences** name the change and, for settings and dates, the old and new values: "approved Jordan Lee's attendance at Beach cleanup", "changed Maya Chen's status to Active", "gave Hana Park the admin role". They never show passwords, codes, or the values of private profile fields: "changed Jordan Lee's home address".
-- **Who isn't a member:** the system admin shows as "System admin" with the `shield` square, and changes HQ made itself (late fees, sweeps, closing a transition) as "HQ" with the `cog` square.
+- **Who isn't a member:** the system admin shows as "System admin" with the `shield` square, changes HQ made itself (late fees, sweeps, closing a transition) as "HQ" with the `cog` square, and changes a developer made with a command (a feature switch, the recovery command) as "A developer" with the `user-cog` square.
+- **The sentence never names who made the change.** It starts with the verb, because the Who column (desktop) or the name in 600 before it (phones and tablets) already says who: "**A developer** turned Blog on for everyone.", never "A developer A developer turned…". Entries written before this rule that start with the actor's words show without them.
 - **A deleted record:** its name without a link, and "Deleted" in small `fg-muted` under it.
 - **More entries:** tablet and desktop, pagination under the box ("1–50 of 2,184"), up to 100 a page (no All: the log grows every year). Phones, "50 of 2,184" and "Show 50 more" under the box (rule B of How a list loads more).
 - **States:** loading, the header row and 5 skeleton rows (phones, 3 skeleton rows); nothing yet, "Nothing has been recorded yet."; filters with no results, "Nothing matches these filters." with "Clear filters"; failed, the page failed flash.
@@ -2422,7 +2462,7 @@ Designed 2026-12-04: the boxes the System page (see Screens designed so far) gai
 7. **Usage elsewhere:** link rows that open in a new tab, each with the `external-link` icon on the right in place of the chevron: "PostHog" ("Errors and recordings") and "Vercel" ("Hosting").
 
 - **What needs a look, at the top.** Under the header's "Read when…" line, 16px above the first box, one summary so a problem never waits seven boxes down a phone:
-  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Compute hours run out Mar 24", "Backup overdue", a meter that "Couldn't read"). A danger label anywhere (Runs out early, Disconnected, Overdue) makes it a danger flash instead.
+  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Compute hours run out Mar 24", "Background jobs run out around 8 PM", "Background jobs used up until 4:00 PM", "File storage is over the free limit", "Backup overdue", and for a meter that couldn't be read, "Couldn't read" and what it is: "Couldn't read emails sent", "Couldn't read the Google connection"). A danger label anywhere (Runs out early, Limit reached, Disconnected, Overdue) makes it a danger flash instead.
   - All is well: one small `fg-muted` line, "Everything is within its limit."
   - The boxes keep their order below it.
 - **Desktop:** the service boxes sit in two equal columns, 24px apart, filling them in order and alternating as Home's blocks do (Database, Background jobs and Google connection on the left; Email, File storage and Backups on the right), so each meter is about half as long. Usage elsewhere goes full width under both. Phones and tablets keep one column.
@@ -2469,28 +2509,30 @@ Designed 2026-12-04: two more of the system admin login's pages (The shell › T
 - **Adding:** a sheet on phones, a 480px dialog on tablet and desktop, "Add an admin": the picker (choosing one; anyone with an HQ account, alumni too), then a small `fg-muted` line: "They can change every permission until an admin or you remove it." Green "Add admin" ("Adding…"), and "Cancel". The toast: "Jordan Lee is an admin."
 - **Removing:** "Remove Priya Raman's admin role?", "Priya Raman can no longer change permissions. Roles that come from positions stay.", danger "Remove admin role".
 - **The last admin:** the menu item opens a refusing dialog: "Priya Raman is the only admin", "HQ needs someone who can change permissions. Add another admin first.", a default "Close".
-- **"Who can see the System page"**, a second box, 24px below: "These admins find System in their Admin menu. They see the numbers but can't change these settings." Then a picker limited to admins ("Add an admin"), and the chosen list; on tablet and desktop both stop at 640px, as form fields do. Adding and removing save at once ("Saved."). Empty: a muted row, "Only you can see the System page."
+- **"Who can see the System page"**, a second box, 24px below: "These admins find System in their Admin menu. They see the numbers but can't change these settings." Then a picker limited to admins ("Add an admin"), and the chosen list as the box's own rows (Components › Chosen list › Inside a box). On tablet and desktop the picker field stops at 640px, as form fields do; the rows and the lines between them run the box's full width, with each x at the box's right edge. Adding and removing save at once ("Saved."). A failed save puts the list back as it was, with the error toast "Couldn't save. Try again." Empty: a muted row, "Only you can see the System page."
 - **"Who can change feature switches"** (Kingsley, 2026-12-09), a third box, 24px below, built the same way: "These admins find Feature switches in their Admin menu and can turn features still being built on or off." The picker is limited to admins ("Add an admin"). Adding and removing save at once ("Saved."). Empty, as it starts: a muted row, "Only you can change feature switches." Removing someone's admin role takes them off this list too.
 - **No admins yet** (a new copy of HQ): the empty state in the box, `shield` icon, "No admins yet", "Add the first admin. They set up the chapter from there."
 
-**Settings** (`/system/settings`): the settings pattern, laid out as Member settings with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`). Summary lines: "Database hours on; 3 off", "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
+**Settings** (`/system/settings`): the settings pattern, laid out as Member settings with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`). Summary lines: for Alerts, "Database hours on; 3 off" with one on, "2 on; 2 off" with two or three, "All 4 on" and "All off"; "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
 
 **Alerts**
-- One box, "Alerts", with a link row per meter: its name in item title type ("Database hours"), a summary in small `fg-muted` ("At 50% and 80% · System admin, Kingsley Ramos", or "Off"), an "On" success or "Off" default label on the right, and the chevron. Rows: Database hours (on), Emails sent today, Jobs run today, Files stored (off). A meter built later adds a row, off.
+- One box, "Alerts", with a link row per meter: its name in item title type ("Database hours"), a summary in small `fg-muted` ("At 50% and 80% · System admin, Advisor", "At 80% · Kingsley Ramos", or "Off"; past two people, "System admin, Advisor and 3 more"), an "On" success or "Off" default label on the right, and the chevron. Rows: Database hours (on), Emails sent today, Jobs run today, Files stored (off). A meter built later adds a row, off.
 - **An alert's page** (form page, back "Alerts"):
   - a checkbox, "Send this alert";
-  - "First alert at" and "Second alert at" (Optional), 96px number fields with a "%" suffix, side by side (on tablet and desktop each column is only as wide as its field, 16px apart). Hint: "Of the limit." (the info button on "First alert at" says when HQ checks) Errors: "Enter a level from 1 to 100." and "Make the second level higher than the first.";
+  - "First alert at" and "Second alert at" (Optional), 96px number fields with a "%" suffix, side by side (on tablet and desktop each column is only as wide as its field, 16px apart). Hint: "Of the limit." The info button (Help page and tooltips › Tooltips) sits right after the "First alert at" label, `aria-label` "About alert levels", and says when HQ checks. "Second alert at" has none, since the two sit side by side. Errors: "Enter a level from 1 to 100." and "Make the second level higher than the first.";
   - Database hours only: a checkbox, "Also when the month is on pace to run out", on to start;
-  - "Who gets it": a checkbox "Me (the system admin)" with the address in small `fg-muted` under it, then the picker (several; admins and members), placeholder "Add people", and the chosen list. With the alert on and nobody chosen: "Choose at least one person.";
+  - "Who gets it": a checkbox "Me (the system admin)" with the address in small `fg-muted` under it; a checkbox "The advisor" with the advisor's address under it the same way (the advisor gets the overdue backup email too, and starts ticked for Database hours); then the picker (several; admins and members), placeholder "Add people", and the chosen list. With the alert on and nobody chosen: "Choose at least one person.";
+  - with no advisor address set (it's set when HQ is set up, not on a page), the line under "The advisor" reads "No advisor email is set, so this sends nothing to the advisor." and the checkbox still works, so the choice is kept for when one is set;
   - a small `fg-muted` line: "Sent by email. In-app alerts come with notifications."
-  - The fields are disabled while "Send this alert" is off. Green "Save changes" and "Cancel".
+  - The fields are disabled while "Send this alert" is off. Green "Save changes" ("Saving…") and "Cancel". Saved: the toast "Saved." and back to Alerts. Failed: the error toast "Couldn't save. Try again.", and the form keeps what was typed.
+- **The alert email** (from the sending account, plain, one per level passed): subject "HQ alert: database hours at 80%". Body: "Database hours: 80 of 100 hours used this month (80%).", then a link "Open the System page", then in small type "You get this because the system admin chose you for this alert in HQ's settings." Sizes read as the System page shows them ("8.1 of 10 GB").
 
 **Uploads**. A form, following ADR 0002:
 - A section "Photos": "Quality" (96px number field, hint "From 50 to 100. 80 to start: lower is smaller and softer.") and "Longest side" (120px, "px" suffix, hint "1,600 to start. Check-in photos stay at 1,280 and profile photos at 512.").
 - A section "Graphics" (flyers and screenshots): "Quality" (92 to start) and "Longest side" (2,048 to start).
-- A section "Size caps": "Images" (96px, "MB" suffix, hint "2 MB to start, at most 5.") and "Documents" ("10 MB to start.").
+- A section "Size caps": "Images" (96px, "MB" suffix, hint "2 MB to start, at most 5.") and "Documents" ("10 MB to start, at most 100.").
 - A section "Shared file uploads" (Kingsley, 2026-12-08): a facts row with the `folder` icon, "HQ shared files", and under it in small `fg-muted` "In the HQ shared drive · as files@app.aposdsu.org", then a small default "Choose folder…" button. It opens Google's picker for folders, signed in as HQ's files account, so the system admin chooses once where uploads go. Before a folder is chosen: "Not set up yet. Uploads to shared files are off until you choose a folder." in `attention-fg`. Saved at once, with the toast "Saved."
-- Errors: "Enter a quality from 50 to 100.", "Enter a cap of 5 MB or less. Bigger images fail on phones.", "Enter a longest side from 640 to 4,096 pixels."
+- Errors: "Enter a quality from 50 to 100.", "Enter a cap of 5 MB or less. Bigger images fail on phones.", "Enter a document cap from 1 to 100 MB.", "Enter a longest side from 640 to 4,096 pixels."
 - Under the sections, a small `fg-muted` line: "Changes apply to new uploads. Files already stored don't change." and a "Put back the defaults" link, which fills in the starting values (still saved with the button).
 
 **Two-step sign-in**. A form. Each of the two settings has three values (Kingsley, 2026-12-04): Off (no one is asked), Optional (each person can turn it on for themselves in Settings › Account) and Required. Both start Off.
@@ -3039,7 +3081,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 
 **What it's for** (Kingsley, 2026-12-09: "Do you understand the difference between Membership and Reports?"): changing member data, and nothing else. It's the one place officers edit the chapter's member records, alone or many at once (an officer can still change one member's sign-in email from that member's profile, below). Anything that reports on members (progress, money, who's behind, missing fields) is in Reports (Layout › Reports), never here.
 
-**Who sees it.** "Membership" (`user-plus`; called Members and invitations until Kingsley, 2026-12-09) in the Officer group (Kingsley, 2026-12-08; More on phones and tablets, the sidebar on desktop), for anyone with "invite members", "manage the roster", "remove members" or "delete an account". Each tab, button and menu item shows only with its permission and while its feature switch is on:
+**Who sees it.** "Membership" (`user-plus`; called Members and invitations until Kingsley, 2026-12-09) in the Officer group (Kingsley, 2026-12-08; More on phones and tablets, the sidebar on desktop), for anyone with "invite members", "manage the roster", "remove members", "delete an account" or "Change a member's status" (someone with only the last sees the Members tab and changes statuses there). Each tab, button and menu item shows only with its permission and while its feature switch is on:
 
 | Part | Permission | Switch |
 |---|---|---|
@@ -3048,7 +3090,8 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 | Edit table (editing the officer table), Edit… (bulk) | manage the roster | `roster` |
 | Editing the Bigs and Littles columns | Edit the family tree | `family-tree` |
 | What PNMs see | Manage families | `family-tree` |
-| Graduate (bulk action), Graduation order | manage the roster (Graduation order: admins) | `graduation` |
+| Graduate (bulk action) | Change a member's status (the executive board, to start) | `graduation-order` |
+| Graduation order (in Settings › Chapter › Account types) | Change chapter settings (admins) | `graduation-order` |
 | Changing a member's status (the officer table's Status column, Edit…) | Change a member's status (the executive board, to start) | `roster` |
 | Timeline box, Add note, Delete note | everyone who can open the profile (notes: manage the roster; Delete note: only the officer who wrote it) | `member-timeline` |
 | Remove from chapter, Restore, Removed tab | remove members | `remove-members` |
@@ -3210,8 +3253,8 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
   - joining: `user-plus`, "Joined the chapter", with "Sep 14, 2024 · Fall 2024 PNM class". Always the last entry;
   - note: `sticky-note`, the note in body type (it wraps, up to 12 lines, then "Show all"), with "Mar 3 · Priya Raman" under it and a default "Private" label on the right (on phones the label, and the delete button, sit on that second line instead, so the note gets the row's full width). Shown only to people who manage the roster. On a note you wrote, a small invisible icon button (`trash-2`, "Delete note") follows the label; other officers' notes have none.
   Within a term, entries are newest first by date. On the same date, notes come first, then positions, then the account type. Dates are in the chapter's time zone.
-- **Add note:** with "manage the roster", the box header's aside is a small default "Add note" (`plus`). It opens a dialog (a sheet on phones), "Add a note to Jordan's timeline": "Date" (today to start) and "Note" (textarea), with the hint "Only officers who manage the roster see notes." A green "Add note" ("Adding…") and a default "Cancel". Then the toast "Note added."
-- **Delete note?** Only the officer who wrote a note can delete it. The confirmation pattern: "Delete this note?", "It comes off Jordan's timeline for everyone. The audit log keeps a record that you deleted it.", a danger "Delete note" ("Deleting…") and a default "Cancel". Then the toast "Note deleted." Notes can't be edited: to correct one, delete it and add a new note.
+- **Add note:** with "manage the roster", the box header's aside is a small default "Add note" (`plus`). It opens a dialog (a sheet on phones), "Add a note to Jordan's timeline": "Date" (today to start) and "Note" (textarea), with the hint "Only officers who manage the roster see notes." A green "Add note" ("Adding…") and a default "Cancel". Then the toast "Note added." Failed: "Couldn't add the note. Try again." as a danger flash at the top of the dialog, which stays open with the note still in it.
+- **Delete note?** Only the officer who wrote a note can delete it. The confirmation pattern: "Delete this note?", "It comes off Jordan's timeline for everyone. The audit log keeps a record that you deleted it.", a danger "Delete note" ("Deleting…") and a default "Cancel". Then the toast "Note deleted." Failed: "Couldn't delete the note. Try again." as a danger flash at the top of the confirmation, and the note stays. Notes can't be edited: to correct one, delete it and add a new note.
 - **Long timelines:** after 12 entries, a link row "Show earlier entries".
 - **Loading:** the header and 3 skeleton rows.
 
@@ -3692,20 +3735,19 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 | Dialog (tablet and desktop) | Fades in, rising 8px into the centre | Fades out |
 | Phone sheet | Slides up from the bottom edge, its full height | Slides back down |
 | Phone menu drawer | Slides in from the left edge, its full width | Slides back out to the left |
-| Desktop sidebar sliding out from the icon strip | Slides in from the left over the page | Slides back to the strip |
 | Details panel (desktop's notifications and similar, from the right) | Fades in, moving 24px from the right | Fades out |
 | Desktop Search | Fades in, rising 8px into place | Fades out |
 | Backdrop behind any of these | Fades in over the same 200ms | Fades out with it |
 | Toast | Fades in, rising 8px | Fades out, 150ms |
 | Tooltip | Fades in over 80ms after the pointer rests 400ms; on keyboard focus at once | Disappears at once |
 
-- **Following the finger:** a phone sheet can be dragged down by its grab handle or its header, and the drawer dragged left. Each follows the finger with no lag. Let go past a third of its size, or with a quick flick, and it closes in 150ms; otherwise it slides back in 200ms. A sheet with unsaved changes asks first (Dialog and sheet › Typing is never lost).
-- **Pinning and collapsing the desktop sidebar** is instant. It changes the width of the whole page, so animating it would rewrap every line and table many times over 200ms, which stutters on an older laptop. The sidebar sliding out over the page from the icon strip does animate, since nothing under it moves.
+- **Following the finger:** a phone sheet can be dragged down by its grab handle or its header. It follows the finger with no lag. Let go past a third of its size, or with a quick flick, and it closes in 150ms; otherwise it slides back in 200ms. A sheet with unsaved changes asks first (Dialog and sheet › Typing is never lost).
+- **Expanding and collapsing the desktop sidebar** is instant. It changes the width of the whole page, so animating it would rewrap every line and table many times over 200ms, which stutters on an older laptop.
 - **Nothing waits for motion.** A tap during an opening or closing animation goes through: tapping a menu item as it opens chooses it, and the page under a closing sheet takes taps at once. Pressing Back mid-animation closes it.
-- **Scroll-linked changes** follow the scroll, not a clock: the line under a pinned header fades in over the first 8px scrolled, and the fade at the edge of a scrolling tab row shows only while more is past it.
+- **Scroll-linked changes** follow the scroll, not a clock: the line under a pinned header fades in over the first 8px scrolled, and the fade at the edge of a scrolling tab row shows only while more is past it, and so does the line at the bottom of the sidebar's scrolling middle (The shell › Sidebar).
 - **Loops are only for waiting:** the skeleton's pulse (1.5s), a button's spinner (one turn every 0.8s) and the bar under a check-in code that shrinks as its 20 seconds run out. Nothing else repeats.
 
-**Reduce motion** (the phone's or computer's setting): every transition and animation is instant, slides included, so a sheet or drawer simply appears with its backdrop. Skeletons hold still and spinners stop, and the words ("Saving…", "Still loading…") say something is happening. Dragging a sheet or drawer still follows the finger, since the member is moving it.
+**Reduce motion** (the phone's or computer's setting): every transition and animation is instant, slides included, so a sheet or drawer simply appears with its backdrop. Skeletons hold still and spinners stop, and the words ("Saving…", "Still loading…") say something is happening. Dragging a sheet still follows the finger, since the member is moving it.
 
 **Never:** bounce or overshoot, parallax, a page sliding in when it opens, motion longer than 300ms (loops aside), animating a page's width or anything that makes text rewrap, or motion that's the only sign something happened (the toast or the change itself says it).
 
@@ -3763,9 +3805,11 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 |---|---|---|---|
 | Within limit | success "Within limit" | blue | muted: when it resets ("Resets Apr 1"), or "No monthly reset" |
 | Runs out early (on pace to pass the limit before it resets) | danger "Runs out early" | red | danger 600: "Runs out Mar 24 at this pace". Under the row, a small muted line with the cost: "The paid plan would cost about $6.40 for the rest of March." |
+| Limit reached (used up before it resets) | danger "Limit reached" | red, full | danger 600: when it's back, "Back at midnight" (Email), "Back at 4:00 PM" (Background jobs) or "Back Apr 1" (Database). It replaces "Runs out around…", which never shows once the limit is reached. Email adds a small muted line under the row: "HQ is holding emails and sends them then." |
 | Couldn't read | default "Couldn't read" | none | No figures. A small muted line, "{Service} didn't answer. The rest of this page still works.", and a small default "Try again" button |
 
-- **Accessible name:** `role="meter"`, with the words in `aria-valuetext`: "Compute hours, 71.3 of 100 used, runs out early".
+- **Accessible name:** `role="meter"`, with the words in `aria-valuetext`: "Compute hours, 71.3 of 100 used, runs out early" (or "…, limit reached").
+- **File storage has no reset,** so it never reads Limit reached: past 100% its attention label reads "Over the free limit" ("104% used"), keeping the cost line, because R2 goes on storing and charges for it.
 - **Loading:** each meter reads on its own. While it reads, its row is a skeleton (the name line and the bar), so a slow service never holds up the rest of the page.
 
 ### Status label (shadcn `Badge`, outline)
@@ -3781,8 +3825,8 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 | Variant | Words |
 |---|---|
 | success | On pace, Approved, Paid, Sent, Accepted, Connected, On, Within budget, Checked in, On (two-step sign-in), Ready, Within limit |
-| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Bad email, Missing name, Duplicate, Email bounces, Banner (an Urgent banner, on Manage announcements) |
-| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending, Expired, Near the limit, Not paid, To review, Clash, Missing fields, Important (an announcement), Banner (a Warning banner, on Manage announcements) |
+| danger | Behind, Can't meet, Overdue, Sent back, Cancelled, No longer available, Disconnected, Over budget, Runs out early, Limit reached, Bad email, Missing name, Duplicate, Email bounces, Banner (an Urgent banner, on Manage announcements) |
+| attention | Waiting for approval, Due soon (7 days or fewer), Waiting list, Proposed, Sending, Expired, Near the limit, Over the free limit, Not paid, To review, Clash, Missing fields, Important (an announcement), Banner (a Warning banner, on Manage announcements) |
 | done | Met, Done, Closed, Picked up, Attended |
 | accent | Signed up, You, Current, Public (a blog post), Featured (a blog post), Banner (a Notice banner, on Manage announcements) |
 | requirement | requirement names and credit ("Service 3h", "Fellowship 1"), each in its requirement's color |
@@ -3822,10 +3866,10 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 Every button has at least a 44×44px tap area on phones and tablets, even when it looks smaller (see Layout › Touch targets). The padding is the same for every variant at a size: a 40px default button has 16px, like the green one. An icon before the label is 16px, 8px from the text.
 
 **Variants:**
-- **Primary:** `button-primary`, white text, a `rgba(31,35,40,0.15)` border (dark: `rgba(240,246,252,0.1)`), `button-primary-hover` on hover. One per screen.
+- **Primary:** `button-primary`, white text, a `rgba(31,35,40,0.15)` border (dark: `rgba(240,246,252,0.1)`), `button-primary-hover` on hover. One per screen. Dark hover is `#196C2E` (2026-12-16), a step darker than the button, as the danger button's hover is: the lighter `#29903B` it replaced measured 4.08:1 under white text.
 - **Default:** `button-default`, `button-default-fg` text, `border-default`, `control-hover` on hover. Icons in it are `fg-muted`.
 - **Danger:** `button-danger` with white text and the primary's border, `button-danger-hover` on hover (darker in both modes: a lighter red fails 4.5:1 with white in dark). Used only as the final button of a confirmation.
-- **Danger outline:** a default button with `danger-fg` text, for starting something destructive ("Delete event…", which then confirms).
+- **Danger outline:** a default button with `danger-fg` text, for starting something destructive ("Delete event…", which then confirms). Dark `danger-fg` is `#FF6A69` (2026-12-15), lighter than the `#F85149` it replaced, which measured 4.44:1 on the default button and 4.19:1 on its hover; the `danger-border` token (`#F8514966`) and `progress-fill-danger` keep `#F85149`, since a fill or a border needs only 3:1. Anything drawn in `danger-fg` itself, such as the rejected segment border, takes the new value.
 - **Invisible:** no background or border, `fg-default` text, `control-hover` on hover. For secondary actions in toolbars and side columns.
 - **Link:** `link` color, underline on hover.
 - **Icon button:** square at its size (32px on desktop, 40px on phones and tablets), invisible style, with an `aria-label`.
@@ -3944,6 +3988,8 @@ What a pasted link looks like when the page it opens says what it is (its social
 - Two or more errors: a danger flash at the top ("Fix 2 problems before saving.") listing each as a link to its field, plus each message under its field. On phones and tablets each link in the list has a 44px-tall tap area (padding, not a bigger font).
 - Error messages name the problem and the fix: "Enter an end time after the start time.", "Enter an email address, like name@example.com." Others found with the test data (2026-12-08): "Enter a phone number with 10 digits, like 619 555 0134.", "Write the announcement before posting it.", and for a repeating event's end date ("Repeats … until") "Pick an end date after the first one."
 - **Saved:** a toast ("Saved."), and the page stays where it is.
+- **Saving:** the button's loading state (Buttons › Loading): "Saving…", or "Adding…", "Creating…", "Deleting…" after its own verb, until the answer comes back.
+- **Failed to save** (the connection or the server, not a wrong field): the error toast "Couldn't save. Try again." (or "Couldn't add the note. Try again.", "Couldn't delete the note. Try again.", after the button's verb), and the form keeps everything typed. Inside a dialog or sheet the same words are a danger flash at the top of its body (Toast › Never over what it announces).
 
 ### Picker (choosing members, groups, positions, account types or events)
 Used wherever a form picks people or events: position holders, grants, admins, event chairs, task and announcement audiences, credit added by hand, overrides, and linked events.
@@ -3967,6 +4013,7 @@ Used wherever a form picks people or events: position holders, grants, admins, e
 
 ### Chosen list (what a picker has picked)
 - **Where:** a box 8px under a picker that chooses several.
+- **Inside a box** (the picker is itself in a box, as on the system admin's Admins page): no box of its own. Its rows are the box's rows, under a full-width `border-muted` line, running the box's full width with the x at the box's right edge, however narrow the picker field above them is.
 - **Rows:** 56px on phones and tablets, 44px on desktop. The avatar or square, the name, a small muted line with its kind and size ("Account type · 18 members", "Group · 6 members", "Member"), and an x icon button on the right, `aria-label` "Remove PNMs".
 - **Audience count:** when the list is an audience (tasks, announcements, grants), a small `fg-muted` line 8px under the box: "Covers 23 members", counting each person once.
 - **Empty:** no box, only the field.
@@ -4273,7 +4320,7 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
 - **Desktop and tablet:** a dialog 640px wide (never wider than the screen less 24px each side), its top 15% of the window's height from the top, so the results grow downward without the field moving. `canvas`, 12px radius, overlay shadow, the dialog backdrop. On tablets it's centred right of the rail, like the tablet dialog. At most 70% of the window tall; the results scroll and the field stays.
   - **Field row:** 48px on desktop, 56px on tablets, a 16px `search` icon in `fg-muted` 16px from the left, then the field with no border of its own, body type, placeholder "Search members, groups, events and pages". A 1px `border-default` line under the row. At its right end: on desktop a small "Esc" key hint (small type, `fg-muted`, 1px `border-default`, 4px radius, 2px 6px padding); on tablets an x icon button (40px, `aria-label` "Close").
   - **Footer, desktop only:** 36px, `canvas-subtle`, a top border, small `fg-muted`: "↑↓ to move · Enter to open · Esc to close".
-- **Phone:** full screen, `canvas`, with no backdrop or radius. The top row is 56px, like the app bar: a 40px search field (with its `search` icon) filling the row, then an invisible "Cancel" button 8px after it. The field's placeholder is the short "Search HQ", since the full one doesn't fit at 390px; the hint under the recent searches says what it finds. The results fill the rest and scroll above the on-screen keyboard.
+- **Phone:** full screen, `canvas`, with no backdrop or radius. The top row is 56px, like the app bar: a 40px search field (with its `search` icon) filling the row, then an invisible "Cancel" button 8px after it. The field's placeholder is the short "Search" (2026-12-15, as the drawer's Search button), since the full one doesn't fit at 390px; the hint under it says what it finds. The results fill the rest and scroll above the on-screen keyboard.
 - **Results** come as the member types (from the first letter, after a 150ms pause), in groups, in this order, leaving out a group with nothing in it:
   1. **Members:** a 24px avatar (32px on phones and tablets), the preferred name and last name, and the status in small `fg-muted` at the row's right end ("Active", "Potential New Member", "Alum"). Finds a member by name, preferred name, or email where the person may see emails. Opens the member's profile.
   2. **Groups and positions:** the `network` icon, the name, and "Group" or "Position" in small `fg-muted` at the right end. Opens its page in Groups and positions.
@@ -4282,14 +4329,14 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
   - **Headings:** small type, 600, `fg-muted`, 12px above (the first 8px) and 4px below, inset to line up with the rows' icons.
   - **Rows:** 36px on desktop and 44px on phones and tablets, or 52px and 56px with a date line. 8px side padding, 6px radius, 8px from the dialog's edges, a 16px icon or the avatar 8px from the text. The matched letters are 600 in `fg-default`; the rest of the name is 400.
   - **At most 5 per group.** (Kingsley, 2026-12-08: this replaces "Show all", which expanded a group inside the overlay.) The last row of the results, after the groups, is "See all results for "budget"" (`search` icon, `link` color), opening the Search results page (Screens designed so far › Search results page) with the query and the overlay's choices. Enter with no row selected (the member moved the selection off the first row with ↑) opens it too.
-  - **The selected row** has a `control-hover` background. The first result is selected as results arrive; the arrow keys move the selection (and scroll it into view), Enter opens it, and the pointer selects whatever it rests on. Opening a result closes Search and saves the text to the member's recent searches.
+  - **The selected row** has a `control-hover` background. The first result is selected as results arrive; the arrow keys move the selection (and scroll it into view), Enter opens it, and the pointer selects whatever it rests on. Opening a result closes Search.
   - **Only what the person may see:** a page they can't open, an event hidden from them, a member field they may not see, or anything their permissions leave out never appears, not even as a count.
 - **What to search** (Kingsley, 2026-12-08: announcements and blog posts are searched on their own pages, and Search leaves them out unless asked): a row of filter choices under the field row, 8px 16px padding (12px 16px on phones), scrolling sideways on phones rather than wrapping: "Members", "Groups and positions", "Events", "Pages", "Announcements", "Blog posts" (Blog posts only while the blog is on). Each is a toggle chip: 32px tall (a 44px tap area on phones and tablets), full radius, small type; on, `accent-muted` background, a 1px `accent-emphasis` border, a 12px `check` and `fg-default` text, with `aria-pressed="true"`; off, `button-default` with a 1px `border-default` and `fg-muted` text.
   - The first four are on to start; Announcements and Blog posts are off. The choices reset to that each time Search opens.
   - Turning one on adds its results as their own group, after Pages: **Announcements** (`megaphone`, the first words of the text, and "Diego Flores · Mon, Mar 15" in small `fg-muted` under it; opens Announcements at it) and **Blog posts** (`newspaper`, the title, and "Jordan Lee · Mar 12" under it; opens the post). Turning one off takes its group away. Turning all off shows "Choose what to search." in the no-match style.
   - **The "include" line:** when a search finds nothing in the groups that are on, and Announcements or Blog posts is off but would match, a small `fg-muted` line under "Nothing matches", centred: "2 announcements match. Include announcements" (or "1 blog post matches. Include blog posts"), the last words a link that turns that filter on. With both: two lines.
   - **Counts and results never reveal hidden content:** they count and show only what that member may read. Announcements for the executive board, and blog posts that are drafts, submitted, scheduled or unpublished, are left out unless the member can see them.
-- **Nothing typed yet:** "Recent" (a heading) and up to 5 of the member's recent searches, newest first, each a row with a 16px `clock` icon and the text, and an x icon button at its right end (on hover on desktop, always on phones and tablets) that removes it (`aria-label` "Remove from recent searches"). Choosing one types it into the field. Under them, or alone when there are none, a hint in small `fg-muted`, 16px padding: "Try a name, a group, an event or a page."
+- **Nothing typed yet:** a hint alone, in small `fg-muted`, 16px padding: "Try a name, a group, an event or a page." Search keeps no list of recent searches (2026-12-15).
 - **No match:** one line centred, 32px padding, `fg-muted`: "Nothing matches "{text}"." The text the member typed is shown as typed, cut short with an ellipsis after 40 characters.
 - **Loading** (only if results take longer than 300ms): a skeleton heading and three skeleton rows in each group's place (see Loading). Earlier results stay up while new ones load.
 - **Error:** "Couldn't search right now." in `fg-muted`, with a default "Try again" button under it. Offline: "You're offline. Search needs a connection."

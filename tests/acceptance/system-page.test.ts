@@ -68,7 +68,10 @@ afterEach(async () => {
 const PERIOD = "2027-02-01T00:00:00.000Z";
 const NOW = "2027-02-11T00:00:00.000Z";
 const HOUR = 3_600_000;
-const ENV = { NEON_API_KEY: "neon-key-abc", NEON_PROJECT_ID: "proj-test-123" };
+const ENV = {
+  NEON_API_KEY: "neon-key-abc",
+  NEON_PROJECT_ID: "proj-test-123",
+};
 
 type Neon = { hours: number; bytes?: number; periodStart?: string };
 
@@ -471,5 +474,314 @@ describe("System page: who can see it", () => {
     expect(list.PERMISSIONS.map((x: { name: string }) => x.name)).not.toContain(
       "see-the-system-page",
     );
+  });
+});
+
+// --- email, background jobs, file storage and Google -------------------------
+//
+// Assumptions the build must meet, added to readSystemPage's result:
+//   emails:  { read: false }
+//            | { read: true, used, limit: 2000,
+//                status: "within-limit" | "runs-out-early", runsOutAt: Date | null }
+//   jobs:    { read: false }
+//            | { read: true, used, limit: 1000, status, runsOutAt: Date | null,
+//                resetsAt: Date }            // the next midnight UTC
+//   storage: { read: false }
+//            | { read: true, usedBytes, limitBytes: 10_000_000_000,
+//                status: "within-limit" | "near-limit" }
+//   google:  { read: false }
+//            | { read: true,
+//                accounts: what loadGoogleStatus returns (sending, calendar),
+//                waiting: { emails, calendarChanges, oldestAt: Date | null } }
+//   needsLook kinds, in the boxes' order: compute-runs-out | database-unreadable,
+//     emails-run-out | emails-unreadable, jobs-run-out | jobs-unreadable,
+//     storage-near-limit | storage-unreadable,
+//     sending-disconnected, calendar-disconnected | google-unreadable,
+//     backup-overdue
+// Already at a limit, runsOutAt is the moment of reading.
+// server/system-page.ts also exports storageFigures(usedBytes), the storage
+// meter's figures, such as "840 MB of 10 GB". Jobs are the day's row in
+// job_calls (UTC day, one per call QStash makes to HQ, retries included).
+
+type World = Awaited<ReturnType<typeof world>>;
+
+// Emails: the chapter's day starts 08:00Z; 20:00Z is noon, twelve hours in.
+const NOON = "2027-02-10T20:00:00.000Z";
+// Jobs: QStash's day is UTC, so 12:00Z is twelve hours in.
+const UTC_NOON = "2027-02-10T12:00:00.000Z";
+
+async function readAll(w: World) {
+  return w.read({ db: w.db, fetch: usage({ hours: 5 }).fetch, env: ENV });
+}
+
+/** `calls` counted on the UTC day `day`. */
+async function called(w: World, calls: number, day = "2027-02-10") {
+  await w.client.query(`insert into job_calls (day, calls) values ($1, $2)`, [
+    day,
+    calls,
+  ]);
+}
+
+/** A world with a fresh backup, so the summary holds only what a test causes. */
+async function quiet(at = NOON) {
+  const w = await world(at);
+  await w.db
+    .insert(w.s.backups)
+    .values({ objectKey: "b.sql.gpg", finishedAt: new Date(at) });
+  return w;
+}
+
+async function sent(w: World, n: number, at: string) {
+  await w.client.query(
+    `insert into email_sends (job_key, address, kind, sent_at)
+     select $3, 'p' || i || '@example.test', 'test', $2::timestamptz
+     from generate_series(1, $1::int) i`,
+    [n, at, `job-${at}`],
+  );
+}
+
+async function files(
+  w: World,
+  sizes: number[],
+  state: { confirmed?: boolean; deleted?: boolean } = {},
+) {
+  for (const size of sizes)
+    await w.client.query(
+      `insert into stored_files (key, bucket, kind, size, content_type, confirmed_at, deleted_at, delete_reason, belongs_to_type, belongs_to_id)
+       values (gen_random_uuid()::text, 'b', 'k', $1, 'image/png', $2, $3, $4, 't', 'i')`,
+      [
+        size,
+        state.confirmed === false ? null : NOON,
+        state.deleted ? NOON : null,
+        state.deleted ? "test" : null,
+      ],
+    );
+}
+
+const near = (actual: Date, iso: string) =>
+  expect(Math.abs(actual.getTime() - Date.parse(iso))).toBeLessThan(60_000);
+
+describe("System page: email", () => {
+  it("Confirm emails are counted since midnight in the chapter's time zone, out of 2,000", async () => {
+    const w = await quiet();
+    await sent(w, 7, "2027-02-10T07:59:00.000Z"); // yesterday, 11:59 PM
+    await sent(w, 120, "2027-02-10T08:01:00.000Z");
+    const page = await readAll(w);
+    expect(page.emails).toEqual({
+      read: true,
+      used: 120,
+      limit: 2000,
+      status: "within-limit",
+      runsOutAt: null,
+    });
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm emails on pace to pass 2,000 before midnight read Runs out early, with when", async () => {
+    const w = await quiet();
+    await sent(w, 1200, "2027-02-10T09:00:00.000Z");
+    const page = await readAll(w);
+    expect(page.emails.status).toBe("runs-out-early");
+    near(page.emails.runsOutAt, "2027-02-11T04:00:00.000Z"); // 8 PM
+    expect(page.needsLook).toEqual([{ kind: "emails-run-out" }]);
+  });
+
+  it("Confirm no email pace is judged in the day's first 3 hours, unless the limit is already reached", async () => {
+    const at = "2027-02-10T10:00:00.000Z"; // 2 AM
+    const under = await quiet(at);
+    await sent(under, 1000, "2027-02-10T09:00:00.000Z");
+    expect((await readAll(under)).emails.status).toBe("within-limit");
+
+    const full = await quiet(at);
+    await sent(full, 2000, "2027-02-10T09:00:00.000Z");
+    const page = await readAll(full);
+    expect(page.emails.status).toBe("runs-out-early");
+    expect(page.emails.runsOutAt).toEqual(new Date(at));
+  });
+});
+
+describe("System page: background jobs", () => {
+  it("Confirm jobs run today are QStash's calls counted since midnight UTC, out of 1,000, without yesterday's", async () => {
+    const w = await quiet(UTC_NOON);
+    await called(w, 900, "2027-02-09");
+    await called(w, 120);
+    const page = await readAll(w);
+    expect(page.jobs).toEqual({
+      read: true,
+      used: 120,
+      limit: 1000,
+      status: "within-limit",
+      runsOutAt: null,
+      resetsAt: new Date("2027-02-11T00:00:00.000Z"),
+    });
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm a day with no calls yet reads as no jobs run", async () => {
+    const w = await quiet(UTC_NOON);
+    await called(w, 900, "2027-02-09");
+    const page = await readAll(w);
+    expect(page.jobs).toMatchObject({ read: true, used: 0 });
+  });
+
+  it("Confirm jobs on pace to pass 1,000 before the day resets read Runs out early, with when", async () => {
+    const w = await quiet(UTC_NOON);
+    await called(w, 600);
+    const page = await readAll(w);
+    expect(page.jobs.status).toBe("runs-out-early");
+    near(page.jobs.runsOutAt, "2027-02-10T20:00:00.000Z");
+    expect(page.needsLook).toEqual([{ kind: "jobs-run-out" }]);
+  });
+
+  it("Confirm no job pace is judged in the first 3 hours after midnight UTC, unless the limit is already reached", async () => {
+    const at = "2027-02-10T02:00:00.000Z";
+    const under = await quiet(at);
+    await called(under, 500);
+    expect((await readAll(under)).jobs.status).toBe("within-limit");
+
+    const full = await quiet(at);
+    await called(full, 1000);
+    expect((await readAll(full)).jobs.status).toBe("runs-out-early");
+  });
+});
+
+describe("System page: file storage", () => {
+  it("Confirm only confirmed files that aren't deleted count against 10 GB", async () => {
+    const w = await quiet();
+    await files(w, [900_000_000, 500_000_000]);
+    await files(w, [2_000_000_000], { confirmed: false });
+    await files(w, [2_000_000_000], { deleted: true });
+    const page = await readAll(w);
+    expect(page.storage).toEqual({
+      read: true,
+      usedBytes: 1_400_000_000,
+      limitBytes: 10_000_000_000,
+      status: "within-limit",
+    });
+  });
+
+  it("Confirm storage is Near the limit from 80% and not before", async () => {
+    const w = await quiet();
+    await files(w, [2e9, 2e9, 2e9, 1_999_999_999]);
+    expect((await readAll(w)).storage.status).toBe("within-limit");
+    await files(w, [1]);
+    const page = await readAll(w);
+    expect(page.storage.status).toBe("near-limit");
+    expect(page.needsLook).toEqual([{ kind: "storage-near-limit" }]);
+  });
+
+  it("Confirm sizes under 1 GB show in MB and under 1 MB in KB, never as 0.00 GB", async () => {
+    const { storageFigures } = await load("@root/server/system-page.ts");
+    expect(storageFigures(1_400_000_000)).toBe("1.4 of 10 GB");
+    expect(storageFigures(840_000_000)).toBe("840 MB of 10 GB");
+    expect(storageFigures(5_000)).toBe("5 KB of 10 GB");
+  });
+});
+
+/** An outbox row, held for `account` unless another error or a done time is given. */
+async function held(
+  w: World,
+  account: "sending" | "calendar",
+  createdAt: string,
+  opts: { done?: boolean; error?: string } = {},
+) {
+  await w.db.insert(w.s.outbox).values({
+    key: `k-${Math.random()}`,
+    kind: "work",
+    payload: {},
+    lastError: opts.error ?? `HQ's ${account} Google account needs connecting.`,
+    createdAt: new Date(createdAt),
+    doneAt: opts.done ? new Date(NOON) : null,
+  });
+}
+
+async function connect(
+  w: World,
+  account: "sending" | "calendar",
+  brokenAt: string | null,
+) {
+  await w.db.insert(w.s.googleConnections).values({
+    account,
+    email: `${account}@example.test`,
+    refreshToken: "v1.AAAA.AAAA.AAAA",
+    scopes: [],
+    brokenAt: brokenAt ? new Date(brokenAt) : null,
+  });
+}
+
+describe("System page: the Google connection", () => {
+  it("Confirm accounts never connected or working read so, with nothing waiting and nothing to look at", async () => {
+    const w = await quiet();
+    await connect(w, "calendar", null);
+    await held(w, "calendar", "2027-02-01T00:00:00.000Z"); // left from before
+    const page = await readAll(w);
+    expect(page.google.accounts.sending.state).toBe("never");
+    expect(page.google.accounts.calendar.state).toBe("connected");
+    expect(page.google.waiting).toEqual({
+      emails: 0,
+      calendarChanges: 0,
+      oldestAt: null,
+    });
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm broken accounts report when access ended and count the emails and calendar changes held, with the oldest", async () => {
+    const w = await quiet();
+    await connect(w, "sending", "2027-02-09T00:00:00.000Z");
+    await connect(w, "calendar", "2027-02-09T01:00:00.000Z");
+    await held(w, "sending", "2027-02-09T05:00:00.000Z");
+    await held(w, "sending", "2027-02-09T03:00:00.000Z");
+    await held(w, "calendar", "2027-02-09T04:00:00.000Z");
+    await held(w, "sending", "2027-02-01T00:00:00.000Z", { done: true });
+    await held(w, "sending", "2027-02-01T00:00:00.000Z", { error: "500" });
+    const page = await readAll(w);
+    expect(page.google.accounts.sending.state).toBe("broken");
+    expect(page.google.accounts.sending.brokenAt).toEqual(
+      new Date("2027-02-09T00:00:00.000Z"),
+    );
+    expect(page.google.waiting).toEqual({
+      emails: 2,
+      calendarChanges: 1,
+      oldestAt: new Date("2027-02-09T03:00:00.000Z"),
+    });
+    expect(page.needsLook).toEqual([
+      { kind: "sending-disconnected" },
+      { kind: "calendar-disconnected" },
+    ]);
+  });
+});
+
+describe("System page: each reading fails on its own", () => {
+  for (const [part, table] of [
+    ["emails", "email_sends"],
+    ["jobs", "job_calls"],
+    ["storage", "stored_files"],
+    ["google", "google_connections"],
+  ] as const) {
+    it(`Confirm that when the ${part} reading fails, it says couldn't read and the other readings still show`, async () => {
+      const w = await quiet();
+      await w.client.query(`alter table ${table} rename to ${table}_gone`);
+      const page = await readAll(w);
+      expect(page[part]).toEqual({ read: false });
+      for (const other of ["database", "emails", "jobs", "storage", "google"])
+        if (other !== part) expect(page[other]?.read, other).toBe(true);
+      expect(page.needsLook).toEqual([{ kind: `${part}-unreadable` }]);
+    });
+  }
+
+  it("Confirm the summary lists everything that needs a look in the boxes' order", async () => {
+    const w = await world(NOON); // no backup at all, so that is overdue too
+    await sent(w, 2000, "2027-02-10T09:00:00.000Z");
+    await called(w, 1000);
+    await files(w, [2e9, 2e9, 2e9, 2e9, 6e8]);
+    await connect(w, "sending", "2027-02-09T00:00:00.000Z");
+    const page = await readAll(w);
+    expect(page.needsLook.map((n: { kind: string }) => n.kind)).toEqual([
+      "emails-run-out",
+      "jobs-run-out",
+      "storage-near-limit",
+      "sending-disconnected",
+      "backup-overdue",
+    ]);
   });
 });

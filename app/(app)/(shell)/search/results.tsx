@@ -214,7 +214,7 @@ export function SearchResults({
           )}
         </label>
       </form>
-      {/* Placeholder copy. The field searches without JavaScript; the
+      {/* The field searches without JavaScript; the
           choices, Sort and Filter don't, so say so (as Settings does). */}
       <noscript>
         <p className="rounded-md border border-border-default bg-canvas-subtle px-3 py-2">

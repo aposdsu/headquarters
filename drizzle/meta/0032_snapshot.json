@@ -1,6 +1,6 @@
 {
-  "id": "fd80d3ae-df31-4703-b3ef-7ec9bc54d39f",
-  "prevId": "8f6299a0-92b0-4c17-98ce-afa161ba586d",
+  "id": "ac53a4fa-a85c-4706-b4cd-f89359455fe4",
+  "prevId": "1658b462-2b52-4b0d-8ca7-5bf4b4cc6c5f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -40,6 +40,19 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "graduation_place": {
+          "name": "graduation_place",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "graduates_to": {
+          "name": "graduates_to",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "deleted_at": {
           "name": "deleted_at",
@@ -281,6 +294,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "actor_kind": {
+          "name": "actor_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "action": {
           "name": "action",
           "type": "text",
@@ -364,7 +383,16 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "audit_log_actor_kind": {
+          "name": "audit_log_actor_kind",
+          "value": "\"audit_log\".\"actor_kind\" in ('member', 'system-admin', 'developer', 'hq')"
+        },
+        "audit_log_actor_matches": {
+          "name": "audit_log_actor_matches",
+          "value": "\"audit_log\".\"actor_kind\" is null or (\"audit_log\".\"actor_kind\" = 'member') = (\"audit_log\".\"actor_member_id\" is not null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.backups": {
@@ -1334,61 +1362,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.member_account_type_changes": {
-      "name": "member_account_type_changes",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "changed_on": {
-          "name": "changed_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "member_account_type_changes_member_id_members_id_fk": {
-          "name": "member_account_type_changes_member_id_members_id_fk",
-          "tableFrom": "member_account_type_changes",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "member_account_type_changes_term_id_terms_id_fk": {
-          "name": "member_account_type_changes_term_id_terms_id_fk",
-          "tableFrom": "member_account_type_changes",
-          "tableTo": "terms",
-          "columnsFrom": ["term_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "member_account_type_changes_member_id_term_id_pk": {
-          "name": "member_account_type_changes_member_id_term_id_pk",
-          "columns": ["member_id", "term_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.member_account_types": {
       "name": "member_account_types",
       "schema": "",
@@ -1555,91 +1528,6 @@
           "columnsFrom": ["member_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.member_notes": {
-      "name": "member_notes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "author_id": {
-          "name": "author_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "noted_on": {
-          "name": "noted_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "member_notes_member_idx": {
-          "name": "member_notes_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "member_notes_member_id_members_id_fk": {
-          "name": "member_notes_member_id_members_id_fk",
-          "tableFrom": "member_notes",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "member_notes_author_id_members_id_fk": {
-          "name": "member_notes_author_id_members_id_fk",
-          "tableFrom": "member_notes",
-          "tableTo": "members",
-          "columnsFrom": ["author_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

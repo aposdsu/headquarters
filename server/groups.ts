@@ -6,12 +6,14 @@ import {
   groups,
   members,
   positionHolders,
+  positionOverrides,
   positions,
   roles,
   terms,
 } from "./db/schema.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
 import { loadRoster } from "./members/roster.ts";
+import { isPermission, type Permission } from "./permissions/list.ts";
 import type { ProfileViewer } from "./profile-fields.ts";
 
 // What Groups and positions reads. A deleted group or position is left out
@@ -194,6 +196,44 @@ export async function deleteDetail(
     holders: [...names.values()].sort((a, b) => a.name.localeCompare(b.name)),
     grants: granted.map((g) => g.name),
   };
+}
+
+export type PositionOverride = {
+  id: string;
+  permission: Permission;
+  effect: "add" | "take-away";
+  setBy: { id: string; name: string } | null;
+  setAt: Date;
+};
+
+/** A position's overrides, oldest first, with who set each and when. */
+export async function listPositionOverrides(
+  db: Database,
+  positionId: string,
+): Promise<PositionOverride[]> {
+  const rows = await db
+    .select()
+    .from(positionOverrides)
+    .where(eq(positionOverrides.positionId, positionId))
+    .orderBy(asc(positionOverrides.setAt), asc(positionOverrides.id));
+  const names = await loadMemberNames(
+    db,
+    rows.flatMap((r) => (r.setByMemberId ? [r.setByMemberId] : [])),
+  );
+  return rows.flatMap((r) => {
+    // A name dropped from the list in code no longer means anything.
+    if (!isPermission(r.permission)) return [];
+    const by = r.setByMemberId ? names.get(r.setByMemberId) : undefined;
+    return [
+      {
+        id: r.id,
+        permission: r.permission,
+        effect: r.effect,
+        setBy: by ? { id: by.id, name: by.name } : null,
+        setAt: r.setAt,
+      },
+    ];
+  });
 }
 
 /** Who created a group or position, and when, from its audit log entry. */

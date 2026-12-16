@@ -119,7 +119,7 @@ export function CellEditor({
         <option value="" disabled={column.id === "status"}>
           —
         </option>
-        {column.options?.map((o) => (
+        {(column.editOptions ?? column.options)?.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>

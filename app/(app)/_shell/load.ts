@@ -26,7 +26,10 @@ import { invitationsOpen } from "@/server/onboarding";
 import { newCount } from "@/server/notifications/read";
 import { can } from "@/server/permissions/check";
 import { setupFinished } from "@/server/setup";
-import { memberSeesSystemPage } from "@/server/system-access";
+import {
+  memberChangesSwitches,
+  memberSeesSystemPage,
+} from "@/server/system-access";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
@@ -47,6 +50,8 @@ export type Shell = {
   testing: Feature[];
   /** Whether "Your profile" shows: profiles are behind the roster switch. */
   profileOn: boolean;
+  /** Whether "Report a bug" shows in the menu. */
+  bugReports: boolean;
   member: { name: string; initials: string; email: string };
   /** The bell: how many notifications are new, or null with the feature off (no bell). */
   notifications: { count: number } | null;
@@ -105,6 +110,8 @@ export async function loadShell(): Promise<Shell | null> {
         isOn: (f) => on.has(f),
         canSeeSystemPage:
           access.isAdmin && (await memberSeesSystemPage(db, actor.memberId)),
+        canChangeSwitches:
+          access.isAdmin && (await memberChangesSwitches(db, actor.memberId)),
         setupPending:
           access.isAdmin &&
           on.has("chapter-setup") &&
@@ -114,6 +121,7 @@ export async function loadShell(): Promise<Shell | null> {
     ),
     testing: await testingFeatures(db, access),
     profileOn: on.has("roster"),
+    bugReports: on.has("bug-reports"),
     member: {
       name: memberName(member),
       initials: memberInitials(member),
@@ -147,6 +155,7 @@ export async function loadSystemShell(email: string): Promise<Shell> {
     menu: SYSTEM_MENU,
     testing: [],
     profileOn: false,
+    bugReports: false,
     member: { name: "System admin", initials: "SA", email },
     notifications: null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",

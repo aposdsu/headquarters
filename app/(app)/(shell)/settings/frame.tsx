@@ -63,6 +63,10 @@ const FORM_PAGES: Record<string, string> = {
   "/settings/account/two-step/change": "Change authenticator app",
   "/settings/account/two-step/codes": "Save your new backup codes",
   "/system/settings/two-step": "Two-step sign-in",
+  "/system/settings/alerts/database-hours": "Database hours",
+  "/system/settings/alerts/emails": "Emails sent today",
+  "/system/settings/alerts/jobs": "Jobs run today",
+  "/system/settings/alerts/storage": "Files stored",
 };
 
 /** The groups under their headings, You before Chapter, leaving out empty ones. */
@@ -151,8 +155,8 @@ export function SettingsFrame({
               {title}
             </h2>
           )}
-          {/* Placeholder copy. The forms here need JavaScript, so say so
-              instead of letting a save do nothing (agency:system-design). */}
+          {/* The forms here need JavaScript, so say so
+              instead of letting a save do nothing. */}
           <noscript>
             <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
               Settings need JavaScript. Turn it on in your browser to make

@@ -18,6 +18,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
 
 // New tables go here; run `pnpm db:generate` to write the migration. Changes
@@ -267,6 +268,11 @@ export const accountTypes = pgTable(
     buildsOnId: uuid("builds_on_id").references(
       (): AnyPgColumn => accountTypes.id,
     ),
+    // The place in the graduation order, or null when it isn't in it.
+    graduationPlace: integer("graduation_place"),
+    // The type "Graduate members" gives. With none marked, the last in the
+    // order.
+    graduatesTo: boolean("graduates_to").notNull().default(false),
     // Deleting a type that past terms used only sets this, so those terms'
     // records keep it. A deleted type is gone from every list, and its
     // name can be used again.
@@ -435,6 +441,38 @@ export const grants = pgTable(
   ],
 );
 
+/**
+ * One permission added to or taken away from a single position's holders, on
+ * top of what its roles give. It has no term: it lasts until it's removed.
+ */
+export const positionOverrides = pgTable(
+  "position_overrides",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    positionId: uuid("position_id")
+      .notNull()
+      .references(() => positions.id, { onDelete: "cascade" }),
+    // A name from server/permissions/list.ts.
+    permission: text("permission").notNull(),
+    effect: text("effect", { enum: ["add", "take-away"] }).notNull(),
+    setByMemberId: uuid("set_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    setAt: timestamp("set_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "position_overrides_effect",
+      sql`${t.effect} in ('add', 'take-away')`,
+    ),
+    // Adding and taking away the same permission at once means nothing.
+    unique("position_overrides_once").on(t.positionId, t.permission),
+  ],
+);
+
 /** The admin role: given by name, to anyone with an account, with no term. */
 export const admins = pgTable("admins", {
   memberId: uuid("member_id")
@@ -481,11 +519,16 @@ export const auditLog = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
-    // Null only when a developer ran a command. A member with
-    // entries can't be deleted, so their changes never read as a developer's.
+    // Null when no member made the change; actorKind says who did. A member
+    // with entries can't be deleted, so their changes never lose their name.
     actorMemberId: uuid("actor_member_id").references(() => members.id, {
       onDelete: "restrict",
     }),
+    // Who made the change: a member, the system admin, a developer's command
+    // or HQ itself (a timed rule). Null only on entries written by code from
+    // before this column; those with no member read as the system admin, as
+    // they did then.
+    actorKind: text("actor_kind", { enum: ACTOR_KINDS }),
     action: text("action").notNull(),
     summary: text("summary").notNull(),
     recordType: text("record_type").notNull(),
@@ -495,6 +538,15 @@ export const auditLog = pgTable(
   (t) => [
     index("audit_log_at_idx").on(t.at),
     index("audit_log_record_idx").on(t.recordType, t.recordId),
+    check(
+      "audit_log_actor_kind",
+      sql`${t.actorKind} in ('member', 'system-admin', 'developer', 'hq')`,
+    ),
+    // A member's entry names the member; anyone else's names no member.
+    check(
+      "audit_log_actor_matches",
+      sql`${t.actorKind} is null or (${t.actorKind} = 'member') = (${t.actorMemberId} is not null)`,
+    ),
   ],
 );
 
@@ -1150,6 +1202,55 @@ export const officerTableViews = pgTable("officer_table_views", {
     .$type<{ name: string; filter: unknown }[]>()
     .notNull()
     .default([]),
+});
+
+// The family tree. A family holds lines; a line is a member with no official
+// big and everyone below them through official links, so only who is whose big
+// and which family each line is in are stored.
+
+export const families = pgTable(
+  "families",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [uniqueIndex("families_name_unique").on(sql`lower(${t.name})`)],
+);
+
+export const familyLinks = pgTable(
+  "family_links",
+  {
+    bigId: uuid("big_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    littleId: uuid("little_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // An unofficial link is drawn, but changes neither family nor line.
+    official: boolean("official").notNull().default(true),
+    // The order links were made in: a member's line is that of their first
+    // official big.
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.bigId, t.littleId] }),
+    index("family_links_little_idx").on(t.littleId),
+    check("family_links_not_self", sql`${t.bigId} <> ${t.littleId}`),
+  ],
+);
+
+/** The family a line is in, by the member who starts it. No row: No family. */
+export const lineFamilies = pgTable("line_families", {
+  rootId: uuid("root_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  familyId: uuid("family_id")
+    .notNull()
+    .references(() => families.id, { onDelete: "cascade" }),
 });
 
 // The day a member's account type last changed part way through a term. No

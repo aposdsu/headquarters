@@ -205,8 +205,19 @@ async function saveRow(
   tx: Database,
   actor: Actor,
   row: z.output<typeof rowSchema>,
+  /** Without "Manage the roster" only a status can be changed. */
+  manages: boolean,
 ) {
   const { memberId } = row;
+  if (!manages) {
+    const other = (["email", "positionIds", "answers"] as const).find(
+      (key) => row[key] !== undefined,
+    );
+    if (other) {
+      const field = other === "positionIds" ? "position" : other;
+      throw new Refused(field, FORBIDDEN);
+    }
+  }
   function check<T>(field: string, result: ActionResult<T>): T {
     if (result.ok) return result.data;
     if (result.error === "invalid-input") {
@@ -262,9 +273,11 @@ export async function saveMemberRows(
 ): Promise<SaveRowsResult | null> {
   const rows = rowsSchema.safeParse(input);
   if (!actor || !rows.success) return null;
-  // Every change from the table also needs this, whatever else the row needs.
+  // Every change from the table also needs "Manage the roster", whatever else
+  // the row needs, except a status, which its own permission covers.
   const access = await loadAccess(db, actor.memberId);
-  if (!can(access, "manage-the-roster")) return null;
+  const manages = can(access, "manage-the-roster");
+  if (!manages && !can(access, "change-a-members-status")) return null;
   const result: SaveRowsResult = {
     saved: [],
     failed: [],
@@ -274,7 +287,9 @@ export async function saveMemberRows(
   await db.transaction(async (tx) => {
     for (const row of rows.data) {
       try {
-        const sent = await tx.transaction((one) => saveRow(one, actor, row));
+        const sent = await tx.transaction((one) =>
+          saveRow(one, actor, row, manages),
+        );
         result.saved.push(row.memberId);
         if (sent.invited) result.invited.push(sent.invited);
         if (sent.linked) result.linked.push(sent.linked);

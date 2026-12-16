@@ -15,7 +15,13 @@ export default async function EditDetailsPage({
   await requireFeature("roster");
   const { id } = await params;
   const loaded = await loadForRequest();
-  if (!loaded || !can(loaded.access, "manage-the-roster")) {
+  if (
+    !loaded ||
+    !(
+      can(loaded.access, "manage-the-roster") ||
+      can(loaded.access, "change-a-members-status")
+    )
+  ) {
     return (
       <Page title="Membership" width="form">
         <NoPermission />

@@ -1,10 +1,9 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, isNull, sql } from "drizzle-orm";
+import { recordAudit } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
-  auditLog,
-  featureSwitchAudience,
   featureSwitches,
   groups,
   members,
@@ -12,13 +11,14 @@ import {
 } from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { FEATURES, isFeature } from "./list.ts";
+import { loadAudience, storeSwitch, type SwitchState } from "./store.ts";
 
 // The developers' feature switch command (scripts/switch.ts): lists the
 // switches and changes one when nobody can sign in to the Feature switches
 // page. It has no member behind it, so every change is a developer's.
 
 const STATES = ["off", "some", "everyone"] as const;
-type State = (typeof STATES)[number];
+type State = SwitchState;
 
 const NOTHING_CHANGED = "Nothing was changed.";
 
@@ -42,29 +42,14 @@ export type SwitchRow = {
 };
 
 const KINDS = ["group", "position", "type", "member"] as const;
-type Kind = (typeof KINDS)[number];
-type Target = { kind: Kind; id: string; name: string };
+type Named = (typeof KINDS)[number];
+type Found = { kind: Named; id: string; name: string };
 
 /** Every switch in the code's order, with its state, audience and last change. */
 export async function listSwitches(db: Database): Promise<SwitchRow[]> {
   const [rows, audience, changers] = await Promise.all([
     db.select().from(featureSwitches),
-    db
-      .select({
-        switchName: featureSwitchAudience.switchName,
-        group: groups.name,
-        position: positions.name,
-        type: accountTypes.name,
-        member: memberNameColumns,
-      })
-      .from(featureSwitchAudience)
-      .leftJoin(groups, eq(groups.id, featureSwitchAudience.groupId))
-      .leftJoin(positions, eq(positions.id, featureSwitchAudience.positionId))
-      .leftJoin(
-        accountTypes,
-        eq(accountTypes.id, featureSwitchAudience.accountTypeId),
-      )
-      .leftJoin(members, eq(members.id, featureSwitchAudience.memberId)),
+    loadAudience(db),
     db.select(memberNameColumns).from(members),
   ]);
   const byName = new Map(rows.map((r) => [r.name, r]));
@@ -73,15 +58,7 @@ export async function listSwitches(db: Database): Promise<SwitchRow[]> {
     const row = byName.get(f.name);
     const who = audience
       .filter((a) => a.switchName === f.name)
-      .map((a) =>
-        a.group !== null
-          ? `${a.group} (group)`
-          : a.position !== null
-            ? `${a.position} (position)`
-            : a.type !== null
-              ? `${a.type} (account type)`
-              : `${a.member ? memberName(a.member) : "?"} (member)`,
-      );
+      .map((a) => `${a.name} (${a.kind.replace("-", " ")})`);
     return {
       name: f.name,
       label: f.label,
@@ -118,7 +95,7 @@ export function formatList(rows: SwitchRow[]): string {
 }
 
 /** Finds the one group, position, account type or member a name means. */
-async function resolve(db: Database, text: string): Promise<Target> {
+async function resolve(db: Database, text: string): Promise<Found> {
   const colon = text.indexOf(":");
   const prefix = colon > 0 ? text.slice(0, colon).trim().toLowerCase() : "";
   const kind = KINDS.find((k) => k === prefix);
@@ -127,7 +104,7 @@ async function resolve(db: Database, text: string): Promise<Target> {
     throw new SwitchCommandError(`"${text}" doesn't name anyone.`);
   }
   const kinds = kind ? [kind] : KINDS;
-  const found: Target[] = [];
+  const found: Found[] = [];
   for (const k of kinds) found.push(...(await candidates(db, k, wanted)));
   if (found.length === 0) {
     throw new SwitchCommandError(
@@ -145,9 +122,9 @@ async function resolve(db: Database, text: string): Promise<Target> {
 
 async function candidates(
   db: Database,
-  kind: Kind,
+  kind: Named,
   wanted: string,
-): Promise<Target[]> {
+): Promise<Found[]> {
   switch (kind) {
     case "group":
       return (
@@ -200,16 +177,6 @@ async function candidates(
   }
 }
 
-const COLUMN: Record<
-  Kind,
-  "groupId" | "positionId" | "accountTypeId" | "memberId"
-> = {
-  group: "groupId",
-  position: "positionId",
-  type: "accountTypeId",
-  member: "memberId",
-};
-
 /**
  * Sets one switch to off, some people or everyone, and records it in the audit
  * log as a developer's change. "some" replaces who it's on for; off and
@@ -243,48 +210,36 @@ export async function changeSwitch(
   const label = FEATURES.find((f) => f.name === name)!.label;
 
   await db.transaction(async (tx) => {
-    const targets: Target[] = [];
+    const targets: Found[] = [];
     for (const text of who) targets.push(await resolve(tx, text));
     const at = now();
-    await tx
-      .insert(featureSwitches)
-      .values({
-        name,
-        state: state as State,
-        changedAt: at,
-        changedByMemberId: null,
-      })
-      .onConflictDoUpdate({
-        target: featureSwitches.name,
-        set: { state: state as State, changedAt: at, changedByMemberId: null },
-      });
-    if (state === "some") {
-      await tx
-        .delete(featureSwitchAudience)
-        .where(eq(featureSwitchAudience.switchName, name));
-      // The same name twice is one person, group or position.
-      const unique = new Map(targets.map((t) => [`${t.kind}:${t.id}`, t]));
-      await tx.insert(featureSwitchAudience).values(
-        [...unique.values()].map((t) => ({
-          switchName: name,
-          [COLUMN[t.kind]]: t.id,
-        })),
-      );
-    }
+    await storeSwitch(tx, {
+      name,
+      state: state as State,
+      targets: targets.map(({ kind, id }) => ({
+        kind: kind === "type" ? "account-type" : kind,
+        id,
+      })),
+      at,
+      memberId: null,
+    });
     const result =
       state === "everyone"
         ? "on for everyone"
         : state === "off"
           ? "off"
           : `on for some people (${targets.map((t) => t.name).join(", ")})`;
-    await tx.insert(auditLog).values({
+    await recordAudit(
+      tx,
+      "developer",
+      {
+        action: "feature-switches.change",
+        summary: `A developer turned ${label} ${result}`,
+        recordType: "feature-switch",
+        recordId: name,
+        recordName: label,
+      },
       at,
-      actorMemberId: null,
-      action: "feature-switches.change",
-      summary: `A developer turned ${label} ${result}`,
-      recordType: "feature-switch",
-      recordId: name,
-      recordName: label,
-    });
+    );
   });
 }

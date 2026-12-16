@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { holdSetupState } from "./setup-checklist-helpers";
@@ -308,4 +309,197 @@ test("Confirm a page behind sign-in sends a signed-out visitor to the sign-in ad
   // Sign-in is the home address while signed out (app/(app)/layout.tsx).
   expect(new URL(page.url()).pathname).toBe("/");
   expect(decodeURIComponent(new URL(page.url()).search)).toContain("/tasks");
+});
+
+test("Confirm a collapsed sidebar's first button is Expand sidebar, and choosing it puts the full sidebar back", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Desktop rules");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  await click(page.getByRole("button", { name: "Collapse sidebar" }));
+  const strip = page.getByRole("navigation", { name: "Menu" });
+  const first = strip.getByRole("button").first();
+  await expect(first).toHaveAccessibleName("Expand sidebar");
+  await first.hover();
+  await expect(
+    page.getByRole("tooltip", { name: "Expand sidebar" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "collapsed-expand-sidebar");
+  await click(first);
+  await expect(
+    page.getByRole("button", { name: "Collapse sidebar" }),
+  ).toBeVisible();
+  expect((await strip.boundingBox())!.width).toBeGreaterThan(200);
+});
+
+test("Confirm going Back closes the phone's menu drawer and the tablet's More", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Sets its own phone and tablet widths");
+  await signIn(context, SEEDED.exec);
+  for (const [opener, width, height] of [
+    ["Open menu", 390, 844],
+    ["More", 834, 1100],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const open = page.getByRole("button", { name: opener, exact: true });
+    const sheet = page.getByRole("dialog");
+    // Move to another page inside the app, so Back doesn't reload.
+    await click(open);
+    await click(sheet.getByRole("link", { name: "Members", exact: true }));
+    await expect(page).toHaveURL(/\/members$/);
+    await expect(sheet).toHaveCount(0);
+
+    await click(open);
+    await expect(sheet).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(sheet, `${opener}'s list closes on Back`).toHaveCount(0);
+    await shot(page, testInfo, `back-closes-${width}`);
+  }
+});
+
+/**
+ * Whether a horizontal line in the muted border color is drawn just above the
+ * sidebar's Help link. Read from the pixels, so any way of drawing it counts.
+ */
+async function lineAboveHelp(page: Page): Promise<boolean> {
+  const help = page.getByRole("link", { name: "Help", exact: true });
+  const top = Math.round((await help.boundingBox())!.y);
+  const png = await page.screenshot({
+    clip: { x: 20, y: top - 16, width: 240, height: 16 },
+  });
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const image = await createImageBitmap(
+      new Blob([bytes], { type: "image/png" }),
+    );
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const draw = canvas.getContext("2d")!;
+    draw.drawImage(image, 0, 0);
+    for (let y = 0; y < image.height; y++) {
+      const row = draw.getImageData(0, y, image.width, 1).data;
+      let muted = 0;
+      for (let i = 0; i < row.length; i += 4) {
+        // #DEE3E8, give or take rounding.
+        if (
+          Math.abs(row[i]! - 0xde) <= 2 &&
+          Math.abs(row[i + 1]! - 0xe3) <= 2 &&
+          Math.abs(row[i + 2]! - 0xe8) <= 2
+        )
+          muted++;
+      }
+      if (muted > image.width * 0.95) return true;
+    }
+    return false;
+  }, png.toString("base64"));
+}
+
+test("Confirm a line sits on top of Help while the sidebar's list has more below, and goes at the list's end", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Desktop rules");
+  // Every Officer and Admin page, the setup checklist among them.
+  const release = await holdSetupState(testInfo);
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signIn(context, SEEDED.admin);
+    await page.goto("/");
+    const sidebar = page.getByRole("navigation", { name: "Menu" });
+    const last = sidebar
+      .getByRole("link", { name: "Setup checklist" })
+      .or(sidebar.getByRole("link", { name: "Help", exact: true }))
+      .first();
+    await expect(last).toBeVisible();
+    await expect
+      .poll(() => lineAboveHelp(page), { message: "a line above Help" })
+      .toBe(true);
+    await shot(page, testInfo, "sidebar-more-below");
+
+    // Scroll the list to its end, the way a mouse wheel would.
+    await sidebar.getByRole("link", { name: "Members", exact: true }).hover();
+    await page.mouse.wheel(0, 5000);
+    await expect
+      .poll(() => lineAboveHelp(page), { message: "no line at the end" })
+      .toBe(false);
+    // The last item in the scrolling list is clear of the bottom part.
+    const lastBottom = await sidebar.evaluate((nav) => {
+      const list = [...nav.querySelectorAll("*")].find(
+        (el) =>
+          el.scrollHeight > el.clientHeight &&
+          getComputedStyle(el).overflowY === "auto",
+      )!;
+      const links = list.querySelectorAll("a");
+      return links[links.length - 1]!.getBoundingClientRect().bottom;
+    });
+    const helpTop = (await sidebar
+      .getByRole("link", { name: "Help", exact: true })
+      .boundingBox())!.y;
+    expect(helpTop - lastBottom).toBeGreaterThanOrEqual(8);
+    await shot(page, testInfo, "sidebar-scrolled-to-end");
+  } finally {
+    await release();
+  }
+});
+
+test("Confirm the menu drawer's button, the menu page's link and the phone's search field read Search", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Phone rules");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  await click(page.getByRole("button", { name: "Open menu" }));
+  const button = control(page.getByRole("dialog"), /^Search/);
+  await expect(button).toHaveText("Search");
+  await shot(page, testInfo, "drawer-search");
+  await click(button);
+  await expect(page.getByRole("combobox")).toHaveAttribute(
+    "placeholder",
+    "Search",
+  );
+  await shot(page, testInfo, "phone-search-placeholder");
+
+  await page.goto("/menu");
+  await expect(
+    page.getByRole("main").getByRole("link", { name: /^Search/ }),
+  ).toHaveText("Search");
+});
+
+test("Confirm a failed sign-out shows an error toast that stays until dismissed, with no browser alert", async ({
+  context,
+  page,
+}, testInfo) => {
+  const alerts: string[] = [];
+  page.on("dialog", (dialog) => {
+    alerts.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  await page.route("**/api/auth/sign-out", (route) => route.abort());
+  const account = control(page, isPhone(page) ? /account|Avery/i : /Avery/);
+  await click(account.first());
+  await click(page.getByRole("menuitem", { name: "Sign out" }));
+
+  const message = page.getByText(
+    "Couldn't sign out. Check your connection and try again.",
+  );
+  await expect(message).toBeVisible();
+  expect(alerts, "no browser alert").toEqual([]);
+  await shot(page, testInfo, "sign-out-failed");
+  // Ordinary toasts leave after 4 seconds; an error stays.
+  await page.waitForTimeout(5_000);
+  await expect(message).toBeVisible();
+  await click(page.getByRole("button", { name: "Dismiss" }));
+  await expect(message).toBeHidden();
+
+  // Still signed in.
+  await page.reload();
+  await expect(account.first()).toBeVisible();
 });

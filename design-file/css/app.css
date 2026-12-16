@@ -1,4 +1,4 @@
-/* HQ components, built only from DESIGN.md (main @ 22744a0) and PR #159 (design/missing-components @ 20eb255).
+/* HQ components, built only from DESIGN.md.
    Every value below is a token or a measurement named in DESIGN.md. The measurements DESIGN.md settled in
    "Design: settle the open gaps" carry a comment naming the section. Themes: .t-light / .t-dark. Widths: .sz-phone / .sz-tablet / .sz-desktop. */
 
@@ -44,8 +44,8 @@
   --canvas: #0D1117; --canvas-subtle: #151B23; --control-hover: #262C36;
   --border-default: #3D444D; --border-muted: #2F353D; --border-field: #656C76;
   --fg-default: #F0F6FC; --fg-muted: #9198A1; --link: #4493F8; --accent-emphasis: #1F6FEB;
-  --success-fg: #3FB950; --attention-fg: #D29922; --danger-fg: #F85149; --done-fg: #AB7DF8;
-  --button-primary: #238636; --button-primary-hover: #29903B; --button-danger: #DA3633; --button-danger-hover: #B62324;
+  --success-fg: #3FB950; --attention-fg: #D29922; --danger-fg: #FF6A69; --done-fg: #AB7DF8;
+  --button-primary: #238636; --button-primary-hover: #196C2E; --button-danger: #DA3633; --button-danger-hover: #B62324;
   --button-default: #212830; --button-default-fg: #F0F6FC; --on-emphasis: #FFFFFF;
   --counter-bg: #1F232A; --avatar-bg: #212830; --progress-track: #262C36;
   --progress-fill: #2EA043; --progress-fill-danger: #F85149; --tab-indicator: #F78166;
@@ -919,7 +919,7 @@
 .app-ui .set-g svg { width: 16px; height: 16px; } /* Google's G as a row icon, at the row icons' 16px */
 .app-ui .set-ic-blank { width: 16px; } /* an empty icon column, so a row without its icon still lines up */
 
-/* ---------- Check-in, forms for tasks, the store and reports (DESIGN.md › Layout, proposed in PR #167) ---------- */
+/* ---------- Check-in, forms for tasks, the store and reports (DESIGN.md › Layout) ---------- */
 .app-ui .ci-code { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px; text-align: center; }
 .app-ui.sz-desktop .ci-code { padding: 32px; }
 .app-ui .ci-qr { padding: 16px; margin: 0 0 4px; }
@@ -1065,7 +1065,7 @@
 .app-ui .av.ev-bad { background: var(--danger-muted); color: var(--danger-fg); }
 .app-ui .ev-enderr { margin: 4px 0 0 84px; } /* lines up with the date field after the radio and "On" */
 .app-ui .ev-cbad { color: var(--danger-fg); font-weight: 600; }
-/* ===== Groups, positions and permissions (PR #168; DESIGN.md › Layout › Groups, positions and permissions) ===== */
+/* ===== Groups, positions and permissions (DESIGN.md › Layout › Groups, positions and permissions) ===== */
 .app-ui .nav-item .counter, .app-ui .menu-item .counter { margin-left: auto; }
 .app-ui .pm-term { margin: -8px 0 16px; }
 .app-ui .pm-term .strong { color: var(--fg-default); }
@@ -1389,7 +1389,7 @@
 .app-ui .mn-checks { display: flex; flex-direction: column; }
 .app-ui .mn-dlg p.t-small + .field { margin-top: 16px; }
 
-/* ---------- Family tree (#74), proposed in PR #161: DESIGN.md › Layout › Family tree, Components › Breadcrumb path, Picker button, Family tree rows ---------- */
+/* ---------- Family tree: DESIGN.md › Layout › Family tree, Components › Breadcrumb path, Picker button, Family tree rows ---------- */
 .app-ui .ft-tool { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
 .app-ui .ft-tool .inp { flex: 1; min-width: 0; }
 .app-ui .ft-pick { flex: none; gap: 6px; max-width: 200px; }
@@ -1426,7 +1426,7 @@
 .app-ui .ft-ro { min-height: var(--ctl-h); display: flex; align-items: center; color: var(--fg-default); }
 .app-ui .skel-av { background: var(--skeleton); box-shadow: none; }
 
-/* ---------- Heat map, setup checklist, app icon (#114, #118, #81, #52), designed in PR #161: DESIGN.md › Components › Heat map, Checklist row, Logo mark and app icon ---------- */
+/* ---------- Heat map, setup checklist, app icon: DESIGN.md › Components › Heat map, Checklist row, Logo mark and app icon ---------- */
 .t-light { --heat-0: #EFF2F5; --heat-1: #ACEEBB; --heat-2: #4AC26B; --heat-3: #2DA44E; --heat-4: #116329; --heat-0-fg: #59636E; --heat-1-fg: #1F2328; --heat-2-fg: #1F2328; --heat-3-fg: #1F2328; --heat-4-fg: #FFFFFF; --heat-ring: rgba(31,35,40,0.06); }
 .t-dark { --heat-0: #151B23; --heat-1: #033A16; --heat-2: #196C2E; --heat-3: #2EA043; --heat-4: #56D364; --heat-0-fg: #9198A1; --heat-1-fg: #F0F6FC; --heat-2-fg: #F0F6FC; --heat-3-fg: #0D1117; --heat-4-fg: #0D1117; --heat-ring: rgba(240,246,252,0.06); }
 .app-ui .hm-cover { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
@@ -2067,9 +2067,6 @@
 .app-ui .sbm-acct { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
 .app-ui .sbm-acct:hover, .app-ui .sbm-acct.is-open { background: var(--control-hover); }
 /* Sliding out: the full sidebar over the page, overlay shadow, no backdrop; the page doesn't move */
-.app-ui .sidebar.fly { position: absolute; left: 0; top: 0; bottom: 0; z-index: 35; box-shadow: var(--overlay-shadow); }
-.app-ui .sidebar.fly.open-in { animation: app-fly 200ms var(--ease); }
-@keyframes app-fly { from { transform: translateX(-100%); } }
 /* Search: desktop and tablet dialog, 640px, 15% from the top; phone full screen */
 .app-ui .dialog.srch { width: 640px; top: 15%; transform: translateX(-50%); max-height: 70%; max-width: calc(100% - 48px); }
 .app-ui.sz-tablet .dialog.srch { max-width: calc(100% - 72px - 48px); }
@@ -2098,8 +2095,6 @@
 .app-ui .sr-d { display: block; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; }
 .app-ui .sr-m { flex: none; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .sr-row.more { color: var(--link); }
-.app-ui .sr-row .btn.icon { margin-right: -4px; visibility: hidden; }
-.app-ui .sr-row:hover .btn.icon, .app-ui .sr-row.sel .btn.icon, .app-ui.sz-phone .sr-row .btn.icon, .app-ui.sz-tablet .sr-row .btn.icon { visibility: visible; } /* remove a recent search: on hover on desktop, always on touch */
 .app-ui .srch-hint { padding: 16px 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .srch-none { padding: 32px 16px; text-align: center; color: var(--fg-muted); overflow-wrap: anywhere; }
 .app-ui .srch-sk { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; }

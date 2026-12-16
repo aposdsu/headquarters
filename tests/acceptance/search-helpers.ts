@@ -9,7 +9,7 @@ import { click, control, isPhone } from "./shell-helpers";
 export async function openSearch(page: Page): Promise<Locator> {
   if (isPhone(page)) {
     await click(page.getByRole("button", { name: "Open menu" }));
-    await click(control(page.getByRole("dialog").first(), /Search HQ/));
+    await click(control(page.getByRole("dialog").first(), /^Search$/));
   } else {
     await click(control(page, /^Search/).first());
   }

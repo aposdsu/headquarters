@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { recordAudit, type AuditActor } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { auditLog } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
   lastAdminMessage,
@@ -114,10 +114,11 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
   /**
-   * The audit log entry, or null when the work changed nothing, such as a
-   * retried create that found its record already made.
+   * The audit log entry, one for each record when a single change covers
+   * several, or null when the work changed nothing, such as a retried create
+   * that found its record already made.
    */
-  audit: (input: z.output<S>, result: T) => AuditEntry | null;
+  audit: (input: z.output<S>, result: T) => AuditEntry | AuditEntry[] | null;
 };
 
 export type Action<T> = (
@@ -191,7 +192,7 @@ export function defineAction<S extends z.ZodType, T>(
     const checked = await check(spec, db, actor, raw);
     if (!checked.ok) return checked;
     const { actor: caller, input } = checked;
-    return perform(db, spec, caller.memberId, input, (tx) =>
+    return perform(db, spec, { memberId: caller.memberId }, input, (tx) =>
       spec.run({ tx, actor: caller, input }),
     );
   };
@@ -206,8 +207,8 @@ export type SystemActionSpec<S extends z.ZodType, T> = Pick<
 
 /**
  * An action for the system admin login, which is no member, so it has no
- * permissions to check and its audit entries have no actor member ("System
- * admin" in the audit log). Its caller must have checked the visit is the
+ * permissions to check and its audit entries record the system admin as who
+ * made the change. Its caller must have checked the visit is the
  * system admin's (systemAdminVisit) first.
  */
 export function defineSystemAction<S extends z.ZodType, T>(
@@ -217,7 +218,9 @@ export function defineSystemAction<S extends z.ZodType, T>(
     const parsed = parse(spec.input, raw);
     if (!parsed.ok) return parsed;
     const { input } = parsed;
-    return perform(db, spec, null, input, (tx) => spec.run({ tx, input }));
+    return perform(db, spec, "system-admin", input, (tx) =>
+      spec.run({ tx, input }),
+    );
   };
 }
 
@@ -225,7 +228,7 @@ export function defineSystemAction<S extends z.ZodType, T>(
 async function perform<S extends z.ZodType, T>(
   db: Database,
   spec: Pick<ActionSpec<S, T>, "name" | "audit" | "lastAdminCheck">,
-  actorMemberId: string | null,
+  actor: AuditActor,
   input: z.output<S>,
   run: (tx: Database) => Promise<T>,
 ): Promise<ActionResult<T>> {
@@ -235,14 +238,10 @@ async function perform<S extends z.ZodType, T>(
       const result = spec.lastAdminCheck
         ? await keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
         : await run(tx);
-      const entry = spec.audit(input, result);
-      if (entry) {
-        await tx.insert(auditLog).values({
-          at: now(),
-          actorMemberId,
-          action: spec.name,
-          ...entry,
-        });
+      const entries = [spec.audit(input, result) ?? []].flat();
+      const at = now();
+      for (const entry of entries) {
+        await recordAudit(tx, actor, { action: spec.name, ...entry }, at);
       }
       queued = queuedWorkIn(tx);
       return result;

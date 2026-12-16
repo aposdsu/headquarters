@@ -11,10 +11,10 @@ window.CATALOG = (function () {
     ['fg-default', '#1F2328', '#F0F6FC', 'Titles and body text'], ['fg-muted', '#59636E', '#9198A1', 'Metadata, hints, placeholders'],
     ['link', '#0969DA', '#4493F8', 'Links'], ['accent-emphasis', '#0969DA', '#1F6FEB', 'Bell badge, selected checkboxes, meters, step indicator'],
     ['focus-ring', '#0969DA', '#1F6FEB', 'Keyboard focus ring'], ['button-primary', '#1F883D', '#238636', 'The one green button'],
-    ['button-primary-hover', '#1C8139', '#29903B', 'Green button hover'], ['button-danger', '#CF222E', '#DA3633', 'The final button of a confirmation'], ['button-danger-hover', '#A40E26', '#B62324', 'Red button hover (darker in both modes)'],
+    ['button-primary-hover', '#1C8139', '#196C2E', 'Green button hover'], ['button-danger', '#CF222E', '#DA3633', 'The final button of a confirmation'], ['button-danger-hover', '#A40E26', '#B62324', 'Red button hover (darker in both modes)'],
     ['button-default', '#F6F8FA', '#212830', 'Default buttons'], ['button-default-fg', '#25292E', '#F0F6FC', 'Default button text'],
     ['on-emphasis', '#FFFFFF', '#FFFFFF', 'Text on green, red and blue fills'], ['success-fg', '#1A7F37', '#3FB950', 'On pace, approved, saved'],
-    ['attention-fg', '#9A6700', '#D29922', 'Waiting, due soon, clashes'], ['danger-fg', '#D1242F', '#F85149', 'Behind, overdue, errors'],
+    ['attention-fg', '#9A6700', '#D29922', 'Waiting, due soon, clashes'], ['danger-fg', '#D1242F', '#FF6A69', 'Behind, overdue, errors'],
     ['done-fg', '#8250DF', '#AB7DF8', 'Met, done, closed'], ['attention-subtle-fg', '#7D4E00', '(attention-fg)', 'Attention text on attention-muted (light)'],
     ['accent-muted', '#DDF4FF', '#121D2F', 'Info flash, drop target'], ['success-muted', '#DAFBE1', '#12261E', 'Success flash, approved segment'],
     ['attention-muted', '#FFF8C5', '#272115', 'Attention flash, changed cell'], ['danger-muted', '#FFEBE9', '#25171C', 'Danger flash, rejected segment, file errors'],
@@ -37,7 +37,7 @@ window.CATALOG = (function () {
     ['Link on canvas', 'link', 'canvas', 5.19, 6.11], ['Link on subtle canvas', 'link', 'canvas-subtle', 4.88, 5.59], ['Link on accent muted', 'link', 'accent-muted', 4.56, 5.45],
     ['Success text on canvas', 'success-fg', 'canvas', 5.08, 7.45], ['Success text on subtle canvas', 'success-fg', 'canvas-subtle', 4.77, 6.82], ['Success text on success muted', 'success-fg', 'success-muted', 4.56, 6.25],
     ['Attention text on canvas', 'attention-fg', 'canvas', 4.87, 7.50], ['Attention text on subtle canvas', 'attention-fg', 'canvas-subtle', 4.57, 6.86], ['Attention text on attention muted', ['attention-subtle-fg', 'attention-fg'], 'attention-muted', 6.58, 6.33],
-    ['Danger text on canvas', 'danger-fg', 'canvas', 5.24, 5.65], ['Danger text on subtle canvas', 'danger-fg', 'canvas-subtle', 4.93, 5.16], ['Danger text on danger muted', 'danger-fg', 'danger-muted', 4.57, 5.14],
+    ['Danger text on canvas', 'danger-fg', 'canvas', 5.24, 6.77], ['Danger text on subtle canvas', 'danger-fg', 'canvas-subtle', 4.93, 6.20], ['Danger outline button text', 'danger-fg', 'button-default', 4.93, 5.33], ['Danger text on control hover', 'danger-fg', 'control-hover', 4.67, 5.03], ['Danger text on danger muted', 'danger-fg', 'danger-muted', 4.57, 6.17],
     ['Done text on canvas', 'done-fg', 'canvas', 5.05, 6.33], ['Done text on subtle canvas', 'done-fg', 'canvas-subtle', 4.74, 5.79],
     ['Default text on accent muted', 'fg-default', 'accent-muted', 13.89, 15.53], ['Default text on success muted', 'fg-default', 'success-muted', 14.19, 14.60], ['Default text on attention muted', 'fg-default', 'attention-muted', 14.66, 14.68], ['Default text on danger muted', 'fg-default', 'danger-muted', 13.78, 15.84],
     ['Muted text on accent muted', 'fg-muted', 'accent-muted', 5.37, 5.80], ['White on primary button', 'on-emphasis', 'button-primary', 4.52, 4.63], ['White on danger button', 'on-emphasis', 'button-danger', 5.36, 4.61], ['White on danger button, hover', 'on-emphasis', 'button-danger-hover', 7.87, 6.45],
@@ -46,7 +46,7 @@ window.CATALOG = (function () {
     ['Tab indicator on canvas (UI)', 'tab-indicator', 'canvas', 3.23, 7.47], ['Tab indicator on subtle canvas (UI)', 'tab-indicator', 'canvas-subtle', 3.03, null], ['Progress fill on track (UI)', 'progress-fill', 'progress-track', 3.57, 4.16],
     ['Progress fill danger on track (UI)', 'progress-fill-danger', 'progress-track', 4.14, 4.19], ['Focus ring on canvas (UI)', 'focus-ring', 'canvas', 5.19, 4.08],
     ['Meter, upload and step fill on track (UI)', 'accent-emphasis', 'progress-track', 4.10, 3.03], ['Selected segment border on control hover (UI)', ['border-field', 'fg-muted'], 'control-hover', 3.07, 4.82],
-    ['Approved segment border on control hover (UI)', 'success-fg', 'control-hover', 4.52, 5.53], ['Rejected segment border on control hover (UI)', 'danger-fg', 'control-hover', 4.67, 4.19]
+    ['Approved segment border on control hover (UI)', 'success-fg', 'control-hover', 4.52, 5.53], ['Rejected segment border on control hover (UI)', 'danger-fg', 'control-hover', 4.67, 5.03]
   ];
   function contrastTable() {
     var cell = function (fg, bg, doc) {
@@ -191,16 +191,14 @@ window.CATALOG = (function () {
         sr('On Settings: the gear is current', 'settings', {}, { viewport: true, only: ['desktop'] }),
         sr('Nothing new: the bell has no badge', 'home', {}, { viewport: true, only: ['desktop'], ctx: { unread: 0 } }),
         sr('More than 99 new: the badge reads 99+', 'home', {}, { viewport: true, only: ['desktop'], ctx: { unread: 120 } })]),
-      g('Collapsed sidebar', 'Layout › The shell › Desktop › Collapsed, Sliding out', [
+      g('Collapsed sidebar', 'Layout › The shell › Desktop › Collapsed, Expanding it', [
         sr('Collapsed to the 56px icon strip: the page widens; the bell’s badge is a dot', 'home', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true } }),
         sr('Pointer resting on Search in the strip: its tooltip, 8px right of the strip', 'home', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true, tipOn: 'search' } }),
-        sr('Pointer on the strip: the full sidebar slides out over the page, with Pin navigation in its top row', 'home', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true, navPeek: true } }),
         sr('Collapsed on a list page: the page header and table use the wider space', 'roster', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true } }),
         sr('Account menu from the strip’s avatar', 'overlay', { kind: 'account' }, { viewport: true, only: ['desktop'], ctx: { navMini: true } }),
-        sr('A touch screen 1024px or wider: Pin navigation sits in the strip, and nothing slides out', 'home', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true, navTouch: true } })]),
+        sr('Pointer resting on Expand sidebar, the strip’s first button: its tooltip (nothing slides out over the page)', 'home', {}, { viewport: true, only: ['desktop'], ctx: { navMini: true, tipOn: 'pin' } })]),
       g('Search', 'Components › Search', [
-        sr('Nothing typed yet: recent searches and the hint (phone: full screen; tablet: the dialog right of the rail; desktop: the dialog with the Esc hint and the key footer)', 'searchOpen', {}, { viewport: true }),
-        sr('Nothing typed and no recent searches: the hint alone', 'searchOpen', { recent: [] }, { viewport: true }),
+        sr('Nothing typed yet: the hint alone (phone: full screen; tablet: the dialog right of the rail; desktop: the dialog with the Esc hint and the key footer)', 'searchOpen', {}, { viewport: true }),
         sr('Typing “pr”: members, groups and positions, and pages, the first result selected', 'searchOpen', { q: 'pr' }, { viewport: true }),
         sr('The arrow keys move the selection', 'searchOpen', { q: 'pr', sel: 3 }, { viewport: true }),
         sr('Typing “clean”: events with a date line, upcoming first, then past', 'searchOpen', { q: 'clean' }, { viewport: true }),

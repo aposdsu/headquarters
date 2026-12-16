@@ -33,15 +33,25 @@ const small =
 const itemTitle =
   "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
 
+/** "1st", "2nd", "11th", "22nd". */
+function ordinal(n: number) {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? "th" : (["st", "nd", "rd"][(n % 10) - 1] ?? "th");
+  return `${n}${suffix}`;
+}
+
 const countText = (n: number) => `${n} member${n === 1 ? "" : "s"} this term`;
 
 export function AccountTypesList({
   types,
   rosterOn,
+  order,
 }: {
   types: AccountTypeRow[];
   /** The Members page is on, so counts can link to its tabs. */
   rosterOn: boolean;
+  /** The graduation order's account type ids, or null to leave its column out. */
+  order: string[] | null;
 }) {
   const [deleting, setDeleting] = useState<AccountTypeRow | null>(null);
   const [busy, setBusy] = useState(false);
@@ -187,6 +197,7 @@ export function AccountTypesList({
               <tr className={cn("text-fg-muted", small)}>
                 <Th>Account type</Th>
                 <Th>Builds on</Th>
+                {order && <Th>Graduation order</Th>}
                 <Th className="text-right">Members this term</Th>
                 <th className="w-12 px-4 py-2">
                   <span className="sr-only">Actions</span>
@@ -212,6 +223,15 @@ export function AccountTypesList({
                       <span className="text-fg-muted">Nothing</span>
                     )}
                   </td>
+                  {order && (
+                    <td className="px-4 py-2 tabular-nums">
+                      {order.includes(type.id) ? (
+                        ordinal(order.indexOf(type.id) + 1)
+                      ) : (
+                        <span className="text-fg-muted">Not in it</span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-4 py-2 text-right tabular-nums">
                     {rosterOn && type.memberCount > 0 ? (
                       <Link href={rosterTab(type.id)} className="text-link">

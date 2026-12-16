@@ -1,10 +1,18 @@
 import type { Page } from "@playwright/test";
 import { checkAccessibility, expect } from "../support/test";
 import {
+  BROKEN_TEXT,
+  queueWaiting,
+  seedConnection,
+} from "./google-connection-helpers";
+import {
+  addSentEmails,
+  addStoredFiles,
   asSystemAdmin,
   neonReads,
   setBackups,
   setNeon,
+  setJobCalls,
   signInMember,
   test,
 } from "./system-page-helpers";
@@ -298,4 +306,203 @@ test("Confirm Neon is read when the page opens and on Read again, and never whil
     /72\.1 of 100 used/,
   );
   expect(await neonReads()).toBeGreaterThanOrEqual(beforeAgain + 1);
+});
+
+// Email, background jobs, file storage and Google:
+// - Each is a box (a section with that h2): "Email", "Background jobs", "File
+//   storage", "Google connection". Meters are named "Emails sent today", "Jobs
+//   run today" and "Files stored". One column on phones in the order Database,
+//   Email, Background jobs, File storage, Google connection, Backups; two
+//   columns on desktop, alternating, Database on the left.
+// - Jobs are today's (UTC) row in job_calls. Other specs add a few small
+//   stored files, so sizes here are large enough that theirs don't change the words.
+
+const box = (page: Page, title: string) =>
+  page.locator("section").filter({
+    has: page.getByRole("heading", { level: 2, name: title, exact: true }),
+  });
+
+const BOXES = [
+  "Database",
+  "Email",
+  "Background jobs",
+  "File storage",
+  "Google connection",
+  "Backups",
+];
+
+test("Confirm the system admin sees the email, background jobs, file storage and Google connection boxes", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(60_000);
+  await setJobCalls(40);
+  await setBackups([30]);
+  await asSystemAdmin(page, async () => {
+    const email = box(page, "Email");
+    await expect(
+      email.getByText("Gmail, through the sending account"),
+    ).toBeVisible();
+    await expect(meter(page, /Emails sent today/)).toHaveAttribute(
+      "aria-valuetext",
+      /Emails sent today, [\d,]+ of 2,000 used, within limit/,
+    );
+    await expect(email.getByText("Counted since midnight")).toBeVisible();
+
+    const jobs = box(page, "Background jobs");
+    await expect(jobs.getByText("Upstash QStash free plan")).toBeVisible();
+    await expect(meter(page, /Jobs run today/)).toHaveAttribute(
+      "aria-valuetext",
+      /Jobs run today, 40 of 1,000 used, within limit/,
+    );
+    await expect(jobs.getByText(/Resets at \d{1,2}:00 [AP]M/)).toBeVisible();
+
+    const storage = box(page, "File storage");
+    await expect(storage.getByText("Cloudflare R2 free plan")).toBeVisible();
+    await expect(meter(page, /Files stored/)).toHaveAttribute(
+      "aria-valuetext",
+      /Files stored, .* of 10 GB used, within limit/,
+    );
+    await expect(storage.getByText("No monthly reset")).toBeVisible();
+
+    const google = box(page, "Google connection");
+    await expect(google.getByText("Sending account")).toBeVisible();
+    await expect(google.getByText("Calendar account")).toBeVisible();
+    await expect(
+      google.getByText("Not connected", { exact: true }),
+    ).toHaveCount(2);
+    await expect(google.getByText("Waiting to go out")).toBeVisible();
+    await expect(google.getByText("Nothing waiting")).toBeVisible();
+    await expect(
+      google.getByText("An admin reconnects it in Chapter settings."),
+    ).toBeVisible();
+    await expect(
+      google.getByRole("link", { name: "Google connection" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Everything is within its limit."),
+    ).toBeVisible();
+
+    const at = [];
+    for (const title of BOXES) at.push((await box(page, title).boundingBox())!);
+    if (testInfo.project.name === "phone") {
+      const tops = at.map((b) => b.y);
+      expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    } else {
+      const [left, right] = [at[0]!.x, at[1]!.x];
+      expect(right).toBeGreaterThan(left);
+      expect(at.map((b) => b.x)).toEqual([
+        left,
+        right,
+        left,
+        right,
+        left,
+        right,
+      ]);
+    }
+    await checkAccessibility(page);
+    await shot(page, testInfo, "service-boxes");
+  });
+});
+
+test("Confirm emails and background jobs at their limits show Runs out early and are listed in what needs a look", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  await addSentEmails(2000);
+  await setJobCalls(1000);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  for (const [title, name, used] of [
+    ["Email", "Emails sent today", "2,000 of 2,000"],
+    ["Background jobs", "Jobs run today", "1,000 of 1,000"],
+  ] as const) {
+    await expect(meter(page, new RegExp(name))).toHaveAttribute(
+      "aria-valuetext",
+      `${name}, ${used} used, runs out early`,
+    );
+    await expect(
+      box(page, title).getByText("Runs out early", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      box(page, title).getByText(/Runs out around \d{1,2} [AP]M at this pace/),
+    ).toBeVisible();
+  }
+  await expect(page.getByText("2 things need a look")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Emails run out around \d{1,2} [AP]M/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /jobs run out around \d{1,2} [AP]M/i }),
+  ).toBeVisible();
+  await checkAccessibility(page);
+  await shot(page, testInfo, "email-and-jobs-run-out");
+});
+
+test("Confirm file storage over 80% shows Near the limit with the percentage used and what more costs", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  await addStoredFiles(5, 1_720_000_000);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  const storage = box(page, "File storage");
+  await expect(
+    storage.getByText("Near the limit", { exact: true }),
+  ).toBeVisible();
+  await expect(storage.getByText("8.6 of 10 GB")).toBeVisible();
+  await expect(storage.getByText("86% used")).toBeVisible();
+  await expect(
+    storage.getByText("Past 10 GB, R2 charges about $0.015 per GB a month."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "File storage is 86% used" }),
+  ).toBeVisible();
+  await checkAccessibility(page);
+  await shot(page, testInfo, "storage-near-limit");
+});
+
+test("Confirm disconnected Google accounts show when access ended and what's waiting, with a link for an admin to reconnect", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  await seedConnection("sending", true);
+  await seedConnection("calendar", true);
+  await queueWaiting("sending", 3);
+  await queueWaiting("calendar", 2);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  const google = box(page, "Google connection");
+  await expect(google.getByText("Disconnected", { exact: true })).toHaveCount(
+    2,
+  );
+  await expect(google.getByText(BROKEN_TEXT).first()).toBeVisible();
+  await expect(
+    google.getByText(
+      /3 emails, 2 calendar changes · oldest from \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/,
+    ),
+  ).toBeVisible();
+  await expect(
+    google.getByRole("link", { name: "Google connection" }),
+  ).toHaveAttribute("href", "/settings/chapter/google");
+  for (const name of [
+    "Sending account disconnected",
+    "Calendar account disconnected",
+  ])
+    await expect(page.getByRole("link", { name })).toBeVisible();
+  await checkAccessibility(page);
+  await shot(page, testInfo, "google-disconnected");
 });

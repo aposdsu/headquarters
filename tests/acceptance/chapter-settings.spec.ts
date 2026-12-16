@@ -2,6 +2,7 @@ import { deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { textContrast } from "./contrast-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // The chapter settings screen and the menu, screens. The behaviour of hiding, moving and links, the phone-tab rule, the
@@ -10,9 +11,8 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // SHARED STATE: every spec runs in parallel against one seeded database and
 // shell-navigation.spec.ts asserts the exact menu. These tests therefore
 // only look and try invalid input: nothing is saved, hidden, moved or added,
-// so there is nothing to restore. (The e2e server has no R2, so a full logo
-// upload isn't tried; the logo errors below happen in the browser, before
-// any upload.)
+// so there is nothing to restore. (The one upload below is never saved; the logo errors
+// happen in the browser, before any upload.)
 //
 // Manual checks: hiding a page also removes its home block (no home blocks
 // yet); dragging with the mouse and the keyboard on the handle; a non-square
@@ -324,4 +324,31 @@ test("Confirm the link form refuses a name over 30 characters and an address tha
   // The final axe scan counts a row half under the sticky app bar (or the
   // fixed tab bar) as too small, so leave the page scrolled to the top.
   await page.evaluate(() => window.scrollTo(0, 0));
+});
+
+test("Confirm the Remove logo button's text is readable in dark mode, resting and hovered", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto(GENERAL);
+  // Uploaded but never saved, so the chapter's logo doesn't change.
+  const chooser = page.waitForEvent("filechooser");
+  await click(page.getByRole("button", { name: "Upload logo" }));
+  await (
+    await chooser
+  ).setFiles({
+    name: "logo.png",
+    mimeType: "image/png",
+    buffer: png(512, 512),
+  });
+  const remove = page.getByRole("button", { name: "Remove logo" });
+  await expect(remove).toBeVisible();
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect
+    .soft(await textContrast(remove), "resting")
+    .toBeGreaterThanOrEqual(4.5);
+  await remove.hover();
+  expect(await textContrast(remove), "hovered").toBeGreaterThanOrEqual(4.5);
+  await shot(page, testInfo, "dark-remove-logo");
 });

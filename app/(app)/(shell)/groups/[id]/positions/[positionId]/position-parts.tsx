@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Mail, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -326,6 +327,7 @@ export function DeletePosition({
   groupId,
   holders,
   grants,
+  overrides,
 }: {
   position: { id: string; name: string };
   groupId: string;
@@ -333,6 +335,8 @@ export function DeletePosition({
   holders: string[];
   /** The roles granted to it, by name. */
   grants: string[];
+  /** How many overrides it has. */
+  overrides: number;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -370,7 +374,7 @@ export function DeletePosition({
       <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
         <DialogContent
           title={`Delete ${position.name}?`}
-          description={`Its holders lose what ${position.name} gives them now, and its grants go. Past terms' records keep the position.`}
+          description={`Its holders lose what ${position.name} gives them now, and its grants and overrides go. Past terms' records keep the position.`}
           footer={
             <>
               <DialogClose asChild>
@@ -390,6 +394,7 @@ export function DeletePosition({
             rows={[
               { label: listed(holders.length, "holder", holders) },
               { label: listed(grants.length, "grant", grants) },
+              { label: plural(overrides, "override") },
             ]}
           />
         </DialogContent>
@@ -406,6 +411,7 @@ export function PositionAccount({
   positionName,
   email,
   domain,
+  canSetDomain,
   editable,
 }: {
   positionId: string;
@@ -413,6 +419,8 @@ export function PositionAccount({
   email: string | null;
   /** The chapter's Google Workspace domain, if it's set. */
   domain: string | null;
+  /** Whether this person can open the setting for it. */
+  canSetDomain: boolean;
   editable: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -426,6 +434,25 @@ export function PositionAccount({
     setError(undefined);
     setOpen(true);
   }
+
+  // No account can be saved until the chapter's domain is set.
+  const needsDomain = (
+    <p className={cn("text-fg-muted", TYPE.small)}>
+      {canSetDomain ? (
+        <>
+          Set the chapter&apos;s Google Workspace domain first.{" "}
+          <Link
+            href="/settings/chapter/general#workspace-domain"
+            className="text-link underline"
+          >
+            Go to chapter settings
+          </Link>
+        </>
+      ) : (
+        "The chapter's Google Workspace domain isn't set yet. An admin sets it in Settings."
+      )}
+    </p>
+  );
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -502,7 +529,11 @@ export function PositionAccount({
             <MutedRow>No chapter Google account for this position.</MutedRow>
             {editable && (
               <li className="px-4 pb-3">
-                <Button onClick={start}>Set an account</Button>
+                {domain ? (
+                  <Button onClick={start}>Set an account</Button>
+                ) : (
+                  needsDomain
+                )}
               </li>
             )}
           </>
@@ -531,44 +562,46 @@ export function PositionAccount({
                   Remove account
                 </Button>
               )}
-              <Button
-                type="submit"
-                form="account-form"
-                variant="primary"
-                busy={saving}
-              >
-                {saving ? "Saving…" : "Save"}
-              </Button>
+              {domain && (
+                <Button
+                  type="submit"
+                  form="account-form"
+                  variant="primary"
+                  busy={saving}
+                >
+                  {saving ? "Saving…" : "Save"}
+                </Button>
+              )}
             </>
           }
         >
-          <form id="account-form" noValidate onSubmit={submit}>
-            <Field
-              id="account-email"
-              label="Chapter Google account"
-              hint={
-                domain
-                  ? `An address in the chapter's Google Workspace (@${domain}).`
-                  : "An address in the chapter's Google Workspace."
-              }
-              error={error}
-            >
-              {(props) => (
-                <input
-                  {...props}
-                  type="email"
-                  inputMode="email"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={value}
-                  maxLength={254}
-                  autoFocus
-                  onChange={(e) => setValue(e.target.value)}
-                  className={fieldClass(error)}
-                />
-              )}
-            </Field>
-          </form>
+          {domain ? (
+            <form id="account-form" noValidate onSubmit={submit}>
+              <Field
+                id="account-email"
+                label="Chapter Google account"
+                hint={`An address in the chapter's Google Workspace (@${domain}).`}
+                error={error}
+              >
+                {(props) => (
+                  <input
+                    {...props}
+                    type="email"
+                    inputMode="email"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={value}
+                    maxLength={254}
+                    autoFocus
+                    onChange={(e) => setValue(e.target.value)}
+                    className={fieldClass(error)}
+                  />
+                )}
+              </Field>
+            </form>
+          ) : (
+            needsDomain
+          )}
         </DialogContent>
       </Dialog>
 

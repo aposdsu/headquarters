@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  Bug,
   ChevronLeft,
   CircleQuestionMark,
   Ellipsis,
@@ -17,6 +18,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -47,6 +49,7 @@ import {
   useCurrentHref,
   useShell,
 } from "./nav";
+import { ReportBugProvider, useReportBug } from "./report-bug";
 import { SearchProvider, useOpenSearch } from "./search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
@@ -72,29 +75,31 @@ export function AppShell({
       <BellProvider initial={shell.notifications?.count ?? 0}>
         <MaybeSearch on={!shell.systemAdmin}>
           <TooltipProvider>
-            {/* On :root, so menus and drawers portaled to the end of <body> get
+            <ReportBugProvider>
+              {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
-            <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
-            <SkipLink />
-            <FocusTitleOnNavigate />
-            <AppBar />
-            <Rail />
-            {collapsed ? (
-              <Strip onPin={toggle} />
-            ) : (
-              <Sidebar onCollapse={toggle} />
-            )}
-            <main
-              className={cn(
-                "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
-                collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+              <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+              <SkipLink />
+              <FocusTitleOnNavigate />
+              <AppBar />
+              <Rail />
+              {collapsed ? (
+                <Strip onExpand={toggle} />
+              ) : (
+                <Sidebar onCollapse={toggle} />
               )}
-            >
-              <GoogleWarningBanner />
-              {children}
-            </main>
-            <TabBar />
-            <Toaster />
+              <main
+                className={cn(
+                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                  collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+                )}
+              >
+                <GoogleWarningBanner />
+                {children}
+              </main>
+              <TabBar />
+              <Toaster />
+            </ReportBugProvider>
           </TooltipProvider>
         </MaybeSearch>
       </BellProvider>
@@ -309,7 +314,60 @@ function AppBarBell({ current }: { current: boolean }) {
   );
 }
 
+/**
+ * The sidebar's and strip's scrolling list with what's pinned under it. While
+ * more of the list is below, a line marks the edge.
+ */
+function ScrollingList({
+  className,
+  bottomClassName,
+  bottom,
+  children,
+}: {
+  className: string;
+  bottomClassName?: string;
+  bottom: ReactNode;
+  children: ReactNode;
+}) {
+  const [moreBelow, setMoreBelow] = useState(false);
+  const watch = useCallback((list: HTMLDivElement) => {
+    const check = () =>
+      // More than 1px, since scroll positions can be fractions.
+      setMoreBelow(list.scrollHeight - list.clientHeight - list.scrollTop > 1);
+    // The window's height changes the list's box; the menu changes its content.
+    const sizes = new ResizeObserver(check);
+    sizes.observe(list);
+    sizes.observe(list.firstElementChild!);
+    list.addEventListener("scroll", check, { passive: true });
+    return () => {
+      sizes.disconnect();
+      list.removeEventListener("scroll", check);
+    };
+  }, []);
+  return (
+    <>
+      <div
+        ref={watch}
+        className={cn("min-h-0 flex-1 overflow-y-auto", className)}
+      >
+        <div className="pb-2">{children}</div>
+      </div>
+      <div
+        className={cn(
+          "border-t",
+          moreBelow ? "border-border-muted" : "border-transparent",
+          bottomClassName,
+        )}
+      >
+        {bottom}
+      </div>
+    </>
+  );
+}
+
 function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
+  const { bugReports } = useShell();
+  const reportBug = useReportBug();
   return (
     <div className="pb-4">
       {iconsOnly ? (
@@ -329,6 +387,26 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
           Help
         </Link>
       )}
+      {bugReports &&
+        reportBug &&
+        (iconsOnly ? (
+          <IconButton
+            label="Report a bug"
+            onClick={reportBug}
+            icon={Bug}
+            className="h-8 w-10"
+            side="right"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={reportBug}
+            className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover"
+          >
+            <Bug aria-hidden className="size-4 text-fg-muted" />
+            Report a bug
+          </button>
+        ))}
       <hr className="my-2 border-border-muted" />
       <AccountMenu variant={iconsOnly ? "strip" : "sidebar"} />
     </div>
@@ -384,12 +462,13 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
           />
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4">
+      <ScrollingList
+        className="px-4"
+        bottomClassName="px-4"
+        bottom={<SidebarBottom iconsOnly={false} />}
+      >
         <NavGroups groups={menu} size="sidebar" />
-      </div>
-      <div className="px-4">
-        <SidebarBottom iconsOnly={false} />
-      </div>
+      </ScrollingList>
     </nav>
   );
 }
@@ -416,7 +495,7 @@ function GoogleWarningBanner() {
 }
 
 /** Desktop, collapsed: the 56px icon strip. */
-function Strip({ onPin }: { onPin: () => void }) {
+function Strip({ onExpand }: { onExpand: () => void }) {
   const { menu, systemAdmin } = useShell();
   const openSearch = useOpenSearch();
   const pathname = usePathname();
@@ -431,8 +510,8 @@ function Strip({ onPin }: { onPin: () => void }) {
       </div>
       <div className="flex flex-col gap-1">
         <IconButton
-          label="Pin navigation"
-          onClick={onPin}
+          label="Expand sidebar"
+          onClick={onExpand}
           icon={PanelLeftOpen}
           className={button}
           side="right"
@@ -466,12 +545,27 @@ function Strip({ onPin }: { onPin: () => void }) {
           />
         )}
       </div>
-      <div className="min-h-0 w-full flex-1 overflow-y-auto">
+      <ScrollingList
+        className="w-full"
+        bottomClassName="-mx-2 flex flex-col items-center self-stretch"
+        bottom={<SidebarBottom iconsOnly />}
+      >
         <NavGroups groups={menu} size="sidebar" iconsOnly />
-      </div>
-      <SidebarBottom iconsOnly />
+      </ScrollingList>
     </nav>
   );
+}
+
+/** A drawer or sheet's open state, closed again by any change of page, Back included. */
+function useOpenOnThisPage() {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(pathname);
+  if (page !== pathname) {
+    setPage(pathname);
+    setOpen(false);
+  }
+  return [open, setOpen] as const;
 }
 
 /** Phones and tablets: the app bar, or a back button below a top-level page. */
@@ -479,7 +573,7 @@ function AppBar() {
   const { appName, menu, systemAdmin } = useShell();
   const pathname = usePathname();
   const parent = parentOf(pathname, menu);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useOpenOnThisPage();
   const openSearch = useOpenSearch();
   return (
     <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static">
@@ -539,12 +633,16 @@ function AppBar() {
 function AccountGroup({
   itemClass,
   withProfile = false,
+  onClose,
 }: {
   itemClass: string;
   withProfile?: boolean;
+  /** Closes the drawer or sheet, so nothing that follows sits behind it. */
+  onClose?: () => void;
 }) {
-  const signOut = useSignOut();
-  const { profileOn, systemAdmin } = useShell();
+  const signOut = useSignOut(onClose);
+  const { profileOn, systemAdmin, bugReports } = useShell();
+  const reportBug = useReportBug();
   const item = cn(
     "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover",
     itemClass,
@@ -560,15 +658,28 @@ function AccountGroup({
         </Link>
       )}
       {!systemAdmin && (
-        <Link href="/settings" className={item}>
+        <Link href="/settings" className={item} onClick={onClose}>
           <Settings aria-hidden className={icon} />
           Settings
         </Link>
       )}
-      <Link href="/help" className={item}>
+      <Link href="/help" className={item} onClick={onClose}>
         <CircleQuestionMark aria-hidden className={icon} />
         Help
       </Link>
+      {bugReports && reportBug && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose?.();
+            reportBug();
+          }}
+          className={item}
+        >
+          <Bug aria-hidden className={icon} />
+          Report a bug
+        </button>
+      )}
       {/* Posts without JavaScript; with it, signs out in place (useSignOut). */}
       <form
         action={signOutAction}
@@ -596,7 +707,7 @@ export function MenuPageContent() {
         className="mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
       >
         <Search aria-hidden className="size-4" />
-        Search HQ
+        Search
       </Link>
       <NavGroups groups={menu} size="drawer" />
       <AccountGroup itemClass="min-h-10" withProfile />
@@ -654,11 +765,11 @@ function MenuDrawer({
               className="mt-3 mb-2 flex h-10 items-center gap-2 rounded-md border border-border-field px-3 text-fg-muted"
             >
               <Search aria-hidden className="size-4" />
-              Search HQ
+              Search
             </Link>
           )}
           <NavGroups groups={menu} size="drawer" onNavigate={close} />
-          <AccountGroup itemClass="min-h-10" />
+          <AccountGroup itemClass="min-h-10" onClose={close} />
         </div>
       </SheetContent>
     </Sheet>
@@ -674,7 +785,7 @@ function Rail() {
   const current = useCurrentHref();
   const top = menu.find((g) => g.heading === null)?.items ?? [];
   const rest = menu.filter((g) => g.heading !== null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useOpenOnThisPage();
   const pathname = usePathname();
   // Every page not in the top group is reached from More, Settings and Help too.
   const moreCurrent =
@@ -734,7 +845,10 @@ function Rail() {
               size="more"
               onNavigate={() => setMoreOpen(false)}
             />
-            <AccountGroup itemClass="min-h-11" />
+            <AccountGroup
+              itemClass="min-h-11"
+              onClose={() => setMoreOpen(false)}
+            />
           </div>
         </SheetContent>
       </Sheet>
