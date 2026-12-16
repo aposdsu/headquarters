@@ -71,7 +71,7 @@ const REQUIRED = ["install", "lint", "typecheck", "test", "e2e", "build"];
 test.describe("Project setup: test tools, commands and CI", () => {
   test.describe.configure({ timeout: 240_000 });
 
-  test("Confirm every agency.json command is filled in and the quick ones pass", async ({}, testInfo) => {
+  test("Confirm every agency.json command is filled in and CI runs lint and typecheck", async () => {
     for (const name of REQUIRED) {
       expect(
         agency.commands[name]?.trim(),
@@ -80,17 +80,11 @@ test.describe("Project setup: test tools, commands and CI", () => {
     }
     expect(agency.commands.e2e).toMatch(/e2e|playwright/);
 
-    // install, build and e2e are too heavy or recursive to run from inside the e2e
-    // suite, and test is the whole Vitest suite (too slow here); CI runs those as
-    // their own steps. Run the rest once (not in both projects at once).
-    test.skip(testInfo.project.name !== "desktop", "run the commands once");
-    for (const name of ["lint", "typecheck"]) {
-      const r = run(agency.commands[name], []);
-      expect(
-        r.code,
-        `${name} (${agency.commands[name]}) failed:\n${r.out}`,
-      ).toBe(0);
-    }
+    // lint and typecheck aren't run from here: CI runs them as their own steps,
+    // and a failure there fails the ci check.
+    const ci = ciWorkflow();
+    for (const name of ["lint", "typecheck"]) expectCiRuns(ci, name);
+    expect(ci).not.toMatch(/continue-on-error:\s*true/);
   });
 
   test("Confirm a failing Vitest test makes the Vitest run, and so the ci check, fail", async () => {
