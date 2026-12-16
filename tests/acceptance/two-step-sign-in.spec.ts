@@ -490,8 +490,8 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
           .getByRole("link", { name: /Two-step sign-in/ })
           .first(),
       );
-      await choose(page, "For admins", "Off");
       await choose(page, "For everyone", "Off");
+      await choose(page, "For admins", "Off");
       await click(page.getByRole("button", { name: "Save changes" }));
       const dialog = page
         .getByRole("alertdialog")
