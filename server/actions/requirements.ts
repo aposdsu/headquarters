@@ -328,7 +328,16 @@ export const updateRequirement = defineAction({
       .returning({ id: requirements.id, name: requirements.name });
 
     await saveParts(tx, input.id, input.parts);
-    // Amounts are in the kind's unit, so a new kind needs new ones.
+    // Amounts and adjustments are in the kind's unit, so a new kind drops
+    // them in every term (it can only change before anyone has credit).
+    if (was.kind !== input.kind) {
+      await tx
+        .delete(requirementTargets)
+        .where(eq(requirementTargets.requirementId, input.id));
+      await tx
+        .delete(requirementOverrides)
+        .where(eq(requirementOverrides.requirementId, input.id));
+    }
     if (input.targets || was.kind !== input.kind) {
       const own = await readTargets(tx, input.kind, input.targets ?? []);
       await saveTargets(tx, input.id, termId, own);
@@ -468,6 +477,8 @@ type Named = { id: string; name: string; initials: string };
 export type TargetChange = {
   /** How many members would owe a different amount. */
   members: number;
+  /** How it was counted, when the change counts it another way; `from` amounts are in its unit. */
+  wasKind?: Kind;
   /** One row per account type whose own amount changes. */
   changes: {
     accountTypeId: string;
@@ -488,7 +499,8 @@ export type TargetChange = {
 /**
  * Who saving these targets would change what they owe, for "Save new
  * required amounts?". Members with an override owe the same either way, so
- * they're left out. Saves nothing.
+ * they're left out, unless how it's counted changes too: that drops every
+ * override and every amount. Saves nothing.
  */
 export const describeTargetChange = defineRead({
   // `kind` is the form's, when it changes how the requirement is counted too.
@@ -512,13 +524,11 @@ export const describeTargetChange = defineRead({
       : [];
     if (!term || !found)
       throw new NotFound("That requirement in the current term");
+    const wasKind = found.kind as Kind;
+    const kindChanges = input.kind !== undefined && input.kind !== wasKind;
     let after: Map<string, number>;
     try {
-      after = await readTargets(
-        db,
-        input.kind ?? (found.kind as Kind),
-        input.targets,
-      );
+      after = await readTargets(db, input.kind ?? wasKind, input.targets);
     } catch (error) {
       // The form checks amounts before asking; an unreadable one changes nothing.
       if (error instanceof InvalidInput) return { members: 0, changes: [] };
@@ -528,7 +538,11 @@ export const describeTargetChange = defineRead({
       chapterTypes(db),
       ownTargets(db, input.id, term.id),
     ]);
-    const changed = types.filter((t) => before.get(t.id) !== after.get(t.id));
+    const changed = types.filter((t) =>
+      kindChanges
+        ? before.has(t.id) || after.has(t.id)
+        : before.get(t.id) !== after.get(t.id),
+    );
     if (!changed.length) return { members: 0, changes: [] };
 
     const was = resolveTargets(types, before);
@@ -564,7 +578,7 @@ export const describeTargetChange = defineRead({
       .where(
         and(
           eq(memberAccountTypes.termId, term.id),
-          isNull(requirementOverrides.memberId),
+          kindChanges ? undefined : isNull(requirementOverrides.memberId),
         ),
       );
     const names = await loadMemberNames(
@@ -592,7 +606,9 @@ export const describeTargetChange = defineRead({
     const owed = (list: typeof was, typeId: string) =>
       list.find((r) => r.accountTypeId === typeId)?.amount ?? null;
     for (const h of held) {
-      if (owed(was, h.accountTypeId) === owed(will, h.accountTypeId)) continue;
+      const from = owed(was, h.accountTypeId);
+      const to = owed(will, h.accountTypeId);
+      if (kindChanges ? from === null && to === null : from === to) continue;
       const row = rows.get(rowOf(h.accountTypeId) ?? "");
       const name = names.get(h.memberId);
       if (!row || !name) continue;
@@ -612,6 +628,7 @@ export const describeTargetChange = defineRead({
         0,
       ),
       changes,
+      wasKind: kindChanges ? wasKind : undefined,
     };
   },
 });

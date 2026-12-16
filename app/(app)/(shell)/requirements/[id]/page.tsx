@@ -76,7 +76,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
         editable && (
           <Link
             href={`/requirements/${r.id}/edit`}
-            className={buttonClass("default")}
+            className={buttonClass("default", "control", "max-md:hidden")}
           >
             <Pencil aria-hidden />
             Edit
@@ -84,6 +84,16 @@ export default async function RequirementPage({ params, searchParams }: Props) {
         )
       }
     >
+      {/* Phones have the page's buttons in a row under the header. */}
+      {editable && (
+        <Link
+          href={`/requirements/${r.id}/edit`}
+          className={buttonClass("default", "control", "mb-4 w-full md:hidden")}
+        >
+          <Pencil aria-hidden />
+          Edit
+        </Link>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
         <span className={cn("text-fg-muted", TYPE.small)}>
@@ -106,7 +116,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
             {editable && (
               <Link
                 href={`/requirements/${r.id}/edit#targets`}
-                className="ml-auto text-link hover:underline"
+                className="relative ml-auto text-link before:absolute before:inset-x-0 before:top-1/2 before:min-h-11 before:-translate-y-1/2 hover:underline lg:before:hidden pointer-coarse:before:block"
               >
                 Edit amounts
               </Link>

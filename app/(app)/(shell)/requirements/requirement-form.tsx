@@ -865,8 +865,8 @@ function SaveAmounts({
 }) {
   const [showNames, setShowNames] = useState(false);
   const n = change?.members ?? 0;
-  const figure = (amount: number | null) =>
-    amount === null ? "–" : amountFigure(kind, amount);
+  const figure = (amount: number | null, unit: Kind) =>
+    amount === null ? "–" : amountFigure(unit, amount);
   const everyone = change
     ? change.changes
         .flatMap((c) => [...c.members, ...c.following])
@@ -898,6 +898,13 @@ function SaveAmounts({
             </>
           }
         >
+          {change.wasKind && (
+            // Placeholder copy, not yet worded by the designer.
+            <p className="mb-3">
+              Changing how it&apos;s counted also removes every adjustment for
+              one member.
+            </p>
+          )}
           <div className="overflow-hidden rounded-md border border-border-default">
             <ul>
               {change.changes.map((c) => (
@@ -908,7 +915,8 @@ function SaveAmounts({
                   <span className="min-w-0 flex-1">
                     <span className="font-semibold">{c.name}</span>{" "}
                     <span className="tabular-nums">
-                      {figure(c.owedFrom)} → {figure(c.owedTo)}
+                      {figure(c.owedFrom, change.wasKind ?? kind)} →{" "}
+                      {figure(c.owedTo, kind)}
                     </span>
                   </span>
                   <span className={cn("text-fg-muted", TYPE.small)}>
