@@ -61,6 +61,14 @@ export const members = pgTable(
     accountId: text("account_id")
       .unique()
       .references((): AnyPgColumn => accounts.id, { onDelete: "set null" }),
+    // When an officer removed them from the chapter: they can't sign in and
+    // leave the roster, while their name and history stay for reports.
+    // Restoring clears both.
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedByMemberId: uuid("removed_by_member_id").references(
+      (): AnyPgColumn => members.id,
+      { onDelete: "set null" },
+    ),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()

@@ -7,6 +7,7 @@ import { can } from "@/server/permissions/check";
 import { loadStatuses } from "@/server/members/roster";
 import { now } from "@/server/clock";
 import { NoPermission } from "../../settings/frame";
+import { removedTabCount } from "../removed/count";
 import { loadForRequest } from "./load";
 import { OfficerTableView } from "./officer-table";
 
@@ -28,9 +29,12 @@ export default async function ManageMembersPage() {
   const invites =
     can(access, "invite-and-import-members") &&
     (await isOn(db, "invitations", access));
-  const [invitations, statuses] = invites
-    ? await Promise.all([listInvitations(db), loadStatuses(db)])
-    : [null, []];
+  const [[invitations, statuses], removed] = await Promise.all([
+    invites
+      ? Promise.all([listInvitations(db), loadStatuses(db)])
+      : ([null, []] as const),
+    removedTabCount(db, access),
+  ]);
   return (
     <OfficerTableView
       table={table}
@@ -45,6 +49,7 @@ export default async function ManageMembersPage() {
           statuses,
         }
       }
+      removed={removed}
       now={now().getTime()}
     />
   );

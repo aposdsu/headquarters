@@ -260,6 +260,13 @@
       "when": 1797439127735,
       "tag": "0036_member_account_type_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797440970461,
+      "tag": "0037_members_removed",
+      "breakpoints": true
     }
   ]
 }

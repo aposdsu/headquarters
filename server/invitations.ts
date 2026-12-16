@@ -93,6 +93,8 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
     })
     .from(invitations)
     .innerJoin(members, eq(members.id, invitations.memberId))
+    // Someone removed from the chapter is on the Removed tab instead.
+    .where(isNull(members.removedAt))
     .orderBy(desc(invitations.sentAt));
   return rows
     .map((r) => ({
@@ -154,12 +156,16 @@ export async function readInvitationLink(
       accountId: members.accountId,
       acceptedAt: invitations.acceptedAt,
       expiresAt: invitations.expiresAt,
+      removedAt: members.removedAt,
     })
     .from(invitations)
     .innerJoin(members, eq(members.id, invitations.memberId))
     .where(eq(invitations.tokenHash, hash(token)));
   if (row?.acceptedAt || row?.accountId) return { state: "used" };
-  if (!row?.email || row.expiresAt <= now()) return { state: "expired" };
+  // Someone removed from the chapter before accepting can't join with it.
+  if (!row?.email || row.expiresAt <= now() || row.removedAt) {
+    return { state: "expired" };
+  }
   return { state: "open", memberId: row.memberId, email: row.email };
 }
 

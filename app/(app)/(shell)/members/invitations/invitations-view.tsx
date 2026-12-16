@@ -79,6 +79,7 @@ export function InvitationsView({
   term,
   profilesOn,
   members,
+  removed,
 }: {
   items: InvitationItem[];
   statuses: { id: string; name: string }[];
@@ -86,6 +87,8 @@ export function InvitationsView({
   profilesOn: boolean;
   /** How many members the Members tab lists, or null while it's off. */
   members: number | null;
+  /** The Removed tab's count, or null for someone who doesn't see it. */
+  removed: number | null;
 }) {
   const router = useRouter();
   const [show, setShow] = useState<Show>("not-accepted");
@@ -243,7 +246,6 @@ export function InvitationsView({
 
   return (
     <Page title="Membership" width="list" actions={invite}>
-      {/* The Removed tab joins them with its page. */}
       <UnderlineTabs
         label="Membership"
         tabs={[
@@ -255,10 +257,14 @@ export function InvitationsView({
             label: "Invitations",
             count: count("not-accepted"),
           },
+          ...(removed === null
+            ? []
+            : [{ value: "removed", label: "Removed", count: removed }]),
         ]}
         value="invitations"
         onChange={(tab) => {
           if (tab === "members") router.push("/members/manage");
+          if (tab === "removed") router.push("/members/removed");
         }}
         className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
       />

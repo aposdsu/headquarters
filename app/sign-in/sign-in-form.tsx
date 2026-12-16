@@ -11,6 +11,7 @@ import {
   localPath,
   looksLikeEmail,
   postAuth,
+  MEMBER_REMOVED,
   RESET_REQUIRED,
   RESET_REQUIRED_EMAIL_KEY,
 } from "@/lib/sign-in";
@@ -83,13 +84,16 @@ export function SignInForm() {
     setBusy(false);
     setPassword("");
     setFailed(
-      answer.status === 429
-        ? // The same wording as the change-password form.
-          "Too many tries. Try again in a few minutes."
-        : answer.status === 0 || answer.status >= 500
-          ? // Placeholder copy, not yet worded by the designer.
-            "Couldn't sign in. Check your connection and try again."
-          : WRONG,
+      answer.code === MEMBER_REMOVED
+        ? // Placeholder copy, not yet worded by the designer.
+          "You've been removed from the chapter, so you can't sign in. Ask an officer if this is a mistake."
+        : answer.status === 429
+          ? // The same wording as the change-password form.
+            "Too many tries. Try again in a few minutes."
+          : answer.status === 0 || answer.status >= 500
+            ? // Placeholder copy, not yet worded by the designer.
+              "Couldn't sign in. Check your connection and try again."
+            : WRONG,
     );
     passwordInput.current?.focus();
   }

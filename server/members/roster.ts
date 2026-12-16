@@ -21,6 +21,7 @@ import {
 import { loadPhotoUrls } from "./photos.ts";
 import { termForToday, type Term } from "../terms.ts";
 import {
+  loadMemberNames,
   memberNameColumns,
   shownFirstNameSql,
   toMemberName,
@@ -51,7 +52,7 @@ export type Roster = {
   term: Term | null;
   /** The chapter's account types, in the order Chapter settings lists them. */
   statuses: Status[];
-  /** Everyone, by shown first name and then last name. */
+  /** Everyone not removed from the chapter, by shown first name and then last name. */
   members: RosterMember[];
 };
 
@@ -70,6 +71,9 @@ export async function loadRoster(
         email: members.email,
       })
       .from(members)
+      // Members removed from the chapter leave the roster (and every picker
+      // built from it); their names stay on what they did.
+      .where(isNull(members.removedAt))
       .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id)),
   ]);
   const [details, sees, photos] = await Promise.all([
@@ -169,6 +173,8 @@ export type Profile = RosterMember & {
    * viewer may not see them.
    */
   fields: ShownField[];
+  /** Set once they're removed from the chapter: when, and by whom (null for someone since deleted). */
+  removed: { at: Date; by: string | null } | null;
 };
 
 /** One member's profile as the viewer may see it, or null when there's no such member. */
@@ -184,10 +190,15 @@ export async function loadProfile(
       email: members.email,
       birthdayMonth: members.birthdayMonth,
       birthdayDay: members.birthdayDay,
+      removedAt: members.removedAt,
+      removedBy: members.removedByMemberId,
     })
     .from(members)
     .where(eq(members.id, memberId));
   if (!row) return null;
+  const removedBy = row.removedBy
+    ? (await loadMemberNames(db, [row.removedBy])).get(row.removedBy)
+    : undefined;
   const term = await termForToday(db);
   const [details, held, fields, photos] = await Promise.all([
     loadDetails(db, term, [row.id]),
@@ -221,6 +232,9 @@ export async function loadProfile(
         : null,
     positionsHeld: held,
     fields,
+    removed: row.removedAt
+      ? { at: row.removedAt, by: removedBy?.name ?? null }
+      : null,
   };
 }
 

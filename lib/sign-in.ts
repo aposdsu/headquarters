@@ -19,6 +19,9 @@ export const RESET_REQUIRED_EMAIL_KEY = "hq:reset-required-email";
 /** What Better Auth answers for the old password of an account an officer reset. */
 export const RESET_REQUIRED = "PASSWORD_RESET_REQUIRED";
 
+/** What Better Auth answers for the right password of a member removed from the chapter. */
+export const MEMBER_REMOVED = "MEMBER_REMOVED";
+
 /**
  * The page to open after signing in: `next` when it's a page on this site,
  * otherwise home. Sign-in links can be shared, so `next` never leaves HQ.

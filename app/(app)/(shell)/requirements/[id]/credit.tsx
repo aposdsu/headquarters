@@ -161,7 +161,13 @@ export function AddCredit({
 
   return (
     <>
-      <Button variant="primary" onClick={start}>
+      {/* Green on tablet and desktop; on phones a default button that
+          comes before Edit, since the Credit table is the page there. */}
+      <Button
+        variant="primary"
+        onClick={start}
+        className="max-md:order-first max-md:border-border-default max-md:bg-button-default max-md:text-button-default-fg max-md:hover:bg-control-hover max-md:[&_svg]:text-fg-muted"
+      >
         <Plus aria-hidden />
         Add credit
       </Button>
