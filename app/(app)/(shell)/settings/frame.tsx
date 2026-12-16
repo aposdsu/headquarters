@@ -155,8 +155,8 @@ export function SettingsFrame({
               {title}
             </h2>
           )}
-          {/* Placeholder copy. The forms here need JavaScript, so say so
-              instead of letting a save do nothing (agency:system-design). */}
+          {/* The forms here need JavaScript, so say so
+              instead of letting a save do nothing. */}
           <noscript>
             <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
               Settings need JavaScript. Turn it on in your browser to make

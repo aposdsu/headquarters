@@ -1,11 +1,13 @@
 "use server";
 
+import { refresh } from "next/cache";
 import {
   createRequirement,
   deleteRequirement,
   describeRequirementDelete,
   updateRequirement,
 } from "@/server/actions/requirements";
+import { addCredit, deleteCredit } from "@/server/actions/credit";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -27,4 +29,19 @@ export async function remove(input: unknown) {
 
 export async function describeDelete(input: unknown) {
   return describeRequirementDelete(getDb(), await getRequestActor(), input);
+}
+
+// Credit added by hand: the dialog stays on the requirement's page, so each
+// refreshes it after a change.
+
+export async function addCreditByHand(input: unknown) {
+  const result = await addCredit(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function removeCredit(input: unknown) {
+  const result = await deleteCredit(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
 }

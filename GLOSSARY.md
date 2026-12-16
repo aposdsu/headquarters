@@ -56,6 +56,9 @@ Giving a **Role** to a **Group**, **Position**, **Account type** or one **Member
 **Permission**:
 One action a person can take, such as "create an event".
 
+**Position override**:
+One **Permission** added to or taken away from everyone holding one **Position**, on top of what its **Grants** give. Taking away wins over every grant, but never over the admin role. It has no **Term**: it lasts until someone removes it. Screens say "Override on Secretary"; on its own, **Override** means a member's lowered requirement.
+
 **Proposal** (later, not at launch):
 An action taken by someone whose **Grant** needs approval, waiting until its approver approves or rejects it. Moved to the Later list on 2026-12-04, with "with approval" grants and the Approvals page. At launch, someone who needs a permission asks the President outside HQ.
 

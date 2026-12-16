@@ -6,6 +6,7 @@ import { loadProfile } from "@/server/members/roster";
 import { removalImpact } from "@/server/members/removal";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { audienceNames } from "@/server/profile-fields";
+import { profileFamily } from "@/server/family-tree";
 import { isOn } from "@/server/features/check";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
@@ -18,6 +19,7 @@ import type { SignInEmail } from "./change-sign-in-email";
 import type { ForceResetOffer } from "./member-menu";
 import type { RemoveOffer } from "./remove-member";
 import { MemberProfile } from "./profile";
+import { MemberTimeline } from "./timeline";
 
 /** A member's profile page, for `/members/{id}` and the member's own `/profile`. */
 export async function showProfile(memberId: string | null) {
@@ -75,8 +77,14 @@ export async function showProfile(memberId: string | null) {
     ]);
     remove = { impact, lastAdmin: who.size === 1 && who.has(profile.id) };
   }
+  const timelineOn = await isOn(getDb(), "member-timeline", access);
   return (
     <MemberProfile
+      family={
+        access && (await isOn(getDb(), "family-tree", access))
+          ? await profileFamily(getDb(), profile.id)
+          : undefined
+      }
       forceReset={forceReset}
       remove={remove}
       removed={
@@ -85,6 +93,17 @@ export async function showProfile(memberId: string | null) {
           by: profile.removed.by,
           canRestore: mayRemove,
         }
+      }
+      timeline={
+        timelineOn && (
+          <MemberTimeline
+            // A new member's page starts collapsed, with no dialog open.
+            key={profile.id}
+            memberId={profile.id}
+            firstName={profile.firstName}
+            managesRoster={viewer.managesRoster}
+          />
+        )
       }
       profile={profile}
       viewer={{

@@ -1,5 +1,5 @@
 {
-  "id": "2eac1f41-2119-4145-9257-ad2fd4f0646d",
+  "id": "2984c186-7e34-4d77-8d6e-4c0f744719e4",
   "prevId": "ac53a4fa-a85c-4706-b4cd-f89359455fe4",
   "version": "7",
   "dialect": "postgresql",
@@ -1626,18 +1626,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "removed_by_member_id": {
-          "name": "removed_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1669,15 +1657,6 @@
           "tableFrom": "members",
           "tableTo": "user",
           "columnsFrom": ["account_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "members_removed_by_member_id_members_id_fk": {
-          "name": "members_removed_by_member_id_members_id_fk",
-          "tableFrom": "members",
-          "tableTo": "members",
-          "columnsFrom": ["removed_by_member_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -2160,6 +2139,87 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.position_overrides": {
+      "name": "position_overrides",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "position_id": {
+          "name": "position_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission": {
+          "name": "permission",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effect": {
+          "name": "effect",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by_member_id": {
+          "name": "set_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "set_at": {
+          "name": "set_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "position_overrides_position_id_positions_id_fk": {
+          "name": "position_overrides_position_id_positions_id_fk",
+          "tableFrom": "position_overrides",
+          "tableTo": "positions",
+          "columnsFrom": ["position_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "position_overrides_set_by_member_id_members_id_fk": {
+          "name": "position_overrides_set_by_member_id_members_id_fk",
+          "tableFrom": "position_overrides",
+          "tableTo": "members",
+          "columnsFrom": ["set_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "position_overrides_once": {
+          "name": "position_overrides_once",
+          "nullsNotDistinct": false,
+          "columns": ["position_id", "permission"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "position_overrides_effect": {
+          "name": "position_overrides_effect",
+          "value": "\"position_overrides\".\"effect\" in ('add', 'take-away')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.positions": {

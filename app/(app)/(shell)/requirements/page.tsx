@@ -32,7 +32,10 @@ type Props = { searchParams: Promise<{ term?: string }> };
 export default async function RequirementsPage({ searchParams }: Props) {
   await requireFeature("requirements");
   const access = await getRequestAccess();
-  if (!access || !can(access, "set-requirements")) {
+  // Officers who add credit by hand find each requirement's Credit tab here,
+  // but only "Set requirements" makes new ones.
+  const sets = Boolean(access && can(access, "set-requirements"));
+  if (!access || (!sets && !can(access, "add-credit-by-hand"))) {
     return (
       <Page title="Manage requirements" width="list">
         <NoPermission />
@@ -52,7 +55,7 @@ export default async function RequirementsPage({ searchParams }: Props) {
     <Page
       title="Manage requirements"
       width="list"
-      actions={editable && <NewRequirement />}
+      actions={editable && sets && <NewRequirement />}
     >
       <NeedsJavaScript />
       {term && (
@@ -66,7 +69,7 @@ export default async function RequirementsPage({ searchParams }: Props) {
         </div>
       )}
       <Suspense key={term?.id} fallback={<ListSkeleton />}>
-        <List termId={term?.id ?? null} editable={editable} />
+        <List termId={term?.id ?? null} editable={editable} sets={sets} />
       </Suspense>
     </Page>
   );
@@ -114,14 +117,16 @@ function ListSkeleton() {
 async function List({
   termId,
   editable,
+  sets,
 }: {
   termId: string | null;
   editable: boolean;
+  sets: boolean;
 }) {
   const rows = termId ? await listRequirements(getDb(), termId) : [];
   // A past term's rows open the requirement as it was set for that term.
   const termQuery = editable || !termId ? "" : `?term=${termId}`;
-  if (!rows.length) return <Empty editable={editable} />;
+  if (!rows.length) return <Empty editable={editable && sets} />;
   return (
     <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
       <ul className="lg:hidden">

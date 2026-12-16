@@ -1,4 +1,4 @@
-import { Cake, Mail, Pencil, Phone } from "lucide-react";
+import { Cake, Mail, Network, Pencil, Phone } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -45,6 +45,8 @@ export function MemberProfile({
   forceReset,
   remove,
   removed,
+  timeline,
+  family,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
@@ -56,6 +58,10 @@ export function MemberProfile({
   remove?: RemoveOffer;
   /** Set when they're removed from the chapter: when ("Mar 15"), by whom, and whether the viewer may restore them. */
   removed?: { on: string; by: string | null; canRestore: boolean } | null;
+  /** The Timeline box, the last one; left out while its switch is off. */
+  timeline?: ReactNode;
+  /** Set while the family tree is on for the viewer. */
+  family?: { line: string; bigs: string[] };
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
   // A removed member's profile can't be edited until they're restored.
@@ -259,7 +265,28 @@ export function MemberProfile({
             </ul>
           </Box>
         )}
+        {family && (
+          // Opens the tree on this member.
+          <Link
+            href={`/members/family-tree?member=${p.id}`}
+            className={cn(
+              "flex min-h-11 items-center gap-3 rounded-md border border-border-default bg-canvas px-4 py-2 hover:bg-control-hover md:border-0 md:bg-transparent md:px-0",
+              LEFT,
+            )}
+          >
+            <Network aria-hidden className="size-4 shrink-0 text-fg-muted" />
+            <span className="min-w-0">
+              <span className="block text-link">{family.line}</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {family.bigs.length === 0
+                  ? "No big on record"
+                  : `${family.bigs.length > 1 ? "Bigs" : "Big"}: ${family.bigs.join(", ")}`}
+              </span>
+            </span>
+          </Link>
+        )}
         {positions}
+        {timeline && <div className={RIGHT}>{timeline}</div>}
       </div>
     </Page>
   );
