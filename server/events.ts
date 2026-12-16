@@ -1,6 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { linkKind, type LinkKind } from "../lib/locations.ts";
+import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -12,6 +13,7 @@ import {
   storedFiles,
 } from "./db/schema.ts";
 import { can, type Access } from "./permissions/check.ts";
+import type { Kind } from "./requirements.ts";
 import { signDownload } from "./storage/client.ts";
 
 // Reading events. Changes go through server/actions/events.ts.
@@ -61,19 +63,21 @@ export async function getEvent(
 ): Promise<EventDetail | null> {
   const [event] = await db.select().from(events).where(eq(events.id, id));
   if (!event) return null;
-  const [credits, chairs, signUps] = await Promise.all([
-    db
-      .select()
-      .from(eventCredits)
-      .where(eq(eventCredits.eventId, id))
-      .orderBy(asc(eventCredits.position)),
-    db.select().from(eventChairs).where(eq(eventChairs.eventId, id)),
-    db
-      .select({ memberId: eventSignUps.memberId })
-      .from(eventSignUps)
-      .where(eq(eventSignUps.eventId, id))
-      .orderBy(asc(eventSignUps.createdAt)),
-  ]);
+  // One after another: inside a transaction they share one connection.
+  const credits = await db
+    .select()
+    .from(eventCredits)
+    .where(eq(eventCredits.eventId, id))
+    .orderBy(asc(eventCredits.position));
+  const chairs = await db
+    .select()
+    .from(eventChairs)
+    .where(eq(eventChairs.eventId, id));
+  const signUps = await db
+    .select({ memberId: eventSignUps.memberId })
+    .from(eventSignUps)
+    .where(eq(eventSignUps.eventId, id))
+    .orderBy(asc(eventSignUps.createdAt));
   const rows = (kind: CreditKind) =>
     credits
       .filter((c) => c.kind === kind)
@@ -171,7 +175,12 @@ export async function descriptionForReading(
 }
 
 /** Each requirement's name, color and kind, for the event's credit labels and the form. */
-export async function requirementsById(db: Database, ids: string[]) {
+export async function requirementsById(
+  db: Database,
+  ids: string[],
+): Promise<
+  Map<string, { id: string; name: string; color: RequirementColor; kind: Kind }>
+> {
   if (!ids.length) return new Map();
   const rows = await db
     .select({
@@ -182,7 +191,12 @@ export async function requirementsById(db: Database, ids: string[]) {
     })
     .from(requirements)
     .where(inArray(requirements.id, ids));
-  return new Map(rows.map((r) => [r.id, r]));
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      { ...r, color: r.color as RequirementColor, kind: r.kind as Kind },
+    ]),
+  );
 }
 
 /** "2027-03-02T14:00" in the chapter's time zone, as an instant. */

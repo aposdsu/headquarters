@@ -433,6 +433,8 @@ export function EventForm({
     <>
       <Button
         type="submit"
+        // The header row's copy sits outside the form.
+        form="event-form"
         variant="primary"
         size={bar ? "bar" : "control"}
         busy={saving}
@@ -462,11 +464,16 @@ export function EventForm({
   const chosenPeople = people.filter((p) => chairIds.includes(p.id));
 
   return (
-    <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
-      <Page
-        title={saved ? "Edit event" : "New event"}
-        width="list"
-        actions={<div className="hidden gap-2 lg:flex">{buttons(false)}</div>}
+    <Page
+      title={saved ? "Edit event" : "New event"}
+      width="list"
+      actions={<div className="hidden gap-2 lg:flex">{buttons(false)}</div>}
+    >
+      <form
+        id="event-form"
+        onSubmit={save}
+        noValidate
+        className="pb-[69px] lg:pb-0"
       >
         {problems.length > 1 && (
           <Flash variant="danger" className="mb-4">
@@ -478,7 +485,7 @@ export function EventForm({
                 <li key={key}>
                   <a
                     href={`#${fieldFor(key)}`}
-                    className="inline-block py-3 underline md:py-0"
+                    className="inline-block py-3 underline md:py-0.5"
                   >
                     {message}
                   </a>
@@ -652,38 +659,18 @@ export function EventForm({
           <div className="flex flex-col gap-8">
             <section className="flex flex-col gap-4">
               <h2 className={TYPE.sectionTitle}>Who can see and sign up</h2>
-              <Field
-                id="event-who-can-see"
+              {/* Every event is for everyone until audiences can be chosen,
+                  so these show the one choice there is. */}
+              <Choice
                 label="Who can see it"
+                value="Everyone in the chapter"
                 below="Every member can see it and its details."
-              >
-                {(props) => (
-                  <Select
-                    {...props}
-                    value="everyone"
-                    onChange={() => {}}
-                    options={[
-                      { value: "everyone", label: "Everyone in the chapter" },
-                    ]}
-                  />
-                )}
-              </Field>
-              <Field
-                id="event-who-can-sign-up"
+              />
+              <Choice
                 label="Who can sign up"
+                value="Everyone who can see it"
                 below={`Anyone who can see it can sign up. Covers ${covers} ${covers === 1 ? "member" : "members"}.`}
-              >
-                {(props) => (
-                  <Select
-                    {...props}
-                    value="everyone"
-                    onChange={() => {}}
-                    options={[
-                      { value: "everyone", label: "Everyone who can see it" },
-                    ]}
-                  />
-                )}
-              </Field>
+              />
             </section>
 
             <section className="flex flex-col gap-4">
@@ -833,29 +820,60 @@ export function EventForm({
             </div>
           )}
         </div>
-      </Page>
+        <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden">
+          {buttons(true)}
+        </div>
 
-      <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden">
-        {buttons(true)}
+        <Dialog open={leaving} onOpenChange={setLeaving}>
+          <DialogContent
+            title="Leave without saving?"
+            description="Your changes will be lost."
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Stay</Button>
+                </DialogClose>
+                <Button variant="danger" onClick={() => router.push(back)}>
+                  Leave
+                </Button>
+              </>
+            }
+          />
+        </Dialog>
+      </form>
+    </Page>
+  );
+}
+
+/** A select with one choice, shown as the chosen option and its description. */
+function Choice({
+  label,
+  value,
+  below,
+}: {
+  label: string;
+  value: string;
+  below: string;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <p id={`${id}-label`} className="font-semibold">
+        {label}
+      </p>
+      <div
+        role="textbox"
+        aria-readonly
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-below`}
+        className={cn(fieldClass(), "mt-2 flex items-center")}
+      >
+        {value}
       </div>
-
-      <Dialog open={leaving} onOpenChange={setLeaving}>
-        <DialogContent
-          title="Leave without saving?"
-          description="Your changes will be lost."
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Stay</Button>
-              </DialogClose>
-              <Button variant="danger" onClick={() => router.push(back)}>
-                Leave
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
-    </form>
+      <p id={`${id}-below`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
+        {below}
+      </p>
+    </div>
   );
 }
 

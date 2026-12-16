@@ -2,14 +2,13 @@ import { CalendarDays, ExternalLink, Pencil, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { locationIcon } from "@/components/location-field";
+import { locationIcon } from "@/components/location-icon";
 import { RequirementLabel } from "@/components/requirement-label";
 import { RICH_TEXT } from "@/components/rich-text-editor";
 import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
 import { linkHref } from "@/lib/locations";
-import type { RequirementColor } from "@/lib/requirement-colors";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
@@ -75,10 +74,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     const amount =
       r.kind === "hours" ? formatDuration(c.amount) : String(c.amount);
     return (
-      <RequirementLabel
-        key={`${c.requirementId}`}
-        color={r.color as RequirementColor}
-      >
+      <RequirementLabel key={`${c.requirementId}`} color={r.color}>
         {r.name} {amount}
       </RequirementLabel>
     );

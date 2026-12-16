@@ -1,6 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
 import {
   createEvent,
   updateEvent,
@@ -28,13 +27,7 @@ export async function update(input: unknown) {
 
 /** Adds the member as a chair, and signs them up. */
 export async function volunteer(input: unknown) {
-  const result = await volunteerToChair(
-    getDb(),
-    await getRequestActor(),
-    input,
-  );
-  if (result.ok) refresh();
-  return result;
+  return volunteerToChair(getDb(), await getRequestActor(), input);
 }
 
 /** A link to upload an image for an event's description. */

@@ -1,11 +1,12 @@
 "use client";
 
-import { Link2, MapPin, MessageSquare, Plus, Video, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/status-label";
-import { linkKind, type LinkKind } from "@/lib/locations";
+import { locationIcon } from "@/components/location-icon";
+import { linkKind } from "@/lib/locations";
 import { cn } from "@/lib/utils";
 
 // Location field: one text field for a place, an address or a call link. A
@@ -21,13 +22,6 @@ export const newLocation = (): LocationValue => ({
   text: "",
   note: "",
 });
-
-/** The icon for a location: a map pin for a place, else its link kind's. */
-export function locationIcon(kind: LinkKind | null) {
-  if (kind === null) return MapPin;
-  if (kind === "Discord") return MessageSquare;
-  return kind === "Link" ? Link2 : Video;
-}
 
 export function LocationField({
   id,
@@ -72,7 +66,7 @@ export function LocationField({
                   placeholder="Add a place, address or call link"
                   autoComplete="off"
                   maxLength={500}
-                  className={cn(fieldClass(), "pl-9", kind && "pr-36 lg:pr-32")}
+                  className={cn(fieldClass(), "pl-9", kind && "pr-32")}
                 />
                 {kind && (
                   <StatusLabel className="absolute top-1/2 right-2 -translate-y-1/2">
