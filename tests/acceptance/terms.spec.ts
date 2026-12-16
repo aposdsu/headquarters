@@ -1,4 +1,7 @@
 import type { Page } from "@playwright/test";
+import { shortDate, termRange } from "../../lib/term-dates.ts";
+import { seedTermsOn } from "../../server/db/seed.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -13,11 +16,22 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // "First day" and "Last day"; the confirmations are a dialog (or alert
 // dialog) with a confirm button and a "Cancel" button.
 //
-// Seeded terms: Spring 2026 (Jan 20 - May 15, 2026), Fall 2026 (Aug 24 -
-// Dec 18, 2026, current), Spring 2027 (Jan 19 - May 14, 2027). Fall 2026 and
-// Spring 2027 both have records (position holders, grants).
+// Seeded terms: Spring 2026, Fall 2026 (current) and Spring 2027, with the
+// dates the seed gives them today. Fall 2026 and Spring 2027 both have records
+// (position holders, grants).
 
 needsDatabase();
+
+// The seed moves the current term's last day (and, once it has to, next term) so
+// that term covers today.
+const seeded = seedTermsOn(chapterToday("America/Los_Angeles"));
+const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
+const { fall2026, spring2027 } = seeded;
+const fallRange = termRange(fall2026.startsOn, fall2026.endsOn);
+// A week before the current term's last day.
+const earlierEnd = new Date(Date.parse(fall2026.endsOn) - 7 * 86_400_000)
+  .toISOString()
+  .slice(0, 10);
 
 const TERMS = "/settings/chapter/terms";
 const main = (page: Page) => page.getByRole("main");
@@ -55,10 +69,10 @@ test("Confirm the Terms list shows the seeded terms newest first with their date
   ).toBeVisible();
   const m = main(page);
   await expect(m.getByRole("link", { name: /Fall 2026/ })).toContainText(
-    "Aug 24 – Dec 18, 2026",
+    fallRange,
   );
   await expect(m.getByRole("link", { name: /Spring 2027/ })).toContainText(
-    "Jan 19 – May 14, 2027",
+    termRange(spring2027.startsOn, spring2027.endsOn),
   );
   await expect(m.getByRole("link", { name: /Spring 2026/ })).toContainText(
     "Jan 20 – May 15, 2026",
@@ -190,7 +204,7 @@ test("Confirm the term form refuses a last day before the first, dates that over
   await click(create);
   await expect(
     page.getByText(
-      "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it.",
+      `These dates overlap Fall 2026 (${fallRange}). Choose dates outside it.`,
     ),
   ).toBeVisible();
   await shot(page, testInfo, "terms-form-overlap");
@@ -256,17 +270,19 @@ test("Confirm changing the current term's last day asks first, saying officers l
   await signIn(context, SEEDED.admin);
   await openTerm(page, "Fall 2026");
   await expect(page.getByLabel("First day")).toHaveValue("2026-08-24");
-  await expect(page.getByLabel("Last day")).toHaveValue("2026-12-18");
-  await page.getByLabel("Last day").fill("2026-12-11");
+  await expect(page.getByLabel("Last day")).toHaveValue(fall2026.endsOn);
+  await page.getByLabel("Last day").fill(earlierEnd);
   await click(page.getByRole("button", { name: "Save changes" }));
 
   const confirm = dialog(page);
   await expect(
-    confirm.getByText("Change Fall 2026's last day to Dec 11?"),
+    confirm.getByText(
+      `Change Fall 2026's last day to ${monthDay(earlierEnd)}?`,
+    ),
   ).toBeVisible();
   await expect(
     confirm.getByText(
-      "Officers whose position has no transition lose its permissions at the end of Dec 11, not Dec 18.",
+      `Officers whose position has no transition lose its permissions at the end of ${monthDay(earlierEnd)}, not ${monthDay(fall2026.endsOn)}.`,
     ),
   ).toBeVisible();
   await expect(
@@ -277,7 +293,7 @@ test("Confirm changing the current term's last day asks first, saying officers l
   await expect(confirm).toBeHidden();
 
   await page.goto(TERMS);
-  await expect(row(page, "Fall 2026")).toContainText("Aug 24 – Dec 18, 2026");
+  await expect(row(page, "Fall 2026")).toContainText(fallRange);
 });
 
 test("Confirm deleting a term that records belong to is refused with a dialog saying what uses it, and the current term has no delete button", async ({
