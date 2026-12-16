@@ -2,6 +2,7 @@
 
 import { Briefcase, Undo2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export function RemoveDialog({
   name: string;
   offer: RemoveOffer;
 }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   // The last-admin refusal, when someone else's change got there first.
   const [refused, setRefused] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export function RemoveDialog({
       if (!result.ok) throw new Error(result.error);
       toast.success(`Removed. ${name} can't sign in.`);
       onOpenChange(false);
+      router.refresh();
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't remove them. Try again.");
@@ -173,6 +176,7 @@ export function RestoreButton({
   name: string;
   className?: string;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -184,6 +188,7 @@ export function RestoreButton({
       if (!result.ok) throw new Error(result.error);
       toast.success(`Restored. ${name} can sign in again.`);
       setOpen(false);
+      router.refresh();
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't restore them. Try again.");

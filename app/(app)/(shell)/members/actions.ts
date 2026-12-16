@@ -93,14 +93,12 @@ export async function cancelSignInEmail(input: unknown) {
   return result;
 }
 
+// These two answer before the page re-renders, so the toast doesn't wait for
+// it; the dialog refreshes the page itself once the toast is up.
 export async function removeFromChapter(input: unknown) {
-  const result = await removeMember(getDb(), await getRequestActor(), input);
-  if (result.ok) refresh();
-  return result;
+  return removeMember(getDb(), await getRequestActor(), input);
 }
 
 export async function restore(input: unknown) {
-  const result = await restoreMember(getDb(), await getRequestActor(), input);
-  if (result.ok) refresh();
-  return result;
+  return restoreMember(getDb(), await getRequestActor(), input);
 }
