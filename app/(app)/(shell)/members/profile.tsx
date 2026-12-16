@@ -51,6 +51,7 @@ export function MemberProfile({
   audienceNames,
   forceReset,
   permissionsHref,
+  timeline,
   family,
 }: {
   profile: Profile;
@@ -61,6 +62,8 @@ export function MemberProfile({
   forceReset?: { googleOnly: boolean; signIn: SignInEmail | null };
   /** Set for whoever may see where this member's permissions come from. */
   permissionsHref?: string;
+  /** The Timeline box, the last one; left out while its switch is off. */
+  timeline?: ReactNode;
   /** Set while the family tree is on for the viewer. */
   family?: { line: string; bigs: string[] };
 }) {
@@ -283,6 +286,7 @@ export function MemberProfile({
           </Link>
         )}
         {positions}
+        {timeline && <div className={RIGHT}>{timeline}</div>}
       </div>
     </Page>
   );
