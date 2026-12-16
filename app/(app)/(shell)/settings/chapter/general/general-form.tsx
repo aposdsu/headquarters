@@ -85,7 +85,10 @@ export function GeneralForm({
   // A link to this field (from a position with no domain to use) focuses it.
   useEffect(() => {
     if (window.location.hash === "#workspace-domain") {
-      document.getElementById("workspace-domain")?.focus();
+      const field = document.getElementById("workspace-domain");
+      field?.focus({ preventScroll: true });
+      // Centred, so the phone's fixed Save bar and tabs don't cover it.
+      field?.scrollIntoView({ block: "center" });
     }
   }, []);
 
