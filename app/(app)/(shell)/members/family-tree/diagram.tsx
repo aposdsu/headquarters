@@ -359,7 +359,7 @@ export function Diagram({
                 />
                 {/* No aria-label: the name is what's in the card, with what
                     it doesn't show at no size. */}
-                <span className="line-clamp-2 text-xs leading-4 font-semibold break-words md:max-lg:text-sm md:max-lg:leading-5">
+                <span className="line-clamp-2 shrink-0 text-xs leading-4 font-semibold break-words md:max-lg:text-sm md:max-lg:leading-5">
                   {person.name}
                   <span className="text-[0px]">,</span>
                   {isMe && <span className="ml-1 text-link">You</span>}
