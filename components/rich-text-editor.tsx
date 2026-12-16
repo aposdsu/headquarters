@@ -155,18 +155,16 @@ export function RichTextEditor({
       selection?.addRange(saved.current);
     }
     if (selection?.isCollapsed && selection.rangeCount) {
-      // With nothing selected, the address itself becomes the link's words.
-      const a = document.createElement("a");
-      a.href = href;
-      a.textContent = typed;
+      // With nothing selected, the address itself becomes the link's words:
+      // type it as text, then select what was typed.
+      document.execCommand("insertText", false, typed);
       const range = selection.getRangeAt(0);
-      range.insertNode(a);
-      range.setStartAfter(a);
+      range.setStart(range.endContainer, range.endOffset - typed.length);
       selection.removeAllRanges();
       selection.addRange(range);
-    } else {
-      document.execCommand("createLink", false, href);
     }
+    document.execCommand("createLink", false, href);
+    selection?.collapseToEnd();
     setLinking(false);
     changed();
   };
