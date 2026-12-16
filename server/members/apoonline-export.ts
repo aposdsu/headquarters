@@ -83,9 +83,9 @@ export type ExportPerson = {
   email: string;
   /** The row's Account Type, as written ("" for none). */
   kind: string;
-  /** yyyy-mm-dd, or null when there's none or it isn't a date. */
-  birthday: string | null;
-  /** Answers to built-in profile fields, by the field's key. */
+  /** As written; HQ reads it with exportDate. */
+  birthday: string;
+  /** Answers to built-in profile fields as written, by the field's key. */
   answers: Record<string, string>;
 };
 
@@ -115,7 +115,7 @@ export function readExportRow(
     // HQ keeps one email: the contact email only stands in for a missing one.
     email: get("Login Email") || get("Contact Email"),
     kind: (cells["Account Type"] ?? "").trim(),
-    birthday: exportDate(get("Birthday")),
+    birthday: get("Birthday"),
     answers: {
       suffix: get("Suffix"),
       "maiden-name": get("Maiden Name"),
@@ -131,8 +131,8 @@ export function readExportRow(
       ]
         .filter(Boolean)
         .join("\n"),
-      "registered-on-apoonline": exportDate(get("Date Registered")) ?? "",
-      "last-signed-in-apoonline": exportDate(get("Date Last Logged In")) ?? "",
+      "registered-on-apoonline": get("Date Registered"),
+      "last-signed-in-apoonline": get("Date Last Logged In"),
     },
   };
 }

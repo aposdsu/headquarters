@@ -18,6 +18,7 @@ import {
 } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
+  exportDate,
   NEVER_IMPORTED,
   readExportRow,
   type ExportPerson,
@@ -195,16 +196,37 @@ export const previewPeopleImport = defineRead({
   feature: "invitations",
   run: async ({ db, actor, input }) => {
     await checkApoonlineSwitch(db, actor, input.rows);
-    const results = await checkRows(db, input.rows.map(readRow), input.kinds);
+    const people = input.rows.map(readRow);
+    const results = await checkRows(db, people, input.kinds);
+    const reader = people.some((p) => p.apoonline)
+      ? await exportReader(db)
+      : null;
     const noEmail = results.filter((r) => r === "no-email").length;
     const ready = results.filter(importable).length;
     const existing = results.filter((r) => r === "existing").length;
+    const wontImport = results.length - ready - existing;
+    if (!reader) {
+      return {
+        rows: results.map((result) => ({ result })),
+        ready,
+        noEmail,
+        wontImport,
+      };
+    }
     return {
-      rows: results.map((result) => ({ result })),
+      rows: results.map((result, i) => {
+        const row = people[i].apoonline;
+        // What of the row HQ can't keep, for a row it imports or updates.
+        const warnings =
+          row && (importable(result) || result === "existing")
+            ? reader.read(row).dropped
+            : [];
+        return { result, warnings };
+      }),
       ready,
       noEmail,
       existing,
-      wontImport: results.length - ready - existing,
+      wontImport,
     };
   },
 });
@@ -264,9 +286,12 @@ export const importPeople = defineAction({
         : [],
     );
     const withEmail = people.filter((p) => p.email);
+    // Only an APOonline import can find members already in HQ.
+    const updated = (n: number): { updated?: number } =>
+      input.rows.some((r) => r.apoonline) ? { updated: n } : {};
     const skipped = rows.length - people.length - matched.length;
     if (people.length === 0 && matched.length === 0) {
-      return { imported: 0, withoutEmail: 0, skipped, updated: 0 };
+      return { imported: 0, withoutEmail: 0, skipped, ...updated(0) };
     }
 
     const term = await termForToday(tx);
@@ -299,7 +324,7 @@ export const importPeople = defineAction({
       );
     if (types.length < typeIds.length) throw new NotFound("That status");
 
-    const fill = await profileFiller(tx);
+    const reader = await exportReader(tx);
     if (people.length > 0) {
       await tx.insert(members).values(
         people.map((p) => ({
@@ -307,7 +332,7 @@ export const importPeople = defineAction({
           firstName: p.firstName,
           lastName: p.lastName,
           email: p.email || null,
-          ...(p.apoonline ? fill.columns(p.apoonline) : {}),
+          ...(p.apoonline ? reader.read(p.apoonline).columns : {}),
         })),
       );
       await tx.insert(memberAccountTypes).values(
@@ -318,13 +343,17 @@ export const importPeople = defineAction({
         })),
       );
       const answers = people.flatMap((p) =>
-        p.apoonline ? fill.answers(p.id, p.apoonline) : [],
+        p.apoonline
+          ? reader
+              .read(p.apoonline)
+              .answers.map((a) => ({ memberId: p.id, ...a }))
+          : [],
       );
       if (answers.length > 0) await tx.insert(profileAnswers).values(answers);
     }
 
     for (const m of matched) {
-      const columns = fill.columns(m);
+      const { columns, answers } = reader.read(m);
       // Only what the member doesn't have yet: HQ's own edits win.
       await tx
         .update(members)
@@ -345,11 +374,11 @@ export const importPeople = defineAction({
           accountTypeId: typeOf({ apoonline: m }),
         })
         .onConflictDoNothing();
-      for (const answer of fill.answers(m.memberId, m)) {
-        const refreshed = fill.importOnly.has(answer.fieldId);
+      for (const answer of answers) {
+        const refreshed = reader.importOnly.has(answer.fieldId);
         await tx
           .insert(profileAnswers)
-          .values(answer)
+          .values({ memberId: m.memberId, ...answer })
           .onConflictDoUpdate({
             target: [profileAnswers.memberId, profileAnswers.fieldId],
             // A blank answer is filled; one the member gave is kept, except
@@ -405,11 +434,11 @@ export const importPeople = defineAction({
       imported: people.length,
       withoutEmail: people.length - withEmail.length,
       skipped,
-      updated: matched.length,
+      ...updated(matched.length),
     };
   },
   audit: (input, result) =>
-    result.imported + result.updated === 0
+    result.imported + (result.updated ?? 0) === 0
       ? null
       : {
           summary: "Imported people from a spreadsheet",
@@ -425,18 +454,23 @@ export const importPeople = defineAction({
 /**
  * How an APOonline row fills a member's own columns and their built-in
  * profile fields. A value that wouldn't pass Edit profile's checks is left
- * out, so nothing stored is something the member couldn't have saved.
+ * out, so nothing stored is something the member couldn't have saved, and
+ * it's named in `dropped` so the preview can say so.
  */
-async function profileFiller(tx: Database) {
+async function exportReader(db: Database) {
   const fields = new Map(
-    (await listProfileFields(tx)).flatMap((f) => (f.key ? [[f.key, f]] : [])),
+    (await listProfileFields(db)).flatMap((f) => (f.key ? [[f.key, f]] : [])),
   );
-  const passes = (key: string, value: string) => {
+  // Graduation class is one of the chapter's terms, by name, whatever its
+  // case and spacing.
+  const squash = (name: string) => name.toLowerCase().replace(/\s+/g, "");
+  const terms = new Map(
+    (fields.get("graduation-class")?.options ?? []).map((o) => [squash(o), o]),
+  );
+  const passes = (key: string, value: string | null) => {
     const field = fields.get(key);
     return !!value && !!field && checkAnswer(field, value) === null;
   };
-  const upTo50 = (value: string) =>
-    value && value.length <= 50 ? value : null;
   return {
     /** The fields only an import writes, so a later import refreshes them. */
     importOnly: new Set(
@@ -444,31 +478,59 @@ async function profileFiller(tx: Database) {
         f.whoEdits === "nobody" ? f.id : [],
       ),
     ),
-    columns: (p: ExportPerson) => ({
-      apoonlineId: p.apoonlineId || null,
-      preferredFirstName: upTo50(p.preferredFirstName),
-      middleName: upTo50(p.middleName),
-      phone: passes("phone", p.phone) ? p.phone : null,
-      birthdayMonth: p.birthday ? Number(p.birthday.slice(5, 7)) : null,
-      birthdayDay: p.birthday ? Number(p.birthday.slice(8)) : null,
-    }),
-    answers: (memberId: string, p: ExportPerson) => {
-      const values: Record<string, string> = {
-        ...p.answers,
-        "birth-year": p.birthday?.slice(0, 4) ?? "",
+    read(p: ExportPerson) {
+      // Placeholder copy, not yet worded by the designer.
+      const dropped: string[] = [];
+      const keep = <T>(label: string, raw: string, value: T | null) => {
+        if (raw && value === null) {
+          dropped.push(`${label} “${raw}” wasn't brought across.`);
+        }
+        return value;
       };
-      // Graduation class is one of the chapter's terms, by name.
-      const graduation = fields
-        .get("graduation-class")
-        ?.options.find(
-          (o) => o.toLowerCase() === values["graduation-class"].toLowerCase(),
-        );
-      values["graduation-class"] = graduation ?? "";
-      return Object.entries(values).flatMap(([key, value]) =>
-        passes(key, value)
-          ? [{ memberId, fieldId: fields.get(key)!.id, value }]
-          : [],
-      );
+      const upTo50 = (value: string) =>
+        value && value.length <= 50 ? value : null;
+      const birthday = keep("Birthday", p.birthday, exportDate(p.birthday));
+      const columns = {
+        apoonlineId: p.apoonlineId || null,
+        preferredFirstName: keep(
+          "Preferred first name",
+          p.preferredFirstName,
+          upTo50(p.preferredFirstName),
+        ),
+        middleName: keep("Middle name", p.middleName, upTo50(p.middleName)),
+        phone: keep(
+          "Contact phone",
+          p.phone,
+          passes("phone", p.phone) ? p.phone : null,
+        ),
+        birthdayMonth: birthday ? Number(birthday.slice(5, 7)) : null,
+        birthdayDay: birthday ? Number(birthday.slice(8)) : null,
+      };
+      const answers: { fieldId: string; value: string }[] = [];
+      const year = birthday?.slice(0, 4) ?? null;
+      if (passes("birth-year", year)) {
+        answers.push({ fieldId: fields.get("birth-year")!.id, value: year! });
+      }
+      for (const [key, raw] of Object.entries(p.answers)) {
+        const field = fields.get(key);
+        if (!raw || !field) continue;
+        if (key === "graduation-class" && !terms.has(squash(raw))) {
+          dropped.push(
+            `Graduation class “${raw}” isn't one of HQ's terms, so it wasn't brought across.`,
+          );
+          continue;
+        }
+        const value =
+          field.kind === "date"
+            ? exportDate(raw)
+            : key === "graduation-class"
+              ? terms.get(squash(raw))!
+              : raw;
+        if (keep(field.name, raw, passes(key, value) ? value : null)) {
+          answers.push({ fieldId: field.id, value: value! });
+        }
+      }
+      return { columns, answers, dropped };
     },
   };
 }

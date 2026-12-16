@@ -52,7 +52,8 @@ type Result =
   | "not-imported"
   | "existing";
 type Previewed = {
-  rows: { result: Result }[];
+  /** Each row's result, and what of an APOonline row HQ can't keep. */
+  rows: { result: Result; warnings: string[] }[];
   ready: number;
   existing: number;
   wontImport: number;
@@ -215,7 +216,13 @@ export function ImportFlow({
         }),
       );
       if (!result.ok) throw new Error(result.error);
-      setChecked(result.data);
+      // A plain file has no members already in HQ and nothing to warn of.
+      const { rows, ...counts } = result.data;
+      setChecked({
+        existing: 0,
+        ...counts,
+        rows: rows.map((r) => ({ warnings: [], ...r })),
+      });
       setTab("all");
       go(3);
     } catch {
@@ -225,8 +232,7 @@ export function ImportFlow({
     }
   }
 
-  const kindValues =
-    sheet && isExport ? accountTypeValues(sheet, mapping) : [];
+  const kindValues = sheet && isExport ? accountTypeValues(sheet, mapping) : [];
 
   /** The officer's account type for each Account Type value, for the actions. */
   function kindsInput() {
@@ -264,7 +270,7 @@ export function ImportFlow({
       // everyone who could be.
       const { imported: made, updated } = result.data;
       setImported(made === 0 ? checked.ready : made);
-      setUpdated(updated);
+      setUpdated(updated ?? 0);
       // Nothing of the file stays once it's imported.
       setSheet(null);
       go(4);
@@ -281,6 +287,7 @@ export function ImportFlow({
         ? mappedRows(sheet, mapping, isExport).map((r, i) => ({
             ...r,
             result: checked.rows[i].result,
+            warnings: checked.rows[i].warnings,
           }))
         : [],
     [sheet, checked, mapping, isExport],
@@ -529,6 +536,14 @@ export function ImportFlow({
                         <StatusLabel variant={RESULT[r.result].variant}>
                           {RESULT[r.result].text}
                         </StatusLabel>
+                        {r.warnings.map((w) => (
+                          <p
+                            key={w}
+                            className={cn("mt-1 text-fg-muted", TYPE.small)}
+                          >
+                            {w}
+                          </p>
+                        ))}
                       </td>
                       <td className="px-4 py-2 whitespace-nowrap">
                         {r.email || <span className="text-fg-muted">—</span>}

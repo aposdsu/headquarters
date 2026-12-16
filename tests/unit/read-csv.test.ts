@@ -139,7 +139,7 @@ describe("reading an export row", () => {
       "Home Address Country": "Hidden",
     });
     expect(p.firstName).toBe("");
-    expect(p.birthday).toBe("2004-03-18");
+    expect(exportDate(p.birthday)).toBe("2004-03-18");
     expect(p.answers["home-address"]).toBe("5 Main St\nSan Diego, CA 92182");
   });
 });
