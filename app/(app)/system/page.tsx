@@ -1,4 +1,12 @@
-import { Archive, ExternalLink } from "lucide-react";
+import {
+  Archive,
+  Calendar,
+  ExternalLink,
+  Inbox,
+  Mail,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { Meter, MeterUnreadable } from "@/components/meter";
@@ -9,7 +17,15 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import { readSystemPage, type SystemPage } from "@/server/system-page";
+import { mayManageGoogle } from "@/server/google/guard";
+import { GOOGLE_PAGE } from "@/server/google/warning";
+import { getRequestAccess } from "@/server/request";
+import {
+  gigabytes,
+  startSystemPage,
+  storageFigures,
+  type SystemPage,
+} from "@/server/system-page";
 import { Page } from "../_shell/page-frame";
 import { ReadAgain } from "./read-again";
 
@@ -23,7 +39,7 @@ export default function SystemPage() {
   return (
     <Page title="System" width="list">
       <Suspense fallback={<Loading />}>
-        <Readings />
+        <Boxes />
       </Suspense>
     </Page>
   );
@@ -37,6 +53,23 @@ function Loading() {
   );
 }
 
+type Readings = ReturnType<typeof startSystemPage>;
+
+/** A box's rows, standing in until its own service has answered. */
+function Reading({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div aria-busy>
+          <SkeletonRows widths={[50]} />
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
+
 function Box({
   id,
   title,
@@ -45,7 +78,7 @@ function Box({
 }: {
   id: string;
   title: string;
-  aside?: string;
+  aside?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -61,26 +94,85 @@ function Box({
   );
 }
 
-const gb = (bytes: number) => `${Math.round((bytes / 1e9) * 10) / 10}`;
-
 type Day = (d: Date) => string;
 
-async function Readings() {
+async function Boxes() {
   // Read when asked for, not when the app is built.
   await connection();
-  const reading = await readSystemPage({ db: getDb() });
-  const { timeZone } = reading;
-  const day: Day = (d) => formatChapterTime(d, timeZone, "MMM d");
+  const readings = startSystemPage({ db: getDb() });
+  const access = await getRequestAccess();
+  // The system admin's login isn't a member's.
+  const viewer = !access
+    ? "system-admin"
+    : (await mayManageGoogle(getDb(), access))
+      ? "manages-google"
+      : "reads";
+  const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-col gap-4">
       <p className={cn("text-fg-muted", TYPE.small)}>
-        {`Read when you opened this page, ${formatChapterTime(reading.readAt, timeZone, "h:mm a")}. `}
+        {`Read when you opened this page, ${formatChapterTime(readings.readAt, timeZone, "h:mm a")}. `}
         <ReadAgain />
       </p>
-      <NeedsLook reading={reading} day={day} />
+      <Suspense>
+        <NeedsLook readings={readings} />
+      </Suspense>
+      {/* One column in this order on phones; on wider screens they alternate. */}
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-        <Database reading={reading} day={day} />
-        <Backups reading={reading} />
+        <Box id="database" title="Database" aside="Neon free plan">
+          <Reading>
+            <Database readings={readings} />
+          </Reading>
+        </Box>
+        <Box
+          id="email"
+          title="Email"
+          aside="Gmail, through the sending account"
+        >
+          <Reading>
+            <Emails readings={readings} />
+          </Reading>
+        </Box>
+        <Box id="jobs" title="Background jobs" aside="Upstash QStash free plan">
+          <Reading>
+            <Jobs readings={readings} />
+          </Reading>
+        </Box>
+        <Box id="storage" title="File storage" aside="Cloudflare R2 free plan">
+          <Reading>
+            <Storage readings={readings} />
+          </Reading>
+        </Box>
+        <Box
+          id="google"
+          title="Google connection"
+          aside={
+            viewer === "manages-google" && (
+              <Link href={GOOGLE_PAGE} className="text-link underline">
+                Google connection
+              </Link>
+            )
+          }
+        >
+          <Reading>
+            <Google readings={readings} />
+          </Reading>
+          {viewer === "system-admin" && (
+            <p
+              className={cn(
+                "border-t border-border-muted px-4 py-3 text-fg-muted",
+                TYPE.small,
+              )}
+            >
+              An admin reconnects it in Chapter settings.
+            </p>
+          )}
+        </Box>
+        <Box id="backups" title="Backups">
+          <Reading>
+            <Backups readings={readings} />
+          </Reading>
+        </Box>
       </div>
       <Box id="usage" title="Usage elsewhere">
         {[
@@ -108,8 +200,12 @@ async function Readings() {
   );
 }
 
-function NeedsLook({ reading, day }: { reading: SystemPage; day: Day }) {
-  const { needsLook, database } = reading;
+const hour = (d: Date, timeZone: string) =>
+  formatChapterTime(d, timeZone, "h a");
+
+async function NeedsLook({ readings }: { readings: Readings }) {
+  const reading = await readings.all;
+  const { needsLook, database, emails, jobs, storage, timeZone } = reading;
   if (needsLook.length === 0) {
     return (
       <p className={cn("text-fg-muted", TYPE.small)}>
@@ -117,25 +213,72 @@ function NeedsLook({ reading, day }: { reading: SystemPage; day: Day }) {
       </p>
     );
   }
-  const items = needsLook.map((n) => {
-    switch (n.kind) {
+  // The wording for jobs and for a count that couldn't be read is a
+  // placeholder, not yet worded by the designer.
+  const items = needsLook.map(({ kind }) => {
+    switch (kind) {
       case "compute-runs-out":
         return {
           href: "#database",
+          danger: true,
           text:
             database.read && database.hours.runsOutAt
-              ? `Compute hours run out ${day(database.hours.runsOutAt)}`
+              ? `Compute hours run out ${formatChapterTime(database.hours.runsOutAt, timeZone, "MMM d")}`
               : "Compute hours run out",
         };
-      case "backup-overdue":
-        return { href: "#backups", text: "Backup overdue" };
       case "database-unreadable":
         return { href: "#database", text: "Couldn't read database hours" };
+      case "emails-run-out":
+        return {
+          href: "#email",
+          danger: true,
+          text:
+            emails.read && emails.runsOutAt
+              ? `Emails run out around ${hour(emails.runsOutAt, timeZone)}`
+              : "Emails run out",
+        };
+      case "emails-unreadable":
+        return { href: "#email", text: "Couldn't read emails sent" };
+      case "jobs-run-out":
+        return {
+          href: "#jobs",
+          danger: true,
+          text:
+            jobs.read && jobs.runsOutAt
+              ? `Background jobs run out around ${hour(jobs.runsOutAt, timeZone)}`
+              : "Background jobs run out",
+        };
+      case "jobs-unreadable":
+        return { href: "#jobs", text: "Couldn't read jobs run" };
+      case "storage-near-limit":
+        return {
+          href: "#storage",
+          text: storage.read
+            ? `File storage is ${percent(storage)}% used`
+            : "File storage is nearly full",
+        };
+      case "storage-unreadable":
+        return { href: "#storage", text: "Couldn't read file storage" };
+      case "sending-disconnected":
+        return {
+          href: "#google-sending",
+          danger: true,
+          text: "Sending account disconnected",
+        };
+      case "calendar-disconnected":
+        return {
+          href: "#google-calendar",
+          danger: true,
+          text: "Calendar account disconnected",
+        };
+      case "google-unreadable":
+        return { href: "#google", text: "Couldn't read the Google connection" };
+      case "backup-overdue":
+        return { href: "#backups", danger: true, text: "Backup overdue" };
     }
   });
-  const danger = needsLook.some((n) => n.kind !== "database-unreadable");
   return (
-    <Flash variant={danger ? "danger" : "attention"}>
+    <Flash variant={items.some((i) => i.danger) ? "danger" : "attention"}>
       <span className="font-semibold">
         {items.length === 1
           ? "1 thing needs a look"
@@ -144,7 +287,7 @@ function NeedsLook({ reading, day }: { reading: SystemPage; day: Day }) {
       <ul className="mt-1 list-disc pl-5">
         {items.map((i) => (
           <li key={i.text}>
-            <a href={i.href} className="text-link underline">
+            <a href={i.href} className="inline-block py-0.5 text-link underline">
               {i.text}
             </a>
           </li>
@@ -154,41 +297,224 @@ function NeedsLook({ reading, day }: { reading: SystemPage; day: Day }) {
   );
 }
 
-function Database({ reading, day }: { reading: SystemPage; day: Day }) {
-  const { database } = reading;
+function Unreadable({ name, service }: { name: string; service: string }) {
   return (
-    <Box id="database" title="Database" aside="Neon free plan">
-      {!database.read ? (
-        <>
-          <MeterUnreadable
-            name="Compute hours"
-            service="Neon"
-            action={<ReadAgain small label="Try again" />}
-          />
-          <MeterUnreadable
-            name="Data transfer"
-            service="Neon"
-            action={<ReadAgain small label="Try again" />}
-          />
-        </>
-      ) : (
-        <>
-          <HoursMeter
-            hours={database.hours}
-            day={day}
-            timeZone={reading.timeZone}
-          />
-          <Meter
-            name="Data transfer"
-            figures={`${gb(database.transfer.usedBytes)} of ${gb(database.transfer.limitBytes)} GB`}
-            spoken={`${gb(database.transfer.usedBytes)} of ${gb(database.transfer.limitBytes)} GB`}
-            used={database.transfer.usedBytes}
-            limit={database.transfer.limitBytes}
-            note={`Resets ${day(database.hours.resetsAt)}`}
-          />
-        </>
-      )}
-    </Box>
+    <MeterUnreadable
+      name={name}
+      service={service}
+      action={<ReadAgain small label="Try again" />}
+    />
+  );
+}
+
+async function Database({ readings }: { readings: Readings }) {
+  const database = await readings.database;
+  const timeZone = await readings.timeZone;
+  if (!database.read) {
+    return (
+      <>
+        <Unreadable name="Compute hours" service="Neon" />
+        <Unreadable name="Data transfer" service="Neon" />
+      </>
+    );
+  }
+  const day: Day = (d) => formatChapterTime(d, timeZone, "MMM d");
+  const transfer = `${gigabytes(database.transfer.usedBytes)} of ${gigabytes(database.transfer.limitBytes)} GB`;
+  return (
+    <>
+      <HoursMeter hours={database.hours} day={day} timeZone={timeZone} />
+      <Meter
+        name="Data transfer"
+        figures={transfer}
+        spoken={transfer}
+        used={database.transfer.usedBytes}
+        limit={database.transfer.limitBytes}
+        note={`Resets ${day(database.hours.resetsAt)}`}
+      />
+    </>
+  );
+}
+
+const count = (n: number) => n.toLocaleString("en-US");
+
+function DailyMeter({
+  name,
+  reading,
+  note,
+  timeZone,
+}: {
+  name: string;
+  reading: { used: number; limit: number; runsOutAt: Date | null };
+  note: string;
+  timeZone: string;
+}) {
+  const { used, limit, runsOutAt } = reading;
+  const figures = `${count(used)} of ${count(limit)}`;
+  return (
+    <Meter
+      name={name}
+      figures={figures}
+      spoken={figures}
+      used={used}
+      limit={limit}
+      runsOutEarly={runsOutAt !== null}
+      note={
+        runsOutAt
+          ? `Runs out around ${hour(runsOutAt, timeZone)} at this pace`
+          : note
+      }
+    />
+  );
+}
+
+async function Emails({ readings }: { readings: Readings }) {
+  const emails = await readings.emails;
+  if (!emails.read) {
+    return <Unreadable name="Emails sent today" service="Gmail" />;
+  }
+  return (
+    <DailyMeter
+      name="Emails sent today"
+      reading={emails}
+      note="Counted since midnight"
+      timeZone={await readings.timeZone}
+    />
+  );
+}
+
+async function Jobs({ readings }: { readings: Readings }) {
+  const jobs = await readings.jobs;
+  if (!jobs.read) {
+    return <Unreadable name="Jobs run today" service="QStash" />;
+  }
+  const timeZone = await readings.timeZone;
+  return (
+    <DailyMeter
+      name="Jobs run today"
+      reading={jobs}
+      note={`Resets ${formatChapterTime(jobs.resetsAt, timeZone, "h:mm a")}`}
+      timeZone={timeZone}
+    />
+  );
+}
+
+const percent = (s: { usedBytes: number; limitBytes: number }) =>
+  Math.floor((s.usedBytes / s.limitBytes) * 100);
+
+async function Storage({ readings }: { readings: Readings }) {
+  const storage = await readings.storage;
+  if (!storage.read) {
+    return <Unreadable name="Files stored" service="Cloudflare" />;
+  }
+  const near = storage.status === "near-limit";
+  const figures = storageFigures(storage.usedBytes);
+  return (
+    <Meter
+      name="Files stored"
+      figures={figures}
+      spoken={figures}
+      used={storage.usedBytes}
+      limit={storage.limitBytes}
+      nearLimit={near}
+      note={near ? `${percent(storage)}% used` : "No monthly reset"}
+      extra={
+        near ? "Past 10 GB, R2 charges about $0.015 per GB a month." : undefined
+      }
+    />
+  );
+}
+
+const ACCOUNTS: {
+  id: "sending" | "calendar";
+  label: string;
+  Icon: LucideIcon;
+}[] = [
+  { id: "sending", label: "Sending account", Icon: Mail },
+  { id: "calendar", label: "Calendar account", Icon: Calendar },
+];
+
+const plural = (n: number, one: string) =>
+  `${count(n)} ${one}${n === 1 ? "" : "s"}`;
+
+function Row({
+  id,
+  Icon,
+  title,
+  label,
+  children,
+}: {
+  id: string;
+  Icon: LucideIcon;
+  title: string;
+  label?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      id={id}
+      className="flex items-start gap-3 border-t border-border-muted px-4 py-3 first:border-t-0"
+    >
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+      <div className="min-w-0 flex-1">
+        <p className={TYPE.itemTitle}>{title}</p>
+        <div className={cn("text-fg-muted", TYPE.small)}>{children}</div>
+      </div>
+      {label}
+    </div>
+  );
+}
+
+async function Google({ readings }: { readings: Readings }) {
+  const google = await readings.google;
+  if (!google.read) {
+    return <Unreadable name="Google accounts" service="Google" />;
+  }
+  const timeZone = await readings.timeZone;
+  const { emails, calendarChanges, oldestAt } = google.waiting;
+  const held = [
+    emails > 0 && plural(emails, "email"),
+    calendarChanges > 0 && plural(calendarChanges, "calendar change"),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <>
+      {ACCOUNTS.map(({ id, label, Icon }) => {
+        const a = google.accounts[id];
+        return (
+          <Row
+            key={id}
+            id={`google-${id}`}
+            Icon={Icon}
+            title={label}
+            label={
+              a.state === "connected" ? (
+                <StatusLabel variant="success">Connected</StatusLabel>
+              ) : a.state === "broken" ? (
+                <StatusLabel variant="danger">Disconnected</StatusLabel>
+              ) : (
+                <StatusLabel>Not connected</StatusLabel>
+              )
+            }
+          >
+            {/* Placeholder copy, not yet worded by the designer. */}
+            <p className="truncate">{a.address ?? "No address set yet."}</p>
+            {a.brokenAt && (
+              <p>
+                {`Google ended HQ's access on ${formatChapterTime(a.brokenAt, timeZone, "MMM d 'at' h:mm a")}.`}
+              </p>
+            )}
+          </Row>
+        );
+      })}
+      <Row id="google-waiting" Icon={Inbox} title="Waiting to go out">
+        <p>
+          {held && oldestAt
+            ? `${held} · oldest from ${formatChapterTime(oldestAt, timeZone, "MMM d, h:mm a")}`
+            : "Nothing waiting"}
+        </p>
+      </Row>
+    </>
   );
 }
 
@@ -225,31 +551,30 @@ function HoursMeter({
   );
 }
 
-function Backups({ reading }: { reading: SystemPage }) {
-  const { newestAt, hoursAgo, overdue } = reading.backups;
+async function Backups({ readings }: { readings: Readings }) {
+  const { newestAt, hoursAgo, overdue } = await readings.backups;
+  const timeZone = await readings.timeZone;
   return (
-    <Box id="backups" title="Backups">
-      <div className="flex items-center gap-3 px-4 py-4">
-        <Archive aria-hidden className="size-4 shrink-0 text-fg-muted" />
-        <div className="min-w-0 flex-1">
-          <p className={TYPE.itemTitle}>
-            {newestAt
-              ? `Last backup ${formatChapterTime(newestAt, reading.timeZone, "EEE, MMM d, h:mm a")}`
-              : "No backup yet"}
+    <div className="flex items-center gap-3 px-4 py-4">
+      <Archive aria-hidden className="size-4 shrink-0 text-fg-muted" />
+      <div className="min-w-0 flex-1">
+        <p className={TYPE.itemTitle}>
+          {newestAt
+            ? `Last backup ${formatChapterTime(newestAt, timeZone, "EEE, MMM d, h:mm a")}`
+            : "No backup yet"}
+        </p>
+        {hoursAgo !== null && (
+          <p
+            className={cn(
+              TYPE.small,
+              overdue ? "font-semibold text-danger-fg" : "text-fg-muted",
+            )}
+          >
+            {`${hoursAgo} hours ago`}
           </p>
-          {hoursAgo !== null && (
-            <p
-              className={cn(
-                TYPE.small,
-                overdue ? "font-semibold text-danger-fg" : "text-fg-muted",
-              )}
-            >
-              {`${hoursAgo} hours ago`}
-            </p>
-          )}
-        </div>
-        {overdue && <StatusLabel variant="danger">Overdue</StatusLabel>}
+        )}
       </div>
-    </Box>
+      {overdue && <StatusLabel variant="danger">Overdue</StatusLabel>}
+    </div>
   );
 }
