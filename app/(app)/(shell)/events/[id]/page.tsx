@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { locationIcon } from "@/components/location-icon";
 import { RequirementLabel } from "@/components/requirement-label";
-import { RICH_TEXT } from "@/components/rich-text-editor";
+import { RICH_TEXT } from "@/components/rich-text-style";
 import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
