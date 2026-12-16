@@ -35,7 +35,10 @@ export default async function ManageMembersPage() {
     <OfficerTableView
       table={table}
       self={access.memberId}
-      canEdit={can(access, "manage-the-roster")}
+      canEdit={
+        can(access, "manage-the-roster") ||
+        can(access, "change-a-members-status")
+      }
       invitations={
         invitations && {
           waiting: invitations.filter((i) => i.state !== "accepted").length,

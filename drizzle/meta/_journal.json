@@ -218,6 +218,13 @@
       "when": 1797391452551,
       "tag": "0030_officer_table",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797401735066,
+      "tag": "0031_loving_jimmy_woo",
+      "breakpoints": true
     }
   ]
 }

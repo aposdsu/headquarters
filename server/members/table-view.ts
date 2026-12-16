@@ -10,6 +10,8 @@ export type Column = {
   type: ColumnType;
   /** For choices and positions, in the order they sort. */
   options?: { value: string; label: string }[];
+  /** The order a select lists the choices in, when it isn't the sort order. */
+  editOptions?: { value: string; label: string }[];
   editable: boolean;
   /** The profile field whose answer this column is. */
   fieldId?: string;
@@ -50,7 +52,53 @@ export type OfficerTable = {
   rowsPerPage: string;
   filters: { name: string; filter: unknown }[];
   termName: string | null;
+  /** What "Graduate…" needs, or null when it isn't offered. */
+  graduation: Graduation | null;
 };
+
+export type Graduation = {
+  /** The status graduating gives. */
+  target: { id: string; name: string };
+  /** The current term, then the later ones. */
+  terms: { id: string; name: string }[];
+  /** Status ids recorded in those terms, by term and then member. */
+  statuses: Record<string, Record<string, string>>;
+};
+
+export type GraduationRow = {
+  id: string;
+  name: string;
+  initials: string;
+  photoUrl: string | null;
+  /** The status they have going into the term, or null for none. */
+  from: string | null;
+  changes: boolean;
+};
+
+/**
+ * Who graduating these members for a term changes, those who change first. A
+ * term with no status recorded yet starts from this term's.
+ */
+export function graduationRows(
+  members: readonly TableMember[],
+  { target, statuses }: Graduation,
+  termId: string,
+): GraduationRow[] {
+  return members
+    .map((m) => {
+      const from = statuses[termId]?.[m.id] ?? m.values.status ?? null;
+      const { id, name, initials, photoUrl } = m;
+      return {
+        id,
+        name,
+        initials,
+        photoUrl,
+        from,
+        changes: from !== target.id,
+      };
+    })
+    .sort((a, b) => Number(b.changes) - Number(a.changes));
+}
 
 export const STARTING_COLUMNS = [
   "status",

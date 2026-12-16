@@ -91,6 +91,15 @@ export const FEATURES = [
     paths: [],
   },
   {
+    name: "graduation-order",
+    label: "Graduation order",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The graduation order on the Account types page, and graduating selected members from Membership",
+    // Parts of other features' pages, which each leave them out.
+    paths: [],
+  },
+  {
     name: "groups-and-positions",
     label: "Groups and positions",
     // Placeholder copy, not yet worded by the designer.

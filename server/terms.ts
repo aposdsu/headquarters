@@ -15,6 +15,19 @@ export async function getTerm(db: Database, id: string) {
   return term;
 }
 
+/** This term and the ones that start after it, soonest first. */
+export async function termsFrom(db: Database, termId: string): Promise<Term[]> {
+  const all = await db
+    .select({ id: terms.id, name: terms.name, startsOn: terms.startsOn })
+    .from(terms)
+    .orderBy(terms.startsOn);
+  const current = all.find((t) => t.id === termId);
+  if (!current) return [];
+  return all
+    .filter((t) => t.startsOn >= current.startsOn)
+    .map(({ id, name }) => ({ id, name }));
+}
+
 /**
  * "This term" for screens that show or set something per term (a member's
  * status on the roster): the term whose dates include today in the chapter's

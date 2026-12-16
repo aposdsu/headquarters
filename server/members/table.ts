@@ -5,6 +5,7 @@ import type { Database } from "../db/index.ts";
 import {
   accounts,
   groups,
+  memberAccountTypes,
   members,
   officerTableViews,
   positionHolders,
@@ -21,10 +22,13 @@ import {
   type ProfileViewer,
   type Visibility,
 } from "../profile-fields.ts";
-import { loadRoster } from "./roster.ts";
+import { getGraduationOrder } from "../graduation.ts";
+import { loadRoster, type Status } from "./roster.ts";
+import { termsFrom } from "../terms.ts";
 import {
   STARTING_COLUMNS,
   type Column,
+  type Graduation,
   type OfficerTable,
   type TableMember,
 } from "./table-view.ts";
@@ -55,6 +59,8 @@ export async function loadOfficerTable(
     [view],
     positionsOn,
     resetOn,
+    graduationOn,
+    order,
   ] = await Promise.all([
     db
       .select({
@@ -99,6 +105,8 @@ export async function loadOfficerTable(
       .where(eq(officerTableViews.memberId, access.memberId)),
     isOn(db, "groups-and-positions", access),
     isOn(db, "force-password-reset", access),
+    isOn(db, "graduation-order", access),
+    getGraduationOrder(db),
   ]);
 
   const manages = can(access, "manage-the-roster");
@@ -127,13 +135,27 @@ export async function loadOfficerTable(
       (seesAll || f.whoDecides === "member" || canSee(f, null, "", viewer)),
   );
 
+  const changesStatus = can(access, "change-a-members-status");
+  const statusOptions = roster.statuses.map((s) => ({
+    value: s.id,
+    label: s.name,
+  }));
+  // A select lists the graduation order first; sorting keeps Account types'.
+  const place = (id: string) => {
+    const at = order.accountTypeIds.indexOf(id);
+    return at < 0 ? order.accountTypeIds.length : at;
+  };
+
   const columns: Column[] = [
     {
       id: "status",
       label: "Status",
       type: "choice",
-      options: roster.statuses.map((s) => ({ value: s.id, label: s.name })),
-      editable: manages && can(access, "change-a-members-status"),
+      options: statusOptions,
+      editOptions: graduationOn
+        ? [...statusOptions].sort((a, b) => place(a.value) - place(b.value))
+        : undefined,
+      editable: changesStatus,
     },
     {
       id: "pnm-class",
@@ -290,5 +312,38 @@ export async function loadOfficerTable(
     rowsPerPage: view?.rowsPerPage ?? "50",
     filters: view?.filters ?? [],
     termName: roster.term?.name ?? null,
+    graduation:
+      graduationOn && changesStatus
+        ? await loadGraduation(db, roster, order.graduatingTypeId)
+        : null,
+  };
+}
+
+/** The terms members can be graduated for, and what's recorded in them. */
+async function loadGraduation(
+  db: Database,
+  roster: { term: { id: string } | null; statuses: Status[] },
+  targetId: string | null,
+): Promise<Graduation | null> {
+  const target = roster.statuses.find((s) => s.id === targetId);
+  if (!target || !roster.term) return null;
+  const open = await termsFrom(db, roster.term.id);
+  const rows = await db
+    .select()
+    .from(memberAccountTypes)
+    .where(
+      inArray(
+        memberAccountTypes.termId,
+        open.map((t) => t.id),
+      ),
+    );
+  const statuses: Graduation["statuses"] = {};
+  for (const r of rows) {
+    (statuses[r.termId] ??= {})[r.memberId] = r.accountTypeId;
+  }
+  return {
+    target: { id: target.id, name: target.name },
+    terms: open,
+    statuses,
   };
 }

@@ -33,6 +33,7 @@ export const KINDS = [
     label: "Settings",
     prefixes: [
       "chapter-settings.",
+      "graduation.",
       "menu.",
       "terms.",
       "requirements.",

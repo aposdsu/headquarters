@@ -5,6 +5,7 @@ import {
   saveMemberRows,
   saveOfficerTableView,
 } from "@/server/actions/officer-table";
+import { graduateMembers } from "@/server/actions/graduation";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -20,4 +21,11 @@ export async function saveRows(rows: unknown) {
 
 export async function saveView(input: unknown) {
   return saveOfficerTableView(getDb(), await getRequestActor(), input);
+}
+
+export async function graduate(input: unknown) {
+  const result = await graduateMembers(getDb(), await getRequestActor(), input);
+  // Even a refusal can mean the table is out of date.
+  refresh();
+  return result;
 }

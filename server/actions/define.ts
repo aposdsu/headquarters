@@ -114,10 +114,11 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
   /**
-   * The audit log entry, or null when the work changed nothing, such as a
-   * retried create that found its record already made.
+   * The audit log entry, one for each record when a single change covers
+   * several, or null when the work changed nothing, such as a retried create
+   * that found its record already made.
    */
-  audit: (input: z.output<S>, result: T) => AuditEntry | null;
+  audit: (input: z.output<S>, result: T) => AuditEntry | AuditEntry[] | null;
 };
 
 export type Action<T> = (
@@ -235,14 +236,17 @@ async function perform<S extends z.ZodType, T>(
       const result = spec.lastAdminCheck
         ? await keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
         : await run(tx);
-      const entry = spec.audit(input, result);
-      if (entry) {
-        await tx.insert(auditLog).values({
-          at: now(),
-          actorMemberId,
-          action: spec.name,
-          ...entry,
-        });
+      const entries = [spec.audit(input, result) ?? []].flat();
+      if (entries.length) {
+        const at = now();
+        await tx.insert(auditLog).values(
+          entries.map((entry) => ({
+            at,
+            actorMemberId,
+            action: spec.name,
+            ...entry,
+          })),
+        );
       }
       queued = queuedWorkIn(tx);
       return result;

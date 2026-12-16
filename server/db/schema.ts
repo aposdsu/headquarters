@@ -267,6 +267,11 @@ export const accountTypes = pgTable(
     buildsOnId: uuid("builds_on_id").references(
       (): AnyPgColumn => accountTypes.id,
     ),
+    // The place in the graduation order, or null when it isn't in it.
+    graduationPlace: integer("graduation_place"),
+    // The type "Graduate members" gives. With none marked, the last in the
+    // order.
+    graduatesTo: boolean("graduates_to").notNull().default(false),
     // Deleting a type that past terms used only sets this, so those terms'
     // records keep it. A deleted type is gone from every list, and its
     // name can be used again.
