@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, Check, X } from "lucide-react";
-import { Toaster as Sonner } from "sonner";
+import { Toaster as Sonner, toast } from "sonner";
 
 // Toast (sonner): bottom of the screen on phones, above the tab
 // bar; bottom right on tablet and desktop. 4 seconds; errors stay until
@@ -34,3 +34,8 @@ export function Toaster() {
     />
   );
 }
+
+// An error toast stays until it's dismissed, whoever raises it.
+const raiseError = toast.error;
+toast.error = (message, options) =>
+  raiseError(message, { duration: Infinity, closeButton: true, ...options });

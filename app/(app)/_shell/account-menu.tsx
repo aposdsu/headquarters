@@ -34,8 +34,6 @@ export function useSignOut(onFail?: () => void) {
       onFail?.();
       toast.error("Couldn't sign out. Check your connection and try again.", {
         id: "sign-out",
-        duration: Infinity,
-        closeButton: true,
       });
       return;
     }
