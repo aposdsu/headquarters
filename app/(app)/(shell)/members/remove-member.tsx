@@ -43,6 +43,7 @@ export function RemoveDialog({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
+          hideX
           title={`${name} can't be removed`}
           description={
             <>

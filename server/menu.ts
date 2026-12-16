@@ -431,6 +431,7 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
   // Membership's tabs, whichever of them its menu entry opens.
   { label: "Membership", href: "/members/manage" },
   { label: "Membership", href: "/members/invitations" },
+  { label: "Membership", href: "/members/removed" },
 ];
 
 /**
