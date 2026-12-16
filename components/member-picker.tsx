@@ -23,6 +23,8 @@ export type PickableMember = {
   detail: string;
   /** For a picker of more than members: what it is. Members when left out. */
   kind?: PickableKind;
+  /** Shown but can't be chosen; `detail` says why. */
+  disabled?: boolean;
 };
 
 export type PickableKind = "account-type" | "group" | "position" | "member";
@@ -157,7 +159,7 @@ export function MemberSearch({
       setActive((a) => Math.min(Math.max(a + step, 0), shown.length - 1));
     } else if (e.key === "Enter" && open && shown[active]) {
       e.preventDefault();
-      onToggle(shown[active].id);
+      if (!shown[active].disabled) onToggle(shown[active].id);
     }
   }
 
@@ -201,12 +203,14 @@ export function MemberSearch({
               id={optionId(i)}
               role="option"
               aria-selected={picked}
+              aria-disabled={m.disabled || undefined}
               // Keeps focus in the field, so typing carries on after a click.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onToggle(m.id)}
+              onClick={() => !m.disabled && onToggle(m.id)}
               className={cn(
                 "flex min-h-14 cursor-pointer items-center gap-3 px-4 lg:min-h-10 lg:gap-2",
                 i === active && "bg-control-hover",
+                m.disabled && "cursor-not-allowed opacity-50",
               )}
             >
               {!single && (

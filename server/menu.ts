@@ -156,7 +156,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         // "create-tasks" and "approve-form-answers" join for the Tasks tab
         // when tasks are built, so nobody is shown a page they can't use
         // until then.
-        anyOf: ["set-requirements"],
+        anyOf: ["set-requirements", "add-credit-by-hand"],
         feature: "requirements",
       },
       {

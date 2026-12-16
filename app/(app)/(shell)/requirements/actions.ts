@@ -6,6 +6,7 @@ import {
   describeRequirementDelete,
   updateRequirement,
 } from "@/server/actions/requirements";
+import { addCredit, deleteCredit } from "@/server/actions/credit";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -27,4 +28,14 @@ export async function remove(input: unknown) {
 
 export async function describeDelete(input: unknown) {
   return describeRequirementDelete(getDb(), await getRequestActor(), input);
+}
+
+// Credit added by hand. The dialog refreshes the requirement's page itself.
+
+export async function addCreditByHand(input: unknown) {
+  return addCredit(getDb(), await getRequestActor(), input);
+}
+
+export async function removeCredit(input: unknown) {
+  return deleteCredit(getDb(), await getRequestActor(), input);
 }
