@@ -130,11 +130,13 @@ test("Confirm an officer removes a member from the More menu on their profile: t
   await page.goto("/members/manage");
   await openTab(page, /^Removed/);
   const m = main(page);
-  await expect(m.getByText(name).first()).toBeVisible();
-  await expect(m.getByText(/Removed .* by Pat Remover/).first()).toBeVisible();
-  await expect(
-    m.getByRole("button", { name: "Restore…" }).first(),
-  ).toBeVisible();
+  const entry = m
+    .getByRole("row", { name: new RegExp(name) })
+    .or(m.getByRole("listitem").filter({ hasText: name }))
+    .first();
+  await expect(entry).toBeVisible();
+  await expect(entry).toContainText("Pat Remover");
+  await expect(entry.getByRole("button", { name: "Restore…" })).toBeVisible();
   await shot(page, testInfo, "removed-tab");
 });
 
