@@ -35,8 +35,10 @@ export const PERMISSIONS = [
   p("delete-an-account", "Delete an account", "Members", ["executive-board"]),
   p("force-a-password-reset", "Force a password reset", "Members"),
   p("download-csvs", "Download CSVs", "Members", ["executive-board"]),
-  p("edit-the-family-tree", "Edit the family tree", "Members"),
-  p("manage-families", "Manage families", "Members"),
+  p("edit-the-family-tree", "Edit the family tree", "Members", [
+    "executive-board",
+  ]),
+  p("manage-families", "Manage families", "Members", ["executive-board"]),
   // Events
   p("create-events", "Create events", "Events", [
     "executive-board",
@@ -67,11 +69,11 @@ export const PERMISSIONS = [
     "executive-board",
     "chair",
   ]),
-  p("publish-blog-posts", "Publish blog posts", "Telling people things", [
+  p("publish-blog-posts", "Publish blog posts", "Telling people things"),
+  p("email-a-group", "Email a group", "Telling people things"),
+  p("manage-shared-files", "Manage shared files", "Telling people things", [
     "executive-board",
   ]),
-  p("email-a-group", "Email a group", "Telling people things"),
-  p("manage-shared-files", "Manage shared files", "Telling people things"),
   // Chapter
   p("view-reports", "View reports", "Chapter", ["executive-board"]),
   p("manage-groups-and-positions", "Manage groups and positions", "Chapter"),

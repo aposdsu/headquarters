@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { PageFrame } from "@/app/(app)/_shell/page-frame";
+import { ChecklistProgress, ChecklistRow } from "@/components/checklist-row";
 import { WaitsForSwitch } from "@/components/waits-for-switch";
 import { RequirementExamples } from "./requirement-examples";
 
@@ -38,6 +39,40 @@ export default async function ComponentExamplesPage() {
         aria-label="Page title for a feature that is out"
       >
         <PageFrame title="Events" width="list" />
+      </section>
+      <section data-testid="checklist" aria-label="Checklist steps">
+        <div className="mb-2">
+          <ChecklistProgress done={1} total={3} label="Required steps done" />
+        </div>
+        <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
+          <ChecklistRow
+            title="Terms"
+            done
+            description="Fall 2026 · current"
+            href="#checklist"
+          />
+          <ChecklistRow
+            title="Groups and positions"
+            done={false}
+            description="Your executive board, committees and the positions in each."
+            href="#checklist"
+            button="Add groups"
+          />
+          <ChecklistRow
+            title="Executive board and Treasurer"
+            done={false}
+            description="Choose which group is your executive board, and which position is the Treasurer."
+            href="#checklist"
+            locked="Add groups and positions first."
+          />
+          <ChecklistRow
+            title="Invite members"
+            done={false}
+            optional
+            description="Invite people one at a time, or import a spreadsheet."
+            href="#checklist"
+          />
+        </ul>
       </section>
       <section aria-label="A setting that waits for a switch">
         <WaitsForSwitch what="Two-step sign-in for members" />

@@ -1,4 +1,5 @@
 import { defaultPermissions, type Permission } from "../permissions/list.ts";
+import { FINISHED_ROW, TREASURER_ROW } from "../setup.ts";
 import type { Database } from "./index.ts";
 import {
   accounts,
@@ -259,10 +260,14 @@ export async function seed(db: Database): Promise<void> {
       })),
     );
 
-    // The made-up chapter is on Pacific time.
-    await tx
-      .insert(chapterSettings)
-      .values({ name: "timeZone", value: "America/Los_Angeles" });
+    // The made-up chapter is on Pacific time, and already set up: its roles
+    // and grants are below, so nothing asks to set it up again.
+    await tx.insert(chapterSettings).values([
+      { name: "timeZone", value: "America/Los_Angeles" },
+      { name: "name", value: "Chapter" },
+      { name: FINISHED_ROW, value: SEEDED_AT.toISOString() },
+      { name: TREASURER_ROW, value: seedPositions.treasurer.id },
+    ]);
     await tx.insert(terms).values(Object.values(seedTerms));
     await tx.insert(accountTypes).values(Object.values(seedAccountTypes));
     const { pnm, active, alumni } = seedAccountTypes;

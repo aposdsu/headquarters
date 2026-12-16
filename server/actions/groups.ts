@@ -81,7 +81,7 @@ async function checkGroupName(tx: Database, value: string, self?: string) {
 }
 
 /** The one executive board: marking a group unmarks the one before it. */
-async function markExecutiveBoard(tx: Database, groupId: string) {
+export async function markExecutiveBoard(tx: Database, groupId: string) {
   await tx
     .update(groups)
     .set({ isExecutiveBoard: false })

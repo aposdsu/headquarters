@@ -225,6 +225,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/setup",
         icon: "list-checks",
         adminOnly: true,
+        feature: "chapter-setup",
       },
     ],
   },
@@ -253,6 +254,8 @@ export type MenuAccess = {
   isOn: (feature: Feature) => boolean;
   /** An admin the system admin gave "see the System page". */
   canSeeSystemPage?: boolean;
+  /** Setup isn't finished, so the Setup checklist leads the Admin group. */
+  setupPending?: boolean;
 };
 
 /**
@@ -278,6 +281,11 @@ export function buildMenu(
       )
       .map(({ label, href, icon }) => ({ label, href, icon })),
   }));
+  if (access.setupPending) {
+    for (const g of pages) {
+      g.items.sort((a, b) => +(b.href === "/setup") - +(a.href === "/setup"));
+    }
+  }
   const links: MenuGroup = {
     heading: "Links",
     items: settings.links.map(({ name, url }) => ({

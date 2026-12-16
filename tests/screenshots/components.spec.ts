@@ -298,3 +298,8 @@ for (const part of [
     await expect(page.getByTestId(part)).toHaveScreenshot(`import-${part}.png`);
   });
 }
+
+test("checklist: done, next, waiting and optional steps", async ({ page }) => {
+  await page.goto("/test/components");
+  await expect(page.getByTestId("checklist")).toHaveScreenshot("checklist.png");
+});

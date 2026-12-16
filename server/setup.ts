@@ -1,0 +1,266 @@
+import { count, desc, eq, inArray } from "drizzle-orm";
+import { listAccountTypes } from "./account-types.ts";
+import { getChapterSettings } from "./chapter-settings.ts";
+import type { Database } from "./db/index.ts";
+import { auditLog, chapterSettings, invitations, roles } from "./db/schema.ts";
+import { listGroups, type GroupRow } from "./groups.ts";
+import { loadMemberNames } from "./members/name.ts";
+import {
+  defaultPermissions,
+  PERMISSIONS,
+  type Permission,
+} from "./permissions/list.ts";
+import { termForToday } from "./terms.ts";
+import { timeZoneSummary } from "../lib/time-zones.ts";
+
+// The setup checklist (/setup): what a new chapter still has to set up, and
+// the permissions finishing it gives. A step is done when HQ can see what it
+// asks for in the database, so it ticks itself off however it was done.
+
+/** chapter_settings rows the checklist keeps: the Treasurer position's id, and when setup was finished (ISO 8601). */
+export const TREASURER_ROW = "treasurerPositionId";
+export const FINISHED_ROW = "setupFinishedAt";
+
+export type StepKey =
+  | "chapter"
+  | "terms"
+  | "account-types"
+  | "groups"
+  | "leaders"
+  | "roles"
+  | "invitations";
+
+export type SetupStep = {
+  key: StepKey;
+  done: boolean;
+  optional: boolean;
+  /** Waiting on another step, so it can't be done yet. */
+  locked: boolean;
+  /** What was set up, for a done step. */
+  summary: string | null;
+};
+
+export type SetupProgress = {
+  steps: SetupStep[];
+  /** `by` is the name of whoever finished, when HQ knows it. */
+  finished: null | { at: Date; by: string | null };
+};
+
+export type Named = { id: string; name: string };
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+async function row(db: Database, name: string): Promise<string | undefined> {
+  const [found] = await db
+    .select({ value: chapterSettings.value })
+    .from(chapterSettings)
+    .where(eq(chapterSettings.name, name));
+  return found?.value;
+}
+
+/** Whether setup has been finished; the menu and home page need only this. */
+export async function setupFinished(db: Database): Promise<boolean> {
+  return (await row(db, FINISHED_ROW)) !== undefined;
+}
+
+/**
+ * The group marked as the executive board and the position chosen as
+ * Treasurer, each null when none is, or when the chosen one was deleted. The
+ * Treasurer is only ever the one picked, never found by a position's title.
+ */
+export async function leaders(
+  db: Database,
+  groups?: GroupRow[],
+): Promise<{ board: Named | null; treasurer: Named | null }> {
+  const all = groups ?? (await listGroups(db, null));
+  const chosen = await row(db, TREASURER_ROW);
+  const board = all.find((g) => g.isExecutiveBoard);
+  const treasurer = all
+    .flatMap((g) => g.positions)
+    .find((p) => p.id === chosen);
+  return {
+    board: board ? { id: board.id, name: board.name } : null,
+    treasurer: treasurer ? { id: treasurer.id, name: treasurer.name } : null,
+  };
+}
+
+/** Changes that count as an admin having looked over the roles. */
+const ROLE_CHANGES = [
+  "roles.create",
+  "roles.update",
+  "roles.delete",
+  "grants.create",
+  "grants.remove",
+];
+
+export async function setupProgress(db: Database): Promise<SetupProgress> {
+  const [
+    settings,
+    savedName,
+    finishedAt,
+    term,
+    types,
+    groups,
+    [invited],
+    [roleCount],
+    roleChanges,
+  ] = await Promise.all([
+    getChapterSettings(db),
+    row(db, "name"),
+    row(db, FINISHED_ROW),
+    termForToday(db),
+    listAccountTypes(db),
+    listGroups(db, null),
+    db.select({ n: count() }).from(invitations),
+    db.select({ n: count() }).from(roles),
+    db
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(inArray(auditLog.action, ROLE_CHANGES))
+      .limit(1),
+  ]);
+  const { board, treasurer } = await leaders(db, groups);
+  // The Testers group comes with HQ, so an empty one isn't the chapter's own.
+  const own = groups.filter((g) => !g.isTesters || g.positions.length > 0);
+  const positions = groups.reduce((n, g) => n + g.positions.length, 0);
+
+  const step = (
+    key: StepKey,
+    summary: string | null,
+    { optional = false, locked = false } = {},
+  ): SetupStep => ({
+    key,
+    done: summary !== null,
+    optional,
+    locked,
+    summary,
+  });
+
+  const steps = [
+    step(
+      "chapter",
+      savedName === undefined
+        ? null
+        : `${settings.name} · ${timeZoneSummary(settings.timeZone)}`,
+    ),
+    step("terms", term ? `${term.name} · current` : null),
+    step(
+      "account-types",
+      types.length ? types.map((t) => t.name).join(", ") : null,
+    ),
+    step(
+      "groups",
+      positions
+        ? `${plural(own.length, "group")} · ${plural(positions, "position")}`
+        : null,
+    ),
+    step(
+      "leaders",
+      positions && board && treasurer
+        ? `${board.name} · ${treasurer.name}`
+        : null,
+      { locked: !positions },
+    ),
+    step("roles", roleChanges.length ? plural(roleCount.n, "role") : null, {
+      optional: true,
+    }),
+    step("invitations", invited.n ? `${invited.n} invited` : null, {
+      optional: true,
+    }),
+  ];
+
+  if (finishedAt === undefined) return { steps, finished: null };
+  const [entry] = await db
+    .select({ memberId: auditLog.actorMemberId })
+    .from(auditLog)
+    .where(eq(auditLog.action, "setup.finish"))
+    .orderBy(desc(auditLog.at))
+    .limit(1);
+  const by = entry?.memberId
+    ? (await loadMemberNames(db, [entry.memberId])).get(entry.memberId)?.name
+    : undefined;
+  return { steps, finished: { at: new Date(finishedAt), by: by ?? null } };
+}
+
+/**
+ * The roles finishing makes, and who each is given to. Admins have every
+ * permission already, and the starter Event organiser role already holds
+ * "Create events", so neither gets anything here.
+ */
+export const STARTING_ROLES: readonly {
+  name: string;
+  to: "board" | "treasurer";
+  permissions: readonly Permission[];
+}[] = [
+  {
+    name: "Executive board",
+    to: "board",
+    permissions: defaultPermissions("executive-board").filter(
+      (p) => p !== "post-announcements",
+    ),
+  },
+  // Its own role, so an admin can grant the same one to each chair position.
+  { name: "Announcements", to: "board", permissions: ["post-announcements"] },
+  {
+    name: "Treasurer",
+    to: "treasurer",
+    permissions: defaultPermissions("treasurer"),
+  },
+];
+
+/** The order the confirmation names the executive board's permissions in; the rest follow HQ's list. */
+const NAMED_FIRST: Permission[] = [
+  "delete-an-account",
+  "set-requirements",
+  "create-tasks",
+  "create-events",
+  "manage-shared-files",
+  "download-csvs",
+];
+
+/** "Delete an account, set requirements, …" in HQ's own labels. */
+function inWords(permissions: readonly Permission[]): string {
+  const labels = new Map(PERMISSIONS.map((p) => [p.name, p.label]));
+  const rank = (p: Permission) => {
+    const i = NAMED_FIRST.indexOf(p);
+    return i === -1 ? NAMED_FIRST.length : i;
+  };
+  return [...permissions]
+    .sort((a, b) => rank(a) - rank(b))
+    .map((p, i) => {
+      const label: string = labels.get(p)!;
+      return i === 0 ? label : label[0].toLowerCase() + label.slice(1);
+    })
+    .join(", ");
+}
+
+export type StartingGrant = { name: string; kind: string; what: string };
+
+/** What the page and the confirmation say finishing gives. */
+export function startingGrants(chosen: {
+  board: Named | null;
+  treasurer: Named | null;
+}): StartingGrant[] {
+  return [
+    {
+      name: chosen.board?.name ?? "Executive board",
+      kind: "Group",
+      what: inWords(
+        STARTING_ROLES.filter((r) => r.to === "board").flatMap(
+          (r) => r.permissions,
+        ),
+      ),
+    },
+    { name: "Event organiser", kind: "Starting role", what: "Create events" },
+    {
+      name: chosen.treasurer?.name ?? "Treasurer",
+      kind: "Position",
+      what: "Manage dues and fees (setting dues and fees, recording payments, changing one member's dues)",
+    },
+    {
+      name: "Admins",
+      kind: "Everyone with the admin role",
+      what: "Share calendars, change the menu",
+    },
+  ];
+}

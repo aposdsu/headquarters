@@ -1,0 +1,794 @@
+// Acceptance tests for the setup checklist, server side: when each step counts
+// as done, who the two leader choices go to, and the permissions finishing
+// gives. Vitest + PGlite. The screens are in setup-checklist.spec.ts and
+// setup-checklist.switches-off.spec.ts (Playwright). Finishing gives real
+// permissions, so what exactly it gives is tested here, where each test has its
+// own database, and not in the browser.
+//
+// The interface these tests build to:
+//
+//   server/setup.ts
+//     setupProgress(db) -> {
+//       steps: { key, done, optional, locked, summary }[],
+//       finished: null | { at: Date, by: string | null },
+//     }
+//     Step keys in order: "chapter", "terms", "account-types", "groups",
+//     "leaders", "roles", "invitations"; the last two are optional. `summary`
+//     is what was set up, read here only for done steps. `by` is the name of
+//     the member who finished.
+//     Done when: chapter, a chapter name is saved; terms, there is a term for
+//     today; account-types, one exists that isn't deleted; groups, one
+//     position exists that isn't deleted; leaders (locked until groups is
+//     done), a live group is the executive board and a live position is chosen
+//     as Treasurer; roles, someone added or changed a role or grant (the audit
+//     log); invitations, there is one.
+//
+//   server/actions/setup.ts, called as action(db, { memberId }, input), both
+//   needing "change-permissions" and behind the "chapter-setup" switch (off:
+//   "not-found"):
+//     chooseLeaders { groupId, positionId }: marks the group the executive
+//                   board and remembers the position as the Treasurer.
+//     finishSetup   {}: "invalid-input" until the five required steps are
+//                   done. Calling it again changes nothing.
+//
+// Two settings rows other tests and the seed rely on:
+//   chapter_settings "treasurerPositionId": the chosen position's id.
+//   chapter_settings "setupFinishedAt": when setup was finished, ISO 8601.
+//   That row alone means finished (`by` null): the seeded chapter is an
+//   established one and has it.
+//
+// Manual checks left out: none.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function load(specifier: string): Promise<any> {
+  const target = specifier.startsWith("@root/")
+    ? "../../" + specifier.slice("@root/".length)
+    : specifier;
+  return import(/* @vite-ignore */ target);
+}
+
+type Opened = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  db: any;
+  close: () => Promise<void>;
+};
+
+// The e2e run sets APP_SWITCHES=on, which overrides the switch table; clear it
+// so the switch states these tests set up are the real ones.
+let savedSwitches: string | undefined;
+beforeEach(() => {
+  savedSwitches = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+});
+
+const open: Opened[] = [];
+afterEach(async () => {
+  try {
+    (await load("@root/server/clock.ts")).unpinClock();
+  } catch {
+    /* the test itself reports the missing module */
+  }
+  if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = savedSwitches;
+  while (open.length) await open.pop()!.close();
+});
+
+const NOW = new Date("2027-02-10T20:00:00Z");
+
+const KEYS = [
+  "chapter",
+  "terms",
+  "account-types",
+  "groups",
+  "leaders",
+  "roles",
+  "invitations",
+];
+
+const EXEC_PERMISSIONS = [
+  "approve-form-answers",
+  "change-a-members-status",
+  "create-events",
+  "create-tasks",
+  "delete-an-account",
+  "download-csvs",
+  "edit-the-family-tree",
+  "manage-calendars",
+  "manage-families",
+  "manage-shared-files",
+  "set-requirements",
+  "view-reports",
+];
+
+type Step = {
+  key: string;
+  done: boolean;
+  optional: boolean;
+  locked: boolean;
+  summary: string | null;
+};
+
+/** A new chapter: an empty, migrated database, its switches on and one admin. */
+async function world() {
+  const { createTestDb } = await load("@root/tests/support/db.ts");
+  const s = await load("@root/server/db/schema.ts");
+  const t: Opened = await createTestDb();
+  open.push(t);
+  const db = t.db;
+  (await load("@root/server/clock.ts")).pinClock(NOW);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const insert = async (table: unknown, values: any) =>
+    (await db.insert(table).values(values).returning())[0] as { id: string };
+
+  for (const name of [
+    "chapter-setup",
+    "groups-and-positions",
+    "roles-and-grants",
+  ]) {
+    await insert(s.featureSwitches, { name, state: "everyone" });
+  }
+  await insert(s.chapterSettings, {
+    name: "timeZone",
+    value: "America/Los_Angeles",
+  });
+
+  let n = 0;
+  const member = () =>
+    insert(s.members, {
+      firstName: "Test",
+      lastName: `Person${++n}`,
+      email: `person${n}@example.test`,
+    });
+  const me = await member();
+  await insert(s.admins, { memberId: me.id });
+  const actor = { memberId: me.id };
+
+  const setup = await load("@root/server/setup.ts");
+  const actions = await load("@root/server/actions/setup.ts");
+  const roleActions = await load("@root/server/actions/roles.ts");
+  const read = await load("@root/server/roles.ts");
+  const check = await load("@root/server/permissions/check.ts");
+
+  const progress = () =>
+    setup.setupProgress(db) as Promise<{
+      steps: Step[];
+      finished: null | { at: Date; by: string | null };
+    }>;
+  const step = async (key: string) =>
+    (await progress()).steps.find((x) => x.key === key)!;
+  const done = async () =>
+    (await progress()).steps.filter((x) => x.done).map((x) => x.key);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ok = async (result: Promise<any>) => {
+    const r = await result;
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data;
+  };
+
+  /** Whether a member has a permission today, read fresh as every request does. */
+  const has = async (memberId: string, permission: string) =>
+    check.can(await check.loadAccess(db, memberId), permission) as boolean;
+
+  const group = (name: string, isExecutiveBoard = false) =>
+    insert(s.groups, { name, isExecutiveBoard });
+  const position = (groupId: string, name: string) =>
+    insert(s.positions, { groupId, name });
+  const hold = async (positionId: string, termId: string) => {
+    const m = await member();
+    await insert(s.positionHolders, { positionId, memberId: m.id, termId });
+    return m;
+  };
+
+  /** Completes the five required steps and nothing else. */
+  const ready = async () => {
+    await insert(s.chapterSettings, {
+      name: "name",
+      value: "Alpha Phi Omega",
+    });
+    const term = await insert(s.terms, {
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    });
+    await insert(s.accountTypes, { name: "Active", pluralName: "Actives" });
+    const board = await group("Board");
+    const president = await position(board.id, "President");
+    const money = await position(board.id, "Money person");
+    await ok(
+      actions.chooseLeaders(db, actor, {
+        groupId: board.id,
+        positionId: money.id,
+      }),
+    );
+    return { term, board, president, money };
+  };
+
+  /** Every role with its permissions, and every grant: what finishing may change. */
+  const permissionsState = async () => ({
+    roles: (
+      (await read.listRoles(db)) as { name: string; permissions: string[] }[]
+    )
+      .map((r) => ({ ...r, permissions: [...r.permissions].sort() }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    grants: (
+      (await db.select().from(s.grants)) as Record<string, string | null>[]
+    ).sort((a, b) => a.id!.localeCompare(b.id!)),
+  });
+  const role = async (name: string) =>
+    (
+      (await read.listRoles(db)) as {
+        id: string;
+        name: string;
+        permissions: string[];
+        grantCount: number;
+      }[]
+    ).find((r) => r.name === name)!;
+  /** Who a term's grants give each role to, as "role: kind holder". */
+  const grantedTo = async (termId: string) =>
+    (
+      (await read.listGrants(db, termId)) as {
+        roleName: string;
+        holder: { kind: string; id: string };
+      }[]
+    )
+      .map((g) => `${g.roleName}: ${g.holder.kind} ${g.holder.id}`)
+      .sort();
+  const auditCount = async () =>
+    ((await db.select().from(s.auditLog)) as unknown[]).length;
+
+  return {
+    db,
+    s,
+    insert,
+    member,
+    me,
+    actor,
+    actions,
+    roleActions,
+    progress,
+    step,
+    done,
+    ok,
+    has,
+    group,
+    position,
+    hold,
+    ready,
+    permissionsState,
+    role,
+    grantedTo,
+    auditCount,
+  };
+}
+
+// ---------------------------------------------------------------------------
+
+describe("the steps", () => {
+  it("Confirm a new chapter's checklist lists the seven steps in order, none done, with Roles and Invite members optional and the leaders step waiting for a position", async () => {
+    const w = await world();
+    const p = await w.progress();
+    expect(p.finished).toBeNull();
+    expect(p.steps.map((x) => x.key)).toEqual(KEYS);
+    expect(p.steps.filter((x) => x.done)).toEqual([]);
+    expect(p.steps.filter((x) => x.optional).map((x) => x.key)).toEqual([
+      "roles",
+      "invitations",
+    ]);
+    expect(p.steps.filter((x) => x.locked).map((x) => x.key)).toEqual([
+      "leaders",
+    ]);
+
+    const g = await w.group("Board");
+    expect((await w.step("leaders")).locked).toBe(true);
+    await w.position(g.id, "President");
+    expect((await w.step("leaders")).locked).toBe(false);
+  });
+
+  it("Confirm each step is ticked off once it's done, with what was set up", async () => {
+    const w = await world();
+    const settings = await load("@root/server/actions/chapter-settings.ts");
+    const terms = await load("@root/server/actions/terms.ts");
+    const types = await load("@root/server/actions/account-types.ts");
+    const groups = await load("@root/server/actions/groups.ts");
+
+    await w.ok(
+      settings.changeChapterSettings(w.db, w.actor, {
+        name: "Alpha Phi Omega",
+      }),
+    );
+    expect(await w.done()).toEqual(["chapter"]);
+    const chapter = (await w.step("chapter")).summary;
+    expect(chapter).toContain("Alpha Phi Omega");
+    expect(chapter).toMatch(/Pacific time/i);
+
+    await w.ok(
+      terms.createTerm(w.db, w.actor, {
+        name: "Spring 2027",
+        startsOn: "2027-01-19",
+        endsOn: "2027-05-14",
+        isCurrent: true,
+      }),
+    );
+    expect(await w.done()).toEqual(["chapter", "terms"]);
+    expect((await w.step("terms")).summary).toMatch(/Spring 2027.*current/);
+
+    for (const [name, pluralName] of [
+      ["Potential New Member", "PNMs"],
+      ["Active", "Actives"],
+      ["Alumni", "Alumni"],
+    ]) {
+      await w.ok(types.createAccountType(w.db, w.actor, { name, pluralName }));
+    }
+    expect(await w.done()).toEqual(["chapter", "terms", "account-types"]);
+    expect((await w.step("account-types")).summary).toBe(
+      "Potential New Member, Active, Alumni",
+    );
+
+    const board = await w.ok(
+      groups.createGroup(w.db, w.actor, { name: "Board" }),
+    );
+    // A group with no position isn't enough.
+    expect((await w.step("groups")).done).toBe(false);
+    await w.ok(
+      groups.createPosition(w.db, w.actor, {
+        groupId: board.id,
+        name: "President",
+      }),
+    );
+    const money = await w.ok(
+      groups.createPosition(w.db, w.actor, {
+        groupId: board.id,
+        name: "Money person",
+      }),
+    );
+    expect(await w.done()).toEqual([
+      "chapter",
+      "terms",
+      "account-types",
+      "groups",
+    ]);
+    expect((await w.step("groups")).summary).toMatch(
+      /\d+ groups? · 2 positions/,
+    );
+
+    await w.ok(
+      w.actions.chooseLeaders(w.db, w.actor, {
+        groupId: board.id,
+        positionId: money.id,
+      }),
+    );
+    expect(await w.done()).toEqual(KEYS.slice(0, 5));
+    expect((await w.step("leaders")).summary).toBe("Board · Money person");
+
+    // The starter roles alone don't tick Roles off; an admin's change does.
+    await w.ok(
+      w.roleActions.createRole(w.db, w.actor, {
+        name: "Helpers",
+        permissions: ["create-events"],
+      }),
+    );
+    expect(await w.done()).toEqual(KEYS.slice(0, 6));
+    expect((await w.step("roles")).summary).toMatch(/\d+ roles/);
+
+    const invited = await w.member();
+    await w.insert(w.s.invitations, {
+      memberId: invited.id,
+      tokenHash: "made-up-hash",
+      sentAt: NOW,
+      expiresAt: new Date("2027-02-17T20:00:00Z"),
+    });
+    expect(await w.done()).toEqual(KEYS);
+    expect((await w.step("invitations")).summary).toBe("1 invited");
+    // Nothing is finished until the admin says so.
+    expect((await w.progress()).finished).toBeNull();
+  });
+
+  it("Confirm a step is no longer done when what it rested on is gone", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const { money, board } = await w.ready();
+    expect(await w.done()).toEqual(KEYS.slice(0, 5));
+
+    await w.db
+      .update(w.s.positions)
+      .set({ deletedAt: NOW })
+      .where(eq(w.s.positions.id, money.id));
+    expect((await w.step("leaders")).done).toBe(false);
+
+    await w.db
+      .update(w.s.positions)
+      .set({ deletedAt: null })
+      .where(eq(w.s.positions.id, money.id));
+    await w.db
+      .update(w.s.groups)
+      .set({ isExecutiveBoard: false })
+      .where(eq(w.s.groups.id, board.id));
+    expect((await w.step("leaders")).done).toBe(false);
+
+    await w.db.update(w.s.positions).set({ deletedAt: NOW });
+    expect((await w.step("groups")).done).toBe(false);
+    await w.db.update(w.s.accountTypes).set({ deletedAt: NOW });
+    expect((await w.step("account-types")).done).toBe(false);
+    // A term that's over and isn't marked current is no term for today.
+    await w.db
+      .update(w.s.terms)
+      .set({ startsOn: "2026-01-19", endsOn: "2026-05-14", isCurrent: false });
+    expect((await w.step("terms")).done).toBe(false);
+  });
+});
+
+describe("naming the executive board and the Treasurer", () => {
+  it("Confirm choosing the executive board and Treasurer marks that group as the board instead of the old one, and a new choice replaces the last", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const old = await w.group("Old board", true);
+    const next = await w.group("New board");
+    const first = await w.position(old.id, "Treasurer");
+    const second = await w.position(next.id, "Money person");
+    const marked = async () =>
+      (
+        (await w.db
+          .select()
+          .from(w.s.groups)
+          .where(eq(w.s.groups.isExecutiveBoard, true))) as { id: string }[]
+      ).map((g) => g.id);
+    const chosen = async () =>
+      (
+        (await w.db
+          .select()
+          .from(w.s.chapterSettings)
+          .where(eq(w.s.chapterSettings.name, "treasurerPositionId"))) as {
+          value: string;
+        }[]
+      ).map((r) => r.value);
+
+    // A position titled "Treasurer" is not chosen for anyone.
+    expect(await chosen()).toEqual([]);
+    expect((await w.step("leaders")).done).toBe(false);
+
+    const before = await w.auditCount();
+    await w.ok(
+      w.actions.chooseLeaders(w.db, w.actor, {
+        groupId: next.id,
+        positionId: second.id,
+      }),
+    );
+    expect(await marked()).toEqual([next.id]);
+    expect(await chosen()).toEqual([second.id]);
+    expect(await w.auditCount()).toBe(before + 1);
+
+    await w.ok(
+      w.actions.chooseLeaders(w.db, w.actor, {
+        groupId: old.id,
+        positionId: first.id,
+      }),
+    );
+    expect(await marked()).toEqual([old.id]);
+    expect(await chosen()).toEqual([first.id]);
+  });
+
+  it("Confirm only someone who can change permissions can choose the leaders or finish setup, and neither works while chapter setup is switched off", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const { board, president } = await w.ready();
+    const plain = await w.member();
+    const before = await w.permissionsState();
+    const input = { groupId: board.id, positionId: president.id };
+
+    for (const [actor, error] of [
+      [{ memberId: plain.id }, "forbidden"],
+      [null, "not-signed-in"],
+    ] as const) {
+      expect(await w.actions.chooseLeaders(w.db, actor, input)).toMatchObject({
+        ok: false,
+        error,
+      });
+      expect(await w.actions.finishSetup(w.db, actor, {})).toMatchObject({
+        ok: false,
+        error,
+      });
+    }
+
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(w.s.featureSwitches.name, "chapter-setup"));
+    // The app keeps the switch list for a minute, so drop the cached list.
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(await w.actions.chooseLeaders(w.db, w.actor, input)).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
+    expect(await w.actions.finishSetup(w.db, w.actor, {})).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
+    expect((await w.step("leaders")).summary).toBe("Board · Money person");
+    expect((await w.progress()).finished).toBeNull();
+    expect(await w.permissionsState()).toEqual(before);
+  });
+});
+
+describe("finishing", () => {
+  const missing = [
+    "chapter",
+    "terms",
+    "account-types",
+    "groups",
+    "leaders",
+  ] as const;
+
+  it.each(missing)(
+    "Confirm setup can't be finished while the %s step isn't done, and nothing is given",
+    async (key) => {
+      const w = await world();
+      const { eq } = await load("drizzle-orm");
+      await w.ready();
+      if (key === "chapter") {
+        await w.db
+          .delete(w.s.chapterSettings)
+          .where(eq(w.s.chapterSettings.name, "name"));
+      } else if (key === "terms") {
+        await w.db.update(w.s.terms).set({
+          startsOn: "2026-01-19",
+          endsOn: "2026-05-14",
+          isCurrent: false,
+        });
+      } else if (key === "account-types") {
+        await w.db.update(w.s.accountTypes).set({ deletedAt: NOW });
+      } else if (key === "groups") {
+        await w.db.update(w.s.positions).set({ deletedAt: NOW });
+      } else {
+        await w.db
+          .delete(w.s.chapterSettings)
+          .where(eq(w.s.chapterSettings.name, "treasurerPositionId"));
+      }
+      expect((await w.step(key)).done).toBe(false);
+      const before = await w.permissionsState();
+
+      expect(await w.actions.finishSetup(w.db, w.actor, {})).toMatchObject({
+        ok: false,
+        error: "invalid-input",
+      });
+      expect((await w.progress()).finished).toBeNull();
+      expect(await w.permissionsState()).toEqual(before);
+    },
+  );
+
+  it("Confirm finishing gives the executive board, Announcements and Treasurer roles for this term, leaves the starter roles alone and records who finished and when", async () => {
+    const w = await world();
+    const { term, board, money } = await w.ready();
+    const organiser = await w.role("Event organiser");
+    const chair = await w.role("Chair");
+    const before = await w.auditCount();
+
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+    const exec = await w.role("Executive board");
+    expect([...exec.permissions].sort()).toEqual(EXEC_PERMISSIONS);
+    expect((await w.role("Announcements")).permissions).toEqual([
+      "post-announcements",
+    ]);
+    expect((await w.role("Treasurer")).permissions).toEqual([
+      "manage-dues-and-fees",
+    ]);
+    // These three and no others: no grant for admins, who have everything,
+    // and none for any chair position.
+    expect(await w.grantedTo(term.id)).toEqual([
+      `Announcements: group ${board.id}`,
+      `Executive board: group ${board.id}`,
+      `Treasurer: position ${money.id}`,
+    ]);
+    expect((await w.permissionsState()).grants).toHaveLength(3);
+    expect(await w.role("Event organiser")).toEqual(organiser);
+    expect(await w.role("Chair")).toEqual(chair);
+    expect(organiser.permissions).toContain("create-events");
+
+    const finished = (await w.progress()).finished!;
+    expect(finished.at).toEqual(NOW);
+    expect(finished.by).toBe("Test Person1");
+    expect(await w.auditCount()).toBe(before + 1);
+    // Finishing's own roles aren't an admin looking over the roles, and
+    // nobody needed to be invited.
+    expect((await w.step("roles")).done).toBe(false);
+    expect((await w.step("invitations")).done).toBe(false);
+  });
+
+  it("Confirm after finishing the board and Treasurer holders can do their jobs, only admins share calendars and change the menu, and no position gets anything for its name", async () => {
+    const w = await world();
+    const { term, president, money } = await w.ready();
+    const committee = await w.group("Service Committee");
+    const chair = await w.position(committee.id, "Service Chair");
+    const namesake = await w.position(committee.id, "Treasurer");
+    const boardMember = await w.hold(president.id, term.id);
+    const treasurer = await w.hold(money.id, term.id);
+    const serviceChair = await w.hold(chair.id, term.id);
+    const notTreasurer = await w.hold(namesake.id, term.id);
+
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+    for (const permission of [...EXEC_PERMISSIONS, "post-announcements"]) {
+      expect(await w.has(boardMember.id, permission), permission).toBe(true);
+    }
+    for (const permission of [
+      "manage-dues-and-fees",
+      "share-calendars",
+      "change-the-menu",
+      "publish-blog-posts",
+      "change-permissions",
+    ]) {
+      expect(await w.has(boardMember.id, permission), permission).toBe(false);
+    }
+    // The Treasurer sits on the board here, so they have the board's too.
+    expect(await w.has(treasurer.id, "manage-dues-and-fees")).toBe(true);
+    for (const holder of [serviceChair, notTreasurer]) {
+      for (const permission of [
+        "post-announcements",
+        "create-tasks",
+        "create-events",
+        "manage-dues-and-fees",
+      ]) {
+        expect(await w.has(holder.id, permission), permission).toBe(false);
+      }
+    }
+    expect(await w.has(w.me.id, "share-calendars")).toBe(true);
+    expect(await w.has(w.me.id, "change-the-menu")).toBe(true);
+  });
+
+  it("Confirm the starting permissions are given for the term today is in, even while another term is marked current", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const { term, board } = await w.ready();
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: false })
+      .where(eq(w.s.terms.id, term.id));
+    const next = await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+      isCurrent: true,
+    });
+
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+    expect(await w.grantedTo(term.id)).toContain(
+      `Executive board: group ${board.id}`,
+    );
+    expect(await w.grantedTo(next.id)).toEqual([]);
+  });
+
+  it("Confirm a chapter that already has roles with those names keeps them as they are and gets its own numbered 2", async () => {
+    const w = await world();
+    const { term, board, money } = await w.ready();
+    const taken = ["Executive board", "Announcements", "Treasurer"];
+    for (const name of taken) {
+      await w.ok(
+        w.roleActions.createRole(w.db, w.actor, {
+          name,
+          permissions: ["see-the-audit-log"],
+        }),
+      );
+    }
+
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+    for (const name of taken) {
+      expect(await w.role(name)).toMatchObject({
+        permissions: ["see-the-audit-log"],
+        grantCount: 0,
+      });
+    }
+    expect(await w.grantedTo(term.id)).toEqual([
+      `Announcements 2: group ${board.id}`,
+      `Executive board 2: group ${board.id}`,
+      `Treasurer 2: position ${money.id}`,
+    ]);
+    expect([...(await w.role("Executive board 2")).permissions].sort()).toEqual(
+      EXEC_PERMISSIONS,
+    );
+  });
+
+  it("Confirm finishing a second time, or twice at once, creates nothing twice and keeps when it was first finished", async () => {
+    for (const atOnce of [false, true]) {
+      const w = await world();
+      await w.ready();
+      const rolesBefore = (await w.permissionsState()).roles.length;
+      const auditBefore = await w.auditCount();
+      const finish = () => w.actions.finishSetup(w.db, w.actor, {});
+
+      if (atOnce) await Promise.all([finish(), finish()]);
+      else await w.ok(finish());
+      const state = await w.permissionsState();
+      expect(state.roles).toHaveLength(rolesBefore + 3);
+      expect(state.grants).toHaveLength(3);
+      expect(await w.auditCount()).toBe(auditBefore + 1);
+
+      (await load("@root/server/clock.ts")).pinClock(
+        new Date("2027-02-11T20:00:00Z"),
+      );
+      await finish();
+      expect(await w.permissionsState()).toEqual(state);
+      expect(await w.auditCount()).toBe(auditBefore + 1);
+      expect((await w.progress()).finished!.at).toEqual(NOW);
+    }
+  });
+
+  it("Confirm an admin's later changes to the starting roles and grants stand, however often the checklist is read or finished again", async () => {
+    const w = await world();
+    const { term } = await w.ready();
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+    const exec = await w.role("Executive board");
+    await w.ok(
+      w.roleActions.updateRole(w.db, w.actor, {
+        roleId: exec.id,
+        name: "Executive board",
+        permissions: ["create-events"],
+      }),
+    );
+    const announcements = await w.role("Announcements");
+    const read = await load("@root/server/roles.ts");
+    const grant = (
+      (await read.listGrants(w.db, term.id)) as {
+        id: string;
+        roleId: string;
+      }[]
+    ).find((g) => g.roleId === announcements.id)!;
+    await w.ok(w.roleActions.removeGrant(w.db, w.actor, { grantId: grant.id }));
+    await w.ok(
+      w.roleActions.deleteRole(w.db, w.actor, {
+        roleId: (await w.role("Treasurer")).id,
+      }),
+    );
+    const changed = await w.permissionsState();
+
+    await w.progress();
+    await w.actions.finishSetup(w.db, w.actor, {});
+    await w.progress();
+
+    expect(await w.permissionsState()).toEqual(changed);
+    expect((await w.progress()).finished).not.toBeNull();
+  });
+
+  it("Confirm a chapter marked finished with no record of who did it shows as finished, and finishing gives nothing", async () => {
+    const w = await world();
+    await w.ready();
+    await w.insert(w.s.chapterSettings, {
+      name: "setupFinishedAt",
+      value: "2026-08-24T16:00:00.000Z",
+    });
+    const before = await w.permissionsState();
+
+    expect((await w.progress()).finished).toEqual({
+      at: new Date("2026-08-24T16:00:00.000Z"),
+      by: null,
+    });
+    await w.actions.finishSetup(w.db, w.actor, {});
+    expect(await w.permissionsState()).toEqual(before);
+  });
+
+  it("Confirm the made-up chapter counts as already set up, so its admin isn't asked to set it up", async () => {
+    const { createTestDb } = await load("@root/tests/support/db.ts");
+    const { seed, seedPositions } = await load("@root/server/db/seed.ts");
+    const { setupProgress } = await load("@root/server/setup.ts");
+    const t: Opened = await createTestDb();
+    open.push(t);
+    await seed(t.db);
+
+    const p = await setupProgress(t.db);
+    expect(p.finished).not.toBeNull();
+    const { rows } = await (
+      t.db as {
+        $client: { query: (q: string) => Promise<{ rows: unknown[] }> };
+      }
+    ).$client.query(
+      "select value from chapter_settings where name = 'treasurerPositionId'",
+    );
+    expect(rows).toEqual([{ value: seedPositions.treasurer.id }]);
+  });
+});
