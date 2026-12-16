@@ -66,6 +66,15 @@ export const FEATURES = [
     paths: ["/setup", "/settings/chapter"],
   },
   {
+    name: "family-tree",
+    label: "Family tree",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The family tree, Everyone in a family, Manage families, and bigs and littles on profiles",
+    // Under the roster's "/members"; the longer path wins.
+    paths: ["/members/family-tree"],
+  },
+  {
     name: "force-password-reset",
     label: "Force password reset",
     // Placeholder copy, not yet worded by the designer.

@@ -4,6 +4,7 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { loadProfile } from "@/server/members/roster";
 import { audienceNames } from "@/server/profile-fields";
+import { profileFamily } from "@/server/family-tree";
 import { isOn } from "@/server/features/check";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
@@ -52,6 +53,11 @@ export async function showProfile(memberId: string | null) {
   }
   return (
     <MemberProfile
+      family={
+        access && (await isOn(getDb(), "family-tree", access))
+          ? await profileFamily(getDb(), profile.id)
+          : undefined
+      }
       forceReset={forceReset}
       profile={profile}
       viewer={{

@@ -1,4 +1,4 @@
-import { Cake, Mail, Pencil, Phone } from "lucide-react";
+import { Cake, Mail, Network, Pencil, Phone } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -42,6 +42,7 @@ export function MemberProfile({
   viewer,
   audienceNames,
   forceReset,
+  family,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
@@ -49,6 +50,8 @@ export function MemberProfile({
   audienceNames: Record<string, string>;
   /** Set for officers who may force a password reset: the "…" menu. */
   forceReset?: { googleOnly: boolean; signIn: SignInEmail | null };
+  /** Set while the family tree is on for the viewer. */
+  family?: { line: string; bigs: string[] };
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
   const canEdit = viewer.isSelf || viewer.managesRoster;
@@ -235,6 +238,26 @@ export function MemberProfile({
               {contact}
             </ul>
           </Box>
+        )}
+        {family && (
+          // Opens the tree on this member.
+          <Link
+            href={`/members/family-tree?member=${p.id}`}
+            className={cn(
+              "flex min-h-11 items-center gap-3 rounded-md border border-border-default bg-canvas px-4 py-2 hover:bg-control-hover md:border-0 md:bg-transparent md:px-0",
+              LEFT,
+            )}
+          >
+            <Network aria-hidden className="size-4 shrink-0 text-fg-muted" />
+            <span className="min-w-0">
+              <span className="block text-link">{family.line}</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {family.bigs.length === 0
+                  ? "No big on record"
+                  : `${family.bigs.length > 1 ? "Bigs" : "Big"}: ${family.bigs.join(", ")}`}
+              </span>
+            </span>
+          </Link>
         )}
         {positions}
       </div>
