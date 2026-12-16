@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 import {
   confirmUpload,
@@ -6,9 +7,10 @@ import {
   requestUpload,
 } from "@/server/actions/files.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
-import { admins, members } from "@/server/db/schema.ts";
+import { admins, auditLog, members } from "@/server/db/schema.ts";
 import { getStorageUsed } from "@/server/storage/check.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
+import { sweepUnconfirmedUploads } from "@/server/storage/sweep.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -117,4 +119,26 @@ it("confirms only a finished upload, by its uploader, and counts confirmed bytes
 
   await deleteFile(w.db, me, { fileId: done, reason: "Replaced" });
   expect(await getStorageUsed(w.db)).toBe(0);
+});
+
+it("records an unfinished upload the sweep deletes as HQ's change", async () => {
+  const w = await world();
+  const me = await w.member();
+  await w.upload(me, "event-file", 500, false);
+  pinClock(new Date("2027-02-12T20:00:00Z"));
+
+  expect(await sweepUnconfirmedUploads(w.db)).toEqual({ deleted: 1 });
+  const [entry] = await w.db
+    .select({
+      action: auditLog.action,
+      actorKind: auditLog.actorKind,
+      actorMemberId: auditLog.actorMemberId,
+    })
+    .from(auditLog)
+    .where(eq(auditLog.action, "files.delete"));
+  expect(entry).toEqual({
+    action: "files.delete",
+    actorKind: "hq",
+    actorMemberId: null,
+  });
 });

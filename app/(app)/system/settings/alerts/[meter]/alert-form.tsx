@@ -1,0 +1,150 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { MemberPicker, type PickableMember } from "@/components/member-picker";
+import { CheckboxRow } from "@/components/ui/checkbox";
+import { FieldError } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
+import type { Alert, Meter } from "@/lib/alerts";
+import { cn } from "@/lib/utils";
+import { FormButtons } from "../../../../(shell)/members/form-buttons";
+import { saveAlert } from "../../actions";
+import { NumberField, toNumber } from "../../number-field";
+import { saveSettings } from "../../save";
+
+const LIST = "/system/settings/alerts";
+
+export function AlertForm({
+  meter,
+  saved,
+  people,
+  addresses,
+}: {
+  meter: Meter;
+  saved: Alert;
+  people: PickableMember[];
+  addresses: { me: string; advisor: string };
+}) {
+  const router = useRouter();
+  const [fields, setFields] = useState(saved);
+  const [first, setFirst] = useState(String(saved.first));
+  const [second, setSecond] = useState(String(saved.second ?? ""));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const set = (change: Partial<Alert>) => setFields({ ...fields, ...change });
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    // Turning it off keeps the saved levels and people, whatever the greyed
+    // fields hold.
+    const next = fields.on
+      ? {
+          ...fields,
+          first: toNumber(first),
+          second: second.trim() ? toNumber(second) : null,
+        }
+      : { ...saved, on: false };
+    const result = await saveSettings(saveAlert({ meter, ...next }));
+    setErrors(result.errors);
+    setBusy(false);
+    if (result.ok) router.push(LIST);
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      noValidate
+      className="flex flex-col gap-4 pb-24 lg:pb-0"
+    >
+      <CheckboxRow checked={fields.on} onCheckedChange={(on) => set({ on })}>
+        Send this alert
+      </CheckboxRow>
+      <fieldset
+        disabled={!fields.on}
+        className="flex min-w-0 flex-col gap-4 disabled:opacity-60"
+      >
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-start gap-4">
+            <NumberField
+              id="first"
+              label="First alert at"
+              suffix="%"
+              value={first}
+              onChange={setFirst}
+              error={errors.first}
+            />
+            <NumberField
+              id="second"
+              label="Second alert at"
+              optional
+              suffix="%"
+              value={second}
+              onChange={setSecond}
+              error={errors.second}
+            />
+          </div>
+          <p className={cn("text-fg-muted", TYPE.small)}>Of the limit.</p>
+        </div>
+        {meter === "database-hours" && (
+          <CheckboxRow
+            checked={fields.pace}
+            disabled={!fields.on}
+            onCheckedChange={(pace) => set({ pace })}
+          >
+            Also when the month is on pace to run out
+          </CheckboxRow>
+        )}
+        <div
+          role="group"
+          aria-labelledby="who-gets-it"
+          className="flex flex-col gap-2"
+        >
+          <p id="who-gets-it" className={TYPE.label}>
+            Who gets it
+          </p>
+          <CheckboxRow
+            checked={fields.me}
+            disabled={!fields.on}
+            onCheckedChange={(me) => set({ me })}
+            detail={addresses.me}
+          >
+            Me (the system admin)
+          </CheckboxRow>
+          {/* Placeholder copy, not yet worded by the designer. */}
+          <CheckboxRow
+            checked={fields.advisor}
+            disabled={!fields.on}
+            onCheckedChange={(advisor) => set({ advisor })}
+            detail={addresses.advisor || "No advisor email is set."}
+          >
+            The advisor
+          </CheckboxRow>
+          <MemberPicker
+            members={people}
+            chosen={fields.memberIds}
+            onChange={(memberIds) => set({ memberIds })}
+            label="Add people"
+            title="Add people"
+            placeholder="Add people"
+          />
+          {errors.people && (
+            <FieldError id="people-error">{errors.people}</FieldError>
+          )}
+        </div>
+      </fieldset>
+      <p className={cn("text-fg-muted", TYPE.small)}>
+        Sent by email. In-app alerts come with notifications.
+      </p>
+      <FormButtons
+        submit="Save changes"
+        // Placeholder copy, not yet worded by the designer.
+        busyLabel="Saving…"
+        busy={busy}
+        onCancel={() => router.push(LIST)}
+      />
+    </form>
+  );
+}

@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, isNull, lte } from "drizzle-orm";
+import { actorKindOf } from "../audit-log.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
@@ -35,7 +36,7 @@ export type Changer =
 
 const SYSTEM_ADMIN: Changer = { kind: "system-admin", name: "System admin" };
 const DEVELOPER: Changer = { kind: "developer", name: "A developer" };
-/** The developers' command starts its summaries this way. */
+/** The developers' command starts its summaries with who made the change. */
 const BY_DEVELOPER = "A developer ";
 
 /** The audit log's switch changes, newest first. One switch's, or all. */
@@ -59,7 +60,7 @@ async function changeLog(db: Database, name?: Feature) {
     const member = r.actorMemberId ? names.get(r.actorMemberId) : undefined;
     const who: Changer = member
       ? { kind: "member", name: member.name, initials: member.initials }
-      : r.summary.startsWith(BY_DEVELOPER)
+      : actorKindOf(r) === "developer"
         ? DEVELOPER
         : SYSTEM_ADMIN;
     // "Turned Blog off" reads "turned it off" on the switch's own page.

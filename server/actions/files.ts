@@ -82,7 +82,7 @@ export const requestUpload: Action<{ fileId: string; url: string }> = async (
   const parsed = actor && uploadInput.safeParse(raw);
   if (parsed?.success) {
     const { contentType, size } = parsed.data;
-    const reason = refusal(contentType, size, await getUploadSettings());
+    const reason = refusal(contentType, size, await getUploadSettings(db));
     if (reason) {
       return {
         ok: false,

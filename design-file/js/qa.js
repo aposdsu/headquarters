@@ -47,7 +47,7 @@ window.QA = (function () {
     ['busy', 'Search results page', 'Results grouped by type with their counts and the What to search filters.', 'search', null, 'desktop'],
     ['busy', 'Search results page: every type', 'Announcements and Blog posts on as well; the groups stack on a phone.', 'search', { rs: { search: { types: ALL_TYPES.join(',') } } }, 'phone'],
     ['edge', 'Search: no results', '“xylophone” finds nothing: the no-match line, no groups.', 'home', { overlay: 'search', srch: { q: 'xylophone' } }, 'desktop'],
-    ['edge', 'Search: a typo', '“beach claenup” finds nothing; recent searches hold the typo.', 'home', { overlay: 'search', srch: { q: 'beach claenup' } }, 'phone'],
+    ['edge', 'Search: a typo', '“beach claenup” finds nothing.', 'home', { overlay: 'search', srch: { q: 'beach claenup' } }, 'phone'],
     ['edge', 'Search: only hidden content matches', '“zoom” matches only an executive-board announcement this member can’t see: no results and no “matches” line.', 'search', null, 'desktop']
   ]);
   add('Announcements, banners and pop-ups', [

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { getDb } from "@/server/db";
 import { getUploadSettings } from "@/server/storage/files";
 import { Preparer } from "./preparer";
 
@@ -12,7 +13,7 @@ export const instant = false;
 export default async function UploadsTestPage() {
   await connection();
   if (process.env.APP_TEST_PAGES !== "1") notFound();
-  const settings = await getUploadSettings();
+  const settings = await getUploadSettings(getDb());
   const n = (value: number) => value.toLocaleString("en-US");
   return (
     <main className="flex flex-col gap-4 p-4">

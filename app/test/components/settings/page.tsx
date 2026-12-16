@@ -166,7 +166,9 @@ export default async function SettingsExamplePage({
               name: "APO",
               timeZone: "America/Los_Angeles",
               color,
+              workspaceDomain: "example.org",
             }}
+            accountsOnDomain={0}
             logoUrl={null}
             otherZones={otherTimeZones("America/Los_Angeles")}
           />
