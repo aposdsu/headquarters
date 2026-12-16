@@ -85,15 +85,16 @@ jobs:
             echo "::endgroup::"
           done
 
-  # The Playwright acceptance tests, split across three runners.
+  # The Playwright acceptance tests, split across four runners so each stays well
+  # inside its time limit as the suite grows.
   e2e:
-    name: e2e (${{ matrix.shard }}/3)
+    name: e2e (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     services: *postgres
     steps:
       - uses: actions/checkout@v5
@@ -108,7 +109,7 @@ jobs:
           for key in install build e2e; do
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
             if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
-            if [ "$key" = e2e ]; then cmd="$cmd --shard=${{ matrix.shard }}/3"; fi
+            if [ "$key" = e2e ]; then cmd="$cmd --shard=${{ matrix.shard }}/4"; fi
             echo "::group::$key: $cmd"
             bash -c "$cmd"
             echo "::endgroup::"
