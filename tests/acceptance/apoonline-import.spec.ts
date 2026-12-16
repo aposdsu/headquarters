@@ -1,0 +1,262 @@
+import { randomBytes } from "node:crypto";
+import type { Page } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { click, needsDatabase, shot } from "./shell-helpers";
+import { makeAccountType, makeInviter, tag } from "./invitations-helpers";
+import {
+  accountTypesOf,
+  chooseFile,
+  columnSelect,
+  csv,
+  csvFile,
+  expectStep,
+  invitationCount,
+  main,
+  memberWithName,
+  next,
+  openImport,
+  previewRow,
+  selectedLabel,
+  tablesHolding,
+} from "./people-import-helpers";
+
+// Importing APOonline's member export through the same import screens: the
+// export's columns are recognised without matching by hand, each Account Type
+// value in the file is matched to one of HQ's account types, the preview shows
+// what each row will do, and the import makes the members. The rules for
+// reading a row are in apoonline-import.test.ts; the switched-off server is in
+// apoonline-import.switches-off.spec.ts.
+//
+// Assumed markup, on top of the plain import's: the second step has a heading
+// "Account types" with one select per Account Type value in the file, named
+// exactly after the value ("Alum", "Active", "System", ...; "No account type"
+// for a blank one), offering HQ's account types and "Don't import". Every
+// APOonline ID and name below is made up and unique to the test.
+
+needsDatabase();
+
+const HEADERS = [
+  "APOonline ID",
+  "Full Name",
+  "First Name",
+  "Preferred First Name",
+  "Middle Name",
+  "Last Name",
+  "Suffix",
+  "Maiden Name",
+  "National ID Number",
+  "Chapter ID Number",
+  "Login Email",
+  "Contact Email",
+  "Phone Number",
+  "Birthday",
+  "Potential New Member Class",
+  "Graduation Class",
+  "Home Address Line 1",
+  "Home Address Line 2",
+  "Home Address City",
+  "Home Address State",
+  "Home Address Zip Code",
+  "Home Address Country",
+  "Campus Address Line 1",
+  "Campus Address Line 2",
+  "Campus Address City",
+  "Campus Address State",
+  "Campus Address Zip Code",
+  "Campus Address Country",
+  "Date Registered",
+  "Date Last Logged In",
+  "Account Type",
+  "Nickname",
+];
+
+/** The export as APOonline writes it: UTF-8 with a byte-order mark. */
+function exportFile(rows: Record<string, string>[]) {
+  const text = csv([
+    HEADERS,
+    ...rows.map((r) => HEADERS.map((h) => r[h] ?? "")),
+  ]);
+  const file = csvFile(text);
+  return {
+    ...file,
+    buffer: Buffer.concat([Buffer.from("\ufeff"), file.buffer]),
+  };
+}
+
+const kindSelect = (page: Page, kind: string) =>
+  main(page).getByRole("combobox", { name: kind, exact: true });
+
+async function chooseKind(page: Page, kind: string, type: string) {
+  const control = kindSelect(page, kind);
+  if ((await control.evaluate((el) => el.tagName)) === "SELECT") {
+    await control.selectOption({ label: type });
+    return;
+  }
+  await click(control);
+  await click(page.getByRole("option", { name: type, exact: true }));
+}
+
+const apoId = () => `ao-${randomBytes(4).toString("hex")}`;
+
+async function apoonlineIdOf(memberId: string) {
+  const { getDb } = await import("../../server/db/index.ts");
+  const { rows } = await getDb().$client.query<{ apoonline_id: string | null }>(
+    "select apoonline_id from members where id = $1",
+    [memberId],
+  );
+  return rows[0]!.apoonline_id;
+}
+
+test("Confirm an officer imports an APOonline export: its columns are recognised, each Account Type is matched to an HQ account type, System is left out, people without an email are records nobody contacts, and nothing is duplicated", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  const alumType = await makeAccountType(`Alumni ${t}`);
+  const activeType = await makeAccountType(`Active ${t}`);
+  const campus = `1 Campus Row ${t}`;
+  const rows = {
+    alum: {
+      "APOonline ID": apoId(),
+      "First Name": "Alma",
+      "Last Name": `Alum${t}`,
+      "Login Email": "Hidden",
+      "Contact Email": "Hidden",
+      Nickname: `Al${t}`,
+      "Campus Address Line 1": campus,
+      "Account Type": "Alum",
+    },
+    active: {
+      "APOonline ID": apoId(),
+      "First Name": "Avery",
+      "Last Name": `Active${t}`,
+      "Login Email": "Hidden",
+      "Contact Email": `avery-${t}@example.test`,
+      "Account Type": "Active",
+    },
+    system: {
+      "APOonline ID": apoId(),
+      "First Name": "System",
+      "Last Name": `Account${t}`,
+      "Login Email": `system-${t}@example.test`,
+      "Account Type": "System",
+    },
+  };
+
+  await signIn(context, officer.email);
+  await openImport(page);
+  await chooseFile(page, exportFile(Object.values(rows)));
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
+
+  // The columns HQ keeps are matched already; campus addresses are not kept.
+  for (const column of [
+    "APOonline ID",
+    "First Name",
+    "Last Name",
+    "Login Email",
+    "Contact Email",
+    "Nickname",
+    "Date Registered",
+    "Date Last Logged In",
+  ]) {
+    expect(
+      await selectedLabel(columnSelect(page, column)),
+      `${column} starts matched`,
+    ).not.toBe("Don't import");
+  }
+  expect(await selectedLabel(columnSelect(page, "Campus Address Line 1"))).toBe(
+    "Don't import",
+  );
+
+  // One choice per Account Type value in the file.
+  await expect(
+    page.getByRole("heading", { name: "Account types" }),
+  ).toBeVisible();
+  for (const kind of ["Alum", "Active", "System"]) {
+    await expect(kindSelect(page, kind)).toBeVisible();
+  }
+  await chooseKind(page, "Alum", alumType.name);
+  await chooseKind(page, "Active", activeType.name);
+  await shot(page, testInfo, "apoonline-match-columns");
+  await next(page, "Preview import");
+
+  await expectStep(page, 3, "Check the preview");
+  await expect(
+    previewRow(page, `Alma Alum${t}`).getByText("No email", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    previewRow(page, `Avery Active${t}`).getByText("Ready", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    previewRow(page, `System Account${t}`).getByText(/Won.t import/),
+  ).toBeVisible();
+  expect(
+    await memberWithName("Alma", `Alum${t}`),
+    "nothing saved yet",
+  ).toHaveLength(0);
+  await shot(page, testInfo, "apoonline-preview");
+
+  await next(page, "Import 2 people");
+  await expect(page.getByText("2 people imported")).toBeVisible();
+  await shot(page, testInfo, "apoonline-imported");
+
+  const [alum] = await memberWithName("Alma", `Alum${t}`);
+  const [active] = await memberWithName("Avery", `Active${t}`);
+  expect(alum!.email).toBeNull();
+  expect(active!.email).toBe(`avery-${t}@example.test`);
+  expect(await apoonlineIdOf(alum!.id)).toBe(rows.alum["APOonline ID"]);
+  expect(
+    (await accountTypesOf(alum!.id)).map((r) => r.account_type_id),
+  ).toEqual([alumType.id]);
+  expect(
+    (await accountTypesOf(active!.id)).map((r) => r.account_type_id),
+  ).toEqual([activeType.id]);
+  expect(await invitationCount(alum!.id)).toBe(1);
+  expect(await memberWithName("System", `Account${t}`)).toHaveLength(0);
+  expect(await tablesHolding(campus), "campus addresses aren't kept").toEqual(
+    [],
+  );
+
+  // The same file again adds nobody and invites nobody twice.
+  await openImport(page);
+  await chooseFile(page, exportFile(Object.values(rows)));
+  await next(page, "Match columns");
+  await chooseKind(page, "Alum", alumType.name);
+  await chooseKind(page, "Active", activeType.name);
+  await next(page, "Preview import");
+  await expectStep(page, 3, "Check the preview");
+  await expect(
+    previewRow(page, `Alma Alum${t}`).getByText("Already in HQ", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(await memberWithName("Alma", `Alum${t}`)).toHaveLength(1);
+  expect(await invitationCount(alum!.id)).toBe(1);
+});
+
+test("Confirm a plain name and email file shows no Account types step, so the APOonline mapping only appears for an APOonline export", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Plain${t}`);
+  await signIn(context, officer.email);
+  await openImport(page);
+  await chooseFile(
+    page,
+    csvFile(
+      csv([
+        ["Name", "Email"],
+        [`Plain Person${t}`, `plain-${t}@example.test`],
+      ]),
+    ),
+  );
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
+  await expect(
+    page.getByRole("heading", { name: "Account types" }),
+  ).toHaveCount(0);
+});
