@@ -133,7 +133,11 @@ test("Confirm the Person filter offers A developer beside System admin and HQ, a
   // The unfiltered list stays until the filtered one replaces it.
   await expect(row(page, `Admin ${t}`)).toHaveCount(0);
   await expect(row(page, `Dev ${t}`).first()).toBeVisible();
-  await expect(row(page, "System admin")).toHaveCount(0);
+  // By who made the change, not by the words: a developer's sentence may name
+  // the system admin.
+  await expect(
+    row(page, "").getByText("System admin", { exact: true }),
+  ).toHaveCount(0);
   await shot(page, testInfo, "audit-log-filter-developer");
 });
 
