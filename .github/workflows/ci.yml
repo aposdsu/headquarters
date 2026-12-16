@@ -64,7 +64,9 @@ jobs:
     timeout-minutes: 15
     services: &postgres
       postgres:
-        image: postgres:17
+        # Google's copy of Docker Hub: anonymous Docker Hub pulls get rate-limited
+        # or refused, which fails every job before a test runs.
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: app

@@ -12,6 +12,7 @@ import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
 import {
   alertAddresses,
   alertEmailHandlers,
+  alertMessage,
   getAlertSettings,
   levelsReached,
 } from "./meter-alerts.ts";
@@ -97,7 +98,8 @@ export function projectUsage(usage: Usage, at: Date) {
 
 const oneDecimal = (n: number) => (Math.round(n * 10) / 10).toString();
 
-// Placeholder copy, not yet worded by the designer.
+// The run-out and cost lines are placeholder copy, not yet worded by the
+// designer.
 function composeMessage(usage: Usage, at: Date, timeZone: string) {
   const { monthEndHours, runsOutAt } = projectUsage(usage, at);
   const day = (d: Date) => format(new TZDate(d, timeZone), "MMMM d, yyyy");
@@ -106,22 +108,14 @@ function composeMessage(usage: Usage, at: Date, timeZone: string) {
     Math.max(monthEndHours - usage.hours, 0) * PAID_DOLLARS_PER_CU_HOUR
   ).toFixed(2);
   const lines = [
-    `HQ's database has used ${oneDecimal(usage.hours)} of its ${FREE_CU_HOURS} free hours this month (${percent}%).`,
+    `Database hours: ${oneDecimal(usage.hours)} of ${FREE_CU_HOURS} hours used this month (${percent}%).`,
     runsOutAt
       ? `At this pace the free hours run out on ${day(runsOutAt)}, before the month ends, and the database stops until the month starts again.`
       : `At this pace it will use ${oneDecimal(monthEndHours)} hours by the end of the month.`,
     `Switching to Neon's paid plan for the rest of the month would cost about $${cost}. It bills every hour used after the switch, at $${PAID_DOLLARS_PER_CU_HOUR} an hour.`,
     `Data transferred this month: ${oneDecimal(usage.transferBytes / 1e9)} GB.`,
   ];
-  const escape = (s: string) =>
-    s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return {
-    subject: runsOutAt
-      ? `HQ's database is on pace to run out of hours on ${day(runsOutAt)}`
-      : `HQ's database has used ${percent}% of its hours`,
-    text: lines.join("\n\n"),
-    html: lines.map((l) => `<p>${escape(l)}</p>`).join("\n"),
-  };
+  return alertMessage(`HQ alert: database hours at ${percent}%`, lines);
 }
 
 /**
