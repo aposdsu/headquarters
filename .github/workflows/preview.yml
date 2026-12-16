@@ -5,6 +5,14 @@ name: preview
 # request: when the `preview` label is added, or when run by hand from the
 # Actions tab. QA runs against a local build, so most pull requests need none.
 # It needs the VERCEL_TOKEN repository secret.
+#
+# All previews share one test database. When a renumbered migration leaves it
+# out of step ("relation already exists"), run this by hand with "Wipe the
+# preview database first" ticked; the build's migration step then wipes it,
+# recreates every table from the pull request's migrations and seeds the
+# made-up chapter. Local development uses the same database, so its data goes
+# too:
+#   gh workflow run preview.yml -f pr=<number> -f reset_database=true
 
 on:
   pull_request:
@@ -15,6 +23,10 @@ on:
         description: Pull request number
         required: true
         type: number
+      reset_database:
+        description: Wipe and re-seed the shared development database first (previews and local development use it)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -89,13 +101,17 @@ jobs:
         if: steps.pr.outputs.skip != 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RESET: ${{ inputs.reset_database && '1' || '0' }}
         # Vercel builds it with vercel.json's build command and the Preview
         # variables. An upload has no git history, so the migration check
         # reads main's migrations from GitHub, which needs the repository's
-        # name.
+        # name. RESET_PREVIEW_DATABASE=1 makes the migration step wipe the
+        # preview database first (scripts/migrate.ts); a pull request's own
+        # copy of that script is used, so it needs this change merged in.
         run: |
           url=$(npx --yes vercel@69.0.0 deploy --yes --token "$VERCEL_TOKEN" \
-            --build-env GITHUB_REPOSITORY="$GITHUB_REPOSITORY")
+            --build-env GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            --build-env RESET_PREVIEW_DATABASE="$RESET")
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Post the result on the pull request
