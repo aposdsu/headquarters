@@ -118,9 +118,7 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
   // Defaults: today, the next whole hour, one hour long, the person creating it.
   const { timeZone } = await getChapterSettings(getDb());
   const today = formatChapterTime(now(), timeZone, "EEE, MMM d");
-  await expect(page.getByLabel("Start date"))
-    .toContainText(today)
-    .or(page.getByLabel("Start date").and(page.locator(`[value*="${today}"]`)));
+  await expect(page.getByLabel("Start date")).toContainText(today);
   const startTime = await page.getByLabel("Start time").inputValue();
   expect(startTime).toMatch(/^\d{1,2}:00 [AP]M$/);
   const endTime = await page.getByLabel("End time").inputValue();
