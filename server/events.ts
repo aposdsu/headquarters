@@ -27,6 +27,14 @@ export type CreditRow = {
   main: boolean;
 };
 
+export type SignUp = {
+  memberId: string;
+  note: string | null;
+  /** Everyone signed up reads the note, not only the organiser and chairs. */
+  noteForEveryone: boolean;
+  cancelled: boolean;
+};
+
 export type EventDetail = {
   id: string;
   title: string;
@@ -42,7 +50,10 @@ export type EventDetail = {
   chairIds: string[];
   /** The chairs who volunteered, among chairIds. */
   volunteerIds: string[];
+  /** Everyone who has signed up and not cancelled. */
   signedUpIds: string[];
+  /** Everyone who ever signed up, cancelled included, in the order they did. */
+  signUps: SignUp[];
   /** Room for this many volunteer chairs; null when members can't volunteer. */
   volunteerChairs: number | null;
   attendanceLimit: number | null;
@@ -74,7 +85,12 @@ export async function getEvent(
     .from(eventChairs)
     .where(eq(eventChairs.eventId, id));
   const signUps = await db
-    .select({ memberId: eventSignUps.memberId })
+    .select({
+      memberId: eventSignUps.memberId,
+      note: eventSignUps.note,
+      noteForEveryone: eventSignUps.noteForEveryone,
+      cancelledAt: eventSignUps.cancelledAt,
+    })
     .from(eventSignUps)
     .where(eq(eventSignUps.eventId, id))
     .orderBy(asc(eventSignUps.createdAt));
@@ -99,7 +115,13 @@ export async function getEvent(
     organiserId: event.organiserMemberId,
     chairIds: chairs.map((c) => c.memberId),
     volunteerIds: chairs.filter((c) => c.volunteered).map((c) => c.memberId),
-    signedUpIds: signUps.map((s) => s.memberId),
+    signedUpIds: signUps.filter((s) => !s.cancelledAt).map((s) => s.memberId),
+    signUps: signUps.map((s) => ({
+      memberId: s.memberId,
+      note: s.note,
+      noteForEveryone: s.noteForEveryone,
+      cancelled: s.cancelledAt !== null,
+    })),
     volunteerChairs: event.volunteerChairs,
     attendanceLimit: event.attendanceLimit,
     signUpsOpenAt: event.signUpsOpenAt,
@@ -127,6 +149,27 @@ export function canEditEvent(
     event.chairIds.includes(access.memberId) ||
     can(access, "create-events")
   );
+}
+
+export type SignUpWindow =
+  | { state: "not-open"; opensAt: Date }
+  | { state: "open"; locksAt: Date }
+  | { state: "locked" };
+
+/**
+ * Whether members can sign up or cancel at this moment. With no lock time
+ * set, sign-ups lock when the event ends.
+ */
+export function signUpWindow(
+  event: Pick<EventDetail, "signUpsOpenAt" | "signUpsLockAt" | "ends">,
+  at: Date,
+): SignUpWindow {
+  const locksAt = event.signUpsLockAt ?? event.ends;
+  if (at >= locksAt) return { state: "locked" };
+  if (event.signUpsOpenAt && at < event.signUpsOpenAt) {
+    return { state: "not-open", opensAt: event.signUpsOpenAt };
+  }
+  return { state: "open", locksAt };
 }
 
 /** Whether there's room for one more volunteer chair. */
