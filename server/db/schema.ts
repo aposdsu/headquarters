@@ -57,6 +57,9 @@ export const members = pgTable(
     // Their id on APOonline, the national site, set by its import so a second
     // import finds them instead of adding them again. No profile shows it.
     apoonlineId: text("apoonline_id").unique(),
+    // The PNM class their APOonline record names, kept as written and shown in
+    // place of the one worked out from their terms. Null for everyone else.
+    importedPnmClass: text("imported_pnm_class"),
     // The account they sign in with, once they have one.
     accountId: text("account_id")
       .unique()

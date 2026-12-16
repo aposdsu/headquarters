@@ -30,6 +30,7 @@ export function buildTimeline({
   accountTypes,
   positions,
   notes,
+  importedPnmClass = null,
 }: {
   today: string;
   /** The day the member was added to HQ. */
@@ -38,6 +39,8 @@ export function buildTimeline({
   terms: { id: string; name: string; startsOn: string; endsOn: string }[];
   /** The term officers are changing now, which may not have begun. */
   currentTermId: string | null;
+  /** Named in place of the class their terms give. */
+  importedPnmClass?: string | null;
   accountTypes: { termId: string; changedOn: string | null; name: string }[];
   positions: { termId: string; name: string; group: string }[];
   /** Newest written first, which same-day notes keep. */
@@ -108,7 +111,7 @@ export function buildTimeline({
   const entry: TimelineEntry = {
     kind: "joined",
     date: joined,
-    pnmClass: first?.name ?? null,
+    pnmClass: importedPnmClass ?? first?.name ?? null,
   };
   if (groups.length) groups[groups.length - 1].entries.push(entry);
   else {
