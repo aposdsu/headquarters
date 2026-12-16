@@ -57,6 +57,9 @@ export const members = pgTable(
     // Their id on APOonline, the national site, set by its import so a second
     // import finds them instead of adding them again. No profile shows it.
     apoonlineId: text("apoonline_id").unique(),
+    // The PNM class their APOonline record names, kept as written and shown in
+    // place of the one worked out from their terms. Null for everyone else.
+    importedPnmClass: text("imported_pnm_class"),
     // The account they sign in with, once they have one.
     accountId: text("account_id")
       .unique()
@@ -1359,4 +1362,133 @@ export const memberNotes = pgTable(
       .$defaultFn(now),
   },
   (t) => [index("member_notes_member_idx").on(t.memberId)],
+);
+
+/** Where an event happens: a place or address as typed, or a call link, with an optional note. */
+export type EventLocation = { text: string; note: string | null };
+
+/**
+ * A chapter event. Times are stored in UTC; an all-day event runs from the
+ * chapter's midnight on its first date to midnight after its last. Its
+ * credit, chairs and sign-ups are in the tables below.
+ */
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    allDay: boolean("all_day").notNull().default(false),
+    // In the form's order.
+    locations: jsonb("locations")
+      .$type<EventLocation[]>()
+      .notNull()
+      .default([]),
+    // Sanitised HTML (lib/rich-text.ts); images are stored files by id.
+    description: text("description").notNull().default(""),
+    organiserMemberId: uuid("organiser_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    // How many members may volunteer to chair; null when they can't.
+    volunteerChairs: smallint("volunteer_chairs"),
+    // Optional sign-up rules, kept from the form.
+    attendanceLimit: integer("attendance_limit"),
+    signUpsOpenAt: timestamp("sign_ups_open_at", { withTimezone: true }),
+    signUpsLockAt: timestamp("sign_ups_lock_at", { withTimezone: true }),
+    createdByMemberId: uuid("created_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check("events_times", sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      "events_volunteer_chairs",
+      sql`${t.volunteerChairs} is null or ${t.volunteerChairs} > 0`,
+    ),
+    check(
+      "events_attendance_limit",
+      sql`${t.attendanceLimit} is null or ${t.attendanceLimit} > 0`,
+    ),
+    index("events_starts_at_idx").on(t.startsAt),
+  ],
+);
+
+/**
+ * What an event gives: for attending, extra for running it (the organiser
+ * and chairs), and for driving. The first attending row is the main
+ * requirement. Amounts are in the requirement's unit (see requirements.kind).
+ */
+export const eventCredits = pgTable(
+  "event_credits",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    // The row's place in its list; 0 in "attending" is the main requirement.
+    position: smallint("position").notNull(),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.kind, t.position] }),
+    check(
+      "event_credits_kind",
+      sql`${t.kind} in ('attending', 'running', 'driving')`,
+    ),
+    check("event_credits_amount", sql`${t.amount} >= 0`),
+    index("event_credits_requirement_idx").on(t.requirementId),
+  ],
+);
+
+/** An event's chairs, named by the organiser or volunteered. */
+export const eventChairs = pgTable(
+  "event_chairs",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    volunteered: boolean("volunteered").notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("event_chairs_member_idx").on(t.memberId),
+  ],
+);
+
+/** Members on an event's sign-up list. */
+export const eventSignUps = pgTable(
+  "event_sign_ups",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("event_sign_ups_member_idx").on(t.memberId),
+  ],
 );

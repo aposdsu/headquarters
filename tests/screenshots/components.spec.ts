@@ -33,6 +33,25 @@ for (const id of [
   });
 }
 
+for (const id of [
+  "location-field",
+  "rich-text-editor",
+  "rich-text-editor-empty",
+]) {
+  test(`events: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/events");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
+test("events: time picker's list", async ({ page }) => {
+  await page.goto("/test/components/events");
+  await page.getByRole("combobox", { name: "Start time" }).click();
+  await expect(page.getByTestId("time-picker")).toHaveScreenshot(
+    "time-picker.png",
+  );
+});
+
 test("signed-in shell: app bar and tab bar", async ({ page }) => {
   await page.goto("/test/components/shell");
   await expect(page).toHaveScreenshot("shell.png");

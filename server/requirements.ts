@@ -242,11 +242,6 @@ export type EffectiveTarget = {
   source: "override" | "account-type" | "inherited" | "none";
 };
 
-/**
- * What each member owes for a requirement in a term, by member id: every
- * member with an account type or an override that term, or only the members
- * asked for. Never holds an override's reason, so it's safe for any screen.
- */
 /** Members still in the chapter: a removed member keeps their account type. */
 export function inChapter(db: Database, memberId: AnyPgColumn) {
   return inArray(
@@ -258,6 +253,11 @@ export function inChapter(db: Database, memberId: AnyPgColumn) {
   );
 }
 
+/**
+ * What each member owes for a requirement in a term, by member id: every
+ * member with an account type or an override that term, or only the members
+ * asked for. Never holds an override's reason, so it's safe for any screen.
+ */
 export async function effectiveTargets(
   db: Database,
   requirementId: string,
@@ -367,7 +367,9 @@ export async function listOverrides(
         and(
           eq(requirementOverrides.requirementId, requirementId),
           eq(requirementOverrides.termId, termId),
-          memberId ? eq(requirementOverrides.memberId, memberId) : undefined,
+          memberId
+            ? eq(requirementOverrides.memberId, memberId)
+            : inChapter(db, requirementOverrides.memberId),
         ),
       )
       .orderBy(desc(requirementOverrides.setAt)),

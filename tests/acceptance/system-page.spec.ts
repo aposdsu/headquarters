@@ -286,6 +286,8 @@ test("Confirm Neon is read when the page opens and on Read again, and never whil
   // of their own: it must rise by at least one here, and the "never in the
   // background" half is read from the browser's own network traffic.
   const before = await neonReads();
+  // A clock the test can move, so a check on a timer fires without waiting.
+  await page.clock.install();
   await page.goto("/system");
   await expect(meter(page, /Compute hours/)).toHaveAttribute(
     "aria-valuetext",
@@ -295,8 +297,15 @@ test("Confirm Neon is read when the page opens and on Read again, and never whil
 
   const requests: string[] = [];
   page.on("request", (r) => requests.push(r.url()));
-  await page.waitForTimeout(3_000);
-  expect(requests, "the open page makes no requests on its own").toEqual([]);
+  await page.clock.fastForward("10:00");
+  // Requests are reported in the order they start, so once this one of the
+  // test's own shows up, any a timer started is already listed.
+  const marker = new URL("/?after-idle", page.url()).href;
+  await page.evaluate((url) => fetch(url), marker);
+  await expect.poll(() => requests).toContain(marker);
+  expect(requests, "the open page makes no requests on its own").toEqual([
+    marker,
+  ]);
 
   const beforeAgain = await neonReads();
   await setNeon({ hours: 72.1 });

@@ -3,11 +3,13 @@ import { expect, test } from "../support/test";
 import { control, needsDatabase, shot } from "./shell-helpers";
 import {
   bellName,
+  closeFilter,
   comeBack,
   makeMember,
   markRead,
   note,
   noteMany,
+  openFilter,
   openNotifications,
   paintedBackground,
   readStates,
@@ -116,9 +118,23 @@ test("Confirm a page open in a background tab marks nothing read and the badge k
   ];
   await signIn(context, m.email);
   await startInBackground(page);
+  // What the page asks of HQ to mark rows read (a server action) or to look for
+  // new ones.
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.headers()["next-action"] || r.url().includes("/api/notifications"))
+      asked.push(r.url());
+  });
+  // Opening the filter proves the page's scripts are running, so anything they
+  // were going to send on their own has been sent.
+  const stayedQuiet = async () => {
+    await openFilter(page);
+    await closeFilter(page);
+    expect(asked, "a hidden page sends nothing").toEqual([]);
+  };
   await openNotifications(page);
   await expect(row(page, "Background A.")).toBeVisible();
-  await page.waitForTimeout(1500);
+  await stayedQuiet();
 
   const elsewhere = await context.newPage();
   await elsewhere.goto("/");
@@ -132,7 +148,7 @@ test("Confirm a page open in a background tab marks nothing read and the badge k
   // One more arrives and the page is still hidden: still nothing marked.
   const late = await note(m, { text: "Background D." });
   await comeBack(page);
-  await page.waitForTimeout(1000);
+  await stayedQuiet();
   expect(await readStates([...ids, late])).toEqual({
     [ids[0]]: false,
     [ids[1]]: false,

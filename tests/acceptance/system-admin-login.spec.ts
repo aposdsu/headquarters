@@ -7,6 +7,7 @@ import { getDb } from "../../server/db/index.ts";
 import { accounts } from "../../server/db/schema.ts";
 import { recoverSystemAdmin } from "../../server/recovery.ts";
 import { SEEDED, click, expectMenuOrder, isPhone, shot } from "./shell-helpers";
+import { signInSystemAdmin } from "./system-page-helpers";
 
 // The system admin's own login at /system/sign-in, with its required two-step
 // sign-in, and the pages under /system.
@@ -435,9 +436,10 @@ test("Confirm the system admin's credentials are refused on the member sign-in a
 
 test("Confirm the signed-in system admin sees each system page with its title, in the menu, in order", async ({
   page,
+  context,
   admin,
 }, testInfo) => {
-  await firstSignIn(page, admin);
+  await signInSystemAdmin(context, admin.email);
   for (const [path, title] of SYSTEM_PAGES) {
     await page.goto(path);
     await expect(page).toHaveURL(new RegExp(`${path}$`));

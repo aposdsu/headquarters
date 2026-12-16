@@ -1,7 +1,10 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
+import { Plus } from "lucide-react";
+import Link from "next/link";
 import { after, connection } from "next/server";
 import { Suspense } from "react";
+import { buttonClass } from "@/components/ui/button";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
@@ -12,6 +15,7 @@ import {
   loadOwnEvents,
   type GoogleEvent,
 } from "@/server/google/member-calendar";
+import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../_shell/page-frame";
 import { EventsList, type Day, type GoogleState } from "./events-list";
@@ -25,9 +29,34 @@ export const instant = false;
 type Props = { searchParams: Promise<{ date?: string }> };
 
 // The header shows at once; the list waits for Google (up to 5 seconds).
-export default function EventsPage({ searchParams }: Props) {
+export default async function EventsPage({ searchParams }: Props) {
+  await connection();
+  const access = await getRequestAccess();
+  const canCreate =
+    !!access &&
+    can(access, "create-events") &&
+    (await isOn(getDb(), "events", access));
   return (
-    <Page title="Events" width="list">
+    <Page
+      title="Events"
+      width="list"
+      actions={
+        canCreate && (
+          <Link
+            href="/events/new"
+            aria-label="New event"
+            className={buttonClass(
+              "primary",
+              "control",
+              "max-md:size-10 max-md:px-0",
+            )}
+          >
+            <Plus aria-hidden />
+            <span className="max-md:sr-only">New event</span>
+          </Link>
+        )
+      }
+    >
       <Suspense fallback={<ListSkeleton />}>
         <EventsBody searchParams={searchParams} />
       </Suspense>
