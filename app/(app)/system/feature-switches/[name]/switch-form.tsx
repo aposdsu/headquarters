@@ -133,8 +133,8 @@ export function SwitchForm({
                     setChosen(next);
                     setError(false);
                   }}
-                  label="Add people, groups, positions or account types"
-                  placeholder="Add people, groups, positions or account types"
+                  label="Add who sees it"
+                  placeholder="Add who sees it"
                   title="Choose who sees it"
                 />
                 {error && <FieldError id="nobody-error">{NOBODY}</FieldError>}
