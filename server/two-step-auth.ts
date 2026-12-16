@@ -12,7 +12,7 @@ import {
   symmetricDecrypt,
   symmetricEncrypt,
 } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { localPath, maskEmail } from "../lib/sign-in.ts";
 import { BACKUP_CODE_COUNT, INVALID_CODE } from "../lib/two-step.ts";
@@ -242,27 +242,46 @@ export function hqTwoStep(db: Database) {
           if (!signingIn)
             await ctx.context.password.checkPassword(user.id, ctx);
 
-          const secret = generateRandomString(32);
-          const codes = newBackupCodes();
           const key = secretKey(ctx);
-          const row = {
-            secret: await symmetricEncrypt({ key, data: secret }),
-            backupCodes: await symmetricEncrypt({
-              key,
-              data: JSON.stringify(codes),
-            }),
-            verified: false,
-            failedVerificationCount: 0,
-            lockedUntil: null,
-            setUpAt: new Date(),
-          };
-          await db.transaction(async (tx) => {
+          // A setup started in the last few minutes carries on with the same
+          // key, so opening the page again (or twice at once) doesn't change
+          // the key the app was just given. The lock makes two requests at
+          // once take turns.
+          const { secret, codes } = await db.transaction(async (tx) => {
+            await tx.execute(
+              sql`select pg_advisory_xact_lock(hashtext(${user.id}))`,
+            );
+            const [started] = await tx
+              .select()
+              .from(twoFactors)
+              .where(eq(twoFactors.userId, user.id));
+            if (
+              started &&
+              !started.verified &&
+              Date.now() - started.setUpAt.getTime() < STEP_SECONDS * 1000
+            ) {
+              return {
+                secret: await symmetricDecrypt({ key, data: started.secret }),
+                codes: JSON.parse(
+                  await symmetricDecrypt({ key, data: started.backupCodes }),
+                ) as string[],
+              };
+            }
+            const secret = generateRandomString(32);
+            const codes = newBackupCodes();
             await tx.delete(twoFactors).where(eq(twoFactors.userId, user.id));
             await tx.insert(twoFactors).values({
               id: generateRandomString(32),
               userId: user.id,
-              ...row,
+              secret: await symmetricEncrypt({ key, data: secret }),
+              backupCodes: await symmetricEncrypt({
+                key,
+                data: JSON.stringify(codes),
+              }),
+              verified: false,
+              setUpAt: new Date(),
             });
+            return { secret, codes };
           });
           return ctx.json({
             totpURI: totpUri(secret, staticAppName(), user.email),
