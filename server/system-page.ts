@@ -78,6 +78,8 @@ function dayPace(
   };
 }
 
+export { storageFigures } from "./meter-alerts.ts";
+
 type Deps = { db: Database; fetch?: typeof fetch; env?: Env };
 
 /**
