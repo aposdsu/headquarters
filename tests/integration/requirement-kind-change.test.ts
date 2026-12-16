@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   createRequirement,
   describeTargetChange,
+  removeOverride,
   setOverride,
   updateRequirement,
 } from "@/server/actions/requirements.ts";
@@ -11,10 +12,15 @@ import {
   featureSwitches,
   memberAccountTypes,
   members,
+  requirementOverrides,
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { effectiveTarget, effectiveTargets } from "@/server/requirements.ts";
+import {
+  effectiveTarget,
+  effectiveTargets,
+  listOverrides,
+} from "@/server/requirements.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Amounts and adjustments are stored in the requirement's unit (minutes for
@@ -141,6 +147,28 @@ it("leaves members removed from the chapter out of who a change affects", async 
   const all = await effectiveTargets(t.db, w.id, w.term.id);
   expect(all.has(removed!.id)).toBe(false);
   expect(all.has(staying!.id)).toBe(true);
+  const refused = await setOverride(t.db, w.actor, {
+    requirementId: w.id,
+    memberId: removed!.id,
+    amount: "4",
+    reason: "Joined late",
+  });
+  expect(refused.ok).toBe(false);
+  // An adjustment made before they were removed stays out of sight too.
+  await t.db.insert(requirementOverrides).values({
+    requirementId: w.id,
+    termId: w.term.id,
+    memberId: removed!.id,
+    amount: 240,
+    reason: "Joined late",
+  });
+  const listed = await listOverrides(t.db, w.actor, w.id, w.term.id);
+  expect(listed.map((o) => o.memberId)).not.toContain(removed!.id);
+  const unadjusted = await removeOverride(t.db, w.actor, {
+    requirementId: w.id,
+    memberId: removed!.id,
+  });
+  expect(unadjusted.ok).toBe(false);
 });
 
 it("asks first when a kind change would only remove adjustments", async () => {
