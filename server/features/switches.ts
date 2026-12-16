@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, isNull, lte } from "drizzle-orm";
+import { withoutActor } from "../audit-kinds.ts";
 import { actorKindOf } from "../audit-log.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../chapter-time.ts";
@@ -36,8 +37,6 @@ export type Changer =
 
 const SYSTEM_ADMIN: Changer = { kind: "system-admin", name: "System admin" };
 const DEVELOPER: Changer = { kind: "developer", name: "A developer" };
-/** The developers' command starts its summaries with who made the change. */
-const BY_DEVELOPER = "A developer ";
 
 /** The audit log's switch changes, newest first. One switch's, or all. */
 async function changeLog(db: Database, name?: Feature) {
@@ -64,8 +63,7 @@ async function changeLog(db: Database, name?: Feature) {
         ? DEVELOPER
         : SYSTEM_ADMIN;
     // "Turned Blog off" reads "turned it off" on the switch's own page.
-    const what = r.summary
-      .replace(BY_DEVELOPER, "")
+    const what = withoutActor(r.summary)
       .replace(`Turned ${r.recordName} `, "turned it ")
       .replace(`turned ${r.recordName} `, "turned it ");
     return { id: r.id, name: r.recordId, at: r.at, who, what };
