@@ -429,6 +429,9 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 const SETTINGS_FORMS: readonly Page[] = [
   { label: "Account", href: "/settings/account" },
   { label: "Account types", href: "/settings/chapter/account-types" },
+  // And pages below a page that is itself below Members, longest first.
+  { label: "Families", href: "/members/family-tree/families" },
+  { label: "Family tree", href: "/members/family-tree" },
 ];
 
 /**

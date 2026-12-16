@@ -296,10 +296,13 @@ export function MemberPicker({
   label,
   title,
   noMatchHint,
+  chosenDetail = false,
 }: {
   members: PickableMember[];
   chosen: string[];
   onChange: (ids: string[]) => void;
+  /** Shows each chosen one's detail line in place of "Member". */
+  chosenDetail?: boolean;
   /** The field's accessible name. */
   label: string;
   /** The phone sheet's title. */
@@ -373,6 +376,7 @@ export function MemberPicker({
       <ChosenList
         members={members.filter((m) => chosen.includes(m.id))}
         onRemove={toggle}
+        detail={chosenDetail}
       />
     </div>
   );
@@ -405,9 +409,11 @@ export function PickerFooter({
 export function ChosenList({
   members,
   onRemove,
+  detail = false,
 }: {
   members: PickableMember[];
   onRemove: (id: string) => void;
+  detail?: boolean;
 }) {
   const [all, setAll] = useState(false);
   if (!members.length) return null;
@@ -429,7 +435,7 @@ export function ChosenList({
               {m.name}
             </span>
             <span className={cn("block text-fg-muted", TYPE.small)}>
-              Member
+              {detail ? m.detail : "Member"}
             </span>
           </span>
           <Button
