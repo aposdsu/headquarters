@@ -1,11 +1,13 @@
 import { listAccountTypes } from "@/server/account-types";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import { getGraduationOrder } from "@/server/graduation";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../frame";
 import { AccountTypesList } from "./account-types-list";
+import { GraduationOrderSection } from "./graduation-order";
 
 // Settings › Chapter › Account types.
 export const instant = false;
@@ -16,9 +18,27 @@ export default async function AccountTypesPage() {
     return <NoPermission />;
   }
   const db = getDb();
-  const [types, rosterOn] = await Promise.all([
+  const [types, rosterOn, graduationOn, order] = await Promise.all([
     listAccountTypes(db),
     isOn(db, "roster", access),
+    isOn(db, "graduation-order", access),
+    getGraduationOrder(db),
   ]);
-  return <AccountTypesList types={types} rosterOn={rosterOn} />;
+  return (
+    <>
+      <AccountTypesList
+        types={types}
+        rosterOn={rosterOn}
+        order={graduationOn ? order.accountTypeIds : null}
+      />
+      {graduationOn && types.length > 0 && (
+        <GraduationOrderSection
+          // Starts again from what's saved when the types or the order change.
+          key={JSON.stringify([order, types.map((t) => t.id)])}
+          types={types}
+          saved={order}
+        />
+      )}
+    </>
+  );
 }

@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  Bug,
   ChevronLeft,
   CircleQuestionMark,
   Ellipsis,
@@ -47,6 +48,7 @@ import {
   useCurrentHref,
   useShell,
 } from "./nav";
+import { ReportBugProvider, useReportBug } from "./report-bug";
 import { SearchProvider, useOpenSearch } from "./search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
@@ -72,29 +74,31 @@ export function AppShell({
       <BellProvider initial={shell.notifications?.count ?? 0}>
         <MaybeSearch on={!shell.systemAdmin}>
           <TooltipProvider>
-            {/* On :root, so menus and drawers portaled to the end of <body> get
+            <ReportBugProvider>
+              {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
-            <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
-            <SkipLink />
-            <FocusTitleOnNavigate />
-            <AppBar />
-            <Rail />
-            {collapsed ? (
-              <Strip onPin={toggle} />
-            ) : (
-              <Sidebar onCollapse={toggle} />
-            )}
-            <main
-              className={cn(
-                "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
-                collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+              <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+              <SkipLink />
+              <FocusTitleOnNavigate />
+              <AppBar />
+              <Rail />
+              {collapsed ? (
+                <Strip onPin={toggle} />
+              ) : (
+                <Sidebar onCollapse={toggle} />
               )}
-            >
-              <GoogleWarningBanner />
-              {children}
-            </main>
-            <TabBar />
-            <Toaster />
+              <main
+                className={cn(
+                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                  collapsed ? "lg:pl-[72px]" : "lg:pl-[296px]",
+                )}
+              >
+                <GoogleWarningBanner />
+                {children}
+              </main>
+              <TabBar />
+              <Toaster />
+            </ReportBugProvider>
           </TooltipProvider>
         </MaybeSearch>
       </BellProvider>
@@ -310,6 +314,8 @@ function AppBarBell({ current }: { current: boolean }) {
 }
 
 function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
+  const { bugReports } = useShell();
+  const reportBug = useReportBug();
   return (
     <div className="pb-4">
       {iconsOnly ? (
@@ -329,6 +335,26 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
           Help
         </Link>
       )}
+      {bugReports &&
+        reportBug &&
+        (iconsOnly ? (
+          <IconButton
+            label="Report a bug"
+            onClick={reportBug}
+            icon={Bug}
+            className="h-8 w-10"
+            side="right"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={reportBug}
+            className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover"
+          >
+            <Bug aria-hidden className="size-4 text-fg-muted" />
+            Report a bug
+          </button>
+        ))}
       <hr className="my-2 border-border-muted" />
       <AccountMenu variant={iconsOnly ? "strip" : "sidebar"} />
     </div>
@@ -539,12 +565,16 @@ function AppBar() {
 function AccountGroup({
   itemClass,
   withProfile = false,
+  onReportBug,
 }: {
   itemClass: string;
   withProfile?: boolean;
+  /** Closes the drawer or sheet first, so the dialog isn't stacked on it. */
+  onReportBug?: () => void;
 }) {
   const signOut = useSignOut();
-  const { profileOn, systemAdmin } = useShell();
+  const { profileOn, systemAdmin, bugReports } = useShell();
+  const reportBug = useReportBug();
   const item = cn(
     "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover",
     itemClass,
@@ -569,6 +599,19 @@ function AccountGroup({
         <CircleQuestionMark aria-hidden className={icon} />
         Help
       </Link>
+      {bugReports && reportBug && (
+        <button
+          type="button"
+          onClick={() => {
+            onReportBug?.();
+            reportBug();
+          }}
+          className={item}
+        >
+          <Bug aria-hidden className={icon} />
+          Report a bug
+        </button>
+      )}
       {/* Posts without JavaScript; with it, signs out in place (useSignOut). */}
       <form
         action={signOutAction}
@@ -658,7 +701,7 @@ function MenuDrawer({
             </Link>
           )}
           <NavGroups groups={menu} size="drawer" onNavigate={close} />
-          <AccountGroup itemClass="min-h-10" />
+          <AccountGroup itemClass="min-h-10" onReportBug={close} />
         </div>
       </SheetContent>
     </Sheet>
@@ -734,7 +777,10 @@ function Rail() {
               size="more"
               onNavigate={() => setMoreOpen(false)}
             />
-            <AccountGroup itemClass="min-h-11" />
+            <AccountGroup
+              itemClass="min-h-11"
+              onReportBug={() => setMoreOpen(false)}
+            />
           </div>
         </SheetContent>
       </Sheet>

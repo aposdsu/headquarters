@@ -19,6 +19,8 @@ export type MeterProps = {
   /** When it resets, or on pace to run out. */
   note: ReactNode;
   runsOutEarly?: boolean;
+  /** For a limit that doesn't reset, when nearly all of it is used. */
+  nearLimit?: boolean;
   /** A small muted line under the row, such as the paid plan's cost. */
   extra?: ReactNode;
 };
@@ -31,6 +33,7 @@ export function Meter({
   limit,
   note,
   runsOutEarly,
+  nearLimit,
   extra,
 }: MeterProps) {
   const percent = Math.min(100, Math.max(0, (used / limit) * 100));
@@ -40,6 +43,8 @@ export function Meter({
         <span className={TYPE.itemTitle}>{name}</span>
         {runsOutEarly ? (
           <StatusLabel variant="danger">Runs out early</StatusLabel>
+        ) : nearLimit ? (
+          <StatusLabel variant="attention">Near the limit</StatusLabel>
         ) : (
           <StatusLabel variant="success">Within limit</StatusLabel>
         )}
@@ -50,7 +55,7 @@ export function Meter({
         aria-valuemin={0}
         aria-valuemax={limit}
         aria-valuenow={Math.min(used, limit)}
-        aria-valuetext={`${name}, ${spoken} used, ${runsOutEarly ? "runs out early" : "within limit"}`}
+        aria-valuetext={`${name}, ${spoken} used, ${runsOutEarly ? "runs out early" : nearLimit ? "near the limit" : "within limit"}`}
         className="mt-2 h-2 overflow-hidden rounded-full bg-progress-track"
       >
         <div
@@ -68,7 +73,12 @@ export function Meter({
         )}
       >
         <span className="tabular-nums">{figures}</span>
-        <span className={runsOutEarly ? "font-semibold text-danger-fg" : ""}>
+        <span
+          className={cn(
+            runsOutEarly && "font-semibold text-danger-fg",
+            nearLimit && "font-semibold text-attention-fg",
+          )}
+        >
           {note}
         </span>
       </div>

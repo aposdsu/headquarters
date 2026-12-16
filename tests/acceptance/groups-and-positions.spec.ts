@@ -1,6 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
+import { shortDate } from "../../lib/term-dates.ts";
+import { seedTermsOn } from "../../server/db/seed.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -14,6 +17,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 
 // Groups, positions and the executive board, screens. Making a group, adding
@@ -34,6 +38,11 @@ import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 // dialogs (or alert dialogs) with the buttons named in the design.
 
 needsDatabase();
+
+// The seed moves the current term's last day (and, once it has to, next term) so
+// that term covers today.
+const seeded = seedTermsOn(chapterToday("America/Los_Angeles"));
+const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
 
 const dialog = (page: Page) =>
   page.getByRole("dialog").or(page.getByRole("alertdialog")).first();
@@ -438,10 +447,13 @@ async function openPosition(page: Page, groupUrl: string, name: string) {
   return page.url();
 }
 
-async function workspaceDomain() {
+/** Sets the domain and holds it there; call what it returns when done. */
+async function workspaceDomain(testInfo: TestInfo) {
+  const release = await holdChapterSettings(testInfo, "shared");
   await getDb().$client.query(
     "insert into chapter_settings (name, value) values ('workspaceDomain', 'example.org') on conflict (name) do nothing",
   );
+  return release;
 }
 
 test("Confirm an admin adds a member to a position's next term holders from its page and they are listed there, with next term's holders told they get the permissions on its first day", async ({
@@ -460,7 +472,7 @@ test("Confirm an admin adds a member to a position's next term holders from its 
   ).toBeVisible();
   await expect(
     page.getByText(
-      "They get the position's permissions on Jan 19. Fall 2026 holders keep theirs until Dec 18.",
+      `They get the position's permissions on ${monthDay(seeded.spring2027.startsOn)}. Fall 2026 holders keep theirs until ${monthDay(seeded.fall2026.endsOn)}.`,
     ),
   ).toBeVisible();
   await expect(
@@ -491,7 +503,7 @@ test("Confirm an admin sets a position's chapter Google account, an address outs
   context,
   page,
 }, testInfo) => {
-  await workspaceDomain();
+  const release = await workspaceDomain(testInfo);
   await signIn(context, SEEDED.admin);
   const t = tag();
   const position = `Historian ${t}`;
@@ -539,13 +551,14 @@ test("Confirm an admin sets a position's chapter Google account, an address outs
     page.getByText("No chapter Google account for this position."),
   ).toBeVisible();
   await deleteGroup(page, url);
+  await release();
 });
 
 test("Confirm a holder of the position without permission to manage groups sees its chapter Google account read only", async ({
   context,
   page,
 }, testInfo) => {
-  await workspaceDomain();
+  const release = await workspaceDomain(testInfo);
   await signIn(context, SEEDED.admin);
   const t = tag();
   const holder = await makeMember({ lastName: `Hh${t}`, signIn: true });
@@ -582,4 +595,5 @@ test("Confirm a holder of the position without permission to manage groups sees 
   await context.clearCookies();
   await signIn(context, SEEDED.admin);
   await deleteGroup(page, url);
+  await release();
 });

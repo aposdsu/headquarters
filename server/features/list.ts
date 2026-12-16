@@ -40,6 +40,14 @@ export const FEATURES = [
     paths: [],
   },
   {
+    name: "bug-reports",
+    label: "Bug reports",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Report a bug in the menu, which files a public GitHub issue",
+    // No pages of its own: a dialog over whichever page the member is on.
+    paths: [],
+  },
+  {
     name: "calendar-reading",
     label: "Calendar reading",
     covers:
@@ -97,6 +105,15 @@ export const FEATURES = [
       "Connecting a Google account from the account page, and signing in with it",
     // No pages of its own: the box lives on the account page and the button
     // on the sign-in page, which each decide for themselves.
+    paths: [],
+  },
+  {
+    name: "graduation-order",
+    label: "Graduation order",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The graduation order on the Account types page, and graduating selected members from Membership",
+    // Parts of other features' pages, which each leave them out.
     paths: [],
   },
   {

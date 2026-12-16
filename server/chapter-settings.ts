@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  DOMAIN,
+  DOMAIN_ERROR,
+  normalizeDomain,
+} from "../lib/workspace-domain.ts";
 import type { Database } from "./db/index.ts";
 import { chapterSettings } from "./db/schema.ts";
 
@@ -88,13 +93,8 @@ export const chapterSettingsSchema = z.object({
   contactEmail: email.nullable(),
   workspaceDomain: z
     .string()
-    .trim()
-    .toLowerCase()
-    .max(253)
-    .regex(
-      /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/,
-      "Use a domain like example.org.",
-    )
+    .transform(normalizeDomain)
+    .pipe(z.string().max(253, DOMAIN_ERROR).regex(DOMAIN, DOMAIN_ERROR))
     .nullable(),
   sendingEmail: email.nullable(),
   calendarEmail: email.nullable(),

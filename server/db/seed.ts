@@ -22,7 +22,9 @@ import {
 } from "./schema.ts";
 
 // The same made-up chapter every time: fixed ids and fixed times, never the
-// clock or random values, so screenshots and tests see identical data.
+// clock or random values, so screenshots and tests see identical data. The one
+// thing that moves is how long the current term lasts, and only when the caller
+// says what day it is (see seedTermsOn).
 // Every address uses example.test, which can't receive mail.
 
 const SEEDED_AT = new Date("2026-08-24T16:00:00Z");
@@ -109,6 +111,36 @@ export const seedTerms = {
     isCurrent: false,
   },
 };
+
+/** The "YYYY-MM-DD" date that many days after another. */
+function addDays(day: string, days: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * The seeded terms for a chapter seeded on `today`. From Fall 2026's last day
+ * on, it lasts until a week after today, so there is always a current term; the
+ * next term moves back when the two would overlap.
+ */
+export function seedTermsOn(today: string): typeof seedTerms {
+  const { spring2026, fall2026, spring2027 } = seedTerms;
+  if (today < fall2026.endsOn) return seedTerms;
+  const endsOn = addDays(today, 7);
+  return {
+    spring2026,
+    fall2026: { ...fall2026, endsOn },
+    spring2027:
+      endsOn < spring2027.startsOn
+        ? spring2027
+        : {
+            ...spring2027,
+            startsOn: addDays(endsOn, 32),
+            endsOn: addDays(endsOn, 147),
+          },
+  };
+}
 
 export const seedAccountTypes = {
   pnm: {
@@ -229,10 +261,15 @@ export const seedAccounts = seedMembers.map((m, i) => ({
  * Alumni Association's "President" (no grants), and Jamie, a Potential New
  * Member, holds Event organiser by name. Morgan was President last term and
  * Casey is next term's. Sam is also a Tester, and calendar reading is on for
- * the Testers group.
+ * the Testers group. Pass today's date in the chapter's time zone to keep the
+ * current term covering it; without it the terms are always the same.
  */
-export async function seed(db: Database): Promise<void> {
-  const { spring2026, fall2026, spring2027 } = seedTerms;
+export async function seed(
+  db: Database,
+  { today }: { today?: string } = {},
+): Promise<void> {
+  const seededTerms = today ? seedTermsOn(today) : seedTerms;
+  const { spring2026, fall2026, spring2027 } = seededTerms;
   await db.transaction(async (tx) => {
     await tx.insert(accounts).values(
       seedAccounts.map((a) => ({
@@ -268,7 +305,7 @@ export async function seed(db: Database): Promise<void> {
       { name: FINISHED_ROW, value: SEEDED_AT.toISOString() },
       { name: TREASURER_ROW, value: seedPositions.treasurer.id },
     ]);
-    await tx.insert(terms).values(Object.values(seedTerms));
+    await tx.insert(terms).values(Object.values(seededTerms));
     await tx.insert(accountTypes).values(Object.values(seedAccountTypes));
     const { pnm, active, alumni } = seedAccountTypes;
     await tx.insert(memberAccountTypes).values(

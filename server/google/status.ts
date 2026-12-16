@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, min, sql } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { googleConnections, members, outbox } from "../db/schema.ts";
 import { memberName } from "../members/name.ts";
@@ -42,6 +42,27 @@ export async function countWaiting(
       ),
     );
   return row.n;
+}
+
+/** When the oldest work held for any of these accounts was queued. */
+export async function oldestWaiting(
+  db: Database,
+  accounts: GoogleAccount[],
+): Promise<Date | null> {
+  if (accounts.length === 0) return null;
+  const [row] = await db
+    .select({ at: min(outbox.createdAt) })
+    .from(outbox)
+    .where(
+      and(
+        isNull(outbox.doneAt),
+        inArray(
+          outbox.lastError,
+          accounts.map((a) => new GoogleConnectionBroken(a).message),
+        ),
+      ),
+    );
+  return row.at;
 }
 
 export async function loadGoogleStatus(

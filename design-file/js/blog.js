@@ -323,8 +323,7 @@
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Search</h1></div></div>' + field;
     var tAct = function (k) { var t = types.slice(), i = t.indexOf(k); if (i >= 0) t.splice(i, 1); else t.push(k); return 'rsm:search:all=|types=' + t.join(','); };
     if (!q.trim()) {
-      var rec = SCR.SRCH_RECENT;
-      return { nav: 'none', width: 'wide', body: head + U.box({ body: U.empty({ icon: 'search', title: 'Search members, groups, events and pages.' }) + rec.map(function (r) { return '<a href="#" class="row row-link" data-act="rsm:search:q=' + esc(r) + '">' + I('clock', 16) + '<div class="row-main"><div class="row-title">' + esc(r) + '</div></div></a>'; }).join('') }) };
+      return { nav: 'none', width: 'wide', body: head + U.box({ body: U.empty({ icon: 'search', title: 'Search members, groups, events and pages.' }) }) };
     }
     if (st.failed) return { nav: 'none', width: 'wide', body: head + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:search:failed=' }) + '</div>' }) };
     var all = SCR.srchGroups(ctx, q.toLowerCase()), counts = {}; all.forEach(function (g) { counts[g.key] = g.rows.length; });

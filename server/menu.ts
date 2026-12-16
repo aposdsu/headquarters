@@ -432,6 +432,7 @@ const SETTINGS_FORMS: readonly Page[] = [
   // And pages below a page that is itself below Members, longest first.
   { label: "Families", href: "/members/family-tree/families" },
   { label: "Family tree", href: "/members/family-tree" },
+  { label: "Alerts", href: "/system/settings/alerts" },
 ];
 
 /**

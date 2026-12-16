@@ -297,6 +297,7 @@ export function MemberPicker({
   title,
   noMatchHint,
   chosenDetail = false,
+  placeholder,
 }: {
   members: PickableMember[];
   chosen: string[];
@@ -308,6 +309,7 @@ export function MemberPicker({
   /** The phone sheet's title. */
   title: string;
   noMatchHint?: string;
+  placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -345,6 +347,7 @@ export function MemberPicker({
           onToggle={toggle}
           label={label}
           noMatchHint={noMatchHint}
+          placeholder={placeholder}
           open={open}
           onOpen={() => !window.matchMedia(PHONE).matches && setOpen(true)}
           onClose={() => setOpen(false)}
@@ -369,6 +372,7 @@ export function MemberPicker({
             onToggle={toggle}
             label={label}
             noMatchHint={noMatchHint}
+            placeholder={placeholder}
             autoFocus
           />
         </DialogContent>

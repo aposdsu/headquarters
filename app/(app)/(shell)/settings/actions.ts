@@ -13,6 +13,7 @@ import {
   editAccountType,
   moveAccountType,
 } from "@/server/actions/account-types";
+import { setGraduationOrder } from "@/server/actions/graduation";
 import {
   addMenuLink,
   editMenuLink,
@@ -60,7 +61,7 @@ class Refused extends Error {
 }
 
 /**
- * Saves General: the name, time zone and color, then the logo when it
+ * Saves General: the chapter's settings fields, then the logo when it
  * changed (`logoFileId` is a new upload, or null to remove the logo). One
  * transaction, so a refused logo leaves nothing saved, its upload included.
  */
@@ -179,6 +180,8 @@ export const addAccountType = async (input: unknown) =>
 export const changeAccountType = async (input: unknown) =>
   run(editAccountType, input);
 export const moveType = async (input: unknown) => run(moveAccountType, input);
+export const saveGraduationOrder = async (input: unknown) =>
+  run(setGraduationOrder, input);
 export const removeAccountType = async (input: unknown) =>
   run(deleteAccountType, input);
 

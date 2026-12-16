@@ -1,24 +1,46 @@
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { alertsSummary } from "@/lib/alerts";
 import { twoStepSummary } from "@/lib/two-step";
 import { getDb } from "@/server/db";
+import { getAlertSettings } from "@/server/meter-alerts";
+import { getUploadSettings } from "@/server/storage/files";
 import { getTwoStepSettings } from "@/server/two-step";
 import { SettingsFrame, type FrameGroup } from "../../(shell)/settings/frame";
 
 // The system admin's Settings, laid out as a member's: phones list the
 // groups, tablet and desktop show the sub-navigation beside the group.
-// Alerts and Uploads come with their own features.
 
 export async function systemSettingsGroups(): Promise<FrameGroup[]> {
   // Read when the page is served, not when it is built.
   await connection();
+  const db = getDb();
+  const [alerts, uploads, twoStep] = await Promise.all([
+    getAlertSettings(db),
+    getUploadSettings(db),
+    getTwoStepSettings(db),
+  ]);
   return [
+    {
+      slug: "alerts",
+      label: "Alerts",
+      href: "/system/settings/alerts",
+      icon: "bell",
+      summary: alertsSummary(alerts),
+    },
+    {
+      slug: "uploads",
+      label: "Uploads",
+      href: "/system/settings/uploads",
+      icon: "image",
+      summary: `Photos ${uploads.photo.quality}, graphics ${uploads.graphic.quality}`,
+    },
     {
       slug: "two-step",
       label: "Two-step sign-in",
       href: "/system/settings/two-step",
       icon: "key-round",
-      summary: twoStepSummary(await getTwoStepSettings(getDb())),
+      summary: twoStepSummary(twoStep),
     },
   ];
 }

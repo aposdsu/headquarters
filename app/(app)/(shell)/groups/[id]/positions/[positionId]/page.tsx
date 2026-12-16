@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { positions } from "@/server/db/schema";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import {
   createdBy,
@@ -85,6 +86,10 @@ export default async function PositionPage({ params }: Props) {
       .then(([row]) => row?.email ?? null),
     getChapterSettings(db),
   ]);
+  // Whether they can follow a link to the Workspace domain field.
+  const canSetDomain =
+    can(access, "change-chapter-settings") &&
+    (await isOn(db, "chapter-setup", access));
   const people = (ids: string[]) =>
     ids
       .map((i) => names.get(i))
@@ -177,6 +182,7 @@ export default async function PositionPage({ params }: Props) {
               positionName={position.name}
               email={account}
               domain={settings.workspaceDomain}
+              canSetDomain={canSetDomain}
               editable={manage}
             />
           </>
