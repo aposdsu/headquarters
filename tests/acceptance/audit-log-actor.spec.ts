@@ -9,8 +9,9 @@ import { SEEDED, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Two kinds of entry have no member behind them: a developer's change made
 // with the feature switch command, and a change the system admin made. The
-// audit log must tell them apart in its actor column. Entries are written the
-// way each of them writes its own, and found by a record name no other test
+// audit log must tell them apart in its actor column, by the entry's actor kind
+// and never by guessing from its action or text. Entries are written the way
+// each of them writes its own, and found by a record name no other test
 // uses. They are the newest rows, so they show on the first page.
 
 needsDatabase();
@@ -32,6 +33,7 @@ test("Confirm a switch changed with the feature switch command shows A developer
     .values({
       at: new Date(),
       actorMemberId: null,
+      actorKind: "developer",
       action: "feature-switches.change",
       summary: `A developer turned ${label} on for everyone`,
       recordType: "feature-switch",
@@ -59,6 +61,7 @@ test("Confirm a change the system admin made still shows System admin as who mad
     .values({
       at: new Date(),
       actorMemberId: null,
+      actorKind: "system-admin",
       action: "admins.add",
       summary: `Made an admin ${record}`,
       recordType: "member",
