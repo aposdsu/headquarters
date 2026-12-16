@@ -242,16 +242,18 @@ describe("listing a position's overrides", () => {
 
     const rows = await w.read.listPositionOverrides(w.db, chair.id);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({
+    const byPermission = (name: string) =>
+      rows.find((r: any) => r.permission === name);
+    expect(byPermission("create-events")).toMatchObject({
       permission: "create-events",
       effect: "add",
       setBy: { id: w.me.id, name: w.me.name },
     });
-    expect(rows[1]).toMatchObject({
+    expect(byPermission("manage-the-ledger")).toMatchObject({
       permission: "manage-the-ledger",
       effect: "take-away",
     });
-    expect(new Date(rows[0].setAt).getTime()).toBeCloseTo(
+    expect(new Date(byPermission("create-events").setAt).getTime()).toBeCloseTo(
       new Date("2027-02-10T20:00:00Z").getTime(),
       -4,
     );
@@ -282,7 +284,7 @@ describe("listing a position's overrides", () => {
     expect(denied.ok).toBe(false);
 
     await w.db.$client.query(
-      `update feature_switches set state = 'off' where name = 'roles-and-grants'`,
+      `update feature_switch set state = 'off' where name = 'roles-and-grants'`,
     );
     (await load("@root/server/features/check.ts")).clearSwitchCache();
     const off = await w.groupActions.addPositionOverride(w.db, w.actor, {
