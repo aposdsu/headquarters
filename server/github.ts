@@ -4,8 +4,6 @@ import { now } from "./clock.ts";
 // The chapter's GitHub App, used to file bug reports. A token is made for each
 // report with the app's private key and lasts an hour; nothing is stored.
 
-const REPO = "aposdsu/headquarters";
-
 type Env = Record<string, string | undefined>;
 
 /** GitHub, or the fake one a server running test pages points at. */
@@ -13,6 +11,14 @@ function apiUrl(env: Env): string {
   return env.APP_TEST_PAGES === "1" && env.GITHUB_TEST_URL
     ? env.GITHUB_TEST_URL.replace(/\/$/, "")
     : "https://api.github.com";
+}
+
+/** Where reports are filed, as "owner/name". */
+function repository(env: Env): string {
+  if (!env.GITHUB_APP_REPOSITORY) {
+    throw new Error("Set GITHUB_APP_REPOSITORY to file bug reports.");
+  }
+  return env.GITHUB_APP_REPOSITORY;
 }
 
 /** The short-lived token that proves HQ holds the app's private key. */
@@ -61,8 +67,9 @@ export async function fileBugIssue(
   };
 
   const jwt = appToken(env);
+  const repo = repository(env);
   const installation = await call<{ id: number }>(
-    `/repos/${REPO}/installation`,
+    `/repos/${repo}/installation`,
     jwt,
   );
   const { token } = await call<{ token: string }>(
@@ -71,7 +78,7 @@ export async function fileBugIssue(
     {},
   );
   const created = await call<{ number: number; html_url: string }>(
-    `/repos/${REPO}/issues`,
+    `/repos/${repo}/issues`,
     token,
     { ...issue, labels: ["bug"] },
   );

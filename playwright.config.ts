@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 import {
   GITHUB_APP_ID,
   GITHUB_APP_PRIVATE_KEY,
+  GITHUB_APP_REPOSITORY,
 } from "./tests/acceptance/fake-github-server";
 import {
   GITHUB_PORT,
@@ -57,6 +58,7 @@ const SERVER_ENV = {
   GITHUB_TEST_URL: githubURL,
   GITHUB_APP_ID,
   GITHUB_APP_PRIVATE_KEY,
+  GITHUB_APP_REPOSITORY,
   // The fake Neon (tests/acceptance/fake-neon-server.ts) the System page reads.
   NEON_API_URL: `${neonURL}/api/v2`,
   NEON_API_KEY: "e2e-neon-key",
