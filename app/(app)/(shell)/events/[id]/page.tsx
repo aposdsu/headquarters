@@ -1,38 +1,50 @@
 import { CalendarDays, ExternalLink, Pencil, Users } from "lucide-react";
+import { inArray } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { locationIcon } from "@/components/location-icon";
 import { RequirementLabel } from "@/components/requirement-label";
 import { RICH_TEXT } from "@/components/rich-text-editor";
+import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
+import { Counter, StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
 import { linkHref } from "@/lib/locations";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
+import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
+import { members } from "@/server/db/schema";
 import {
   canEditEvent,
   descriptionForReading,
   getEvent,
   hasRoomToVolunteer,
   requirementsById,
+  signUpWindow,
   type CreditRow,
   type EventDetail,
+  type SignUpWindow,
 } from "@/server/events";
 import { requireFeature } from "@/server/features/page";
-import { loadMemberNames } from "@/server/members/name";
+import { loadMemberNames, type MemberName } from "@/server/members/name";
+import { loadPhotoUrls } from "@/server/members/photos";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
+import { CopyContacts } from "./copy-contacts";
+import { SignUpActions, type SignUpState } from "./sign-up-actions";
 import { VolunteerButton } from "./volunteer-button";
 
-// An event's page: who runs it, what it gives, when and where, and what
-// it's about. Organisers, chairs and anyone who can create events get Edit
-// event; a member gets Volunteer to chair while there's room. Signing up,
-// the list, files and photos come later.
+// An event's page: who runs it, what it gives, when and where, what it's
+// about, and who's signed up. Members sign up, with a note if they like, and
+// cancel while sign-ups are open. Organisers, chairs and anyone who can
+// create events get Edit event and copy everyone's emails or phone numbers;
+// a member gets Volunteer to chair while there's room. Files and photos come
+// later.
 export const instant = false;
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -49,21 +61,43 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     ...event.runCredit,
     ...event.driverCredit,
   ];
-  const [{ timeZone }, names, requirements, description] = await Promise.all([
-    getChapterSettings(db),
-    loadMemberNames(db, [
-      ...(event.organiserId ? [event.organiserId] : []),
-      ...event.chairIds,
-    ]),
-    requirementsById(
-      db,
-      credits.map((c) => c.requirementId),
-    ),
-    descriptionForReading(db, event),
-  ]);
+  const listed = event.signUps.map((s) => s.memberId);
+  const editable = canEditEvent(access, event);
+  const [{ timeZone }, names, requirements, description, photos, contacts] =
+    await Promise.all([
+      getChapterSettings(db),
+      loadMemberNames(db, [
+        ...(event.organiserId ? [event.organiserId] : []),
+        ...event.chairIds,
+        ...listed,
+      ]),
+      requirementsById(
+        db,
+        credits.map((c) => c.requirementId),
+      ),
+      descriptionForReading(db, event),
+      loadPhotoUrls(db, listed, "small"),
+      // Only the organisers copy contacts, so only they load them.
+      editable && event.signedUpIds.length > 0
+        ? db
+            .select({ email: members.email, phone: members.phone })
+            .from(members)
+            .where(inArray(members.id, event.signedUpIds))
+        : [],
+    ]);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
-  const editable = canEditEvent(access, event);
+  const window = signUpWindow(event, now());
+  const mine = event.signUps.find((s) => s.memberId === access.memberId);
+  const signedUp = event.signedUpIds.includes(access.memberId);
+  const at = (d: Date) => time(d, "EEE, MMM d 'at' h:mm a");
+  // Placeholder copy, not yet worded by the designer.
+  const opens =
+    window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
+  const state: SignUpState =
+    window.state === "not-open"
+      ? { window: "not-open", opens }
+      : { window: window.state, signedUp };
   const canVolunteer =
     hasRoomToVolunteer(event) &&
     event.organiserId !== access.memberId &&
@@ -88,8 +122,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       </div>
     );
 
-  const time = (at: Date, pattern: string) =>
-    formatChapterTime(at, timeZone, pattern);
+  function time(d: Date, pattern: string) {
+    return formatChapterTime(d, timeZone, pattern);
+  }
   const lastDay = new Date(event.ends.getTime() - (event.allDay ? DAY : 0));
   const sameDay =
     time(event.starts, "yyyy-MM-dd") === time(lastDay, "yyyy-MM-dd");
@@ -101,26 +136,29 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       ? `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "h:mm a")}`
       : `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "EEE, MMM d, h:mm a")}`;
 
-  const actions = (
-    <>
+  // Under the facts on desktop, as the page's other actions.
+  const actions = (canVolunteer || editable) && (
+    <div className="flex flex-col gap-2 lg:order-3">
       {canVolunteer && <VolunteerButton id={event.id} title={event.title} />}
       {editable && (
         <Link
           href={`/events/${event.id}/edit`}
-          className={buttonClass("default", "control", "w-full lg:w-auto")}
+          className={buttonClass("default", "control", "w-full")}
         >
           <Pencil aria-hidden />
           Edit event
         </Link>
       )}
-    </>
+    </div>
   );
 
   // One column on phones and tablets (who, credit, actions, facts, About);
   // on desktop the actions and facts sit in the right column.
   return (
     <Page title={event.title} width="list">
-      {(canVolunteer || editable) && <NeedsJavaScript />}
+      {(window.state === "open" || canVolunteer || editable) && (
+        <NeedsJavaScript />
+      )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1">
           {(organiser || chairs.length > 0) && (
@@ -159,29 +197,80 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           aria-label="Event details"
           className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
         >
+          {/* Remounted when the saved sign-up changes, so it starts from it. */}
+          <SignUpActions
+            key={`${state.window}-${signedUp}`}
+            id={event.id}
+            state={state}
+            note={{
+              text: mine?.note ?? "",
+              forEveryone: mine?.noteForEveryone ?? false,
+            }}
+          />
           {actions}
-          <Facts when={when} event={event} />
+          <Facts
+            when={when}
+            event={event}
+            window={window}
+            opens={opens}
+            locks={at}
+          />
         </aside>
 
-        {description && (
-          <section className="min-w-0 lg:col-start-1 lg:row-start-2">
-            <h2 className={TYPE.sectionTitle}>About</h2>
-            <div
-              className={cn("mt-2", RICH_TEXT)}
-              // Sanitised before it was saved (lib/rich-text.ts).
-              dangerouslySetInnerHTML={{ __html: description }}
-            />
-          </section>
-        )}
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-2">
+          {description && (
+            <section>
+              <h2 className={TYPE.sectionTitle}>About</h2>
+              <div
+                className={cn("mt-2", RICH_TEXT)}
+                // Sanitised before it was saved (lib/rich-text.ts).
+                dangerouslySetInnerHTML={{ __html: description }}
+              />
+            </section>
+          )}
+          <SignUpList
+            event={event}
+            names={names}
+            photos={photos}
+            viewer={access.memberId}
+            editable={editable}
+            contacts={contacts}
+          />
+        </div>
       </div>
+      {/* The sticky bar's room at the end of the page. */}
+      <div aria-hidden className="h-[69px] lg:hidden" />
     </Page>
   );
 }
 
-/** The facts box: when, where, and the attendance limit. */
-function Facts({ when, event }: { when: string; event: EventDetail }) {
+/** The facts box: when, where, and how many are signed up. */
+function Facts({
+  when,
+  event,
+  window,
+  opens,
+  locks,
+}: {
+  when: string;
+  event: EventDetail;
+  window: SignUpWindow;
+  opens: string;
+  locks: (at: Date) => string;
+}) {
+  const count = event.signedUpIds.length;
+  const spots =
+    event.attendanceLimit === null
+      ? `${count} signed up`
+      : `${count} of ${event.attendanceLimit} signed up`;
+  const when2 =
+    window.state === "locked"
+      ? "Sign-ups are locked"
+      : window.state === "not-open"
+        ? opens
+        : event.signUpsLockAt && `Sign-ups lock ${locks(event.signUpsLockAt)}`;
   return (
-    <ul className="flex flex-col gap-3 rounded-md border border-border-default p-4">
+    <ul className="flex flex-col gap-3 rounded-md border border-border-default p-4 lg:order-2">
       <Fact icon={<CalendarDays aria-hidden className="size-4" />}>{when}</Fact>
       {event.locations.map((l, i) => {
         const Icon = locationIcon(l.label);
@@ -233,12 +322,12 @@ function Facts({ when, event }: { when: string; event: EventDetail }) {
           </li>
         );
       })}
-      {event.attendanceLimit !== null && (
-        <Fact icon={<Users aria-hidden className="size-4" />}>
-          Up to {event.attendanceLimit}{" "}
-          {event.attendanceLimit === 1 ? "person" : "people"}
-        </Fact>
-      )}
+      <Fact icon={<Users aria-hidden className="size-4" />}>
+        <span className="block">{spots}</span>
+        {when2 && (
+          <span className={cn("block text-fg-muted", TYPE.small)}>{when2}</span>
+        )}
+      </Fact>
     </ul>
   );
 }
@@ -249,5 +338,91 @@ function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
       <span className="mt-0.5 shrink-0 text-fg-muted">{icon}</span>
       <span className="min-w-0 flex-1">{children}</span>
     </li>
+  );
+}
+
+/**
+ * Everyone who signed up, in the order they did, cancelled ones marked and
+ * kept. Notes show to their writer, to the organisers, and to members
+ * signed up when the writer chose everyone on the list.
+ */
+function SignUpList({
+  event,
+  names,
+  photos,
+  viewer,
+  editable,
+  contacts,
+}: {
+  event: EventDetail;
+  names: Map<string, MemberName>;
+  photos: Map<string, string>;
+  viewer: string;
+  editable: boolean;
+  contacts: { email: string | null; phone: string | null }[];
+}) {
+  const viewerSignedUp = event.signedUpIds.includes(viewer);
+  return (
+    <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
+      {/* The aside drops under the title when there isn't room beside it. */}
+      <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+        <h2 className={TYPE.sectionTitle}>Sign-up list</h2>
+        <Counter>{event.signedUpIds.length}</Counter>
+        {editable && (
+          <span className="ml-auto">
+            <CopyContacts
+              emails={contacts.flatMap((c) => c.email ?? [])}
+              phones={contacts.flatMap((c) => c.phone?.trim() || [])}
+            />
+          </span>
+        )}
+      </div>
+      <ul>
+        {event.signUps.length === 0 && (
+          <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
+            No one has signed up yet.
+          </li>
+        )}
+        {event.signUps.map((s) => {
+          const name = names.get(s.memberId);
+          if (!name) return null;
+          const own = s.memberId === viewer;
+          const showNote =
+            s.note &&
+            (own || editable || (viewerSignedUp && s.noteForEveryone));
+          return (
+            <li
+              key={s.memberId}
+              className="flex items-start gap-3 border-border-muted px-4 py-3 not-first:border-t"
+            >
+              <MemberAvatar
+                initials={name.initials}
+                size={32}
+                photoUrl={photos.get(s.memberId)}
+              />
+              <div className="min-w-0 flex-1 self-center">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      "font-semibold",
+                      s.cancelled && "text-fg-muted",
+                    )}
+                  >
+                    {name.name}
+                  </span>
+                  {own && <StatusLabel variant="accent">You</StatusLabel>}
+                  {s.cancelled && <StatusLabel>Cancelled</StatusLabel>}
+                </div>
+                {showNote && (
+                  <p className={cn("line-clamp-2 text-fg-muted", TYPE.small)}>
+                    &ldquo;{s.note}&rdquo;
+                  </p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
