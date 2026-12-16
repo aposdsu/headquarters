@@ -10,7 +10,9 @@ import {
   addMember,
   changeMemberEmail,
   forcePasswordReset,
+  removeMember,
   removeMemberPhoto,
+  restoreMember,
   saveProfileAnswers,
   setMemberPhoto,
 } from "@/server/actions/members";
@@ -89,4 +91,14 @@ export async function cancelSignInEmail(input: unknown) {
   );
   if (result.ok) refresh();
   return result;
+}
+
+// These two answer before the page re-renders, so the toast doesn't wait for
+// it; the dialog refreshes the page itself once the toast is up.
+export async function removeFromChapter(input: unknown) {
+  return removeMember(getDb(), await getRequestActor(), input);
+}
+
+export async function restore(input: unknown) {
+  return restoreMember(getDb(), await getRequestActor(), input);
 }

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -28,8 +28,8 @@ export const lastAdminMessage = (name: string) =>
  * Everyone who can change permissions today: the admins, and whoever else the
  * permission check says has "Change permissions" (a grant reaching them, or an
  * override on a position they hold, less one taking it away). Someone whose
- * password was reset can't sign in until they set a new one, so they don't
- * count.
+ * password was reset can't sign in until they set a new one, and someone
+ * removed from the chapter can't sign in at all, so neither counts.
  */
 export async function whoCanChangePermissions(
   db: Database,
@@ -105,11 +105,14 @@ export async function whoCanChangePermissions(
   const lockedOut = await db
     .select({ id: members.id })
     .from(members)
-    .innerJoin(accounts, eq(accounts.id, members.accountId))
+    .leftJoin(accounts, eq(accounts.id, members.accountId))
     .where(
       and(
         inArray(members.id, [...people]),
-        isNotNull(accounts.passwordResetForcedAt),
+        or(
+          isNotNull(accounts.passwordResetForcedAt),
+          isNotNull(members.removedAt),
+        ),
       ),
     );
   for (const { id } of lockedOut) people.delete(id);

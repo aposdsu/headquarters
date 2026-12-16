@@ -21,6 +21,7 @@ import { removeStoredFile } from "../storage/files.ts";
 import { confirmUpload } from "./files.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
+import { removeFromChapter } from "../members/removal.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
   canEdit,
@@ -423,6 +424,84 @@ export const forcePasswordReset = defineAction({
     recordId: member.id,
     recordName: member.name,
   }),
+});
+
+/**
+ * Removes a member from the chapter (removeFromChapter): signed out, unable
+ * to sign in, off the roster, with their history kept. Refused for the only
+ * person who can change permissions, and for the officer themself.
+ */
+export const removeMember = defineAction({
+  name: "members.remove",
+  input: z.object({ memberId: z.uuid() }),
+  permission: "remove-members",
+  feature: "remove-members",
+  lastAdminCheck: true,
+  run: async ({ tx, actor, input }) => {
+    // Nobody removes themself: the menu never offers it on their own record.
+    if (input.memberId === actor.memberId) throw new Forbidden();
+    const [member] = await tx
+      .select({
+        ...memberNameColumns,
+        accountId: members.accountId,
+        removedAt: members.removedAt,
+      })
+      .from(members)
+      .where(eq(members.id, input.memberId));
+    if (!member) throw new NotFound("That member");
+    // Already removed (a second tab, say): nothing changes.
+    if (member.removedAt)
+      return { id: member.id, name: memberName(member), changed: false };
+    await removeFromChapter(tx, member, actor.memberId);
+    return { id: member.id, name: memberName(member), changed: true };
+  },
+  audit: (_input, member) =>
+    member.changed
+      ? {
+          summary: "Removed a member from the chapter",
+          recordType: "member",
+          recordId: member.id,
+          recordName: member.name,
+        }
+      : null,
+});
+
+/**
+ * Restores a removed member: they can sign in again. The positions removing
+ * them ended stay ended.
+ */
+export const restoreMember = defineAction({
+  name: "members.restore",
+  input: z.object({ memberId: z.uuid() }),
+  permission: "remove-members",
+  feature: "remove-members",
+  run: async ({ tx, input }) => {
+    const [member] = await tx
+      .select({ ...memberNameColumns, removedAt: members.removedAt })
+      .from(members)
+      .where(eq(members.id, input.memberId));
+    if (!member) throw new NotFound("That member");
+    if (member.removedAt) {
+      await tx
+        .update(members)
+        .set({ removedAt: null, removedByMemberId: null })
+        .where(eq(members.id, member.id));
+    }
+    return {
+      id: member.id,
+      name: memberName(member),
+      changed: member.removedAt !== null,
+    };
+  },
+  audit: (_input, member) =>
+    member.changed
+      ? {
+          summary: "Restored a removed member",
+          recordType: "member",
+          recordId: member.id,
+          recordName: member.name,
+        }
+      : null,
 });
 
 export const answerText = (max: number) =>
