@@ -81,11 +81,11 @@ Every ticket and PR gets every field filled in when it's created, so the client 
 - **Milestone:** the ticket's milestone (`gh pr create --milestone`).
 - **Labels:** a type label for the change (`bug` for a fix, `enhancement` for a feature, `documentation` for docs or design only), plus `accessibility` if the ticket has it. Workflow labels stay on tickets. `preview` is added only to build a preview.
 - **Assignee:** `kingsleyramos` (`--assignee @me`), the account the work is done from.
-- **Project:** the board below, with **Status** In Progress.
+- **Board:** PRs are not added to the board. The board holds tickets only, so sub-issues nest under their epics; a ticket shows its PRs in the "Linked pull requests" field.
 
 **Status on the board** follows the work:
 - **Todo:** a ticket nobody has started.
-- **In Progress:** a ticket being built, and its open PR. The engineer moves the ticket when work starts.
+- **In Progress:** a ticket being built. The engineer moves the ticket when work starts.
 - **Done:** a closed ticket or a merged PR. GitHub's built-in board workflow does this when "Item closed" is on. If it isn't, the agent that merges sets it.
 
 ## Project board
