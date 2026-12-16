@@ -353,7 +353,17 @@ describe("last-admin protection", () => {
     const keys = await w.role("Keys", ["change-permissions"]);
     await w.grantTo(keys.id, { groupId: g.id });
     // Two people can change permissions now; taking it from one is fine.
-    const id = await w.override(chair.id, "change-permissions", "take-away");
+    const added = await w.groupActions.addPositionOverride(
+      w.db,
+      { memberId: otherHolder.id },
+      {
+        positionId: chair.id,
+        permission: "change-permissions",
+        effect: "take-away",
+      },
+    );
+    expect(added.ok, JSON.stringify(added)).toBe(true);
+    const id = added.data.id as string;
     expect(await w.has(holder.id, "change-permissions")).toBe(false);
     expect(await w.has(otherHolder.id, "change-permissions")).toBe(true);
     // The actor for these calls is otherHolder, the only one left: giving the
