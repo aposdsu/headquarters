@@ -61,7 +61,7 @@ export function Meter({
         <div
           className={cn(
             "h-full rounded-full",
-            runsOutEarly ? "bg-danger-fg" : "bg-accent-emphasis",
+            runsOutEarly ? "bg-progress-fill-danger" : "bg-accent-emphasis",
           )}
           style={{ width: `${percent}%` }}
         />
