@@ -98,7 +98,10 @@ async function chooseKind(page: Page, kind: string, type: string) {
     await control.selectOption({ label: type });
     return;
   }
-  await click(control);
+  // Open it from the keyboard: a short page can't scroll the select clear of
+  // the phone's fixed bottom button bar, which would catch a pointer click.
+  await control.focus();
+  await page.keyboard.press("Enter");
   await click(page.getByRole("option", { name: type, exact: true }));
 }
 
