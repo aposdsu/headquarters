@@ -30,4 +30,4 @@ Limit: report at most the 5 most important findings, most severe first.
 
 ## When the review passes
 
-Add the `preview` label with `gh pr edit <n> --add-label preview`, so QA gets a preview with every fix in (`docs/agents/platform.md`, "Branches and Vercel deployments").
+QA runs against a local production build, so most PRs need no preview. Add the `preview` label (`gh pr edit <n> --add-label preview`) only when a check needs the deployed app: something that behaves differently on Vercel, such as environment variables, scheduled jobs, the proxy or real sign-in redirects. Each preview spends one of the account's 100 deploys a day (`docs/agents/platform.md`, "Branches and Vercel deployments").

@@ -6,6 +6,7 @@ import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
 import { featureGate } from "@/server/features/gate";
 import { NOTIFICATION_GONE } from "@/server/notifications/model";
+import { requirementsGate } from "@/server/requirements-gate";
 import { systemGate } from "@/server/system-gate";
 
 export async function proxy(request: NextRequest) {
@@ -52,12 +53,14 @@ async function route(request: NextRequest): Promise<Response> {
     );
   }
 
-  // Test-only pages, switched-off features and the system admin's pages for
-  // chapter accounts answer 404 before they render.
+  // Test-only pages, switched-off features, the system admin's pages for
+  // chapter accounts and a requirement's pages for members who can't set
+  // requirements answer 404 before they render.
   if (
     system === "not-found" ||
     pathname === NOTIFICATION_GONE ||
-    (await featureGate(pathname, request.headers)) === "not-found"
+    (await featureGate(pathname, request.headers)) === "not-found" ||
+    (await requirementsGate(pathname, request.headers)) === "not-found"
   ) {
     // Next's own not-found route: it renders app's not-found page with a 404.
     // It isn't a documented rewrite target, but the switches-off e2e spec

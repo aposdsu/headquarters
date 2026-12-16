@@ -13,7 +13,6 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
-import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { parseDuration } from "@/lib/duration";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { cn, within15s } from "@/lib/utils";
@@ -336,15 +335,8 @@ export function CreditTab({
     );
 
   return (
-    <div className="mt-4">
-      <UnderlineTabs
-        label="Requirement"
-        tabs={[{ value: "credit", label: "Credit", count: credits.length }]}
-        value="credit"
-        onChange={() => {}}
-        className="border-b border-border-default"
-      />
-      <div role="tabpanel" aria-label="Credit" className="mt-4">
+    <>
+      <div role="tabpanel" aria-label="Credit">
         {blocked && (
           <Flash variant="info" className="mb-4">
             Credit for {r.name} comes only from events. Hand entry is off in its
@@ -477,7 +469,7 @@ export function CreditTab({
         credits={credits}
         onDone={() => setDeleting(null)}
       />
-    </div>
+    </>
   );
 }
 

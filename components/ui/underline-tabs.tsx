@@ -15,9 +15,14 @@ import { Counter } from "./label";
 // Underline tabs. Phones scroll the row sideways
 // with no scrollbar. Tablets and desktops never scroll it: the tabs that
 // don't fit go into a last "More" tab, and the current tab always takes a
-// place in the row. Each tab has its counter.
+// place in the row. Each tab has its counter, unless it counts nothing.
 
-export type Tab<V extends string> = { value: V; label: string; count: number };
+export type Tab<V extends string> = {
+  value: V;
+  label: string;
+  /** Left out for a tab with nothing to count. */
+  count?: number;
+};
 
 const tabClass =
   "relative flex h-12 shrink-0 items-center gap-2 px-2 whitespace-nowrap max-md:min-w-11 max-md:justify-center";
@@ -128,7 +133,7 @@ export function UnderlineTabs<V extends string>({
             >
               <span className={inner}>
                 {t.label}
-                <Counter>{t.count}</Counter>
+                {t.count !== undefined && <Counter>{t.count}</Counter>}
               </span>
             </button>
           );
@@ -155,7 +160,7 @@ export function UnderlineTabs<V extends string>({
                   onSelect={() => onChange(t.value)}
                 >
                   <span className="flex-1">{t.label}</span>
-                  <Counter>{t.count}</Counter>
+                  {t.count !== undefined && <Counter>{t.count}</Counter>}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -171,7 +176,7 @@ export function UnderlineTabs<V extends string>({
           {tabs.map((t) => (
             <span key={t.value} className={cn(tabClass, "font-semibold")}>
               {t.label}
-              <Counter>{t.count}</Counter>
+              {t.count !== undefined && <Counter>{t.count}</Counter>}
             </span>
           ))}
           <span className={tabClass}>
