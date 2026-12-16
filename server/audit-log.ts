@@ -18,7 +18,7 @@ import { auditLog } from "./db/schema.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
 import { isOn } from "./features/check.ts";
 import { can, loadAccess } from "./permissions/check.ts";
-import { KINDS, SYSTEM_ADMIN } from "./audit-kinds.ts";
+import { HQ, KINDS, SYSTEM_ADMIN, type ActorKind } from "./audit-kinds.ts";
 
 // Reading the audit log. Like an action it checks who is asking, the
 // `audit-log` switch and the permission, but it changes nothing and writes no
@@ -30,7 +30,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 // link still shows the log.
 const query = z.object({
   personId: z
-    .union([z.uuid(), z.literal(SYSTEM_ADMIN)])
+    .union([z.uuid(), z.literal(SYSTEM_ADMIN), z.literal(HQ)])
     .optional()
     .catch(undefined),
   kind: z
@@ -52,6 +52,7 @@ export type AuditEntry = {
   id: string;
   at: Date;
   actorMemberId: string | null;
+  actorKind: ActorKind;
   summary: string;
   recordType: string;
   recordId: string;
@@ -59,6 +60,17 @@ export type AuditEntry = {
 };
 
 export type AuditPage = { entries: AuditEntry[]; total: number };
+
+// Entries written by code from before the actor kind was recorded have none;
+// those named either a member or no one, and no one read as the system admin.
+const legacySystemAdmin = and(
+  isNull(auditLog.actorKind),
+  isNull(auditLog.actorMemberId),
+)!;
+const actorKindOf = (e: {
+  actorKind: ActorKind | null;
+  actorMemberId: string | null;
+}): ActorKind => e.actorKind ?? (e.actorMemberId ? "member" : "system-admin");
 
 /** Midnight of a "YYYY-MM-DD" day in the chapter's time zone, `plusDays` later. */
 function startOfDay(value: string, timeZone: string, plusDays = 0): Date {
@@ -83,7 +95,9 @@ export async function listAuditLog(
   const { timeZone } = await getChapterSettings(db);
   const kind = KINDS.find((k) => k.value === q.kind);
   const where: SQL[] = [];
-  if (q.personId === SYSTEM_ADMIN) where.push(isNull(auditLog.actorMemberId));
+  if (q.personId === SYSTEM_ADMIN) {
+    where.push(or(eq(auditLog.actorKind, "system-admin"), legacySystemAdmin)!);
+  } else if (q.personId === HQ) where.push(eq(auditLog.actorKind, "hq"));
   else if (q.personId) where.push(eq(auditLog.actorMemberId, q.personId));
   if (kind) {
     where.push(
@@ -101,6 +115,7 @@ export async function listAuditLog(
         id: auditLog.id,
         at: auditLog.at,
         actorMemberId: auditLog.actorMemberId,
+        actorKind: auditLog.actorKind,
         summary: auditLog.summary,
         recordType: auditLog.recordType,
         recordId: auditLog.recordId,
@@ -113,5 +128,11 @@ export async function listAuditLog(
       .offset(q.upTo ? 0 : (q.page - 1) * q.pageSize),
     db.select({ total: count() }).from(auditLog).where(filter),
   ]);
-  return { ok: true, data: { entries, total: counted[0]?.total ?? 0 } };
+  return {
+    ok: true,
+    data: {
+      entries: entries.map((e) => ({ ...e, actorKind: actorKindOf(e) })),
+      total: counted[0]?.total ?? 0,
+    },
+  };
 }
