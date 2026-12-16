@@ -146,7 +146,12 @@ test("Confirm an officer adds 2 hours of credit with a note through one duration
     page.getByText(new RegExp(`^Added 2h for .*${student.lastName}\\.$`)),
   ).toBeVisible();
   const main = page.getByRole("main");
-  await expect(main.getByText("Tutoring at Hoover High, Mar 12")).toBeVisible();
+  await expect(
+    main
+      .getByText("Tutoring at Hoover High, Mar 12")
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
   await expect(
     main.getByText(new RegExp(officer.lastName)).first(),
   ).toBeVisible();
@@ -263,7 +268,9 @@ test("Confirm deleting a credit asks first, says the progress drops and the audi
   await openCreditTab(page, service.id);
 
   const main = page.getByRole("main");
-  await expect(main.getByText(note)).toBeVisible();
+  await expect(
+    main.getByText(note).filter({ visible: true }).first(),
+  ).toBeVisible();
   await click(page.getByRole("button", { name: /^Delete credit/ }).first());
   const dialog = page.getByRole("dialog", { name: "Delete this credit?" });
   await expect(dialog).toBeVisible();
