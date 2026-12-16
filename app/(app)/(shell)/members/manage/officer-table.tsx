@@ -237,8 +237,9 @@ export function OfficerTableView({
 
   async function saveBulk(rows: ReturnType<typeof toRow>[]) {
     const result = await save(rows);
-    setBulk(false);
+    // A save that failed keeps the dialog, with what was chosen in it.
     if (!result) return;
+    setBulk(false);
     const n = result.saved.length;
     if (n || !result.failed.length) {
       toast.success(`Updated ${n === 1 ? "1 member" : `${n} members`}.`);

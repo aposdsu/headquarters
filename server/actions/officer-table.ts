@@ -11,6 +11,7 @@ import {
 } from "../db/schema.ts";
 import { deliverSoon } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import { can, loadAccess } from "../permissions/check.ts";
 import { termForToday } from "../terms.ts";
 import {
   defineAction,
@@ -231,6 +232,9 @@ export async function saveMemberRows(
 ): Promise<SaveRowsResult | null> {
   const rows = rowsSchema.safeParse(input);
   if (!actor || !rows.success) return null;
+  // Every change from the table also needs this, whatever else the row needs.
+  const access = await loadAccess(db, actor.memberId);
+  if (!can(access, "manage-the-roster")) return null;
   const result: SaveRowsResult = { saved: [], failed: [], invited: [] };
   await db.transaction(async (tx) => {
     for (const row of rows.data) {

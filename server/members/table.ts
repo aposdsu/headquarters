@@ -221,8 +221,8 @@ export async function loadOfficerTable(
       phone: m.phone,
       birthday: null,
       "last-signed-in": e.lastSignedInAt?.toISOString() ?? null,
-      "two-step": e.twoStep ? "on" : "off",
-      "email-bounces": e.bouncedAt ? "yes" : "no",
+      "two-step": seesAll ? (e.twoStep ? "on" : "off") : null,
+      "email-bounces": seesAll ? (e.bouncedAt ? "yes" : "no") : null,
     };
     const sees = (key: string) => {
       const f = builtIn(key);
@@ -252,7 +252,7 @@ export async function loadOfficerTable(
       photoUrl: m.photoUrl,
       values,
       positionIds: mine.map((h) => h.positionId),
-      bounced: !!e.bouncedAt,
+      bounced: seesAll && !!e.bouncedAt,
       lastSignedIn: e.lastSignedInAt
         ? formatChapterTime(e.lastSignedInAt, timeZone, "MMM d")
         : null,
