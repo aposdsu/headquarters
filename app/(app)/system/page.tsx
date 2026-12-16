@@ -215,7 +215,8 @@ async function NeedsLook({ readings }: { readings: Readings }) {
   }
   // The wording for a count that couldn't be read is a placeholder, and so is
   // the used-up wording for anything but background jobs.
-  const usedUp = (name: string, until: string) => `${name} used up until ${until}`;
+  const usedUp = (name: string, until: string) =>
+    `${name} used up until ${until}`;
   const time = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
   const date = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const items = needsLook.map(({ kind }) => {
@@ -275,7 +276,10 @@ async function NeedsLook({ readings }: { readings: Readings }) {
             : "File storage is nearly full",
         };
       case "storage-over-limit":
-        return { href: "#storage", text: "File storage is over the free limit" };
+        return {
+          href: "#storage",
+          text: "File storage is over the free limit",
+        };
       case "storage-unreadable":
         return { href: "#storage", text: "Couldn't read file storage" };
       case "sending-disconnected":
@@ -464,7 +468,9 @@ async function Storage({ readings }: { readings: Readings }) {
       overLimit={over}
       note={near || over ? `${percent(storage)}% used` : "No monthly reset"}
       extra={
-        near || over ? "Past 10 GB, R2 charges about $0.015 per GB a month." : undefined
+        near || over
+          ? "Past 10 GB, R2 charges about $0.015 per GB a month."
+          : undefined
       }
     />
   );
