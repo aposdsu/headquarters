@@ -1,15 +1,14 @@
 name: preview
 
 # Vercel's free plan allows 100 deployments a day across the account, so agent
-# branches don't deploy on push (vercel.json). This builds a preview on
-# purpose instead, about twice per pull request: when it's opened (or marked
-# ready for review), and when the `preview` label is added after review
-# passes. Run it by hand from the Actions tab for any pull request.
+# branches don't deploy on push (vercel.json). This builds a preview only on
+# request: when the `preview` label is added, or when run by hand from the
+# Actions tab. QA runs against a local build, so most pull requests need none.
 # It needs the VERCEL_TOKEN repository secret.
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review, labeled]
+    types: [labeled]
   workflow_dispatch:
     inputs:
       pr:
@@ -23,15 +22,14 @@ permissions:
 
 jobs:
   preview:
-    # Not for drafts, other labels, or pull requests from forks or Dependabot
+    # Only for the `preview` label, and not for pull requests from forks or Dependabot
     # (which get no secrets; dependabot/ branches still deploy on push). A run
     # by hand checks for forks below.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
        github.actor != 'dependabot[bot]' &&
-       (github.event.action == 'labeled' && github.event.label.name == 'preview' ||
-        github.event.action != 'labeled' && !github.event.pull_request.draft))
+       github.event.label.name == 'preview')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Every preview build migrates the shared preview database, so only one
@@ -117,7 +115,7 @@ jobs:
           else
             text="The preview of ${short:-this pull request} failed. [See why]($RUN)."
           fi
-          body=$(printf '%s\n%s\n\nPreviews build when a pull request opens and when the `preview` label is added. Add the label again for a new one.' "$marker" "$text")
+          body=$(printf '%s\n%s\n\nPreviews build only when the `preview` label is added. Add it again for a new one.' "$marker" "$text")
           id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [ -n "$id" ]; then

@@ -4,10 +4,9 @@ This project runs on GitHub; see the `platform-github:platform` skill for how ea
 
 Vercel's free plan allows 100 deployments a day across the account, and every push to a branch it deploys makes one. Skipping a build with an Ignored Build Step still counts. So `vercel.json` turns push deployments off for work branches (`feat/`, `fix/`, `chore/`, `refactor/`, `test/`, and the older automatic `claude/` and `ticket/` names) and for branches that change no app code (`design/`, `decisions/`, `docs/`). `main` still deploys to production on every merge.
 
-Agent branches get previews on purpose instead, from the `preview` workflow (`.github/workflows/preview.yml`), about two per pull request:
+Agent branches get previews only on request, from the `preview` workflow (`.github/workflows/preview.yml`). QA runs against a local production build, so most pull requests need none:
 
-- **When the pull request opens**, reopens, or is marked ready for review. Drafts get none until they're ready.
-- **When the `preview` label is added.** The Reviewer Agent adds it when it posts "Review: pass", so QA tests a preview that has every fix in. The workflow takes the label off when it's done, so adding it again builds another. If the label is still on and no preview is building, take it off and add it again.
+- **When the `preview` label is added.** Anyone who needs the deployed app adds it, for example the Reviewer Agent when a check depends on Vercel (environment variables, scheduled jobs, the proxy, real sign-in redirects). The workflow takes the label off when it's done, so adding it again builds another. If the label is still on and no preview is building, take it off and add it again.
 - **By hand**, from the Actions tab: **preview › Run workflow**, with the pull request's number.
 
 Each one builds the pull request's newest commit and posts the address in one comment on the pull request, which it updates each time. A pull request that changes only tests, docs, `.github/`, `.claude/`, design files or top-level markdown gets no preview, and the comment says so. Only one preview builds at a time, because each build migrates the shared preview database. Pushing a fix doesn't build a preview: add the label when you need one. Pull requests from forks get none.

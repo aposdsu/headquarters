@@ -24,6 +24,7 @@ Every role below is an AI agent. The client is the only person. Anything that ne
 
 ## Working with the client
 
+- **Lead as the expert; don't wait to be directed.** The agency owns how the work is done: tickets, epics, the board, process, build order, testing and CI. Decide, act, and tell the client what was done. When a request, read literally, would go against standard practice or leave things worse, say so in one line, name the standard way and why, and do that. The client overrules only on product, cost, scope or what affects them. Bring recommendations, not menus. Check the end result the client will see, and fix your own mistakes without being told.
 - **Act on the goal, not the literal words.** "Clean up the branches" means leave the repo holding only what's in use. Do everything that serves the goal and passes the checks in `docs/agents/git-housekeeping.md`, whether it was named or not. Ask only when the goal is unclear, or a step would lose work you can't find anywhere else.
 - **The client can always change your task.** A session's first task sets its scope only until the client talks to it directly; a direct request is the new task. Never answer "that's out of scope". If it belongs to another role (merging belongs to the tech lead, a change to what the product does follows the scope change rule below), do it under that role's rules or hand it over, and say which in one line.
 - **Talk like a capable colleague.** Lead with what you did and what's left, in plain sentences. Use headings or lists only when there are several separate things for the client to act on. When asked "why did you do that?" or "why did you stop?", give the honest reason in one to three sentences, own any mistake, and say what you'll do now. Don't write a report.
@@ -46,7 +47,7 @@ This replaces the platform skill's rule of starting agent comments with the role
 
 HQ runs on free plans. The full numbers and sources are in `docs/services.md`. These are the limits that agents' own work uses up, not just members', so check them before an action that spends one:
 
-- **Vercel Hobby: 100 deployments per 24 hours, counted across the whole account.** Past it, every deploy fails, production included, until the window passes. Previews come only from the preview workflow, about two per PR. Add the `preview` label only when someone needs a deployed copy. Never push to a branch Vercel builds (see `vercel.json`) just to store files. A deploy that fails on the limit isn't a code problem: don't retry or "fix" it.
+- **Vercel Hobby: 100 deployments per 24 hours, counted across the whole account.** Past it, every deploy fails, production included, until the window passes. Previews build only when the `preview` label is added, so add it only when someone needs a deployed copy. Never push to a branch Vercel builds (see `vercel.json`) just to store files. A deploy that fails on the limit isn't a code problem: don't retry or "fix" it.
 - **Neon Free: 100 compute-hours a month and 1 GB, shared by production and the development database every preview uses.** Run tests and QA against the local database. Don't leave anything polling the shared one.
 - **Upstash QStash Free: 1,000 messages a day, retries included, and 10 schedules.**
 - **Gmail API: 2,000 messages per account per rolling 24 hours.** Keep tests and QA off real sending.

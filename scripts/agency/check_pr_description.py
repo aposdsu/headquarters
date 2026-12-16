@@ -38,6 +38,10 @@ for name, content in text.items():
     if re.fullmatch(r"(none|n/?a|nothing|-)\.?", content.strip(), flags=re.I):
         errors.append(f"## {name} only says '{content.strip()}'. Delete the section instead")
 
+# Every PR closes a ticket, so the tracker keeps the history of the work.
+if not re.search(r"\b(close[sd]?|fix(e[sd])?|resolve[sd]?|part of)\s+#\d+", body, flags=re.I):
+    errors.append("No ticket named: add a line 'Closes #<ticket>' (or 'Part of #<ticket>' for one of several PRs)")
+
 summary = text.get("Summary", "")
 if summary and len(re.findall(r"[.!?](\s|$)", summary)) > 3:
     errors.append("Summary is longer than 3 sentences")
