@@ -48,11 +48,11 @@ export function SignUpActions({
   note: Note;
 }) {
   const router = useRouter();
-  // The page reloads its data after each change; until it arrives, this is
-  // what the member just did.
-  const [signedUp, setSignedUp] = useState(
-    state.window !== "not-open" && state.signedUp,
-  );
+  // What the member just did, shown until the page's reloaded data says the
+  // same. Kept beside the saved state rather than replacing the controls, so
+  // the buttons stay the same elements while it reloads.
+  const [justDid, setJustDid] = useState<boolean | null>(null);
+  const signedUp = justDid ?? (state.window !== "not-open" && state.signedUp);
   const [busy, setBusy] = useState<"sign-up" | "cancel" | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
 
@@ -89,7 +89,7 @@ export function SignUpActions({
           ...(note && { note: note.text, noteForEveryone: note.forEveryone }),
         }),
       () => {
-        setSignedUp(true);
+        setJustDid(true);
         toast.success("Signed up.");
       },
       "Couldn't sign you up. Check your connection and try again.",
@@ -99,7 +99,7 @@ export function SignUpActions({
       "cancel",
       () => cancelSignUp({ id }),
       () => {
-        setSignedUp(false);
+        setJustDid(false);
         // Placeholder copy, not yet worded by the designer.
         toast.success("Sign-up cancelled.");
       },

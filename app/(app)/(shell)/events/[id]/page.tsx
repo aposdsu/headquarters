@@ -197,9 +197,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           aria-label="Event details"
           className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
         >
-          {/* Remounted when the saved sign-up changes, so it starts from it. */}
           <SignUpActions
-            key={`${state.window}-${signedUp}`}
             id={event.id}
             state={state}
             note={{
