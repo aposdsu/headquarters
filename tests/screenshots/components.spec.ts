@@ -10,7 +10,12 @@ test("fixture example", async ({ page }) => {
   await expect(page.getByTestId("fixture")).toHaveScreenshot("fixture.png");
 });
 
-for (const id of ["requirement-labels", "color-field", "duration-field"]) {
+for (const id of [
+  "requirement-labels",
+  "color-field",
+  "duration-field",
+  "adjusted-marker",
+]) {
   test(`requirements: ${id}`, async ({ page }) => {
     await page.goto("/test/components");
     await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
