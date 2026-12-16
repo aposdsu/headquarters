@@ -40,6 +40,7 @@ import type { UploadSettings } from "@/lib/uploads";
 import { cn, within15s } from "@/lib/utils";
 import { Page } from "../../_shell/page-frame";
 import { create, finishImageUpload, startImageUpload, update } from "./actions";
+import { NeedsJavaScript } from "./needs-javascript";
 
 // The event form, after Google Calendar's: "New event" opens it empty with
 // sensible defaults, and "Edit event" opens it filled in. Desktop has two
@@ -363,6 +364,7 @@ function FormBody({
         method: "PUT",
         body: prepared.blob,
         headers: { "Content-Type": prepared.type },
+        signal: AbortSignal.timeout(15_000),
       });
       if (!put.ok) return failed;
       const done = await within15s(
@@ -484,6 +486,7 @@ function FormBody({
       width="list"
       actions={<div className="hidden gap-2 lg:flex">{buttons(false)}</div>}
     >
+      <NeedsJavaScript />
       <form
         id="event-form"
         onSubmit={save}

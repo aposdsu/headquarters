@@ -26,6 +26,7 @@ import { requireFeature } from "@/server/features/page";
 import { loadMemberNames } from "@/server/members/name";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../_shell/page-frame";
+import { NeedsJavaScript } from "../needs-javascript";
 import { VolunteerButton } from "./volunteer-button";
 
 // An event's page: who runs it, what it gives, when and where, and what
@@ -119,6 +120,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // on desktop the actions and facts sit in the right column.
   return (
     <Page title={event.title} width="list">
+      {(canVolunteer || editable) && <NeedsJavaScript />}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1">
           {(organiser || chairs.length > 0) && (
