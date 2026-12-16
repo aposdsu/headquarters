@@ -124,13 +124,6 @@ export function sanitizeRichText(html: string): string {
   return out;
 }
 
-/** True when the HTML has no words, images or tables: an empty description. */
-export function isEmptyRichText(html: string): boolean {
-  return (
-    !/<(img|table)\b/.test(html) && !html.replace(/<[^>]*>|&nbsp;|\s/g, "")
-  );
-}
-
 /** The stored files an HTML description shows, by id. */
 export function richTextFileIds(html: string): string[] {
   return [...html.matchAll(/<img data-file-id="([0-9a-f-]{36})"/g)].map(

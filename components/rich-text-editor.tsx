@@ -154,11 +154,16 @@ export function RichTextEditor({
       selection?.removeAllRanges();
       selection?.addRange(saved.current);
     }
-    if (selection?.isCollapsed) {
+    if (selection?.isCollapsed && selection.rangeCount) {
+      // With nothing selected, the address itself becomes the link's words.
       const a = document.createElement("a");
       a.href = href;
       a.textContent = typed;
-      document.execCommand("insertHTML", false, a.outerHTML);
+      const range = selection.getRangeAt(0);
+      range.insertNode(a);
+      range.setStartAfter(a);
+      selection.removeAllRanges();
+      selection.addRange(range);
     } else {
       document.execCommand("createLink", false, href);
     }
