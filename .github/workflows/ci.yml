@@ -1,17 +1,17 @@
 name: ci
 
+# No run on pushes to main: every commit there already passed this in the
+# merge queue.
 on:
   pull_request:
-  push:
-    branches: [main]
   # GitHub's merge queue runs this on each queued merge before it lands.
   merge_group:
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run it replaces. Every other run
-# (main, the merge queue) has a group of its own, so each commit gets checked.
+# A new push to a pull request cancels the run it replaces. Each merge queue
+# run has a group of its own, so each queued merge gets checked.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -29,9 +29,35 @@ env:
   CHAPTER_CONTACT_EMAIL: contact@example.org
 
 jobs:
+  # Says whether the change touches only docs and design files, which can't
+  # change the app, so the jobs below can be skipped. Anything else, CI and test
+  # files included, runs everything.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: List the changed files
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE"
+          files=$(git diff --name-only "$BASE" HEAD)
+          other=$(grep -vE '^(docs/|design-file/|\.impeccable/|[^/]+\.md$)' <<< "$files" || true)
+          if [ -n "$files" ] && [ -z "$other" ]; then
+            echo "Only docs and design files changed, so the app checks are skipped."
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
+
   # Lint, typecheck and Vitest (unit, integration and the acceptance tests with
   # no screen), plus the checks on what a branch may change.
   quick:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     # Pinned: on ubuntu-latest's newer image (26.04) Playwright can't install
     # the system fonts it needs, so `playwright install-deps` fails.
     runs-on: ubuntu-24.04
@@ -122,6 +148,8 @@ jobs:
 
   # Compares each component example with its saved pictures.
   screenshots:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services: *postgres
@@ -152,18 +180,22 @@ jobs:
           path: test-results/
 
   # The one required check. Runs even when a job above failed or was cancelled,
-  # since a skipped required check would count as passed.
+  # since a skipped required check would count as passed. A skipped job passes
+  # only when `changes` found docs and design files alone.
   ci:
     if: always()
-    needs: [quick, e2e, screenshots]
+    needs: [changes, quick, e2e, screenshots]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
         run: |
-          for result in ${{ join(needs.*.result, ' ') }}; do
-            if [ "$result" != success ]; then
-              echo "::error::A job didn't pass ($result). Open it above to see why."
-              exit 1
-            fi
+          for result in $RESULTS; do
+            if [ "$result" = success ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
+            echo "::error::A job didn't pass ($result). Open it above to see why."
+            exit 1
           done
