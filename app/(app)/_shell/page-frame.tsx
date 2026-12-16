@@ -30,7 +30,7 @@ type FrameProps = {
   actions?: ReactNode;
   /**
    * On phones the buttons get their own row under the title, sharing its
-   * width, so a long title isn't cut short.
+   * width, so the title has the whole header row to itself.
    */
   phoneActionsRow?: boolean;
   /**
