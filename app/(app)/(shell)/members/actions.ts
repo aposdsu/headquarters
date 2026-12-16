@@ -3,7 +3,12 @@
 import { refresh } from "next/cache";
 import { requestUpload } from "@/server/actions/files";
 import {
+  cancelEmailChange,
+  resendEmailChange,
+} from "@/server/actions/email-change";
+import {
   addMember,
+  changeMemberEmail,
   forcePasswordReset,
   removeMemberPhoto,
   saveProfileAnswers,
@@ -54,4 +59,34 @@ export async function removePhoto(input: unknown) {
 
 export async function forceReset(input: unknown) {
   return forcePasswordReset(getDb(), await getRequestActor(), input);
+}
+
+export async function changeSignInEmail(input: unknown) {
+  const result = await changeMemberEmail(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function resendSignInEmail(input: unknown) {
+  const result = await resendEmailChange(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function cancelSignInEmail(input: unknown) {
+  const result = await cancelEmailChange(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
 }

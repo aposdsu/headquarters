@@ -201,8 +201,22 @@
     {
       "idx": 28,
       "version": "7",
-      "when": 1797375535981,
-      "tag": "0028_officer_table",
+      "when": 1797374387154,
+      "tag": "0028_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797383333622,
+      "tag": "0029_two_factor_set_up_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797391452551,
+      "tag": "0030_officer_table",
       "breakpoints": true
     }
   ]

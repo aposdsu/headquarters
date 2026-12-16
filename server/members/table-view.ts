@@ -24,6 +24,8 @@ export type TableMember = {
   /** By column id; null when there's none or the viewer may not see it. */
   values: Record<string, string | null>;
   positionIds: string[];
+  /** Whether the officer may change this member's email. */
+  emailEditable: boolean;
   bounced: boolean;
   /** "Mar 12", or null for never. */
   lastSignedIn: string | null;

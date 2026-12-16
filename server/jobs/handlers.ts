@@ -13,7 +13,19 @@ import {
   RESET_EMAIL_KIND,
   sendPasswordResetEmail,
 } from "../email/password-reset.ts";
+import {
+  sendTwoStepCodeEmail,
+  TWO_STEP_CODE_KIND,
+} from "../email/two-step-code.ts";
 import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "../invitations.ts";
+import {
+  CHANGED_KIND,
+  CONFIRM_KIND,
+  NOTICE_KIND,
+  sendChangedEmail,
+  sendConfirmEmail,
+  sendNoticeEmail,
+} from "../email-change.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import { revokeGoogleCalendar } from "../google/revoke.ts";
@@ -37,10 +49,17 @@ export const handlers: Handlers = {
   "notification-email": createNotificationEmailHandler(),
   // A link to set a new password, from Forgot password.
   [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
+  // A two-step sign-in code a member asked for.
+  [TWO_STEP_CODE_KIND]: sendTwoStepCodeEmail(),
   // The link that invites someone to join HQ.
   [INVITE_EMAIL_KIND]: sendInvitationEmail(),
   // The same, for the people of an imported spreadsheet, a batch at a time.
   [INVITE_BATCH_KIND]: sendInvitationBatch(),
+  // Changing a sign-in email: the link to the new address, and what the old
+  // address is told when an officer asks and once it's confirmed.
+  [CONFIRM_KIND]: sendConfirmEmail(),
+  [NOTICE_KIND]: sendNoticeEmail(),
+  [CHANGED_KIND]: sendChangedEmail(),
   // 30 minutes after a batch of email: read Gmail's failure notices.
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.

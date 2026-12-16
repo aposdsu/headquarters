@@ -46,53 +46,68 @@ export async function loadOfficerTable(
     getChapterSettings(db),
   ]);
   const ids = roster.members.map((m) => m.id);
-  const [extra, answers, held, positionRows, termRows, [view], positionsOn] =
-    await Promise.all([
-      db
-        .select({
-          id: members.id,
-          firstName: members.firstName,
-          birthdayMonth: members.birthdayMonth,
-          birthdayDay: members.birthdayDay,
-          bouncedAt: members.emailBouncedAt,
-          twoStep: accounts.twoFactorEnabled,
-          lastSignedInAt: accounts.lastSignedInAt,
-        })
-        .from(members)
-        .leftJoin(accounts, eq(accounts.id, members.accountId)),
-      db.select().from(profileAnswers),
-      roster.term && ids.length
-        ? db
-            .select({
-              memberId: positionHolders.memberId,
-              positionId: positionHolders.positionId,
-            })
-            .from(positionHolders)
-            .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-            .where(
-              and(
-                eq(positionHolders.termId, roster.term.id),
-                isNull(positions.deletedAt),
-                inArray(positionHolders.memberId, ids),
-              ),
-            )
-        : [],
-      db
-        .select({ id: positions.id, name: positions.name })
-        .from(positions)
-        .innerJoin(groups, eq(groups.id, positions.groupId))
-        .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
-        .orderBy(positions.name),
-      db.select({ name: terms.name }).from(terms).orderBy(terms.startsOn),
-      db
-        .select()
-        .from(officerTableViews)
-        .where(eq(officerTableViews.memberId, access.memberId)),
-      isOn(db, "groups-and-positions", access),
-    ]);
+  const [
+    extra,
+    answers,
+    held,
+    positionRows,
+    termRows,
+    [view],
+    positionsOn,
+    resetOn,
+  ] = await Promise.all([
+    db
+      .select({
+        id: members.id,
+        firstName: members.firstName,
+        accountId: members.accountId,
+        birthdayMonth: members.birthdayMonth,
+        birthdayDay: members.birthdayDay,
+        bouncedAt: members.emailBouncedAt,
+        twoStep: accounts.twoFactorEnabled,
+        lastSignedInAt: accounts.lastSignedInAt,
+      })
+      .from(members)
+      .leftJoin(accounts, eq(accounts.id, members.accountId)),
+    db.select().from(profileAnswers),
+    roster.term && ids.length
+      ? db
+          .select({
+            memberId: positionHolders.memberId,
+            positionId: positionHolders.positionId,
+          })
+          .from(positionHolders)
+          .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+          .where(
+            and(
+              eq(positionHolders.termId, roster.term.id),
+              isNull(positions.deletedAt),
+              inArray(positionHolders.memberId, ids),
+            ),
+          )
+      : [],
+    db
+      .select({ id: positions.id, name: positions.name })
+      .from(positions)
+      .innerJoin(groups, eq(groups.id, positions.groupId))
+      .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
+      .orderBy(positions.name),
+    db.select({ name: terms.name }).from(terms).orderBy(terms.startsOn),
+    db
+      .select()
+      .from(officerTableViews)
+      .where(eq(officerTableViews.memberId, access.memberId)),
+    isOn(db, "groups-and-positions", access),
+    isOn(db, "force-password-reset", access),
+  ]);
 
   const manages = can(access, "manage-the-roster");
   const seesAll = viewer.managesRoster;
+  // Someone who signs in gets a confirmation link, which needs "force a
+  // password reset"; anyone else's address is simply corrected.
+  const sendsLinks =
+    manages && resetOn && can(access, "force-a-password-reset");
+  const corrects = manages && can(access, "edit-member-details");
   const extraBy = new Map(extra.map((e) => [e.id, e]));
   const answerBy = new Map(
     answers.map((a) => [`${a.fieldId}/${a.memberId}`, a]),
@@ -155,7 +170,7 @@ export async function loadOfficerTable(
       id: "email",
       label: "Email",
       type: "email",
-      editable: manages && can(access, "edit-member-details"),
+      editable: sendsLinks || corrects,
     },
     offered("phone") && {
       id: "phone",
@@ -252,6 +267,10 @@ export async function loadOfficerTable(
       photoUrl: m.photoUrl,
       values,
       positionIds: mine.map((h) => h.positionId),
+      // Your own sign-in email is changed under Settings.
+      emailEditable: e.accountId
+        ? sendsLinks && m.id !== access.memberId
+        : corrects,
       bounced: seesAll && !!e.bouncedAt,
       lastSignedIn: e.lastSignedInAt
         ? formatChapterTime(e.lastSignedInAt, timeZone, "MMM d")

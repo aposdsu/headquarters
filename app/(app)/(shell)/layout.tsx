@@ -33,5 +33,7 @@ export default async function ShellLayout({
     const path = (await headers()).get(PATH_HEADER) ?? "/";
     redirect(`/session-ended?next=${encodeURIComponent(path)}`);
   }
+  // New members fill in their details before they reach the app.
+  if (shell.onboarding) redirect("/welcome");
   return <AppShell shell={shell}>{children}</AppShell>;
 }

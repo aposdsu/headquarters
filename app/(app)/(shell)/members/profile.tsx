@@ -14,6 +14,7 @@ import {
   whoCanSee,
   type ShownField,
 } from "@/server/profile-fields";
+import type { SignInEmail } from "./change-sign-in-email";
 import { ForceResetMenu } from "./force-reset";
 import { CopyButton, WhoCanSee } from "./profile-parts";
 
@@ -47,7 +48,7 @@ export function MemberProfile({
   /** Who sees each field shown to "some" people, by field id. */
   audienceNames: Record<string, string>;
   /** Set for officers who may force a password reset: the "…" menu. */
-  forceReset?: { googleOnly: boolean };
+  forceReset?: { googleOnly: boolean; signIn: SignInEmail | null };
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
   const canEdit = viewer.isSelf || viewer.managesRoster;
@@ -86,11 +87,23 @@ export function MemberProfile({
     ),
     p.email && (
       <Fact key="email" icon={<Mail aria-hidden />}>
-        <span className="flex min-w-0 items-center">
-          <a href={`mailto:${p.email}`} className="min-w-0 truncate text-link">
-            {p.email}
-          </a>
-          {eye(byKey.get("email"))}
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center">
+            <a
+              href={`mailto:${p.email}`}
+              className="min-w-0 truncate text-link"
+            >
+              {p.email}
+            </a>
+            {eye(byKey.get("email"))}
+          </span>
+          {/* Officers who may change it see a change waiting to be confirmed. */}
+          {forceReset?.signIn?.waiting && (
+            <span className={cn("block text-fg-muted", TYPE.small)}>
+              Changing to {forceReset.signIn.waiting.email}, waiting for{" "}
+              {p.firstName} to confirm
+            </span>
+          )}
         </span>
         <CopyButton value={p.email} what="email" />
       </Fact>
@@ -207,7 +220,9 @@ export function MemberProfile({
               <ForceResetMenu
                 memberId={p.id}
                 name={p.name}
+                firstName={p.firstName}
                 googleOnly={forceReset.googleOnly}
+                signIn={forceReset.signIn}
               />
             )}
           </div>

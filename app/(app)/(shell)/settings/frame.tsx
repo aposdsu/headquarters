@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  Bell,
   Calendar,
   CalendarRange,
   ChevronRight,
   IdCard,
+  ImageIcon,
+  KeyRound,
   Link2,
   Lock,
   PanelLeft,
@@ -31,6 +34,22 @@ const GROUP_ICONS = {
   users: Users,
   "id-card": IdCard,
   "calendar-range": CalendarRange,
+  bell: Bell,
+  image: ImageIcon,
+  "key-round": KeyRound,
+};
+
+/**
+ * A group in the sub-navigation. The system admin's Settings has no You or
+ * Chapter headings, so its groups have no section.
+ */
+export type FrameGroup = Pick<
+  SettingsGroup,
+  "label" | "href" | "summary" | "tone"
+> & {
+  slug: string;
+  section?: SettingsGroup["section"];
+  icon: keyof typeof GROUP_ICONS;
 };
 
 /**
@@ -39,11 +58,16 @@ const GROUP_ICONS = {
  */
 const FORM_PAGES: Record<string, string> = {
   "/settings/account/password": "Change password",
+  "/settings/account/email": "Change email",
+  "/settings/account/two-step": "Set up two-step sign-in",
+  "/settings/account/two-step/change": "Change authenticator app",
+  "/settings/account/two-step/codes": "Save your new backup codes",
+  "/system/settings/two-step": "Two-step sign-in",
 };
 
 /** The groups under their headings, You before Chapter, leaving out empty ones. */
-function bySection(groups: SettingsGroup[]) {
-  return (["You", "Chapter"] as const)
+function bySection(groups: FrameGroup[]) {
+  return ([undefined, "You", "Chapter"] as const)
     .map((section) => ({
       section,
       groups: groups.filter((g) => g.section === section),
@@ -55,13 +79,16 @@ export function SettingsFrame({
   groups,
   children,
 }: {
-  groups: SettingsGroup[];
+  groups: FrameGroup[];
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const onList = pathname === "/settings";
+  const onList = pathname === "/settings" || pathname === "/system/settings";
+  // The system admin's list has no group beside it.
   const current = onList
-    ? groups[0]
+    ? pathname === "/settings"
+      ? groups[0]
+      : undefined
     : groups.find(
         (g) => pathname === g.href || pathname.startsWith(`${g.href}/`),
       );
@@ -87,10 +114,12 @@ export function SettingsFrame({
             className="hidden shrink-0 md:block md:w-[200px] lg:w-[220px]"
           >
             {bySection(groups).map(({ section, groups }, i) => (
-              <div key={section} className={cn(i > 0 && "mt-4")}>
-                <h2 className="px-2 pb-1 text-sm leading-5 font-semibold text-fg-muted lg:text-xs lg:leading-[18px]">
-                  {section}
-                </h2>
+              <div key={section ?? ""} className={cn(i > 0 && "mt-4")}>
+                {section && (
+                  <h2 className="px-2 pb-1 text-sm leading-5 font-semibold text-fg-muted lg:text-xs lg:leading-[18px]">
+                    {section}
+                  </h2>
+                )}
                 <ul>
                   {groups.map((g) => {
                     const Icon = GROUP_ICONS[g.icon];
@@ -138,17 +167,30 @@ export function SettingsFrame({
 }
 
 /** Phones: the groups as link rows under their heading (`/settings`). */
-export function SettingsList({ groups: all }: { groups: SettingsGroup[] }) {
+export function SettingsList({
+  groups: all,
+  everyWidth = false,
+}: {
+  groups: FrameGroup[];
+  /** Shown on tablet and desktop too, as the system admin's Settings is. */
+  everyWidth?: boolean;
+}) {
   return (
-    <div className="flex flex-col gap-6 md:hidden">
+    <div className={cn("flex flex-col gap-6", !everyWidth && "md:hidden")}>
       {bySection(all).map(({ section, groups }) => (
-        <section key={section} aria-labelledby={`settings-${section}`}>
-          <h2
-            id={`settings-${section}`}
-            className="mt-2 mb-2 text-[13px] leading-[18px] font-semibold text-fg-muted"
-          >
-            {section}
-          </h2>
+        <section
+          key={section ?? ""}
+          aria-labelledby={section && `settings-${section}`}
+          aria-label={section ? undefined : "Settings"}
+        >
+          {section && (
+            <h2
+              id={`settings-${section}`}
+              className="mt-2 mb-2 text-[13px] leading-[18px] font-semibold text-fg-muted"
+            >
+              {section}
+            </h2>
+          )}
           <ul className="overflow-hidden rounded-md border border-border-default">
             {groups.map((g) => {
               const Icon = GROUP_ICONS[g.icon];

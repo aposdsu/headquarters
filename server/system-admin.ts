@@ -46,9 +46,14 @@ export async function systemAdminRules(db: Database, ctx: HookContext) {
     });
   }
 
-  // Two-step sign-in is only for the system admin until members get it, so
-  // nobody else can set it up.
+  // Better Auth's own setup is the system admin's. Members set up through
+  // HQ's, which follows the system admin's rules (server/two-step-auth.ts).
   if (ctx.path === "/two-factor/enable") {
+    // Only an authenticator app: Better Auth would turn emailed codes on at
+    // once, with no code checked, so a password alone would finish setup.
+    if (body.method !== undefined && body.method !== "totp") {
+      throw new APIError("BAD_REQUEST");
+    }
     const session = await getSessionFromCtx(ctx);
     if (!session || !(await isSystemAdminAccount(db, session.user.id))) {
       throw new APIError("NOT_FOUND");
@@ -98,13 +103,18 @@ export async function systemAdminVisit(
 
 /**
  * Better Auth's after hook: once two-step sign-in is set up, every other
- * session the login has ends. They were started with only the password (on
+ * session the account has ends. They were started with only the password (on
  * another device, say, before setup finished), so they mustn't become full
  * sessions now that it's on. Setup is the one code check made while signed
  * in; a sign-in's check comes with no session cookie.
  */
 export async function endPasswordOnlySessions(db: Database, ctx: HookContext) {
-  if (ctx.path !== "/two-factor/verify-totp") return;
+  // With only emailed codes, setup checks one of those instead.
+  if (
+    ctx.path !== "/two-factor/verify-totp" &&
+    ctx.path !== "/two-factor/verify-otp"
+  )
+    return;
   const made = ctx.context.newSession;
   if (!made || !ctx.headers || !getSessionCookie(ctx.headers)) return;
   await db

@@ -33,6 +33,11 @@ export const members = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
+    // Asked during onboarding; no screen shows it yet.
+    middleName: text("middle_name"),
+    // The onboarding step a new member has reached: 1 about them, 2 contact,
+    // 3 the chapter's fields. Null for everyone not being onboarded.
+    onboardingStep: smallint("onboarding_step"),
     // Shown everywhere in place of the first name. Read names
     // through server/members/name.ts, never these columns directly.
     preferredFirstName: text("preferred_first_name"),
@@ -63,6 +68,7 @@ export const members = pgTable(
   // One member per email, whatever its letter case.
   (t) => [
     uniqueIndex("members_email_unique").on(sql`lower(${t.email})`),
+    check("members_onboarding_step", sql`${t.onboardingStep} between 1 and 3`),
     // A month and day that exist in some year (February 29 included), or neither.
     check(
       "members_birthday",
@@ -135,6 +141,11 @@ export const twoFactors = pgTable(
       .notNull()
       .default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    // When the authenticator app was set up or last changed, for Settings.
+    setUpAt: timestamp("set_up_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
   },
   (t) => [
     index("two_factor_user_id_idx").on(t.userId),

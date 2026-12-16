@@ -58,7 +58,12 @@ export function EditMember({
       for (const address of result.invited) {
         toast.success(`Invitation sent to ${address}.`);
       }
-      toast.success("Saved.");
+      for (const address of result.linked) {
+        toast.success(`Link sent to ${address}.`);
+      }
+      if (Object.keys(changed).length > result.linked.length) {
+        toast.success("Saved.");
+      }
       back();
     } catch {
       // Placeholder copy, not yet worded by the designer.

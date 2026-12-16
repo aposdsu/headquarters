@@ -5,7 +5,10 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { loadProfile } from "@/server/members/roster";
 import { audienceNames, canEdit } from "@/server/profile-fields";
-import { getRequestViewer } from "@/server/request";
+import { isOn } from "@/server/features/check";
+import { can } from "@/server/permissions/check";
+import { getRequestAccess, getRequestViewer } from "@/server/request";
+import { signInEmail } from "../../show-profile";
 import { NoPermission } from "../../../settings/frame";
 import { EditProfileForm, type Choice } from "./edit-form";
 
@@ -33,6 +36,19 @@ export default async function EditProfilePage({
     db,
     profile.fields.map((f) => ({ ...f, shownTo: f.visibility })),
   );
+  const isSelf = viewer.memberId === profile.id;
+  const signIn = await signInEmail(profile.id);
+  // Officers who may force a password reset change someone else's sign-in
+  // email from here too.
+  const access = await getRequestAccess();
+  const changer =
+    !isSelf &&
+    signIn &&
+    access &&
+    can(access, "force-a-password-reset") &&
+    (await isOn(db, "force-password-reset", access))
+      ? signIn
+      : null;
   const stored = (v: string): Choice =>
     v === "private" ? "only-me" : (v as Choice);
   return (
@@ -43,7 +59,9 @@ export default async function EditProfilePage({
         name={profile.name}
         photoUrl={profile.photoUrl}
         firstName={profile.firstName}
-        isSelf={viewer.memberId === profile.id}
+        isSelf={isSelf}
+        signsIn={signIn !== null}
+        changer={changer}
         preferredFirstName={profile.preferredFirstName ?? ""}
         fields={profile.fields
           .filter((f) => f.key !== "name")

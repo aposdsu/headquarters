@@ -35,6 +35,7 @@ const member = (
   photoUrl: null,
   values,
   positionIds: [],
+  emailEditable: false,
   bounced: false,
   lastSignedIn: null,
 });

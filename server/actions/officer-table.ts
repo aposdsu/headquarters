@@ -151,10 +151,14 @@ export type SaveRowsResult = {
   failed: RowFailure[];
   /** Addresses a new invitation went to. */
   invited: string[];
+  /**
+   * New addresses of members who sign in: a link went there, and the email
+   * changes only once they open it.
+   */
+  linked: string[];
 };
 
-// Placeholder copy, not yet worded by the designer, except the email one.
-const BAD_EMAIL = "Enter an email address, like name@example.com.";
+// Placeholder copy, not yet worded by the designer.
 const FORBIDDEN = "You don't have permission to change this.";
 const GONE = "This can't be changed any more. Reload the page.";
 
@@ -177,22 +181,18 @@ async function saveRow(
     if (result.ok) return result.data;
     if (result.error === "invalid-input") {
       const [key, messages] = Object.entries(result.fieldErrors)[0]!;
-      throw new Refused(
-        field === "answers" ? key : field,
-        field === "email" && !messages[0]!.startsWith("Another")
-          ? BAD_EMAIL
-          : messages[0]!,
-      );
+      throw new Refused(field === "answers" ? key : field, messages[0]!);
     }
     throw new Refused(field, result.error === "forbidden" ? FORBIDDEN : GONE);
   }
-  let invited: string | null = null;
+  const sent: { invited?: string; linked?: string } = {};
   if (row.email !== undefined) {
     const data = check(
       "email",
       await changeMemberEmail(tx, actor, { memberId, email: row.email }),
     );
-    if (data.invited) invited = row.email;
+    if (data.invited) sent.invited = row.email;
+    if (data.waiting) sent.linked = row.email;
   }
   if (row.status !== undefined) {
     check(
@@ -218,7 +218,7 @@ async function saveRow(
       await saveProfileAnswers(tx, actor, { memberId, answers: row.answers }),
     );
   }
-  return invited;
+  return sent;
 }
 
 /**
@@ -235,13 +235,19 @@ export async function saveMemberRows(
   // Every change from the table also needs this, whatever else the row needs.
   const access = await loadAccess(db, actor.memberId);
   if (!can(access, "manage-the-roster")) return null;
-  const result: SaveRowsResult = { saved: [], failed: [], invited: [] };
+  const result: SaveRowsResult = {
+    saved: [],
+    failed: [],
+    invited: [],
+    linked: [],
+  };
   await db.transaction(async (tx) => {
     for (const row of rows.data) {
       try {
-        const invited = await tx.transaction((one) => saveRow(one, actor, row));
+        const sent = await tx.transaction((one) => saveRow(one, actor, row));
         result.saved.push(row.memberId);
-        if (invited) result.invited.push(invited);
+        if (sent.invited) result.invited.push(sent.invited);
+        if (sent.linked) result.linked.push(sent.linked);
       } catch (error) {
         if (!(error instanceof Refused)) throw error;
         result.failed.push({ memberId: row.memberId, ...error.failure });
@@ -249,7 +255,7 @@ export async function saveMemberRows(
     }
   });
   // The actions above asked for delivery before this commit, so ask again.
-  if (result.invited.length) await deliverSoon();
+  if (result.invited.length || result.linked.length) await deliverSoon();
   return result;
 }
 

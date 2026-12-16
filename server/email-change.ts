@@ -1,0 +1,467 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq, like, ne, sql } from "drizzle-orm";
+import { z } from "zod";
+import { maskEmail } from "../lib/sign-in.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
+import { formatChapterTime } from "./chapter-time.ts";
+import { now } from "./clock.ts";
+import type { Database } from "./db/index.ts";
+import {
+  accounts,
+  members,
+  outbox,
+  signInMethods,
+  verifications,
+} from "./db/schema.ts";
+import { escapeHtml, link, sendEmails, type Email } from "./email/send.ts";
+import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
+import { queueSideEffect, type Handler } from "./jobs/outbox.ts";
+import { appUrl } from "./jobs/qstash.ts";
+import {
+  memberName,
+  memberNameColumns,
+  shownFirstName,
+} from "./members/name.ts";
+
+// Changing a member's sign-in email, which is also their contact email. The
+// new address only takes over once someone opens the link sent to it, so a
+// typo or a stolen session can't move the account to an address its owner
+// doesn't hold. A waiting change is one row of Better Auth's verification
+// table per member, holding the new address and the hash of the link's token.
+
+/** A new sign-in email, as the forms ask for it. */
+export const newEmailInput = z
+  .string()
+  .trim()
+  .max(254, "Enter an email address, like name@example.com.")
+  .pipe(z.email("Enter an email address, like name@example.com."));
+
+/** How long a link works, like an invitation's. */
+export const EMAIL_CHANGE_DAYS = 7;
+
+export const CONFIRM_KIND = "email-change-confirm";
+export const NOTICE_KIND = "email-change-notice";
+export const CHANGED_KIND = "email-changed";
+
+const PREFIX = "email-change:";
+
+const Stored = z.object({
+  email: z.string(),
+  tokenHash: z.string(),
+  requestedByMemberId: z.uuid(),
+  sentAt: z.iso.datetime(),
+});
+
+export type PendingEmailChange = {
+  email: string;
+  sentAt: Date;
+  expiresAt: Date;
+  requestedByMemberId: string;
+};
+
+const hash = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+
+const confirmLink = (token: string) => appUrl(`/confirm-email/${token}`);
+
+function read(row: { value: string; expiresAt: Date }): PendingEmailChange {
+  const stored = Stored.parse(JSON.parse(row.value));
+  return {
+    email: stored.email,
+    sentAt: new Date(stored.sentAt),
+    expiresAt: row.expiresAt,
+    requestedByMemberId: stored.requestedByMemberId,
+  };
+}
+
+/** The change waiting for the member to confirm, while its link still works. */
+export async function getPendingEmailChange(
+  db: Database,
+  memberId: string,
+): Promise<PendingEmailChange | null> {
+  const [row] = await db
+    .select({ value: verifications.value, expiresAt: verifications.expiresAt })
+    .from(verifications)
+    .where(eq(verifications.identifier, PREFIX + memberId));
+  return row && row.expiresAt > now() ? read(row) : null;
+}
+
+/** Whether another account or member already uses the address, in any letter case. */
+export async function addressTaken(
+  db: Database,
+  email: string,
+  memberId: string,
+): Promise<boolean> {
+  const lower = email.toLowerCase();
+  const [member] = await db
+    .select({ accountId: members.accountId })
+    .from(members)
+    .where(eq(members.id, memberId));
+  const [taken] = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(
+      and(sql`lower(${members.email}) = ${lower}`, ne(members.id, memberId)),
+    );
+  if (taken) return true;
+  const [account] = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(
+      and(
+        sql`lower(${accounts.email}) = ${lower}`,
+        member?.accountId ? ne(accounts.id, member.accountId) : undefined,
+      ),
+    );
+  return Boolean(account);
+}
+
+/** Whether the member's account has Google sign-in connected. */
+export async function hasGoogleSignIn(
+  db: Database,
+  accountId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: signInMethods.id })
+    .from(signInMethods)
+    .where(
+      and(
+        eq(signInMethods.userId, accountId),
+        eq(signInMethods.providerId, SIGN_IN_PROVIDER),
+      ),
+    );
+  return Boolean(row);
+}
+
+/**
+ * Starts (or replaces) the member's waiting change and emails the link to the
+ * new address. A change an officer asked for also tells the old address at
+ * once. Any earlier link stops working. The caller checks who may ask and
+ * that the address is free.
+ */
+export async function startEmailChange(
+  tx: Database,
+  input: { memberId: string; email: string; byMemberId: string },
+): Promise<void> {
+  const token = randomBytes(32).toString("base64url");
+  const sentAt = now();
+  const value = JSON.stringify({
+    email: input.email,
+    tokenHash: hash(token),
+    requestedByMemberId: input.byMemberId,
+    sentAt: sentAt.toISOString(),
+  });
+  const expiresAt = expiryFrom(sentAt);
+  await tx
+    .delete(verifications)
+    .where(eq(verifications.identifier, PREFIX + input.memberId));
+  await tx.insert(verifications).values({
+    id: crypto.randomUUID(),
+    identifier: PREFIX + input.memberId,
+    value,
+    expiresAt,
+    createdAt: sentAt,
+    updatedAt: sentAt,
+  });
+  const sendId = crypto.randomUUID();
+  await queueSideEffect(tx, {
+    key: `${CONFIRM_KIND}:${input.memberId}:${sendId}`,
+    kind: CONFIRM_KIND,
+    payload: {
+      memberId: input.memberId,
+      sendId,
+      email: input.email,
+      url: confirmLink(token),
+    },
+  });
+  if (input.byMemberId !== input.memberId) {
+    const [old] = await tx
+      .select({ email: accounts.email })
+      .from(members)
+      .innerJoin(accounts, eq(accounts.id, members.accountId))
+      .where(eq(members.id, input.memberId));
+    // The old address goes in the payload: once the change is confirmed the
+    // member's records hold only the new one.
+    await queueSideEffect(tx, {
+      key: `${NOTICE_KIND}:${input.memberId}:${sendId}`,
+      kind: NOTICE_KIND,
+      payload: {
+        memberId: input.memberId,
+        sendId,
+        byMemberId: input.byMemberId,
+        oldEmail: old?.email,
+        newEmail: input.email,
+      },
+    });
+  }
+}
+
+/** When a link sent at `sentAt` stops working. */
+const expiryFrom = (sentAt: Date) =>
+  new Date(sentAt.getTime() + EMAIL_CHANGE_DAYS * 24 * 60 * 60 * 1000);
+
+/**
+ * Sends the link again with a new token and a fresh 7 days, so the earlier
+ * link stops working.
+ */
+export async function resendEmailChange(
+  tx: Database,
+  memberId: string,
+): Promise<PendingEmailChange | null> {
+  const pending = await getPendingEmailChange(tx, memberId);
+  if (!pending) return null;
+  const token = randomBytes(32).toString("base64url");
+  const sentAt = now();
+  await tx
+    .update(verifications)
+    .set({
+      value: JSON.stringify({
+        email: pending.email,
+        tokenHash: hash(token),
+        requestedByMemberId: pending.requestedByMemberId,
+        sentAt: sentAt.toISOString(),
+      }),
+      expiresAt: expiryFrom(sentAt),
+      updatedAt: sentAt,
+    })
+    .where(eq(verifications.identifier, PREFIX + memberId));
+  const sendId = crypto.randomUUID();
+  await queueSideEffect(tx, {
+    key: `${CONFIRM_KIND}:${memberId}:${sendId}`,
+    kind: CONFIRM_KIND,
+    payload: {
+      memberId,
+      sendId,
+      email: pending.email,
+      url: confirmLink(token),
+    },
+  });
+  return { ...pending, sentAt, expiresAt: expiryFrom(sentAt) };
+}
+
+/** Drops the member's waiting change; true when there was one. */
+export async function cancelEmailChange(
+  tx: Database,
+  memberId: string,
+): Promise<boolean> {
+  const removed = await tx
+    .delete(verifications)
+    .where(eq(verifications.identifier, PREFIX + memberId))
+    .returning({ id: verifications.id });
+  return removed.length > 0;
+}
+
+/**
+ * The waiting change a link's token belongs to, locked for the caller's
+ * transaction, or null for a token that's unknown, replaced or expired.
+ */
+export async function findEmailChangeByToken(
+  db: Database,
+  token: string,
+): Promise<(PendingEmailChange & { memberId: string }) | null> {
+  // ponytail: reads the token hash out of the JSON, a scan of the
+  // verification table, which holds only short-lived rows.
+  const [row] = await db
+    .select({
+      identifier: verifications.identifier,
+      value: verifications.value,
+      expiresAt: verifications.expiresAt,
+    })
+    .from(verifications)
+    .where(
+      and(
+        like(verifications.identifier, `${PREFIX}%`),
+        sql`(${verifications.value})::jsonb->>'tokenHash' = ${hash(token)}`,
+      ),
+    )
+    .for("update");
+  if (!row || row.expiresAt <= now()) return null;
+  return { ...read(row), memberId: row.identifier.slice(PREFIX.length) };
+}
+
+// The emails. The designer has worded the ones for an officer's change; the
+// member's own change and the "changed" email to the old address are
+// placeholder copy, not yet worded by the designer.
+
+const Confirm = z.object({
+  memberId: z.uuid(),
+  sendId: z.uuid(),
+  // The address the link goes to, as the row was queued.
+  email: z.string(),
+  // The link, holding the one-time token. Gone from the row once sent.
+  url: z.url().optional(),
+});
+
+const Notice = z.object({
+  memberId: z.uuid(),
+  sendId: z.uuid(),
+  byMemberId: z.uuid(),
+  oldEmail: z.string().optional(),
+  newEmail: z.string(),
+});
+
+const Changed = z.object({
+  memberId: z.uuid(),
+  confirmId: z.uuid(),
+  oldEmail: z.string(),
+  newEmail: z.string(),
+});
+
+/** Who an email is to: their names, account and current sign-in email. */
+async function recipient(db: Database, memberId: string) {
+  const [row] = await db
+    .select({
+      ...memberNameColumns,
+      accountId: members.accountId,
+      current: accounts.email,
+    })
+    .from(members)
+    .leftJoin(accounts, eq(accounts.id, members.accountId))
+    .where(eq(members.id, memberId));
+  return row
+    ? {
+        first: shownFirstName(row),
+        name: memberName(row),
+        accountId: row.accountId,
+        current: row.current,
+      }
+    : null;
+}
+
+const paragraphs = (lines: string[]) =>
+  lines.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n");
+
+export function sendConfirmEmail(send = sendEmails): Handler {
+  return async ({ payload, db }) => {
+    const { memberId, sendId, email: address, url } = Confirm.parse(payload);
+    if (!url) return;
+    const key = `${CONFIRM_KIND}:${memberId}:${sendId}`;
+    const token = url.slice(url.lastIndexOf("/") + 1);
+    const pending = await db.transaction((tx) =>
+      findEmailChangeByToken(tx, token),
+    );
+    // Replaced, cancelled or already confirmed: the link no longer works.
+    const member = pending && (await recipient(db, memberId));
+    if (pending && member) {
+      const settings = await getChapterSettings(db);
+      const app = appName(settings);
+      const byOfficer = pending.requestedByMemberId !== memberId;
+      const officer = byOfficer
+        ? (await recipient(db, pending.requestedByMemberId))?.name
+        : null;
+      const google =
+        byOfficer &&
+        member.accountId !== null &&
+        (await hasGoogleSignIn(db, member.accountId));
+      const intro = officer
+        ? `${officer} changed the email you sign in to ${app} with to this address. Confirm it to start using it.`
+        : `You asked to sign in to ${app} with this address. Confirm it to start using it.`;
+      const lines = [`Hi ${member.first},`, intro];
+      if (google) {
+        lines.push(
+          "Confirming disconnects Google sign-in, because a connected Google account must use your HQ email. You can connect a Google account that uses this address afterwards.",
+        );
+      }
+      const until = formatChapterTime(
+        pending.expiresAt,
+        settings.timeZone,
+        "EEE, MMM d",
+      );
+      const after = `This link works until ${until}. Until you open it, you sign in with ${member.current}. If you weren't expecting this email, you can ignore it.`;
+      const email: Email = {
+        kind: CONFIRM_KIND,
+        to: { name: member.name, address: pending.email },
+        subject: `Confirm your new email for ${app}`,
+        text: `${lines.join("\n\n")}\n\nConfirm email: ${url}\n`,
+        html: `${paragraphs(lines)}\n<p>${link(url, "Confirm email")}</p>`,
+        footer: escapeHtml(after),
+      };
+      await send({ db, jobKey: key, emails: [email] });
+    }
+    // Once sent, the token stays only as a hash in the waiting change.
+    await db
+      .update(outbox)
+      .set({ payload: { memberId, sendId, email: address } })
+      .where(eq(outbox.key, key));
+  };
+}
+
+export function sendNoticeEmail(send = sendEmails): Handler {
+  return async ({ payload, db }) => {
+    const { memberId, sendId, byMemberId, oldEmail, newEmail } =
+      Notice.parse(payload);
+    const member = await recipient(db, memberId);
+    if (!oldEmail || !member) return;
+    const app = appName(await getChapterSettings(db));
+    const officer =
+      (await recipient(db, byMemberId))?.name ?? "A chapter officer";
+    const lines = [
+      `Hi ${member.first},`,
+      `${officer} asked to change the email you sign in to ${app} with to ${maskEmail(newEmail)}.`,
+      "Until the new address is confirmed, you still sign in with this one. If you didn't expect this, talk to an officer.",
+    ];
+    await send({
+      db,
+      jobKey: `${NOTICE_KIND}:${memberId}:${sendId}`,
+      emails: [
+        {
+          kind: NOTICE_KIND,
+          to: { name: member.name, address: oldEmail },
+          subject: `Your ${app} sign-in email is changing`,
+          text: `${lines.join("\n\n")}\n`,
+          html: paragraphs(lines),
+          footer: escapeHtml(
+            "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed.",
+          ),
+        },
+      ],
+    });
+  };
+}
+
+/** Queues the email telling the old address the change went through. */
+export async function queueChangedEmail(
+  tx: Database,
+  input: {
+    memberId: string;
+    oldEmail: string;
+    newEmail: string;
+  },
+) {
+  const confirmId = crypto.randomUUID();
+  await queueSideEffect(tx, {
+    key: `${CHANGED_KIND}:${input.memberId}:${confirmId}`,
+    kind: CHANGED_KIND,
+    payload: { ...input, confirmId },
+  });
+}
+
+export function sendChangedEmail(send = sendEmails): Handler {
+  return async ({ payload, db }) => {
+    const { memberId, confirmId, oldEmail, newEmail } = Changed.parse(payload);
+    const member = await recipient(db, memberId);
+    if (!member) return;
+    const app = appName(await getChapterSettings(db));
+    const lines = [
+      `Hi ${member.first},`,
+      `You now sign in to ${app} with ${maskEmail(newEmail)}, and members see it as your contact email.`,
+      "If you didn't expect this, talk to an officer.",
+    ];
+    await send({
+      db,
+      jobKey: `${CHANGED_KIND}:${memberId}:${confirmId}`,
+      emails: [
+        {
+          kind: CHANGED_KIND,
+          to: { name: member.name, address: oldEmail },
+          subject: `Your ${app} sign-in email changed`,
+          text: `${lines.join("\n\n")}\n`,
+          html: paragraphs(lines),
+          footer: escapeHtml(
+            "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed.",
+          ),
+        },
+      ],
+    });
+  };
+}

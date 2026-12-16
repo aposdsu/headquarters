@@ -1,5 +1,5 @@
 {
-  "id": "b66350f3-e45e-4a31-9c04-df1fe31d39ad",
+  "id": "2faba16a-1694-48fd-93c3-df0a6d60bfb3",
   "prevId": "1db08c6a-6351-4b2d-a7b1-814458b09554",
   "version": "7",
   "dialect": "postgresql",
@@ -141,12 +141,6 @@
         },
         "password_reset_forced_at": {
           "name": "password_reset_forced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_signed_in_at": {
-          "name": "last_signed_in_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -1532,6 +1526,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "middle_name": {
+          "name": "middle_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "onboarding_step": {
+          "name": "onboarding_step",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "preferred_first_name": {
           "name": "preferred_first_name",
           "type": "text",
@@ -1637,6 +1643,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "members_onboarding_step": {
+          "name": "members_onboarding_step",
+          "value": "\"members\".\"onboarding_step\" between 1 and 3"
+        },
         "members_birthday": {
           "name": "members_birthday",
           "value": "(\"members\".\"birthday_month\" is null and \"members\".\"birthday_day\" is null) or (\"members\".\"birthday_month\" between 1 and 12 and \"members\".\"birthday_day\" between 1 and 31 and make_date(2000, \"members\".\"birthday_month\", \"members\".\"birthday_day\") is not null)"
@@ -1867,54 +1877,6 @@
           "value": "\"notifications\".\"action_done\" is null or \"notifications\".\"action_done\" = any(\"notifications\".\"actions\")"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.officer_table_views": {
-      "name": "officer_table_views",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "columns": {
-          "name": "columns",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rows_per_page": {
-          "name": "rows_per_page",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "filters": {
-          "name": "filters",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "officer_table_views_member_id_members_id_fk": {
-          "name": "officer_table_views_member_id_members_id_fk",
-          "tableFrom": "officer_table_views",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.outbox": {

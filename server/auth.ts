@@ -26,6 +26,11 @@ import {
   verifications,
 } from "./db/schema.ts";
 import { RESET_EMAIL_KIND, resetEmailKey } from "./email/password-reset.ts";
+import {
+  CODE_MINUTES,
+  TWO_STEP_CODE_KIND,
+  twoStepCodeKey,
+} from "./email/two-step-code.ts";
 import { isOn } from "./features/check.ts";
 import {
   CALENDAR_PROVIDER,
@@ -44,6 +49,11 @@ import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { refuseForcedReset } from "./forced-reset.ts";
 import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
+import {
+  hqTwoStep,
+  twoStepAfterPassword,
+  twoStepRules,
+} from "./two-step-auth.ts";
 import { staticAppName } from "../lib/reading-page.ts";
 
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH };
@@ -103,14 +113,8 @@ export function authOptions(db: Database) {
     },
     // Names live on the member record and email changes need a confirmation
     // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
-    // The system admin's two-step sign-in is always on, so it can't be turned off.
     // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
-    disabledPaths: [
-      "/update-user",
-      "/change-email",
-      "/two-factor/disable",
-      "/unlink-account",
-    ],
+    disabledPaths: ["/update-user", "/change-email", "/unlink-account"],
     session: {
       // Pages trust the signed cookie for 5 minutes before asking the
       // database again, so browsing doesn't keep Neon awake.
@@ -171,13 +175,41 @@ export function authOptions(db: Database) {
         await onlyWhileGoogleSignInIsOn(db, ctx);
         await systemAdminRules(db, ctx);
         await refuseForcedReset(db, ctx);
+        await twoStepRules(db, ctx);
       }),
-      after: createAuthMiddleware((ctx) => endPasswordOnlySessions(db, ctx)),
+      after: createAuthMiddleware(async (ctx) => {
+        await endPasswordOnlySessions(db, ctx);
+        return twoStepAfterPassword(db, ctx);
+      }),
     },
     plugins: [
-      // Two-step sign-in with an authenticator app and backup codes, for the
-      // system admin login (server/system-admin.ts).
-      twoFactor({ issuer: staticAppName() }),
+      // Two-step sign-in with an authenticator app, emailed codes and backup
+      // codes: always for the system admin login (server/system-admin.ts),
+      // and for members as the system admin's rules say (server/two-step.ts).
+      twoFactor({
+        issuer: staticAppName(),
+        otpOptions: {
+          period: CODE_MINUTES,
+          storeOTP: "hashed",
+          // Through the outbox, like the reset link, so a Gmail outage
+          // can't lose it.
+          sendOTP: async ({ user, otp }) => {
+            const requestId = crypto.randomUUID();
+            await queueSideEffect(db, {
+              key: twoStepCodeKey(requestId),
+              kind: TWO_STEP_CODE_KIND,
+              payload: {
+                requestId,
+                accountId: user.id,
+                to: user.email,
+                code: otp,
+              },
+            });
+            waitUntil(deliverSoon());
+          },
+        },
+      }),
+      hqTwoStep(db),
       // A member's own Google Calendar: the external members project,
       // reading only, connected from Google Calendar settings.
       genericOAuth({

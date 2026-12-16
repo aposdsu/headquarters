@@ -203,6 +203,9 @@ export function OfficerTableView({
       for (const address of result.invited) {
         toast.success(`Invitation sent to ${address}.`);
       }
+      for (const address of result.linked) {
+        toast.success(`Link sent to ${address}.`);
+      }
       return result;
     } catch {
       // Placeholder copy, not yet worded by the designer.
@@ -222,7 +225,8 @@ export function OfficerTableView({
     if (!result) return;
     if (!result.failed.length) {
       stopEditing();
-      toast.success("Saved.");
+      // A link isn't a saved value, so say so only when something else was.
+      if (unsaved > result.linked.length) toast.success("Saved.");
       return;
     }
     // Only the rows that failed keep the officer's edits.
@@ -345,7 +349,8 @@ export function OfficerTableView({
   );
 
   const cell = (m: TableMember, column: Column) => {
-    if (editing && column.editable) {
+    const mayEdit = column.id !== "email" || m.emailEditable;
+    if (editing && column.editable && mayEdit) {
       const saved = rawValue(m, column.id);
       const failure = failures.find(
         (f) =>

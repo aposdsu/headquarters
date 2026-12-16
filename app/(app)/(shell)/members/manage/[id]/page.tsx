@@ -27,7 +27,9 @@ export default async function EditDetailsPage({
   return (
     <EditMember
       member={member}
-      columns={loaded.table.columns.filter((c) => c.editable)}
+      columns={loaded.table.columns.filter(
+        (c) => c.editable && (c.id !== "email" || member.emailEditable),
+      )}
     />
   );
 }

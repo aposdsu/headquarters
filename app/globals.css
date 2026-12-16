@@ -42,6 +42,8 @@
   --link: #0969da;
   --accent-emphasis: #0969da;
   --accent-muted: #ddf4ff;
+  /* The info flash's border. */
+  --accent-border: #54aeff66;
   --button-default: #f6f8fa;
   --counter-bg: #eff1f3;
   --danger-fg: #d1242f;
@@ -73,6 +75,7 @@
   --heat-4-fg: #ffffff;
   --heat-ring: rgba(31, 35, 40, 0.06);
   --success-fg: #1a7f37;
+  --done-fg: #8250df;
   /* Success green (saved, approved, on pace) and the success flash's border. */
   --success-muted: #dafbe1;
   --success-border: #4ac26b66;
@@ -162,6 +165,7 @@
     --link: #4493f8;
     --accent-emphasis: #1f6feb;
     --accent-muted: #121d2f;
+    --accent-border: #388bfd66;
     --button-default: #212830;
     --counter-bg: #1f232a;
     --danger-fg: #f85149;
@@ -190,6 +194,7 @@
     --heat-4-fg: #0d1117;
     --heat-ring: rgba(240, 246, 252, 0.06);
     --success-fg: #3fb950;
+    --done-fg: #ab7df8;
     --success-muted: #12261e;
     --success-border: #2ea04366;
     --danger-fg: #f85149;
@@ -273,6 +278,7 @@
   --color-link: var(--link);
   --color-accent-emphasis: var(--accent-emphasis);
   --color-accent-muted: var(--accent-muted);
+  --color-accent-border: var(--accent-border);
   --color-button-default: var(--button-default);
   --color-counter-bg: var(--counter-bg);
   --color-danger-fg: var(--danger-fg);
@@ -289,6 +295,7 @@
   --color-button-danger: var(--button-danger);
   --color-button-danger-hover: var(--button-danger-hover);
   --color-success-fg: var(--success-fg);
+  --color-done-fg: var(--done-fg);
   --color-success-muted: var(--success-muted);
   --color-success-border: var(--success-border);
   --color-danger-fg: var(--danger-fg);

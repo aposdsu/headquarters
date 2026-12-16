@@ -1,7 +1,7 @@
 # Security defaults for launch
 
 - **Status:** Proposed
-- **Decided by:** tech lead, in the plan review. Two-step sign-in changed by the client on 2026-12-03.
+- **Decided by:** tech lead, in the plan review. Two-step sign-in changed by the client on 2026-12-03, and again on 2026-12-04 (Optional added).
 - **Date:** 2026-12-02
 
 ## In plain English
@@ -22,7 +22,8 @@ The system admin login must use two-step sign-in. For admins and members, the sy
 ### Two-step sign-in
 
 - Required for the system admin login, set up at its first sign-in, with an authenticator app and backup codes.
-- For admins, and separately for every member, a setting only the system admin can change: off or required, and which kinds are allowed (authenticator app, a code sent by email, or both). Both start off (the client's decision, 2026-12-03). Backup codes always come with it.
+- For admins, and separately for every member, a setting only the system admin can change: off, optional (each person can turn it on for themselves in Settings) or required, and which kinds are allowed (authenticator app, a code sent by email, or both). Admins never get less than everyone. Both start off (the client's decisions, 2026-12-03 and 2026-12-04). Backup codes always come with it.
+- Turning a setting off stops HQ asking for the second step but keeps what members set up, so turning it back on asks them again without a new setup.
 - The tech lead recommended requiring it for admins, because an admin can change every permission and one stolen admin password exposes the whole chapter. The client chose to leave it to the system admin; the risk is accepted and the setting is one switch away.
 - Whenever two-step sign-in applies to someone, HQ asks for the second step after Google sign-in too, not only after a password.
 
