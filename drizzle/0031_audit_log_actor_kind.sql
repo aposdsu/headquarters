@@ -1,0 +1,5 @@
+ALTER TABLE "audit_log" ADD COLUMN "actor_kind" text;--> statement-breakpoint
+-- Who made each existing change. With no member, only the feature switch and recovery commands (a developer) and the daily sweep's deletions (HQ) wrote these actions; everything else with no member was the system admin.
+UPDATE "audit_log" SET "actor_kind" = CASE WHEN "actor_member_id" IS NOT NULL THEN 'member' WHEN "action" IN ('feature-switches.change', 'system-admin.create', 'system-admin.reset') THEN 'developer' WHEN "action" = 'files.delete' THEN 'hq' ELSE 'system-admin' END;--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_actor_kind" CHECK ("audit_log"."actor_kind" in ('member', 'system-admin', 'developer', 'hq'));--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_actor_matches" CHECK ("audit_log"."actor_kind" is null or ("audit_log"."actor_kind" = 'member') = ("audit_log"."actor_member_id" is not null));

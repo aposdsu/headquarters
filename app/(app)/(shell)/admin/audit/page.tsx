@@ -9,6 +9,7 @@ import { listAuditLog } from "@/server/audit-log";
 import {
   isDateChoice,
   isKind,
+  HQ,
   SYSTEM_ADMIN,
   type DateChoice,
 } from "@/server/audit-kinds";
@@ -106,14 +107,18 @@ export default async function AuditLogPage({
     .from(members)
     .orderBy(asc(memberNameSql));
   const names = new Map(people.map((m) => [m.id, m]));
+  const whoMade = (e: (typeof result.data.entries)[number]): Row["who"] => {
+    if (e.actorKind !== "member") return { kind: e.actorKind };
+    // A member with entries can't be deleted, so every member entry has one.
+    const m = e.actorMemberId ? names.get(e.actorMemberId) : undefined;
+    if (!m) throw new Error(`Audit entry ${e.id} names no member.`);
+    return { kind: "member", name: memberName(m), initials: memberInitials(m) };
+  };
   const rows: Row[] = result.data.entries.map((e) => {
-    const who = e.actorMemberId ? names.get(e.actorMemberId) : undefined;
     return {
       id: e.id,
       when: formatChapterTime(e.at, timeZone, "MMM d, h:mm a"),
-      who: who
-        ? { name: memberName(who), initials: memberInitials(who) }
-        : null,
+      who: whoMade(e),
       summary: e.summary,
       recordKind: e.recordType.replace(/[-_]/g, " "),
       recordName: e.recordName,
@@ -130,6 +135,7 @@ export default async function AuditLogPage({
       timeZoneLabel={timeZoneSummary(timeZone)}
       people={[
         { value: SYSTEM_ADMIN, label: "System admin" },
+        { value: HQ, label: "HQ" },
         ...people.map((m) => ({ value: m.id, label: memberName(m) })),
       ]}
       filters={{ person, kind, dates, from, to }}

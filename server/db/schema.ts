@@ -18,6 +18,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
 
 // New tables go here; run `pnpm db:generate` to write the migration. Changes
@@ -481,11 +482,16 @@ export const auditLog = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
-    // Null only when a developer ran a command. A member with
-    // entries can't be deleted, so their changes never read as a developer's.
+    // Null when no member made the change; actorKind says who did. A member
+    // with entries can't be deleted, so their changes never lose their name.
     actorMemberId: uuid("actor_member_id").references(() => members.id, {
       onDelete: "restrict",
     }),
+    // Who made the change: a member, the system admin, a developer's command
+    // or HQ itself (a timed rule). Null only on entries written by code from
+    // before this column, which named no one but a member; those read as
+    // the system admin, as they did then.
+    actorKind: text("actor_kind", { enum: ACTOR_KINDS }),
     action: text("action").notNull(),
     summary: text("summary").notNull(),
     recordType: text("record_type").notNull(),
@@ -495,6 +501,15 @@ export const auditLog = pgTable(
   (t) => [
     index("audit_log_at_idx").on(t.at),
     index("audit_log_record_idx").on(t.recordType, t.recordId),
+    check(
+      "audit_log_actor_kind",
+      sql`${t.actorKind} in ('member', 'system-admin', 'developer', 'hq')`,
+    ),
+    // A member's entry names the member; anyone else's names no member.
+    check(
+      "audit_log_actor_matches",
+      sql`${t.actorKind} is null or (${t.actorKind} = 'member') = (${t.actorMemberId} is not null)`,
+    ),
   ],
 );
 
