@@ -28,13 +28,16 @@ import { NeedsJavaScript } from "../needs-javascript";
 import { AdjustmentsBox } from "./adjust";
 import { loadAdjustable, loadAdjustments } from "./adjustments";
 import { AddCredit, CreditTab } from "./credit";
+import { ProgressTable } from "./progress";
+import { loadProgressTable } from "./progress-data";
 import { RequirementTabs } from "./tabs";
 
-// One requirement: its header, its Credit tab and its Required amounts tab
-// (what each account type owes, and members adjusted one by one). There's no
-// Progress tab yet. Officers with "Set requirements" or "Add credit by hand"
-// see it; Required amounts only the first, since it shows why one member's
-// amount was changed. Only a current term's requirement can be changed.
+// One requirement: its header and three tabs: Progress (everyone's progress
+// on it, the tab it opens on), Credit, and Required amounts (what each
+// account type owes, and members adjusted one by one). Officers with "Set
+// requirements" or "Add credit by hand" see it; Required amounts only the
+// first, since it shows why one member's amount was changed. Only a current
+// term's requirement can be changed.
 export const instant = false;
 
 type Props = {
@@ -76,12 +79,17 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   const cap = outsideCreditLine(r);
   const canAdd = adds && term.isCurrent;
   const tab =
-    sets && askedTab === "required-amounts" ? "required-amounts" : "credit";
+    sets && askedTab === "required-amounts"
+      ? "required-amounts"
+      : askedTab === "credit"
+        ? "credit"
+        : "progress";
   const viewer = canAdd ? await getRequestViewer() : null;
-  const [credits, { timeZone }, roster] = await Promise.all([
+  const [credits, { timeZone }, roster, progress] = await Promise.all([
     listCredits(db, { requirementId: r.id, termId: term.id }),
     getChapterSettings(db),
     viewer ? loadRoster(db, viewer) : null,
+    loadProgressTable(db, r),
   ]);
   const requirement = {
     id: r.id,
@@ -151,6 +159,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
       <div className="mt-4">
         <RequirementTabs
           tabs={[
+            { value: "progress", label: "Progress", count: progress.owing },
             { value: "credit", label: "Credit", count: credits.length },
             ...(sets
               ? [
@@ -164,7 +173,16 @@ export default async function RequirementPage({ params, searchParams }: Props) {
           value={tab}
         />
       </div>
-      {tab === "credit" ? (
+      {tab === "progress" ? (
+        <div role="tabpanel" aria-label="Progress">
+          <ProgressTable
+            requirement={{ id: r.id, name: r.name, kind: r.kind }}
+            members={progress.members}
+            types={progress.types}
+            linked={sets}
+          />
+        </div>
+      ) : tab === "credit" ? (
         <CreditTab
           requirement={requirement}
           credits={credits.map(({ createdAt, ...c }) => ({
