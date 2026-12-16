@@ -3,6 +3,7 @@ import {
   checkDatabaseHours,
   databaseHoursHandlers,
 } from "../database-hours.ts";
+import { checkMeterAlerts, meterAlertHandlers } from "../meter-alerts.ts";
 import type { Database } from "../db/index.ts";
 import {
   createBounceCheckHandler,
@@ -64,6 +65,8 @@ export const handlers: Handlers = {
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.
   ...databaseHoursHandlers(),
+  // The emails, jobs and storage alerts' emails.
+  ...meterAlertHandlers(),
   // The email when the nightly backup is overdue.
   ...backupOverdueHandlers(),
 };
@@ -92,4 +95,6 @@ export const dailyTasks: DailyTask[] = [
   createBounceCheckTask(),
   // The month's database hours against the free plan.
   checkDatabaseHours({ errors: createErrorClient(process.env) }),
+  // Emails, jobs and stored files against their limits.
+  checkMeterAlerts(),
 ];

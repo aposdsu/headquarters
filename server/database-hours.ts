@@ -1,21 +1,26 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
-import { eq, like } from "drizzle-orm";
+import { like } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
-import { accounts, chapterSettings, outbox } from "./db/schema.ts";
-import { sendEmails, type Email } from "./email/send.ts";
+import { outbox } from "./db/schema.ts";
 import type { ErrorClient } from "./errors.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
+import {
+  alertAddresses,
+  alertEmailHandlers,
+  getAlertSettings,
+  levelsReached,
+} from "./meter-alerts.ts";
 
 // The database-hours alert: Neon's free plan stops the database when the
 // month's hours run out, so the daily sweep reads the
 // month's compute hours from Neon's project details endpoint, the only usage
-// Neon's free plan reports, and emails the system admin and the advisor at 50%
-// and 80% of the month's hours, or once the month is on pace to run out.
+// Neon's free plan reports, and emails the people the system admin chose at the
+// chosen levels of the month's hours, or once the month is on pace to run out.
 
 const KIND = "database-hours-alert";
 export const FREE_CU_HOURS = 100;
@@ -30,18 +35,6 @@ const NeonProject = z.object({
     data_transfer_bytes: z.number().nonnegative(),
     consumption_period_start: z.string().datetime(),
   }),
-});
-
-const Payload = z.object({
-  jobKey: z.string().min(1),
-  emails: z.array(
-    z.object({
-      address: z.string().min(1),
-      subject: z.string(),
-      text: z.string(),
-      html: z.string(),
-    }),
-  ),
 });
 
 export type Usage = {
@@ -102,13 +95,6 @@ export function projectUsage(usage: Usage, at: Date) {
   return { monthEndHours, runsOutAt };
 }
 
-function levelReached(hours: number): 50 | 80 | null {
-  const percent = (hours / FREE_CU_HOURS) * 100;
-  if (percent >= 80) return 80;
-  if (percent >= 50) return 50;
-  return null;
-}
-
 const oneDecimal = (n: number) => (Math.round(n * 10) / 10).toString();
 
 // Placeholder copy, not yet worded by the designer.
@@ -149,6 +135,8 @@ export function checkDatabaseHours(deps: {
   env?: Record<string, string | undefined>;
 }): DailyTask {
   return async ({ db, qstash }) => {
+    const alert = (await getAlertSettings(db))["database-hours"];
+    if (!alert.on) return;
     let usage: Usage;
     try {
       usage = await readUsage(deps.fetch ?? fetch, deps.env ?? process.env);
@@ -160,7 +148,6 @@ export function checkDatabaseHours(deps: {
     }
     const at = now();
     const prefix = `${KIND}:${usage.periodStart.toISOString()}:`;
-    const level = levelReached(usage.hours);
     const onPace = projectUsage(usage, at).runsOutAt !== null;
 
     // What was already sent this month is the outbox rows queued for it.
@@ -172,33 +159,16 @@ export function checkDatabaseHours(deps: {
           .where(like(outbox.key, `${prefix}%`))
       ).map((row) => row.key.slice(prefix.length)),
     );
-    const newKeys: string[] = [];
-    if (level !== null && !sent.has(String(level))) {
-      newKeys.push(String(level));
-      // A jump straight past 50% to 80% sends once; 50% counts as sent too.
-      if (level === 80 && !sent.has("50")) newKeys.push("50");
-    }
-    if (onPace && !sent.has("pace")) newKeys.push("pace");
+    // A jump past both levels sends once, and both count as sent.
+    const newKeys = levelsReached(
+      alert,
+      (usage.hours / FREE_CU_HOURS) * 100,
+    ).filter((level) => !sent.has(level));
+    if (alert.pace && onPace && !sent.has("pace")) newKeys.push("pace");
     if (newKeys.length === 0) return;
 
     const { timeZone } = await getChapterSettings(db);
-    const [admins, advisor] = await Promise.all([
-      db
-        .select({ email: accounts.email })
-        .from(accounts)
-        .where(eq(accounts.isSystemAdmin, true)),
-      db
-        .select({ value: chapterSettings.value })
-        .from(chapterSettings)
-        .where(eq(chapterSettings.name, "advisorEmail")),
-    ]);
-    const addresses = [
-      ...new Set(
-        [...admins.map((a) => a.email), ...advisor.map((a) => a.value)]
-          .map((a) => a.trim())
-          .filter(Boolean),
-      ),
-    ];
+    const addresses = await alertAddresses(db, alert);
     const message = composeMessage(usage, at, timeZone);
     // One email per check, however many reasons apply: the first key carries
     // it and the others only record that their level or pace was handled.
@@ -223,23 +193,7 @@ export function checkDatabaseHours(deps: {
   };
 }
 
-/** Sends the alert's emails; a retried row skips whoever already got one. */
-export function databaseHoursHandlers(
+/** Sends the alert's emails. */
+export const databaseHoursHandlers = (
   deps: { google?: GoogleDeps } = {},
-): Handlers {
-  return {
-    [KIND]: async ({ payload, step, db }) => {
-      const { jobKey, emails } = Payload.parse(payload);
-      await step("send", async () => {
-        const list: Email[] = emails.map((e) => ({
-          kind: KIND,
-          to: { address: e.address },
-          subject: e.subject,
-          text: e.text,
-          html: e.html,
-        }));
-        await sendEmails({ db, jobKey, emails: list }, deps.google);
-      });
-    },
-  };
-}
+): Handlers => alertEmailHandlers(KIND, deps);
