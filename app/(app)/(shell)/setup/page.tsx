@@ -123,6 +123,7 @@ export default async function SetupPage() {
             </div>
             {/* The one Finish setup button: the sticky action bar on phones and tablets. */}
             <div
+              data-bottom-bar
               className={cn(
                 actionBar,
                 "max-lg:gap-3 lg:flex lg:flex-col lg:gap-2",

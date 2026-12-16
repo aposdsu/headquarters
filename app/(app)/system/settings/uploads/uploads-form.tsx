@@ -111,7 +111,7 @@ export function UploadsForm({ saved }: { saved: UploadSettings }) {
           })}
           {input("documentCapBytes", "Documents", {
             suffix: "MB",
-            hint: "10 MB to start.",
+            hint: "10 MB to start, at most 100.",
           })}
         </>,
       )}

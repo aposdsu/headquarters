@@ -8,6 +8,7 @@ import {
   memberAccountTypes,
   members,
   profileAnswers,
+  terms as chapterTerms,
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import {
@@ -480,6 +481,11 @@ async function exportReader(db: Database) {
   const terms = new Map(
     (fields.get("graduation-class")?.options ?? []).map((o) => [squash(o), o]),
   );
+  const classes = new Map(
+    (await db.select({ name: chapterTerms.name }).from(chapterTerms)).map(
+      (t) => [squash(t.name), t.name],
+    ),
+  );
   const passes = (key: string, value: string | null) => {
     const field = fields.get(key);
     return !!value && !!field && checkAnswer(field, value) === null;
@@ -503,8 +509,16 @@ async function exportReader(db: Database) {
       const upTo50 = (value: string) =>
         value && value.length <= 50 ? value : null;
       const birthday = keep("Birthday", p.birthday, exportDate(p.birthday));
+      // Kept either way: a class from before HQ's terms is still theirs.
+      const term = classes.get(squash(p.pnmClass));
+      if (p.pnmClass && !term) {
+        dropped.push(
+          `PNM class “${p.pnmClass}” isn't one of HQ's terms. It's kept as written.`,
+        );
+      }
       const columns = {
         apoonlineId: p.apoonlineId || null,
+        importedPnmClass: term ?? (p.pnmClass || null),
         preferredFirstName: keep(
           "Preferred first name",
           p.preferredFirstName,
