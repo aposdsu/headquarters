@@ -765,7 +765,7 @@ async function adjusted(
         lastName: members.lastName,
       })
       .from(members)
-      .where(eq(members.id, memberId)),
+      .where(and(eq(members.id, memberId), isNull(members.removedAt))),
   ]);
   if (!m) throw new NotFound("That member");
   return { id: r!.id, name: r!.name, memberName: memberName(m) };
