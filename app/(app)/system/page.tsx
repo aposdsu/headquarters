@@ -395,7 +395,7 @@ async function Jobs({ readings }: { readings: Readings }) {
     <DailyMeter
       name="Jobs run today"
       reading={jobs}
-      note={`Resets ${formatChapterTime(jobs.resetsAt, timeZone, "h:mm a")}`}
+      note={`Resets at ${formatChapterTime(jobs.resetsAt, timeZone, "h:mm a")}`}
       timeZone={timeZone}
     />
   );
