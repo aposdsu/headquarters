@@ -43,6 +43,8 @@ export const saveAlertSettings = defineSystemAction({
   }),
 });
 
+const BAD_EMAIL = "Enter an email address, like name@example.com.";
+
 // The advisor's email address, which alerts and the overdue backup email go to.
 // Clearing it removes the row, so nothing is sent to the advisor.
 export const saveAdvisorEmail = defineSystemAction({
@@ -51,13 +53,8 @@ export const saveAdvisorEmail = defineSystemAction({
     email: z
       .string()
       .trim()
-      .max(254, "Enter an email address, like name@example.com.")
-      .pipe(
-        z.union(
-          [z.literal(""), z.email()],
-          "Enter an email address, like name@example.com.",
-        ),
-      ),
+      .max(254, BAD_EMAIL)
+      .pipe(z.union([z.literal(""), z.email(BAD_EMAIL)], BAD_EMAIL)),
   }),
   run: async ({ tx, input: { email } }) => {
     const name = "advisorEmail";
