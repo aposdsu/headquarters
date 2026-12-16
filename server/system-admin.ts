@@ -49,6 +49,11 @@ export async function systemAdminRules(db: Database, ctx: HookContext) {
   // Better Auth's own setup is the system admin's. Members set up through
   // HQ's, which follows the system admin's rules (server/two-step-auth.ts).
   if (ctx.path === "/two-factor/enable") {
+    // Only an authenticator app: Better Auth would turn emailed codes on at
+    // once, with no code checked, so a password alone would finish setup.
+    if (body.method !== undefined && body.method !== "totp") {
+      throw new APIError("BAD_REQUEST");
+    }
     const session = await getSessionFromCtx(ctx);
     if (!session || !(await isSystemAdminAccount(db, session.user.id))) {
       throw new APIError("NOT_FOUND");

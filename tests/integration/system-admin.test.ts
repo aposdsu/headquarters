@@ -228,3 +228,23 @@ it("stops the system admin's sessions at once after a reset", async () => {
   await t.db.delete(sessions).where(eq(sessions.userId, admin.id));
   expect(await visit(cookie)).toBe("signed-out");
 });
+
+it("never lets the system admin finish setup without an authenticator code", async () => {
+  const { password } = await recoverSystemAdmin(t.db, { reset: true });
+  const cookie = cookiesFrom(
+    await post(
+      "/sign-in/email",
+      { email: "sysadmin@example.test", password },
+      { system: true },
+    ),
+  );
+  expect(await visit(cookie)).toBe("setup");
+  // Emailed codes would turn two-step sign-in on with no code checked.
+  const res = await post(
+    "/two-factor/enable",
+    { password, method: "otp" },
+    { cookie },
+  );
+  expect(res.status).toBe(400);
+  expect(await visit(cookie)).toBe("setup");
+});

@@ -22,7 +22,11 @@ import type { Database } from "./db/index.ts";
 import { twoFactors } from "./db/schema.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
 import { checkTotp, totpUri } from "./totp.ts";
-import { hasAuthenticatorApp, twoStepRule } from "./two-step.ts";
+import {
+  hasAuthenticatorApp,
+  twoStepRule,
+  type TwoStepRule,
+} from "./two-step.ts";
 
 // Members' two-step sign-in on top of Better Auth's twoFactor plugin. The
 // plugin asks for the code after a password; HQ adds what it doesn't do: the
@@ -69,12 +73,14 @@ export async function twoStepRules(db: Database, ctx: HookContext) {
       }
       return;
     }
-    // Emailed codes only while the rules allow them.
+    // Emailed codes while the rules allow them, and for a member who set up
+    // with only those, so they aren't locked out when the kinds change.
     case "/two-factor/send-otp":
     case "/two-factor/verify-otp": {
       const id = await askingAccount(ctx);
       const rule = id && (await twoStepRule(db, id));
-      if (!rule || rule.level === "off" || !rule.email) throw notFound();
+      if (!id || !rule || !(await mayEmailCodes(db, id, rule)))
+        throw notFound();
       return;
     }
     case "/two-factor/generate-backup-codes": {
@@ -88,6 +94,13 @@ export async function twoStepRules(db: Database, ctx: HookContext) {
 
 /** Where a sign-in goes when the rules require setting up first. */
 export const SETUP_PATH = "/two-step/setup";
+
+/** Whether an account may get emailed codes. */
+async function mayEmailCodes(db: Database, id: string, rule: TwoStepRule) {
+  if (rule.level === "off" || rule.systemAdmin) return false;
+  if (rule.email) return true;
+  return rule.setUp && !(await hasAuthenticatorApp(db, id));
+}
 
 /**
  * Better Auth's after hook for signing in with a password, before its
@@ -213,7 +226,7 @@ export function hqTwoStep(db: Database) {
           if (!id || !rule) throw new APIError("UNAUTHORIZED");
           return ctx.json({
             app: await hasAuthenticatorApp(db, id),
-            email: rule.level !== "off" && rule.email,
+            email: await mayEmailCodes(db, id, rule),
             to: maskEmail(rule.address),
           });
         },

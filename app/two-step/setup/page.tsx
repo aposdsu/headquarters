@@ -9,8 +9,8 @@ import { RequiredSetup } from "./required-setup";
 
 // Setting up two-step sign-in straight after signing in, when the system
 // admin's rules require it: until it's done the session opens nothing else.
-// Each visit starts setup again with a new key, made here so the page opens
-// with it.
+// Setup starts here, so the page opens with its key; opening it again within
+// a few minutes keeps the same key.
 
 export const metadata: Metadata = { title: "Set up two-step sign-in" };
 export const instant = false;
