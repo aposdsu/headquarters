@@ -67,6 +67,15 @@ export const FEATURES = [
     paths: ["/setup", "/settings/chapter"],
   },
   {
+    name: "family-tree",
+    label: "Family tree",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The family tree, Everyone in a family, Manage families, and bigs and littles on profiles",
+    // Under the roster's "/members"; the longer path wins.
+    paths: ["/members/family-tree"],
+  },
+  {
     name: "force-password-reset",
     label: "Force password reset",
     // Placeholder copy, not yet worded by the designer.
@@ -117,6 +126,15 @@ export const FEATURES = [
     paths: ["/groups"],
   },
   {
+    name: "member-timeline",
+    label: "Member timeline",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The timeline on a member's profile: when they joined, their account type and positions each term, and officers' private notes",
+    // A box on the profile, with no pages of its own.
+    paths: [],
+  },
+  {
     name: "notifications",
     label: "Notifications",
     // Placeholder copy, not yet worded by the designer.
@@ -136,6 +154,16 @@ export const FEATURES = [
     signedOut: true,
   },
   {
+    name: "apoonline-import",
+    label: "APOonline import",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Importing APOonline's member export: its columns recognised, its account types matched to HQ's, and members already imported found again",
+    // No pages of its own: it works on the import page, which Invitations
+    // switches.
+    paths: [],
+  },
+  {
     name: "roster",
     label: "Members",
     // Placeholder copy, not yet worded by the designer.
@@ -143,6 +171,16 @@ export const FEATURES = [
       "The Members page, member profiles and Edit profile, adding a member by hand, and the chapter's profile fields",
     // Your own profile is /profile (the account menu's "Your profile").
     paths: ["/members", "/profile", "/settings/chapter/profile-fields"],
+  },
+  {
+    name: "remove-members",
+    label: "Removing members",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Removing a member from the chapter after seeing what changes, the Removed tab, and restoring a removed member",
+    // The menu items live on a member's profile; the Removed tab is its own
+    // page under Membership (the longer path wins over the roster's).
+    paths: ["/members/removed"],
   },
   {
     name: "roles-and-grants",

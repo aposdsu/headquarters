@@ -4,12 +4,14 @@ import { refresh } from "next/cache";
 import type { Action } from "@/server/actions/define";
 import {
   addHolders,
+  addPositionOverride,
   createGroup,
   createPosition,
   deleteGroup,
   deletePosition,
   removeHolder,
   removePositionAccount,
+  removePositionOverride,
   renamePosition,
   setPositionAccount,
   setPositionHolders,
@@ -45,3 +47,7 @@ export const saveAccount = async (input: unknown) =>
   run(setPositionAccount, input);
 export const removeAccount = async (input: unknown) =>
   run(removePositionAccount, input);
+export const addOverride = async (input: unknown) =>
+  run(addPositionOverride, input);
+export const removeOverride = async (input: unknown) =>
+  run(removePositionOverride, input);

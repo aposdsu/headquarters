@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, Settings, User } from "lucide-react";
+import { ChevronsUpDown, KeyRound, LogOut, Settings, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { useShell } from "./nav";
 
 /** Ends the session with Better Auth, then opens the sign-in screen. */
-export function useSignOut() {
+export function useSignOut(onFail?: () => void) {
   const router = useRouter();
   const { systemAdmin } = useShell();
   return async () => {
@@ -22,17 +23,20 @@ export function useSignOut() {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{}",
-      // engineering-principles.md › Failure in the UI.
+      // A request that hangs counts as failed.
       signal: AbortSignal.timeout(15_000),
     }).then(
       (res) => res.ok,
       () => false,
     );
     if (!ended) {
-      // Placeholder copy, not yet worded by the designer, and a stand-in for
-      // an error toast, which isn't built yet: the session is still live, so
-      // stay on the page and say so.
-      window.alert("Couldn't sign out. Check your connection and try again.");
+      // The session is still live, so stay on the page and say so.
+      onFail?.();
+      toast.error("Couldn't sign out. Check your connection and try again.", {
+        id: "sign-out",
+        duration: Infinity,
+        closeButton: true,
+      });
       return;
     }
     router.replace(systemAdmin ? "/system/sign-in" : "/");
@@ -66,7 +70,7 @@ export function AccountMenu({
 }: {
   variant: "avatar" | "sidebar" | "strip";
 }) {
-  const { member, profileOn, systemAdmin } = useShell();
+  const { member, profileOn, permissionsHref, systemAdmin } = useShell();
   const signOut = useSignOut();
   return (
     // Not modal: a modal menu hides the rest of the page from screen readers
@@ -130,6 +134,14 @@ export function AccountMenu({
                 Settings
               </Link>
             </DropdownMenuItem>
+            {permissionsHref && (
+              <DropdownMenuItem asChild>
+                <Link href={permissionsHref}>
+                  <KeyRound aria-hidden />
+                  Your permissions
+                </Link>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
           </>
         )}

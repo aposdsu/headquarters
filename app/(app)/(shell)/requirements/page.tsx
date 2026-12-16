@@ -14,17 +14,17 @@ import {
   listRequirements,
   listTerms,
   type Requirement,
+  termTargets,
 } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
-import { capFigure, KIND_WORDS, outsideCreditLine } from "./figures";
+import { amountFigure, KIND_WORDS, outsideCreditLine } from "./figures";
 import { NeedsJavaScript } from "./needs-javascript";
 import { TermSelect } from "./term-select";
 
 // Manage requirements, behind `requirements`. There is no Tasks tab yet, so
-// for now the page is the requirements list with no tabs. Required amounts
-// and who's behind (progress) aren't tracked yet: until then the table shows
-// "–" and 0.
+// for now the page is the requirements list with no tabs. Who's behind
+// (progress) isn't tracked yet: until then the table shows 0.
 export const instant = false;
 
 type Props = { searchParams: Promise<{ term?: string }> };
@@ -32,7 +32,10 @@ type Props = { searchParams: Promise<{ term?: string }> };
 export default async function RequirementsPage({ searchParams }: Props) {
   await requireFeature("requirements");
   const access = await getRequestAccess();
-  if (!access || !can(access, "set-requirements")) {
+  // Officers who add credit by hand find each requirement's Credit tab here,
+  // but only "Set requirements" makes new ones.
+  const sets = Boolean(access && can(access, "set-requirements"));
+  if (!access || (!sets && !can(access, "add-credit-by-hand"))) {
     return (
       <Page title="Manage requirements" width="list">
         <NoPermission />
@@ -52,7 +55,7 @@ export default async function RequirementsPage({ searchParams }: Props) {
     <Page
       title="Manage requirements"
       width="list"
-      actions={editable && <NewRequirement />}
+      actions={editable && sets && <NewRequirement />}
     >
       <NeedsJavaScript />
       {term && (
@@ -66,7 +69,7 @@ export default async function RequirementsPage({ searchParams }: Props) {
         </div>
       )}
       <Suspense key={term?.id} fallback={<ListSkeleton />}>
-        <List termId={term?.id ?? null} editable={editable} />
+        <List termId={term?.id ?? null} editable={editable} sets={sets} />
       </Suspense>
     </Page>
   );
@@ -114,14 +117,24 @@ function ListSkeleton() {
 async function List({
   termId,
   editable,
+  sets,
 }: {
   termId: string | null;
   editable: boolean;
+  sets: boolean;
 }) {
-  const rows = termId ? await listRequirements(getDb(), termId) : [];
+  const db = getDb();
+  const [rows, targets] = termId
+    ? await Promise.all([listRequirements(db, termId), termTargets(db, termId)])
+    : [[], new Map<string, { accountType: string; amount: number }[]>()];
+  // "Potential New Member 10h", joined by the caller.
+  const required = (r: Requirement) =>
+    (targets.get(r.id) ?? []).map(
+      (t) => `${t.accountType} ${amountFigure(r.kind, t.amount)}`,
+    );
   // A past term's rows open the requirement as it was set for that term.
   const termQuery = editable || !termId ? "" : `?term=${termId}`;
-  if (!rows.length) return <Empty editable={editable} />;
+  if (!rows.length) return <Empty editable={editable && sets} />;
   return (
     <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
       <ul className="lg:hidden">
@@ -138,7 +151,9 @@ async function List({
               <span className="min-w-0 flex-1">
                 <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
                 <span className={cn("mt-1 block text-fg-muted", TYPE.small)}>
-                  {KIND_WORDS[r.kind]}
+                  {[KIND_WORDS[r.kind], required(r).join(", ")]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
                 {outsideCreditLine(r) && (
                   <span className={cn("block text-fg-muted", TYPE.small)}>
@@ -178,7 +193,11 @@ async function List({
                 </Link>
               </td>
               <td className="px-4 py-2">{KIND_WORDS[r.kind]}</td>
-              <td className="px-4 py-2 text-fg-muted">–</td>
+              <td className="px-4 py-2 tabular-nums">
+                {required(r).join(" · ") || (
+                  <span className="text-fg-muted">–</span>
+                )}
+              </td>
               <td className="px-4 py-2">
                 <OutsideCredit r={r} />
               </td>
@@ -203,7 +222,9 @@ function OutsideCredit({ r }: { r: Requirement }) {
   }
   if (r.kind === "percentage") return <span className="text-fg-muted">–</span>;
   if (r.cap === null) return <>No cap</>;
-  return <span className="tabular-nums">Up to {capFigure(r.kind, r.cap)}</span>;
+  return (
+    <span className="tabular-nums">Up to {amountFigure(r.kind, r.cap)}</span>
+  );
 }
 
 /** Empty state for a whole page: icon, title, one sentence, at most one button. */

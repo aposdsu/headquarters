@@ -1,4 +1,13 @@
-import { and, count, countDistinct, eq, gt, notInArray } from "drizzle-orm";
+import {
+  and,
+  count,
+  countDistinct,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  notInArray,
+} from "drizzle-orm";
 import { z } from "zod";
 import { parseDuration } from "../../lib/duration.ts";
 import {
@@ -6,16 +15,31 @@ import {
   REQUIREMENT_COLORS,
 } from "../../lib/requirement-colors.ts";
 import type { Database } from "../db/index.ts";
-import { now } from "../clock.ts";
 import {
+  accountTypes,
   credits,
   eventCredits,
   events,
+  memberAccountTypes,
+  members,
+  requirementOverrides,
   requirementParts,
   requirements,
+  requirementTargets,
   requirementTerms,
 } from "../db/schema.ts";
-import { currentTerm, KINDS, listRequirements } from "../requirements.ts";
+import { loadMemberNames, memberName } from "../members/name.ts";
+import {
+  chapterTypes,
+  currentTerm,
+  inChapter,
+  KINDS,
+  type Kind,
+  listRequirements,
+  ownTargets,
+} from "../requirements.ts";
+import { readAmount, resolveTargets } from "../../lib/targets.ts";
+import { now } from "../clock.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
 // Manage requirements. A requirement is made for the current term, and only
@@ -31,10 +55,91 @@ const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
 const KIND_LOCKED =
   "Members already have credit for it, so how it's counted can't change.";
 
+const REASON_ERROR = 'Say why, like "Studying abroad until April".';
+// Placeholder copy, not yet worded by the designer.
+const NOT_A_TYPE = "Required amounts can only be set for account types.";
+
 // The biggest count a cap can be; hours are bounded by parseDuration.
 const MAX_COUNT = 100_000;
 
 const part = z.string().trim().max(40);
+
+/** What was typed for each account type: empty or null for none of its own. */
+const targetList = z
+  .array(
+    z.object({
+      accountTypeId: z.uuid(),
+      amount: z.string().trim().max(40).nullish(),
+    }),
+  )
+  .max(100);
+
+type TypedTargets = z.output<typeof targetList>;
+
+/**
+ * The targets typed in the form as amounts by account type id, or refused
+ * for the targets field. A counter-only requirement has none.
+ */
+async function readTargets(
+  db: Database,
+  kind: Kind,
+  typed: TypedTargets,
+): Promise<Map<string, number>> {
+  const own = new Map<string, number>();
+  if (kind === "counter") return own;
+  const sent = typed.filter((t) => t.amount);
+  if (!sent.length) return own;
+  const types = await db
+    .select({ id: accountTypes.id, name: accountTypes.name })
+    .from(accountTypes)
+    .where(
+      and(
+        inArray(
+          accountTypes.id,
+          sent.map((t) => t.accountTypeId),
+        ),
+        isNull(accountTypes.deletedAt),
+      ),
+    );
+  const names = new Map(types.map((t) => [t.id, t.name]));
+  for (const t of sent) {
+    const name = names.get(t.accountTypeId);
+    if (!name) throw new InvalidInput("targets", NOT_A_TYPE);
+    const amount = readAmount(kind, t.amount!, name);
+    if (typeof amount === "object") {
+      throw new InvalidInput("targets", amount.error);
+    }
+    own.set(t.accountTypeId, amount);
+  }
+  return own;
+}
+
+/** Replaces a requirement's targets for a term with these. */
+async function saveTargets(
+  tx: Database,
+  requirementId: string,
+  termId: string,
+  own: Map<string, number>,
+) {
+  await tx
+    .delete(requirementTargets)
+    .where(
+      and(
+        eq(requirementTargets.requirementId, requirementId),
+        eq(requirementTargets.termId, termId),
+      ),
+    );
+  if (own.size) {
+    await tx.insert(requirementTargets).values(
+      [...own].map(([accountTypeId, amount]) => ({
+        requirementId,
+        termId,
+        accountTypeId,
+        amount,
+      })),
+    );
+  }
+}
 
 const fields = {
   name: z.string().trim().min(1, NAME_ERROR).max(80),
@@ -129,6 +234,7 @@ export const createRequirement = defineAction({
       id: z.uuid().optional(),
       ...fields,
       parts: z.array(part).max(20).default([]),
+      targets: targetList.optional(),
     })
     .transform(withCap),
   permission: PERMISSION,
@@ -171,6 +277,10 @@ export const createRequirement = defineAction({
         })),
       );
     }
+    if (input.targets) {
+      const own = await readTargets(tx, input.kind, input.targets);
+      await saveTargets(tx, saved.id, termId, own);
+    }
     return saved;
   },
   audit: audit("Created a requirement"),
@@ -192,6 +302,7 @@ export const updateRequirement = defineAction({
         .array(z.union([part, z.object({ id: z.uuid(), name: part })]))
         .max(20)
         .default([]),
+      targets: targetList.optional(),
     })
     .transform(withCap),
   permission: PERMISSION,
@@ -221,6 +332,20 @@ export const updateRequirement = defineAction({
       .returning({ id: requirements.id, name: requirements.name });
 
     await saveParts(tx, input.id, input.parts);
+    // Amounts and adjustments are in the kind's unit, so a new kind drops
+    // them in every term (it can only change before anyone has credit).
+    if (was.kind !== input.kind) {
+      await tx
+        .delete(requirementTargets)
+        .where(eq(requirementTargets.requirementId, input.id));
+      await tx
+        .delete(requirementOverrides)
+        .where(eq(requirementOverrides.requirementId, input.id));
+    }
+    if (input.targets || was.kind !== input.kind) {
+      const own = await readTargets(tx, input.kind, input.targets ?? []);
+      await saveTargets(tx, input.id, termId, own);
+    }
     return saved;
   },
   audit: audit("Changed a requirement"),
@@ -356,3 +481,328 @@ export const describeRequirementDelete = defineRead({
     return { credits: n, members, ...(await eventCounts(db, input.id)) };
   },
 });
+
+const targetsInput = z.object({ id: z.uuid(), targets: targetList });
+
+/**
+ * Sets what each account type owes for a requirement this term, replacing
+ * the term's whole set: a type left out, or sent empty, takes the amount of
+ * the type it builds on. Only account types can owe: groups and positions
+ * never add requirements.
+ */
+export const setRequirementTargets = defineAction({
+  name: "requirements.set-targets",
+  input: targetsInput,
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }): Promise<Saved> => {
+    const termId = await termNow(tx);
+    const was = await lockCurrent(tx, input.id, termId);
+    const own = await readTargets(tx, was.kind as Kind, input.targets);
+    await saveTargets(tx, input.id, termId, own);
+    const [saved] = await tx
+      .select({ id: requirements.id, name: requirements.name })
+      .from(requirements)
+      .where(eq(requirements.id, input.id));
+    return saved;
+  },
+  audit: audit("Changed required amounts"),
+});
+
+type Named = { id: string; name: string; initials: string };
+
+export type TargetChange = {
+  /** How many members would owe a different amount. */
+  members: number;
+  /** How it was counted, when the change counts it another way; `from` amounts are in its unit. */
+  wasKind?: Kind;
+  /** Members whose adjustment is removed because how it's counted changes. */
+  unadjusted?: Named[];
+  /** One row per account type whose own amount changes. */
+  changes: {
+    accountTypeId: string;
+    name: string;
+    /** Its own amount before and after, in the kind's unit; null for none. */
+    from: number | null;
+    to: number | null;
+    /** What its members owe before and after, from up its chain when it has none. */
+    owedFrom: number | null;
+    owedTo: number | null;
+    /** Its members this term who'd owe a different amount. */
+    members: Named[];
+    /** Members of types that take their amount from this one, who'd owe a different amount too. */
+    following: Named[];
+  }[];
+};
+
+/**
+ * Who saving these targets would change what they owe, for "Save new
+ * required amounts?". Members with an override owe the same either way, so
+ * they're left out of the rows; when how it's counted changes too, every
+ * override is dropped, so they're listed apart. Saves nothing.
+ */
+export const describeTargetChange = defineRead({
+  // `kind` is the form's, when it changes how the requirement is counted too.
+  input: targetsInput.extend({ kind: z.enum(KINDS).optional() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ db, input }): Promise<TargetChange> => {
+    const term = await currentTerm(db);
+    const [found] = term
+      ? await db
+          .select({ kind: requirements.kind })
+          .from(requirements)
+          .innerJoin(
+            requirementTerms,
+            and(
+              eq(requirementTerms.requirementId, requirements.id),
+              eq(requirementTerms.termId, term.id),
+            ),
+          )
+          .where(eq(requirements.id, input.id))
+      : [];
+    if (!term || !found)
+      throw new NotFound("That requirement in the current term");
+    const wasKind = found.kind as Kind;
+    const kindChanges = input.kind !== undefined && input.kind !== wasKind;
+    let after: Map<string, number>;
+    try {
+      after = await readTargets(db, input.kind ?? wasKind, input.targets);
+    } catch (error) {
+      // The form checks amounts before asking; an unreadable one changes nothing.
+      if (error instanceof InvalidInput) return { members: 0, changes: [] };
+      throw error;
+    }
+    const [types, before] = await Promise.all([
+      chapterTypes(db),
+      ownTargets(db, input.id, term.id),
+    ]);
+    const changed = types.filter((t) =>
+      kindChanges
+        ? before.has(t.id) || after.has(t.id)
+        : before.get(t.id) !== after.get(t.id),
+    );
+    const adjusted = kindChanges
+      ? await db
+          .select({ memberId: requirementOverrides.memberId })
+          .from(requirementOverrides)
+          .where(
+            and(
+              eq(requirementOverrides.requirementId, input.id),
+              eq(requirementOverrides.termId, term.id),
+            ),
+          )
+      : [];
+    if (!changed.length && !adjusted.length) {
+      return { members: 0, changes: [] };
+    }
+
+    const was = resolveTargets(types, before);
+    const will = resolveTargets(types, after);
+    const byId = new Map(types.map((t) => [t.id, t]));
+    const isChanged = new Set(changed.map((t) => t.id));
+    // The nearest changed type up a type's chain, itself included: the row its
+    // members are counted under.
+    const rowOf = (id: string): string | null => {
+      const seen = new Set<string>();
+      for (let at: string | null = id; at && !seen.has(at);) {
+        if (isChanged.has(at)) return at;
+        seen.add(at);
+        at = byId.get(at)?.buildsOnId ?? null;
+      }
+      return null;
+    };
+
+    const held = await db
+      .select({
+        memberId: memberAccountTypes.memberId,
+        accountTypeId: memberAccountTypes.accountTypeId,
+      })
+      .from(memberAccountTypes)
+      .leftJoin(
+        requirementOverrides,
+        and(
+          eq(requirementOverrides.memberId, memberAccountTypes.memberId),
+          eq(requirementOverrides.termId, memberAccountTypes.termId),
+          eq(requirementOverrides.requirementId, input.id),
+        ),
+      )
+      .where(
+        and(
+          eq(memberAccountTypes.termId, term.id),
+          isNull(requirementOverrides.memberId),
+          inChapter(db, memberAccountTypes.memberId),
+        ),
+      );
+    const names = await loadMemberNames(db, [
+      ...held.map((h) => h.memberId),
+      ...adjusted.map((a) => a.memberId),
+    ]);
+    const rows = new Map(
+      changed.map((t) => {
+        const i = types.indexOf(t);
+        return [
+          t.id,
+          {
+            accountTypeId: t.id,
+            name: t.name,
+            from: before.get(t.id) ?? null,
+            to: after.get(t.id) ?? null,
+            owedFrom: was[i]!.amount,
+            owedTo: will[i]!.amount,
+            members: [] as Named[],
+            following: [] as Named[],
+          },
+        ];
+      }),
+    );
+    const owed = (list: typeof was, typeId: string) =>
+      list.find((r) => r.accountTypeId === typeId)?.amount ?? null;
+    for (const h of held) {
+      const from = owed(was, h.accountTypeId);
+      const to = owed(will, h.accountTypeId);
+      if (kindChanges ? from === null && to === null : from === to) continue;
+      const row = rows.get(rowOf(h.accountTypeId) ?? "");
+      const name = names.get(h.memberId);
+      if (!row || !name) continue;
+      const m = { id: name.id, name: name.name, initials: name.initials };
+      if (row.accountTypeId === h.accountTypeId) row.members.push(m);
+      else row.following.push(m);
+    }
+    const byName = (a: Named, b: Named) => a.name.localeCompare(b.name);
+    const unadjusted = adjusted
+      .flatMap((a) => {
+        const m = names.get(a.memberId);
+        return m ? [{ id: m.id, name: m.name, initials: m.initials }] : [];
+      })
+      .sort(byName);
+    const changes = [...rows.values()].map((r) => ({
+      ...r,
+      members: r.members.sort(byName),
+      following: r.following.sort(byName),
+    }));
+    return {
+      members: changes.reduce(
+        (n, r) => n + r.members.length + r.following.length,
+        unadjusted.length,
+      ),
+      changes,
+      wasKind: kindChanges ? wasKind : undefined,
+      unadjusted: kindChanges ? unadjusted : undefined,
+    };
+  },
+});
+
+type Adjusted = { id: string; name: string; memberName: string };
+
+/**
+ * Sets what one member owes for a requirement this term in place of their
+ * account type's amount, with the reason, who set it and when. A second one
+ * replaces the first.
+ */
+export const setOverride = defineAction({
+  name: "requirements.set-override",
+  input: z.object({
+    requirementId: z.uuid(),
+    memberId: z.uuid(),
+    amount: z.string().trim().max(40),
+    reason: z.string().trim().min(1, REASON_ERROR).max(500),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }): Promise<Adjusted> => {
+    const termId = await termNow(tx);
+    const was = await lockCurrent(tx, input.requirementId, termId);
+    const amount = readAmount(was.kind as Kind, input.amount);
+    if (typeof amount === "object") {
+      throw new InvalidInput("amount", amount.error);
+    }
+    const who = await adjusted(tx, input.requirementId, input.memberId);
+    const values = {
+      amount,
+      reason: input.reason,
+      setByMemberId: actor.memberId,
+      setAt: now(),
+    };
+    await tx
+      .insert(requirementOverrides)
+      .values({
+        requirementId: input.requirementId,
+        termId,
+        memberId: input.memberId,
+        ...values,
+      })
+      .onConflictDoUpdate({
+        target: [
+          requirementOverrides.requirementId,
+          requirementOverrides.termId,
+          requirementOverrides.memberId,
+        ],
+        set: values,
+      });
+    return who;
+  },
+  // The reason stays out of the audit log: it's for officers who can set
+  // requirements, and the log is read more widely.
+  audit: (_input, r) => ({
+    summary: `Adjusted ${r.memberName}'s required amount`,
+    recordType: "requirement",
+    recordId: r.id,
+    recordName: r.name,
+  }),
+});
+
+/** Puts a member back on their account type's amount this term. */
+export const removeOverride = defineAction({
+  name: "requirements.remove-override",
+  input: z.object({ requirementId: z.uuid(), memberId: z.uuid() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }): Promise<Adjusted> => {
+    const termId = await termNow(tx);
+    await lockCurrent(tx, input.requirementId, termId);
+    const who = await adjusted(tx, input.requirementId, input.memberId);
+    const removed = await tx
+      .delete(requirementOverrides)
+      .where(
+        and(
+          eq(requirementOverrides.requirementId, input.requirementId),
+          eq(requirementOverrides.termId, termId),
+          eq(requirementOverrides.memberId, input.memberId),
+        ),
+      )
+      .returning({ memberId: requirementOverrides.memberId });
+    if (!removed.length) throw new NotFound("That adjustment");
+    return who;
+  },
+  audit: (_input, r) => ({
+    summary: `Removed the adjustment to ${r.memberName}'s required amount`,
+    recordType: "requirement",
+    recordId: r.id,
+    recordName: r.name,
+  }),
+});
+
+/** The requirement's name and the member's, for an override's audit entry. */
+async function adjusted(
+  tx: Database,
+  requirementId: string,
+  memberId: string,
+): Promise<Adjusted> {
+  const [[r], [m]] = await Promise.all([
+    tx
+      .select({ id: requirements.id, name: requirements.name })
+      .from(requirements)
+      .where(eq(requirements.id, requirementId)),
+    tx
+      .select({
+        firstName: members.firstName,
+        preferredFirstName: members.preferredFirstName,
+        lastName: members.lastName,
+      })
+      .from(members)
+      .where(eq(members.id, memberId)),
+  ]);
+  if (!m) throw new NotFound("That member");
+  return { id: r!.id, name: r!.name, memberName: memberName(m) };
+}

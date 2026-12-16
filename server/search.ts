@@ -199,6 +199,8 @@ async function findMembers(
           ilike(members.email, containing(text)),
         ),
         status ? eq(accountTypes.id, status) : undefined,
+        // Members removed from the chapter aren't in the roster to find.
+        isNull(members.removedAt),
       ),
     )
     .orderBy(asc(shownFirstNameSql), asc(members.lastName));

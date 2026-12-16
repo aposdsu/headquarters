@@ -11,7 +11,7 @@ window.CATALOG = (function () {
     ['fg-default', '#1F2328', '#F0F6FC', 'Titles and body text'], ['fg-muted', '#59636E', '#9198A1', 'Metadata, hints, placeholders'],
     ['link', '#0969DA', '#4493F8', 'Links'], ['accent-emphasis', '#0969DA', '#1F6FEB', 'Bell badge, selected checkboxes, meters, step indicator'],
     ['focus-ring', '#0969DA', '#1F6FEB', 'Keyboard focus ring'], ['button-primary', '#1F883D', '#238636', 'The one green button'],
-    ['button-primary-hover', '#1C8139', '#29903B', 'Green button hover'], ['button-danger', '#CF222E', '#DA3633', 'The final button of a confirmation'], ['button-danger-hover', '#A40E26', '#B62324', 'Red button hover (darker in both modes)'],
+    ['button-primary-hover', '#1C8139', '#196C2E', 'Green button hover'], ['button-danger', '#CF222E', '#DA3633', 'The final button of a confirmation'], ['button-danger-hover', '#A40E26', '#B62324', 'Red button hover (darker in both modes)'],
     ['button-default', '#F6F8FA', '#212830', 'Default buttons'], ['button-default-fg', '#25292E', '#F0F6FC', 'Default button text'],
     ['on-emphasis', '#FFFFFF', '#FFFFFF', 'Text on green, red and blue fills'], ['success-fg', '#1A7F37', '#3FB950', 'On pace, approved, saved'],
     ['attention-fg', '#9A6700', '#D29922', 'Waiting, due soon, clashes'], ['danger-fg', '#D1242F', '#FF6A69', 'Behind, overdue, errors'],

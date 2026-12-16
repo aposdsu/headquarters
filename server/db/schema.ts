@@ -61,6 +61,14 @@ export const members = pgTable(
     accountId: text("account_id")
       .unique()
       .references((): AnyPgColumn => accounts.id, { onDelete: "set null" }),
+    // When an officer removed them from the chapter: they can't sign in and
+    // leave the roster, while their name and history stay for reports.
+    // Restoring clears both.
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedByMemberId: uuid("removed_by_member_id").references(
+      (): AnyPgColumn => members.id,
+      { onDelete: "set null" },
+    ),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -438,6 +446,38 @@ export const grants = pgTable(
         t.memberId,
       )
       .nullsNotDistinct(),
+  ],
+);
+
+/**
+ * One permission added to or taken away from a single position's holders, on
+ * top of what its roles give. It has no term: it lasts until it's removed.
+ */
+export const positionOverrides = pgTable(
+  "position_overrides",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    positionId: uuid("position_id")
+      .notNull()
+      .references(() => positions.id, { onDelete: "cascade" }),
+    // A name from server/permissions/list.ts.
+    permission: text("permission").notNull(),
+    effect: text("effect", { enum: ["add", "take-away"] }).notNull(),
+    setByMemberId: uuid("set_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    setAt: timestamp("set_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "position_overrides_effect",
+      sql`${t.effect} in ('add', 'take-away')`,
+    ),
+    // Adding and taking away the same permission at once means nothing.
+    unique("position_overrides_once").on(t.positionId, t.permission),
   ],
 );
 
@@ -1043,6 +1083,66 @@ export const credits = pgTable(
 );
 
 /**
+ * What members of an account type owe for a requirement in a term, in the
+ * kind's unit (minutes for hours, a percentage from 1 to 100). A type with no
+ * row takes the amount of the type it builds on; with none there either, it
+ * doesn't owe the requirement.
+ */
+export const requirementTargets = pgTable(
+  "requirement_targets",
+  {
+    requirementId: uuid("requirement_id").notNull(),
+    termId: uuid("term_id").notNull(),
+    accountTypeId: uuid("account_type_id")
+      .notNull()
+      .references(() => accountTypes.id),
+    amount: integer("amount").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.requirementId, t.termId, t.accountTypeId] }),
+    foreignKey({
+      name: "requirement_targets_requirement_term_fk",
+      columns: [t.requirementId, t.termId],
+      foreignColumns: [requirementTerms.requirementId, requirementTerms.termId],
+    }).onDelete("cascade"),
+    check("requirement_targets_amount", sql`${t.amount} >= 0`),
+  ],
+);
+
+/**
+ * One member's own amount for a requirement in a term, in place of their
+ * account type's. The reason is for officers who can set requirements only.
+ */
+export const requirementOverrides = pgTable(
+  "requirement_overrides",
+  {
+    requirementId: uuid("requirement_id").notNull(),
+    termId: uuid("term_id").notNull(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    reason: text("reason").notNull(),
+    setByMemberId: uuid("set_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    setAt: timestamp("set_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.requirementId, t.termId, t.memberId] }),
+    foreignKey({
+      name: "requirement_overrides_requirement_term_fk",
+      columns: [t.requirementId, t.termId],
+      foreignColumns: [requirementTerms.requirementId, requirementTerms.termId],
+    }).onDelete("cascade"),
+    check("requirement_overrides_amount", sql`${t.amount} >= 0`),
+  ],
+);
+
+/**
  * The fields a profile shows, in the order it shows them. HQ's built-in
  * fields have a `key` and can't be renamed, moved or deleted; the chapter
  * adds its own after them.
@@ -1171,6 +1271,95 @@ export const officerTableViews = pgTable("officer_table_views", {
     .notNull()
     .default([]),
 });
+
+// The family tree. A family holds lines; a line is a member with no official
+// big and everyone below them through official links, so only who is whose big
+// and which family each line is in are stored.
+
+export const families = pgTable(
+  "families",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [uniqueIndex("families_name_unique").on(sql`lower(${t.name})`)],
+);
+
+export const familyLinks = pgTable(
+  "family_links",
+  {
+    bigId: uuid("big_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    littleId: uuid("little_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // An unofficial link is drawn, but changes neither family nor line.
+    official: boolean("official").notNull().default(true),
+    // The order links were made in: a member's line is that of their first
+    // official big.
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.bigId, t.littleId] }),
+    index("family_links_little_idx").on(t.littleId),
+    check("family_links_not_self", sql`${t.bigId} <> ${t.littleId}`),
+  ],
+);
+
+/** The family a line is in, by the member who starts it. No row: No family. */
+export const lineFamilies = pgTable("line_families", {
+  rootId: uuid("root_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  familyId: uuid("family_id")
+    .notNull()
+    .references(() => families.id, { onDelete: "cascade" }),
+});
+
+// The day a member's account type last changed part way through a term. No
+// row means they've had it since the term's start.
+export const memberAccountTypeChanges = pgTable(
+  "member_account_type_changes",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    changedOn: date("changed_on", { mode: "string" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.termId] })],
+);
+
+// Dated notes on a member's timeline, seen only by officers who manage the
+// roster. Never edited: a wrong one is deleted and written again.
+export const memberNotes = pgTable(
+  "member_notes",
+  {
+    // Made by the form, so a double submit saves one note.
+    id: uuid("id").primaryKey(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // Null once the officer who wrote it is no longer in HQ.
+    authorId: uuid("author_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    notedOn: date("noted_on", { mode: "string" }).notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("member_notes_member_idx").on(t.memberId)],
+);
 
 /** Where an event happens: a place or address as typed, or a call link, with an optional note. */
 export type EventLocation = { text: string; note: string | null };

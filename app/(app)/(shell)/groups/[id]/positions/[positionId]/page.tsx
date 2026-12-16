@@ -13,14 +13,17 @@ import {
   createdBy,
   deleteDetail,
   listGroups,
+  listPositionOverrides,
   pickerMembers,
 } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
+import { listGrants, listRoles } from "@/server/roles";
 import { listTerms, termForToday } from "@/server/terms";
 import { Page } from "../../../../../_shell/page-frame";
+import { grantLine } from "../../../../permissions/parts";
 import { NoPermission } from "../../../../settings/frame";
 import { Box, DetailGrid, Facts, MutedRow, plural } from "../../../parts";
 import {
@@ -29,10 +32,12 @@ import {
   PositionAccount,
   RenamePosition,
 } from "./position-parts";
+import { PositionPermissions } from "./position-permissions";
 
 // A position's page: who holds it this term and next, its own Google
-// account, and its actions. Its holders see it read only. Hand-overs and the
-// position's permissions come with their own features.
+// account, what it can do (the roles that reach it and its overrides, once
+// roles and grants are switched on), and its actions. Its holders see it
+// read only. Hand-overs come with their own feature.
 export const instant = false;
 
 type Props = { params: Promise<{ id: string; positionId: string }> };
@@ -72,7 +77,18 @@ export default async function PositionPage({ params }: Props) {
   const holds = [...position.holderIds, ...nextIds].includes(access.memberId);
   if (!manage && !holds) return denied;
 
-  const [names, impact, made, members, account, settings] = await Promise.all([
+  const rolesOn = await isOn(db, "roles-and-grants", access);
+  const [
+    names,
+    impact,
+    made,
+    members,
+    account,
+    settings,
+    overrides,
+    termGrants,
+    allRoles,
+  ] = await Promise.all([
     loadMemberNames(db, [...position.holderIds, ...nextIds]),
     term && manage ? deleteDetail(db, [position.id], term.id) : null,
     createdBy(db, "position", position.id),
@@ -85,7 +101,21 @@ export default async function PositionPage({ params }: Props) {
       .where(eq(positions.id, position.id))
       .then(([row]) => row?.email ?? null),
     getChapterSettings(db),
+    rolesOn ? listPositionOverrides(db, position.id) : [],
+    rolesOn && term ? listGrants(db, term.id) : [],
+    rolesOn ? listRoles(db) : [],
   ]);
+  // The grants that reach the position: its own, and its group's.
+  const reaching = termGrants.filter(
+    (g) =>
+      (g.holder.kind === "position" && g.holder.id === position.id) ||
+      (g.holder.kind === "group" && g.holder.id === group.id),
+  );
+  const givenBy: Record<string, string> = {};
+  for (const g of reaching) {
+    const role = allRoles.find((r) => r.id === g.roleId);
+    for (const p of role?.permissions ?? []) givenBy[p] ??= g.holder.name;
+  }
   // Whether they can follow a link to the Workspace domain field.
   const canSetDomain =
     can(access, "change-chapter-settings") &&
@@ -185,6 +215,30 @@ export default async function PositionPage({ params }: Props) {
               canSetDomain={canSetDomain}
               editable={manage}
             />
+            {rolesOn && (
+              <PositionPermissions
+                positionId={position.id}
+                positionName={position.name}
+                holderCount={position.holderIds.length}
+                roles={reaching.map((g) => ({
+                  id: g.id,
+                  roleId: g.roleId,
+                  roleName: g.roleName,
+                  meta: grantLine(g.holder, g.termName),
+                }))}
+                overrides={overrides.map((o) => ({
+                  id: o.id,
+                  permission: o.permission,
+                  effect: o.effect,
+                  meta: o.setBy
+                    ? `Set by ${o.setBy.name}, ${format(o.setAt, "MMM d")}`
+                    : // Placeholder copy, not yet worded by the designer: whoever set it is gone.
+                      `Set ${format(o.setAt, "MMM d")}`,
+                }))}
+                givenBy={givenBy}
+                editable={can(access, "change-permissions")}
+              />
+            )}
           </>
         }
         remove={
@@ -194,6 +248,7 @@ export default async function PositionPage({ params }: Props) {
               groupId={group.id}
               holders={impact.holders.map((m) => m.name)}
               grants={impact.grants}
+              overrides={overrides.length}
             />
           )
         }

@@ -77,6 +77,7 @@ export function OfficerTableView({
   self,
   canEdit,
   invitations,
+  removed,
   now,
 }: {
   table: OfficerTable;
@@ -89,6 +90,8 @@ export function OfficerTableView({
     waiting: number;
     statuses: { id: string; name: string }[];
   } | null;
+  /** The Removed tab's count, or null for someone who doesn't see it. */
+  removed: number | null;
   /** The server's time, for "in the last 30 days". */
   now: number;
 }) {
@@ -510,12 +513,16 @@ export function OfficerTableView({
                 },
               ]
             : []),
+          ...(removed === null
+            ? []
+            : [{ value: "removed", label: "Removed", count: removed }]),
         ]}
         value="members"
         onChange={(tab) => {
           if (tab === "members") return;
-          if (unsaved) setLeaveTo("/members/invitations");
-          else router.push("/members/invitations");
+          const to = `/members/${tab}`;
+          if (unsaved) setLeaveTo(to);
+          else router.push(to);
         }}
         className="border-b border-border-default max-md:-mx-4 max-md:px-4"
       />

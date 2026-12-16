@@ -156,7 +156,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         // "create-tasks" and "approve-form-answers" join for the Tasks tab
         // when tasks are built, so nobody is shown a page they can't use
         // until then.
-        anyOf: ["set-requirements"],
+        anyOf: ["set-requirements", "add-credit-by-hand"],
         feature: "requirements",
       },
       {
@@ -431,6 +431,7 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
   // Membership's tabs, whichever of them its menu entry opens.
   { label: "Membership", href: "/members/manage" },
   { label: "Membership", href: "/members/invitations" },
+  { label: "Membership", href: "/members/removed" },
 ];
 
 /**
@@ -440,6 +441,9 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 const SETTINGS_FORMS: readonly Page[] = [
   { label: "Account", href: "/settings/account" },
   { label: "Account types", href: "/settings/chapter/account-types" },
+  // And pages below a page that is itself below Members, longest first.
+  { label: "Families", href: "/members/family-tree/families" },
+  { label: "Family tree", href: "/members/family-tree" },
   { label: "Alerts", href: "/system/settings/alerts" },
 ];
 

@@ -23,6 +23,8 @@ export type PickableMember = {
   detail: string;
   /** For a picker of more than members: what it is. Members when left out. */
   kind?: PickableKind;
+  /** Shown but can't be chosen; `detail` says why. */
+  disabled?: boolean;
 };
 
 export type PickableKind = "account-type" | "group" | "position" | "member";
@@ -157,7 +159,7 @@ export function MemberSearch({
       setActive((a) => Math.min(Math.max(a + step, 0), shown.length - 1));
     } else if (e.key === "Enter" && open && shown[active]) {
       e.preventDefault();
-      onToggle(shown[active].id);
+      if (!shown[active].disabled) onToggle(shown[active].id);
     }
   }
 
@@ -201,12 +203,14 @@ export function MemberSearch({
               id={optionId(i)}
               role="option"
               aria-selected={picked}
+              aria-disabled={m.disabled || undefined}
               // Keeps focus in the field, so typing carries on after a click.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onToggle(m.id)}
+              onClick={() => !m.disabled && onToggle(m.id)}
               className={cn(
                 "flex min-h-14 cursor-pointer items-center gap-3 px-4 lg:min-h-10 lg:gap-2",
                 i === active && "bg-control-hover",
+                m.disabled && "cursor-not-allowed opacity-50",
               )}
             >
               {!single && (
@@ -302,11 +306,14 @@ export function MemberPicker({
   label,
   title,
   noMatchHint,
+  chosenDetail = false,
   placeholder,
 }: {
   members: PickableMember[];
   chosen: string[];
   onChange: (ids: string[]) => void;
+  /** Shows each chosen one's detail line in place of "Member". */
+  chosenDetail?: boolean;
   /** The field's accessible name. */
   label: string;
   /** The phone sheet's title. */
@@ -383,6 +390,7 @@ export function MemberPicker({
       <ChosenList
         members={members.filter((m) => chosen.includes(m.id))}
         onRemove={toggle}
+        detail={chosenDetail}
       />
     </div>
   );
@@ -415,9 +423,11 @@ export function PickerFooter({
 export function ChosenList({
   members,
   onRemove,
+  detail = false,
 }: {
   members: PickableMember[];
   onRemove: (id: string) => void;
+  detail?: boolean;
 }) {
   const [all, setAll] = useState(false);
   if (!members.length) return null;
@@ -435,7 +445,7 @@ export function ChosenList({
               {m.name}
             </span>
             <span className={cn("block text-fg-muted", TYPE.small)}>
-              {m.kind ? m.detail : "Member"}
+              {detail || m.kind ? m.detail : "Member"}
             </span>
           </span>
           <Button
@@ -467,7 +477,8 @@ export function ChosenList({
 /**
  * Choosing one: the search field, then once chosen the field shows the
  * choice (a 24px avatar and the name) with an x to clear it. Popover under
- * the field on tablet and desktop, a sheet on phones.
+ * the field on tablet and desktop, a sheet on phones. Inside a dialog, which
+ * is already a sheet on phones, the results open under the field there too.
  */
 export function PickOne({
   id,
@@ -480,6 +491,7 @@ export function PickOne({
   noMatch,
   error,
   describedBy,
+  inDialog = false,
 }: {
   id: string;
   items: PickableMember[];
@@ -494,6 +506,8 @@ export function PickOne({
   /** The field's error, which turns its border red. */
   error?: string;
   describedBy?: string;
+  /** In a dialog: no second sheet on phones. */
+  inDialog?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -553,7 +567,8 @@ export function PickOne({
         ? { autoFocus: true }
         : {
             open,
-            onOpen: () => !window.matchMedia(PHONE).matches && setOpen(true),
+            onOpen: () =>
+              (inDialog || !window.matchMedia(PHONE).matches) && setOpen(true),
             onClose: () => setOpen(false),
             floating: true,
           })}
@@ -567,7 +582,7 @@ export function PickOne({
         id={id}
         aria-describedby={describedBy}
         onPointerDownCapture={(e) => {
-          if (window.matchMedia(PHONE).matches) {
+          if (!inDialog && window.matchMedia(PHONE).matches) {
             e.preventDefault();
             setSheet(true);
           }

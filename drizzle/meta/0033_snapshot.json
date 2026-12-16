@@ -1,5 +1,5 @@
 {
-  "id": "343597b5-5bf4-4ba0-9539-ed35ac069f8c",
+  "id": "2984c186-7e34-4d77-8d6e-4c0f744719e4",
   "prevId": "ac53a4fa-a85c-4706-b4cd-f89359455fe4",
   "version": "7",
   "dialect": "postgresql",
@@ -672,399 +672,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.event_chairs": {
-      "name": "event_chairs",
-      "schema": "",
-      "columns": {
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "volunteered": {
-          "name": "volunteered",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        }
-      },
-      "indexes": {
-        "event_chairs_member_idx": {
-          "name": "event_chairs_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "event_chairs_event_id_events_id_fk": {
-          "name": "event_chairs_event_id_events_id_fk",
-          "tableFrom": "event_chairs",
-          "tableTo": "events",
-          "columnsFrom": ["event_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_chairs_member_id_members_id_fk": {
-          "name": "event_chairs_member_id_members_id_fk",
-          "tableFrom": "event_chairs",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "event_chairs_event_id_member_id_pk": {
-          "name": "event_chairs_event_id_member_id_pk",
-          "columns": ["event_id", "member_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.event_credits": {
-      "name": "event_credits",
-      "schema": "",
-      "columns": {
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requirement_id": {
-          "name": "requirement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "event_credits_requirement_idx": {
-          "name": "event_credits_requirement_idx",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "event_credits_event_id_events_id_fk": {
-          "name": "event_credits_event_id_events_id_fk",
-          "tableFrom": "event_credits",
-          "tableTo": "events",
-          "columnsFrom": ["event_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_credits_requirement_id_requirements_id_fk": {
-          "name": "event_credits_requirement_id_requirements_id_fk",
-          "tableFrom": "event_credits",
-          "tableTo": "requirements",
-          "columnsFrom": ["requirement_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "event_credits_event_id_kind_position_pk": {
-          "name": "event_credits_event_id_kind_position_pk",
-          "columns": ["event_id", "kind", "position"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "event_credits_kind": {
-          "name": "event_credits_kind",
-          "value": "\"event_credits\".\"kind\" in ('attending', 'running', 'driving')"
-        },
-        "event_credits_amount": {
-          "name": "event_credits_amount",
-          "value": "\"event_credits\".\"amount\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.event_sign_ups": {
-      "name": "event_sign_ups",
-      "schema": "",
-      "columns": {
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "event_sign_ups_member_idx": {
-          "name": "event_sign_ups_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "event_sign_ups_event_id_events_id_fk": {
-          "name": "event_sign_ups_event_id_events_id_fk",
-          "tableFrom": "event_sign_ups",
-          "tableTo": "events",
-          "columnsFrom": ["event_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_sign_ups_member_id_members_id_fk": {
-          "name": "event_sign_ups_member_id_members_id_fk",
-          "tableFrom": "event_sign_ups",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "event_sign_ups_event_id_member_id_pk": {
-          "name": "event_sign_ups_event_id_member_id_pk",
-          "columns": ["event_id", "member_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.events": {
-      "name": "events",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "all_day": {
-          "name": "all_day",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "locations": {
-          "name": "locations",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "organiser_member_id": {
-          "name": "organiser_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "volunteer_chairs": {
-          "name": "volunteer_chairs",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attendance_limit": {
-          "name": "attendance_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sign_ups_open_at": {
-          "name": "sign_ups_open_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sign_ups_lock_at": {
-          "name": "sign_ups_lock_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_member_id": {
-          "name": "created_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "events_starts_at_idx": {
-          "name": "events_starts_at_idx",
-          "columns": [
-            {
-              "expression": "starts_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "events_organiser_member_id_members_id_fk": {
-          "name": "events_organiser_member_id_members_id_fk",
-          "tableFrom": "events",
-          "tableTo": "members",
-          "columnsFrom": ["organiser_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "events_created_by_member_id_members_id_fk": {
-          "name": "events_created_by_member_id_members_id_fk",
-          "tableFrom": "events",
-          "tableTo": "members",
-          "columnsFrom": ["created_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "events_times": {
-          "name": "events_times",
-          "value": "\"events\".\"ends_at\" > \"events\".\"starts_at\""
-        },
-        "events_volunteer_chairs": {
-          "name": "events_volunteer_chairs",
-          "value": "\"events\".\"volunteer_chairs\" is null or \"events\".\"volunteer_chairs\" > 0"
-        },
-        "events_attendance_limit": {
-          "name": "events_attendance_limit",
-          "value": "\"events\".\"attendance_limit\" is null or \"events\".\"attendance_limit\" > 0"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.feature_switch_audience": {
@@ -2532,6 +2139,87 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.position_overrides": {
+      "name": "position_overrides",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "position_id": {
+          "name": "position_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission": {
+          "name": "permission",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effect": {
+          "name": "effect",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by_member_id": {
+          "name": "set_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "set_at": {
+          "name": "set_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "position_overrides_position_id_positions_id_fk": {
+          "name": "position_overrides_position_id_positions_id_fk",
+          "tableFrom": "position_overrides",
+          "tableTo": "positions",
+          "columnsFrom": ["position_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "position_overrides_set_by_member_id_members_id_fk": {
+          "name": "position_overrides_set_by_member_id_members_id_fk",
+          "tableFrom": "position_overrides",
+          "tableTo": "members",
+          "columnsFrom": ["set_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "position_overrides_once": {
+          "name": "position_overrides_once",
+          "nullsNotDistinct": false,
+          "columns": ["position_id", "permission"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "position_overrides_effect": {
+          "name": "position_overrides_effect",
+          "value": "\"position_overrides\".\"effect\" in ('add', 'take-away')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.positions": {

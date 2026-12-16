@@ -397,7 +397,7 @@
     if (v === 1) {
       var people = st.none ? [] : was === 1 ? [['users', 'Testers', 'Group · 6 people']].concat(s[0] === 'reports' ? [['briefcase', 'VP Service', 'Position · Diego Flores']] : s[0] === 'blog' ? [['@df', 'Diego Flores', 'Active']] : []) : [['users', 'Testers', 'Group · 6 people']];
       var n = s[5] || 6;
-      radios += '<div class="ad-fsw-who">' + U.input({ icon: 'search', ph: 'Add people, groups, positions or account types', state: st.none ? 'error' : '' }) +
+      radios += '<div class="ad-fsw-who">' + U.input({ icon: 'search', ph: 'Add who sees it', state: st.none ? 'error' : '' }) +
         (st.none ? '<div class="f-err">Choose at least one person, group, position or account type.</div>' : '<div class="box" style="margin-top:8px">' + people.map(function (p) {
           var lead = p[0].charAt(0) === '@' ? U.av(who(p[0].slice(1)), d ? 24 : 32) : U.av(null, d ? 24 : 32, { icon: p[0] });
           return U.chosen({ lead: lead, name: p[1], meta: p[2] }).replace('aria-label="Remove ' + p[1] + '"', 'aria-label="Remove ' + p[1] + '"' + (people.length === 1 ? ' data-act="rs:fswitch:none:true"' : ''));

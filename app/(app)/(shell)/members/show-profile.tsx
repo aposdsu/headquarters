@@ -3,7 +3,10 @@ import { z } from "zod";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { loadProfile } from "@/server/members/roster";
+import { removalImpact } from "@/server/members/removal";
+import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { audienceNames } from "@/server/profile-fields";
+import { profileFamily } from "@/server/family-tree";
 import { isOn } from "@/server/features/check";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
@@ -13,7 +16,10 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { getPendingEmailChange, hasGoogleSignIn } from "@/server/email-change";
 import { and, eq } from "drizzle-orm";
 import type { SignInEmail } from "./change-sign-in-email";
+import type { ForceResetOffer } from "./member-menu";
+import type { RemoveOffer } from "./remove-member";
 import { MemberProfile } from "./profile";
+import { MemberTimeline } from "./timeline";
 
 /** A member's profile page, for `/members/{id}` and the member's own `/profile`. */
 export async function showProfile(memberId: string | null) {
@@ -22,19 +28,32 @@ export async function showProfile(memberId: string | null) {
   if (!id.success) notFound();
   const viewer = await getRequestViewer();
   if (!viewer) notFound();
-  const profile = await loadProfile(getDb(), id.data, viewer);
+  const db = getDb();
+  const profile = await loadProfile(db, id.data, viewer);
   if (!profile) notFound();
-  // Officers who may force a reset see it on other members' profiles.
   const access = await getRequestAccess();
-  let forceReset:
-    { googleOnly: boolean; signIn: SignInEmail | null } | undefined;
+  const other = !!access && access.memberId !== profile.id;
+  const mayRemove =
+    !!access &&
+    other &&
+    can(access, "remove-members") &&
+    (await isOn(db, "remove-members", access));
+  // A removed member's profile is for officers who manage the roster or
+  // remove members; to everyone else it doesn't exist.
+  if (profile.removed && !viewer.managesRoster && !mayRemove) notFound();
+  const { timeZone } = await getChapterSettings(db);
+
+  // The "…" menu's items, each with its permission and switch, and none for
+  // a removed member until they're restored.
+  let forceReset: ForceResetOffer | undefined;
   if (
     access &&
-    access.memberId !== profile.id &&
+    other &&
+    !profile.removed &&
     can(access, "force-a-password-reset") &&
-    (await isOn(getDb(), "force-password-reset", access))
+    (await isOn(db, "force-password-reset", access))
   ) {
-    const [password] = await getDb()
+    const [password] = await db
       .select({ id: signInMethods.id })
       .from(members)
       .innerJoin(
@@ -50,15 +69,56 @@ export async function showProfile(memberId: string | null) {
       signIn: await signInEmail(profile.id),
     };
   }
+  // Their permissions: your own, or anyone's if you can change them.
+  const permissionsHref =
+    access &&
+    (access.memberId === profile.id || can(access, "change-permissions")) &&
+    (await isOn(getDb(), "roles-and-grants", access))
+      ? `/members/${profile.id}/permissions`
+      : undefined;
+  let remove: RemoveOffer | undefined;
+  if (mayRemove && !profile.removed) {
+    const [impact, who] = await Promise.all([
+      removalImpact(db, profile.id),
+      whoCanChangePermissions(db),
+    ]);
+    remove = { impact, lastAdmin: who.size === 1 && who.has(profile.id) };
+  }
+  const timelineOn = await isOn(getDb(), "member-timeline", access);
   return (
     <MemberProfile
+      permissionsHref={permissionsHref}
+      family={
+        access && (await isOn(getDb(), "family-tree", access))
+          ? await profileFamily(getDb(), profile.id)
+          : undefined
+      }
       forceReset={forceReset}
+      remove={remove}
+      removed={
+        profile.removed && {
+          on: formatChapterTime(profile.removed.at, timeZone, "MMM d"),
+          by: profile.removed.by,
+          canRestore: mayRemove,
+        }
+      }
+      timeline={
+        timelineOn && (
+          <MemberTimeline
+            // A new member's page starts collapsed, with no dialog open.
+            key={profile.id}
+            memberId={profile.id}
+            firstName={profile.firstName}
+            managesRoster={viewer.managesRoster}
+          />
+        )
+      }
       profile={profile}
       viewer={{
         isSelf: viewer.memberId === profile.id,
         managesRoster: viewer.managesRoster,
       }}
-      audienceNames={await audienceNames(getDb(), profile.fields)}
+      audienceNames={await audienceNames(db, profile.fields)}
     />
   );
 }

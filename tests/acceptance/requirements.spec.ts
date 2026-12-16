@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import { textContrast } from "./contrast-helpers";
 
 // Requirements, screens: /requirements (the list), /requirements/new
 // and /requirements/{id}/edit (the form). The server rules, the duration parsing, the
@@ -416,4 +417,22 @@ test("Confirm a member with other permissions (a Service Chair) but not 'set req
 }) => {
   await signIn(context, "sam.okafor@example.test"); // Service Chair: Chair role (create tasks), not set requirements
   await expectRefused(page, "/requirements/new");
+});
+
+test("Confirm the delete requirement button's text is readable in dark mode, resting and hovered", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  await makeOne(page, `Readable ${tag()}`);
+  await page.goto(page.url().replace(/\/?$/, "") + "/edit");
+  const remove = page.getByRole("button", { name: "Delete requirement…" });
+  await expect(remove).toBeVisible();
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect
+    .soft(await textContrast(remove), "resting")
+    .toBeGreaterThanOrEqual(4.5);
+  await remove.hover();
+  expect(await textContrast(remove), "hovered").toBeGreaterThanOrEqual(4.5);
+  await shot(page, testInfo, "dark-delete-requirement");
 });

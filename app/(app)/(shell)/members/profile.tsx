@@ -1,4 +1,12 @@
-import { Cake, Mail, Pencil, Phone } from "lucide-react";
+import {
+  Cake,
+  ChevronRight,
+  KeyRound,
+  Mail,
+  Network,
+  Pencil,
+  Phone,
+} from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -14,8 +22,9 @@ import {
   whoCanSee,
   type ShownField,
 } from "@/server/profile-fields";
-import type { SignInEmail } from "./change-sign-in-email";
-import { ForceResetMenu } from "./force-reset";
+import { Flash } from "@/components/ui/flash";
+import { MemberMenu, type ForceResetOffer } from "./member-menu";
+import { RestoreButton, type RemoveOffer } from "./remove-member";
 import { CopyButton, WhoCanSee } from "./profile-parts";
 
 // Phones: a centred header, Edit profile, then the About, Contact and Positions boxes. Tablet and desktop:
@@ -42,16 +51,32 @@ export function MemberProfile({
   viewer,
   audienceNames,
   forceReset,
+  permissionsHref,
+  remove,
+  removed,
+  timeline,
+  family,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
   /** Who sees each field shown to "some" people, by field id. */
   audienceNames: Record<string, string>;
-  /** Set for officers who may force a password reset: the "…" menu. */
-  forceReset?: { googleOnly: boolean; signIn: SignInEmail | null };
+  /** Set for whoever may see where this member's permissions come from. */
+  permissionsHref?: string;
+  /** Set for officers who may force a password reset: in the "…" menu. */
+  forceReset?: ForceResetOffer;
+  /** Set for officers who may remove members: in the "…" menu. */
+  remove?: RemoveOffer;
+  /** Set when they're removed from the chapter: when ("Mar 15"), by whom, and whether the viewer may restore them. */
+  removed?: { on: string; by: string | null; canRestore: boolean } | null;
+  /** The Timeline box, the last one; left out while its switch is off. */
+  timeline?: ReactNode;
+  /** Set while the family tree is on for the viewer. */
+  family?: { line: string; bigs: string[] };
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
-  const canEdit = viewer.isSelf || viewer.managesRoster;
+  // A removed member's profile can't be edited until they're restored.
+  const canEdit = !removed && (viewer.isSelf || viewer.managesRoster);
   const byKey = new Map(p.fields.map((f) => [f.key, f]));
   /** The eye after a value, on the member's own profile only. */
   const eye = (field: ShownField | undefined) => {
@@ -114,6 +139,18 @@ export function MemberProfile({
           {birthday}
           {eye(byKey.get("birthday"))}
         </span>
+      </Fact>
+    ),
+    permissionsHref && (
+      <Fact key="permissions" icon={<KeyRound aria-hidden />}>
+        <Link
+          href={permissionsHref}
+          prefetch={false}
+          className="flex min-h-11 flex-1 items-center justify-between text-link"
+        >
+          Permissions
+          <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+        </Link>
       </Fact>
     ),
   ].filter(Boolean);
@@ -204,8 +241,9 @@ export function MemberProfile({
               {eye(byKey.get("pronouns"))}
             </p>
           )}
-          {(p.status || p.positions.length > 0) && (
+          {(removed || p.status || p.positions.length > 0) && (
             <p className="mt-2 flex flex-wrap justify-center gap-2">
+              {removed && <StatusLabel>Removed</StatusLabel>}
               {p.status && <StatusLabel>{p.status.name}</StatusLabel>}
               {p.positions.map((name) => (
                 <StatusLabel key={name}>{name}</StatusLabel>
@@ -213,16 +251,30 @@ export function MemberProfile({
             </p>
           )}
         </header>
-        {(edit || forceReset) && (
+        {removed && (
+          <Flash
+            variant="info"
+            className={RIGHT}
+            action={
+              removed.canRestore && (
+                <RestoreButton memberId={p.id} name={p.name} />
+              )
+            }
+          >
+            Removed from the chapter {removed.on}
+            {removed.by && ` by ${removed.by}`}.
+          </Flash>
+        )}
+        {(edit || forceReset || remove) && (
           <div className={cn("flex gap-2", LEFT)}>
             {edit && <div className="min-w-0 flex-1">{edit}</div>}
-            {forceReset && (
-              <ForceResetMenu
+            {(forceReset || remove) && (
+              <MemberMenu
                 memberId={p.id}
                 name={p.name}
                 firstName={p.firstName}
-                googleOnly={forceReset.googleOnly}
-                signIn={forceReset.signIn}
+                forceReset={forceReset}
+                remove={remove}
               />
             )}
           </div>
@@ -236,7 +288,28 @@ export function MemberProfile({
             </ul>
           </Box>
         )}
+        {family && (
+          // Opens the tree on this member.
+          <Link
+            href={`/members/family-tree?member=${p.id}`}
+            className={cn(
+              "flex min-h-11 items-center gap-3 rounded-md border border-border-default bg-canvas px-4 py-2 hover:bg-control-hover md:border-0 md:bg-transparent md:px-0",
+              LEFT,
+            )}
+          >
+            <Network aria-hidden className="size-4 shrink-0 text-fg-muted" />
+            <span className="min-w-0">
+              <span className="block text-link">{family.line}</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {family.bigs.length === 0
+                  ? "No big on record"
+                  : `${family.bigs.length > 1 ? "Bigs" : "Big"}: ${family.bigs.join(", ")}`}
+              </span>
+            </span>
+          </Link>
+        )}
         {positions}
+        {timeline && <div className={RIGHT}>{timeline}</div>}
       </div>
     </Page>
   );
