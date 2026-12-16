@@ -26,7 +26,10 @@ import { invitationsOpen } from "@/server/onboarding";
 import { newCount } from "@/server/notifications/read";
 import { can } from "@/server/permissions/check";
 import { setupFinished } from "@/server/setup";
-import { memberSeesSystemPage } from "@/server/system-access";
+import {
+  memberChangesSwitches,
+  memberSeesSystemPage,
+} from "@/server/system-access";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
@@ -105,6 +108,8 @@ export async function loadShell(): Promise<Shell | null> {
         isOn: (f) => on.has(f),
         canSeeSystemPage:
           access.isAdmin && (await memberSeesSystemPage(db, actor.memberId)),
+        canChangeSwitches:
+          access.isAdmin && (await memberChangesSwitches(db, actor.memberId)),
         setupPending:
           access.isAdmin &&
           on.has("chapter-setup") &&

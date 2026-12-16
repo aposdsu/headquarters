@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
-import { admins, members } from "../db/schema.ts";
+import { admins, members, systemGrants } from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import {
   defineAction,
@@ -49,6 +49,9 @@ async function take(tx: Database, memberId: string): Promise<Changed> {
     .where(eq(admins.memberId, memberId))
     .returning({ memberId: admins.memberId });
   if (!gone.length) throw new NotFound("That admin");
+  // What the system admin gave them goes too, so being made an admin again
+  // doesn't bring it back.
+  await tx.delete(systemGrants).where(eq(systemGrants.memberId, memberId));
   return { id: memberId, name, changed: true };
 }
 
