@@ -378,4 +378,47 @@ describe("last-admin protection", () => {
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(await w.has(holder.id, "change-permissions")).toBe(true);
   });
+
+  it("Confirm adding the only person who can change permissions to a position whose override takes it away is refused with the last-admin message and nothing changes", async () => {
+    const w = await world();
+    await w.db.$client.query(`delete from admins`);
+    await w.insert(w.s.featureSwitches, {
+      name: "groups-and-positions",
+      state: "everyone",
+    });
+    const person = await w.member();
+    const role = await w.role("Keys", [
+      "change-permissions",
+      "manage-groups-and-positions",
+    ]);
+    await w.grantTo(role.id, { memberId: person.id });
+    const g = await w.group();
+    const x = await w.position(g.id);
+    await w.insert(w.s.positionOverrides, {
+      positionId: x.id,
+      permission: "change-permissions",
+      effect: "take-away",
+      setByMemberId: person.id,
+    });
+    expect(await w.has(person.id, "change-permissions")).toBe(true);
+    const holdersBefore = (await w.db.select().from(w.s.positionHolders))
+      .length;
+    const before = await w.auditCount();
+
+    const r = await w.groupActions.addHolders(
+      w.db,
+      { memberId: person.id },
+      { positionId: x.id, termId: w.spring.id, memberIds: [person.id] },
+    );
+
+    expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+    const text = JSON.stringify(r.fieldErrors);
+    expect(text).toContain(LINE_1(person.name));
+    expect(text).toContain(LINE_2);
+    expect((await w.db.select().from(w.s.positionHolders)).length).toBe(
+      holdersBefore,
+    );
+    expect(await w.auditCount()).toBe(before);
+    expect(await w.has(person.id, "change-permissions")).toBe(true);
+  });
 });
