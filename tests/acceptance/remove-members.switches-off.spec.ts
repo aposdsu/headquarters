@@ -24,7 +24,13 @@ test("Confirm no menu entry, tab or link offers Remove from chapter or Restore w
   const target = await makeMember({ lastName: `Target${t}`, signIn: true });
 
   await signIn(context, officer.email);
-  for (const path of [`/members/${target.id}`, "/members", "/", "/settings"]) {
+  for (const path of [
+    `/members/${target.id}`,
+    "/members",
+    "/members/manage",
+    "/",
+    "/settings",
+  ]) {
     await page.goto(path);
     const more = page.getByRole("button", { name: /^More (actions|for )/ });
     if (await more.count()) await click(more.first());

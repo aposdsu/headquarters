@@ -127,7 +127,7 @@ test("Confirm an officer removes a member from the More menu on their profile: t
   await mine.ctx.close();
 
   // They are on the Removed tab, with who removed them.
-  await page.goto("/members");
+  await page.goto("/members/manage");
   await openTab(page, /^Removed/);
   const m = main(page);
   await expect(m.getByText(name).first()).toBeVisible();
@@ -224,7 +224,7 @@ test("Confirm an officer restores a removed member from the Removed tab after a 
   await click(d.getByRole("button", { name: "Remove from chapter" }));
   await expect(page.getByText(`Removed. ${name} can't sign in.`)).toBeVisible();
 
-  await page.goto("/members");
+  await page.goto("/members/manage");
   await openTab(page, /^Removed/);
   const row = main(page)
     .getByRole("row", { name: new RegExp(name) })
@@ -334,6 +334,6 @@ test("Confirm an officer without the permission sees no Remove from chapter and 
     await click(moreButton(page));
   }
   await expect(removeItem(page)).toHaveCount(0);
-  await page.goto("/members");
+  await page.goto("/members/manage");
   await expect(page.getByRole("tab", { name: /^Removed/ })).toHaveCount(0);
 });
