@@ -28,7 +28,19 @@ Every role below is an AI agent. The client is the only person. Anything that ne
 
 ## Asking the client
 
-Only the PM asks, and only when there is no standard answer and the trade-off is a business one: cost, scope, timeline, user experience, or a risk the client must accept. Add the question to the pinned **Decisions needed** issue in this format:
+Only the PM asks, and only when there is no standard answer and the trade-off is a business one: cost, scope, timeline, user experience, or a risk the client must accept.
+
+Engineering calls are never client questions, and asking them wastes the client's time. The client is the client, not a consultant on engineering. That includes:
+- build order and dependencies between tickets;
+- which tickets to build next, and swapping a blocked ticket for the one it waits on;
+- starting tickets as their blockers merge;
+- the model and effort each agent runs on;
+- the order PRs land in;
+- deleting or resetting anything that isn't live: test and development data, previews, branches and worktrees.
+
+Once the client says to start a batch, the tech lead runs it to the end without asking. Make the call, mention it in a line, and never end a reply with a question about it. If you're unsure whether something is an engineering call, the tech lead decides, not the client.
+
+Add the question to the pinned **Decisions needed** issue in this format:
 
 > **Question as one sentence?**
 > Why it matters: one or two sentences in business terms.
