@@ -471,11 +471,8 @@ export const saveSignUpNote = defineAction({
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
-    const [event] = await tx
-      .select({ id: events.id, title: events.title })
-      .from(events)
-      .where(eq(events.id, input.id));
-    if (!event) throw new NotFound("That event");
+    // A note changes with the sign-up, so not once sign-ups lock.
+    const event = await openForSignUps(tx, input.id);
     const saved = await tx
       .update(eventSignUps)
       .set({ note: input.note || null, noteForEveryone: input.noteForEveryone })

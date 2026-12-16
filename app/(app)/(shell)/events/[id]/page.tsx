@@ -1,5 +1,4 @@
 import { CalendarDays, ExternalLink, Pencil, Users } from "lucide-react";
-import { inArray } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -17,13 +16,13 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
-import { members } from "@/server/db/schema";
 import {
   canEditEvent,
   descriptionForReading,
   getEvent,
   hasRoomToVolunteer,
   requirementsById,
+  signUpContacts,
   signUpWindow,
   type CreditRow,
   type EventDetail,
@@ -77,13 +76,11 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       ),
       descriptionForReading(db, event),
       loadPhotoUrls(db, listed, "small"),
-      // Only the organisers copy contacts, so only they load them.
+      // Only the organisers copy contacts, so only they load them, and only
+      // the ones each member lets them see.
       editable && event.signedUpIds.length > 0
-        ? db
-            .select({ email: members.email, phone: members.phone })
-            .from(members)
-            .where(inArray(members.id, event.signedUpIds))
-        : [],
+        ? signUpContacts(db, access, event.signedUpIds)
+        : { emails: [], phones: [] },
     ]);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
@@ -357,9 +354,13 @@ function SignUpList({
   photos: Map<string, string>;
   viewer: string;
   editable: boolean;
-  contacts: { email: string | null; phone: string | null }[];
+  contacts: { emails: string[]; phones: string[] };
 }) {
   const viewerSignedUp = event.signedUpIds.includes(viewer);
+  // Every note is for the organiser and the event's chairs, as its writer
+  // was told; being able to edit the event doesn't widen that.
+  const organises =
+    event.organiserId === viewer || event.chairIds.includes(viewer);
   return (
     <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
       {/* The aside drops under the title when there isn't room beside it. */}
@@ -368,10 +369,7 @@ function SignUpList({
         <Counter>{event.signedUpIds.length}</Counter>
         {editable && (
           <span className="ml-auto">
-            <CopyContacts
-              emails={contacts.flatMap((c) => c.email ?? [])}
-              phones={contacts.flatMap((c) => c.phone?.trim() || [])}
-            />
+            <CopyContacts emails={contacts.emails} phones={contacts.phones} />
           </span>
         )}
       </div>
@@ -387,7 +385,7 @@ function SignUpList({
           const own = s.memberId === viewer;
           const showNote =
             s.note &&
-            (own || editable || (viewerSignedUp && s.noteForEveryone));
+            (own || organises || (viewerSignedUp && s.noteForEveryone));
           return (
             <li
               key={s.memberId}

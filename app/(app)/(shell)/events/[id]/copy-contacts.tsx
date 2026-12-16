@@ -4,7 +4,10 @@ import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
-/** Copies every signed-up member's email or phone number in one click. */
+/**
+ * Copies every signed-up member's email or phone number in one click. A
+ * button shows only when there's something the viewer may see to copy.
+ */
 export function CopyContacts({
   emails,
   phones,
@@ -20,24 +23,26 @@ export function CopyContacts({
     );
   return (
     <span className="flex gap-2">
-      <Button
-        size="small"
-        disabled={emails.length === 0}
-        onClick={() => copy(emails, emails.length === 1 ? "email" : "emails")}
-      >
-        <Copy aria-hidden />
-        Copy emails
-      </Button>
-      <Button
-        size="small"
-        disabled={phones.length === 0}
-        onClick={() =>
-          copy(phones, phones.length === 1 ? "phone number" : "phone numbers")
-        }
-      >
-        <Copy aria-hidden />
-        Copy phone numbers
-      </Button>
+      {emails.length > 0 && (
+        <Button
+          size="small"
+          onClick={() => copy(emails, emails.length === 1 ? "email" : "emails")}
+        >
+          <Copy aria-hidden />
+          Copy emails
+        </Button>
+      )}
+      {phones.length > 0 && (
+        <Button
+          size="small"
+          onClick={() =>
+            copy(phones, phones.length === 1 ? "phone number" : "phone numbers")
+          }
+        >
+          <Copy aria-hidden />
+          Copy phone numbers
+        </Button>
+      )}
     </span>
   );
 }
