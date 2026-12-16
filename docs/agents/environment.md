@@ -1,10 +1,10 @@
 # Our environment
 
-Which tools, accounts and machines the agency works with on this project, and what isn't available. Check this before choosing a tool, and don't assume one that isn't listed. When something changes (a new connector, a plan upgrade, a missing permission fixed), update this file on a PR.
+Which tools, accounts and machines the agency works with on this project, and what isn't available. Check this before choosing a tool, and don't assume one that isn't listed. Fill it in by checking, not from memory. When something changes (a new connector, a plan upgrade, a missing permission fixed), update this file on a PR.
 
 ## Machine
 
-- **Windows 10.** Shells are PowerShell 5.1 and Git Bash.
+- **Windows 10.** Shells are PowerShell 5.1 and Git Bash. `docs/agents/windows.md` has the quirks agents hit.
 - **Long paths:** `git worktree remove --force` fails on long `node_modules` paths ("Filename too long"). It still unregisters the worktree. Delete the folder that's left with `Remove-Item -LiteralPath "\\?\C:\full\path" -Recurse -Force`.
 - **Parallel work:** sessions run side by side in their own git worktrees, through the Claude desktop app. Auto-fix can watch a PR and wake its session on CI failures, conflicts and review comments.
 
@@ -40,3 +40,10 @@ These are free plans, and their limits are in `CLAUDE.md` and `docs/services.md`
 
 - **Available in sessions:** Google Drive, Docs and Sheets, plus Gmail and Calendar.
 - **The client's accounts:** agents don't use these to send mail or change the client's calendar.
+
+## Missing
+
+A missing tool isn't a blocker, and it's a question for the client only if fixing it costs money.
+
+- **Project board access:** the `gh` token has no `project` scope, so tickets are added to the board by the client (see "Code, tickets and checks").
+- **Design tool:** none, so the design lives in the repo (see "Design").

@@ -441,6 +441,38 @@ export const grants = pgTable(
   ],
 );
 
+/**
+ * One permission added to or taken away from a single position's holders, on
+ * top of what its roles give. It has no term: it lasts until it's removed.
+ */
+export const positionOverrides = pgTable(
+  "position_overrides",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    positionId: uuid("position_id")
+      .notNull()
+      .references(() => positions.id, { onDelete: "cascade" }),
+    // A name from server/permissions/list.ts.
+    permission: text("permission").notNull(),
+    effect: text("effect", { enum: ["add", "take-away"] }).notNull(),
+    setByMemberId: uuid("set_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    setAt: timestamp("set_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "position_overrides_effect",
+      sql`${t.effect} in ('add', 'take-away')`,
+    ),
+    // Adding and taking away the same permission at once means nothing.
+    unique("position_overrides_once").on(t.positionId, t.permission),
+  ],
+);
+
 /** The admin role: given by name, to anyone with an account, with no term. */
 export const admins = pgTable("admins", {
   memberId: uuid("member_id")

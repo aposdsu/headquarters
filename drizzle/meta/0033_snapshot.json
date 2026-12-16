@@ -1,5 +1,5 @@
 {
-  "id": "14ceb7f7-b4b6-4585-a302-d3368929772f",
+  "id": "2984c186-7e34-4d77-8d6e-4c0f744719e4",
   "prevId": "ac53a4fa-a85c-4706-b4cd-f89359455fe4",
   "version": "7",
   "dialect": "postgresql",
@@ -674,149 +674,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.families": {
-      "name": "families",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "families_name_unique": {
-          "name": "families_name_unique",
-          "columns": [
-            {
-              "expression": "lower(\"name\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.family_links": {
-      "name": "family_links",
-      "schema": "",
-      "columns": {
-        "big_id": {
-          "name": "big_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "little_id": {
-          "name": "little_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "official": {
-          "name": "official",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "family_links_seq_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        }
-      },
-      "indexes": {
-        "family_links_little_idx": {
-          "name": "family_links_little_idx",
-          "columns": [
-            {
-              "expression": "little_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "family_links_big_id_members_id_fk": {
-          "name": "family_links_big_id_members_id_fk",
-          "tableFrom": "family_links",
-          "tableTo": "members",
-          "columnsFrom": ["big_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "family_links_little_id_members_id_fk": {
-          "name": "family_links_little_id_members_id_fk",
-          "tableFrom": "family_links",
-          "tableTo": "members",
-          "columnsFrom": ["little_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "family_links_big_id_little_id_pk": {
-          "name": "family_links_big_id_little_id_pk",
-          "columns": ["big_id", "little_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "family_links_not_self": {
-          "name": "family_links_not_self",
-          "value": "\"family_links\".\"big_id\" <> \"family_links\".\"little_id\""
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.feature_switch_audience": {
       "name": "feature_switch_audience",
       "schema": "",
@@ -1474,50 +1331,6 @@
       },
       "indexes": {},
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.line_families": {
-      "name": "line_families",
-      "schema": "",
-      "columns": {
-        "root_id": {
-          "name": "root_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "line_families_root_id_members_id_fk": {
-          "name": "line_families_root_id_members_id_fk",
-          "tableFrom": "line_families",
-          "tableTo": "members",
-          "columnsFrom": ["root_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "line_families_family_id_families_id_fk": {
-          "name": "line_families_family_id_families_id_fk",
-          "tableFrom": "line_families",
-          "tableTo": "families",
-          "columnsFrom": ["family_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -2326,6 +2139,87 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.position_overrides": {
+      "name": "position_overrides",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "position_id": {
+          "name": "position_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission": {
+          "name": "permission",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effect": {
+          "name": "effect",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by_member_id": {
+          "name": "set_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "set_at": {
+          "name": "set_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "position_overrides_position_id_positions_id_fk": {
+          "name": "position_overrides_position_id_positions_id_fk",
+          "tableFrom": "position_overrides",
+          "tableTo": "positions",
+          "columnsFrom": ["position_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "position_overrides_set_by_member_id_members_id_fk": {
+          "name": "position_overrides_set_by_member_id_members_id_fk",
+          "tableFrom": "position_overrides",
+          "tableTo": "members",
+          "columnsFrom": ["set_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "position_overrides_once": {
+          "name": "position_overrides_once",
+          "nullsNotDistinct": false,
+          "columns": ["position_id", "permission"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "position_overrides_effect": {
+          "name": "position_overrides_effect",
+          "value": "\"position_overrides\".\"effect\" in ('add', 'take-away')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.positions": {
