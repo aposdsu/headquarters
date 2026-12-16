@@ -422,7 +422,7 @@ test("Confirm resending a waiting invitation from its menu and an expired one fr
   ).toHaveCount(0);
 });
 
-test("Confirm the menu's Membership entry opens the invitation list for an officer who can invite, and a member without that permission has no entry and is refused the page", async ({
+test("Confirm the menu's Membership entry leads an officer who can invite to the invitation list, and a member without that permission has no entry and is refused the page", async ({
   context,
   page,
 }) => {
@@ -433,8 +433,11 @@ test("Confirm the menu's Membership entry opens the invitation list for an offic
   const menu = await openMenu(page);
   const entry = menu.getByRole("link", { name: "Membership", exact: true });
   await expect(entry).toBeVisible();
-  await expect(entry).toHaveAttribute("href", new RegExp(`${INVITATIONS}$`));
+  // The entry opens the Members tab; the list is the tab beside it.
+  await expect(entry).toHaveAttribute("href", /\/members\/manage$/);
   await click(entry);
+  await expect(page).toHaveURL(/\/members\/manage$/);
+  await click(page.getByRole("tab", { name: /^Invitations/ }));
   await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
   await expect(
     page.getByRole("heading", { name: "Membership", level: 1 }),

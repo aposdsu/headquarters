@@ -2,6 +2,7 @@ import { Page } from "@/app/(app)/_shell/page-frame";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { members as membersTable } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { listInvitations } from "@/server/invitations";
@@ -12,8 +13,8 @@ import { termForToday } from "@/server/terms";
 import { NoPermission } from "../../settings/frame";
 import { InvitationsView, type InvitationItem } from "./invitations-view";
 
-// Membership: who has been invited, and the way to invite someone. The
-// Members and Removed tabs join it with the officer table.
+// Membership's Invitations tab: who has been invited, and the way to invite
+// someone.
 export const instant = false;
 export default async function InvitationsPage() {
   await requireFeature("invitations");
@@ -26,13 +27,15 @@ export default async function InvitationsPage() {
     );
   }
   const db = getDb();
-  const [rows, statuses, term, settings, profilesOn] = await Promise.all([
-    listInvitations(db),
-    loadStatuses(db),
-    termForToday(db),
-    getChapterSettings(db),
-    isOn(db, "roster", access),
-  ]);
+  const [rows, statuses, term, settings, profilesOn, members] =
+    await Promise.all([
+      listInvitations(db),
+      loadStatuses(db),
+      termForToday(db),
+      getChapterSettings(db),
+      isOn(db, "roster", access),
+      db.$count(membersTable),
+    ]);
   const day = (at: Date) => formatChapterTime(at, settings.timeZone, "MMM d");
   const items: InvitationItem[] = rows.map((r) => ({
     id: r.id,
@@ -57,6 +60,7 @@ export default async function InvitationsPage() {
       statuses={statuses}
       term={term?.name ?? null}
       profilesOn={profilesOn}
+      members={profilesOn ? members : null}
     />
   );
 }

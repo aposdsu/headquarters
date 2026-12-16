@@ -1,0 +1,131 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Page } from "@/app/(app)/_shell/page-frame";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
+import { within15s } from "@/lib/utils";
+import {
+  changedCells,
+  rawValue,
+  toRow,
+  type Column,
+  type TableMember,
+} from "@/server/members/table-view";
+import { saveRows } from "../actions";
+import { CellEditor } from "../cell-editor";
+
+export function EditMember({
+  member,
+  columns,
+}: {
+  member: TableMember;
+  columns: Column[];
+}) {
+  const router = useRouter();
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState<{
+    field: string;
+    message: string;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
+  // A bouncing address is what brought them here, so it comes first.
+  const ordered = member.bounced
+    ? [...columns].sort(
+        (a, b) => Number(b.id === "email") - Number(a.id === "email"),
+      )
+    : columns;
+  const back = () => router.push("/members/manage");
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const changed = changedCells({ [member.id]: draft }, [member], columns)[
+      member.id
+    ];
+    if (!changed) return back();
+    setSaving(true);
+    try {
+      const result = await within15s(
+        saveRows([toRow(member.id, changed, columns)]),
+      );
+      if (!result) throw new Error("refused");
+      const [failed] = result.failed;
+      if (failed) return setFailure(failed);
+      for (const address of result.invited) {
+        toast.success(`Invitation sent to ${address}.`);
+      }
+      for (const address of result.linked) {
+        toast.success(`Link sent to ${address}.`);
+      }
+      if (Object.keys(changed).length > result.linked.length) {
+        toast.success("Saved.");
+      }
+      back();
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't save. Your changes are still here. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Page title={`Edit ${member.name}`} width="form">
+      <form onSubmit={(e) => void save(e)} noValidate className="pb-24">
+        {failure && (
+          <Flash variant="danger" className="mb-4">
+            {failure.message}
+          </Flash>
+        )}
+        <div className="flex flex-col gap-4">
+          {ordered.map((c) => {
+            const saved = rawValue(member, c.id);
+            const wrong =
+              failure && (failure.field === c.id || failure.field === c.fieldId)
+                ? failure.message
+                : undefined;
+            return (
+              <Field
+                key={c.id}
+                id={`edit-${c.id}`}
+                label={c.label}
+                error={wrong}
+              >
+                {(props) => (
+                  <CellEditor
+                    id={props.id}
+                    column={c}
+                    value={draft[c.id] ?? saved}
+                    saved={saved}
+                    error={wrong}
+                    onChange={(value) =>
+                      setDraft((d) => ({ ...d, [c.id]: value }))
+                    }
+                  />
+                )}
+              </Field>
+            );
+          })}
+        </div>
+        <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:static lg:mt-6 lg:justify-start lg:border-0 lg:p-0">
+          <Button
+            type="submit"
+            variant="primary"
+            size="bar"
+            busy={saving}
+            className="max-md:flex-1"
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+          <Button size="bar" variant="invisible" onClick={back}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Page>
+  );
+}

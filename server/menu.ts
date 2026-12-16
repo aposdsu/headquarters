@@ -95,6 +95,7 @@ export const NO_MENU_SETTINGS: MenuSettings = {
  */
 export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
   "/",
+  "/members/manage",
   "/members/invitations",
   "/groups",
 ]);
@@ -106,6 +107,8 @@ type Entry = MenuItem & {
   /** Shown to an admin the system admin gave "see the System page". */
   systemPage?: true;
   feature?: Feature;
+  /** Left out while this feature is on: a stand-in for when it's off. */
+  unless?: Feature;
 };
 
 const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
@@ -186,11 +189,23 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
       },
       {
         label: "Membership",
+        href: "/members/manage",
+        icon: "user-plus",
+        feature: "roster",
+        anyOf: [
+          "invite-and-import-members",
+          "manage-the-roster",
+          "remove-members",
+          "delete-an-account",
+        ],
+      },
+      // While the Members tab is off, Membership is its Invitations tab.
+      {
+        label: "Membership",
         href: "/members/invitations",
         icon: "user-plus",
         feature: "invitations",
-        // The other Membership permissions join as their tabs are built, so
-        // nobody is shown a page with nothing for them.
+        unless: "roster",
         anyOf: ["invite-and-import-members"],
       },
       {
@@ -275,6 +290,7 @@ export function buildMenu(
             ALWAYS_SHOWN.has(e.href) ||
             !settings.hidden.includes(e.href)) &&
           (!e.feature || access.isOn(e.feature)) &&
+          (!e.unless || !access.isOn(e.unless)) &&
           (!e.adminOnly || access.isAdmin) &&
           (!e.systemPage || access.canSeeSystemPage) &&
           (!e.anyOf || e.anyOf.some(access.can)),
@@ -328,7 +344,10 @@ export function menuPageGroups(
     return {
       heading: headings[i],
       pages: arrange(items, settings.order)
-        .filter((e) => !e.feature || isOn(e.feature))
+        .filter(
+          (e) =>
+            (!e.feature || isOn(e.feature)) && (!e.unless || !isOn(e.unless)),
+        )
         .map(({ label, href, icon }) => {
           const shown =
             ALWAYS_SHOWN.has(href) || !settings.hidden.includes(href);
@@ -366,7 +385,10 @@ export function movePage(
   if (!group || href === "/") return null;
   const listed = new Set(
     MENU.flatMap((g) => g.items)
-      .filter((e) => !e.feature || isOn(e.feature))
+      .filter(
+        (e) =>
+          (!e.feature || isOn(e.feature)) && (!e.unless || !isOn(e.unless)),
+      )
       .map((e) => e.href),
   );
   const from = group.indexOf(href);
@@ -395,6 +417,9 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
   { label: "Your profile", href: "/profile" },
   { label: "Settings", href: "/settings" },
   { label: "Menu", href: "/menu" },
+  // Membership's tabs, whichever of them its menu entry opens.
+  { label: "Membership", href: "/members/manage" },
+  { label: "Membership", href: "/members/invitations" },
 ];
 
 /**
@@ -413,7 +438,7 @@ const SETTINGS_FORMS: readonly Page[] = [
 const WAY_BACK: readonly { from: string; to: Page }[] = [
   {
     from: "/members/import",
-    to: { label: "Membership", href: "/members/invitations" },
+    to: { label: "Membership", href: "/members/manage" },
   },
 ];
 
@@ -445,7 +470,9 @@ export function parentOf(
   const form = SETTINGS_FORMS.find((p) => pathname.startsWith(`${p.href}/`));
   if (form) return form;
   const back = WAY_BACK.find((w) => pathname === w.from);
-  if (back) return back.to;
+  // The menu's entry of that name first: which tab it opens follows the
+  // features that are on.
+  if (back) return pages.find((p) => p.label === back.to.label) ?? back.to;
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );

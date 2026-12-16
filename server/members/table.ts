@@ -1,0 +1,294 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { formatChapterTime } from "../chapter-time.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import type { Database } from "../db/index.ts";
+import {
+  accounts,
+  groups,
+  members,
+  officerTableViews,
+  positionHolders,
+  positions,
+  profileAnswers,
+  terms,
+} from "../db/schema.ts";
+import { isOn } from "../features/check.ts";
+import { can, type Access } from "../permissions/check.ts";
+import {
+  canSee,
+  listProfileFields,
+  ON_MEMBER,
+  type ProfileViewer,
+  type Visibility,
+} from "../profile-fields.ts";
+import { loadRoster } from "./roster.ts";
+import {
+  STARTING_COLUMNS,
+  type Column,
+  type OfficerTable,
+  type TableMember,
+} from "./table-view.ts";
+
+// What the officer table shows. Like the roster, what the viewer may not see
+// is left out here, so it never reaches their browser.
+
+/** Built-in fields the table draws as columns of its own. */
+const OWN_COLUMNS = new Set(ON_MEMBER);
+
+export async function loadOfficerTable(
+  db: Database,
+  access: Access,
+  viewer: ProfileViewer,
+): Promise<OfficerTable> {
+  const [roster, fields, { timeZone }] = await Promise.all([
+    loadRoster(db, viewer),
+    listProfileFields(db),
+    getChapterSettings(db),
+  ]);
+  const ids = roster.members.map((m) => m.id);
+  const [
+    extra,
+    answers,
+    held,
+    positionRows,
+    termRows,
+    [view],
+    positionsOn,
+    resetOn,
+  ] = await Promise.all([
+    db
+      .select({
+        id: members.id,
+        firstName: members.firstName,
+        accountId: members.accountId,
+        birthdayMonth: members.birthdayMonth,
+        birthdayDay: members.birthdayDay,
+        bouncedAt: members.emailBouncedAt,
+        twoStep: accounts.twoFactorEnabled,
+        lastSignedInAt: accounts.lastSignedInAt,
+      })
+      .from(members)
+      .leftJoin(accounts, eq(accounts.id, members.accountId)),
+    db.select().from(profileAnswers),
+    roster.term && ids.length
+      ? db
+          .select({
+            memberId: positionHolders.memberId,
+            positionId: positionHolders.positionId,
+          })
+          .from(positionHolders)
+          .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+          .where(
+            and(
+              eq(positionHolders.termId, roster.term.id),
+              isNull(positions.deletedAt),
+              inArray(positionHolders.memberId, ids),
+            ),
+          )
+      : [],
+    db
+      .select({ id: positions.id, name: positions.name })
+      .from(positions)
+      .innerJoin(groups, eq(groups.id, positions.groupId))
+      .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
+      .orderBy(positions.name),
+    db.select({ name: terms.name }).from(terms).orderBy(terms.startsOn),
+    db
+      .select()
+      .from(officerTableViews)
+      .where(eq(officerTableViews.memberId, access.memberId)),
+    isOn(db, "groups-and-positions", access),
+    isOn(db, "force-password-reset", access),
+  ]);
+
+  const manages = can(access, "manage-the-roster");
+  const seesAll = viewer.managesRoster;
+  // Someone who signs in gets a confirmation link, which needs "force a
+  // password reset"; anyone else's address is simply corrected.
+  const sendsLinks =
+    manages && resetOn && can(access, "force-a-password-reset");
+  const corrects = manages && can(access, "edit-member-details");
+  const extraBy = new Map(extra.map((e) => [e.id, e]));
+  const answerBy = new Map(
+    answers.map((a) => [`${a.fieldId}/${a.memberId}`, a]),
+  );
+  const byKey = new Map(fields.map((f) => [f.key, f]));
+  const builtIn = (key: string) => byKey.get(key)!;
+  /** Whether any member could show the viewer anything for this field. */
+  const offered = (key: string) => {
+    const f = builtIn(key);
+    return seesAll || f.whoDecides === "member" || canSee(f, null, "", viewer);
+  };
+  const editableField = (key: string) =>
+    manages && builtIn(key).whoEdits !== "nobody";
+  const others = fields.filter(
+    (f) =>
+      !(f.key && OWN_COLUMNS.has(f.key)) &&
+      (seesAll || f.whoDecides === "member" || canSee(f, null, "", viewer)),
+  );
+
+  const columns: Column[] = [
+    {
+      id: "status",
+      label: "Status",
+      type: "choice",
+      options: roster.statuses.map((s) => ({ value: s.id, label: s.name })),
+      editable: manages && can(access, "change-a-members-status"),
+    },
+    {
+      id: "pnm-class",
+      label: "PNM class",
+      type: "choice",
+      // Newest first is how PNM classes are read.
+      options: termRows
+        .map((t) => ({ value: t.name, label: t.name }))
+        .reverse(),
+      editable: false,
+    },
+    {
+      id: "position",
+      label: "Position",
+      type: "positions",
+      options: positionRows.map((p) => ({ value: p.id, label: p.name })),
+      editable:
+        manages && positionsOn && can(access, "manage-groups-and-positions"),
+    },
+    offered("pronouns") && {
+      id: "pronouns",
+      label: "Pronouns",
+      type: "text",
+      editable: editableField("pronouns"),
+      fieldId: builtIn("pronouns").id,
+    },
+    seesAll && {
+      id: "full-first-name",
+      label: "Full first name",
+      type: "text",
+      editable: false,
+    },
+    offered("email") && {
+      id: "email",
+      label: "Email",
+      type: "email",
+      editable: sendsLinks || corrects,
+    },
+    offered("phone") && {
+      id: "phone",
+      label: "Phone",
+      type: "text",
+      editable: editableField("phone"),
+      fieldId: builtIn("phone").id,
+    },
+    offered("birthday") && {
+      id: "birthday",
+      label: "Birthday",
+      type: "birthday",
+      editable: editableField("birthday"),
+      fieldId: builtIn("birthday").id,
+    },
+    ...others.map((f): Column => ({
+      id: f.id,
+      label: f.name,
+      type:
+        f.kind === "choice" ? "choice" : f.kind === "date" ? "date" : "text",
+      options: f.options.map((o) => ({ value: o, label: o })),
+      editable: manages && f.whoEdits !== "nobody",
+      fieldId: f.id,
+    })),
+    {
+      id: "last-signed-in",
+      label: "Last signed in",
+      type: "instant",
+      editable: false,
+    },
+    // How someone's account stands is for those who run the roster.
+    seesAll && {
+      id: "two-step",
+      label: "Two-step sign-in",
+      type: "choice",
+      options: [
+        { value: "on", label: "On" },
+        { value: "off", label: "Off" },
+      ],
+      editable: false,
+    },
+    seesAll && {
+      id: "email-bounces",
+      label: "Email bounces",
+      type: "choice",
+      options: [
+        { value: "yes", label: "Yes" },
+        { value: "no", label: "No" },
+      ],
+      editable: false,
+    },
+  ].filter((c): c is Column => !!c);
+
+  const heldBy = Map.groupBy(held, (h) => h.memberId);
+  const list: TableMember[] = roster.members.map((m) => {
+    const e = extraBy.get(m.id)!;
+    const values: Record<string, string | null> = {
+      status: m.status?.id ?? null,
+      "pnm-class": m.pnmClass,
+      pronouns: m.pronouns,
+      "full-first-name": seesAll ? e.firstName : null,
+      email: m.email,
+      phone: m.phone,
+      birthday: null,
+      "last-signed-in": e.lastSignedInAt?.toISOString() ?? null,
+      "two-step": seesAll ? (e.twoStep ? "on" : "off") : null,
+      "email-bounces": seesAll ? (e.bouncedAt ? "yes" : "no") : null,
+    };
+    const sees = (key: string) => {
+      const f = builtIn(key);
+      const choice = answerBy.get(`${f.id}/${m.id}`)?.visibility;
+      return canSee(f, (choice ?? null) as Visibility | null, m.id, viewer);
+    };
+    if (e.birthdayMonth && e.birthdayDay && sees("birthday")) {
+      values.birthday = `${String(e.birthdayMonth).padStart(2, "0")}-${String(e.birthdayDay).padStart(2, "0")}`;
+    }
+    for (const f of others) {
+      const a = answerBy.get(`${f.id}/${m.id}`);
+      values[f.id] = canSee(
+        f,
+        (a?.visibility ?? null) as Visibility | null,
+        m.id,
+        viewer,
+      )
+        ? (a?.value ?? null)
+        : null;
+    }
+    const mine = heldBy.get(m.id) ?? [];
+    return {
+      id: m.id,
+      name: m.name,
+      initials: m.initials,
+      pronouns: m.pronouns,
+      photoUrl: m.photoUrl,
+      values,
+      positionIds: mine.map((h) => h.positionId),
+      // Your own sign-in email is changed under Settings.
+      emailEditable: e.accountId
+        ? sendsLinks && m.id !== access.memberId
+        : corrects,
+      bounced: seesAll && !!e.bouncedAt,
+      lastSignedIn: e.lastSignedInAt
+        ? formatChapterTime(e.lastSignedInAt, timeZone, "MMM d")
+        : null,
+    };
+  });
+
+  // Saved ids of columns that are gone, or no longer the officer's to see.
+  const known = new Set(columns.map((c) => c.id));
+  const chosen = (view?.columns ?? STARTING_COLUMNS).filter((id) =>
+    known.has(id),
+  );
+  return {
+    columns,
+    members: list,
+    chosen,
+    rowsPerPage: view?.rowsPerPage ?? "50",
+    filters: view?.filters ?? [],
+    termName: roster.term?.name ?? null,
+  };
+}

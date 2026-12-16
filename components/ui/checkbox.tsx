@@ -2,12 +2,54 @@
 
 import { Check } from "lucide-react";
 import { Checkbox as CheckboxPrimitive } from "radix-ui";
-import { useId, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 // shadcn/ui's Checkbox: 16px, 3px radius,
 // `border-field`; checked is `accent-emphasis` with a white check. The whole
 // row (box and label) is the tap target, 44px tall on touch screens.
+
+function Box({
+  onCheckedChange,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof CheckboxPrimitive.Root>, "onCheckedChange"> & {
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <CheckboxPrimitive.Root
+      onCheckedChange={(value) => onCheckedChange(value === true)}
+      className={cn(
+        "flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-border-field bg-canvas disabled:opacity-50 data-[state=checked]:border-accent-emphasis data-[state=checked]:bg-accent-emphasis",
+        className,
+      )}
+      {...props}
+    >
+      <CheckboxPrimitive.Indicator>
+        <Check aria-hidden className="size-3 text-white" strokeWidth={2.5} />
+      </CheckboxPrimitive.Indicator>
+    </CheckboxPrimitive.Root>
+  );
+}
+
+/** A checkbox on its own, such as a table row's, with a 44px tap area. */
+export function Checkbox({
+  label,
+  ...props
+}: {
+  /** Its accessible name. */
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <Box
+      aria-label={label}
+      className="relative before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-1/2 lg:before:size-8"
+      {...props}
+    />
+  );
+}
 
 export function CheckboxRow({
   checked,
@@ -37,17 +79,12 @@ export function CheckboxRow({
         className,
       )}
     >
-      <CheckboxPrimitive.Root
+      <Box
         id={id}
         checked={checked}
         disabled={disabled}
-        onCheckedChange={(value) => onCheckedChange(value === true)}
-        className="flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-border-field bg-canvas disabled:opacity-50 data-[state=checked]:border-accent-emphasis data-[state=checked]:bg-accent-emphasis"
-      >
-        <CheckboxPrimitive.Indicator>
-          <Check aria-hidden className="size-3 text-white" strokeWidth={2.5} />
-        </CheckboxPrimitive.Indicator>
-      </CheckboxPrimitive.Root>
+        onCheckedChange={onCheckedChange}
+      />
       <span className="min-w-0 flex-1">
         {children}
         {detail && (

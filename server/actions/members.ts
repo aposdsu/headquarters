@@ -309,7 +309,12 @@ export const changeMemberEmail = defineAction({
         email: input.email,
         byMemberId: actor.memberId,
       });
-      return { id: target.id, name: memberName(target), waiting: true };
+      return {
+        id: target.id,
+        name: memberName(target),
+        waiting: true,
+        invited: false,
+      };
     }
     if (!can(access, "edit-member-details")) throw new Forbidden();
     const [taken] = await tx
@@ -344,10 +349,14 @@ export const changeMemberEmail = defineAction({
           isNull(invitations.acceptedAt),
         ),
       );
-    if (pending && (await isOn(tx, "invitations", access))) {
-      await sendAgain(tx, pending.id, actor.memberId);
-    }
-    return { id: member.id, name: memberName(member), waiting: false };
+    const invited = !!pending && (await isOn(tx, "invitations", access));
+    if (invited) await sendAgain(tx, pending.id, actor.memberId);
+    return {
+      id: member.id,
+      name: memberName(member),
+      waiting: false,
+      invited,
+    };
   },
   // The member's name only, never the address.
   audit: (_input, member) => ({

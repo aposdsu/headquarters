@@ -2,6 +2,7 @@
 
 import { Ellipsis, Mail, Upload, UserPlus } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -77,12 +78,16 @@ export function InvitationsView({
   statuses,
   term,
   profilesOn,
+  members,
 }: {
   items: InvitationItem[];
   statuses: { id: string; name: string }[];
   term: string | null;
   profilesOn: boolean;
+  /** How many members the Members tab lists, or null while it's off. */
+  members: number | null;
 }) {
+  const router = useRouter();
   const [show, setShow] = useState<Show>("not-accepted");
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<InvitationItem | null>(null);
@@ -238,10 +243,13 @@ export function InvitationsView({
 
   return (
     <Page title="Membership" width="list" actions={invite}>
-      {/* The Members and Removed tabs join it with their pages. */}
+      {/* The Removed tab joins them with its page. */}
       <UnderlineTabs
         label="Membership"
         tabs={[
+          ...(members === null
+            ? []
+            : [{ value: "members", label: "Members", count: members }]),
           {
             value: "invitations",
             label: "Invitations",
@@ -249,7 +257,9 @@ export function InvitationsView({
           },
         ]}
         value="invitations"
-        onChange={() => {}}
+        onChange={(tab) => {
+          if (tab === "members") router.push("/members/manage");
+        }}
         className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
       />
       {items.length === 0 ? (
