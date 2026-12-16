@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { recordAudit, type AuditActor } from "@/server/audit-record.ts";
 import { HQ, SYSTEM_ADMIN } from "@/server/audit-kinds.ts";
@@ -51,7 +53,7 @@ async function world() {
     if (!r.ok) throw new Error(r.error);
     return r.data.entries.map((e) => e.recordName).sort();
   };
-  return { db: t.db, reader: reader!.id, record, names };
+  return { db: t.db, client: t.client, reader: reader!.id, record, names };
 }
 
 it("finds each non-member by their own filter, never another's entries", async () => {
@@ -122,4 +124,51 @@ it("records the recovery command's changes as a developer's", async () => {
     .from(auditLog);
   expect(rows).toHaveLength(2);
   for (const row of rows) expect(row.actorKind).toBe("developer");
+});
+
+it("fills in who made each entry written before the actor kind was recorded", async () => {
+  const w = await world();
+  const old = (actorMemberId: string | null, action: string, summary: string) =>
+    w.db.insert(auditLog).values({
+      actorMemberId,
+      action,
+      summary,
+      recordType: "test",
+      recordId: randomUUID(),
+      recordName: `${action}: ${summary}`,
+    });
+  await old(w.reader, "groups.rename", "Renamed a group");
+  await old(null, "feature-switches.change", "A developer turned Blog off");
+  await old(null, "feature-switches.change", "Turned Blog on for everyone");
+  await old(null, "system-admin.create", "The recovery command created it");
+  await old(null, "system-admin.reset", "The recovery command reset it");
+  await old(null, "files.delete", "Deleted an upload that was never finished");
+  await old(null, "admins.add", "Made an admin");
+
+  // The fill-in statement from the migration that added the column.
+  const migration = await readFile(
+    path.join(
+      import.meta.dirname,
+      "../../drizzle/0031_audit_log_actor_kind.sql",
+    ),
+    "utf8",
+  );
+  const fill = migration
+    .split("--> statement-breakpoint")
+    .map((part) => part.trim())
+    .find((part) => part.includes("UPDATE"))!;
+  await w.client.exec(fill);
+
+  const rows = await w.db
+    .select({ name: auditLog.recordName, kind: auditLog.actorKind })
+    .from(auditLog);
+  expect(Object.fromEntries(rows.map((r) => [r.name, r.kind]))).toEqual({
+    "groups.rename: Renamed a group": "member",
+    "feature-switches.change: A developer turned Blog off": "developer",
+    "feature-switches.change: Turned Blog on for everyone": "system-admin",
+    "system-admin.create: The recovery command created it": "developer",
+    "system-admin.reset: The recovery command reset it": "developer",
+    "files.delete: Deleted an upload that was never finished": "hq",
+    "admins.add: Made an admin": "system-admin",
+  });
 });
