@@ -402,14 +402,23 @@ test("Confirm a type another type builds on can't be deleted until that is chang
   // Moving: Top is last, Base above it. Move Top up and it's first of the two.
   // A row's "…" button is in the row once (the name also shows in the row
   // of a type that builds on it), so it tells the order.
+  // The list redraws after a move and after a load, so the order is polled: a
+  // position read once can be the old one, or none while a row is redrawn.
   const y = async (n: string) =>
-    (await more(page, n).filter({ visible: true }).first().boundingBox())!.y;
-  expect(await y(base)).toBeLessThan(await y(top));
+    (await more(page, n).filter({ visible: true }).first().boundingBox())?.y ??
+    NaN;
+  const expectAbove = (upper: string, lower: string) =>
+    expect
+      .poll(async () => (await y(upper)) < (await y(lower)), {
+        message: `${upper} is above ${lower}`,
+      })
+      .toBe(true);
+  await expectAbove(base, top);
   await click(more(page, top));
   await click(page.getByRole("menuitem", { name: "Move up" }));
-  await expect.poll(async () => (await y(top)) < (await y(base))).toBe(true);
+  await expectAbove(top, base);
   await page.goto(LIST);
-  expect(await y(top)).toBeLessThan(await y(base));
+  await expectAbove(top, base);
 
   // Clean up: Top first, then Base.
   await deleteFromList(page, top);
