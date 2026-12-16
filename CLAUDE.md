@@ -92,6 +92,7 @@ Code, tests, workflows and scripts never mention a ticket number, a docs path (`
 | Decisions | `docs/adr/` |
 | Domain words | `GLOSSARY.md` |
 | Services, costs and limits | `docs/services.md` |
+| Our environment: machine, tools, connectors, what's missing | `docs/agents/environment.md` |
 | How the platform works | `docs/agents/platform.md` |
 | Engineering standards | `docs/engineering-principles.md` |
 | Review rules | `REVIEW.md` |
