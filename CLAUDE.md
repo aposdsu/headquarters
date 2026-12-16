@@ -46,7 +46,7 @@ This replaces the platform skill's rule of starting agent comments with the role
 
 HQ runs on free plans. The full numbers and sources are in `docs/services.md`. These are the limits that agents' own work uses up, not just members', so check them before an action that spends one:
 
-- **Vercel Hobby: 100 deployments per 24 hours, counted across the whole account.** Past it, every deploy fails, production included, until the window passes. Previews come only from the preview workflow, about two per PR. Add the `preview` label only when someone needs a deployed copy. Never push to a branch Vercel builds (see `vercel.json`) just to store files. A deploy that fails on the limit isn't a code problem: don't retry or "fix" it.
+- **Vercel Hobby: 100 deployments per 24 hours, counted across the whole account.** Past it, every deploy fails, production included, until the window passes. Previews build only when the `preview` label is added, so add it only when someone needs a deployed copy. Never push to a branch Vercel builds (see `vercel.json`) just to store files. A deploy that fails on the limit isn't a code problem: don't retry or "fix" it.
 - **Neon Free: 100 compute-hours a month and 1 GB, shared by production and the development database every preview uses.** Run tests and QA against the local database. Don't leave anything polling the shared one.
 - **Upstash QStash Free: 1,000 messages a day, retries included, and 10 schedules.**
 - **Gmail API: 2,000 messages per account per rolling 24 hours.** Keep tests and QA off real sending.
