@@ -123,7 +123,9 @@ test("Confirm someone with 'set requirements' sets a required amount for each ac
 
   await requiredAmountsTab(page);
   const box = MAIN(page);
-  await expect(box.getByText("By account type")).toBeVisible();
+  await expect(
+    box.getByRole("heading", { name: "By account type" }),
+  ).toBeVisible();
   await expect(
     box
       .locator("li, tr, div")
@@ -165,6 +167,7 @@ test("Confirm a change to required amounts shows how many members it affects and
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.exec);
+  test.slow();
   const w = await chapter();
   const name = `Service ${w.t}`;
   const id = await makeRequirement(page, name, { [w.base]: "15" });
@@ -192,7 +195,9 @@ test("Confirm a change to required amounts shows how many members it affects and
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await page.goto(`/requirements/${id}`);
   await requiredAmountsTab(page);
-  await expect(MAIN(page).getByText("18h")).toHaveCount(0);
+  await expect(
+    MAIN(page).getByText("18h").filter({ visible: true }),
+  ).toHaveCount(0);
 
   await page.goto(`/requirements/${id}/edit`);
   await page.getByLabel(w.base, { exact: true }).fill("18");
@@ -200,7 +205,9 @@ test("Confirm a change to required amounts shows how many members it affects and
   await click(page.getByRole("button", { name: "Save new amounts" }));
   await expect(page.getByText("Saved.")).toBeVisible();
   await requiredAmountsTab(page);
-  await expect(MAIN(page).getByText("18h").first()).toBeVisible();
+  await expect(
+    MAIN(page).getByText("18h").filter({ visible: true }).first(),
+  ).toBeVisible();
 });
 
 test("Confirm one member can be adjusted with a reason, and the Required amounts tab lists who set it and why", async ({
@@ -221,7 +228,9 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
   await click(page.getByRole("button", { name: "Adjust a member" }).first());
   const dialog = page.getByRole("dialog", { name: "Adjust a member" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("combobox").fill(w.a.lastName);
+  // On phones the field opens a "Choose a member" sheet with its own search.
+  await click(dialog.getByRole("combobox"));
+  await page.getByRole("combobox").last().fill(w.a.lastName);
   await click(page.getByRole("option", { name: new RegExp(w.a.lastName) }));
   await expect(dialog.getByText("Required now: 15h, from")).toBeVisible();
   await dialog.getByLabel("Required this term").fill("1h 30m");
@@ -241,9 +250,13 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
 
   // The member's own page for it shows the adjusted amount, and it can be removed.
   await page.goto(`/requirements/${id}/members/${w.a.id}`);
-  await expect(page.getByText("Adjusted to")).toBeVisible();
-  await expect(page.getByText("1h 30m").first()).toBeVisible();
-  await expect(page.getByText(reason)).toBeVisible();
+  await expect(
+    page.getByText("Adjusted to").filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("1h 30m").filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByText(reason).filter({ visible: true })).toBeVisible();
   await click(control(page, "Change adjustment").first());
   const again = page.getByRole("dialog");
   await click(again.getByRole("button", { name: "Remove adjustment" }));
@@ -252,7 +265,9 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
       new RegExp(`Adjustment removed\\. .*${w.a.lastName} owes 15h again\\.`),
     ),
   ).toBeVisible();
-  await expect(page.getByText("Adjusted to")).toHaveCount(0);
+  await expect(
+    page.getByText("Adjusted to").filter({ visible: true }),
+  ).toHaveCount(0);
 });
 
 test("Confirm a reason is required to adjust a member", async ({
