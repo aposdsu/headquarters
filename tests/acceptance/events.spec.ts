@@ -568,7 +568,9 @@ test("Confirm a member who signs up with a note is on the event's list with thei
   try {
     await page.goto(`/events/${ev.id}`);
     await click(control(page, "Add a note").first());
-    await page.getByLabel("Note").fill("Can drive two people");
+    await page
+      .getByRole("textbox", { name: "Note", exact: true })
+      .fill("Can drive two people");
     await click(
       page
         .getByRole("button", { name: /^(Save|Sign up)$/ })
