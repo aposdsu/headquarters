@@ -482,7 +482,8 @@ describe("System page: who can see it", () => {
 // Assumptions the build must meet, added to readSystemPage's result:
 //   emails:  { read: false }
 //            | { read: true, used, limit: 2000,
-//                status: "within-limit" | "runs-out-early", runsOutAt: Date | null }
+//                status: "within-limit" | "runs-out-early" | "limit-reached",
+//                runsOutAt: Date | null }
 //   jobs:    { read: false }
 //            | { read: true, used, limit: 1000, status, runsOutAt: Date | null,
 //                resetsAt: Date }            // the next midnight UTC
@@ -595,8 +596,8 @@ describe("System page: email", () => {
     const full = await quiet(at);
     await sent(full, 2000, "2027-02-10T09:00:00.000Z");
     const page = await readAll(full);
-    expect(page.emails.status).toBe("runs-out-early");
-    expect(page.emails.runsOutAt).toEqual(new Date(at));
+    expect(page.emails.status).toBe("limit-reached");
+    expect(page.needsLook).toEqual([{ kind: "emails-run-out" }]);
   });
 });
 
@@ -641,7 +642,7 @@ describe("System page: background jobs", () => {
 
     const full = await quiet(at);
     await called(full, 1000);
-    expect((await readAll(full)).jobs.status).toBe("runs-out-early");
+    expect((await readAll(full)).jobs.status).toBe("limit-reached");
   });
 });
 

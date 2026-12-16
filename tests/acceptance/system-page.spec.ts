@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { checkAccessibility, expect } from "../support/test";
 import {
   BROKEN_TEXT,
@@ -37,7 +37,8 @@ import {
 //   chapter admin given "see the System page" sees it in the chapter shell,
 //   with "System" in the menu's Admin group. Anyone else is refused (not found).
 // - Meters have role="meter" and the words in aria-valuetext, e.g. "Compute
-//   hours, 71.3 of 100 used, within limit" or "..., runs out early"; the data
+//   hours, 71.3 of 100 used, within limit", "..., runs out early" or "...,
+//   limit reached"; the data
 //   transfer meter is named "Data transfer" and measured against 5 GB.
 // - The header's line reads "Read when you opened this page, <time>." with a
 //   "Read again" link; Neon is read when the page opens and on "Read again",
@@ -406,7 +407,34 @@ test("Confirm the system admin sees the email, background jobs, file storage and
   });
 });
 
-test("Confirm emails and background jobs at their limits show Runs out early and are listed in what needs a look", async ({
+// A used-up meter fills its whole bar in the danger color (#D1242F, light).
+const DANGER = "rgb(209, 36, 47)";
+
+async function expectFullRedBar(page: Page, name: RegExp) {
+  const bar = await meter(page, name).evaluate((track) => {
+    const fill = track.firstElementChild!;
+    return {
+      filled:
+        fill.getBoundingClientRect().width /
+        track.getBoundingClientRect().width,
+      color: getComputedStyle(fill).backgroundColor,
+    };
+  });
+  expect(bar.filled).toBeCloseTo(1, 2);
+  expect(bar.color).toBe(DANGER);
+}
+
+async function expectDangerNote(note: Locator) {
+  await expect(note).toBeVisible();
+  await expect(note).toHaveCSS("color", DANGER);
+  await expect(note).toHaveCSS("font-weight", "600");
+}
+
+// Only the danger summary is an alert.
+const dangerLink = (page: Page, name: string | RegExp) =>
+  page.getByRole("alert").getByRole("link", { name });
+
+test("Confirm emails at the daily limit show Limit reached, a full red bar, Back at midnight and that HQ is holding emails", async ({
   page,
   context,
   shared,
@@ -414,34 +442,127 @@ test("Confirm emails and background jobs at their limits show Runs out early and
   void shared;
   await setBackups([30]);
   await addSentEmails(2000);
-  await setJobCalls(1000);
   await signInMember(context, { admin: true, grant: true });
   await page.goto("/system");
 
-  for (const [title, name, used] of [
-    ["Email", "Emails sent today", "2,000 of 2,000"],
-    ["Background jobs", "Jobs run today", "1,000 of 1,000"],
-  ] as const) {
-    await expect(meter(page, new RegExp(name))).toHaveAttribute(
-      "aria-valuetext",
-      `${name}, ${used} used, runs out early`,
-    );
-    await expect(
-      box(page, title).getByText("Runs out early", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      box(page, title).getByText(/Runs out around \d{1,2} [AP]M at this pace/),
-    ).toBeVisible();
-  }
-  await expect(page.getByText("2 things need a look")).toBeVisible();
+  const email = box(page, "Email");
+  await expect(email.getByText("Limit reached", { exact: true })).toBeVisible();
+  await expect(meter(page, /Emails sent today/)).toHaveAttribute(
+    "aria-valuetext",
+    "Emails sent today, 2,000 of 2,000 used, limit reached",
+  );
+  await expectFullRedBar(page, /Emails sent today/);
+  await expectDangerNote(email.getByText("Back at midnight", { exact: true }));
   await expect(
-    page.getByRole("link", { name: /Emails run out around \d{1,2} [AP]M/ }),
+    email.getByText("HQ is holding emails and sends them then."),
   ).toBeVisible();
+  await expect(email.getByText(/Runs out/)).toHaveCount(0);
+  await expect(dangerLink(page, /^Emails /)).toBeVisible();
+  await expect(dangerLink(page, /run out around/)).toHaveCount(0);
+  await checkAccessibility(page);
+  await shot(page, testInfo, "email-limit-reached");
+});
+
+test("Confirm background jobs at the daily limit show Limit reached with when they're back, and the summary says used up until then", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  await setJobCalls(40);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  const jobs = box(page, "Background jobs");
+  // The day resets at the same time whether or not it's used up.
+  const resets = await jobs.getByText(/^Resets at /).innerText();
+  const time = resets.replace("Resets at ", "");
+
+  await setJobCalls(1000);
+  await page.goto("/system");
+  await expect(jobs.getByText("Limit reached", { exact: true })).toBeVisible();
+  await expect(meter(page, /Jobs run today/)).toHaveAttribute(
+    "aria-valuetext",
+    "Jobs run today, 1,000 of 1,000 used, limit reached",
+  );
+  await expectFullRedBar(page, /Jobs run today/);
+  await expectDangerNote(jobs.getByText(`Back at ${time}`, { exact: true }));
+  await expect(jobs.getByText(/Runs out/)).toHaveCount(0);
   await expect(
-    page.getByRole("link", { name: /jobs run out around \d{1,2} [AP]M/i }),
+    dangerLink(page, `Background jobs used up until ${time}`),
   ).toBeVisible();
   await checkAccessibility(page);
-  await shot(page, testInfo, "email-and-jobs-run-out");
+  await shot(page, testInfo, "jobs-limit-reached");
+});
+
+test("Confirm database hours and data transfer at their limits show Limit reached and the day they're back, with no run-out line", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  await setNeon(withinLimit);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  const database = box(page, "Database");
+  const resets = await database
+    .getByText(/^Resets /)
+    .first()
+    .innerText();
+  const back = resets.replace("Resets ", "Back ");
+
+  await setNeon({ hours: 100, transferBytes: 6_000_000_000 });
+  await page.goto("/system");
+  await expect(
+    database.getByText("Limit reached", { exact: true }),
+  ).toHaveCount(2);
+  await expect(meter(page, /Compute hours/)).toHaveAttribute(
+    "aria-valuetext",
+    "Compute hours, 100 of 100 used, limit reached",
+  );
+  await expect(meter(page, /Data transfer/)).toHaveAttribute(
+    "aria-valuetext",
+    /^Data transfer, .* of 5 GB used, limit reached$/,
+  );
+  await expectFullRedBar(page, /Compute hours/);
+  await expectFullRedBar(page, /Data transfer/);
+  await expect(database.getByText(back, { exact: true })).toHaveCount(2);
+  await expectDangerNote(database.getByText(back, { exact: true }).first());
+  await expect(database.getByText(/Runs out/)).toHaveCount(0);
+  await expect(dangerLink(page, /^Compute hours /)).toBeVisible();
+  await checkAccessibility(page);
+  await shot(page, testInfo, "database-limit-reached");
+});
+
+test("Confirm file storage past 10 GB shows Over the free limit with the percentage used and what more costs", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  await addStoredFiles(5, 2_080_000_000);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  const storage = box(page, "File storage");
+  await expect(
+    storage.getByText("Over the free limit", { exact: true }),
+  ).toBeVisible();
+  await expect(storage.getByText("104% used", { exact: true })).toBeVisible();
+  await expect(
+    storage.getByText("Past 10 GB, R2 charges about $0.015 per GB a month."),
+  ).toBeVisible();
+  // It has no reset, so it never reads as used up.
+  await expect(storage.getByText("Limit reached")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "File storage is over the free limit" }),
+  ).toBeVisible();
+  await checkAccessibility(page);
+  await shot(page, testInfo, "storage-over-limit");
 });
 
 test("Confirm file storage over 80% shows Near the limit with the percentage used and what more costs", async ({
