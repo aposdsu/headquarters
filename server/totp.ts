@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { now } from "./clock.ts";
 
 // Authenticator app codes (RFC 6238), made the way Better Auth's two-step
 // plugin makes them: the secret's UTF-8 bytes as the key, SHA-1, 6 digits
@@ -38,12 +39,12 @@ function hotp(secret: string, counter: number): string {
 }
 
 /** The code an authenticator app shows for this secret at `at`. */
-export function totpCode(secret: string, at = Date.now()): string {
+export function totpCode(secret: string, at = now().getTime()): string {
   return hotp(secret, Math.floor(at / 1000 / PERIOD));
 }
 
 /** Whether a typed code is the current one, or the one just before or after. */
-export function checkTotp(secret: string, code: string, at = Date.now()) {
+export function checkTotp(secret: string, code: string, at = now().getTime()) {
   const typed = Buffer.from(code.replace(/\s/g, ""));
   const counter = Math.floor(at / 1000 / PERIOD);
   let matched = false;

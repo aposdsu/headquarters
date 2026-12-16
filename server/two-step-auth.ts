@@ -17,6 +17,7 @@ import { z } from "zod";
 import { localPath, maskEmail } from "../lib/sign-in.ts";
 import { BACKUP_CODE_COUNT, INVALID_CODE } from "../lib/two-step.ts";
 import { staticAppName } from "../lib/reading-page.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { twoFactors } from "./db/schema.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
@@ -45,7 +46,7 @@ async function waitingAccount(ctx: HookContext): Promise<string | null> {
   if (!identifier) return null;
   const waiting =
     await ctx.context.internalAdapter.findVerificationValue(identifier);
-  if (!waiting || waiting.expiresAt <= new Date()) return null;
+  if (!waiting || waiting.expiresAt <= now()) return null;
   return waiting.value;
 }
 
@@ -144,7 +145,7 @@ async function askAfterGoogle(db: Database, ctx: HookContext) {
     maxAge: STEP_SECONDS,
   });
   const identifier = `2fa-${generateRandomString(20)}`;
-  const expiresAt = new Date(Date.now() + STEP_SECONDS * 1000);
+  const expiresAt = new Date(now().getTime() + STEP_SECONDS * 1000);
   await ctx.context.internalAdapter.createVerificationValue({
     value: made.user.id,
     identifier,
@@ -185,7 +186,7 @@ function newBackupCodes() {
 /** A sign-in's session is fresh enough to set up without the password again. */
 function isFresh(ctx: HookContext, createdAt: Date) {
   const freshAge = ctx.context.sessionConfig.freshAge;
-  return Date.now() - new Date(createdAt).getTime() < freshAge * 1000;
+  return now().getTime() - new Date(createdAt).getTime() < freshAge * 1000;
 }
 
 const changeKey = (accountId: string) => `two-step-change-${accountId}`;
@@ -258,7 +259,7 @@ export function hqTwoStep(db: Database) {
             if (
               started &&
               !started.verified &&
-              Date.now() - started.setUpAt.getTime() < STEP_SECONDS * 1000
+              now().getTime() - started.setUpAt.getTime() < STEP_SECONDS * 1000
             ) {
               return {
                 secret: await symmetricDecrypt({ key, data: started.secret }),
@@ -279,7 +280,7 @@ export function hqTwoStep(db: Database) {
                 data: JSON.stringify(codes),
               }),
               verified: false,
-              setUpAt: new Date(),
+              setUpAt: now(),
             });
             return { secret, codes };
           });
@@ -323,7 +324,7 @@ export function hqTwoStep(db: Database) {
               }),
               tries: 0,
             }),
-            expiresAt: new Date(Date.now() + STEP_SECONDS * 1000),
+            expiresAt: new Date(now().getTime() + STEP_SECONDS * 1000),
           });
           return ctx.json({
             totpURI: totpUri(secret, staticAppName(), user.email),
@@ -344,7 +345,7 @@ export function hqTwoStep(db: Database) {
           const identifier = changeKey(user.id);
           const pending =
             await ctx.context.internalAdapter.findVerificationValue(identifier);
-          if (!pending || pending.expiresAt <= new Date()) {
+          if (!pending || pending.expiresAt <= now()) {
             throw new APIError("BAD_REQUEST", { code: "CHANGE_EXPIRED" });
           }
           const { secret: sealed, tries } = JSON.parse(pending.value) as {
@@ -375,7 +376,7 @@ export function hqTwoStep(db: Database) {
               verified: true,
               failedVerificationCount: 0,
               lockedUntil: null,
-              setUpAt: new Date(),
+              setUpAt: now(),
             })
             .where(eq(twoFactors.userId, user.id));
           return ctx.json({ status: true });
