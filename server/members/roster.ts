@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, min } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, min } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -40,7 +40,10 @@ export type RosterMember = MemberName & {
   positions: string[];
   /** Holds a position in the executive board this term: an officer. */
   isOfficer: boolean;
-  /** Their PNM class by its term ("Fall 2025"): the first term HQ has a status for them in. */
+  /**
+   * Their PNM class by its term ("Fall 2025"): the one imported for them, or
+   * else the first term HQ has a status for them in.
+   */
   pnmClass: string | null;
   phone: string | null;
   email: string | null;
@@ -250,7 +253,7 @@ async function loadDetails(
   ids: string[],
 ): Promise<(id: string) => Details> {
   if (ids.length === 0) return () => none;
-  const [statusRows, held, firstTerms] = await Promise.all([
+  const [statusRows, held, firstTerms, imported] = await Promise.all([
     term
       ? db
           .select({
@@ -280,6 +283,12 @@ async function loadDetails(
       .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
       .where(inArray(memberAccountTypes.memberId, ids))
       .groupBy(memberAccountTypes.memberId),
+    db
+      .select({ id: members.id, pnmClass: members.importedPnmClass })
+      .from(members)
+      .where(
+        and(inArray(members.id, ids), isNotNull(members.importedPnmClass)),
+      ),
   ]);
   const termNames = await termNamesStarting(
     db,
@@ -288,6 +297,7 @@ async function loadDetails(
   const status = new Map(statusRows.map((s) => [s.memberId, s]));
   const first = new Map(firstTerms.map((f) => [f.memberId, f.startsOn]));
   const holds = Map.groupBy(held, (h) => h.memberId);
+  const kept = new Map(imported.map((m) => [m.id, m.pnmClass]));
   return (id) => {
     const s = status.get(id);
     const mine = holds.get(id) ?? [];
@@ -297,7 +307,7 @@ async function loadDetails(
       status: s ? { id: s.id, name: s.name } : null,
       positions: mine.map((h) => h.position),
       isOfficer: mine.some((h) => h.isExecutiveBoard),
-      pnmClass: className ?? null,
+      pnmClass: kept.get(id) ?? className ?? null,
     };
   };
 }

@@ -1,5 +1,5 @@
 {
-  "id": "30a5fbfe-019b-4c4d-8cc1-ef8824536d08",
+  "id": "47e18c24-5bed-43e1-930c-7573f2c525ca",
   "prevId": "26ce91c4-bce3-4f60-86d0-14d73fd0a75b",
   "version": "7",
   "dialect": "postgresql",
@@ -860,25 +860,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note_for_everyone": {
-          "name": "note_for_everyone",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "cancelled_at": {
-          "name": "cancelled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -2355,6 +2336,12 @@
         },
         "apoonline_id": {
           "name": "apoonline_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "imported_pnm_class": {
+          "name": "imported_pnm_class",
           "type": "text",
           "primaryKey": false,
           "notNull": false

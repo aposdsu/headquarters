@@ -24,6 +24,7 @@ export function Field({
   id,
   label,
   optional = false,
+  info,
   aside,
   hint,
   error,
@@ -34,6 +35,8 @@ export function Field({
   label: string;
   /** Adds "(Optional)" after the label. */
   optional?: boolean;
+  /** An info button right after the label. */
+  info?: ReactNode;
   /** Right-aligned on the label's line, such as "Forgot password?". */
   aside?: ReactNode;
   hint?: string;
@@ -65,6 +68,11 @@ export function Field({
         <div className="flex items-baseline justify-between gap-2">
           {labelled}
           {aside}
+        </div>
+      ) : info ? (
+        <div className="flex items-center gap-1">
+          {labelled}
+          {info}
         </div>
       ) : (
         labelled
