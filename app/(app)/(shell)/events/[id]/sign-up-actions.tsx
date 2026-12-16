@@ -262,7 +262,7 @@ function NoteDialog({
         saveNote({ id, note: text, noteForEveryone: forEveryone }),
       );
     } catch {
-      // Reported below.
+      result = null;
     }
     setBusy(false);
     if (result?.ok) {
