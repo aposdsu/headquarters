@@ -12,7 +12,9 @@
       "ticket/**": false,
       "design/**": false,
       "decisions/**": false,
-      "docs/**": false
+      "docs/**": false,
+      "gh-readonly-queue/**": false,
+      "pr-assets": false
     }
   }
 }
