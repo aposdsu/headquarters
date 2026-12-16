@@ -465,3 +465,20 @@ body {
 .reading-small a {
   color: inherit;
 }
+
+/* A sticky action bar lifts toasts so they sit 8px above it, not over its
+   buttons: on phones above the bar that sits on the tab bar, and on tablets
+   above the bar at the bottom of the screen. Desktop has no bar. */
+:root:has([data-action-bar]) {
+  --toast-bar-room: 69px;
+}
+@media (width >= 48rem) {
+  :root:has([data-action-bar]) {
+    --toast-bar-room: 53px;
+  }
+}
+@media (width >= 64rem) {
+  :root:has([data-action-bar]) {
+    --toast-bar-room: 0px;
+  }
+}

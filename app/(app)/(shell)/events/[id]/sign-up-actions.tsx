@@ -1,7 +1,6 @@
 "use client";
 
 import { CircleCheck, Clock, Lock, StickyNote } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -47,10 +46,9 @@ export function SignUpActions({
   state: SignUpState;
   note: Note;
 }) {
-  const router = useRouter();
-  // What the member just did, shown until the page's reloaded data says the
-  // same. Kept beside the saved state rather than replacing the controls, so
-  // the buttons stay the same elements while it reloads.
+  // What the member just did, shown at once; the page's fresh data comes back
+  // with the action's answer and says the same. Kept beside the saved state
+  // rather than remounting, so the buttons stay the same elements.
   const [justDid, setJustDid] = useState<boolean | null>(null);
   const signedUp = justDid ?? (state.window !== "not-open" && state.signedUp);
   const [busy, setBusy] = useState<"sign-up" | "cancel" | null>(null);
@@ -73,7 +71,6 @@ export function SignUpActions({
     setBusy(null);
     if (result?.ok) {
       done();
-      router.refresh();
       return true;
     }
     failed(result, fallback);
@@ -162,7 +159,10 @@ export function SignUpActions({
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents">
+      <div
+        data-action-bar
+        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents"
+      >
         {status ? (
           // The action box on desktop: the status, then its button.
           <div className="contents lg:order-1 lg:flex lg:flex-col lg:gap-3 lg:rounded-md lg:border lg:border-border-default lg:bg-canvas lg:p-4">
@@ -196,7 +196,6 @@ export function SignUpActions({
           note={savedNote}
           onClose={() => setNoteOpen(false)}
           onSignUp={doSignUp}
-          onSaved={() => router.refresh()}
         />
       )}
     </>
@@ -231,14 +230,12 @@ function NoteDialog({
   note,
   onClose,
   onSignUp,
-  onSaved,
 }: {
   id: string;
   signedUp: boolean;
   note: Note;
   onClose: () => void;
   onSignUp: (note: Note) => Promise<boolean | undefined>;
-  onSaved: () => void;
 }) {
   const [text, setText] = useState(signedUp ? note.text : "");
   const [forEveryone, setForEveryone] = useState(
@@ -267,7 +264,6 @@ function NoteDialog({
     setBusy(false);
     if (result?.ok) {
       toast.success(length ? "Saved." : "Note removed.");
-      onSaved();
       onClose();
     } else {
       failed(result, "Couldn't save. Try again.");

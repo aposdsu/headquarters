@@ -4,15 +4,21 @@ import { CircleAlert, Check, X } from "lucide-react";
 import { Toaster as Sonner } from "sonner";
 
 // Toast (sonner): bottom of the screen on phones, above the tab
-// bar; bottom right on tablet and desktop. 4 seconds; errors stay until
-// dismissed.
+// bar; bottom right on tablet and desktop. Above a sticky action bar when the
+// page has one (`data-action-bar`). 4 seconds; errors stay until dismissed.
 export function Toaster() {
   return (
     <Sonner
       position="bottom-right"
       duration={4000}
-      offset={24}
-      mobileOffset={{ bottom: "calc(56px + env(safe-area-inset-bottom))" }}
+      offset={{
+        right: 24,
+        bottom: "calc(24px + var(--toast-bar-room, 0px))",
+      }}
+      mobileOffset={{
+        bottom:
+          "calc(56px + var(--toast-bar-room, 0px) + env(safe-area-inset-bottom))",
+      }}
       icons={{
         close: <X aria-hidden className="size-4" />,
         success: <Check aria-hidden className="size-4 text-success-fg" />,
