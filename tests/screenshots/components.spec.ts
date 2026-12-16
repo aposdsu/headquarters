@@ -10,7 +10,12 @@ test("fixture example", async ({ page }) => {
   await expect(page.getByTestId("fixture")).toHaveScreenshot("fixture.png");
 });
 
-for (const id of ["requirement-labels", "color-field", "duration-field"]) {
+for (const id of [
+  "requirement-labels",
+  "color-field",
+  "duration-field",
+  "adjusted-marker",
+]) {
   test(`requirements: ${id}`, async ({ page }) => {
     await page.goto("/test/components");
     await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
@@ -27,6 +32,25 @@ for (const id of [
     await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
   });
 }
+
+for (const id of [
+  "location-field",
+  "rich-text-editor",
+  "rich-text-editor-empty",
+]) {
+  test(`events: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/events");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
+test("events: time picker's list", async ({ page }) => {
+  await page.goto("/test/components/events");
+  await page.getByRole("combobox", { name: "Start time" }).click();
+  await expect(page.getByTestId("time-picker")).toHaveScreenshot(
+    "time-picker.png",
+  );
+});
 
 test("signed-in shell: app bar and tab bar", async ({ page }) => {
   await page.goto("/test/components/shell");

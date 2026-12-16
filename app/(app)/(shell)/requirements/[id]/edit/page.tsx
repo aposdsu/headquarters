@@ -1,14 +1,19 @@
 import { notFound } from "next/navigation";
-import { formatDuration } from "@/lib/duration";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
-import { currentTerm, getRequirement } from "@/server/requirements";
+import {
+  chapterTypes,
+  currentTerm,
+  getRequirement,
+  ownTargets,
+} from "@/server/requirements";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
 import { RequirementForm } from "../../requirement-form";
 import { NeedsJavaScript } from "../../needs-javascript";
+import { amountText } from "../../figures";
 
 // Edit a requirement. Only the current
 // term's requirements change: a past term's open read only.
@@ -34,11 +39,16 @@ export default async function EditRequirementPage({ params }: Props) {
       ? await getRequirement(db, id, term.id)
       : null;
   if (!r) notFound();
+  const [types, own] = await Promise.all([
+    chapterTypes(db),
+    ownTargets(db, r.id, r.termId),
+  ]);
   return (
     <Page title={`Edit ${r.name}`} width="form">
       <NeedsJavaScript />
       <RequirementForm
         newColor={r.color}
+        types={types}
         saved={{
           id: r.id,
           name: r.name,
@@ -46,12 +56,13 @@ export default async function EditRequirementPage({ params }: Props) {
           kind: r.kind,
           parts: r.parts.map((name, i) => ({ id: r.partIds[i], name })),
           blockHandCredit: r.blockHandCredit,
-          cap:
-            r.cap === null
-              ? ""
-              : r.kind === "hours"
-                ? formatDuration(r.cap)
-                : String(r.cap),
+          cap: r.cap === null ? "" : amountText(r.kind, r.cap),
+          targets: Object.fromEntries(
+            [...own].map(([typeId, amount]) => [
+              typeId,
+              amountText(r.kind, amount),
+            ]),
+          ),
         }}
       />
     </Page>
