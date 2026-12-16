@@ -58,12 +58,10 @@ beforeEach(async () => {
     ])
     .returning();
   const [role] = await db.insert(roles).values({ name: "Board" }).returning();
-  await db
-    .insert(rolePermissions)
-    .values([
-      { roleId: role.id, permission: "delete-an-account" },
-      { roleId: role.id, permission: "remove-members" },
-    ]);
+  await db.insert(rolePermissions).values([
+    { roleId: role.id, permission: "delete-an-account" },
+    { roleId: role.id, permission: "remove-members" },
+  ]);
   await db.insert(grants).values([
     { roleId: role.id, termId: spring.id, memberId: officer.id },
     { roleId: role.id, termId: spring.id, memberId: jordan.id },
