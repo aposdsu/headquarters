@@ -6,6 +6,7 @@ import {
   ArrowUpDown,
   Columns3,
   Ellipsis,
+  GraduationCap,
   Pencil,
   Search,
   SlidersHorizontal,
@@ -60,6 +61,7 @@ import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { ColumnsPanel } from "./columns-panel";
 import { FilterPanel, signedInLabel } from "./filter-panel";
+import { GraduateDialog } from "./graduate-dialog";
 import { TablePanel } from "./table-panel";
 
 // Read only until "Edit table". Tablet and desktop edit in the cells; phones
@@ -80,7 +82,7 @@ export function OfficerTableView({
   table: OfficerTable;
   /** The officer's own member id. */
   self: string;
-  /** Has "Manage the roster". */
+  /** May change something here: the roster, or members' statuses. */
   canEdit: boolean;
   /** Set for someone who can invite, while invitations are on. */
   invitations: {
@@ -115,6 +117,7 @@ export function OfficerTableView({
   const [failures, setFailures] = useState<Failure[]>([]);
   const [saving, setSaving] = useState(false);
   const [bulk, setBulk] = useState(false);
+  const [graduating, setGraduating] = useState(false);
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
 
@@ -429,12 +432,20 @@ export function OfficerTableView({
           Select all {found.length}
         </button>
       )}
-      {bulkColumns.length > 0 && (
-        <Button size="small" className="ml-auto" onClick={() => setBulk(true)}>
-          <Pencil aria-hidden />
-          Edit…
-        </Button>
-      )}
+      <div className="ml-auto flex gap-2">
+        {bulkColumns.length > 0 && (
+          <Button size="small" onClick={() => setBulk(true)}>
+            <Pencil aria-hidden />
+            Edit…
+          </Button>
+        )}
+        {table.graduation && (
+          <Button size="small" onClick={() => setGraduating(true)}>
+            <GraduationCap aria-hidden />
+            Graduate…
+          </Button>
+        )}
+      </div>
     </>
   ) : (
     <>
@@ -812,6 +823,19 @@ export function OfficerTableView({
           columns={bulkColumns}
           onClose={() => setBulk(false)}
           onSave={saveBulk}
+        />
+      )}
+
+      {graduating && table.graduation && (
+        <GraduateDialog
+          members={table.members.filter((m) => selected.has(m.id))}
+          graduation={table.graduation}
+          statuses={byId.get("status")?.options ?? []}
+          onClose={() => setGraduating(false)}
+          onDone={() => {
+            setGraduating(false);
+            setSelected(new Set());
+          }}
         />
       )}
 

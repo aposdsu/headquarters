@@ -13,6 +13,7 @@ import {
   editAccountType,
   moveAccountType,
 } from "@/server/actions/account-types";
+import { setGraduationOrder } from "@/server/actions/graduation";
 import {
   addMenuLink,
   editMenuLink,
@@ -179,6 +180,8 @@ export const addAccountType = async (input: unknown) =>
 export const changeAccountType = async (input: unknown) =>
   run(editAccountType, input);
 export const moveType = async (input: unknown) => run(moveAccountType, input);
+export const saveGraduationOrder = async (input: unknown) =>
+  run(setGraduationOrder, input);
 export const removeAccountType = async (input: unknown) =>
   run(deleteAccountType, input);
 

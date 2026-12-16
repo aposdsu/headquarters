@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { recordAudit, type AuditActor } from "../audit-record.ts";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
@@ -113,10 +114,11 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
   /**
-   * The audit log entry, or null when the work changed nothing, such as a
-   * retried create that found its record already made.
+   * The audit log entry, one for each record when a single change covers
+   * several, or null when the work changed nothing, such as a retried create
+   * that found its record already made.
    */
-  audit: (input: z.output<S>, result: T) => AuditEntry | null;
+  audit: (input: z.output<S>, result: T) => AuditEntry | AuditEntry[] | null;
 };
 
 export type Action<T> = (
@@ -236,8 +238,11 @@ async function perform<S extends z.ZodType, T>(
       const result = spec.lastAdminCheck
         ? await keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
         : await run(tx);
-      const entry = spec.audit(input, result);
-      if (entry) await recordAudit(tx, actor, { action: spec.name, ...entry });
+      const entries = [spec.audit(input, result) ?? []].flat();
+      const at = now();
+      for (const entry of entries) {
+        await recordAudit(tx, actor, { action: spec.name, ...entry }, at);
+      }
       queued = queuedWorkIn(tx);
       return result;
     });
