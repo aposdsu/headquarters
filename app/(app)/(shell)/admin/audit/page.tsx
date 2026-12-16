@@ -114,17 +114,15 @@ export default async function AuditLogPage({
     if (!m) throw new Error(`Audit entry ${e.id} names no member.`);
     return { kind: "member", name: memberName(m), initials: memberInitials(m) };
   };
-  const rows: Row[] = result.data.entries.map((e) => {
-    return {
-      id: e.id,
-      when: formatChapterTime(e.at, timeZone, "MMM d, h:mm a"),
-      who: whoMade(e),
-      summary: e.summary,
-      recordKind: e.recordType.replace(/[-_]/g, " "),
-      recordName: e.recordName,
-      href: e.recordType === "member" ? `/members/${e.recordId}` : null,
-    };
-  });
+  const rows: Row[] = result.data.entries.map((e) => ({
+    id: e.id,
+    when: formatChapterTime(e.at, timeZone, "MMM d, h:mm a"),
+    who: whoMade(e),
+    summary: e.summary,
+    recordKind: e.recordType.replace(/[-_]/g, " "),
+    recordName: e.recordName,
+    href: e.recordType === "member" ? `/members/${e.recordId}` : null,
+  }));
 
   return (
     <AuditView

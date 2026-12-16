@@ -489,8 +489,8 @@ export const auditLog = pgTable(
     }),
     // Who made the change: a member, the system admin, a developer's command
     // or HQ itself (a timed rule). Null only on entries written by code from
-    // before this column, which named no one but a member; those read as
-    // the system admin, as they did then.
+    // before this column; those with no member read as the system admin, as
+    // they did then.
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }),
     action: text("action").notNull(),
     summary: text("summary").notNull(),
