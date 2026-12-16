@@ -1,7 +1,7 @@
 "use client";
 
 import { Upload } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
@@ -12,13 +12,20 @@ import { prepareLogo } from "@/lib/prepare-logo";
 import { US_TIME_ZONES } from "@/lib/time-zones";
 import { cn, within15s } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
+import { DOMAIN, DOMAIN_ERROR, normalizeDomain } from "@/lib/workspace-domain";
 import { saveGeneral, startLogoUpload } from "../../actions";
 
-// Settings › Chapter › General: name, time zone, logo and color. The logo
+// Settings › Chapter › General: name, time zone, logo, color and Google
+// Workspace domain. The logo
 // uploads as soon as it's chosen and is kept only when the form is saved, so
 // Cancel keeps the old one.
 
-type Fields = { name: string; timeZone: string; color: string };
+type Fields = {
+  name: string;
+  timeZone: string;
+  color: string;
+  workspaceDomain: string;
+};
 type Errors = Partial<Record<keyof Fields | "logo", string>>;
 
 /** The logo as the form has it: unchanged, a new upload, or removed. */
@@ -38,7 +45,7 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 // their own, so the logo belongs to the nil id.
 const CHAPTER = "00000000-0000-0000-0000-000000000000";
 
-function check({ name, color }: Fields): Errors {
+function check({ name, color, workspaceDomain }: Fields): Errors {
   const errors: Errors = {};
   const trimmed = name.trim();
   if (!trimmed) errors.name = "Enter the chapter's name.";
@@ -46,6 +53,10 @@ function check({ name, color }: Fields): Errors {
     errors.name = "Keep the name to 24 characters or fewer.";
   }
   if (!COLOR.test(color.trim())) errors.color = "Enter a color like #003087.";
+  const domain = normalizeDomain(workspaceDomain);
+  if (workspaceDomain.trim() && !DOMAIN.test(domain)) {
+    errors.workspaceDomain = DOMAIN_ERROR;
+  }
   return errors;
 }
 
@@ -53,8 +64,11 @@ export function GeneralForm({
   saved,
   logoUrl,
   otherZones,
+  accountsOnDomain,
 }: {
   saved: Fields;
+  /** How many position accounts are on the saved Workspace domain. */
+  accountsOnDomain: number;
   logoUrl: string | null;
   otherZones: { value: string; label: string }[];
 }) {
@@ -66,6 +80,15 @@ export function GeneralForm({
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [confirmDomain, setConfirmDomain] = useState(false);
+  const domain = normalizeDomain(fields.workspaceDomain);
+
+  // A link to this field (from a position with no domain to use) focuses it.
+  useEffect(() => {
+    if (window.location.hash === "#workspace-domain") {
+      document.getElementById("workspace-domain")?.focus();
+    }
+  }, []);
 
   const set = (key: keyof Fields) => (value: string) => {
     const next = { ...fields, [key]: value };
@@ -135,17 +158,29 @@ export function GeneralForm({
     setUpload({ state: "idle" });
   }
 
-  async function save(event: React.FormEvent) {
+  function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving || uploading) return;
     const found = check(fields);
     setChecked(true);
     setErrors(found);
-    const first = (["name", "color"] as const).find((k) => found[k]);
+    const first = (["name", "color", "workspaceDomain"] as const).find(
+      (k) => found[k],
+    );
     if (first) {
-      document.getElementById(first)?.focus();
+      const id = first === "workspaceDomain" ? "workspace-domain" : first;
+      document.getElementById(id)?.focus();
       return;
     }
+    // Accounts on the old domain keep working, but it's worth saying so.
+    if (accountsOnDomain > 0 && domain !== saved.workspaceDomain) {
+      setConfirmDomain(true);
+      return;
+    }
+    void save();
+  }
+
+  async function save() {
     setSaving(true);
     try {
       const result = await within15s(
@@ -153,11 +188,13 @@ export function GeneralForm({
           name: fields.name.trim(),
           timeZone: fields.timeZone,
           color: fields.color.trim(),
+          workspaceDomain: domain || null,
           ...(logo.kind === "new" && { logoFileId: logo.fileId }),
           ...(logo.kind === "removed" && { logoFileId: null }),
         }),
       );
       if (result.ok) {
+        setFields((current) => ({ ...current, workspaceDomain: domain }));
         setLogo({ kind: "saved" });
         setChecked(false);
         toast.success("Saved.");
@@ -167,6 +204,7 @@ export function GeneralForm({
           name: f.name?.[0],
           timeZone: f.timeZone?.[0],
           color: f.color?.[0],
+          workspaceDomain: f.workspaceDomain?.[0],
           logo: f.fileId?.[0],
         });
       } else {
@@ -204,7 +242,7 @@ export function GeneralForm({
   );
 
   return (
-    <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
       <div className="flex flex-col gap-4">
         <Field
           id="name"
@@ -324,12 +362,56 @@ export function GeneralForm({
             read.
           </p>
         </div>
+
+        <Field
+          id="workspace-domain"
+          label="Google Workspace domain"
+          hint="The part after the @ in the chapter's Google accounts. Position accounts must be on it."
+          error={errors.workspaceDomain}
+        >
+          {(props) => (
+            <input
+              {...props}
+              value={fields.workspaceDomain}
+              onChange={(e) => set("workspaceDomain")(e.target.value)}
+              placeholder="yourchapter.org"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              inputMode="url"
+              className={fieldClass(errors.workspaceDomain)}
+            />
+          )}
+        </Field>
       </div>
 
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden">
         {buttons(true)}
       </div>
+
+      <Dialog open={confirmDomain} onOpenChange={setConfirmDomain}>
+        <DialogContent
+          title={`${domain ? "Change" : "Clear"} the Google Workspace domain?`}
+          description={`${accountsOnDomain === 1 ? "1 position account is" : `${accountsOnDomain} position accounts are`} on @${saved.workspaceDomain}. ${accountsOnDomain === 1 ? "It keeps" : "They keep"} working, but ${domain ? `new position accounts must be on @${domain}` : "nobody can set a position account until a domain is set"}.`}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setConfirmDomain(false);
+                  void save();
+                }}
+              >
+                {domain ? "Change domain" : "Clear domain"}
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
 
       <Dialog open={confirmRemove} onOpenChange={setConfirmRemove}>
         <DialogContent
