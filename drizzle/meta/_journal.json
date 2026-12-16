@@ -225,6 +225,13 @@
       "when": 1797398876219,
       "tag": "0031_member_timeline",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797404724474,
+      "tag": "0032_member_account_type_changes",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,11 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
+  memberAccountTypeChanges,
   memberAccountTypes,
   members,
   officerTableViews,
@@ -63,8 +64,15 @@ export const setMemberStatus = defineAction({
       );
     if (!type) throw new NotFound("That account type");
     const term = await currentTerm(tx);
-    const today = chapterToday((await getChapterSettings(tx)).timeZone);
-    const { startsOn } = (await getTerm(tx, term.id))!;
+    const [before] = await tx
+      .select({ accountTypeId: memberAccountTypes.accountTypeId })
+      .from(memberAccountTypes)
+      .where(
+        and(
+          eq(memberAccountTypes.memberId, member.id),
+          eq(memberAccountTypes.termId, term.id),
+        ),
+      );
     await tx
       .insert(memberAccountTypes)
       .values({
@@ -74,17 +82,26 @@ export const setMemberStatus = defineAction({
       })
       .onConflictDoUpdate({
         target: [memberAccountTypes.memberId, memberAccountTypes.termId],
-        set: {
-          accountTypeId: type.id,
-          // The timeline shows the day a type changed part way through a term.
-          changedOn: sql`case
-            when ${memberAccountTypes.accountTypeId} <> excluded.account_type_id
-              and ${today}::date > ${startsOn}::date
-            then ${today}::date
-            else ${memberAccountTypes.changedOn}
-          end`,
-        },
+        set: { accountTypeId: type.id },
       });
+    // The timeline shows the day a type changed part way through a term.
+    const today = chapterToday((await getChapterSettings(tx)).timeZone);
+    if (
+      before &&
+      before.accountTypeId !== type.id &&
+      today > (await getTerm(tx, term.id))!.startsOn
+    ) {
+      await tx
+        .insert(memberAccountTypeChanges)
+        .values({ memberId: member.id, termId: term.id, changedOn: today })
+        .onConflictDoUpdate({
+          target: [
+            memberAccountTypeChanges.memberId,
+            memberAccountTypeChanges.termId,
+          ],
+          set: { changedOn: today },
+        });
+    }
     return member;
   },
   audit: (_input, member) => ({

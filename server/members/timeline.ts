@@ -1,10 +1,11 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
   groups,
+  memberAccountTypeChanges,
   memberAccountTypes,
   memberNotes,
   members,
@@ -38,13 +39,20 @@ export async function loadTimeline(
       db
         .select({
           termId: memberAccountTypes.termId,
-          changedOn: memberAccountTypes.changedOn,
+          changedOn: memberAccountTypeChanges.changedOn,
           name: accountTypes.name,
         })
         .from(memberAccountTypes)
         .innerJoin(
           accountTypes,
           eq(accountTypes.id, memberAccountTypes.accountTypeId),
+        )
+        .leftJoin(
+          memberAccountTypeChanges,
+          and(
+            eq(memberAccountTypeChanges.memberId, memberAccountTypes.memberId),
+            eq(memberAccountTypeChanges.termId, memberAccountTypes.termId),
+          ),
         )
         .where(eq(memberAccountTypes.memberId, memberId)),
       // Positions and groups since deleted still show: they were held.

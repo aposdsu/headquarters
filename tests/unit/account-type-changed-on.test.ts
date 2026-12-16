@@ -4,7 +4,7 @@ import { pinClock, unpinClock } from "../../server/clock.ts";
 import {
   accountTypes,
   admins,
-  memberAccountTypes,
+  memberAccountTypeChanges,
   members,
   terms,
 } from "../../server/db/schema.ts";
@@ -39,8 +39,8 @@ it("records the day a status changed only when it changed part way through the t
       { memberId: officer!.id, accountTypeId },
     );
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    const [row] = await db.select().from(memberAccountTypes);
-    return row!.changedOn;
+    const [row] = await db.select().from(memberAccountTypeChanges);
+    return row?.changedOn ?? null;
   };
 
   expect(await set("2027-01-19", pnm!.id)).toBeNull();

@@ -291,9 +291,6 @@ export const memberAccountTypes = pgTable(
     accountTypeId: uuid("account_type_id")
       .notNull()
       .references(() => accountTypes.id),
-    // The day it changed, when it changed after the term began; null when the
-    // member has had this type since the term's start.
-    changedOn: date("changed_on", { mode: "string" }),
   },
   (t) => [primaryKey({ columns: [t.memberId, t.termId] })],
 );
@@ -1154,6 +1151,22 @@ export const officerTableViews = pgTable("officer_table_views", {
     .notNull()
     .default([]),
 });
+
+// The day a member's account type last changed part way through a term. No
+// row means they've had it since the term's start.
+export const memberAccountTypeChanges = pgTable(
+  "member_account_type_changes",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    changedOn: date("changed_on", { mode: "string" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.termId] })],
+);
 
 // Dated notes on a member's timeline, seen only by officers who manage the
 // roster. Never edited: a wrong one is deleted and written again.
