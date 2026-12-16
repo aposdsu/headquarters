@@ -62,6 +62,8 @@ async function load(specifier: string): Promise<any> {
 
 const PINNED = new Date("2027-02-10T20:00:00Z");
 const PERMISSION = "invite-and-import-members";
+// The first test builds the migrated database template, which takes ~20s.
+const BIG = 180_000;
 const BATCH = "invite-email-batch";
 
 const HEADERS = [
@@ -243,65 +245,71 @@ async function world() {
 }
 
 describe("Reading an export row", () => {
-  it("Confirm every column HQ keeps fills its place: the member's names and phone, the APOonline ID, and the built-in profile fields, with nothing from the campus address kept", async () => {
-    const w = await world();
-    const row = person({
-      "First Name": "Mira",
-      "Middle Name": "Jo",
-      "Last Name": "Quillfeather",
-      "Preferred First Name": "Mimi",
-      Suffix: "Jr.",
-      "Maiden Name": "Larkspur",
-      Nickname: "Quill",
-      "National ID Number": "NID-70001",
-      "Chapter ID Number": "CH-55",
-      "Phone Number": "555-0142",
-      "Login Email": "mira.q@example.test",
-      "Date Registered": "2019-08-27",
-      "Date Last Logged In": "2026-11-30",
-      "Campus Address Line 1": "99 Campus Lane Unit 7",
-      "Campus Address City": "Campusville",
-    });
-    const r = await w.importIt([row]);
-    expect(r).toMatchObject({ ok: true, data: { imported: 1 } });
+  it(
+    "Confirm every column HQ keeps fills its place: the member's names and phone, the APOonline ID, and the built-in profile fields, with nothing from the campus address kept",
+    async () => {
+      const w = await world();
+      const row = person({
+        "First Name": "Mira",
+        "Middle Name": "Jo",
+        "Last Name": "Quillfeather",
+        "Preferred First Name": "Mimi",
+        Suffix: "Jr.",
+        "Maiden Name": "Larkspur",
+        Nickname: "Quill",
+        "National ID Number": "NID-70001",
+        "Chapter ID Number": "CH-55",
+        "Phone Number": "555-0142",
+        "Login Email": "mira.q@example.test",
+        "Date Registered": "2019-08-27",
+        "Date Last Logged In": "2026-11-30",
+        "Campus Address Line 1": "99 Campus Lane Unit 7",
+        "Campus Address City": "Campusville",
+      });
+      const r = await w.importIt([row]);
+      expect(r).toMatchObject({ ok: true, data: { imported: 1 } });
 
-    const id = row.apoonline["APOonline ID"];
-    const m = await w.member(id);
-    expect(m).toMatchObject({
-      first_name: "Mira",
-      middle_name: "Jo",
-      last_name: "Quillfeather",
-      preferred_first_name: "Mimi",
-      phone: "555-0142",
-      email: "mira.q@example.test",
-      apoonline_id: id,
-    });
-    expect(await w.answers(m.id)).toMatchObject({
-      suffix: "Jr.",
-      "maiden-name": "Larkspur",
-      nickname: "Quill",
-      "national-id": "NID-70001",
-      "chapter-id-number": "CH-55",
-      "registered-on-apoonline": "2019-08-27",
-      "last-signed-in-apoonline": "2026-11-30",
-    });
-    // The APOonline ID is on no profile field.
-    expect(
-      await w.q("select 1 from profile_answers where value = $1", [id]),
-    ).toHaveLength(0);
+      const id = row.apoonline["APOonline ID"];
+      const m = await w.member(id);
+      expect(m).toMatchObject({
+        first_name: "Mira",
+        middle_name: "Jo",
+        last_name: "Quillfeather",
+        preferred_first_name: "Mimi",
+        phone: "555-0142",
+        email: "mira.q@example.test",
+        apoonline_id: id,
+      });
+      expect(await w.answers(m.id)).toMatchObject({
+        suffix: "Jr.",
+        "maiden-name": "Larkspur",
+        nickname: "Quill",
+        "national-id": "NID-70001",
+        "chapter-id-number": "CH-55",
+        "registered-on-apoonline": "2019-08-27",
+        "last-signed-in-apoonline": "2026-11-30",
+      });
+      // The APOonline ID is on no profile field.
+      expect(
+        await w.q("select 1 from profile_answers where value = $1", [id]),
+      ).toHaveLength(0);
 
-    for (const campus of ["99 Campus Lane Unit 7", "Campusville"]) {
-      for (const { tablename } of await w.q(
+      // One query over every table, for both campus values.
+      const tables = await w.q(
         "select tablename from pg_tables where schemaname = 'public'",
-      )) {
-        const found = await w.q(
-          `select count(*)::int as n from "${tablename}" as r where r::text like $1`,
-          [`%${campus}%`],
-        );
-        expect(found[0]!.n, `${tablename} keeps ${campus}`).toBe(0);
-      }
-    }
-  });
+      );
+      const holding = await w.q(
+        tables
+          .map(
+            (t: any) =>
+              `select '${t.tablename}' as t from "${t.tablename}" as r where r::text like '%99 Campus Lane Unit 7%' or r::text like '%Campusville%'`,
+          )
+          .join(" union all "),
+      );
+      expect(holding, "tables keeping the campus address").toEqual([]);
+    },
+    BIG,
+  );
 
   it("Confirm a Hidden value is read as empty and never stored, in the member's columns and in the profile fields", async () => {
     const w = await world();
