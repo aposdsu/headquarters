@@ -8,7 +8,7 @@ window.DEMO = (function () {
     return {
       size: 'phone', theme: 'light', role: 'officer', route: 'home', params: {}, stack: [],
       overlay: null, toast: null, note: null,
-      srch: { q: '', sel: 0, all: null, recent: ['Beach cleanup', 'Priya', 'dues'] }, navMini: false, navPeek: false,
+      srch: { q: '', sel: 0, all: null }, navMini: false,
       my: { e1: 'none', e2: 'none', e3: 'held', e4: 'signed', e5: 'waiting', e6: 'none', e7: 'signed', e8: 'none' },
       eventsTab: 'upcoming', rosterTab: 'Active', q: '', filtered: false, closed: false,
       decisions: D.attendance.map(function (a) { return a.d; }),
@@ -41,7 +41,6 @@ window.DEMO = (function () {
     D.events.concat(D.past).forEach(function (e) { knowTarget('event:' + e.id); }); // the set's events and links can be opened by address
     D.links.forEach(function (l, i) { knowTarget('link' + i); });
     S.unread = window.TD ? TD.get('unread', 3) : 3;
-    if (window.TD && TD.has('search.recent')) S.srch.recent = TD.get('search.recent').slice();
     if (D.unread != null) S.unread = D.unread;
     if (window.TD && TD.get('popups.open') && window.BLOG && BLOG.mustCount()) S.mr = { i: 0 };
     if (S.route === 'notifications') openNotifications();
@@ -90,7 +89,7 @@ window.DEMO = (function () {
   function evMerge(st, x, keepOverlay) { for (var k in x || {}) if (keepOverlay || k !== 'overlay') st[k] = x[k]; return st; }
   function screen() {
     var r = S.route, p = S.params, ov = S.overlay;
-    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, navMini: S.navMini, navPeek: S.navPeek, inSetup: !!D.inSetup };
+    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, navMini: S.navMini, inSetup: !!D.inSetup };
     var id = r, st = {};
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
@@ -293,7 +292,7 @@ window.DEMO = (function () {
     if (r === 'event-form' && window.TD && TD.has('eventForm.st')) { var rf0 = S.rs['event-form'] || {}; if (!Object.keys(rf0).filter(function (k) { return k !== 'mode'; }).length && rf0.mode !== 'edit') { var d0 = TD.get('eventForm.st'); rf0 = {}; for (var k0 in d0) rf0[k0] = d0[k0]; S.rs['event-form'] = rf0; } }
     if (r === 'onboarding' && !opt.keep) S.onb = 1;
     if (r === 'notifications') openNotifications();
-    S.overlay = customize ? 'customize' : null; S.navPeek = false; S.note = null; S.nt.menu = null; S.hc.menu = null; S.hc.picked = null;
+    S.overlay = customize ? 'customize' : null; S.note = null; S.nt.menu = null; S.hc.menu = null; S.hc.picked = null;
     if (ph(r)) S.note = { html: esc(ph(r)[0]) + ' isn’t drawn screen by screen in DESIGN.md, so the demo stops here.' };
     if (!opt.fromHash) syncHash(false);
     render(false);
@@ -549,20 +548,17 @@ window.DEMO = (function () {
       case 'back': return back();
       case 'more': S.overlay = 'more'; break;
       case 'account': S.overlay = S.overlay === 'account' ? null : 'account'; break;
-      // Search (Components › Search): open it, type to filter, open a result; recent searches; Show all.
-      case 'search': S.overlay = 'search'; S.navPeek = false; S.srch.q = ''; S.srch.sel = 0; S.srch.all = null; S.srch.types = null; break; // what to search resets each time
+      // Search (Components › Search): open it, type to filter, open a result; Show all.
+      case 'search': S.overlay = 'search'; S.srch.q = ''; S.srch.sel = 0; S.srch.all = null; S.srch.types = null; break; // what to search resets each time
       // What to search (Kingsley, 2026-12-08): toggle a type; "See all results" opens the Search results page with the query and the choices.
       case 'srch-type': { var ty = (S.srch.types || SCR.SRCH_ON).slice(), ti = ty.indexOf(v); if (ti >= 0) ty.splice(ti, 1); else ty.push(v); S.srch.types = ty; S.srch.sel = 0; break; }
-      case 'srch-page': { var sq3 = S.srch.q.trim(); if (sq3) S.srch.recent = [sq3].concat(S.srch.recent.filter(function (x) { return x.toLowerCase() !== sq3.toLowerCase(); })).slice(0, 5); S.rs.search = { q: S.srch.q, types: (S.srch.types || SCR.SRCH_ON).join(',') }; S.overlay = null; go('search'); return; }
-      case 'srch-go': { var sq = S.srch.q.trim(); if (sq) { S.srch.recent = [sq].concat(S.srch.recent.filter(function (x) { return x.toLowerCase() !== sq.toLowerCase(); })).slice(0, 5); }
-        S.overlay = null; S.navPeek = false; if (v.indexOf('rs|') === 0) { act('rs:' + v.slice(3)); return; } go(v); return; }
-      case 'srch-recent': S.srch.q = v; S.srch.sel = 0; S.srch.all = null; break;
-      case 'srch-forget': S.srch.recent = S.srch.recent.filter(function (x) { return x !== v; }); S.srch.sel = 0; break;
+      case 'srch-page': { S.rs.search = { q: S.srch.q, types: (S.srch.types || SCR.SRCH_ON).join(',') }; S.overlay = null; go('search'); return; }
+      case 'srch-go': S.overlay = null; if (v.indexOf('rs|') === 0) { act('rs:' + v.slice(3)); return; } go(v); return;
       case 'srch-all': S.srch.all = v || null; S.srch.sel = 0; break;
       case 'srch-retry': break;
-      // The desktop sidebar (The shell › Desktop › Collapsed, Sliding out): collapse to the strip, pin it back.
-      case 'nav-collapse': S.navMini = true; S.navPeek = false; break;
-      case 'nav-pin': S.navMini = false; S.navPeek = false; break;
+      // The desktop sidebar (The shell › Desktop › Collapsed, Expanding it): collapse to the strip, expand it back.
+      case 'nav-collapse': S.navMini = true; break;
+      case 'nav-pin': S.navMini = false; break;
       case 'urgent-off': S.urgentOff = (S.urgentOff || []).concat([v]); break; // an announcement's banner, closed for this member for good: the next one shows
       case 'bn-page': S.bnAt = Math.max(0, +v || 0); break; // the banner area's Previous and Next
       case 'pop-page': if (S.mr) S.mr.i = Math.max(0, +v || 0); break; // the pop-up window's Previous and Next
@@ -805,8 +801,6 @@ window.DEMO = (function () {
     var el = e.target, typing = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
     if ((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey) || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K'))) { e.preventDefault(); act('search'); render(true); }
   }
-  // Sliding out: resting on the collapsed strip for 150ms brings out the full sidebar; leaving it for 300ms puts it back.
-  var peekTimer = null;
   // Components › Tooltip for marks drawn inside something that clips (a calendar block): [data-tip] shows HQ's tooltip above it after
   // the pointer rests 400ms, drawn over the page so the block's edges don't cut it off.
   var tipTimer = null;
@@ -828,15 +822,9 @@ window.DEMO = (function () {
   }
   function onHover(e) {
     tipHover(e);
-    if (!S.navMini || S.size !== 'desktop') return;
-    var onStrip = !!e.target.closest('.sidebar.mini'), onFly = !!e.target.closest('.sidebar.fly');
-    clearTimeout(peekTimer);
-    if (!S.navPeek && onStrip) peekTimer = setTimeout(function () { S.navPeek = true; render(true); }, 150);
-    else if (S.navPeek && !onStrip && !onFly && !e.target.closest('.popover, .dialog')) peekTimer = setTimeout(function () { S.navPeek = false; render(true); }, 300);
   }
   function onKey(e) {
     if (S.overlay === 'search' && e.target.id === 'srch-q' && srchKey(e)) return;
-    if (e.key === 'Escape' && S.navPeek) { S.navPeek = false; render(true); return; }
     if (S.mr && (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { // the pop-up window: Escape closes it, the arrows page
       if (e.key === 'Escape') S.mr = null; else S.mr.i = Math.max(0, Math.min(BLOG.mustCount() - 1, S.mr.i + (e.key === 'ArrowLeft' ? -1 : 1)));
       render(true); return;
@@ -879,8 +867,7 @@ window.DEMO = (function () {
         setTimeout(function () { if (bn.parentNode) bn.remove(); }, 220);
       };
       device.addEventListener('scroll', bnFold, true); device.addEventListener('wheel', bnFold, { passive: true }); device.addEventListener('touchmove', bnFold, { passive: true });
-      device.addEventListener('mouseover', onHover); device.addEventListener('mouseleave', function () { if (S.navPeek) { clearTimeout(peekTimer); peekTimer = setTimeout(function () { S.navPeek = false; render(true); }, 300); } });
-      device.addEventListener('focusin', function (e) { if (S.navMini && !S.navPeek && S.size === 'desktop' && e.target.closest('.sidebar.mini')) { S.navPeek = true; render(true); } });
+      device.addEventListener('mouseover', onHover);
       document.addEventListener('keydown', globalKey);
       // Dragging a block in Customize home: a line marks where it lands; dropping moves it.
       var dragKey = null;

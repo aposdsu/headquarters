@@ -1,6 +1,5 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays, addHours, startOfDay } from "date-fns";
-import { and, isNotNull, isNull, sum } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
@@ -14,18 +13,16 @@ import {
 } from "./database-hours.ts";
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
-import { storedFiles } from "./db/schema.ts";
 import { emailsSentToday } from "./email/send.ts";
 import { loadGoogleStatus, oldestWaiting } from "./google/status.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
+import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
+import { getStorageUsed } from "./storage/check.ts";
 
 // What the System page shows, read when it opens and never in the background.
 
 const TRANSFER_LIMIT_BYTES = 5_000_000_000;
 const HOUR_MS = 60 * 60 * 1000;
-const EMAILS_PER_DAY = 2000;
-const JOBS_PER_DAY = 1000;
-const STORAGE_LIMIT_BYTES = 10_000_000_000;
 const STORAGE_NEAR = 0.8;
 // The first hours of a day say too little about its pace.
 const MIN_DAY_PACE_HOURS = 3;
@@ -89,7 +86,7 @@ export function storageFigures(usedBytes: number): string {
       : usedBytes >= 1e6
         ? `${Math.round(usedBytes / 1e6)} MB`
         : `${Math.ceil(usedBytes / 1e3)} KB`;
-  return `${used} of ${gigabytes(STORAGE_LIMIT_BYTES)} GB`;
+  return `${used} of ${gigabytes(STORAGE_BYTES)} GB`;
 }
 
 export const gigabytes = (bytes: number) => Math.round(bytes / 1e8) / 10;
@@ -115,7 +112,7 @@ export function startSystemPage(deps: Deps) {
     const day = startOfDay(new TZDate(readAt, zone));
     return dayPace(
       await emailsSentToday(db),
-      EMAILS_PER_DAY,
+      EMAILS_A_DAY,
       day,
       addDays(day, 1),
       readAt,
@@ -129,13 +126,7 @@ export function startSystemPage(deps: Deps) {
     since.setUTCHours(0, 0, 0, 0);
     const resetsAt = addHours(since, 24);
     return {
-      ...dayPace(
-        await jobCallsToday(db),
-        JOBS_PER_DAY,
-        since,
-        resetsAt,
-        readAt,
-      ),
+      ...dayPace(await jobCallsToday(db), JOBS_A_DAY, since, resetsAt, readAt),
       resetsAt,
     };
   }).then((r) =>
@@ -143,19 +134,13 @@ export function startSystemPage(deps: Deps) {
   );
 
   const storage = attempt(async () => {
-    const [row] = await db
-      .select({ bytes: sum(storedFiles.size) })
-      .from(storedFiles)
-      .where(
-        and(isNull(storedFiles.deletedAt), isNotNull(storedFiles.confirmedAt)),
-      );
-    const usedBytes = Number(row.bytes ?? 0);
+    const usedBytes = await getStorageUsed(db);
     return {
       read: true as const,
       usedBytes,
-      limitBytes: STORAGE_LIMIT_BYTES,
+      limitBytes: STORAGE_BYTES,
       status:
-        usedBytes >= STORAGE_LIMIT_BYTES * STORAGE_NEAR
+        usedBytes >= STORAGE_BYTES * STORAGE_NEAR
           ? ("near-limit" as const)
           : ("within-limit" as const),
     };

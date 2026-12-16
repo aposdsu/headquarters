@@ -69,5 +69,22 @@ export function isDateChoice(value: string): value is DateChoice {
   return DATE_CHOICES.some((d) => d.value === value);
 }
 
-/** The person filter's value for changes made by a developer's command. */
+/**
+ * Who can make a change: a member, the system admin login, a developer
+ * running a command against the database, or HQ itself (a timed rule such as
+ * the daily sweep). Every audit entry records one.
+ */
+export const ACTOR_KINDS = [
+  "member",
+  "system-admin",
+  "developer",
+  "hq",
+] as const;
+
+export type ActorKind = (typeof ACTOR_KINDS)[number];
+
+/** The person filter's value for the system admin's changes. */
 export const SYSTEM_ADMIN = "system-admin";
+
+/** The person filter's value for changes HQ made itself. */
+export const HQ = "hq";

@@ -47,7 +47,7 @@
      Dotted keys: tasks.todo (requirements.js), owe.items / owe.total (money.js), files.shared (comms.js),
        setup.done (milestone1.js, the home setup box), notifications.page (notifications shown before "load more"),
        notifications.incoming (arrive while scrolled), search.q (the Search page's starting query),
-       search.recent (Search's recent searches), eventForm.st (the event form's starting state), popups.open (the pop-up
+       eventForm.st (the event form's starting state), popups.open (the pop-up
        window opens on switching to the set; ?popups=seen on the address skips it, for screenshots).
        Members (screens.js roster, members.js, familytree.js): roster.people, members.table, members.total, members.email,
        members.bounce, members.missing, members.invites, members.removed, members.choices, members.values, tree.big,
@@ -273,9 +273,8 @@ window.TD = (function () {
   /* ---------- Edge cases ---------- */
   var LONG_NAME = ['Maximiliana-Josefina', 'Okonkwo-Vandenbergh']; // 40 characters with the space, no photo, no pronouns
   define('edge', 'people', function () {
-    // Search: a query that matches only an exec-board announcement this viewer can't read (no results, no "matches" line);
-    // recent searches hold a typo and one with no results.
-    return { 'search.q': 'zoom', 'search.recent': ['zoom', 'beach claenup', 'xylophone'], memberPatch: { ak: { first: LONG_NAME[0], last: LONG_NAME[1], pronouns: '', fullFirst: null }, pr: { first: 'Priya Lakshmi', last: 'Raman-Subramanian' } }, viewerOffExec: true, unread: 6 };
+    // Search: a query that matches only an exec-board announcement this viewer can't read (no results, no "matches" line).
+    return { 'search.q': 'zoom', memberPatch: { ak: { first: LONG_NAME[0], last: LONG_NAME[1], pronouns: '', fullFirst: null }, pr: { first: 'Priya Lakshmi', last: 'Raman-Subramanian' } }, viewerOffExec: true, unread: 6 };
   });
   define('edge', 'events', function () {
     var T90 = 'Mission Bay shoreline cleanup, native dune replanting, and a picnic with a bay conservancy';

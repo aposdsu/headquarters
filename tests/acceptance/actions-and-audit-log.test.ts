@@ -433,7 +433,7 @@ describe("The audit write fails", () => {
 });
 
 describe("No secrets in the entry", () => {
-  it("Confirm an entry holds only its eight fields and none of the input's passwords, tokens or personal details", async () => {
+  it("Confirm an entry holds only its nine fields and none of the input's passwords, tokens or personal details", async () => {
     const w = await world();
     const { defineAction } = await load("@root/server/actions/define.ts");
     const admin = await w.admin();
@@ -479,6 +479,7 @@ describe("No secrets in the entry", () => {
         "id",
         "at",
         "actor_member_id",
+        "actor_kind",
         "action",
         "summary",
         "record_type",
