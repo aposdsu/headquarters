@@ -39,14 +39,16 @@ it("lets nothing run", () => {
   ];
   for (const html of cases) {
     const out = sanitizeRichText(html);
-    expect(out, html).not.toMatch(/<script|<svg|<iframe|\son\w+=|javascript:|data:/i);
+    expect(out, html).not.toMatch(
+      /<script|<svg|<iframe|\son\w+=|javascript:|data:/i,
+    );
   }
 });
 
 it("keeps only web, mail and stored-file addresses", () => {
-  expect(sanitizeRichText('<a href="https://example.com/x?a=1&amp;b=2">x</a>')).toBe(
-    '<a href="https://example.com/x?a=1&amp;b=2">x</a>',
-  );
+  expect(
+    sanitizeRichText('<a href="https://example.com/x?a=1&amp;b=2">x</a>'),
+  ).toBe('<a href="https://example.com/x?a=1&amp;b=2">x</a>');
   expect(sanitizeRichText('<a href="mailto:a@example.com">m</a>')).toContain(
     'href="mailto:a@example.com"',
   );

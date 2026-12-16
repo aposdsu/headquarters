@@ -227,7 +227,7 @@ export function RichTextEditor({
     <div
       className={cn(
         fieldClass(),
-        "h-auto px-0 md:h-auto lg:h-auto has-[[role=textbox]:focus]:border-[var(--focus-ring)] has-[[role=textbox]:focus]:outline-2 has-[[role=textbox]:focus]:outline-[var(--focus-ring)]",
+        "h-auto px-0 has-[[role=textbox]:focus]:border-[var(--focus-ring)] has-[[role=textbox]:focus]:outline-2 has-[[role=textbox]:focus]:outline-[var(--focus-ring)] md:h-auto lg:h-auto",
       )}
     >
       <div
