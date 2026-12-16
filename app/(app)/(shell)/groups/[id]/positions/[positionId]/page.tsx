@@ -35,9 +35,9 @@ import {
 import { PositionPermissions } from "./position-permissions";
 
 // A position's page: who holds it this term and next, its own Google
-// account, what it can do (roles and overrides, with roles and grants), and
-// its actions. Its holders see it read only. Hand-overs come with their own
-// feature.
+// account, what it can do (the roles that reach it and its overrides, once
+// roles and grants are switched on), and its actions. Its holders see it
+// read only. Hand-overs come with their own feature.
 export const instant = false;
 
 type Props = { params: Promise<{ id: string; positionId: string }> };
