@@ -42,11 +42,13 @@ async function makePosition() {
   };
 }
 
-const dropGroup = (groupId: string) =>
-  getDb().$client.query(
-    "delete from position_overrides where position_id in (select id from positions where group_id = $1)",
-    [groupId],
-  );
+// The test removes its own override through the screen, so the group and its
+// position can go with plain deletes.
+async function dropGroup(groupId: string) {
+  const db = getDb().$client;
+  await db.query("delete from positions where group_id = $1", [groupId]);
+  await db.query("delete from groups where id = $1", [groupId]);
+}
 
 test("Confirm an admin adds an override to a position and sees it listed as Added or Taken away with who set it and when, and can remove it again", async ({
   context,
