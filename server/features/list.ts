@@ -26,24 +26,21 @@ export const FEATURES = [
   {
     name: "audit-log",
     label: "Audit log",
-    // Placeholder copy, not yet worded by the designer.
-    covers: "The audit log page: every change in HQ, who made it and when",
+    covers: "The Audit log page: every change, who made it and when",
     paths: ["/admin/audit"],
   },
   {
     name: "backup-overdue-email",
     label: "Backup overdue email",
-    // Placeholder copy, not yet worded by the designer.
     covers:
-      "The daily email to the system admin and the advisor when the nightly backup is more than 48 hours old",
+      "The email to the system admin and the advisor when a backup is late",
     // It sends email and has no pages.
     paths: [],
   },
   {
     name: "bug-reports",
     label: "Bug reports",
-    // Placeholder copy, not yet worded by the designer.
-    covers: "Report a bug in the menu, which files a public GitHub issue",
+    covers: "Report a bug in the menu, which posts a public GitHub issue",
     // No pages of its own: a dialog over whichever page the member is on.
     paths: [],
   },
@@ -51,16 +48,15 @@ export const FEATURES = [
     name: "calendar-reading",
     label: "Calendar reading",
     covers:
-      "Connecting a Google Calendar, seeing your own events, showing or hiding each calendar, and the Free time heat map",
+      "Connecting a Google Calendar, your own events on the calendar, and Free time",
     // The Events page is always there; only its Google parts are switched.
     paths: ["/settings/google-calendar", "/free-time"],
   },
   {
     name: "chapter-setup",
     label: "Chapter setup",
-    // Placeholder copy, not yet worded by the designer.
     covers:
-      "The setup checklist and the settings for the chapter: its name, time zone, logo and color, and the menu's pages and links",
+      "The setup checklist, and the chapter's name, time zone, logo, color and menu",
     // Settings itself isn't behind it: the Chapter groups only show while
     // it's on (app/(app)/(shell)/settings/groups.ts).
     paths: ["/setup", "/settings/chapter"],
@@ -68,18 +64,14 @@ export const FEATURES = [
   {
     name: "family-tree",
     label: "Family tree",
-    // Placeholder copy, not yet worded by the designer.
-    covers:
-      "The family tree, Everyone in a family, Manage families, and bigs and littles on profiles",
+    covers: "The family tree, families, and bigs and littles on profiles",
     // Under the roster's "/members"; the longer path wins.
     paths: ["/members/family-tree"],
   },
   {
     name: "force-password-reset",
     label: "Force password reset",
-    // Placeholder copy, not yet worded by the designer.
-    covers:
-      "An officer forcing a member's password reset from their profile, and the page a member sees when they sign in with the old password",
+    covers: "Making a member choose a new password at their next sign-in",
     // The page a member sees signing in with the old password; the menu entry
     // and action are on a member's profile.
     paths: ["/reset-required"],
@@ -88,9 +80,8 @@ export const FEATURES = [
   {
     name: "two-step-sign-in",
     label: "Two-step sign-in",
-    // Placeholder copy, not yet worded by the designer.
     covers:
-      "The system admin's two-step sign-in rules for admins and members, setting it up, and the code asked for at sign-in",
+      "The two-step sign-in rules, setting it up, and the code at sign-in",
     // The code step after signing in (signed out until it's done), setting it
     // up, and the Account page's setup and backup codes pages. The rules live
     // on the system admin's Settings, which says while the switch is off.
@@ -100,9 +91,8 @@ export const FEATURES = [
   {
     name: "google-sign-in",
     label: "Google sign-in",
-    // Placeholder copy, not yet worded by the designer.
     covers:
-      "Connecting a Google account from the account page, and signing in with it",
+      "Signing in with Google, and connecting a Google account in Settings",
     // No pages of its own: the box lives on the account page and the button
     // on the sign-in page, which each decide for themselves.
     paths: [],
@@ -110,42 +100,34 @@ export const FEATURES = [
   {
     name: "graduation-order",
     label: "Graduation order",
-    // Placeholder copy, not yet worded by the designer.
-    covers:
-      "The graduation order on the Account types page, and graduating selected members from Membership",
+    covers: "The graduation order, and graduating members from Membership",
     // Parts of other features' pages, which each leave them out.
     paths: [],
   },
   {
     name: "groups-and-positions",
     label: "Groups and positions",
-    // Placeholder copy, not yet worded by the designer.
-    covers:
-      "Groups and positions: making groups and their positions, choosing the executive board, and assigning who holds each position for a term",
+    covers: "Groups, their positions, and who holds each one each term",
     paths: ["/groups"],
   },
   {
     name: "member-timeline",
     label: "Member timeline",
-    // Placeholder copy, not yet worded by the designer.
-    covers:
-      "The timeline on a member's profile: when they joined, their account type and positions each term, and officers' private notes",
+    covers: "The timeline on a member's profile, and officers' private notes",
     // A box on the profile, with no pages of its own.
     paths: [],
   },
   {
     name: "notifications",
     label: "Notifications",
-    // Placeholder copy, not yet worded by the designer.
-    covers: "The bell and the notifications page, and sending notifications",
+    covers: "The bell, the Notifications page, and the notifications HQ sends",
     paths: ["/notifications"],
   },
   {
     name: "invitations",
     label: "Invitations",
-    // Placeholder copy, not yet worded by the designer.
     covers:
-      "Inviting a person by email, importing a spreadsheet of people, the list of invitations, and accepting one",
+      "Inviting by email, importing a spreadsheet, and accepting an invitation",
     // The first two sit under the roster's "/members"; the longer path wins.
     // The other two are the invited person's: the link's page, which they
     // open signed out, and onboarding.
@@ -165,9 +147,7 @@ export const FEATURES = [
   {
     name: "roster",
     label: "Members",
-    // Placeholder copy, not yet worded by the designer.
-    covers:
-      "The Members page, member profiles and Edit profile, adding a member by hand, and the chapter's profile fields",
+    covers: "The Members page, profiles, and the chapter's profile fields",
     // Your own profile is /profile (the account menu's "Your profile").
     paths: ["/members", "/profile", "/settings/chapter/profile-fields"],
   },
@@ -184,17 +164,13 @@ export const FEATURES = [
   {
     name: "roles-and-grants",
     label: "Roles and grants",
-    // Placeholder copy, not yet worded by the designer.
-    covers:
-      "Permissions: making roles and granting them to a group, a position, an account type or one member for a term",
+    covers: "Permissions: roles, and giving them to people for a term",
     paths: ["/permissions"],
   },
   {
     name: "requirements",
     label: "Requirements",
-    // Placeholder copy, not yet worded by the designer.
-    covers:
-      "Manage requirements: what members owe each term, with its parts, color and cap on outside credit",
+    covers: "Manage requirements: what members owe each term",
     paths: ["/requirements"],
   },
 ] as const satisfies readonly Entry[];
