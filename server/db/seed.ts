@@ -264,6 +264,7 @@ export async function seed(db: Database): Promise<void> {
     // and grants are below, so nothing asks to set it up again.
     await tx.insert(chapterSettings).values([
       { name: "timeZone", value: "America/Los_Angeles" },
+      { name: "name", value: "Chapter" },
       { name: FINISHED_ROW, value: SEEDED_AT.toISOString() },
       { name: TREASURER_ROW, value: seedPositions.treasurer.id },
     ]);
