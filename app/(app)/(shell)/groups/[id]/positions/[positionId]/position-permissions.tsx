@@ -58,6 +58,7 @@ export function PositionPermissions({
   overrides,
   givenBy,
   editable,
+  linkRoles,
 }: {
   positionId: string;
   positionName: string;
@@ -68,8 +69,10 @@ export function PositionPermissions({
   overrides: OverrideRow[];
   /** For each permission its roles give, whose grant gives it ("Executive Board"). */
   givenBy: Record<string, string>;
-  /** Whether they can change permissions. */
+  /** Whether they can add and remove overrides here. */
   editable: boolean;
+  /** Whether the From roles rows open the role's page. */
+  linkRoles: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [permission, setPermission] = useState("");
@@ -182,25 +185,34 @@ export function PositionPermissions({
         {roles.length === 0 && (
           <MutedRow>No roles reach this position.</MutedRow>
         )}
-        {roles.map((r) => (
-          <li key={r.id} className="border-t border-border-muted">
-            <Link
-              href={`/permissions/roles/${r.roleId}`}
-              prefetch={false}
-              className="flex min-h-14 items-center gap-2 px-4 py-2 hover:bg-control-hover"
-            >
-              <span className="min-w-0 flex-1">
-                <span className={cn(TYPE.itemTitle, "block")}>
-                  {r.roleName}
-                </span>
-                <span className={cn("block text-fg-muted", TYPE.small)}>
-                  {r.meta}
-                </span>
+        {roles.map((r) => {
+          const text = (
+            <span className="min-w-0 flex-1">
+              <span className={cn(TYPE.itemTitle, "block")}>{r.roleName}</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {r.meta}
               </span>
-              <ChevronRight aria-hidden className="size-4 text-fg-muted" />
-            </Link>
-          </li>
-        ))}
+            </span>
+          );
+          return (
+            <li key={r.id} className="border-t border-border-muted">
+              {linkRoles ? (
+                <Link
+                  href={`/permissions/roles/${r.roleId}`}
+                  prefetch={false}
+                  className="flex min-h-14 items-center gap-2 px-4 py-2 hover:bg-control-hover"
+                >
+                  {text}
+                  <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+                </Link>
+              ) : (
+                <div className="flex min-h-14 items-center px-4 py-2">
+                  {text}
+                </div>
+              )}
+            </li>
+          );
+        })}
         {heading("Overrides")}
         {overrides.length === 0 && <MutedRow>No overrides.</MutedRow>}
         {overrides.map((o) => (

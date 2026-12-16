@@ -492,6 +492,13 @@ export function parentOf(
   // The menu's entry of that name first: which tab it opens follows the
   // features that are on.
   if (back) return pages.find((p) => p.label === back.to.label) ?? back.to;
+  // Someone without Groups and positions in their menu reaches a position's
+  // page from their own profile.
+  if (
+    /^\/groups\/[^/]+\/positions\//.test(pathname) &&
+    !pages.some((p) => p.href === "/groups")
+  )
+    return { label: "Your profile", href: "/profile" };
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );

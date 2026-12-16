@@ -137,9 +137,13 @@ export default async function PositionPage({ params }: Props) {
       <DetailGrid
         head={
           <p className={cn("text-fg-muted", TYPE.small)}>
-            <Link href={`/groups/${group.id}`} className="text-link">
-              {group.name}
-            </Link>
+            {manage ? (
+              <Link href={`/groups/${group.id}`} className="text-link">
+                {group.name}
+              </Link>
+            ) : (
+              group.name
+            )}
             {group.isExecutiveBoard && " · makes its holders officers"}
           </p>
         }
@@ -236,7 +240,9 @@ export default async function PositionPage({ params }: Props) {
                       `Set ${format(o.setAt, "MMM d")}`,
                 }))}
                 givenBy={givenBy}
-                editable={can(access, "change-permissions")}
+                // Holders without the groups permission only read the page.
+                editable={manage && can(access, "change-permissions")}
+                linkRoles={manage}
               />
             )}
           </>
