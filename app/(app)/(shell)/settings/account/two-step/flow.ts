@@ -16,10 +16,16 @@ export type Handover =
     };
 
 let handover: Handover | null = null;
+// Counts handovers. Next keeps a page's state when it's opened again, so a
+// page compares this to tell a new handover from the one it already shows.
+let serial = 0;
 
 export function handOver(next: Handover) {
   handover = next;
+  serial++;
 }
+
+export const handoverSerial = () => serial;
 
 /** The handover for this page, if it's the kind it expects. */
 export function received<K extends Handover["kind"]>(

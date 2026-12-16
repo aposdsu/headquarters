@@ -12,7 +12,13 @@ import {
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { FormButtons } from "../../../members/form-buttons";
-import { forget, handOver, received, type Handover } from "./flow";
+import {
+  forget,
+  handOver,
+  handoverSerial,
+  received,
+  type Handover,
+} from "./flow";
 
 // The form pages the Account page's two-step dialogs open: setting it up,
 // changing the authenticator app, and saving new backup codes. Each holds the
@@ -22,14 +28,25 @@ const ACCOUNT = "/settings/account";
 const BOX =
   "flex flex-col gap-4 rounded-md border border-border-default bg-canvas p-4";
 
-/** The handover from Account, or back to Account when there's none (a reload). */
+/**
+ * The handover from Account, or back to Account when there's none (a
+ * reload). A page opened again picks up the newer handover; key its steps by
+ * `serial` so they start afresh.
+ */
 function useHandover<K extends Handover["kind"]>(kind: K) {
   const router = useRouter();
-  const [handover] = useState(() => received(kind));
+  const [current, setCurrent] = useState(() => ({
+    serial: handoverSerial(),
+    handover: received(kind),
+  }));
+  const latest = received(kind);
+  if (latest && handoverSerial() !== current.serial) {
+    setCurrent({ serial: handoverSerial(), handover: latest });
+  }
   useEffect(() => {
-    if (!handover) router.replace(ACCOUNT);
-  }, [handover, router]);
-  return handover;
+    if (!current.handover) router.replace(ACCOUNT);
+  }, [current.handover, router]);
+  return current;
 }
 
 function useBack() {
@@ -123,7 +140,7 @@ function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
 }
 
 export function SetUp() {
-  const handover = useHandover("setup");
+  const { handover, serial } = useHandover("setup");
   const router = useRouter();
   if (!handover) return null;
   // Then the backup codes, on their own page.
@@ -138,21 +155,23 @@ export function SetUp() {
   };
   return handover.app ? (
     <AppForm
+      key={serial}
       uri={handover.uri}
       path="/two-factor/verify-totp"
       onVerified={setVerified}
     />
   ) : (
-    <EmailForm to={handover.to} onVerified={setVerified} />
+    <EmailForm key={serial} to={handover.to} onVerified={setVerified} />
   );
 }
 
 export function Change() {
-  const handover = useHandover("change");
+  const { handover, serial } = useHandover("change");
   const back = useBack();
   if (!handover) return null;
   return (
     <AppForm
+      key={serial}
       uri={handover.uri}
       path="/two-step/change/verify"
       onVerified={() => back("Authenticator app changed.")}
@@ -161,11 +180,12 @@ export function Change() {
 }
 
 export function NewCodes() {
-  const handover = useHandover("codes");
+  const { handover, serial } = useHandover("codes");
   const back = useBack();
   if (!handover) return null;
   return (
     <BackupCodesStep
+      key={serial}
       codes={handover.codes}
       button="Done"
       className={BOX}
