@@ -45,11 +45,10 @@ export function TwoStepBox({
 }) {
   const router = useRouter();
   return (
-    <div className="flex flex-col gap-4">
-      <section
-        aria-labelledby="two-step-sign-in"
-        className="overflow-hidden rounded-md border border-border-default bg-canvas"
-      >
+    // One region for the box and what sits under it, so "Turn off" and the
+    // Required note belong to it.
+    <section aria-labelledby="two-step-sign-in" className="flex flex-col gap-4">
+      <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
         <div className="flex items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
           <h3
             id="two-step-sign-in"
@@ -175,7 +174,7 @@ export function TwoStepBox({
             />
           </div>
         )}
-      </section>
+      </div>
       {on && required && (
         <p className={cn("-mt-2 text-fg-muted lg:-mt-4", TYPE.small)}>
           Your chapter requires two-step sign-in, so it can&apos;t be turned
@@ -205,7 +204,7 @@ export function TwoStepBox({
           />
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
