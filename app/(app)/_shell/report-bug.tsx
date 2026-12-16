@@ -112,6 +112,8 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
       if (result.ok) {
         clear();
         toast.success("Report sent. Thanks.", {
+          // One at a time: stacked toasts would cover each other's "View it".
+          id: "report-sent",
           action: {
             label: "View it",
             onClick: () => window.open(result.data.url, "_blank", "noopener"),
