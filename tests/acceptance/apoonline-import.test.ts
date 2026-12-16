@@ -3,7 +3,8 @@
 // spreadsheet import, server side: how a row's cells fill a member and their
 // built-in profile fields, "Hidden", the contact email fallback, mapping the
 // export's Account Type values to HQ account types for the current term,
-// alumni without an email, importing again, and what an import never makes.
+// alumni without an email, importing again, what an import never makes, and the
+// PNM class each imported member keeps from the export.
 // Vitest + PGlite. The screens are in apoonline-import.spec.ts (Playwright).
 //
 // The interface these tests build to (the same two actions as the plain import,
@@ -36,6 +37,12 @@
 //                A cell that is empty or "Hidden" makes no answer.
 //     key        APOonline ID goes on members.apoonline_id, nowhere else.
 //     skipped    Campus Address columns are never kept.
+//     PNM class  "Potential New Member Class" is kept on the member as written
+//                and replaces the class worked out from their earliest term
+//                wherever PNM class is shown or filtered. One that names no HQ
+//                term is named in that preview row's `warnings`. A blank or
+//                "Hidden" one leaves the worked-out class. Importing again fills
+//                it in for a member who has none.
 //   Results: the plain import's, plus "not-imported" (Account Type "System", or
 //     one the officer chose "Don't import" for or didn't choose) and "existing"
 //     (the APOonline ID already belongs to a member), and an APOonline ID that
@@ -229,6 +236,7 @@ async function world() {
     ...t,
     s,
     lib,
+    inviter,
     current,
     active,
     alum,
@@ -557,6 +565,184 @@ describe("What an import never makes", () => {
     );
     expect(await w.count("audit_log")).toBe(auditBefore + 1);
     expect(audit[0].summary).toBe("Imported people from a spreadsheet");
+  });
+});
+
+/** What each screen that shows or filters PNM class reads it from. */
+async function classes(w: Awaited<ReturnType<typeof world>>) {
+  const { loadRoster, loadProfile } = await load(
+    "@root/server/members/roster.ts",
+  );
+  const { loadOfficerTable } = await load("@root/server/members/table.ts");
+  const { matches, NO_FILTER } = await load(
+    "@root/server/members/table-view.ts",
+  );
+  const { loadTree } = await load("@root/server/family-tree.ts");
+  const { loadTimeline } = await load("@root/server/members/timeline.ts");
+  const { loadAccess } = await load("@root/server/permissions/check.ts");
+  const { profileViewer } = await load("@root/server/profile-fields.ts");
+  const access = await loadAccess(w.db, w.inviter.id);
+  const viewer = await profileViewer(w.db, access);
+  const roster = (await loadRoster(w.db, viewer)).members;
+  const table = await loadOfficerTable(w.db, access, viewer);
+  const tree = (await loadTree(w.db, viewer)).people;
+  return {
+    roster: (id: string) => roster.find((m: any) => m.id === id).pnmClass,
+    profile: async (id: string) =>
+      (await loadProfile(w.db, id, viewer)).pnmClass,
+    tree: (id: string) => tree.find((m: any) => m.id === id).pnmClass,
+    timeline: async (id: string) =>
+      (await loadTimeline(w.db, id, viewer))
+        .flatMap((t: any) => t.entries)
+        .find((e: any) => e.kind === "joined").pnmClass,
+    /** The classes the officer table's PNM class filter offers. */
+    offered: table.columns
+      .find((c: any) => c.id === "pnm-class")
+      .options.map((o: any) => o.value) as string[],
+    /** The member ids left when the officer table is filtered to a class. */
+    filtered: (name: string) =>
+      table.members
+        .filter((m: any) =>
+          matches(
+            m,
+            table.columns,
+            { ...NO_FILTER, pnmClass: [name] },
+            "",
+            PINNED.getTime(),
+          ),
+        )
+        .map((m: any) => m.id),
+  };
+}
+
+const fall2019 = {
+  name: "Fall 2019",
+  startsOn: "2019-08-26",
+  endsOn: "2019-12-13",
+};
+const classOf = (value: string) =>
+  person({ "Potential New Member Class": value });
+const idOf = async (w: Awaited<ReturnType<typeof world>>, row: any) =>
+  (await w.member(row.apoonline["APOonline ID"])).id as string;
+
+describe("PNM class", () => {
+  it(
+    "Confirm an imported member's PNM class from APOonline shows on their profile, the roster, the family tree and their timeline instead of the current term, and the officer table filters by it",
+    async () => {
+      const w = await world();
+      await w.insert(w.s.terms, fall2019);
+      const row = classOf("Fall 2019");
+      const p = await w.preview([row]);
+      expect(p.data.rows[0].warnings, "a class HQ has a term for").toEqual([]);
+      await w.importIt([row]);
+      const id = await idOf(w, row);
+      const c = await classes(w);
+      expect(c.roster(id)).toBe("Fall 2019");
+      expect(await c.profile(id)).toBe("Fall 2019");
+      expect(c.tree(id)).toBe("Fall 2019");
+      expect(await c.timeline(id)).toBe("Fall 2019");
+      expect(c.offered.filter((o) => o === "Fall 2019")).toHaveLength(1);
+      expect(c.filtered("Fall 2019")).toEqual([id]);
+      expect(c.filtered("Spring 2027")).not.toContain(id);
+    },
+    BIG,
+  );
+
+  it("Confirm a PNM class that names no HQ term is kept as written, listed as a warning in the import preview, and offered and matched by the officer table's filter", async () => {
+    const w = await world();
+    const row = classOf("Fall 1987");
+    const p = await w.preview([row]);
+    expect(p.data.rows[0].result).toBe("ready");
+    expect(p.data.rows[0].warnings).toEqual([
+      expect.stringContaining("Fall 1987"),
+    ]);
+    expect(p.data.rows[0].warnings[0]).toMatch(
+      /PNM class|Potential New Member/i,
+    );
+    await w.importIt([row]);
+    const id = await idOf(w, row);
+    const c = await classes(w);
+    expect(c.roster(id)).toBe("Fall 1987");
+    expect(await c.profile(id)).toBe("Fall 1987");
+    expect(c.tree(id)).toBe("Fall 1987");
+    expect(await c.timeline(id)).toBe("Fall 1987");
+    expect(c.offered.filter((o) => o === "Fall 1987")).toHaveLength(1);
+    expect(c.filtered("Fall 1987")).toEqual([id]);
+  });
+
+  it("Confirm a member with no imported class, whether they joined through HQ or their export cell was blank or Hidden, still has the PNM class of their earliest term", async () => {
+    const w = await world();
+    const earlier = await w.insert(w.s.terms, {
+      name: "Fall 2025",
+      startsOn: "2025-08-25",
+      endsOn: "2025-12-12",
+    });
+    const joined = await w.insert(w.s.members, {
+      firstName: "Harper",
+      lastName: "Quill",
+    });
+    for (const termId of [earlier.id, w.current.id]) {
+      await w.db
+        .insert(w.s.memberAccountTypes)
+        .values({ memberId: joined.id, termId, accountTypeId: w.active.id });
+    }
+    const [blank, hidden, imported] = [
+      classOf(""),
+      classOf("Hidden"),
+      classOf("Fall 1987"),
+    ];
+    await w.importIt([blank, hidden, imported]);
+    const c = await classes(w);
+    expect(await c.profile(joined.id)).toBe("Fall 2025");
+    expect(c.roster(joined.id)).toBe("Fall 2025");
+    for (const row of [blank, hidden]) {
+      expect(await c.profile(await idOf(w, row))).toBe("Spring 2027");
+    }
+    expect(c.offered).not.toContain("Hidden");
+    expect(await c.profile(await idOf(w, imported))).toBe("Fall 1987");
+  });
+
+  it("Confirm importing PNM classes makes no terms, account-type history, credit or notes, only the current term's account type", async () => {
+    const w = await world();
+    await w.insert(w.s.terms, fall2019);
+    const tables = [
+      "terms",
+      "member_account_type_changes",
+      "member_notes",
+      "credits",
+      "requirement_terms",
+      "position_holders",
+    ];
+    const before: Record<string, number> = {};
+    for (const t of tables) before[t] = await w.count(t);
+    const rows = [classOf("Fall 2019"), classOf("Fall 1987")];
+    await w.importIt(rows);
+    for (const t of tables) expect(await w.count(t), t).toBe(before[t]);
+    expect(await w.q("select term_id from member_account_types")).toEqual([
+      { term_id: w.current.id },
+      { term_id: w.current.id },
+    ]);
+    const c = await classes(w);
+    expect(await c.profile(await idOf(w, rows[0]))).toBe("Fall 2019");
+    expect(await c.profile(await idOf(w, rows[1]))).toBe("Fall 1987");
+  });
+
+  it("Confirm importing the export again fills in the PNM class for a member imported without one", async () => {
+    const w = await world();
+    const first = person();
+    await w.importIt([first]);
+    const again = {
+      ...first,
+      apoonline: {
+        ...first.apoonline,
+        "Potential New Member Class": "Fall 1987",
+      },
+    };
+    expect(await w.importIt([again])).toMatchObject({
+      data: { imported: 0, updated: 1 },
+    });
+    const c = await classes(w);
+    expect(await c.profile(await idOf(w, first))).toBe("Fall 1987");
   });
 });
 
