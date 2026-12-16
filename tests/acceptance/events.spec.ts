@@ -361,25 +361,41 @@ test("Confirm an organiser creates an event with locations, a formatted descript
   await click(page.getByRole("button", { name: "Create event" }));
 
   // The event page.
-  await expect(page.getByText("Event created.")).toBeVisible();
+  await expect(
+    page.getByText("Event created.").filter({ visible: true }),
+  ).toBeVisible();
   await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
   const main = MAIN(page);
   await expect(
     page.getByRole("heading", { name: title, level: 1 }),
   ).toBeVisible();
-  await expect(main.getByText(place)).toBeVisible();
-  await expect(main.getByText("Drop-off 2")).toBeVisible();
-  await expect(main.getByText("Zoom", { exact: true })).toBeVisible();
+  await expect(main.getByText(place).filter({ visible: true })).toBeVisible();
   await expect(
-    main.locator("strong", { hasText: "Bring water" }),
+    main.getByText("Drop-off 2").filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByText("Zoom", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    main
+      .locator("strong", { hasText: "Bring water" })
+      .filter({ visible: true }),
   ).toBeVisible();
   await expect(
     main.getByRole("listitem").filter({ hasText: "Gloves" }),
   ).toBeVisible();
-  await expect(main.getByText(service).first()).toBeVisible();
-  await expect(main.getByText(meetings).first()).toBeVisible();
-  await expect(main.getByText("Avery Lin").first()).toBeVisible();
-  await expect(main.getByText(`Chair${t}`).first()).toBeVisible();
+  await expect(
+    main.getByText(service).filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(
+    main.getByText(meetings).filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(
+    main.getByText("Avery Lin").filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(
+    main.getByText(`Chair${t}`).filter({ visible: true }).first(),
+  ).toBeVisible();
   await shot(page, testInfo, "event-page");
 
   // Edit event: the same form, filled in, with the danger buttons at the bottom.
@@ -388,9 +404,14 @@ test("Confirm an organiser creates an event with locations, a formatted descript
   await expect(
     page.getByRole("heading", { name: "Edit event", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByLabel("Title")).toHaveValue(title);
+  await expect(page.getByLabel("Title").filter({ visible: true })).toHaveValue(
+    title,
+  );
   await expect(
-    page.getByPlaceholder("Add a place, address or call link").first(),
+    page
+      .getByPlaceholder("Add a place, address or call link")
+      .filter({ visible: true })
+      .first(),
   ).toHaveValue(place);
   await expect(
     page.getByRole("button", { name: "Save changes" }),
@@ -402,11 +423,20 @@ test("Confirm an organiser creates an event with locations, a formatted descript
     page.getByRole("button", { name: "Delete event…" }),
   ).toBeVisible();
   const attend = list(page, "Credit for attending");
-  await expect(attend.getByLabel("Requirement")).toHaveCount(2);
-  await expect(attend.getByText("Main", { exact: true })).toBeVisible();
-  await page.getByLabel("Title").fill(`${title} renamed`);
+  await expect(
+    attend.getByLabel("Requirement").filter({ visible: true }),
+  ).toHaveCount(2);
+  await expect(
+    attend.getByText("Main", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Title")
+    .filter({ visible: true })
+    .fill(`${title} renamed`);
   await click(page.getByRole("button", { name: "Save changes" }));
-  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(
+    page.getByText("Saved.").filter({ visible: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: `${title} renamed`, level: 1 }),
   ).toBeVisible();
