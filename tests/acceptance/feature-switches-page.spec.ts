@@ -358,13 +358,13 @@ test("Confirm a switch's Changes box lists every change, newest first, with who 
   for (let i = 0; i < 10; i++) {
     await changeSwitch(
       getDb(),
-      "audit-log",
+      "backup-overdue-email",
       i % 2 === 0 ? "everyone" : "off",
       [],
     );
   }
   const admin = await signInSwitchAdmin(context);
-  await page.goto(at("audit-log"));
+  await page.goto(at("backup-overdue-email"));
   await click(radio(page, "Some people"));
   await save(page);
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
