@@ -1,8 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { z } from "zod";
 import { UPLOAD_DEFAULTS, type UploadSettings } from "../../lib/uploads.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
+import { queueSideEffect, type Handler } from "../jobs/outbox.ts";
 import { deleteObject } from "./client.ts";
 
 // The stored_files record is the only way HQ adds or deletes an object in R2,
@@ -64,3 +66,38 @@ export async function removeStoredFile(
     .where(eq(storedFiles.id, file.id));
   await deleteObject(file.bucket, file.key);
 }
+
+export const DELETE_OBJECT_KIND = "stored-file-delete";
+
+/**
+ * Marks a stored file's record deleted and queues deleting its object once
+ * the transaction commits. For work that can still be refused after the file
+ * goes, so a refusal never leaves a record whose object is gone.
+ */
+export async function removeStoredFileAfterCommit(
+  tx: Database,
+  file: StoredFile,
+  by: string | null,
+  reason: string,
+): Promise<void> {
+  await tx
+    .update(storedFiles)
+    .set({ deletedAt: now(), deletedBy: by, deleteReason: reason })
+    .where(eq(storedFiles.id, file.id));
+  await queueSideEffect(tx, {
+    key: `${DELETE_OBJECT_KIND}:${file.id}`,
+    kind: DELETE_OBJECT_KIND,
+    payload: { fileId: file.id },
+  });
+}
+
+/** Deletes the object of a stored file whose record is marked deleted. */
+export const deleteStoredObject: Handler = async ({ payload, step, db }) => {
+  const { fileId } = z.object({ fileId: z.uuid() }).parse(payload);
+  const [file] = await db
+    .select({ bucket: storedFiles.bucket, key: storedFiles.key })
+    .from(storedFiles)
+    .where(and(eq(storedFiles.id, fileId), isNotNull(storedFiles.deletedAt)));
+  if (!file) return;
+  await step("delete", () => deleteObject(file.bucket, file.key));
+};

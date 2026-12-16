@@ -20,7 +20,10 @@ import {
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import { sendAgain } from "../invitations.ts";
-import { removeStoredFile } from "../storage/files.ts";
+import {
+  removeStoredFile,
+  removeStoredFileAfterCommit,
+} from "../storage/files.ts";
 import { confirmUpload } from "./files.ts";
 import {
   memberName,
@@ -551,7 +554,16 @@ export const deleteAccount = defineAction({
     if (member.deletedAt) return { id: member.id, name, changed: false };
     if (!member.removedAt) await removeFromChapter(tx, member, actor.memberId);
     await forgetGoogleCalendar(tx, member);
-    await removePhotoFiles(tx, member.id, actor.memberId, "Account deleted");
+    // The last-admin check can still refuse after this, so the photo's
+    // objects go only once the deletion commits.
+    await removePhotoFiles(
+      tx,
+      member.id,
+      actor.memberId,
+      "Account deleted",
+      [],
+      removeStoredFileAfterCommit,
+    );
     await cancelEmailChange(tx, member.id);
     await tx
       .delete(profileAnswers)
@@ -793,13 +805,14 @@ async function removePhotoFiles(
   by: string,
   reason: string,
   except: string[] = [],
+  remove = removeStoredFile,
 ) {
   const current = [
     ...(await loadPhotoFiles(tx, [memberId], "large")),
     ...(await loadPhotoFiles(tx, [memberId], "small")),
   ].filter((f) => !except.includes(f.id));
   for (const file of current) {
-    await removeStoredFile(tx, file, by, reason);
+    await remove(tx, file, by, reason);
   }
 }
 
