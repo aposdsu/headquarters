@@ -1,5 +1,6 @@
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { loadStatuses } from "@/server/members/roster";
 import { can } from "@/server/permissions/check";
@@ -9,7 +10,8 @@ import { ImportFlow } from "./import-flow";
 
 // Import a spreadsheet: the steps that turn a CSV of people into records and
 // invitations. Everyone imported starts with the first account type, as
-// Invite someone does.
+// Invite someone does. An APOonline export, while its switch is on, gives each
+// of its account types the one the officer matches to it instead.
 export const instant = false;
 export default async function ImportPage() {
   await requireFeature("invitations");
@@ -21,6 +23,16 @@ export default async function ImportPage() {
       </Page>
     );
   }
-  const [first] = await loadStatuses(getDb());
-  return <ImportFlow accountTypeId={first?.id ?? null} />;
+  const db = getDb();
+  const [types, apoonline] = await Promise.all([
+    loadStatuses(db),
+    isOn(db, "apoonline-import", access),
+  ]);
+  return (
+    <ImportFlow
+      accountTypeId={types[0]?.id ?? null}
+      accountTypes={types.map((t) => ({ id: t.id, name: t.name }))}
+      apoonline={apoonline}
+    />
+  );
 }

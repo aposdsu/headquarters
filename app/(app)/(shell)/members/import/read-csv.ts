@@ -1,4 +1,9 @@
 import Papa from "papaparse";
+import {
+  keptColumn,
+  readExportRow,
+  type ExportColumn,
+} from "@/server/members/apoonline-export";
 
 // Reading an imported file, in the browser: the file never goes to HQ, only
 // the cells the officer matched. Placeholder copy in the messages, not yet
@@ -70,7 +75,8 @@ export async function readFile(file: File): Promise<ReadResult> {
   return readCsv(await file.text());
 }
 
-export type Field = "name" | "first" | "last" | "email" | "skip";
+/** HQ's field for a column; for an APOonline export, the export's heading. */
+export type Field = "name" | "first" | "last" | "email" | "skip" | ExportColumn;
 
 /** The field a column's heading most likely means. */
 export function guessField(heading: string): Field {
@@ -85,11 +91,16 @@ export function guessField(heading: string): Field {
   return "skip";
 }
 
-/** A guess for each column, each field used by one column only. */
-export function guessMapping(sheet: Sheet): Field[] {
+/**
+ * A guess for each column, each field used by one column only. An APOonline
+ * export's columns are recognised by their headings.
+ */
+export function guessMapping(sheet: Sheet, apoonline = false): Field[] {
   const used = new Set<Field>();
   return sheet.columns.map((c) => {
-    const field = guessField(c.name);
+    const field = apoonline
+      ? (keptColumn(c.name) ?? "skip")
+      : guessField(c.name);
     if (field === "skip" || used.has(field)) return "skip";
     used.add(field);
     return field;
@@ -99,13 +110,34 @@ export function guessMapping(sheet: Sheet): Field[] {
 /** Whether the matched columns give every person a name. */
 export const hasName = (mapping: readonly Field[]) =>
   mapping.includes("name") ||
-  (mapping.includes("first") && mapping.includes("last"));
+  (mapping.includes("first") && mapping.includes("last")) ||
+  (mapping.includes("First Name") && mapping.includes("Last Name"));
 
-/** The name and email cells of every person, from the matched columns. */
+/**
+ * The name and email cells of every person, from the matched columns. For an
+ * APOonline export, also the export's cells by heading, which HQ reads; the
+ * name and email are then only for the preview.
+ */
 export function mappedRows(
   sheet: Sheet,
   mapping: readonly Field[],
-): { name: string; email: string }[] {
+  apoonline = false,
+): { name: string; email: string; apoonline?: Record<string, string> }[] {
+  if (apoonline) {
+    return sheet.records.map((row) => {
+      const cells = Object.fromEntries(
+        mapping.flatMap((field, i) =>
+          field === "skip" ? [] : [[field, row[i] ?? ""]],
+        ),
+      );
+      const p = readExportRow(cells);
+      return {
+        name: `${p.firstName} ${p.lastName}`.trim(),
+        email: p.email,
+        apoonline: cells,
+      };
+    });
+  }
   const at = (field: Field) => mapping.indexOf(field);
   const cell = (row: string[], field: Field) =>
     at(field) < 0 ? "" : (row[at(field)] ?? "");
@@ -116,4 +148,17 @@ export function mappedRows(
         : `${cell(row, "first")} ${cell(row, "last")}`.trim(),
     email: cell(row, "email"),
   }));
+}
+
+/**
+ * The Account Type values in an APOonline export, in the order the file first
+ * has them ("" for a blank one), from the column matched to Account Type.
+ */
+export function accountTypeValues(
+  sheet: Sheet,
+  mapping: readonly Field[],
+): string[] {
+  const at = mapping.indexOf("Account Type");
+  if (at < 0) return [];
+  return [...new Set(sheet.records.map((r) => (r[at] ?? "").trim()))];
 }
