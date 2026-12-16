@@ -209,7 +209,8 @@ export function AdjustDialog({
                   value={picked}
                   onChange={setPicked}
                   label="Member"
-                  title="Adjust a member"
+                  // Placeholder copy, not yet worded by the designer.
+                  title="Choose a member"
                   error={errors.member}
                 />
               )}
