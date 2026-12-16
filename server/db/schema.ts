@@ -291,6 +291,9 @@ export const memberAccountTypes = pgTable(
     accountTypeId: uuid("account_type_id")
       .notNull()
       .references(() => accountTypes.id),
+    // The day it changed, when it changed after the term began; null when the
+    // member has had this type since the term's start.
+    changedOn: date("changed_on", { mode: "string" }),
   },
   (t) => [primaryKey({ columns: [t.memberId, t.termId] })],
 );
@@ -1151,3 +1154,27 @@ export const officerTableViews = pgTable("officer_table_views", {
     .notNull()
     .default([]),
 });
+
+// Dated notes on a member's timeline, seen only by officers who manage the
+// roster. Never edited: a wrong one is deleted and written again.
+export const memberNotes = pgTable(
+  "member_notes",
+  {
+    // Made by the form, so a double submit saves one note.
+    id: uuid("id").primaryKey(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // Null once the officer who wrote it is no longer in HQ.
+    authorId: uuid("author_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    notedOn: date("noted_on", { mode: "string" }).notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("member_notes_member_idx").on(t.memberId)],
+);

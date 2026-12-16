@@ -99,6 +99,15 @@ export const FEATURES = [
     paths: ["/groups"],
   },
   {
+    name: "member-timeline",
+    label: "Member timeline",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The timeline on a member's profile: when they joined, their account type and positions each term, and officers' private notes",
+    // A box on the profile, with no pages of its own.
+    paths: [],
+  },
+  {
     name: "notifications",
     label: "Notifications",
     // Placeholder copy, not yet worded by the designer.

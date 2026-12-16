@@ -42,6 +42,7 @@ export function MemberProfile({
   viewer,
   audienceNames,
   forceReset,
+  timeline,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
@@ -49,6 +50,8 @@ export function MemberProfile({
   audienceNames: Record<string, string>;
   /** Set for officers who may force a password reset: the "…" menu. */
   forceReset?: { googleOnly: boolean; signIn: SignInEmail | null };
+  /** The Timeline box, the last one; left out while its switch is off. */
+  timeline?: ReactNode;
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
   const canEdit = viewer.isSelf || viewer.managesRoster;
@@ -237,6 +240,7 @@ export function MemberProfile({
           </Box>
         )}
         {positions}
+        {timeline && <div className={RIGHT}>{timeline}</div>}
       </div>
     </Page>
   );

@@ -1,5 +1,7 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -12,7 +14,7 @@ import {
 import { deliverSoon } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
-import { termForToday } from "../terms.ts";
+import { getTerm, termForToday } from "../terms.ts";
 import {
   defineAction,
   InvalidInput,
@@ -61,6 +63,8 @@ export const setMemberStatus = defineAction({
       );
     if (!type) throw new NotFound("That account type");
     const term = await currentTerm(tx);
+    const today = chapterToday((await getChapterSettings(tx)).timeZone);
+    const { startsOn } = (await getTerm(tx, term.id))!;
     await tx
       .insert(memberAccountTypes)
       .values({
@@ -70,7 +74,16 @@ export const setMemberStatus = defineAction({
       })
       .onConflictDoUpdate({
         target: [memberAccountTypes.memberId, memberAccountTypes.termId],
-        set: { accountTypeId: type.id },
+        set: {
+          accountTypeId: type.id,
+          // The timeline shows the day a type changed part way through a term.
+          changedOn: sql`case
+            when ${memberAccountTypes.accountTypeId} <> excluded.account_type_id
+              and ${today}::date > ${startsOn}::date
+            then ${today}::date
+            else ${memberAccountTypes.changedOn}
+          end`,
+        },
       });
     return member;
   },

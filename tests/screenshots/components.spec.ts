@@ -113,6 +113,7 @@ for (const part of [
   "cell-editors",
   "table-filters",
   "table-columns",
+  "timeline",
 ]) {
   test(`members: ${part}`, async ({ page }) => {
     await page.goto("/test/components/members");
