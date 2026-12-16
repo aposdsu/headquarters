@@ -1,4 +1,7 @@
 import type { Page, Request, TestInfo } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db";
+import { chapterSettings } from "../../server/db/schema";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeMember } from "./google-sign-in-helpers";
@@ -15,12 +18,18 @@ import { holdUploadSettings } from "./upload-settings-helpers";
 // - An alert's page: checkbox "Send this alert" (the other fields disabled
 //   while it's off), "First alert at", "Second alert at", "Also when the month
 //   is on pace to run out" (database hours), checkboxes "Me (the system admin)"
-//   and one naming the advisor, a picker with the placeholder "Add people".
+//   and one naming the advisor, a picker with the placeholder "Add people",
+//   and a "Remove ..." button per chosen person. "First alert at" has an info
+//   button "About alert levels".
 // - Uploads: "Quality" and "Longest side" for photos, then the same two labels
 //   for graphics, "Images", "Documents", and "Put back the defaults".
 // - Both save with "Save changes", through a Server Action.
 // - Alerts tests leave every alert as it started: database hours on, the other
 //   three off.
+// - The e2e database has no advisor address.
+// - The advisor's address: below the alerts list, a box headed "The advisor"
+//   with one field "Advisor email" (Optional), "No advisor email is set." while
+//   there is none, and "Save changes"; a save shows "Saved.".
 
 const ALERTS = "/system/settings/alerts";
 const UPLOADS = "/system/settings/uploads";
@@ -77,6 +86,45 @@ async function turnAlertOff(page: Page, meter: string) {
   await openAlert(page, meter);
   await box(page, "Send this alert").uncheck();
   await save(page);
+}
+
+async function removeChosen(page: Page) {
+  const chosen = page
+    .getByRole("main")
+    .getByRole("button", { name: /^Remove / });
+  while (await chosen.count()) await click(chosen.first());
+}
+
+/** Chooses one person in "Add people". */
+async function pick(page: Page, lastName: string) {
+  // On a phone, tapping the field opens a sheet to search and pick in.
+  const add = page.getByPlaceholder("Add people");
+  const sheet = page.getByRole("dialog", { name: "Add people" });
+  if (isPhone(page)) {
+    await click(add);
+    await sheet.getByPlaceholder("Add people").fill(lastName);
+  } else {
+    await add.fill(lastName);
+  }
+  await click(page.getByRole("option", { name: new RegExp(lastName) }).first());
+  if (isPhone(page)) {
+    await click(sheet.getByRole("button", { name: "Done" }));
+    await expect(sheet).toBeHidden();
+  } else {
+    await page.keyboard.press("Escape");
+  }
+}
+
+async function turnAlertOn(page: Page, meter: string) {
+  await openAlert(page, meter);
+  await box(page, "Send this alert").check();
+  await box(page, /^Me \(the system admin\)/).check();
+  await save(page);
+}
+
+async function expectSummary(page: Page, summary: string) {
+  await page.goto("/system/settings");
+  await expect(page.getByRole("main").getByText(summary).first()).toBeVisible();
 }
 
 /** Sends a captured save again with whatever cookies `as` has. */
@@ -146,34 +194,14 @@ test("Confirm the system admin turns on the jobs alert at 80% and chooses who ge
       await box(page, /advisor/i).uncheck();
       // Turning an alert off keeps who got it, so an earlier run's choice can
       // still be listed.
-      const chosen = page
-        .getByRole("main")
-        .getByRole("button", { name: /^Remove / });
-      while (await chosen.count()) await click(chosen.first());
+      await removeChosen(page);
       // From here a save can go through, so the alert is turned off afterwards.
       saved = true;
       await click(page.getByRole("button", { name: "Save changes" }));
       await expect(page.getByText("Choose at least one person.")).toBeVisible();
       await expect(field(page, /^First alert at/)).toHaveValue("80");
 
-      // On a phone, tapping the field opens a sheet to search and pick in.
-      const add = page.getByPlaceholder("Add people");
-      const sheet = page.getByRole("dialog", { name: "Add people" });
-      if (isPhone(page)) {
-        await click(add);
-        await sheet.getByPlaceholder("Add people").fill(lastName);
-      } else {
-        await add.fill(lastName);
-      }
-      await click(
-        page.getByRole("option", { name: new RegExp(lastName) }).first(),
-      );
-      if (isPhone(page)) {
-        await click(sheet.getByRole("button", { name: "Done" }));
-        await expect(sheet).toBeHidden();
-      } else {
-        await page.keyboard.press("Escape");
-      }
+      await pick(page, lastName);
       await save(page);
 
       await openAlert(page, "Jobs run today");
@@ -369,4 +397,264 @@ test("Confirm an admin who isn't the system admin can't open or change the alert
     await context.close();
     await release();
   }
+});
+
+const advisorBox = (page: Page) =>
+  page.getByRole("region", { name: "The advisor" });
+const advisorEmail = (page: Page) =>
+  advisorBox(page).getByRole("textbox", { name: /^Advisor email/ });
+
+/** Runs `body` with no advisor email stored, then puts back what was there. */
+async function withoutAdvisor(body: () => Promise<void>) {
+  const db = getDb();
+  const isAdvisor = eq(chapterSettings.name, "advisorEmail");
+  const before = await db.select().from(chapterSettings).where(isAdvisor);
+  await db.delete(chapterSettings).where(isAdvisor);
+  try {
+    await body();
+  } finally {
+    await db.delete(chapterSettings).where(isAdvisor);
+    if (before.length) await db.insert(chapterSettings).values(before);
+  }
+}
+
+test("Confirm the system admin sees that no advisor email is set, saves one, and clearing it says so again", async ({
+  page,
+}, testInfo) => {
+  const address = "advisor-e2e@example.com";
+  await asSystemAdmin(page, () =>
+    withoutAdvisor(async () => {
+      await page.goto(ALERTS);
+      await expect(advisorEmail(page)).toHaveValue("");
+      await expect(advisorBox(page)).toContainText("Optional");
+      await expect(advisorBox(page)).toContainText(/No advisor email is set/);
+      await proven(page, testInfo, "advisor-none");
+
+      await advisorEmail(page).fill(address);
+      await save(page);
+      await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+      await page.goto(ALERTS);
+      await expect(advisorEmail(page)).toHaveValue(address);
+      await expect(advisorBox(page)).not.toContainText(
+        /No advisor email is set/,
+      );
+      await proven(page, testInfo, "advisor-saved");
+      await openAlert(page, "Database hours");
+      await expect(page.getByRole("main")).toContainText(address);
+
+      await page.goto(ALERTS);
+      await advisorEmail(page).fill("");
+      await save(page);
+      await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+      await page.goto(ALERTS);
+      await expect(advisorEmail(page)).toHaveValue("");
+      await expect(advisorBox(page)).toContainText(/No advisor email is set/);
+      await openAlert(page, "Database hours");
+      await expect(box(page, /advisor/i)).toBeVisible();
+      await expect(page.getByRole("main")).toContainText(
+        /No advisor email is set/,
+      );
+      await proven(page, testInfo, "advisor-cleared");
+    }),
+  );
+});
+
+test("Confirm an advisor email that isn't an email address is refused with the reason and not saved", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, () =>
+    withoutAdvisor(async () => {
+      await page.goto(ALERTS);
+      await advisorEmail(page).fill("not-an-email");
+      await click(
+        advisorBox(page).getByRole("button", { name: "Save changes" }),
+      );
+      await expect(advisorBox(page)).toContainText(
+        "Enter an email address, like name@example.com.",
+      );
+      await expect(advisorEmail(page)).toHaveValue("not-an-email");
+      await proven(page, testInfo, "advisor-refused");
+      await page.goto(ALERTS);
+      await expect(advisorEmail(page)).toHaveValue("");
+    }),
+  );
+});
+
+test("Confirm an admin who isn't the system admin can't change the advisor email", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({ baseURL });
+  try {
+    const admin = await context.newPage();
+    await signIn(context, SEEDED.admin);
+    await asSystemAdmin(page, () =>
+      withoutAdvisor(async () => {
+        // A real save, then cleared, so it can be sent again.
+        await page.goto(ALERTS);
+        await advisorEmail(page).fill("replayed@example.com");
+        const sent = await save(page);
+        await page.goto(ALERTS);
+        await advisorEmail(page).fill("");
+        await save(page);
+
+        // With the admin's session, at the setting's own address and at one an
+        // admin may open.
+        await replay(admin, sent);
+        await replay(admin, sent, "/settings/account");
+        await page.goto(ALERTS);
+        await expect(advisorEmail(page)).toHaveValue("");
+
+        // The same save works when the system admin sends it again.
+        await replay(page, sent);
+        await page.goto(ALERTS);
+        await expect(advisorEmail(page)).toHaveValue("replayed@example.com");
+      }),
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm with no advisor address the line under The advisor says nothing is sent to them, and the checkbox still keeps the choice", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await openAlert(page, "Database hours");
+    await expect(page.getByRole("main")).toContainText(
+      "No advisor email is set, so this sends nothing to the advisor.",
+    );
+    await proven(page, testInfo, "advisor-not-set");
+    try {
+      await box(page, /advisor/i).uncheck();
+      await save(page);
+      await openAlert(page, "Database hours");
+      await expect(box(page, /advisor/i)).not.toBeChecked();
+    } finally {
+      await openAlert(page, "Database hours");
+      await box(page, /advisor/i).check();
+      await save(page);
+    }
+  });
+});
+
+test("Confirm the info button after First alert at explains alert levels on focus and on tap, even with the alert off, and Second alert at has none", async ({
+  page,
+}, testInfo) => {
+  const about = page.getByRole("button", { name: "About alert levels" });
+  const explanation = page
+    .getByText(
+      "HQ checks once a day and emails the people chosen when a meter passes a level.",
+    )
+    .filter({ visible: true })
+    .first();
+  await asSystemAdmin(page, async () => {
+    await openAlert(page, "Database hours");
+    await expect(about).toHaveCount(1);
+    // The only info button on the form, so the second level has none.
+    await expect(
+      page.getByRole("main").getByRole("button", { name: /^About / }),
+    ).toHaveCount(1);
+    await expect(explanation).toBeHidden();
+
+    // It sits right before its field, so Shift+Tab from the field reaches it.
+    await field(page, /^First alert at/).focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(about).toBeFocused();
+    await expect(explanation).toBeVisible();
+    await proven(page, testInfo, "alert-levels-info-focus");
+
+    await openAlert(page, "Jobs run today");
+    await expect(box(page, "Send this alert")).not.toBeChecked();
+    await click(about);
+    await expect(explanation).toBeVisible();
+    await proven(page, testInfo, "alert-levels-info-tap");
+  });
+});
+
+test("Confirm the Alerts summary on Settings counts the alerts that are on: 2 on; 2 off, 3 on; 1 off, All 4 on and All off", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    try {
+      await turnAlertOn(page, "Jobs run today");
+      await expectSummary(page, "2 on; 2 off");
+      await proven(page, testInfo, "alerts-summary-two");
+      await turnAlertOn(page, "Emails sent today");
+      await expectSummary(page, "3 on; 1 off");
+      await turnAlertOn(page, "Files stored");
+      await expectSummary(page, "All 4 on");
+      await proven(page, testInfo, "alerts-summary-all");
+      for (const meter of [
+        "Database hours",
+        "Emails sent today",
+        "Jobs run today",
+        "Files stored",
+      ]) {
+        await turnAlertOff(page, meter);
+      }
+      await expectSummary(page, "All off");
+    } finally {
+      for (const meter of [
+        "Emails sent today",
+        "Jobs run today",
+        "Files stored",
+      ]) {
+        await turnAlertOff(page, meter);
+      }
+      await turnAlertOn(page, "Database hours");
+    }
+  });
+});
+
+test("Confirm an alert sent to the system admin, the advisor and three members reads System admin, Advisor and 3 more on its row", async ({
+  page,
+}, testInfo) => {
+  const lastNames: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const member = await makeMember({ password: false });
+    lastNames.push(member.email.match(/^gsi-(.+)@/)![1]);
+  }
+  await asSystemAdmin(page, async () => {
+    try {
+      await openAlert(page, "Files stored");
+      await box(page, "Send this alert").check();
+      await field(page, /^First alert at/).fill("50");
+      await field(page, /^Second alert at/).fill("80");
+      await box(page, /^Me \(the system admin\)/).check();
+      await box(page, /advisor/i).check();
+      await removeChosen(page);
+      for (const lastName of lastNames) await pick(page, lastName);
+      await save(page);
+
+      await page.goto(ALERTS);
+      await expect(row(page, "Files stored")).toContainText(
+        "At 50% and 80% · System admin, Advisor and 3 more",
+      );
+      await proven(page, testInfo, "alert-row-and-more");
+    } finally {
+      // Back to how an unused alert starts, so no later test finds these.
+      await openAlert(page, "Files stored");
+      await box(page, "Send this alert").check();
+      await field(page, /^First alert at/).fill("80");
+      await field(page, /^Second alert at/).fill("");
+      await box(page, /advisor/i).uncheck();
+      await removeChosen(page);
+      await save(page);
+      await turnAlertOff(page, "Files stored");
+    }
+  });
+});
+
+test("Confirm the Documents hint reads 10 MB to start, at most 100", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await page.goto(UPLOADS);
+    await expect(page.getByRole("main")).toContainText(
+      "10 MB to start, at most 100.",
+    );
+    await proven(page, testInfo, "documents-hint");
+  });
 });

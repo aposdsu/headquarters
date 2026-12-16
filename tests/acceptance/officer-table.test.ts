@@ -9,6 +9,7 @@ const PERMISSIONS = [
   "manage-the-roster",
   "remove-members",
   "delete-an-account",
+  "change-a-members-status",
 ] as const;
 
 const entry = (permission: string, off: string[] = []) =>
@@ -21,7 +22,7 @@ const entry = (permission: string, off: string[] = []) =>
     .find((i) => i.label === "Membership")?.href;
 
 describe("the menu's Membership entry", () => {
-  it("Confirm Membership opens the Members tab for anyone who can invite, manage the roster, remove members or delete an account", () => {
+  it("Confirm Membership opens the Members tab for anyone who can invite, manage the roster, remove members, delete an account or change a member's status", () => {
     for (const permission of PERMISSIONS) {
       expect(entry(permission), permission).toBe("/members/manage");
     }

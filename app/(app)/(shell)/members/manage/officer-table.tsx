@@ -809,7 +809,10 @@ export function OfficerTableView({
       )}
 
       {editing && unsaved > 0 && !desktop && (
-        <div className="fixed inset-x-0 bottom-0 z-20 flex min-h-[69px] items-center justify-end gap-2 border-t border-border-default bg-canvas px-6 py-3 md:left-24">
+        <div
+          data-bottom-bar
+          className="fixed inset-x-0 bottom-0 z-20 flex min-h-[69px] items-center justify-end gap-2 border-t border-border-default bg-canvas px-6 py-3 md:left-24"
+        >
           <Button size="bar" disabled={saving} onClick={stopEditing}>
             Discard
           </Button>

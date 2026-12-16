@@ -2,7 +2,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { shortDate } from "../../lib/term-dates.ts";
-import { seedTermsOn } from "../../server/db/seed.ts";
+import { seedTerms, seedTermsOn } from "../../server/db/seed.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -596,4 +596,220 @@ test("Confirm a holder of the position without permission to manage groups sees 
   await signIn(context, SEEDED.admin);
   await deleteGroup(page, url);
   await release();
+});
+
+// The Positions box on a member's profile (/profile for their own) and the
+// read-only position page it leads to. The box is the region named
+// "Positions"; next term is Spring 2027. These tests write their own group,
+// positions and holders straight to the database and remove them at the end.
+
+const NEXT_TERM = seedTerms.spring2027.id;
+const NEXT_LABEL = `Spring 2027, from ${monthDay(seeded.spring2027.startsOn)}`;
+
+const insertId = async (sql: string, values: unknown[]) =>
+  (await getDb().$client.query(`${sql} returning id`, values)).rows[0]
+    .id as string;
+
+/** A group of its own whose positions are held as listed. */
+async function heldGroup(
+  name: string,
+  held: { position: string; memberId: string; termId: string }[],
+) {
+  const db = getDb().$client;
+  const groupId = await insertId("insert into groups (name) values ($1)", [
+    name,
+  ]);
+  const hrefs: string[] = [];
+  const ids: string[] = [];
+  for (const h of held) {
+    const id = await insertId(
+      "insert into positions (group_id, name) values ($1, $2)",
+      [groupId, h.position],
+    );
+    await db.query(
+      "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+      [id, h.memberId, h.termId],
+    );
+    ids.push(id);
+    hrefs.push(`/groups/${groupId}/positions/${id}`);
+  }
+  const remove = async () => {
+    for (const table of ["position_holders", "grants"]) {
+      await db.query(`delete from ${table} where position_id = any($1)`, [ids]);
+    }
+    await db.query("delete from positions where group_id = $1", [groupId]);
+    await db.query("delete from groups where id = $1", [groupId]);
+  };
+  return { groupId, ids, hrefs, remove };
+}
+
+const positionsBox = (page: Page) =>
+  main(page).getByRole("region", { name: "Positions" });
+
+test("Confirm a holder's own profile links this term's position to its page with a chevron, and lists next term's after it with its group, term and first day, linking the same way", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const holder = await makeMember({ lastName: `Ii${t}`, signIn: true });
+  // Named so that sorting by name alone would put next term's first.
+  const [now, next] = [`Zed ${t}`, `Abe ${t}`];
+  const group = `Own ${t}`;
+  const made = await heldGroup(group, [
+    { position: now, memberId: holder.id, termId: THIS_TERM },
+    { position: next, memberId: holder.id, termId: NEXT_TERM },
+  ]);
+  await signIn(context, holder.email);
+  await page.goto("/profile");
+
+  const box = positionsBox(page);
+  await expect(box.getByRole("listitem")).toHaveText([
+    new RegExp(`${now}.*${group} · Fall 2026`),
+    new RegExp(`${next}.*${group} · ${NEXT_LABEL}`),
+  ]);
+  for (const [i, name] of [now, next].entries()) {
+    const row = box.getByRole("link", { name: new RegExp(name) });
+    await expect(row).toHaveAttribute("href", made.hrefs[i]!);
+    // The chevron.
+    await expect(row.locator("svg")).toHaveCount(1);
+  }
+  await shot(page, testInfo, "own-profile-position-links");
+
+  await click(box.getByRole("link", { name: new RegExp(next) }));
+  await expect(
+    page.getByRole("heading", { name: next, level: 1 }),
+  ).toBeVisible();
+  await made.remove();
+});
+
+test("Confirm a holder reads their position's page with every box and nothing to change it, the group as plain text, role rows without a chevron, a way back to Your profile, and no Groups and positions in their menu", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const holder = await makeMember({ lastName: `Jj${t}`, signIn: true });
+  const [position, group, roleName] = [`Scribe ${t}`, `Read ${t}`, `Ink ${t}`];
+  const made = await heldGroup(group, [
+    { position, memberId: holder.id, termId: THIS_TERM },
+  ]);
+  const db = getDb();
+  const [role] = await db
+    .insert(roles)
+    .values({ name: roleName })
+    .returning({ id: roles.id });
+  await db
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "create-events" });
+  await db
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, positionId: made.ids[0]! });
+
+  await signIn(context, holder.email);
+  await page.goto("/");
+  const menu = await openMenu(page);
+  await expect(
+    menu.getByRole("link", { name: "Groups and positions" }),
+  ).toHaveCount(0);
+
+  await page.goto("/profile");
+  await click(
+    positionsBox(page).getByRole("link", { name: new RegExp(position) }),
+  );
+  const m = main(page);
+  await expect(
+    page.getByRole("heading", { name: position, level: 1 }),
+  ).toBeVisible();
+  for (const box of [
+    "Fall 2026 holders",
+    "Spring 2027 holders",
+    "Position account",
+    "What this position can do",
+  ]) {
+    await expect(page.getByRole("heading", { name: box })).toBeVisible();
+  }
+  for (const name of [
+    /^Remove/,
+    "Add holders",
+    "Complete it for them",
+    "Rename",
+    /^Move/,
+    /^Delete position/,
+  ]) {
+    await expect(page.getByRole("button", { name })).toHaveCount(0);
+  }
+  await expect(m.getByText(group).first()).toBeVisible();
+  await expect(m.getByRole("link", { name: group })).toHaveCount(0);
+  const roleRow = m.getByRole("listitem").filter({ hasText: roleName });
+  await expect(roleRow).toBeVisible();
+  await expect(roleRow.getByRole("link")).toHaveCount(0);
+  await expect(roleRow.locator("svg")).toHaveCount(0);
+  await shot(page, testInfo, "holder-reads-position-page");
+
+  await click(page.getByRole("link", { name: "Your profile" }));
+  await expect(page).toHaveURL(new RegExp(`/(profile|members/${holder.id})$`));
+  await made.remove();
+});
+
+test("Confirm another member's profile shows their positions as plain rows to someone who can't manage groups and positions, and as links to each position's page to someone who can", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const holder = await makeMember({ lastName: `Kk${t}`, signIn: true });
+  const viewer = await makeMember({ lastName: `Ll${t}`, signIn: true });
+  const names = [`Warden ${t}`, `Porter ${t}`];
+  const made = await heldGroup(`Others ${t}`, [
+    { position: names[0]!, memberId: holder.id, termId: THIS_TERM },
+    { position: names[1]!, memberId: holder.id, termId: NEXT_TERM },
+  ]);
+
+  await signIn(context, viewer.email);
+  await page.goto(`/members/${holder.id}`);
+  const box = positionsBox(page);
+  await expect(box.getByRole("listitem")).toHaveText([
+    new RegExp(names[0]!),
+    new RegExp(`${names[1]}.*${NEXT_LABEL}`),
+  ]);
+  await expect(box.getByRole("link")).toHaveCount(0);
+  await shot(page, testInfo, "other-profile-plain-rows");
+
+  await context.clearCookies();
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/members/${holder.id}`);
+  for (const [i, name] of names.entries()) {
+    await expect(
+      box.getByRole("link", { name: new RegExp(name) }),
+    ).toHaveAttribute("href", made.hrefs[i]!);
+  }
+  await shot(page, testInfo, "other-profile-manager-links");
+  await made.remove();
+});
+
+test("Confirm a profile has a Positions box for a position held only next term, and none for a member with no position this term or next", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const incoming = await makeMember({ lastName: `Mm${t}`, signIn: true });
+  const former = await makeMember({ lastName: `Nn${t}`, signIn: true });
+  const made = await heldGroup(`Box ${t}`, [
+    { position: `Coming ${t}`, memberId: incoming.id, termId: NEXT_TERM },
+    { position: `Gone ${t}`, memberId: former.id, termId: LAST_TERM },
+  ]);
+
+  await signIn(context, incoming.email);
+  await page.goto("/profile");
+  await expect(
+    positionsBox(page).getByRole("link", { name: new RegExp(`Coming ${t}`) }),
+  ).toBeVisible();
+
+  await context.clearCookies();
+  await signIn(context, former.email);
+  await page.goto("/profile");
+  await expect(
+    page.getByRole("heading", { name: new RegExp(former.lastName), level: 1 }),
+  ).toBeVisible();
+  await expect(positionsBox(page)).toHaveCount(0);
+  await shot(page, testInfo, "no-positions-box");
+  await made.remove();
 });

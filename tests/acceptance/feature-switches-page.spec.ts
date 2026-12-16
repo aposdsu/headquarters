@@ -358,13 +358,13 @@ test("Confirm a switch's Changes box lists every change, newest first, with who 
   for (let i = 0; i < 10; i++) {
     await changeSwitch(
       getDb(),
-      "audit-log",
+      "backup-overdue-email",
       i % 2 === 0 ? "everyone" : "off",
       [],
     );
   }
   const admin = await signInSwitchAdmin(context);
-  await page.goto(at("audit-log"));
+  await page.goto(at("backup-overdue-email"));
   await click(radio(page, "Some people"));
   await save(page);
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
@@ -427,4 +427,126 @@ test("Confirm a save the server refuses shows the error toast and keeps what was
   await expect(radio(page, "Off")).toBeChecked();
   expect(await storedState("audit-log")).toBe("everyone");
   await shot(page, testInfo, "save-failed");
+});
+
+// What each switch covers, in the words members see on screen.
+const COVERS: Record<string, string> = {
+  "audit-log": "The Audit log page: every change, who made it and when",
+  "backup-overdue-email":
+    "The email to the system admin and the advisor when a backup is late",
+  "bug-reports": "Report a bug in the menu, which posts a public GitHub issue",
+  "calendar-reading":
+    "Connecting a Google Calendar, your own events on the calendar, and Free time",
+  "chapter-setup":
+    "The setup checklist, and the chapter's name, time zone, logo, color and menu",
+  "force-password-reset":
+    "Making a member choose a new password at their next sign-in",
+  "two-step-sign-in":
+    "The two-step sign-in rules, setting it up, and the code at sign-in",
+  "google-sign-in":
+    "Signing in with Google, and connecting a Google account in Settings",
+  "family-tree": "The family tree, families, and bigs and littles on profiles",
+  "graduation-order":
+    "The graduation order, and graduating members from Membership",
+  "groups-and-positions":
+    "Groups, their positions, and who holds each one each term",
+  "member-timeline":
+    "The timeline on a member's profile, and officers' private notes",
+  notifications:
+    "The bell, the Notifications page, and the notifications HQ sends",
+  invitations:
+    "Inviting by email, importing a spreadsheet, and accepting an invitation",
+  roster: "The Members page, profiles, and the chapter's profile fields",
+  "roles-and-grants":
+    "Permissions: roles, and giving them to people for a term",
+  requirements: "Manage requirements: what members owe each term",
+};
+
+test("Confirm each feature switch says what it covers in members' words", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await expectSwitchPage(page, "Feature switches");
+  const main = page.getByRole("main");
+  for (const [name, covers] of Object.entries(COVERS)) {
+    const feature = FEATURES.find((f) => f.name === name);
+    expect(feature, `${name} has a switch`).toBeTruthy();
+    const row = main
+      .getByRole(isPhone(page) ? "link" : "row")
+      .filter({ has: page.getByText(feature!.label, { exact: true }) });
+    await expect(row).toHaveCount(1);
+    await expect
+      .soft(row.getByText(covers, { exact: true }), name)
+      .toBeVisible({ timeout: 1_000 });
+  }
+  await shot(page, testInfo, "switch-descriptions");
+});
+
+test("Confirm the picker's placeholder shows in full on a 320px phone", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(!isPhone(page), "About the narrowest phone");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await setSwitch("requirements", "some", { groupId: TESTERS_GROUP_ID });
+  await signInSwitchAdmin(context);
+  await page.goto(at("requirements"));
+
+  const field = page.getByPlaceholder("Add who sees it", { exact: true });
+  await expect(field).toBeVisible();
+  const spare = await field.evaluate((el: HTMLInputElement) => {
+    const style = getComputedStyle(el);
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return (
+      el.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight) -
+      canvas.measureText(el.placeholder).width
+    );
+  });
+  expect(spare, "room left after the placeholder").toBeGreaterThanOrEqual(0);
+  await shot(page, testInfo, "picker-placeholder-320");
+});
+
+test("Confirm the chosen switch admins run the box's full width while the search field stops at 640px", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones are narrower than the field's cap");
+  await asSystemAdmin(page, async () => {
+    const admin = await newPerson({ admin: true });
+    await getDb().$client.query(
+      "insert into system_grants (member_id, permission) values ($1, 'change-feature-switches')",
+      [admin.id],
+    );
+    await page.goto("/system/admins");
+    const who = box(page, BOX);
+    const remove = who.getByRole("button", { name: `Remove ${admin.name}` });
+    await expect(remove).toBeVisible();
+    await shot(page, testInfo, "switch-admins-full-width");
+
+    const outer = (await who.boundingBox())!;
+    const row = who.getByRole("listitem").filter({
+      has: page.getByRole("button", { name: `Remove ${admin.name}` }),
+    });
+    const inner = (await row.boundingBox())!;
+    // The box's own 1px border is all that sits outside the row and its line.
+    expect(inner.x - outer.x, "left edge").toBeLessThanOrEqual(1.5);
+    expect(
+      outer.x + outer.width - (inner.x + inner.width),
+      "right edge",
+    ).toBeLessThanOrEqual(1.5);
+    await expect(row).toHaveCSS("border-top-width", "1px");
+    const x = (await remove.boundingBox())!;
+    expect(
+      outer.x + outer.width - (x.x + x.width),
+      "the x sits at the box's right edge",
+    ).toBeLessThanOrEqual(17);
+    const field = (await who
+      .getByRole("combobox", { name: "Add an admin" })
+      .boundingBox())!;
+    expect(field.width).toBeCloseTo(640, 0);
+  });
 });

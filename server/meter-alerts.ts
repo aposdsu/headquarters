@@ -19,10 +19,17 @@ import {
   members,
   outbox,
 } from "./db/schema.ts";
-import { emailsSentOn, sendEmails, type Email } from "./email/send.ts";
+import {
+  emailsSentOn,
+  escapeHtml,
+  link,
+  sendEmails,
+  type Email,
+} from "./email/send.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
+import { appUrl } from "./jobs/qstash.ts";
 import { getStorageUsed } from "./storage/check.ts";
 
 // The usage alerts: the system admin's choices for each meter, who gets one,
@@ -109,6 +116,7 @@ const Payload = z.object({
       subject: z.string(),
       text: z.string(),
       html: z.string(),
+      footer: z.string().optional(),
     }),
   ),
 });
@@ -128,6 +136,7 @@ export function alertEmailHandlers(
           subject: e.subject,
           text: e.text,
           html: e.html,
+          footer: e.footer,
         }));
         await sendEmails({ db, jobKey, emails: list }, deps.google);
       });
@@ -144,6 +153,37 @@ export const meterAlertHandlers = (deps: { google?: GoogleDeps } = {}) =>
 export const EMAILS_A_DAY = 2_000;
 export const JOBS_A_DAY = 1_000;
 export const STORAGE_BYTES = 10_000_000_000;
+
+export const gigabytes = (bytes: number) => Math.round(bytes / 1e8) / 10;
+
+/** The storage figures, never "0.0 GB" for something small. */
+export function storageFigures(usedBytes: number): string {
+  const used =
+    usedBytes >= 1e9
+      ? `${gigabytes(usedBytes)}`
+      : usedBytes >= 1e6
+        ? `${Math.round(usedBytes / 1e6)} MB`
+        : `${Math.ceil(usedBytes / 1e3)} KB`;
+  return `${used} of ${gigabytes(STORAGE_BYTES)} GB`;
+}
+
+/**
+ * An alert's email: the figures and any further lines, a link to the System
+ * page, and why this person gets it.
+ */
+export function alertMessage(subject: string, lines: string[]) {
+  const url = appUrl("/system");
+  return {
+    subject,
+    text: [...lines, `Open the System page: ${url}`].join("\n\n"),
+    html: [
+      ...lines.map((line) => `<p>${escapeHtml(line)}</p>`),
+      `<p>${link(url, "Open the System page")}</p>`,
+    ].join("\n"),
+    footer:
+      "You get this because the system admin chose you for this alert in HQ's settings.",
+  };
+}
 
 /** One count against its limit, for the day or month it's counted over. */
 type Reading = { period: string; used: number; limit: number };
@@ -187,19 +227,15 @@ const READINGS: Record<
   ],
 };
 
-// Placeholder copy, not yet worded by the designer.
 function composeMessage(meter: Meter, { used, limit }: Reading) {
-  const n = (value: number) =>
-    meter === "storage"
-      ? `${(value / 1e9).toFixed(1)} GB`
-      : value.toLocaleString("en-US");
   const percent = Math.floor((used / limit) * 100);
-  const text = `${METER_LABELS[meter]}: ${n(used)} of ${n(limit)} (${percent}%).`;
-  return {
-    subject: `HQ alert: ${METER_LABELS[meter].toLowerCase()} at ${percent}%`,
-    text,
-    html: `<p>${text}</p>`,
-  };
+  const n = (value: number) => value.toLocaleString("en-US");
+  const figures =
+    meter === "storage" ? storageFigures(used) : `${n(used)} of ${n(limit)}`;
+  const name = METER_LABELS[meter];
+  return alertMessage(`HQ alert: ${name.toLowerCase()} at ${percent}%`, [
+    `${name}: ${figures} (${percent}%).`,
+  ]);
 }
 
 /** The levels of an alert that this much of the limit has reached. */

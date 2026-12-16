@@ -24,6 +24,7 @@ export const KEPT_COLUMNS = {
   "Contact Email": "Email, when there's no login email",
   "Phone Number": "Contact phone",
   Birthday: "Birthday",
+  "Potential New Member Class": "PNM class",
   "Graduation Class": "Graduation class",
   "Home Address Line 1": "Home address, line 1",
   "Home Address Line 2": "Home address, line 2",
@@ -81,6 +82,8 @@ export type ExportPerson = {
   middleName: string;
   phone: string;
   email: string;
+  /** As written. */
+  pnmClass: string;
   /** The row's Account Type, as written ("" for none). */
   kind: string;
   /** As written; HQ reads it with exportDate. */
@@ -116,6 +119,7 @@ export function readExportRow(
     email: get("Login Email") || get("Contact Email"),
     kind: (cells["Account Type"] ?? "").trim(),
     birthday: get("Birthday"),
+    pnmClass: get("Potential New Member Class"),
     answers: {
       suffix: get("Suffix"),
       "maiden-name": get("Maiden Name"),

@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
+import { InfoButton } from "@/components/ui/info-button";
 import { TYPE } from "@/components/ui/type";
 import type { Alert, Meter } from "@/lib/alerts";
 import { cn } from "@/lib/utils";
@@ -71,6 +72,12 @@ export function AlertForm({
             <NumberField
               id="first"
               label="First alert at"
+              info={
+                <InfoButton term="alert levels">
+                  HQ checks once a day and emails the people chosen when a meter
+                  passes a level.
+                </InfoButton>
+              }
               suffix="%"
               value={first}
               onChange={setFirst}
@@ -113,12 +120,14 @@ export function AlertForm({
           >
             Me (the system admin)
           </CheckboxRow>
-          {/* Placeholder copy, not yet worded by the designer. */}
           <CheckboxRow
             checked={fields.advisor}
             disabled={!fields.on}
             onCheckedChange={(advisor) => set({ advisor })}
-            detail={addresses.advisor || "No advisor email is set."}
+            detail={
+              addresses.advisor ||
+              "No advisor email is set, so this sends nothing to the advisor."
+            }
           >
             The advisor
           </CheckboxRow>
@@ -140,7 +149,6 @@ export function AlertForm({
       </p>
       <FormButtons
         submit="Save changes"
-        // Placeholder copy, not yet worded by the designer.
         busyLabel="Saving…"
         busy={busy}
         onCancel={() => router.push(LIST)}
