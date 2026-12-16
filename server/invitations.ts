@@ -134,6 +134,35 @@ export async function findInvitationByToken(
   return row ?? null;
 }
 
+/** What a link's page shows: the form to accept, or why it can't be used. */
+export type InvitationLink =
+  | { state: "open"; memberId: string; email: string }
+  | { state: "used" | "expired" };
+
+/**
+ * The state of a link. A link nobody knows, such as one a newer link
+ * replaced, reads as expired.
+ */
+export async function readInvitationLink(
+  db: Database,
+  token: string,
+): Promise<InvitationLink> {
+  const [row] = await db
+    .select({
+      memberId: members.id,
+      email: members.email,
+      accountId: members.accountId,
+      acceptedAt: invitations.acceptedAt,
+      expiresAt: invitations.expiresAt,
+    })
+    .from(invitations)
+    .innerJoin(members, eq(members.id, invitations.memberId))
+    .where(eq(invitations.tokenHash, hash(token)));
+  if (row?.acceptedAt || row?.accountId) return { state: "used" };
+  if (!row?.email || row.expiresAt <= now()) return { state: "expired" };
+  return { state: "open", memberId: row.memberId, email: row.email };
+}
+
 export type EmailOwner = {
   id: string;
   name: string;

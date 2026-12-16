@@ -1,10 +1,12 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 // A form's green submit and default Cancel: under the fields on desktop, in
 // the sticky action bar on phones and tablets. A step of a longer task names
-// its second button "Back"; the first step's is an invisible "Cancel".
+// its second button "Back"; the first step's is an invisible "Cancel", or
+// nothing where the page has its own way out.
 
 export function FormButtons({
   submit,
@@ -14,16 +16,24 @@ export function FormButtons({
   cancelLabel = "Cancel",
   quiet = false,
   disabled = false,
+  bare = false,
 }: {
   submit: string;
   busy: boolean;
   busyLabel: string;
-  onCancel: () => void;
+  /** Leave out for no second button. */
+  onCancel?: () => void;
   cancelLabel?: string;
   /** The second button is invisible on every size, not only in the bar. */
   quiet?: boolean;
   /** The submit button can't be pressed yet. */
   disabled?: boolean;
+  /**
+   * For a page without the app shell: the bar sits at the bottom of the
+   * screen, its buttons lined up with a centred 640px column, and on tablets
+   * "Back" comes first.
+   */
+  bare?: boolean;
 }) {
   const buttons = (bar: boolean) => (
     <>
@@ -33,25 +43,43 @@ export function FormButtons({
         size={bar ? "bar" : "control"}
         busy={busy}
         disabled={disabled}
-        className={bar ? "flex-1 md:flex-none" : undefined}
+        className={cn(
+          bar && "flex-1 md:flex-none",
+          bar && bare && "md:order-1",
+        )}
       >
         {busy ? busyLabel : submit}
       </Button>
-      <Button
-        variant={bar || quiet ? "invisible" : "default"}
-        size={bar ? "bar" : "control"}
-        onClick={onCancel}
-        disabled={busy}
-      >
-        {cancelLabel}
-      </Button>
+      {onCancel && (
+        <Button
+          variant={quiet || (bar && !bare) ? "invisible" : "default"}
+          size={bar ? "bar" : "control"}
+          onClick={onCancel}
+          disabled={busy}
+        >
+          {cancelLabel}
+        </Button>
+      )}
     </>
   );
   return (
     <>
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
-      <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden">
-        {buttons(true)}
+      <div
+        className={cn(
+          "fixed inset-x-0 z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 md:px-6 lg:hidden",
+          bare
+            ? "bottom-0 pb-[calc(12px+env(safe-area-inset-bottom))]"
+            : "bottom-[calc(48px+env(safe-area-inset-bottom))] min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24",
+        )}
+      >
+        {bare ? (
+          <div className="mx-auto flex w-full max-w-[640px] items-center gap-2">
+            {buttons(true)}
+          </div>
+        ) : (
+          buttons(true)
+        )}
       </div>
     </>
   );

@@ -1258,8 +1258,10 @@ describe("The invitations feature switch and the import page", () => {
   it("Confirm the invitations feature also covers the import page's address, so it is switched off with the rest", async () => {
     const list = await load("@root/server/features/list.ts");
     const feature = list.FEATURES.find((f: any) => f.name === "invitations");
+    // The invited person's pages, the link's and onboarding, are switched
+    // off with these too.
     expect([...feature.paths].sort()).toEqual(
-      ["/members/import", "/members/invitations"].sort(),
+      ["/members/import", "/members/invitations", "/invite", "/welcome"].sort(),
     );
     expect(list.featureForPath("/members/import")).toBe("invitations");
     expect(list.featureForPath("/members/invitations")).toBe("invitations");
