@@ -49,6 +49,34 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
 
+## Filling in tickets and PRs
+
+Every ticket and PR gets every field filled in when it's created, so the client can read the history and the state of the work at a glance.
+
+**Tickets**
+- **Milestone:** the milestone it belongs to. Epics and the Decisions needed issue have none.
+- **Labels:** the workflow labels (`ready-for-agent`, `blocked`, `needs-client`, `change-request`), plus `bug` or `accessibility` where they apply.
+- **Type** (`updateIssueIssueType`, ids from `organization(login:"aposdsu"){issueTypes}`):
+  - **Bug:** something built behaves wrongly or misses its spec.
+  - **Feature:** a new capability, epics included.
+  - **Task:** everything else (setup, checks, design-only work, CI and test speed).
+- **Priority** (issue field, `setIssueFieldValue`):
+  - **High:** milestone 1.
+  - **Medium:** milestone 2.
+  - **Low:** milestones 3 and 4, and anything with no milestone.
+  - **Urgent:** only when it must land within 7 days.
+- **Effort** (issue field), the size of the work. Leave it empty on epics.
+  - **High:** a foundation other tickets build on, security, permission or data-deletion work, an import, or about 8 or more acceptance criteria.
+  - **Low:** copy, design tokens, a small single-screen change, or 3 or fewer criteria.
+  - **Medium:** everything else.
+- **Target date:** the milestone's due date, if it has one.
+- **Project:** the board below.
+
+**PRs**
+- **Milestone:** the ticket's milestone (`gh pr create --milestone`).
+- **Labels:** a type label for the change (`bug` for a fix, `enhancement` for a feature, `documentation` for docs or design only), plus `accessibility` if the ticket has it. Workflow labels stay on tickets. `preview` is added only to build a preview.
+- **Project:** the board below.
+
 ## Project board
 
 The client asked for tickets on a GitHub Projects board as well as in Issues. Issues stay the source of truth (labels, sub-issues, blocked-by links); the board is the view.
