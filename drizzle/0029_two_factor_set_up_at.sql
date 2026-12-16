@@ -1,0 +1,1 @@
+ALTER TABLE "two_factor" ADD COLUMN "set_up_at" timestamp with time zone DEFAULT now() NOT NULL;

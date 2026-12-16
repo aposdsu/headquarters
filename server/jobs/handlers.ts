@@ -13,6 +13,10 @@ import {
   RESET_EMAIL_KIND,
   sendPasswordResetEmail,
 } from "../email/password-reset.ts";
+import {
+  sendTwoStepCodeEmail,
+  TWO_STEP_CODE_KIND,
+} from "../email/two-step-code.ts";
 import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "../invitations.ts";
 import {
   CHANGED_KIND,
@@ -45,6 +49,8 @@ export const handlers: Handlers = {
   "notification-email": createNotificationEmailHandler(),
   // A link to set a new password, from Forgot password.
   [RESET_EMAIL_KIND]: sendPasswordResetEmail(),
+  // A two-step sign-in code a member asked for.
+  [TWO_STEP_CODE_KIND]: sendTwoStepCodeEmail(),
   // The link that invites someone to join HQ.
   [INVITE_EMAIL_KIND]: sendInvitationEmail(),
   // The same, for the people of an imported spreadsheet, a batch at a time.

@@ -16,3 +16,14 @@ export async function getSignedInAccount(
   const { id, email, name } = session.user;
   return { id, email, name };
 }
+
+/** The signed-in account and whether it has two-step sign-in set up, or null. */
+export async function getSignedInTwoStep(
+  headers: Headers,
+  auth: Pick<ReturnType<typeof getAuth>, "api"> = getAuth(),
+): Promise<{ id: string; twoFactorEnabled: boolean } | null> {
+  const session = await auth.api.getSession({ headers });
+  if (!session) return null;
+  const { id, twoFactorEnabled } = session.user;
+  return { id, twoFactorEnabled: Boolean(twoFactorEnabled) };
+}

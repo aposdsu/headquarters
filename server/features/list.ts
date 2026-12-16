@@ -69,6 +69,18 @@ export const FEATURES = [
     signedOut: true,
   },
   {
+    name: "two-step-sign-in",
+    label: "Two-step sign-in",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The system admin's two-step sign-in rules for admins and members, setting it up, and the code asked for at sign-in",
+    // The code step after signing in (signed out until it's done), setting it
+    // up, and the Account page's setup and backup codes pages. The rules live
+    // on the system admin's Settings, which says while the switch is off.
+    paths: ["/two-step", "/settings/account/two-step"],
+    signedOut: true,
+  },
+  {
     name: "google-sign-in",
     label: "Google sign-in",
     // Placeholder copy, not yet worded by the designer.

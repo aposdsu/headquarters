@@ -1,0 +1,551 @@
+"use client";
+
+import { ChevronDown, KeyRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { authLinkClass, panelClass } from "@/components/auth-screen";
+import { BackupCodes, CodeToCopy } from "@/components/codes";
+import { QrCode } from "@/components/qr-code";
+import { Button, buttonClass } from "@/components/ui/button";
+import { CheckboxRow } from "@/components/ui/checkbox";
+import { Field, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
+import { postAuth } from "@/lib/sign-in";
+import { cn } from "@/lib/utils";
+
+// The two-step sign-in steps the system admin's sign-in, members' sign-in and
+// Settings share: the code step, setting up an authenticator app or emailed
+// codes, and saving backup codes. Every step posts to Better Auth from the
+// browser, so its limits on tries apply.
+
+export const WRONG_CODE =
+  "That code didn't work. Try the newest code in the app.";
+export const TOO_MANY = "Too many tries. Try again in a few minutes.";
+// Placeholder copy, not yet worded by the designer.
+export const OFFLINE = "Couldn't sign in. Check your connection and try again.";
+const WRONG_EMAILED = "That code isn't right. Check the email and try again.";
+const EXPIRED_EMAILED = "That code has expired. Send another code.";
+/** Seconds between emailed codes. */
+const RESEND_SECONDS = 60;
+
+/** The flash for an answer that isn't about the code itself, if any. */
+export const failure = (status: number) =>
+  status === 429 ? TOO_MANY : status === 0 || status >= 500 ? OFFLINE : null;
+
+/** The two-step step's code field: mono, 16px, filled in by the phone's keyboard. */
+export function CodeField({
+  label,
+  backup = false,
+  value,
+  onChange,
+  error,
+  input,
+}: {
+  label: string;
+  backup?: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+  input: React.RefObject<HTMLInputElement | null>;
+}) {
+  return (
+    <Field id="code" label={label} error={error}>
+      {(props) => (
+        <input
+          {...props}
+          ref={input}
+          inputMode={backup ? "text" : "numeric"}
+          autoComplete={backup ? "off" : "one-time-code"}
+          autoCapitalize="off"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(
+            fieldClass(error),
+            "font-mono text-base leading-6 lg:text-base lg:leading-6",
+          )}
+        />
+      )}
+    </Field>
+  );
+}
+
+type Checked =
+  | { ok: true }
+  | {
+      ok: false;
+      /** A flash about the whole step (offline, too many tries). */
+      flash?: string;
+      /** The sign-in's step ran out: sign in again. */
+      expired?: boolean;
+      /** An emailed code ran out or had too many tries: send another. */
+      codeExpired?: boolean;
+      wrong?: boolean;
+    };
+
+/** Checks a code with Better Auth. */
+export async function checkCode(path: string, code: string): Promise<Checked> {
+  const answer = await postAuth(path, { code: code.replace(/\s/g, "") });
+  if (answer.ok) return { ok: true };
+  const general = failure(answer.status);
+  if (general) return { ok: false, flash: general };
+  if (answer.code === "INVALID_TWO_FACTOR_COOKIE") {
+    return { ok: false, expired: true };
+  }
+  if (answer.code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE") {
+    return path.endsWith("-otp")
+      ? { ok: false, codeExpired: true }
+      : { ok: false, expired: true };
+  }
+  if (answer.code === "OTP_HAS_EXPIRED")
+    return { ok: false, codeExpired: true };
+  return { ok: false, wrong: true };
+}
+
+/** Seconds left before another code can be sent, counting down. */
+function useWait() {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (left <= 0) return;
+    const timer = setTimeout(() => setLeft(left - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [left]);
+  return [left, () => setLeft(RESEND_SECONDS)] as const;
+}
+
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+/** Asks Better Auth to email a code; a flash's message when it couldn't. */
+async function sendCode(): Promise<string | undefined> {
+  const sent = await postAuth("/two-factor/send-otp", {});
+  return sent.ok ? undefined : (failure(sent.status) ?? OFFLINE);
+}
+
+export type CodeMode = "app" | "backup" | "email";
+export type CodeMethods = {
+  /** An authenticator app is set up. */
+  app: boolean;
+  /** Emailed codes are allowed. */
+  email: boolean;
+  /** Where emailed codes go, masked. */
+  to?: string;
+};
+
+/** The way in a code step opens with. */
+export const firstMode = (methods: CodeMethods): CodeMode =>
+  methods.app ? "app" : methods.email ? "email" : "backup";
+
+/** The line under the code step's heading. */
+export function codeLine(mode: CodeMode, to?: string) {
+  if (mode === "email") {
+    return `We emailed a 6-digit code to ${to}. It works for 10 minutes.`;
+  }
+  return mode === "backup"
+    ? // Placeholder copy, not yet worded by the designer.
+      "Enter one of your backup codes."
+    : "Enter the 6-digit code from your authenticator app.";
+}
+
+/**
+ * The code step of a sign-in: the authenticator app's code, a backup code or
+ * an emailed one. Emailed codes go out when that way is chosen.
+ */
+export function CodeStep({
+  mode,
+  methods,
+  onMode,
+  onDone,
+  onFlash,
+  onExpired,
+}: {
+  mode: CodeMode;
+  methods: CodeMethods;
+  onMode: (mode: CodeMode) => void;
+  onDone: () => void;
+  onFlash: (message: string | undefined) => void;
+  onExpired: (message: string) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [wait, startWait] = useWait();
+  const input = useRef<HTMLInputElement>(null);
+  const backup = mode === "backup";
+  const sending = useRef(false);
+
+  async function emailCode() {
+    if (sending.current) return;
+    sending.current = true;
+    const problem = await sendCode();
+    sending.current = false;
+    onFlash(problem);
+    if (!problem) startWait();
+  }
+
+  // Choosing emailed codes sends one.
+  useEffect(() => {
+    if (mode === "email") void emailCode();
+    // Only when the step changes to email.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
+  async function verify(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const result = await checkCode(
+      {
+        app: "/two-factor/verify-totp",
+        backup: "/two-factor/verify-backup-code",
+        email: "/two-factor/verify-otp",
+      }[mode],
+      code,
+    );
+    if (result.ok) {
+      onDone();
+      return;
+    }
+    setBusy(false);
+    if (result.expired) {
+      // Placeholder copy, not yet worded by the designer: the step lasts 10
+      // minutes and allows 5 tries.
+      onExpired("Sign in again to get a new code.");
+      return;
+    }
+    onFlash(result.flash);
+    if (result.codeExpired) setError(EXPIRED_EMAILED);
+    if (result.wrong) {
+      // Better Auth doesn't say whether a backup code was used or mistyped.
+      setError(
+        backup
+          ? "That code has already been used."
+          : mode === "email"
+            ? WRONG_EMAILED
+            : WRONG_CODE,
+      );
+      setCode("");
+    }
+    input.current?.focus();
+  }
+
+  const links: { label: string; to: CodeMode }[] = [];
+  if (mode !== "app" && methods.app) {
+    // Placeholder copy, not yet worded by the designer.
+    links.push({ label: "Use your authenticator app", to: "app" });
+  }
+  if (mode !== "backup")
+    links.push({ label: "Use a backup code", to: "backup" });
+  if (mode !== "email" && methods.email) {
+    links.push({ label: "Email me a code", to: "email" });
+  }
+
+  return (
+    <>
+      <form method="post" onSubmit={verify} noValidate className={panelClass}>
+        <CodeField
+          label={backup ? "Backup code" : "Code"}
+          backup={backup}
+          value={code}
+          onChange={setCode}
+          error={error}
+          input={input}
+        />
+        <Button
+          type="submit"
+          variant="primary"
+          busy={busy}
+          className="h-10 w-full lg:h-10"
+        >
+          Verify
+        </Button>
+      </form>
+      <div className={cn("mt-4 flex flex-col items-center gap-2", TYPE.small)}>
+        {mode === "email" &&
+          (wait > 0 ? (
+            // Placeholder copy, not yet worded by the designer.
+            <p className="text-fg-muted">Send another code in {clock(wait)}</p>
+          ) : (
+            <button type="button" onClick={emailCode} className={authLinkClass}>
+              Send another code
+            </button>
+          ))}
+        {links.map((link) => (
+          <button
+            key={link.to}
+            type="button"
+            onClick={() => {
+              setError(undefined);
+              setCode("");
+              onMode(link.to);
+            }}
+            className={authLinkClass}
+          >
+            {link.label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Step 1 of setting up an authenticator app. Phones and tablets lead with
+ * the link that opens the app on this device, which can't scan its own
+ * screen; desktop shows the QR code first.
+ */
+export function AuthenticatorKey({ uri }: { uri: string }) {
+  const [showQr, setShowQr] = useState(false);
+  const key = new URL(uri).searchParams.get("secret") ?? "";
+  return (
+    <>
+      <p className="lg:hidden">
+        <strong>1.</strong> Add HQ to your authenticator app, such as Google
+        Authenticator.
+      </p>
+      <p className="hidden lg:block">
+        <strong>1.</strong> Scan this code with an authenticator app, such as
+        Google Authenticator.
+      </p>
+      <a
+        href={uri}
+        className={buttonClass("default", "control", "w-full lg:hidden")}
+      >
+        <KeyRound aria-hidden />
+        Add to authenticator app
+      </a>
+      <QrCode value={uri} className="mx-auto hidden lg:block" />
+      <div className="flex flex-col gap-2">
+        <p className={cn("text-fg-muted", TYPE.small)}>
+          <span className="lg:hidden">Or enter this key in the app:</span>
+          <span className="hidden lg:inline">
+            Can&apos;t scan it? Enter this key in the app:
+          </span>
+        </p>
+        <CodeToCopy code={key} label="Copy key" />
+      </div>
+      <div className="lg:hidden">
+        <button
+          type="button"
+          aria-expanded={showQr}
+          onClick={() => setShowQr(!showQr)}
+          className={cn(authLinkClass, "flex items-center gap-1 text-left")}
+        >
+          Setting up on another device? Show QR code
+          <ChevronDown
+            aria-hidden
+            className={cn("size-4 shrink-0", showQr && "rotate-180")}
+          />
+        </button>
+        {showQr && <QrCode value={uri} className="mx-auto mt-4" />}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Checks the first code of a new authenticator app or emailed codes: the
+ * field's state and the submit handler, for a form that lays them out.
+ */
+export function useSetupCode(
+  path: string,
+  onVerified: () => void,
+  onFlash: (message: string | undefined) => void,
+) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const emailed = path.endsWith("-otp");
+
+  async function verify(event?: React.FormEvent) {
+    event?.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const result = await checkCode(path, code);
+    if (result.ok) {
+      onVerified();
+      return;
+    }
+    setBusy(false);
+    onFlash(result.flash);
+    if (!result.flash) {
+      setError(
+        result.codeExpired
+          ? EXPIRED_EMAILED
+          : emailed
+            ? WRONG_EMAILED
+            : WRONG_CODE,
+      );
+      setCode("");
+    }
+    input.current?.focus();
+  }
+
+  const field = (
+    <CodeField
+      label="Code"
+      value={code}
+      onChange={setCode}
+      error={error}
+      input={input}
+    />
+  );
+  return { field, busy, verify };
+}
+
+/** Setting up an authenticator app in the sign-in layout's panel. */
+export function AuthenticatorSetup({
+  uri,
+  onVerified,
+  onFlash,
+}: {
+  uri: string;
+  onVerified: () => void;
+  onFlash: (message: string | undefined) => void;
+}) {
+  const { field, busy, verify } = useSetupCode(
+    "/two-factor/verify-totp",
+    onVerified,
+    onFlash,
+  );
+  return (
+    <form method="post" onSubmit={verify} noValidate className={panelClass}>
+      <AuthenticatorKey uri={uri} />
+      <hr className="border-border-default" />
+      <p>
+        <strong>2.</strong> Enter the 6-digit code the app shows.
+      </p>
+      {field}
+      <Button
+        type="submit"
+        variant="primary"
+        busy={busy}
+        className="h-10 w-full lg:h-10"
+      >
+        Verify
+      </Button>
+    </form>
+  );
+}
+
+/** "Send a new code", waiting a minute between codes, for emailed setup. */
+export function useEmailedCode(onFlash: (message: string | undefined) => void) {
+  const [wait, startWait] = useWait();
+  const sending = useRef(false);
+  async function send() {
+    if (sending.current) return;
+    sending.current = true;
+    const problem = await sendCode();
+    sending.current = false;
+    onFlash(problem);
+    if (!problem) startWait();
+  }
+  const link =
+    wait > 0 ? (
+      <span className="text-fg-muted">Send a new code in {clock(wait)}</span>
+    ) : (
+      <button type="button" onClick={send} className={authLinkClass}>
+        Send a new code
+      </button>
+    );
+  return { send, link };
+}
+
+/**
+ * Setting up emailed codes, when they're the only kind allowed: nothing to
+ * scan, so a code is emailed and checked.
+ */
+export function EmailedSetup({
+  onVerified,
+  onFlash,
+}: {
+  onVerified: () => void;
+  onFlash: (message: string | undefined) => void;
+}) {
+  const { field, busy, verify } = useSetupCode(
+    "/two-factor/verify-otp",
+    onVerified,
+    onFlash,
+  );
+  const { send, link } = useEmailedCode(onFlash);
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    void send();
+  }, [send]);
+  return (
+    <>
+      <form method="post" onSubmit={verify} noValidate className={panelClass}>
+        {field}
+        <Button
+          type="submit"
+          variant="primary"
+          busy={busy}
+          className="h-10 w-full lg:h-10"
+        >
+          Verify
+        </Button>
+      </form>
+      <p className={cn("mt-4 text-center", TYPE.small)}>{link}</p>
+    </>
+  );
+}
+
+/** Saving backup codes, with the button that goes on once they're saved. */
+export function BackupCodesStep({
+  codes,
+  button,
+  onDone,
+  className,
+}: {
+  codes: string[];
+  /** "Continue" after setup, "Done" after making new codes. */
+  button: string;
+  onDone: () => void;
+  className?: string;
+}) {
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className={className ?? panelClass}>
+      <p>
+        If you lose your phone, each code signs you in once. Keep them somewhere
+        safe, like a password manager.
+      </p>
+      <BackupCodes codes={codes} />
+      <CheckboxRow checked={saved} onCheckedChange={setSaved}>
+        I&apos;ve saved my backup codes
+      </CheckboxRow>
+      <Button
+        variant="primary"
+        disabled={!saved}
+        onClick={onDone}
+        className="h-10 w-full lg:h-10"
+      >
+        {button}
+      </Button>
+    </div>
+  );
+}
+
+/** "Sign out", under setup. */
+export function SignOutLink({
+  onFlash,
+  onSignedOut,
+}: {
+  onFlash: (message: string) => void;
+  onSignedOut: () => void;
+}) {
+  async function signOut() {
+    const ended = await postAuth("/sign-out", {});
+    if (ended.ok) onSignedOut();
+    else onFlash(OFFLINE);
+  }
+  return (
+    <p className={cn("mt-4 text-center", TYPE.small)}>
+      <button type="button" onClick={signOut} className={authLinkClass}>
+        Sign out
+      </button>
+    </p>
+  );
+}

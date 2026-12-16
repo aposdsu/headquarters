@@ -94,5 +94,7 @@ export const config = {
     "/invite/:path*",
     "/welcome/:path*",
     "/permissions/:path*",
+    "/two-step/:path*",
+    "/settings/account/two-step/:path*",
   ],
 };
