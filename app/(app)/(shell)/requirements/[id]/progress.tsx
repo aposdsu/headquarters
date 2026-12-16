@@ -212,7 +212,43 @@ export function ProgressTable({
               </Button>
             }
           >
-            <div className="flex flex-col gap-3">{selects}</div>
+            {/* Native selects in the panel: their lists open in place, not
+                behind it. */}
+            <div className="flex flex-col gap-3">
+              {(
+                [
+                  [
+                    "Pace",
+                    pace || "all",
+                    PACES,
+                    (v: string) => setPace(v === "all" ? "" : (v as Pace)),
+                  ],
+                  [
+                    "Account type",
+                    type || "all",
+                    typeOptions,
+                    (v: string) => setType(v === "all" ? "" : v),
+                  ],
+                ] as const
+              ).map(([label, value, options, set]) => (
+                <label key={label} className="flex flex-col gap-1">
+                  <span className={cn("font-semibold", TYPE.small)}>
+                    {label}
+                  </span>
+                  <select
+                    value={value}
+                    onChange={(e) => set(e.target.value)}
+                    className={fieldClass()}
+                  >
+                    {options.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
           </TablePanel>
         </div>
       </div>
@@ -228,7 +264,7 @@ export function ProgressTable({
                 TYPE.small,
               )}
             >
-              <span className="sr-only">Remove filter: </span>
+              <span className="sr-only">Remove </span>
               <span className="text-fg-muted">{c.name}</span>{" "}
               <span className="font-semibold">{c.value}</span>
               <X aria-hidden className="size-3" />
