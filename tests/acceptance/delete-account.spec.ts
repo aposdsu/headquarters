@@ -226,8 +226,12 @@ test("Confirm a deleted account's name still shows on the credit it earned", asy
 
   await page.goto(`/requirements/${req!.id}`);
   await click(page.getByRole("tab", { name: "Credit" }));
-  await expect(page.getByText(`Pat Credited${t}`).first()).toBeVisible();
-  await expect(page.getByText(`Beach cleanup ${t}`).first()).toBeVisible();
+  await expect(
+    page.getByText(`Pat Credited${t}`).filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText(`Beach cleanup ${t}`).filter({ visible: true }).first(),
+  ).toBeVisible();
 });
 
 test("Confirm deleting the chapter's only admin opens the refusal dialog instead of the confirmation, with a Permissions link and Close", async ({
