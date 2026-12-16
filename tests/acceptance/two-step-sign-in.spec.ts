@@ -201,9 +201,12 @@ test("Confirm when two-step sign-in is required for everyone with email codes al
       await m.goto("/");
       await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
 
+      const beforeLast = await emailedCodeCount(member.email);
       await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
       if (await ask.count()) await click(ask);
-      const code = await emailedCode(member.email, before);
+      await expect(m.getByText(/^We emailed a 6-digit code to /)).toBeVisible();
+      const code = await emailedCode(member.email, beforeLast);
       await enterCode(m, code);
       await expectHome(m);
       await context.close();
