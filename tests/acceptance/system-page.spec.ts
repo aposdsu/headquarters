@@ -297,15 +297,20 @@ test("Confirm Neon is read when the page opens and on Read again, and never whil
 
   const requests: string[] = [];
   page.on("request", (r) => requests.push(r.url()));
-  await page.clock.fastForward("10:00");
-  // Requests are reported in the order they start, so once this one of the
-  // test's own shows up, any a timer started is already listed.
-  const marker = new URL("/?after-idle", page.url()).href;
-  await page.evaluate((url) => fetch(url), marker);
-  await expect.poll(() => requests).toContain(marker);
-  expect(requests, "the open page makes no requests on its own").toEqual([
-    marker,
-  ]);
+  // Requests are reported in the order they start, so once one of the test's
+  // own shows up, any a timer started is already listed. The clock moves twice:
+  // a timer that waits on something before asking is caught by the second.
+  const markers: string[] = [];
+  for (const round of [1, 2]) {
+    await page.clock.fastForward("10:00");
+    const marker = new URL(`/?after-idle-${round}`, page.url()).href;
+    markers.push(marker);
+    await page.evaluate((url) => fetch(url), marker);
+    await expect.poll(() => requests).toContain(marker);
+  }
+  expect(requests, "the open page makes no requests on its own").toEqual(
+    markers,
+  );
 
   const beforeAgain = await neonReads();
   await setNeon({ hours: 72.1 });
