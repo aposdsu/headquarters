@@ -6,6 +6,7 @@ import {
   featureSwitches,
   grants,
   groups,
+  invitations,
   members,
   positionHolders,
   positions,
@@ -14,6 +15,11 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import {
+  listInvitations,
+  newInvitationToken,
+  readInvitationLink,
+} from "@/server/invitations.ts";
 import { loadRoster } from "@/server/members/roster.ts";
 import {
   countMembers,
@@ -184,4 +190,29 @@ it("restoring puts them back on the roster and clears who removed them", async (
   expect(await listRemoved(t.db)).toEqual([]);
   const roster = await loadRoster(t.db, viewer());
   expect(roster.members.map((m) => m.name)).toContain("Jordan Lee");
+});
+
+it("stops a removed member's unaccepted invitation link working, and leaves them off the Invitations list until restored", async () => {
+  const [invited] = await t.db
+    .insert(members)
+    .values({ firstName: "Sam", lastName: "Ortiz", email: "sam@example.test" })
+    .returning();
+  const { token, tokenHash } = newInvitationToken();
+  await t.db.insert(invitations).values({
+    memberId: invited.id,
+    tokenHash,
+    sentAt: new Date("2027-02-09T20:00:00Z"),
+    expiresAt: new Date("2027-02-16T20:00:00Z"),
+  });
+  expect((await readInvitationLink(t.db, token)).state).toBe("open");
+
+  await removeMember(t.db, officer(), { memberId: invited.id });
+  expect((await readInvitationLink(t.db, token)).state).toBe("expired");
+  expect(await listInvitations(t.db)).toEqual([]);
+
+  await restoreMember(t.db, officer(), { memberId: invited.id });
+  expect((await readInvitationLink(t.db, token)).state).toBe("open");
+  expect((await listInvitations(t.db)).map((i) => i.memberId)).toEqual([
+    invited.id,
+  ]);
 });
