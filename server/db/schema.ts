@@ -1043,6 +1043,66 @@ export const credits = pgTable(
 );
 
 /**
+ * What members of an account type owe for a requirement in a term, in the
+ * kind's unit (minutes for hours, a percentage from 1 to 100). A type with no
+ * row takes the amount of the type it builds on; with none there either, it
+ * doesn't owe the requirement.
+ */
+export const requirementTargets = pgTable(
+  "requirement_targets",
+  {
+    requirementId: uuid("requirement_id").notNull(),
+    termId: uuid("term_id").notNull(),
+    accountTypeId: uuid("account_type_id")
+      .notNull()
+      .references(() => accountTypes.id),
+    amount: integer("amount").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.requirementId, t.termId, t.accountTypeId] }),
+    foreignKey({
+      name: "requirement_targets_requirement_term_fk",
+      columns: [t.requirementId, t.termId],
+      foreignColumns: [requirementTerms.requirementId, requirementTerms.termId],
+    }).onDelete("cascade"),
+    check("requirement_targets_amount", sql`${t.amount} >= 0`),
+  ],
+);
+
+/**
+ * One member's own amount for a requirement in a term, in place of their
+ * account type's. The reason is for officers who can set requirements only.
+ */
+export const requirementOverrides = pgTable(
+  "requirement_overrides",
+  {
+    requirementId: uuid("requirement_id").notNull(),
+    termId: uuid("term_id").notNull(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    reason: text("reason").notNull(),
+    setByMemberId: uuid("set_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    setAt: timestamp("set_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.requirementId, t.termId, t.memberId] }),
+    foreignKey({
+      name: "requirement_overrides_requirement_term_fk",
+      columns: [t.requirementId, t.termId],
+      foreignColumns: [requirementTerms.requirementId, requirementTerms.termId],
+    }).onDelete("cascade"),
+    check("requirement_overrides_amount", sql`${t.amount} >= 0`),
+  ],
+);
+
+/**
  * The fields a profile shows, in the order it shows them. HQ's built-in
  * fields have a `key` and can't be renamed, moved or deleted; the chapter
  * adds its own after them.

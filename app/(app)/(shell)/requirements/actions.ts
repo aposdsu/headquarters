@@ -1,9 +1,13 @@
 "use server";
 
+import { refresh } from "next/cache";
 import {
   createRequirement,
   deleteRequirement,
   describeRequirementDelete,
+  describeTargetChange,
+  removeOverride,
+  setOverride,
   updateRequirement,
 } from "@/server/actions/requirements";
 import { getDb } from "@/server/db";
@@ -11,7 +15,8 @@ import { getRequestActor } from "@/server/request";
 
 // Manage requirements' Server Actions: each calls its action for whoever is
 // signed in (the actions hold every rule). The form moves to another page
-// after each, which loads fresh, so none refreshes the page it was sent from.
+// after each, which loads fresh, so none refreshes the page it was sent from,
+// except adjusting one member (below).
 
 export async function create(input: unknown) {
   return createRequirement(getDb(), await getRequestActor(), input);
@@ -27,4 +32,22 @@ export async function remove(input: unknown) {
 
 export async function describeDelete(input: unknown) {
   return describeRequirementDelete(getDb(), await getRequestActor(), input);
+}
+
+export async function describeTargets(input: unknown) {
+  return describeTargetChange(getDb(), await getRequestActor(), input);
+}
+
+// Adjusting one member: the page they're on shows the change, so each
+// refreshes it.
+export async function adjust(input: unknown) {
+  const result = await setOverride(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function unadjust(input: unknown) {
+  const result = await removeOverride(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
 }

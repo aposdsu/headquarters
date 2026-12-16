@@ -8,18 +8,24 @@ import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
-import { getRequestAccess } from "@/server/request";
+import { getRequestAccess, getRequestActor } from "@/server/request";
 import {
+  chapterTypes,
   getRequirement,
+  listTargets,
   listTerms,
   requirementTermIds,
 } from "@/server/requirements";
 import { Page } from "../../../_shell/page-frame";
-import { NoPermission } from "../../settings/frame";
-import { KIND_WORDS, outsideCreditLine } from "../figures";
+import { amountFigure, KIND_WORDS, outsideCreditLine } from "../figures";
+import { AdjustmentsBox } from "./adjust";
+import { loadAdjustable, loadAdjustments } from "./adjustments";
+import { RequirementTabs } from "./tabs";
 
-// One requirement: its header for now. There are no Progress, Credit or
-// Required amounts tabs yet.
+// One requirement: its header and the Required amounts tab (what each
+// account type owes, and members adjusted one by one). Progress and Credit
+// aren't shown yet. It's for officers who can set requirements: anyone else
+// gets not found, so an adjustment's reason never reaches them.
 export const instant = false;
 
 type Props = {
@@ -29,14 +35,11 @@ type Props = {
 
 export default async function RequirementPage({ params, searchParams }: Props) {
   await requireFeature("requirements");
-  const access = await getRequestAccess();
-  if (!access || !can(access, "set-requirements")) {
-    return (
-      <Page title="Requirement" width="list">
-        <NoPermission />
-      </Page>
-    );
-  }
+  const [access, actor] = await Promise.all([
+    getRequestAccess(),
+    getRequestActor(),
+  ]);
+  if (!access || !actor || !can(access, "set-requirements")) notFound();
   const [{ id }, { term: asked }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
@@ -54,13 +57,23 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   if (!r) notFound();
   const term = terms.find((t) => t.id === termId)!;
   const cap = outsideCreditLine(r);
+  const editable = term.isCurrent;
+
+  const [types, targets, adjustments, members] = await Promise.all([
+    chapterTypes(db),
+    listTargets(db, r.id, r.termId),
+    loadAdjustments(db, actor, r),
+    editable ? loadAdjustable(db, r) : [],
+  ]);
+  const names = new Map(types.map((t) => [t.id, t.name]));
+  const requirement = { id: r.id, name: r.name, kind: r.kind };
 
   return (
     <Page
       title={r.name}
       width="list"
       actions={
-        term.isCurrent && (
+        editable && (
           <Link
             href={`/requirements/${r.id}/edit`}
             className={buttonClass("default")}
@@ -82,6 +95,58 @@ export default async function RequirementPage({ params, searchParams }: Props) {
           Parts: {r.parts.join(", ")}
         </p>
       )}
+
+      <div className="mt-4">
+        <RequirementTabs value="required-amounts" />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+        <section className="self-start overflow-hidden rounded-md border border-border-default">
+          <header className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+            <h2 className={TYPE.itemTitle}>By account type</h2>
+            {editable && (
+              <Link
+                href={`/requirements/${r.id}/edit#targets`}
+                className="ml-auto text-link hover:underline"
+              >
+                Edit amounts
+              </Link>
+            )}
+          </header>
+          <ul>
+            {targets.length === 0 && (
+              // Placeholder copy, not yet worded by the designer.
+              <li className="px-4 py-3 text-fg-muted">
+                The chapter has no account types yet.
+              </li>
+            )}
+            {targets.map((t) => (
+              <li
+                key={t.accountTypeId}
+                className="flex items-baseline gap-2 border-t border-border-muted px-4 py-3 first:border-0"
+              >
+                <span className="min-w-0 flex-1">
+                  {names.get(t.accountTypeId)}
+                </span>
+                {t.amount === null ? (
+                  <span className="text-fg-muted">Doesn&apos;t owe it</span>
+                ) : (
+                  <span className="tabular-nums">
+                    {amountFigure(r.kind, t.amount)}
+                    {t.fromAccountTypeId &&
+                      `, from ${names.get(t.fromAccountTypeId)}`}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <AdjustmentsBox
+          requirement={requirement}
+          adjustments={adjustments}
+          members={members}
+          editable={editable}
+        />
+      </div>
     </Page>
   );
 }

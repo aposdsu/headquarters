@@ -13,15 +13,31 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
-import { parseDuration } from "@/lib/duration";
+import { MemberAvatar } from "@/components/ui/avatar";
+import { durationInWords, parseDuration } from "@/lib/duration";
 import type { RequirementColor } from "@/lib/requirement-colors";
+import { readAmount, resolveTargets } from "@/lib/targets";
 import { cn, within15s } from "@/lib/utils";
+import type { TargetChange } from "@/server/actions/requirements";
 import type { Kind } from "@/server/requirements";
-import { create, describeDelete, remove, update } from "./actions";
+import {
+  create,
+  describeDelete,
+  describeTargets,
+  remove,
+  update,
+} from "./actions";
+import { amountFigure, amountText } from "./figures";
 
-// The requirement form, a form page. Required amounts by account type aren't
-// part of it yet; it has the name, color, how it's counted, parts and outside
-// credit.
+// The requirement form, a form page: the name, color, how it's counted, the
+// required amount for each account type, parts and outside credit.
+
+/** An account type, for the form's row of it. */
+export type FormAccountType = {
+  id: string;
+  name: string;
+  buildsOnId: string | null;
+};
 
 export type Saved = {
   id: string;
@@ -32,6 +48,8 @@ export type Saved = {
   blockHandCredit: boolean;
   /** As the field shows it: "5h", "6", or empty. */
   cap: string;
+  /** Each account type's own amount as its field shows it, by account type id. */
+  targets: Record<string, string>;
 };
 
 const KINDS: { value: Kind; label: string; description: string }[] = [
@@ -59,10 +77,34 @@ const COUNT_ERROR = "Enter a whole number, like 6.";
 const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
 
 type Part = { key: string; id?: string; name: string };
-type Errors = { name?: string; cap?: string; kind?: string; form?: string };
+type Errors = {
+  name?: string;
+  cap?: string;
+  kind?: string;
+  targets?: string;
+  form?: string;
+  /** Each account type's amount that can't be read, by account type id. */
+  byType?: Record<string, string>;
+};
 
-function check(name: string, kind: Kind, blocked: boolean, cap: string) {
+function check(
+  name: string,
+  kind: Kind,
+  blocked: boolean,
+  cap: string,
+  types: FormAccountType[],
+  targets: Record<string, string>,
+) {
   const errors: Errors = {};
+  if (kind !== "counter") {
+    for (const t of types) {
+      const typed = targets[t.id]?.trim();
+      const read = typed ? readAmount(kind, typed, t.name) : null;
+      if (read !== null && typeof read === "object") {
+        errors.byType = { ...errors.byType, [t.id]: read.error };
+      }
+    }
+  }
   if (!name.trim()) errors.name = NAME_ERROR;
   const typed = cap.trim();
   if (typed && !blocked && kind !== "percentage") {
@@ -77,11 +119,14 @@ function check(name: string, kind: Kind, blocked: boolean, cap: string) {
 export function RequirementForm({
   saved,
   newColor,
+  types,
 }: {
   /** The requirement being edited; none for a new one. */
   saved?: Saved;
   /** A new requirement's color: the first one nothing else uses. */
   newColor: RequirementColor;
+  /** The chapter's account types, in its order. */
+  types: FormAccountType[];
 }) {
   const router = useRouter();
   // Sent with a new requirement, so a double submit makes one.
@@ -95,6 +140,11 @@ export function RequirementForm({
   );
   const [blocked, setBlocked] = useState(saved?.blockHandCredit ?? false);
   const [cap, setCap] = useState(saved?.cap ?? "");
+  const [targets, setTargets] = useState<Record<string, string>>(
+    saved?.targets ?? {},
+  );
+  // Who a change to the amounts affects, while "Save new required amounts?" is open.
+  const [affects, setAffects] = useState<TargetChange | null>(null);
   // What the server refused; the fields' own checks run in the browser.
   const [refused, setRefused] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
@@ -108,14 +158,16 @@ export function RequirementForm({
     kind !== (saved?.kind ?? "hours") ||
     blocked !== (saved?.blockHandCredit ?? false) ||
     cap !== (saved?.cap ?? "") ||
+    targetsChanged(targets, saved?.targets ?? {}) ||
     JSON.stringify(parts.map((p) => p.name)) !==
       JSON.stringify(saved?.parts.map((p) => p.name) ?? []);
 
   // Checked on save, then on each change once shown.
   const errors: Errors = checked
     ? {
-        ...check(name, kind, blocked, cap),
+        ...check(name, kind, blocked, cap, types, targets),
         kind: refused.kind,
+        targets: refused.targets,
         form: refused.form,
       }
     : refused;
@@ -138,17 +190,56 @@ export function RequirementForm({
   const hasCap = !blocked && kind !== "percentage";
   const kindOption = KINDS.find((k) => k.value === kind)!;
 
+  const typedTargets = types.map((t) => ({
+    accountTypeId: t.id,
+    amount: kind === "counter" ? null : targets[t.id]?.trim() || null,
+  }));
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const found = check(name, kind, blocked, cap);
+    const found = check(name, kind, blocked, cap, types, targets);
     setChecked(true);
     setRefused({});
-    const first = (["name", "cap"] as const).find((k) => found[k]);
+    const firstType = types.find((t) => found.byType?.[t.id]);
+    const first = found.name
+      ? "name"
+      : firstType
+        ? `target-${firstType.id}`
+        : found.cap
+          ? "cap"
+          : null;
     if (first) {
       document.getElementById(first)?.focus();
       return;
     }
+    // A change to what members owe asks first, saying who it affects.
+    if (
+      saved &&
+      (kind !== saved.kind || targetsChanged(targets, saved.targets))
+    ) {
+      setSaving(true);
+      try {
+        const result = await within15s(
+          describeTargets({ id: saved.id, kind, targets: typedTargets }),
+        );
+        if (!result.ok) throw new Error(result.error);
+        if (result.data.members > 0) {
+          setAffects(result.data);
+          setSaving(false);
+          return;
+        }
+      } catch {
+        // Placeholder copy, not yet worded by the designer.
+        toast.error("Couldn't save the requirement. Try again.");
+        setSaving(false);
+        return;
+      }
+    }
+    await send();
+  }
+
+  async function send() {
     setSaving(true);
     const fields = {
       name: name.trim(),
@@ -156,6 +247,7 @@ export function RequirementForm({
       kind,
       blockHandCredit: blocked,
       cap: hasCap && cap.trim() ? cap.trim() : null,
+      targets: typedTargets,
     };
     try {
       const result = await within15s(
@@ -174,6 +266,7 @@ export function RequirementForm({
             }),
       );
       if (result.ok) {
+        setAffects(null);
         toast.success("Saved.");
         router.push(`/requirements/${result.data.id}`);
         return;
@@ -181,10 +274,12 @@ export function RequirementForm({
       if (result.error === "invalid-input") {
         const f = result.fieldErrors;
         setChecked(false);
+        setAffects(null);
         setRefused({
           name: f.name?.[0],
           cap: f.cap?.[0],
           kind: f.kind?.[0],
+          targets: f.targets?.[0],
           form: f[""]?.[0],
         });
       } else {
@@ -202,7 +297,16 @@ export function RequirementForm({
     else router.push(back);
   }
 
-  const problems = [errors.name, errors.cap, errors.kind].filter(Boolean);
+  const typeErrors = types.flatMap((t) =>
+    errors.byType?.[t.id] ? [{ id: t.id, message: errors.byType[t.id]! }] : [],
+  );
+  const problems = [
+    errors.name,
+    ...typeErrors.map((e) => e.message),
+    errors.targets,
+    errors.cap,
+    errors.kind,
+  ].filter(Boolean);
 
   const buttons = (bar: boolean) => (
     <>
@@ -241,6 +345,16 @@ export function RequirementForm({
                 </a>
               </li>
             )}
+            {typeErrors.map((e) => (
+              <li key={e.id}>
+                <a
+                  href={`#target-${e.id}`}
+                  className="inline-block py-3 underline md:py-0"
+                >
+                  {e.message}
+                </a>
+              </li>
+            ))}
             {errors.cap && (
               <li>
                 <a href="#cap" className="inline-block py-3 underline md:py-0">
@@ -251,9 +365,9 @@ export function RequirementForm({
           </ul>
         </Flash>
       )}
-      {errors.form && (
+      {(errors.form || (problems.length === 1 && errors.targets)) && (
         <Flash variant="danger" className="mb-4">
-          {errors.form}
+          {errors.form ?? errors.targets}
         </Flash>
       )}
 
@@ -306,6 +420,16 @@ export function RequirementForm({
           />
         )}
       </Field>
+
+      {kind !== "counter" && (
+        <Targets
+          kind={kind}
+          types={types}
+          typed={targets}
+          onChange={(id, value) => setTargets((t) => ({ ...t, [id]: value }))}
+          errors={errors.byType ?? {}}
+        />
+      )}
 
       <div className="mt-8">
         <p className="font-semibold">
@@ -427,6 +551,15 @@ export function RequirementForm({
       </div>
 
       {saved && <DeleteSection saved={saved} name={saved.name} />}
+
+      <SaveAmounts
+        change={affects}
+        name={saved?.name ?? name}
+        kind={kind}
+        saving={saving}
+        onSave={send}
+        onCancel={() => setAffects(null)}
+      />
 
       <Dialog open={leaving} onOpenChange={setLeaving}>
         <DialogContent
@@ -562,5 +695,251 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
         )}
       </Dialog>
     </section>
+  );
+}
+
+/** Whether any account type's typed amount differs from what was saved. */
+function targetsChanged(
+  typed: Record<string, string>,
+  saved: Record<string, string>,
+): boolean {
+  const ids = new Set([...Object.keys(typed), ...Object.keys(saved)]);
+  return [...ids].some(
+    (id) => (typed[id] ?? "").trim() !== (saved[id] ?? "").trim(),
+  );
+}
+
+/**
+ * Required amount by account type: one row per type with its amount field.
+ * An empty field for a type that builds on another shows that type's amount
+ * as its placeholder.
+ */
+function Targets({
+  kind,
+  types,
+  typed,
+  onChange,
+  errors,
+}: {
+  kind: Kind;
+  types: FormAccountType[];
+  typed: Record<string, string>;
+  onChange: (accountTypeId: string, value: string) => void;
+  errors: Record<string, string>;
+}) {
+  const read = (id: string) => {
+    const text = typed[id]?.trim();
+    const amount = text ? readAmount(kind, text) : null;
+    return typeof amount === "number" ? amount : null;
+  };
+  const own = new Map<string, number>();
+  for (const t of types) {
+    const amount = read(t.id);
+    if (amount !== null) own.set(t.id, amount);
+  }
+  const resolved = resolveTargets(types, own);
+  const names = new Map(types.map((t) => [t.id, t.name]));
+
+  return (
+    <div id="targets" className="mt-6 scroll-mt-4">
+      <p className="font-semibold">Required amount by account type</p>
+      <p id="targets-hint" className={cn("mt-1 text-fg-muted", TYPE.small)}>
+        Leave one empty to use the account type it builds on. An account type
+        with nothing required doesn&apos;t owe this requirement.
+      </p>
+      {types.length > 0 && (
+        <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
+          {types.map((t, i) => {
+            const row = resolved[i]!;
+            const value = typed[t.id] ?? "";
+            const id = `target-${t.id}`;
+            const error = errors[t.id];
+            const inherited =
+              !value.trim() && row.fromAccountTypeId ? row.amount : null;
+            const amount = read(t.id);
+            const reading = error
+              ? null
+              : amount !== null
+                ? kind === "hours"
+                  ? durationInWords(amount)
+                  : null
+                : inherited !== null
+                  ? `Same as ${names.get(row.fromAccountTypeId!)}`
+                  : null;
+            return (
+              <li
+                key={t.id}
+                className="flex items-start gap-4 border-t border-border-muted px-4 py-3 first:border-0"
+              >
+                <div className="min-w-0 flex-1 pt-2 lg:pt-1.5">
+                  <label htmlFor={id} className={cn("block", TYPE.itemTitle)}>
+                    {t.name}
+                  </label>
+                  {t.buildsOnId && names.has(t.buildsOnId) && (
+                    <span className={cn("block text-fg-muted", TYPE.small)}>
+                      Builds on {names.get(t.buildsOnId)}
+                    </span>
+                  )}
+                  {row.amount === null && (
+                    <span className={cn("block text-fg-muted", TYPE.small)}>
+                      Doesn&apos;t owe it
+                    </span>
+                  )}
+                </div>
+                <div className={kind === "hours" ? "w-[120px]" : undefined}>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id={id}
+                      value={value}
+                      onChange={(e) => onChange(t.id, e.target.value)}
+                      inputMode={kind === "hours" ? "decimal" : "numeric"}
+                      autoComplete="off"
+                      maxLength={40}
+                      placeholder={
+                        inherited !== null
+                          ? amountText(kind, inherited)
+                          : undefined
+                      }
+                      aria-invalid={error ? true : undefined}
+                      aria-describedby={
+                        [
+                          "targets-hint",
+                          error ? `${id}-error` : reading && `${id}-below`,
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
+                      className={cn(
+                        fieldClass(error),
+                        kind === "hours" ? "w-[120px]" : "w-[72px]",
+                      )}
+                    />
+                    {kind === "percentage" && <span aria-hidden>%</span>}
+                  </div>
+                  {error ? (
+                    <p
+                      id={`${id}-error`}
+                      className={cn("mt-1 text-danger-fg", TYPE.small)}
+                    >
+                      {error}
+                    </p>
+                  ) : (
+                    reading && (
+                      <p
+                        id={`${id}-below`}
+                        className={cn("mt-1 text-fg-muted", TYPE.small)}
+                      >
+                        {reading}
+                      </p>
+                    )
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+        Required amounts come only from account types and adjustments for one
+        member. Groups and positions don&apos;t add requirements.
+      </p>
+    </div>
+  );
+}
+
+/** "Save new required amounts?": how many members a change affects, and who. */
+function SaveAmounts({
+  change,
+  name,
+  kind,
+  saving,
+  onSave,
+  onCancel,
+}: {
+  change: TargetChange | null;
+  name: string;
+  kind: Kind;
+  saving: boolean;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  const [showNames, setShowNames] = useState(false);
+  const n = change?.members ?? 0;
+  const figure = (amount: number | null) =>
+    amount === null ? "–" : amountFigure(kind, amount);
+  const everyone = change
+    ? change.changes
+        .flatMap((c) => [...c.members, ...c.following])
+        .sort((a, b) => a.name.localeCompare(b.name))
+    : [];
+  const members = (count: number) =>
+    `${count} ${count === 1 ? "member" : "members"}`;
+  return (
+    <Dialog
+      open={change !== null}
+      onOpenChange={(open) => {
+        if (open || saving) return;
+        setShowNames(false);
+        onCancel();
+      }}
+    >
+      {change && (
+        <DialogContent
+          title="Save new required amounts?"
+          description={`This changes what ${members(n)} owe for ${name} this term.`}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={saving}>Cancel</Button>
+              </DialogClose>
+              <Button variant="primary" busy={saving} onClick={onSave}>
+                Save new amounts
+              </Button>
+            </>
+          }
+        >
+          <div className="overflow-hidden rounded-md border border-border-default">
+            <ul>
+              {change.changes.map((c) => (
+                <li
+                  key={c.accountTypeId}
+                  className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="font-semibold">{c.name}</span>{" "}
+                    <span className="tabular-nums">
+                      {figure(c.owedFrom)} → {figure(c.owedTo)}
+                    </span>
+                  </span>
+                  <span className={cn("text-fg-muted", TYPE.small)}>
+                    {members(c.members.length + c.following.length)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="border-t border-border-muted px-4 py-2">
+              {showNames ? (
+                <ul className="max-h-[240px] overflow-y-auto">
+                  {everyone.map((m) => (
+                    <li key={m.id} className="flex items-center gap-2 py-1">
+                      <MemberAvatar initials={m.initials} size={24} />
+                      {m.name}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowNames(true)}
+                  className="min-h-11 text-link underline-offset-2 hover:underline md:min-h-0"
+                >
+                  Show the {members(n)}
+                </button>
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      )}
+    </Dialog>
   );
 }

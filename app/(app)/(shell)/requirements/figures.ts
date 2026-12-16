@@ -11,9 +11,18 @@ export const KIND_WORDS: Record<Kind, string> = {
   counter: "Counter only",
 };
 
+/** An amount in the requirement's unit: "5h", "1h 30m", "6", "75%". */
+export function amountFigure(kind: Kind, amount: number): string {
+  if (kind === "hours") return formatDuration(amount);
+  return kind === "percentage" ? `${amount}%` : String(amount);
+}
+
 /** A cap in the requirement's unit: "5h", "1h 30m", "6". */
-export function capFigure(kind: Kind, cap: number): string {
-  return kind === "hours" ? formatDuration(cap) : String(cap);
+export const capFigure = amountFigure;
+
+/** An amount as its field shows it: "15h 30m", "6", "75". */
+export function amountText(kind: Kind, amount: number): string {
+  return kind === "hours" ? formatDuration(amount) : String(amount);
 }
 
 /** The phone row's second line, or null when there's nothing to say. */
@@ -21,4 +30,13 @@ export function outsideCreditLine(r: Requirement): string | null {
   if (r.blockHandCredit) return "Hand entry off";
   if (r.cap === null) return null;
   return `Up to ${capFigure(r.kind, r.cap)} from outside events`;
+}
+
+/** "Mar 2", in the chapter's time zone. */
+export function dayFigure(date: Date, timeZone: string): string {
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone,
+  });
 }

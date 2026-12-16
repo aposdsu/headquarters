@@ -14,17 +14,22 @@ import {
   listRequirements,
   listTerms,
   type Requirement,
+  termTargets,
 } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
-import { capFigure, KIND_WORDS, outsideCreditLine } from "./figures";
+import {
+  amountFigure,
+  capFigure,
+  KIND_WORDS,
+  outsideCreditLine,
+} from "./figures";
 import { NeedsJavaScript } from "./needs-javascript";
 import { TermSelect } from "./term-select";
 
 // Manage requirements, behind `requirements`. There is no Tasks tab yet, so
-// for now the page is the requirements list with no tabs. Required amounts
-// and who's behind (progress) aren't tracked yet: until then the table shows
-// "–" and 0.
+// for now the page is the requirements list with no tabs. Who's behind
+// (progress) isn't tracked yet: until then the table shows 0.
 export const instant = false;
 
 type Props = { searchParams: Promise<{ term?: string }> };
@@ -118,7 +123,15 @@ async function List({
   termId: string | null;
   editable: boolean;
 }) {
-  const rows = termId ? await listRequirements(getDb(), termId) : [];
+  const db = getDb();
+  const [rows, targets] = termId
+    ? await Promise.all([listRequirements(db, termId), termTargets(db, termId)])
+    : [[], new Map<string, { accountType: string; amount: number }[]>()];
+  // "Potential New Member 10h", joined by the caller.
+  const required = (r: Requirement) =>
+    (targets.get(r.id) ?? []).map(
+      (t) => `${t.accountType} ${amountFigure(r.kind, t.amount)}`,
+    );
   // A past term's rows open the requirement as it was set for that term.
   const termQuery = editable || !termId ? "" : `?term=${termId}`;
   if (!rows.length) return <Empty editable={editable} />;
@@ -138,7 +151,9 @@ async function List({
               <span className="min-w-0 flex-1">
                 <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
                 <span className={cn("mt-1 block text-fg-muted", TYPE.small)}>
-                  {KIND_WORDS[r.kind]}
+                  {[KIND_WORDS[r.kind], required(r).join(", ")]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
                 {outsideCreditLine(r) && (
                   <span className={cn("block text-fg-muted", TYPE.small)}>
@@ -178,7 +193,11 @@ async function List({
                 </Link>
               </td>
               <td className="px-4 py-2">{KIND_WORDS[r.kind]}</td>
-              <td className="px-4 py-2 text-fg-muted">–</td>
+              <td className="px-4 py-2 tabular-nums">
+                {required(r).join(" · ") || (
+                  <span className="text-fg-muted">–</span>
+                )}
+              </td>
               <td className="px-4 py-2">
                 <OutsideCredit r={r} />
               </td>
