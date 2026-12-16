@@ -71,8 +71,6 @@ const HOUR = 3_600_000;
 const ENV = {
   NEON_API_KEY: "neon-key-abc",
   NEON_PROJECT_ID: "proj-test-123",
-  QSTASH_URL: "https://qstash.example.test",
-  QSTASH_TOKEN: "qstash-token-abc",
 };
 
 type Neon = { hours: number; bytes?: number; periodStart?: string };
@@ -92,8 +90,6 @@ type Call = { url: string; auth: string | null };
 function fakeNeon(answer: (() => Promise<Response>) | Response | Error) {
   const calls: Call[] = [];
   const fetch = (async (url: string, init?: RequestInit) => {
-    // QStash answers with no jobs, and isn't counted as a Neon call.
-    if (String(url).includes("/v2/logs")) return json({ logs: [] });
     calls.push({
       url: String(url),
       auth: new Headers(init?.headers).get("authorization"),
@@ -504,8 +500,8 @@ describe("System page: who can see it", () => {
 //     backup-overdue
 // Already at a limit, runsOutAt is the moment of reading.
 // server/system-page.ts also exports storageFigures(usedBytes), the storage
-// meter's figures, such as "840 MB of 10 GB". Jobs are counted from QStash's
-// logs, read with the same injected fetch and env as Neon.
+// meter's figures, such as "840 MB of 10 GB". Jobs are the day's row in
+// job_calls (UTC day, one per call QStash makes to HQ, retries included).
 
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -514,28 +510,16 @@ const NOON = "2027-02-10T20:00:00.000Z";
 // Jobs: QStash's day is UTC, so 12:00Z is twelve hours in.
 const UTC_NOON = "2027-02-10T12:00:00.000Z";
 
-const events = (n: number) =>
-  Array.from({ length: n }, (_, i) => ({
-    time: 0,
-    messageId: `m${i}`,
-    state: "ACTIVE",
-  }));
-
-/** Neon answers normally; QStash answers each log page from `logs`. */
-function services(logs: (url: URL) => Response | Promise<Response>) {
-  const calls: { url: URL; auth: string | null }[] = [];
-  const fetch = (async (input: string, init?: RequestInit) => {
-    const url = new URL(String(input));
-    if (url.pathname !== "/v2/logs") return json(neonBody({ hours: 5 }));
-    calls.push({ url, auth: new Headers(init?.headers).get("authorization") });
-    return logs(url);
-  }) as typeof globalThis.fetch;
-  return { fetch, calls };
+async function readAll(w: World) {
+  return w.read({ db: w.db, fetch: usage({ hours: 5 }).fetch, env: ENV });
 }
-const jobs = (n: number) => services(() => json({ logs: events(n) }));
 
-async function readAll(w: World, fetch = jobs(0).fetch, env: object = ENV) {
-  return w.read({ db: w.db, fetch, env });
+/** `calls` counted on the UTC day `day`. */
+async function called(w: World, calls: number, day = "2027-02-10") {
+  await w.client.query(`insert into job_calls (day, calls) values ($1, $2)`, [
+    day,
+    calls,
+  ]);
 }
 
 /** A world with a fresh backup, so the summary holds only what a test causes. */
@@ -617,14 +601,11 @@ describe("System page: email", () => {
 });
 
 describe("System page: background jobs", () => {
-  it("Confirm jobs are every delivery attempt since midnight UTC, read from QStash's logs page by page", async () => {
+  it("Confirm jobs run today are QStash's calls counted since midnight UTC, out of 1,000, without yesterday's", async () => {
     const w = await quiet(UTC_NOON);
-    const qstash = services((url) =>
-      url.searchParams.get("cursor") === "next"
-        ? json({ logs: events(20) })
-        : json({ cursor: "next", logs: events(100) }),
-    );
-    const page = await readAll(w, qstash.fetch);
+    await called(w, 900, "2027-02-09");
+    await called(w, 120);
+    const page = await readAll(w);
     expect(page.jobs).toEqual({
       read: true,
       used: 120,
@@ -633,79 +614,35 @@ describe("System page: background jobs", () => {
       runsOutAt: null,
       resetsAt: new Date("2027-02-11T00:00:00.000Z"),
     });
-    expect(qstash.calls).toHaveLength(2);
-    for (const { url, auth } of qstash.calls) {
-      expect(url.origin).toBe("https://qstash.example.test");
-      expect(url.searchParams.get("state")).toBe("ACTIVE");
-      expect(url.searchParams.get("fromDate")).toBe(
-        String(Date.parse("2027-02-10T00:00:00.000Z")),
-      );
-      expect(url.searchParams.get("count")).toBe("100");
-      expect(auth).toBe("Bearer qstash-token-abc");
-    }
     expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm a day with no calls yet reads as no jobs run", async () => {
+    const w = await quiet(UTC_NOON);
+    await called(w, 900, "2027-02-09");
+    const page = await readAll(w);
+    expect(page.jobs).toMatchObject({ read: true, used: 0 });
   });
 
   it("Confirm jobs on pace to pass 1,000 before the day resets read Runs out early, with when", async () => {
     const w = await quiet(UTC_NOON);
-    const page = await readAll(w, jobs(600).fetch);
+    await called(w, 600);
+    const page = await readAll(w);
     expect(page.jobs.status).toBe("runs-out-early");
     near(page.jobs.runsOutAt, "2027-02-10T20:00:00.000Z");
     expect(page.needsLook).toEqual([{ kind: "jobs-run-out" }]);
   });
 
   it("Confirm no job pace is judged in the first 3 hours after midnight UTC, unless the limit is already reached", async () => {
-    const w = await quiet("2027-02-10T02:00:00.000Z");
-    const under = await readAll(w, jobs(500).fetch);
-    expect(under.jobs.status).toBe("within-limit");
-    const full = await readAll(w, jobs(1000).fetch);
-    expect(full.jobs.status).toBe("runs-out-early");
+    const at = "2027-02-10T02:00:00.000Z";
+    const under = await quiet(at);
+    await called(under, 500);
+    expect((await readAll(under)).jobs.status).toBe("within-limit");
+
+    const full = await quiet(at);
+    await called(full, 1000);
+    expect((await readAll(full)).jobs.status).toBe("runs-out-early");
   });
-
-  const bad: [string, () => Response | Promise<Response>][] = [
-    ["QStash answers 500", () => json({ error: "down" }, 500)],
-    ["the request fails", () => Promise.reject(new TypeError("fetch failed"))],
-    ["QStash answers nonsense", () => new Response("<html>oops</html>")],
-    ["QStash's answer has no logs", () => json({ hello: "world" })],
-  ];
-  for (const [name, answer] of bad) {
-    it(`Confirm that when ${name}, jobs read as couldn't read and everything else still reads`, async () => {
-      const w = await quiet();
-      const page = await readAll(w, services(answer).fetch);
-      expect(page.jobs).toEqual({ read: false });
-      for (const other of ["database", "emails", "storage", "google"])
-        expect(page[other]?.read, other).toBe(true);
-      expect(page.needsLook).toEqual([{ kind: "jobs-unreadable" }]);
-    });
-  }
-
-  it("Confirm a failed second page of QStash's logs reads as couldn't read, not as a smaller count", async () => {
-    const w = await quiet();
-    const qstash = services((url) =>
-      url.searchParams.has("cursor")
-        ? json({ error: "down" }, 500)
-        : json({ cursor: "next", logs: events(100) }),
-    );
-    expect((await readAll(w, qstash.fetch)).jobs).toEqual({ read: false });
-  });
-
-  it("Confirm an unset QStash address or token reads as couldn't read without calling QStash", async () => {
-    const w = await quiet();
-    for (const missing of ["QSTASH_URL", "QSTASH_TOKEN"]) {
-      const qstash = jobs(1);
-      const env = { ...ENV, [missing]: undefined };
-      const page = await readAll(w, qstash.fetch, env);
-      expect(page.jobs).toEqual({ read: false });
-      expect(qstash.calls).toHaveLength(0);
-    }
-  });
-
-  it("Confirm a QStash that never answers reads as couldn't read within a few seconds", async () => {
-    const w = await quiet();
-    const hang = services(() => new Promise<Response>(() => {}));
-    const page = await readAll(w, hang.fetch);
-    expect(page.jobs).toEqual({ read: false });
-  }, 25_000);
 });
 
 describe("System page: file storage", () => {
@@ -817,6 +754,7 @@ describe("System page: the Google connection", () => {
 describe("System page: each reading fails on its own", () => {
   for (const [part, table] of [
     ["emails", "email_sends"],
+    ["jobs", "job_calls"],
     ["storage", "stored_files"],
     ["google", "google_connections"],
   ] as const) {
@@ -834,9 +772,10 @@ describe("System page: each reading fails on its own", () => {
   it("Confirm the summary lists everything that needs a look in the boxes' order", async () => {
     const w = await world(NOON); // no backup at all, so that is overdue too
     await sent(w, 2000, "2027-02-10T09:00:00.000Z");
+    await called(w, 1000);
     await files(w, [2e9, 2e9, 2e9, 2e9, 6e8]);
     await connect(w, "sending", "2027-02-09T00:00:00.000Z");
-    const page = await readAll(w, jobs(1000).fetch);
+    const page = await readAll(w);
     expect(page.needsLook.map((n: { kind: string }) => n.kind)).toEqual([
       "emails-run-out",
       "jobs-run-out",

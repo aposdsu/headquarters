@@ -12,7 +12,7 @@ import {
   neonReads,
   setBackups,
   setNeon,
-  setQStash,
+  setJobCalls,
   signInMember,
   test,
 } from "./system-page-helpers";
@@ -314,7 +314,7 @@ test("Confirm Neon is read when the page opens and on Read again, and never whil
 //   run today" and "Files stored". One column on phones in the order Database,
 //   Email, Background jobs, File storage, Google connection, Backups; two
 //   columns on desktop, alternating, Database on the left.
-// - QStash is faked (fake-qstash-logs-server.ts). Other specs add a few small
+// - Jobs are today's (UTC) row in job_calls. Other specs add a few small
 //   stored files, so sizes here are large enough that theirs don't change the words.
 
 const box = (page: Page, title: string) =>
@@ -337,7 +337,7 @@ test("Confirm the system admin sees the email, background jobs, file storage and
 }, testInfo) => {
   void shared;
   test.setTimeout(60_000);
-  await setQStash({ events: 40 });
+  await setJobCalls(40);
   await setBackups([30]);
   await asSystemAdmin(page, async () => {
     const email = box(page, "Email");
@@ -414,7 +414,7 @@ test("Confirm emails and background jobs at their limits show Runs out early and
   void shared;
   await setBackups([30]);
   await addSentEmails(2000);
-  await setQStash({ events: 1000 });
+  await setJobCalls(1000);
   await signInMember(context, { admin: true, grant: true });
   await page.goto("/system");
 
@@ -505,34 +505,4 @@ test("Confirm disconnected Google accounts show when access ended and what's wai
     await expect(page.getByRole("link", { name })).toBeVisible();
   await checkAccessibility(page);
   await shot(page, testInfo, "google-disconnected");
-});
-
-test("Confirm when QStash doesn't answer, background jobs says Couldn't read and the other boxes still show", async ({
-  page,
-  context,
-  shared,
-}, testInfo) => {
-  void shared;
-  await setBackups([30]);
-  await setQStash({ mode: "500" });
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
-
-  const jobs = box(page, "Background jobs");
-  await expect(jobs.getByText("Couldn't read")).toBeVisible();
-  await expect(
-    jobs.getByText("QStash didn't answer. The rest of this page still works."),
-  ).toBeVisible();
-  await expect(meter(page, /Jobs run today/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Couldn.t read/ })).toBeVisible();
-  for (const name of [/Compute hours/, /Emails sent today/, /Files stored/])
-    await expect(meter(page, name)).toBeVisible();
-  await shot(page, testInfo, "qstash-down");
-
-  await setQStash({ mode: "ok" });
-  await click(control(jobs, "Try again"));
-  await expect(meter(page, /Jobs run today/)).toHaveAttribute(
-    "aria-valuetext",
-    /40 of 1,000 used/,
-  );
 });

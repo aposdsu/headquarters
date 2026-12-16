@@ -19,18 +19,15 @@ import { click } from "./shell-helpers";
 
 export const neonURL = `http://localhost:${Number(process.env.E2E_PORT || 3100) + 5}`;
 
-// The fake QStash logs (fake-qstash-logs-server.ts) is on the port after Neon's.
-const qstashURL = `http://localhost:${Number(process.env.E2E_PORT || 3100) + 6}`;
+const TODAY_UTC = "(now() at time zone 'utc')::date";
 
-export async function setQStash(state: {
-  events?: number;
-  mode?: "ok" | "500";
-}) {
-  const res = await fetch(`${qstashURL}/__fake/set`, {
-    method: "POST",
-    body: JSON.stringify(state),
-  });
-  expect(res.ok).toBe(true);
+/** Sets how many calls QStash has made to HQ today (the test must hold `shared`). */
+export async function setJobCalls(calls: number) {
+  await getDb().$client.query(
+    `insert into job_calls (day, calls) values (${TODAY_UTC}, $1)
+     on conflict (day) do update set calls = excluded.calls`,
+    [calls],
+  );
 }
 
 /** Rows these tests add are all marked "e2e-system-page", so they can be removed. */
@@ -155,6 +152,7 @@ const systemTest = base.extend<{ shared: void; tidy: void }>({
       const lock = await takeLock(STATE_LOCK);
       const client = getDb().$client as unknown as Pool;
       let saved: Record<string, unknown>[] = [];
+      let jobCalls: Record<string, unknown>[] = [];
       try {
         saved = (
           await client.query("select object_key, finished_at from backups")
@@ -166,8 +164,11 @@ const systemTest = base.extend<{ shared: void; tidy: void }>({
           mode: "ok",
         });
         await removeAdded();
-        // Tolerates the fake being absent; tests that need it set it themselves.
-        await setQStash({ events: 40, mode: "ok" }).catch(() => undefined);
+        jobCalls = (
+          await client.query(
+            `delete from job_calls where day = ${TODAY_UTC} returning day::text, calls`,
+          )
+        ).rows;
         await use();
       } finally {
         await setNeon({
@@ -176,7 +177,12 @@ const systemTest = base.extend<{ shared: void; tidy: void }>({
           periodDaysAgo: 10,
           mode: "ok",
         });
-        await setQStash({ events: 40, mode: "ok" }).catch(() => undefined);
+        await client.query(`delete from job_calls where day = ${TODAY_UTC}`);
+        for (const row of jobCalls)
+          await client.query(
+            "insert into job_calls (day, calls) values ($1, $2)",
+            [row.day, row.calls],
+          );
         await removeAdded();
         await client.query("delete from backups");
         for (const row of saved)
