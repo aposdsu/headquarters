@@ -96,6 +96,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
     <Page
       title={r.name}
       width="list"
+      phoneActionsRow
       actions={
         term.isCurrent &&
         (sets || (canAdd && !r.blockHandCredit)) && (
