@@ -1,0 +1,39 @@
+import { randomUUID } from "node:crypto";
+import { notFound } from "next/navigation";
+import { getDb } from "@/server/db";
+import { canEditEvent, getEvent } from "@/server/events";
+import { requireFeature } from "@/server/features/page";
+import { getRequestAccess } from "@/server/request";
+import { Page } from "../../../../_shell/page-frame";
+import { NoPermission } from "../../../settings/frame";
+import { EventForm } from "../../event-form";
+import { loadFormData } from "../../form-data";
+
+// Edit event: the event form, filled in.
+export const instant = false;
+
+export default async function EditEventPage({
+  params,
+}: PageProps<"/events/[id]/edit">) {
+  await requireFeature("events");
+  const [{ id }, access] = await Promise.all([params, getRequestAccess()]);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const db = getDb();
+  const event = await getEvent(db, id);
+  if (!event) notFound();
+  if (!access || !canEditEvent(access, event)) {
+    return (
+      <Page title="Edit event" width="form">
+        <NoPermission />
+      </Page>
+    );
+  }
+  const data = await loadFormData(db, access, event);
+  return (
+    <EventForm
+      {...data}
+      saved={{ id: event.id, title: event.title }}
+      newId={randomUUID()}
+    />
+  );
+}

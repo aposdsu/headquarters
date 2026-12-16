@@ -1,0 +1,1087 @@
+"use client";
+
+import { addDays, format, parse as parseDate } from "date-fns";
+import { CalendarX, Plus, Trash2, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
+import {
+  LocationField,
+  newLocation,
+  type LocationValue,
+} from "@/components/location-field";
+import {
+  MemberPicker,
+  PickOne,
+  type PickableMember,
+} from "@/components/member-picker";
+import {
+  RichTextEditor,
+  type UploadImage,
+} from "@/components/rich-text-editor";
+import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
+import { Select } from "@/components/ui/select";
+import { TimePicker, type TimeOption } from "@/components/ui/time-picker";
+import { TYPE } from "@/components/ui/type";
+import { prepareUpload } from "@/lib/prepare-upload";
+import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
+import type { UploadSettings } from "@/lib/uploads";
+import { cn, within15s } from "@/lib/utils";
+import { Page } from "../../_shell/page-frame";
+import { create, finishImageUpload, startImageUpload, update } from "./actions";
+
+// The event form, after Google Calendar's: "New event" opens it empty with
+// sensible defaults, and "Edit event" opens it filled in. Desktop has two
+// columns under the full-width top (the title and the time line); phones
+// and tablets have one, with the right column's sections after the details.
+
+export type Requirement = { id: string; name: string; kind: string };
+
+/** A date and a time of day: "2027-03-02" and minutes after midnight. */
+export type When = { date: string; time: number | null };
+
+export type EventValues = {
+  title: string;
+  start: When;
+  end: When;
+  allDay: boolean;
+  locations: { text: string; note: string }[];
+  description: string;
+  attendCredit: CreditValue[];
+  runCredit: CreditValue[];
+  driverCredit: CreditValue[];
+  organiserId: string;
+  chairIds: string[];
+  volunteerChairs: number | null;
+  attendanceLimit: number | null;
+  signUpsOpen: When | null;
+  signUpsLock: When | null;
+};
+type CreditValue = { requirementId: string; credit: string };
+
+const LISTS = [
+  {
+    key: "attendCredit",
+    label: "Credit for attending",
+    hint: "The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.",
+  },
+  {
+    key: "runCredit",
+    label: "Extra credit for running it",
+    optional: true,
+    hint: "The organiser and chairs get this on top of the event's credit when it closes.",
+  },
+  {
+    key: "driverCredit",
+    label: "Credit for drivers",
+    optional: true,
+    hint: "Members who drive in a carpool get this on top.",
+  },
+] as const;
+type ListKey = (typeof LISTS)[number]["key"];
+
+const TIME_TYPO = "Enter a time like 2:30 PM.";
+const END_BEFORE_START = "Enter an end time after the start time.";
+const END_DATE_BEFORE = "Choose an end date on or after the start date.";
+const NO_REQUIREMENT = "Choose a requirement.";
+const NO_CREDIT = "Enter the credit, or 0.";
+// Placeholder copy, not yet worded by the designer.
+const WHOLE_NUMBER = "Enter a whole number, like 2.";
+
+type Row = CreditValue & { key: string };
+const noChanges = () => () => {};
+type Errors = Record<string, string>;
+
+const hhmm = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+const wall = (w: When) => `${w.date}T${hhmm(w.time ?? 0)}`;
+const shiftDate = (date: string, days: number) =>
+  format(
+    addDays(parseDate(date, "yyyy-MM-dd", new Date()), days),
+    "yyyy-MM-dd",
+  );
+const dayDiff = (a: string, b: string) =>
+  Math.round(
+    (parseDate(b, "yyyy-MM-dd", new Date()).getTime() -
+      parseDate(a, "yyyy-MM-dd", new Date()).getTime()) /
+      86_400_000,
+  );
+/** Minutes from one date and time to another. */
+const between = (a: When, b: When) =>
+  dayDiff(a.date, b.date) * 1440 + (b.time ?? 0) - (a.time ?? 0);
+
+/** The end time's list: quarter-hours after the start, each with its length. */
+function endOptions(start: When, end: When): TimeOption[] {
+  const sameDay = start.date === end.date;
+  const from = sameDay ? (start.time ?? 0) + 15 : 0;
+  const options: TimeOption[] = [];
+  for (let m = Math.ceil(from / 15) * 15; m < 1440; m += 15) {
+    const length = between(start, { date: end.date, time: m });
+    options.push({
+      minutes: m,
+      label:
+        length > 0
+          ? `${formatTime(m)} (${lengthWords(length)})`
+          : formatTime(m),
+    });
+  }
+  return options;
+}
+
+function check(v: {
+  title: string;
+  start: When;
+  end: When;
+  allDay: boolean;
+  lists: Record<ListKey, Row[]>;
+  volunteer: boolean;
+  volunteerChairs: string;
+  attendanceLimit: string;
+  typos: Set<string>;
+}): Errors {
+  const errors: Errors = {};
+  if (!v.title.trim()) errors.title = "Add a title.";
+  if (v.typos.size) errors.times = TIME_TYPO;
+  else if (v.end.date < v.start.date) errors.ends = END_DATE_BEFORE;
+  else if (!v.allDay && between(v.start, v.end) <= 0) {
+    errors.ends = END_BEFORE_START;
+  }
+  for (const { key } of LISTS) {
+    v.lists[key].forEach((row, i) => {
+      if (!row.requirementId)
+        errors[`${key}.${i}.requirementId`] = NO_REQUIREMENT;
+      if (!row.credit.trim()) errors[`${key}.${i}.credit`] = NO_CREDIT;
+    });
+  }
+  if (v.volunteer && !/^[1-9]\d?$/.test(v.volunteerChairs.trim())) {
+    errors.volunteerChairs = WHOLE_NUMBER;
+  }
+  if (
+    v.attendanceLimit.trim() &&
+    !/^[1-9]\d{0,4}$/.test(v.attendanceLimit.trim())
+  ) {
+    errors.attendanceLimit = WHOLE_NUMBER;
+  }
+  return errors;
+}
+
+const ORDER = ["title", "times", "ends"];
+/** The field to focus for an error key. */
+const fieldFor = (key: string) =>
+  key === "times" || key === "ends"
+    ? "event-end-time"
+    : key.includes(".")
+      ? `credit-${key.replace(/\./g, "-")}`
+      : `event-${key}`;
+
+export function EventForm({
+  saved,
+  initial,
+  requirements,
+  people,
+  covers,
+  today,
+  timeZone,
+  timeZoneLabel,
+  uploadSettings,
+  newId,
+}: {
+  /** The event being edited; none for a new one. */
+  saved?: { id: string; title: string };
+  initial: EventValues;
+  requirements: Requirement[];
+  people: PickableMember[];
+  /** How many members "Everyone in the chapter" is. */
+  covers: number;
+  /** The chapter's today, "yyyy-mm-dd". */
+  today: string;
+  timeZone: string;
+  timeZoneLabel: string;
+  uploadSettings: UploadSettings;
+  /** A new event's id, sent with it so a double submit makes one. */
+  newId: string;
+}) {
+  const router = useRouter();
+  const eventId = saved?.id ?? newId;
+  const keyed = (rows: CreditValue[]) =>
+    rows.map((r) => ({ ...r, key: crypto.randomUUID() }));
+
+  const [title, setTitle] = useState(initial.title);
+  const [start, setStart] = useState(initial.start);
+  const [end, setEnd] = useState(initial.end);
+  const [allDay, setAllDay] = useState(initial.allDay);
+  const [locations, setLocations] = useState<LocationValue[]>(() =>
+    initial.locations.length
+      ? initial.locations.map((l) => ({ ...l, key: crypto.randomUUID() }))
+      : [newLocation()],
+  );
+  const [description, setDescription] = useState(initial.description);
+  const [lists, setLists] = useState<Record<ListKey, Row[]>>(() => ({
+    attendCredit: keyed(initial.attendCredit),
+    runCredit: keyed(initial.runCredit),
+    driverCredit: keyed(initial.driverCredit),
+  }));
+  const [organiserId, setOrganiserId] = useState<string | null>(
+    initial.organiserId,
+  );
+  const [chairIds, setChairIds] = useState(initial.chairIds);
+  const [volunteer, setVolunteer] = useState(initial.volunteerChairs !== null);
+  const [volunteerChairs, setVolunteerChairs] = useState(
+    String(initial.volunteerChairs ?? 2),
+  );
+  const [attendanceLimit, setAttendanceLimit] = useState(
+    initial.attendanceLimit === null ? "" : String(initial.attendanceLimit),
+  );
+  const [signUpsOpen, setSignUpsOpen] = useState<When>(
+    initial.signUpsOpen ?? { date: "", time: null },
+  );
+  const [signUpsLock, setSignUpsLock] = useState<When>(
+    initial.signUpsLock ?? { date: "", time: null },
+  );
+  const [typos, setTypos] = useState<Set<string>>(new Set());
+  const [refused, setRefused] = useState<Errors>({});
+  const [checked, setChecked] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const toFocus = useRef<string | null>(null);
+
+  // Any edit counts as a change to ask about before leaving.
+  const edit =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setChanged(true);
+    };
+
+  // "Times are Pacific time" only when the device is somewhere else.
+  const showZone = useSyncExternalStore(
+    noChanges,
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone !== timeZone,
+    () => false,
+  );
+
+  useEffect(() => {
+    if (!changed || saving) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [changed, saving]);
+
+  useEffect(() => {
+    if (!toFocus.current) return;
+    document.getElementById(toFocus.current)?.focus();
+    toFocus.current = null;
+  }, [lists]);
+
+  const values = {
+    title,
+    start,
+    end,
+    allDay,
+    lists,
+    volunteer,
+    volunteerChairs,
+    attendanceLimit,
+    typos,
+  };
+  // Checked on save, then on each change once shown.
+  const errors: Errors = checked ? { ...check(values), ...refused } : refused;
+
+  const typo = (field: string) => (bad: boolean) =>
+    setTypos((all) => {
+      const next = new Set(all);
+      if (bad) next.add(field);
+      else next.delete(field);
+      return next;
+    });
+
+  // Moving the start moves the end with it, keeping the event's length.
+  const moveStart = (next: When) => {
+    const length = between(start, end);
+    const minutes = (next.time ?? 0) + length;
+    const days = Math.floor(minutes / 1440);
+    setStart(next);
+    setEnd({ date: shiftDate(next.date, days), time: minutes - days * 1440 });
+    setChanged(true);
+  };
+
+  const setRows = (key: ListKey, rows: Row[]) => {
+    setLists((all) => ({ ...all, [key]: rows }));
+    setChanged(true);
+  };
+
+  const uploadImage: UploadImage = async (file) => {
+    const prepared = await prepareUpload(file, "photo", uploadSettings);
+    if (!prepared.ok) return { ok: false, reason: prepared.reason };
+    // Placeholder copy, not yet worded by the designer.
+    const failed = {
+      ok: false,
+      reason: "Couldn't add the image. Try again.",
+    } as const;
+    try {
+      const link = await within15s(
+        startImageUpload({
+          kind: "description-image",
+          contentType: prepared.type,
+          size: prepared.blob.size,
+          belongsToType: "event",
+          belongsToId: eventId,
+        }),
+      );
+      if (!link.ok) {
+        return link.error === "invalid-input" && link.fieldErrors.size
+          ? { ok: false, reason: link.fieldErrors.size[0]! }
+          : failed;
+      }
+      const put = await fetch(link.data.url, {
+        method: "PUT",
+        body: prepared.blob,
+        headers: { "Content-Type": prepared.type },
+      });
+      if (!put.ok) return failed;
+      const done = await within15s(
+        finishImageUpload({ fileId: link.data.fileId }),
+      );
+      return done.ok ? { ok: true, fileId: link.data.fileId } : failed;
+    } catch {
+      return failed;
+    }
+  };
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const found = check(values);
+    setChecked(true);
+    setRefused({});
+    const keys = Object.keys(found);
+    if (keys.length) {
+      const first =
+        ORDER.find((k) => found[k]) ?? keys.find((k) => k !== "") ?? keys[0]!;
+      document.getElementById(fieldFor(first))?.focus();
+      return;
+    }
+    setSaving(true);
+    const credit = (rows: Row[]) =>
+      rows.map((r) => ({
+        requirementId: r.requirementId,
+        credit: r.credit.trim(),
+      }));
+    const fields = {
+      title: title.trim(),
+      starts: wall(allDay ? { ...start, time: 0 } : start),
+      ends: wall(allDay ? { ...end, time: 0 } : end),
+      allDay,
+      locations: locations
+        .filter((l) => l.text.trim())
+        .map((l) => ({
+          text: l.text.trim(),
+          note: l.note.trim() || undefined,
+        })),
+      description,
+      attendCredit: credit(lists.attendCredit),
+      runCredit: credit(lists.runCredit),
+      driverCredit: credit(lists.driverCredit),
+      organiserId: organiserId ?? undefined,
+      chairIds,
+      volunteerChairs: volunteer ? Number(volunteerChairs) : null,
+      attendanceLimit: attendanceLimit.trim() ? Number(attendanceLimit) : null,
+      signUpsOpen: signUpsOpen.date ? wall(signUpsOpen) : null,
+      signUpsLock: signUpsLock.date ? wall(signUpsLock) : null,
+    };
+    try {
+      const result = await within15s(
+        saved
+          ? update({ id: saved.id, ...fields })
+          : create({ id: newId, ...fields }),
+      );
+      if (result.ok) {
+        setChanged(false);
+        toast.success(saved ? "Saved." : "Event created.");
+        router.push(`/events/${result.data.id}`);
+        return;
+      }
+      if (result.error !== "invalid-input") throw new Error(result.error);
+      setChecked(false);
+      setRefused(
+        Object.fromEntries(
+          Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
+        ),
+      );
+    } catch {
+      toast.error("Couldn't save the event. Try again.");
+    }
+    setSaving(false);
+  }
+
+  const back = saved ? `/events/${saved.id}` : "/events";
+  const cancel = () => (changed ? setLeaving(true) : router.push(back));
+  const problems = Object.entries(errors).filter(([k]) => k !== "");
+  const buttons = (bar: boolean) => (
+    <>
+      <Button
+        type="submit"
+        variant="primary"
+        size={bar ? "bar" : "control"}
+        busy={saving}
+        className={cn(bar && "flex-1 md:flex-none", !bar && "order-last")}
+      >
+        {saving
+          ? saved
+            ? "Saving…"
+            : "Creating…"
+          : saved
+            ? "Save changes"
+            : "Create event"}
+      </Button>
+      <Button
+        variant="invisible"
+        size={bar ? "bar" : "control"}
+        onClick={cancel}
+        disabled={saving}
+      >
+        Cancel
+      </Button>
+    </>
+  );
+
+  const timeError = errors.times ?? errors.ends;
+  const repeat = repeatChoices(start.date);
+  const chosenPeople = people.filter((p) => chairIds.includes(p.id));
+
+  return (
+    <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+      <Page
+        title={saved ? "Edit event" : "New event"}
+        width="list"
+        actions={<div className="hidden gap-2 lg:flex">{buttons(false)}</div>}
+      >
+        {problems.length > 1 && (
+          <Flash variant="danger" className="mb-4">
+            <span className="block font-semibold">
+              Fix {problems.length} problems before saving.
+            </span>
+            <ul className="mt-1 list-disc pl-5">
+              {problems.map(([key, message]) => (
+                <li key={key}>
+                  <a
+                    href={`#${fieldFor(key)}`}
+                    className="inline-block py-3 underline md:py-0"
+                  >
+                    {message}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Flash>
+        )}
+        {errors[""] && (
+          <Flash variant="danger" className="mb-4">
+            {errors[""]}
+          </Flash>
+        )}
+
+        {/* The top, full width: the title and the time line. */}
+        <div className="flex max-w-[640px] flex-col lg:max-w-none">
+          <input
+            id="event-title"
+            aria-label="Title"
+            aria-invalid={errors.title ? true : undefined}
+            aria-describedby={errors.title ? "event-title-error" : undefined}
+            value={title}
+            onChange={(e) => edit(setTitle)(e.target.value)}
+            placeholder="Add title"
+            autoComplete="off"
+            maxLength={200}
+            className={cn(
+              fieldClass(errors.title),
+              "h-12 text-xl leading-7 md:h-12 lg:h-12 lg:text-2xl lg:leading-8",
+            )}
+          />
+          {errors.title && (
+            <FieldError id="event-title-error">{errors.title}</FieldError>
+          )}
+
+          <div className="mt-4 flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+            <TimeRow label="Starts">
+              <DatePicker
+                label="Start"
+                value={start.date}
+                onChange={(d) => d && moveStart({ ...start, date: d })}
+                today={today}
+                className="md:w-[136px]"
+              />
+              {!allDay && (
+                <TimePicker
+                  label="Start time"
+                  value={start.time}
+                  onChange={(m) => moveStart({ ...start, time: m })}
+                  onTypo={typo("start")}
+                  error={typos.has("start")}
+                  className="w-[112px] shrink-0"
+                />
+              )}
+            </TimeRow>
+            <span className="hidden text-fg-muted md:block">to</span>
+            <TimeRow label="Ends" reverse>
+              {!allDay && (
+                <div className="shrink-0">
+                  <TimePicker
+                    id="event-end-time"
+                    label="End time"
+                    value={end.time}
+                    onChange={(m) => edit(setEnd)({ ...end, time: m })}
+                    onTypo={typo("end")}
+                    options={endOptions(start, end)}
+                    error={typos.has("end") || errors.ends === END_BEFORE_START}
+                    className="w-[112px]"
+                  />
+                </div>
+              )}
+              <DatePicker
+                label="End"
+                value={end.date}
+                onChange={(d) => d && edit(setEnd)({ ...end, date: d })}
+                today={today}
+                className={cn(
+                  "md:w-[136px]",
+                  errors.ends === END_DATE_BEFORE && "border-danger-fg",
+                )}
+              />
+            </TimeRow>
+          </div>
+          {timeError && (
+            <FieldError id="event-time-error">{timeError}</FieldError>
+          )}
+          {showZone && (
+            <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+              Times are {timeZoneLabel}.
+            </p>
+          )}
+
+          <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+            <label className="flex min-h-11 items-center gap-2 md:min-h-0">
+              <input
+                type="checkbox"
+                checked={allDay}
+                onChange={(e) => edit(setAllDay)(e.target.checked)}
+                className="size-4 accent-[var(--accent-emphasis)]"
+              />
+              All day
+            </label>
+            <Select
+              aria-label="Repeat"
+              value={repeat[0]!}
+              onChange={() => {}}
+              // Repeating events come with their own work; only the first
+              // choice can be picked until then.
+              options={repeat.map((label, i) => ({
+                value: label,
+                label,
+                disabled: i > 0,
+              }))}
+              className="md:w-[300px]"
+            />
+          </div>
+        </div>
+
+        <div className="mt-6 grid max-w-[640px] gap-8 lg:max-w-none lg:grid-cols-[minmax(0,1fr)_320px]">
+          {/* The main column: Event details. */}
+          <div className="flex flex-col gap-6">
+            <Field id="event-location" label="Location" optional>
+              {(props) => (
+                <LocationField
+                  id={props.id}
+                  value={locations}
+                  onChange={edit(setLocations)}
+                />
+              )}
+            </Field>
+
+            <div>
+              <p className="font-semibold">
+                Description{" "}
+                <span className="font-normal text-fg-muted">(Optional)</span>
+              </p>
+              <div className="mt-2">
+                <RichTextEditor
+                  id="event-description"
+                  label="Description"
+                  initialHtml={initial.description}
+                  onChange={edit(setDescription)}
+                  placeholder="What to bring, where to meet, who to ask."
+                  uploadImage={uploadImage}
+                />
+              </div>
+            </div>
+
+            <section className="flex flex-col gap-6">
+              <h2 className={TYPE.sectionTitle}>Credit</h2>
+              {LISTS.map((list) => (
+                <CreditList
+                  key={list.key}
+                  list={list}
+                  rows={lists[list.key]}
+                  onChange={(rows) => setRows(list.key, rows)}
+                  onAdd={(field) => (toFocus.current = field)}
+                  requirements={requirements}
+                  errors={errors}
+                />
+              ))}
+              {errors.attendCredit && (
+                <FieldError id="attendCredit-error">
+                  {errors.attendCredit}
+                </FieldError>
+              )}
+            </section>
+          </div>
+
+          {/* The right column (desktop); after the details elsewhere. */}
+          <div className="flex flex-col gap-8">
+            <section className="flex flex-col gap-4">
+              <h2 className={TYPE.sectionTitle}>Who can see and sign up</h2>
+              <Field
+                id="event-who-can-see"
+                label="Who can see it"
+                below="Every member can see it and its details."
+              >
+                {(props) => (
+                  <Select
+                    {...props}
+                    value="everyone"
+                    onChange={() => {}}
+                    options={[
+                      { value: "everyone", label: "Everyone in the chapter" },
+                    ]}
+                  />
+                )}
+              </Field>
+              <Field
+                id="event-who-can-sign-up"
+                label="Who can sign up"
+                below={`Anyone who can see it can sign up. Covers ${covers} ${covers === 1 ? "member" : "members"}.`}
+              >
+                {(props) => (
+                  <Select
+                    {...props}
+                    value="everyone"
+                    onChange={() => {}}
+                    options={[
+                      { value: "everyone", label: "Everyone who can see it" },
+                    ]}
+                  />
+                )}
+              </Field>
+            </section>
+
+            <section className="flex flex-col gap-4">
+              <h2 className={TYPE.sectionTitle}>Organiser and chairs</h2>
+              <Field id="event-organiser" label="Organiser">
+                {(props) => (
+                  <PickOne
+                    id={props.id}
+                    items={people}
+                    value={organiserId}
+                    onChange={edit(setOrganiserId)}
+                    label="Organiser"
+                    title="Organiser"
+                    describedBy={props["aria-describedby"]}
+                  />
+                )}
+              </Field>
+              <Field
+                id="event-chairs"
+                label="Event chairs"
+                optional
+                hint="Chairs can edit the event, run check-in, add guests and close it."
+              >
+                {() => (
+                  <MemberPicker
+                    members={people}
+                    chosen={chosenPeople.map((p) => p.id)}
+                    onChange={edit(setChairIds)}
+                    label="Event chairs"
+                    title="Event chairs"
+                  />
+                )}
+              </Field>
+              <div>
+                <label className="flex min-h-11 items-start gap-2 md:min-h-0">
+                  <input
+                    type="checkbox"
+                    checked={volunteer}
+                    onChange={(e) => edit(setVolunteer)(e.target.checked)}
+                    aria-describedby="event-volunteer-hint"
+                    className="mt-[3px] size-4 shrink-0 accent-[var(--accent-emphasis)]"
+                  />
+                  <span>
+                    <span className="block">
+                      Let members volunteer to chair
+                    </span>
+                    <span
+                      id="event-volunteer-hint"
+                      className={cn("block text-fg-muted", TYPE.small)}
+                    >
+                      Members who can sign up see a Volunteer to chair button.
+                    </span>
+                  </span>
+                </label>
+                {volunteer && (
+                  <div className="mt-2 flex items-center gap-2 pl-6">
+                    <span id="event-volunteer-up-to">Up to</span>
+                    <input
+                      id="event-volunteerChairs"
+                      aria-labelledby="event-volunteer-up-to event-volunteerChairs event-volunteer-chairs"
+                      aria-invalid={errors.volunteerChairs ? true : undefined}
+                      value={volunteerChairs}
+                      onChange={(e) => edit(setVolunteerChairs)(e.target.value)}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      className={cn(
+                        fieldClass(errors.volunteerChairs),
+                        "w-16 px-2",
+                      )}
+                    />
+                    <span id="event-volunteer-chairs">chairs.</span>
+                  </div>
+                )}
+                {errors.volunteerChairs && (
+                  <div className="pl-6">
+                    <FieldError id="event-volunteerChairs-error">
+                      {errors.volunteerChairs}
+                    </FieldError>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="flex flex-col gap-4">
+              <h2 className={TYPE.sectionTitle}>Sign-up limit and lock</h2>
+              <Field
+                id="event-attendanceLimit"
+                label="Attendance limit"
+                optional
+                hint="Guests count toward it. When it's full, members join the waiting list."
+                error={errors.attendanceLimit}
+              >
+                {(props) => (
+                  <div className="relative w-[136px]">
+                    <input
+                      {...props}
+                      value={attendanceLimit}
+                      onChange={(e) => edit(setAttendanceLimit)(e.target.value)}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="No limit"
+                      className={cn(
+                        fieldClass(errors.attendanceLimit),
+                        "px-2 pr-16",
+                      )}
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted">
+                      people
+                    </span>
+                  </div>
+                )}
+              </Field>
+              <DateAndTime
+                label="Sign-ups open"
+                optional
+                hint="Leave it empty to open them as soon as you save."
+                value={signUpsOpen}
+                onChange={edit(setSignUpsOpen)}
+                onTypo={typo("open")}
+                bad={typos.has("open")}
+                today={today}
+              />
+              <DateAndTime
+                label="Sign-ups lock"
+                hint="After this, members can't sign up or cancel. You can still change the list."
+                value={signUpsLock}
+                onChange={edit(setSignUpsLock)}
+                onTypo={typo("lock")}
+                bad={typos.has("lock")}
+                today={today}
+              />
+            </section>
+          </div>
+
+          {saved && (
+            <div className="flex flex-wrap gap-2 border-t border-border-muted pt-6 lg:col-start-1">
+              {/* Cancelling and deleting an event come with their own
+                  confirmations; until then the buttons show where they go. */}
+              <Button variant="danger-outline" disabled>
+                <CalendarX aria-hidden />
+                Cancel event…
+              </Button>
+              <Button variant="danger-outline" disabled>
+                <Trash2 aria-hidden />
+                Delete event…
+              </Button>
+            </div>
+          )}
+        </div>
+      </Page>
+
+      <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden">
+        {buttons(true)}
+      </div>
+
+      <Dialog open={leaving} onOpenChange={setLeaving}>
+        <DialogContent
+          title="Leave without saving?"
+          description="Your changes will be lost."
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Stay</Button>
+              </DialogClose>
+              <Button variant="danger" onClick={() => router.push(back)}>
+                Leave
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
+    </form>
+  );
+}
+
+/** One half of the time line: on phones a row with its "Starts" or "Ends" label. */
+function TimeRow({
+  label,
+  reverse = false,
+  children,
+}: {
+  label: string;
+  /**
+   * The end's fields are time first ("to 3:00 PM, Thu, Mar 18"); phones show
+   * the date first, as the start's row does.
+   */
+  reverse?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className={cn("w-11 shrink-0 text-fg-muted md:hidden", TYPE.small)}>
+        {label}
+      </span>
+      {reverse ? (
+        <div className="flex min-w-0 flex-1 flex-row-reverse items-center gap-2 md:flex-row">
+          {children}
+        </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
+      )}
+    </div>
+  );
+}
+
+/** A date field filling the row and a 112px time field, for sign-ups opening and locking. */
+function DateAndTime({
+  label,
+  optional = false,
+  hint,
+  value,
+  onChange,
+  onTypo,
+  bad,
+  today,
+}: {
+  label: string;
+  optional?: boolean;
+  hint: string;
+  value: When;
+  onChange: (v: When) => void;
+  onTypo: (bad: boolean) => void;
+  bad: boolean;
+  today: string;
+}) {
+  const hintId = useId();
+  return (
+    <div
+      role="group"
+      aria-labelledby={`${hintId}-label`}
+      aria-describedby={hintId}
+    >
+      <p id={`${hintId}-label`} className="font-semibold">
+        {label}
+        {optional && (
+          <span className="font-normal text-fg-muted"> (Optional)</span>
+        )}
+      </p>
+      <p id={hintId} className={cn("mt-1 text-fg-muted", TYPE.small)}>
+        {hint}
+      </p>
+      <div className="mt-2 flex items-center gap-2">
+        <DatePicker
+          label={label}
+          value={value.date}
+          onChange={(date) =>
+            onChange(
+              date
+                ? { date, time: value.time ?? 17 * 60 }
+                : { date, time: null },
+            )
+          }
+          today={today}
+          className="min-w-0 flex-1"
+        />
+        <TimePicker
+          label={`${label} time`}
+          value={value.time}
+          onChange={(time) => onChange({ date: value.date || today, time })}
+          onTypo={onTypo}
+          error={bad}
+          className="w-[112px] shrink-0"
+        />
+      </div>
+      {bad && <FieldError id={`${hintId}-error`}>{TIME_TYPO}</FieldError>}
+    </div>
+  );
+}
+
+/** One credit list: its rows (requirement, amount, x) and "Add credit". */
+function CreditList({
+  list,
+  rows,
+  onChange,
+  onAdd,
+  requirements,
+  errors,
+}: {
+  list: (typeof LISTS)[number];
+  rows: Row[];
+  onChange: (rows: Row[]) => void;
+  /** Called with the new row's requirement field, to focus it. */
+  onAdd: (fieldId: string) => void;
+  requirements: Requirement[];
+  errors: Errors;
+}) {
+  const id = useId();
+  const options = requirements.map((r) => ({ value: r.id, label: r.name }));
+  return (
+    <div role="group" aria-labelledby={`${id}-label`}>
+      <p className="font-semibold">
+        <span id={`${id}-label`}>{list.label}</span>
+        {"optional" in list && (
+          <span className="font-normal text-fg-muted"> (Optional)</span>
+        )}
+      </p>
+      <p className={cn("mt-1 text-fg-muted", TYPE.small)}>{list.hint}</p>
+      {rows.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-2">
+          {rows.map((row, i) => {
+            const main = list.key === "attendCredit" && i === 0;
+            const requirement = requirements.find(
+              (r) => r.id === row.requirementId,
+            );
+            const unit =
+              requirement?.kind === "hours"
+                ? "hours"
+                : requirement?.kind === "percentage"
+                  ? "events"
+                  : "";
+            const pick = errors[`${list.key}.${i}.requirementId`];
+            const amount = errors[`${list.key}.${i}.credit`];
+            const set = (patch: Partial<Row>) =>
+              onChange(
+                rows.map((r) => (r.key === row.key ? { ...r, ...patch } : r)),
+              );
+            return (
+              <li key={row.key}>
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Select
+                      id={`credit-${list.key}-${i}-requirementId`}
+                      aria-label="Requirement"
+                      value={row.requirementId}
+                      onChange={(v) => set({ requirementId: v })}
+                      options={options}
+                      placeholder="Choose a requirement"
+                      error={pick}
+                    />
+                  </div>
+                  <div className="relative w-[136px] shrink-0">
+                    <input
+                      id={`credit-${list.key}-${i}-credit`}
+                      aria-label="Credit"
+                      aria-invalid={amount ? true : undefined}
+                      value={row.credit}
+                      onChange={(e) => set({ credit: e.target.value })}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      maxLength={20}
+                      className={cn(
+                        fieldClass(amount),
+                        "px-2",
+                        unit && "pr-14",
+                      )}
+                    />
+                    {unit && (
+                      <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted">
+                        {unit}
+                      </span>
+                    )}
+                  </div>
+                  {main ? (
+                    <span
+                      className={cn(
+                        "flex size-10 shrink-0 items-center justify-center text-fg-muted lg:size-8",
+                        TYPE.small,
+                      )}
+                    >
+                      Main
+                    </span>
+                  ) : (
+                    <Button
+                      variant="invisible"
+                      size="icon"
+                      aria-label={`Remove ${requirement?.name ?? "credit"}`}
+                      onClick={() =>
+                        onChange(rows.filter((r) => r.key !== row.key))
+                      }
+                    >
+                      <X aria-hidden className="text-fg-muted" />
+                    </Button>
+                  )}
+                </div>
+                {(pick || amount) && (
+                  <FieldError id={`credit-${list.key}-${i}-error`}>
+                    {[pick, amount].filter(Boolean).join(" ")}
+                  </FieldError>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Button
+        variant="invisible"
+        className="mt-2"
+        onClick={() => {
+          onAdd(`credit-${list.key}-${rows.length}-requirementId`);
+          onChange([
+            ...rows,
+            { key: crypto.randomUUID(), requirementId: "", credit: "" },
+          ]);
+        }}
+      >
+        <Plus aria-hidden />
+        Add credit
+      </Button>
+    </div>
+  );
+}

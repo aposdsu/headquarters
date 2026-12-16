@@ -1,4 +1,4 @@
-import { and, count, countDistinct, eq, notInArray } from "drizzle-orm";
+import { and, count, countDistinct, eq, gt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { parseDuration } from "../../lib/duration.ts";
 import {
@@ -6,8 +6,11 @@ import {
   REQUIREMENT_COLORS,
 } from "../../lib/requirement-colors.ts";
 import type { Database } from "../db/index.ts";
+import { now } from "../clock.ts";
 import {
   credits,
+  eventCredits,
+  events,
   requirementParts,
   requirements,
   requirementTerms,
@@ -288,6 +291,13 @@ export const deleteRequirement = defineAction({
   feature: FEATURE,
   run: async ({ tx, input }): Promise<Saved> => {
     await lockCurrent(tx, input.id, await termNow(tx));
+    if ((await eventCounts(tx, input.id)).upcomingMainEvents > 0) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "",
+        "Upcoming events have it as their main requirement. Give them another main requirement first.",
+      );
+    }
     const [deleted] = await tx
       .delete(requirements)
       .where(eq(requirements.id, input.id))
@@ -298,10 +308,36 @@ export const deleteRequirement = defineAction({
 });
 
 /**
+ * The events that give the requirement credit, and the upcoming ones it's
+ * the main requirement of, which block deleting it: an event always has one.
+ */
+async function eventCounts(db: Database, requirementId: string) {
+  const [[all], [upcoming]] = await Promise.all([
+    db
+      .select({ n: countDistinct(eventCredits.eventId) })
+      .from(eventCredits)
+      .where(eq(eventCredits.requirementId, requirementId)),
+    db
+      .select({ n: count() })
+      .from(eventCredits)
+      .innerJoin(events, eq(events.id, eventCredits.eventId))
+      .where(
+        and(
+          eq(eventCredits.requirementId, requirementId),
+          eq(eventCredits.kind, "attending"),
+          eq(eventCredits.position, 0),
+          gt(events.endsAt, now()),
+        ),
+      ),
+  ]);
+  return { events: all!.n, upcomingMainEvents: upcoming!.n };
+}
+
+/**
  * What deleting a requirement would change, for the "Delete Service?"
- * confirmation: its credits and the members who have them, in every term.
- * Events, and the upcoming ones it's the main requirement of (which block
- * deleting), are counted once events exist; until then they're 0.
+ * confirmation: its credits and the members who have them, in every term,
+ * the events that give it, and the upcoming ones it's the main requirement
+ * of, which block deleting.
  */
 export const describeRequirementDelete = defineRead({
   input: z.object({ id: z.uuid() }),
@@ -317,6 +353,6 @@ export const describeRequirementDelete = defineRead({
       .select({ n: count(), members: countDistinct(credits.memberId) })
       .from(credits)
       .where(eq(credits.requirementId, input.id));
-    return { credits: n, members, events: 0, upcomingMainEvents: 0 };
+    return { credits: n, members, ...(await eventCounts(db, input.id)) };
   },
 });

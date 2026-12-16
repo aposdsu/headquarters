@@ -12,7 +12,8 @@ type Entry = {
   /**
    * The paths its pages live under, such as "/calendar". The proxy answers
    * 404 for them while the switch is off, so each must also be in proxy.ts's
-   * matcher (a test checks).
+   * matcher (a test checks). "/events/*" covers the pages under /events but
+   * not /events itself.
    */
   readonly paths: readonly string[];
   /**
@@ -159,6 +160,16 @@ export const FEATURES = [
       "Manage requirements: what members owe each term, with its parts, color and cap on outside credit",
     paths: ["/requirements"],
   },
+  {
+    name: "events",
+    label: "Events",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Creating and editing chapter events, each event's page, and volunteering to chair",
+    // The Events page itself is always there; the pages under it are this
+    // feature's.
+    paths: ["/events/*"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];
@@ -191,7 +202,11 @@ export function featureForPath(pathname: string): Feature | null {
   let found: { feature: Feature; length: number } | null = null;
   for (const f of FEATURES as readonly Entry[]) {
     for (const p of f.paths) {
-      const matches = pathname === p || pathname.startsWith(`${p}/`);
+      const below = p.endsWith("/*");
+      const base = below ? p.slice(0, -2) : p;
+      const matches = below
+        ? pathname.startsWith(`${base}/`)
+        : pathname === p || pathname.startsWith(`${p}/`);
       if (matches && p.length > (found?.length ?? -1)) {
         found = { feature: f.name as Feature, length: p.length };
       }

@@ -518,6 +518,10 @@ export function PickOne({
     return (
       <div
         id={id}
+        // Still the field, now showing its choice.
+        role="combobox"
+        aria-label={label}
+        aria-expanded={false}
         aria-describedby={describedBy}
         className={cn(fieldClass(error), "flex items-center gap-2 pr-1")}
       >
