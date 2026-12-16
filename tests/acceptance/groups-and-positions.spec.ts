@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
@@ -14,6 +14,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 
 // Groups, positions and the executive board, screens. Making a group, adding
@@ -438,10 +439,13 @@ async function openPosition(page: Page, groupUrl: string, name: string) {
   return page.url();
 }
 
-async function workspaceDomain() {
+/** Sets the domain and holds it there; call what it returns when done. */
+async function workspaceDomain(testInfo: TestInfo) {
+  const release = await holdChapterSettings(testInfo, "shared");
   await getDb().$client.query(
     "insert into chapter_settings (name, value) values ('workspaceDomain', 'example.org') on conflict (name) do nothing",
   );
+  return release;
 }
 
 test("Confirm an admin adds a member to a position's next term holders from its page and they are listed there, with next term's holders told they get the permissions on its first day", async ({
@@ -491,7 +495,7 @@ test("Confirm an admin sets a position's chapter Google account, an address outs
   context,
   page,
 }, testInfo) => {
-  await workspaceDomain();
+  const release = await workspaceDomain(testInfo);
   await signIn(context, SEEDED.admin);
   const t = tag();
   const position = `Historian ${t}`;
@@ -539,13 +543,14 @@ test("Confirm an admin sets a position's chapter Google account, an address outs
     page.getByText("No chapter Google account for this position."),
   ).toBeVisible();
   await deleteGroup(page, url);
+  await release();
 });
 
 test("Confirm a holder of the position without permission to manage groups sees its chapter Google account read only", async ({
   context,
   page,
 }, testInfo) => {
-  await workspaceDomain();
+  const release = await workspaceDomain(testInfo);
   await signIn(context, SEEDED.admin);
   const t = tag();
   const holder = await makeMember({ lastName: `Hh${t}`, signIn: true });
@@ -582,4 +587,5 @@ test("Confirm a holder of the position without permission to manage groups sees 
   await context.clearCookies();
   await signIn(context, SEEDED.admin);
   await deleteGroup(page, url);
+  await release();
 });
