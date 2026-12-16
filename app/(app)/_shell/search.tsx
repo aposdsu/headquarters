@@ -388,7 +388,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
             autoComplete="off"
             enterKeyHint="search"
             placeholder={
-              isWide ? "Search members, groups, events and pages" : "Search HQ"
+              isWide ? "Search members, groups, events and pages" : "Search"
             }
             value={text}
             onChange={(e) => setText(e.target.value)}
