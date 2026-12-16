@@ -1,0 +1,1 @@
+ALTER TABLE "members" ADD COLUMN "imported_pnm_class" text;

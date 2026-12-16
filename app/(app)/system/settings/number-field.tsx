@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Field, fieldClass } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +12,7 @@ export function NumberField({
   hint,
   error,
   optional,
+  info,
   wide = false,
 }: {
   id: string;
@@ -21,11 +23,19 @@ export function NumberField({
   hint?: string;
   error?: string;
   optional?: boolean;
+  info?: ReactNode;
   /** 120px rather than 96px. */
   wide?: boolean;
 }) {
   return (
-    <Field id={id} label={label} hint={hint} error={error} optional={optional}>
+    <Field
+      id={id}
+      label={label}
+      hint={hint}
+      error={error}
+      optional={optional}
+      info={info}
+    >
       {(props) => (
         <span className="flex items-center gap-2">
           <input

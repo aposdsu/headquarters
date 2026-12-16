@@ -8,6 +8,7 @@ import {
 import type { Database } from "./db/index.ts";
 import { families, familyLinks, lineFamilies, terms } from "./db/schema.ts";
 import { loadMemberNames } from "./members/name.ts";
+import { classStart } from "./members/pnm-class.ts";
 import { loadRoster } from "./members/roster.ts";
 import type { ProfileViewer } from "./profile-fields.ts";
 
@@ -48,7 +49,7 @@ export async function loadTree(
       photoUrl: m.photoUrl,
       status: m.status?.name ?? null,
       pnmClass: m.pnmClass,
-      classStart: starts.get(m.pnmClass ?? "") ?? null,
+      classStart: m.pnmClass ? classStart(m.pnmClass, starts) : null,
     })),
     links,
     families: named,

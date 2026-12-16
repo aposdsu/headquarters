@@ -1,7 +1,8 @@
 // The system admin's alert and upload settings, on the server (PGlite). The
 // screens are in system-settings.spec.ts. Project modules are loaded with
-// load() so a missing module fails only the test that needs it. The emails'
-// wording is not fixed here, only who gets one and how often.
+// load() so a missing module fails only the test that needs it. Beyond who
+// gets an email and how often, its subject, figures, link and closing line are
+// fixed.
 //
 // The interface these tests build to (settings are chapter_settings rows, so
 // no migration):
@@ -36,8 +37,9 @@
 //   meterAlertHandlers() into handlers.
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
+import { expectAlertLayout, readMessage } from "./mail-reading.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,6 +52,7 @@ async function load(specifier: string): Promise<any> {
 
 const open: { close: () => Promise<void> }[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   (await load("@root/server/clock.ts")).unpinClock();
   (await load("@root/server/storage/client.ts")).resetStorage();
   while (open.length) await open.pop()!.close();
@@ -110,6 +113,7 @@ async function world() {
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const recipients: string[] = [];
+  const messages: string[] = [];
   const gmailFetch = (async (url: string, init?: RequestInit) => {
     const response = await google.fetch(url, init);
     if (url === SEND && response.ok) {
@@ -118,6 +122,7 @@ async function world() {
         Buffer.from(raw, "base64url").toString("utf8"),
       );
       recipients.push(to![1].toLowerCase());
+      messages.push(init!.body as string);
     }
     return response;
   }) as typeof globalThis.fetch;
@@ -165,6 +170,7 @@ async function world() {
         .onConflictDoUpdate({ target: s.jobCalls.day, set: { calls } });
     },
     sentTo: () => [...recipients].sort(),
+    sent: () => messages.map(readMessage),
   };
 }
 
@@ -369,6 +375,33 @@ describe("Meter alerts in the daily sweep", () => {
     expect(w.sentTo()).toEqual([ADMIN]);
     await w.sweep("2027-03-03T11:00:00Z");
     expect(w.sentTo()).toEqual([ADMIN, ADMIN]);
+  });
+
+  it("Confirm a meter alert's email reads sizes as the System page does, with the Open the System page link and why they get it", async () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://hq.example.test");
+    const w = await world();
+    await w.save({ meter: "storage", first: 80 });
+    // 8.1 GB in five files: one file's size has to fit the column.
+    await w.db.insert(w.s.storedFiles).values(
+      [1, 2, 3, 4, 5].map(() => ({
+        key: `event-file/${randomUUID()}`,
+        bucket: "b",
+        kind: "event-file",
+        size: 1_620_000_000,
+        contentType: "application/pdf",
+        belongsToType: "event",
+        belongsToId: randomUUID(),
+        confirmedAt: new Date("2027-02-01T00:00:00Z"),
+      })),
+    );
+    await w.sweep("2027-02-20T11:00:00Z");
+
+    expect(w.sent()).toHaveLength(1);
+    expectAlertLayout(w.sent()[0]!, {
+      subject: "HQ alert: files stored at 81%",
+      firstLine: "Files stored: 8.1 of 10 GB",
+      systemPage: "https://hq.example.test/system",
+    });
   });
 
   it("Confirm the real daily sweep is wired to the meter alerts and their emails", () => {

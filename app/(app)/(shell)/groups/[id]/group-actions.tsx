@@ -65,7 +65,7 @@ export function NewPosition({ groupId }: { groupId: string }) {
   }
 
   return (
-    <div className={actionBar}>
+    <div data-bottom-bar className={actionBar}>
       <Button
         variant="primary"
         className={actionBarButton}
