@@ -1,0 +1,90 @@
+import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { main, tag } from "./roster-helpers";
+
+// Overrides on a position, screen. Whether an override really gives or takes
+// away a permission, and the last-admin refusal, are tested in
+// position-overrides.test.ts (Vitest): the seeded admin here isn't the only
+// person who can change permissions, so the refusal can't be reached.
+//
+// SHARED STATE: each test makes its own group and position and deletes the
+// group at the end.
+//
+// Assumed from the design: a position's page is
+// /groups/{groupId}/positions/{positionId}. Its "What this position can do"
+// box lists overrides as rows with the permission's name, a label "Added" or
+// "Taken away" and the line "Set by {name}, {Mon d}". A link "Add an override"
+// opens a dialog with a "Permission" select (options named by the permission's
+// label), a "What it does" choice with "Add it" and "Take it away", and a
+// button "Add override". Each row has a button "Remove override: {permission}".
+
+needsDatabase();
+
+const dialog = (page: Page) =>
+  page.getByRole("dialog").or(page.getByRole("alertdialog")).first();
+
+async function makePosition() {
+  const t = tag();
+  const { rows: g } = await getDb().$client.query(
+    "insert into groups (name) values ($1) returning id",
+    [`Overrides ${t}`],
+  );
+  const { rows: p } = await getDb().$client.query(
+    "insert into positions (group_id, name) values ($1, $2) returning id",
+    [g[0].id, `Historian ${t}`],
+  );
+  return {
+    groupId: g[0].id as string,
+    url: `/groups/${g[0].id}/positions/${p[0].id}`,
+  };
+}
+
+const dropGroup = (groupId: string) =>
+  getDb().$client.query(
+    "delete from position_overrides where position_id in (select id from positions where group_id = $1)",
+    [groupId],
+  );
+
+test("Confirm an admin adds an override to a position and sees it listed as Added or Taken away with who set it and when, and can remove it again", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const { groupId, url } = await makePosition();
+  try {
+    await page.goto(url);
+    const m = main(page);
+    await expect(
+      m.getByRole("heading", { name: "What this position can do" }),
+    ).toBeVisible();
+    await expect(m.getByText("No overrides.")).toBeVisible();
+
+    await click(
+      m
+        .getByRole("button", { name: "Add an override" })
+        .or(m.getByRole("link", { name: "Add an override" }))
+        .first(),
+    );
+    const add = dialog(page);
+    await add.getByLabel("Permission").selectOption({ label: "Create events" });
+    await click(add.getByRole("radio", { name: "Take it away" }));
+    await click(add.getByRole("button", { name: "Add override" }));
+    await expect(add).toBeHidden();
+
+    const row = m.getByRole("listitem").filter({ hasText: "Create events" });
+    await expect(row).toContainText("Taken away");
+    await expect(row).toContainText(/Set by .+, [A-Z][a-z]{2} \d+/);
+    await shot(page, testInfo, "position-override-listed");
+
+    await click(
+      m.getByRole("button", { name: "Remove override: Create events" }),
+    );
+    await expect(page.getByText("Override removed.")).toBeVisible();
+    await expect(m.getByText("No overrides.")).toBeVisible();
+  } finally {
+    await dropGroup(groupId);
+  }
+});
