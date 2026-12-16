@@ -4,12 +4,12 @@
 //
 // SHARED STATE: the chapter has one domain, and other specs set it to
 // example.org, so every test here holds the chapter settings lock to itself
-// and puts the settings back. The sentence a position's page shows while no
-// domain is set has no final wording, so only its subject and link are checked.
+// and puts the settings back. A test that counts the position accounts on a
+// domain makes up a domain of its own, so only its own accounts are on it.
 //
 // The switched-off chapter-setup case isn't tried in a browser: the server with
 // switches off turns off every switch, so it has no position pages either.
-import type { Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
@@ -57,7 +57,7 @@ async function withNoDomain(testInfo: TestInfo, run: () => Promise<void>) {
 }
 
 /** A group with one position, made straight in the database. */
-async function makePosition(label: string) {
+async function makePosition(label: string, account?: (t: string) => string) {
   const t = tag();
   const group = (
     await query("insert into groups (name) values ($1) returning id", [
@@ -71,6 +71,12 @@ async function makePosition(label: string) {
       [group, name],
     )
   ).rows[0].id as string;
+  if (account) {
+    await query("update positions set account_email = $2 where id = $1", [
+      id,
+      account(t),
+    ]);
+  }
   return {
     t,
     name,
@@ -89,10 +95,20 @@ const accountBox = (page: Page) =>
       has: page.getByRole("heading", { name: "Position account" }),
     });
 
-const settingsLink = (page: Page) =>
-  main(page)
-    .getByRole("link")
-    .and(page.locator(`a[href="${GENERAL}"]`));
+const settingsLink = (scope: Page | Locator) =>
+  scope.getByRole("link", { name: "Go to chapter settings" });
+
+const NEEDS_DOMAIN = "Set the chapter's Google Workspace domain first.";
+const NEEDS_ADMIN =
+  "The chapter's Google Workspace domain isn't set yet. An admin sets it in Settings.";
+const NO_ACCOUNT = "No chapter Google account for this position.";
+
+async function setDomain(domain: string) {
+  await query(
+    "insert into chapter_settings (name, value) values ('workspaceDomain', $1) on conflict (name) do update set value = excluded.value",
+    [domain],
+  );
+}
 
 async function save(page: Page) {
   await click(page.getByRole("button", { name: "Save changes" }));
@@ -111,12 +127,22 @@ test("Confirm an admin sets the chapter's Google Workspace domain as the last fi
     const colorBox = (await page.getByLabel("Chapter color").boundingBox())!;
     expect((await field.boundingBox())!.y).toBeGreaterThan(colorBox.y);
 
-    await field.fill("example.net");
+    await expect(field).toHaveAttribute("id", "workspace-domain");
+    await expect(field).toHaveAttribute("placeholder", "yourchapter.org");
+    await expect(
+      page.getByText(
+        "The part after the @ in the chapter's Google accounts. Position accounts must be on it.",
+      ),
+    ).toBeVisible();
+
+    // No position account is on it, so clearing it below asks nothing.
+    const domain = `set${tag()}.org`;
+    await field.fill(` @${domain.toUpperCase()} `);
     await save(page);
     await expect(page.getByText("Saved.")).toBeVisible();
     await page.reload();
-    await expect(field).toHaveValue("example.net");
-    expect(await savedDomain()).toBe("example.net");
+    await expect(field).toHaveValue(domain);
+    expect(await savedDomain()).toBe(domain);
     await shot(page, testInfo, "workspace-domain-saved");
 
     await field.fill("");
@@ -140,7 +166,7 @@ test("Confirm General refuses a Google Workspace domain that isn't a domain, and
     await domainField(page).fill("admin@example.org");
     await save(page);
     await expect(
-      page.getByText("Use a domain like example.org."),
+      page.getByText("Enter a domain like yourchapter.org, without the @."),
     ).toBeVisible();
     await expect(page.getByText("Saved.")).toHaveCount(0);
     expect(await savedDomain()).toBeUndefined();
@@ -167,6 +193,9 @@ test("Confirm after an admin sets the domain in General, a position account on i
       await click(page.getByRole("button", { name: "Set an account" }));
       const form = page.getByRole("dialog");
       const account = form.getByLabel("Chapter Google account");
+      await expect(form).toContainText(
+        "An address in the chapter's Google Workspace (@example.net).",
+      );
       await account.fill(`a${position.t}@example.org`);
       await click(form.getByRole("button", { name: "Save" }));
       await expect(form).toContainText(
@@ -186,7 +215,7 @@ test("Confirm after an admin sets the domain in General, a position account on i
   });
 });
 
-test("Confirm with no domain set, an admin's position page says the domain needs setting first and links to General, with no button to set an account", async ({
+test("Confirm with no domain set, an admin's position page says to set it first, and its link opens General with the domain field focused", async ({
   context,
   page,
 }, testInfo) => {
@@ -196,23 +225,29 @@ test("Confirm with no domain set, an admin's position page says the domain needs
       await signIn(context, SEEDED.admin);
       await page.goto(position.path);
       const box = accountBox(page);
-      await expect(box).toContainText(/domain/i);
-      await expect(settingsLink(page)).toBeVisible();
+      await expect(box).toContainText(NEEDS_DOMAIN);
+      await expect(box).toContainText(NO_ACCOUNT);
+      await expect(settingsLink(box)).toHaveAttribute(
+        "href",
+        `${GENERAL}#workspace-domain`,
+      );
       await expect(
         page.getByRole("button", { name: "Set an account" }),
       ).toHaveCount(0);
       await shot(page, testInfo, "position-account-needs-domain");
 
-      await click(settingsLink(page));
-      await expect(page).toHaveURL(/\/settings\/chapter\/general$/);
-      await expect(domainField(page)).toBeVisible();
+      await click(settingsLink(box));
+      await expect(page).toHaveURL(
+        /\/settings\/chapter\/general#workspace-domain$/,
+      );
+      await expect(domainField(page)).toBeFocused();
     } finally {
       await position.remove();
     }
   });
 });
 
-test("Confirm with no domain set, someone who manages positions but can't change chapter settings is told the domain needs setting, with no link and no button to set an account", async ({
+test("Confirm with no domain set, someone who manages positions but can't change chapter settings is told an admin sets it, with no link and no button to set an account", async ({
   context,
   page,
 }, testInfo) => {
@@ -238,8 +273,9 @@ test("Confirm with no domain set, someone who manages positions but can't change
 
       await signIn(context, manager.email);
       await page.goto(position.path);
-      await expect(accountBox(page)).toContainText(/domain/i);
-      await expect(settingsLink(page)).toHaveCount(0);
+      await expect(accountBox(page)).toContainText(NEEDS_ADMIN);
+      await expect(accountBox(page)).toContainText(NO_ACCOUNT);
+      await expect(accountBox(page).getByRole("link")).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Set an account" }),
       ).toHaveCount(0);
@@ -247,5 +283,120 @@ test("Confirm with no domain set, someone who manages positions but can't change
     } finally {
       await position.remove();
     }
+  });
+});
+
+test("Confirm with an account set and no domain, the account still shows, and Change offers only the way to set the domain and Remove account", async ({
+  context,
+  page,
+}, testInfo) => {
+  await withNoDomain(testInfo, async () => {
+    const position = await makePosition("Steward", (t) => `s${t}@example.org`);
+    try {
+      await signIn(context, SEEDED.admin);
+      await page.goto(position.path);
+      await expect(
+        main(page).getByText(`s${position.t}@example.org`),
+      ).toBeVisible();
+      await click(page.getByRole("button", { name: "Change" }));
+      const form = page.getByRole("dialog");
+      await expect(form).toContainText(NEEDS_DOMAIN);
+      await expect(settingsLink(form)).toHaveAttribute(
+        "href",
+        `${GENERAL}#workspace-domain`,
+      );
+      await expect(form.getByRole("textbox")).toHaveCount(0);
+      await expect(form.getByRole("button", { name: "Save" })).toHaveCount(0);
+      await expect(
+        form.getByRole("button", { name: "Remove account" }),
+      ).toBeVisible();
+      await shot(page, testInfo, "position-account-change-needs-domain");
+    } finally {
+      await position.remove();
+    }
+  });
+});
+
+const CONFIRMATIONS = [
+  {
+    title:
+      "Confirm changing the domain while position accounts are on the old one asks first, and Cancel saves nothing",
+    next: (t: string) => `new${t}.org`,
+    heading: "Change the Google Workspace domain?",
+    consequence: (next: string) =>
+      `but new position accounts must be on @${next}.`,
+    button: "Change domain",
+  },
+  {
+    title:
+      "Confirm clearing the domain while position accounts are on it asks first, and Cancel saves nothing",
+    next: () => "",
+    heading: "Clear the Google Workspace domain?",
+    consequence: () =>
+      "but nobody can set a position account until a domain is set.",
+    button: "Clear domain",
+  },
+];
+
+for (const change of CONFIRMATIONS) {
+  test(change.title, async ({ context, page }, testInfo) => {
+    await withNoDomain(testInfo, async () => {
+      const old = `old${tag()}.org`;
+      const next = change.next(tag());
+      const positions = [
+        await makePosition("Envoy", (t) => `a${t}@${old}`),
+        await makePosition("Herald", (t) => `b${t}@${old}`),
+      ];
+      try {
+        await setDomain(old);
+        await signIn(context, SEEDED.admin);
+        await page.goto(GENERAL);
+        await expect(domainField(page)).toHaveValue(old);
+        await domainField(page).fill(next);
+        await save(page);
+
+        const confirm = page
+          .getByRole("dialog")
+          .or(page.getByRole("alertdialog"));
+        await expect(confirm).toContainText(change.heading);
+        await expect(confirm).toContainText(
+          `2 position accounts are on @${old}. They keep working, ${change.consequence(next)}`,
+        );
+        const cancel = confirm.getByRole("button", { name: "Cancel" });
+        await expect(cancel).toBeFocused();
+        await shot(page, testInfo, `${change.button}-asks-first`);
+        await click(cancel);
+        await expect(confirm).toBeHidden();
+        await expect(page.getByText("Saved.")).toHaveCount(0);
+        expect(await savedDomain()).toBe(old);
+
+        await save(page);
+        await click(confirm.getByRole("button", { name: change.button }));
+        await expect(page.getByText("Saved.")).toBeVisible();
+        expect(await savedDomain()).toBe(next || undefined);
+      } finally {
+        for (const position of positions) await position.remove();
+      }
+    });
+  });
+}
+
+test("Confirm changing the domain with no position account on the old one saves without asking", async ({
+  context,
+  page,
+}, testInfo) => {
+  await withNoDomain(testInfo, async () => {
+    const next = `new${tag()}.org`;
+    await setDomain(`old${tag()}.org`);
+    await signIn(context, SEEDED.admin);
+    await page.goto(GENERAL);
+    await expect(domainField(page)).toBeVisible();
+    await domainField(page).fill(next);
+    await save(page);
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(await savedDomain()).toBe(next);
+    await shot(page, testInfo, "workspace-domain-changed-without-asking");
   });
 });
