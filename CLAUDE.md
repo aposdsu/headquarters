@@ -38,7 +38,7 @@ Engineering calls are never client questions, and asking them wastes the client'
 - the order PRs land in;
 - deleting or resetting anything that isn't live: test and development data, previews, branches and worktrees.
 
-Once the client says to start a batch, the tech lead runs it to the end without asking. Make the call, mention it in a line, and never end a reply with a question about it. If you're unsure whether something is an engineering call, the tech lead decides, not the client.
+Once the client says to start a batch, the tech lead runs it to the end without asking. Make the call, mention it in a line, and never end a reply with a question about it. Telling the client is fine; asking is for usage (what the work costs in tokens or services), the product, or anything else that affects the client or the product. Tickets are where the agency keeps track of everything and where the client reads the history of the work, so record each call on the ticket it affects (a swap, a dependency found, a reorder, a follow-up), not only in chat. If you're unsure whether something is an engineering call, the tech lead decides, not the client.
 
 Add the question to the pinned **Decisions needed** issue in this format:
 
