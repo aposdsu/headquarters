@@ -1,6 +1,6 @@
 import { TZDate } from "@date-fns/tz";
-import { addDays, format, startOfDay, subDays } from "date-fns";
-import { and, count, eq, gte, inArray, isNull, lt, sum } from "drizzle-orm";
+import { format, startOfDay, subDays } from "date-fns";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   ALERT_DEFAULTS,
@@ -15,16 +15,15 @@ import type { Database } from "./db/index.ts";
 import {
   accounts,
   chapterSettings,
-  emailSends,
   jobCalls,
   members,
   outbox,
-  storedFiles,
 } from "./db/schema.ts";
-import { sendEmails, type Email } from "./email/send.ts";
+import { emailsSentOn, sendEmails, type Email } from "./email/send.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
+import { getStorageUsed } from "./storage/check.ts";
 
 // The usage alerts: the system admin's choices for each meter, who gets one,
 // and the daily sweep's check of the meters that count emails, background jobs
@@ -141,10 +140,10 @@ const KIND = "usage-alert";
 export const meterAlertHandlers = (deps: { google?: GoogleDeps } = {}) =>
   alertEmailHandlers(KIND, deps);
 
-// The free plans' limits.
-const EMAILS_A_DAY = 2_000;
-const JOBS_A_DAY = 1_000;
-const STORAGE_BYTES = 10_000_000_000;
+// The free plans' limits, which the System page shows too.
+export const EMAILS_A_DAY = 2_000;
+export const JOBS_A_DAY = 1_000;
+export const STORAGE_BYTES = 10_000_000_000;
 
 /** One count against its limit, for the day or month it's counted over. */
 type Reading = { period: string; used: number; limit: number };
@@ -171,38 +170,21 @@ const READINGS: Record<
   emails: async (db, at, timeZone) => {
     const today = startOfDay(new TZDate(at, timeZone));
     return Promise.all(
-      [subDays(today, 1), today].map(async (start) => {
-        const [row] = await db
-          .select({ sent: count() })
-          .from(emailSends)
-          .where(
-            and(
-              gte(emailSends.sentAt, new Date(start.getTime())),
-              lt(emailSends.sentAt, new Date(addDays(start, 1).getTime())),
-            ),
-          );
-        return {
-          period: format(start, "yyyy-MM-dd"),
-          used: row.sent,
-          limit: EMAILS_A_DAY,
-        };
-      }),
+      [subDays(today, 1), today].map(async (start) => ({
+        period: format(start, "yyyy-MM-dd"),
+        used: await emailsSentOn(db, start),
+        limit: EMAILS_A_DAY,
+      })),
     );
   },
   // Storage never resets, so it reminds once a month while it's over a level.
-  storage: async (db, at, timeZone) => {
-    const [row] = await db
-      .select({ bytes: sum(storedFiles.size) })
-      .from(storedFiles)
-      .where(isNull(storedFiles.deletedAt));
-    return [
-      {
-        period: format(new TZDate(at, timeZone), "yyyy-MM"),
-        used: Number(row.bytes ?? 0),
-        limit: STORAGE_BYTES,
-      },
-    ];
-  },
+  storage: async (db, at, timeZone) => [
+    {
+      period: format(new TZDate(at, timeZone), "yyyy-MM"),
+      used: await getStorageUsed(db),
+      limit: STORAGE_BYTES,
+    },
+  ],
 };
 
 // Placeholder copy, not yet worded by the designer.
