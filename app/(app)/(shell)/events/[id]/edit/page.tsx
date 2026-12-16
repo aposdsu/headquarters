@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
 import { canEditEvent, getEvent } from "@/server/events";
@@ -29,11 +28,5 @@ export default async function EditEventPage({
     );
   }
   const data = await loadFormData(db, access, event);
-  return (
-    <EventForm
-      {...data}
-      saved={{ id: event.id, title: event.title }}
-      newId={randomUUID()}
-    />
-  );
+  return <EventForm {...data} saved={{ id: event.id, title: event.title }} />;
 }

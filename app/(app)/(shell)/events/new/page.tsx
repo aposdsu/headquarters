@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
@@ -22,5 +21,5 @@ export default async function NewEventPage() {
     );
   }
   const data = await loadFormData(getDb(), access, null);
-  return <EventForm {...data} newId={randomUUID()} />;
+  return <EventForm {...data} />;
 }

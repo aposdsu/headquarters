@@ -185,18 +185,7 @@ const fieldFor = (key: string) =>
       ? `credit-${key.replace(/\./g, "-")}`
       : `event-${key}`;
 
-export function EventForm({
-  saved,
-  initial,
-  requirements,
-  people,
-  covers,
-  today,
-  timeZone,
-  timeZoneLabel,
-  uploadSettings,
-  newId,
-}: {
+type FormProps = {
   /** The event being edited; none for a new one. */
   saved?: { id: string; title: string };
   initial: EventValues;
@@ -209,10 +198,35 @@ export function EventForm({
   timeZone: string;
   timeZoneLabel: string;
   uploadSettings: UploadSettings;
-  /** A new event's id, sent with it so a double submit makes one. */
-  newId: string;
-}) {
+};
+
+/**
+ * The form, started again after each save: HQ keeps a page's state when the
+ * member navigates away and back, and a fresh form gets a fresh id, so the
+ * next New event is a new event.
+ */
+export function EventForm(props: FormProps) {
+  const [round, setRound] = useState(0);
+  return (
+    <FormBody key={round} {...props} onSaved={() => setRound((r) => r + 1)} />
+  );
+}
+
+function FormBody({
+  saved,
+  initial,
+  requirements,
+  people,
+  covers,
+  today,
+  timeZone,
+  timeZoneLabel,
+  uploadSettings,
+  onSaved,
+}: FormProps & { onSaved: () => void }) {
   const router = useRouter();
+  // Sent with a new event, so a double submit makes one.
+  const [newId] = useState(() => crypto.randomUUID());
   const eventId = saved?.id ?? newId;
   const keyed = (rows: CreditValue[]) =>
     rows.map((r) => ({ ...r, key: crypto.randomUUID() }));
@@ -411,6 +425,7 @@ export function EventForm({
         setChanged(false);
         toast.success(saved ? "Saved." : "Event created.");
         router.push(`/events/${result.data.id}`);
+        onSaved();
         return;
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
@@ -604,9 +619,9 @@ export function EventForm({
           </div>
         </div>
 
-        <div className="mt-6 grid max-w-[640px] gap-8 lg:max-w-none lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="mt-6 grid max-w-[640px] grid-cols-1 gap-8 lg:max-w-none lg:grid-cols-[minmax(0,1fr)_320px]">
           {/* The main column: Event details. */}
-          <div className="flex flex-col gap-6">
+          <div className="flex min-w-0 flex-col gap-6">
             <Field id="event-location" label="Location" optional>
               {(props) => (
                 <LocationField
@@ -656,7 +671,7 @@ export function EventForm({
           </div>
 
           {/* The right column (desktop); after the details elsewhere. */}
-          <div className="flex flex-col gap-8">
+          <div className="flex min-w-0 flex-col gap-8">
             <section className="flex flex-col gap-4">
               <h2 className={TYPE.sectionTitle}>Who can see and sign up</h2>
               {/* Every event is for everyone until audiences can be chosen,
