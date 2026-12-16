@@ -49,19 +49,20 @@ export const ALERT_DEFAULTS: Record<Meter, Alert> = {
   storage: OFF,
 };
 
-// The summary lines' wording beyond the designed examples is placeholder copy,
-// not yet worded by the designer.
-
-/** "Database hours on; 3 off". */
+/** "Database hours on; 3 off", "2 on; 2 off", "All 4 on" or "All off". */
 export function alertsSummary(alerts: Record<Meter, Alert>): string {
   const on = METERS.filter((m) => alerts[m].on);
   if (on.length === 0) return "All off";
-  const names = `${on.map((m) => METER_LABELS[m]).join(", ")} on`;
   const off = METERS.length - on.length;
-  return off ? `${names}; ${off} off` : names;
+  if (off === 0) return `All ${on.length} on`;
+  const names = on.length === 1 ? METER_LABELS[on[0]] : on.length;
+  return `${names} on; ${off} off`;
 }
 
-/** "At 50% and 80% · System admin, Advisor", or "Off". */
+/**
+ * "At 50% and 80% · System admin, Advisor", or "Off". Past two people the rest
+ * are counted: "System admin, Advisor and 3 more".
+ */
 export function alertSummary(alert: Alert, memberNames: string[]): string {
   if (!alert.on) return "Off";
   const levels = [alert.first, alert.second]
@@ -72,8 +73,8 @@ export function alertSummary(alert: Alert, memberNames: string[]): string {
     alert.me && "System admin",
     alert.advisor && "Advisor",
     ...memberNames,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return `At ${levels} · ${who}`;
+  ].filter(Boolean);
+  const named = who.slice(0, 2).join(", ");
+  const more = who.length > 2 ? ` and ${who.length - 2} more` : "";
+  return `At ${levels} · ${named}${more}`;
 }
