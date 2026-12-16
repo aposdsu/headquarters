@@ -7,8 +7,10 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
+import { isOn } from "@/server/features/check";
 import { can } from "@/server/permissions/check";
 import { pickerMembers } from "@/server/groups";
+import { loadRoster } from "@/server/members/roster";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
 import {
@@ -25,6 +27,7 @@ import { plural } from "../groups/parts";
 import { NoPermission } from "../settings/frame";
 import { dropAdmin, makeAdmin } from "./actions";
 import { AddAdmin, AdminsBox } from "./admins";
+import { LookUpPerson } from "./look-up";
 import { NeedsJavaScript } from "./parts";
 import { GrantsTab, PermissionTabs, PrimaryAction } from "./tabs";
 
@@ -63,6 +66,12 @@ export default async function PermissionsPage({
     ? await Promise.all([listGrants(db, term.id), audiences(db, term.id)])
     : [[], new Map<string, string[]>()];
 
+  // Everyone, with or without a sign-in yet: grants reach them either way.
+  const viewer = await getRequestViewer();
+  const profilesOn = await isOn(db, "roster", access);
+  const people =
+    viewer && profilesOn ? (await loadRoster(db, viewer)).members : null;
+
   const adminsTab = tab === "admins" ? await adminsTabData(db, admins) : null;
   const primary = (variant: "primary" | "default", className: string) =>
     adminsTab ? (
@@ -91,6 +100,16 @@ export default async function PermissionsPage({
         Changing tabs and terms, making roles and granting them need JavaScript.
         Turn it on in your browser to use them.
       </NeedsJavaScript>
+      {people && (
+        <LookUpPerson
+          people={people.map((m) => ({
+            id: m.id,
+            name: m.name,
+            initials: m.initials,
+            detail: m.status?.name ?? "",
+          }))}
+        />
+      )}
       <PermissionTabs
         tab={tab}
         counts={{

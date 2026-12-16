@@ -14,24 +14,32 @@ import { can } from "@/server/permissions/check";
 import { loadRoster } from "@/server/members/roster";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
 import {
+  chapterTypes,
   getRequirement,
+  listTargets,
   listTerms,
   requirementTermIds,
+  type Requirement,
 } from "@/server/requirements";
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
-import { KIND_WORDS, outsideCreditLine } from "../figures";
+import { amountFigure, KIND_WORDS, outsideCreditLine } from "../figures";
 import { NeedsJavaScript } from "../needs-javascript";
+import { AdjustmentsBox } from "./adjust";
+import { loadAdjustable, loadAdjustments } from "./adjustments";
 import { AddCredit, CreditTab } from "./credit";
+import { RequirementTabs } from "./tabs";
 
-// One requirement: its header and its Credit tab. There are no Progress or
-// Required amounts tabs yet. Officers with "Set requirements" or "Add credit
-// by hand" see it; only a current term's requirement can be changed.
+// One requirement: its header, its Credit tab and its Required amounts tab
+// (what each account type owes, and members adjusted one by one). There's no
+// Progress tab yet. Officers with "Set requirements" or "Add credit by hand"
+// see it; Required amounts only the first, since it shows why one member's
+// amount was changed. Only a current term's requirement can be changed.
 export const instant = false;
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ term?: string }>;
+  searchParams: Promise<{ term?: string; tab?: string }>;
 };
 
 export default async function RequirementPage({ params, searchParams }: Props) {
@@ -46,7 +54,10 @@ export default async function RequirementPage({ params, searchParams }: Props) {
       </Page>
     );
   }
-  const [{ id }, { term: asked }] = await Promise.all([params, searchParams]);
+  const [{ id }, { term: asked, tab: askedTab }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const [termIds, terms] = await Promise.all([
@@ -64,6 +75,8 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   const term = terms.find((t) => t.id === termId)!;
   const cap = outsideCreditLine(r);
   const canAdd = adds && term.isCurrent;
+  const tab =
+    sets && askedTab === "required-amounts" ? "required-amounts" : "credit";
   const viewer = canAdd ? await getRequestViewer() : null;
   const [credits, { timeZone }, roster] = await Promise.all([
     listCredits(db, { requirementId: r.id, termId: term.id }),
@@ -134,16 +147,115 @@ export default async function RequirementPage({ params, searchParams }: Props) {
           Parts: {r.parts.join(", ")}
         </p>
       )}
-      <CreditTab
-        requirement={requirement}
-        credits={credits.map(({ createdAt, ...c }) => ({
-          ...c,
-          date: formatChapterTime(createdAt, timeZone, "MMM d"),
-        }))}
-        blocked={r.blockHandCredit}
-        canDelete={canAdd}
-        meId={access.memberId}
-      />
+
+      <div className="mt-4">
+        <RequirementTabs
+          tabs={[
+            { value: "credit", label: "Credit", count: credits.length },
+            ...(sets
+              ? [
+                  {
+                    value: "required-amounts" as const,
+                    label: "Required amounts",
+                  },
+                ]
+              : []),
+          ]}
+          value={tab}
+        />
+      </div>
+      {tab === "credit" ? (
+        <CreditTab
+          requirement={requirement}
+          credits={credits.map(({ createdAt, ...c }) => ({
+            ...c,
+            date: formatChapterTime(createdAt, timeZone, "MMM d"),
+          }))}
+          blocked={r.blockHandCredit}
+          canDelete={canAdd}
+          meId={access.memberId}
+        />
+      ) : (
+        <RequiredAmounts
+          requirement={r}
+          viewer={access}
+          editable={term.isCurrent}
+        />
+      )}
     </Page>
+  );
+}
+
+/** What each account type owes, and the members adjusted one by one. */
+async function RequiredAmounts({
+  requirement: r,
+  viewer,
+  editable,
+}: {
+  requirement: Requirement;
+  viewer: { memberId: string };
+  editable: boolean;
+}) {
+  const db = getDb();
+  const [types, targets, adjustments, members] = await Promise.all([
+    chapterTypes(db),
+    listTargets(db, r.id, r.termId),
+    loadAdjustments(db, viewer, r),
+    editable ? loadAdjustable(db, r) : [],
+  ]);
+  const names = new Map(types.map((t) => [t.id, t.name]));
+  return (
+    <div
+      role="tabpanel"
+      aria-label="Required amounts"
+      className="grid gap-4 lg:grid-cols-2 lg:gap-6"
+    >
+      <section className="self-start overflow-hidden rounded-md border border-border-default">
+        <header className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+          <h2 className={TYPE.itemTitle}>By account type</h2>
+          {editable && (
+            <Link
+              href={`/requirements/${r.id}/edit#targets`}
+              className="relative ml-auto text-link before:absolute before:inset-x-0 before:top-1/2 before:min-h-11 before:-translate-y-1/2 hover:underline lg:before:hidden pointer-coarse:before:block"
+            >
+              Edit amounts
+            </Link>
+          )}
+        </header>
+        <ul>
+          {targets.length === 0 && (
+            // Placeholder copy, not yet worded by the designer.
+            <li className="px-4 py-3 text-fg-muted">
+              The chapter has no account types yet.
+            </li>
+          )}
+          {targets.map((t) => (
+            <li
+              key={t.accountTypeId}
+              className="flex items-baseline gap-2 border-t border-border-muted px-4 py-3 first:border-0"
+            >
+              <span className="min-w-0 flex-1">
+                {names.get(t.accountTypeId)}
+              </span>
+              {t.amount === null ? (
+                <span className="text-fg-muted">Doesn&apos;t owe it</span>
+              ) : (
+                <span className="tabular-nums">
+                  {amountFigure(r.kind, t.amount)}
+                  {t.fromAccountTypeId &&
+                    `, from ${names.get(t.fromAccountTypeId)}`}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <AdjustmentsBox
+        requirement={{ id: r.id, name: r.name, kind: r.kind }}
+        adjustments={adjustments}
+        members={members}
+        editable={editable}
+      />
+    </div>
   );
 }
