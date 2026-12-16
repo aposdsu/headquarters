@@ -241,6 +241,21 @@ test("Confirm with no domain set, an admin's position page says to set it first,
         /\/settings\/chapter\/general#workspace-domain$/,
       );
       await expect(domainField(page)).toBeFocused();
+      // Focus isn't enough: a phone's fixed Save bar and tab bar can sit on
+      // top of the field. Asked of the page as it is, without scrolling.
+      await expect
+        .poll(
+          () =>
+            domainField(page).evaluate((field) => {
+              const { x, y, width, height } = field.getBoundingClientRect();
+              return (
+                document.elementFromPoint(x + width / 2, y + height / 2) ===
+                field
+              );
+            }),
+          { message: "nothing covers the focused domain field" },
+        )
+        .toBe(true);
     } finally {
       await position.remove();
     }
