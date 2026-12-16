@@ -14,7 +14,7 @@ export type UploadSettings = {
 
 const MB = 1024 * 1024;
 
-/** The system admin can change these later. */
+/** What uploads use until the system admin saves other values. */
 export const UPLOAD_DEFAULTS: UploadSettings = {
   photo: { longestSide: 1600, quality: 80 },
   graphic: { longestSide: 2048, quality: 92 },
