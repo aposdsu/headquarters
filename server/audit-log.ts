@@ -67,7 +67,7 @@ const legacySystemAdmin = and(
   isNull(auditLog.actorKind),
   isNull(auditLog.actorMemberId),
 )!;
-const actorKindOf = (e: {
+export const actorKindOf = (e: {
   actorKind: ActorKind | null;
   actorMemberId: string | null;
 }): ActorKind => e.actorKind ?? (e.actorMemberId ? "member" : "system-admin");

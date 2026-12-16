@@ -1,7 +1,11 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { getAuth } from "./auth.ts";
 import { getDb } from "./db/index.ts";
-import { canSeeSystemPage } from "./system-access.ts";
+import {
+  canChangeSwitches,
+  canSeeSystemPage,
+  isSwitchesPath,
+} from "./system-access.ts";
 import { systemAdminVisit } from "./system-admin.ts";
 
 const isSystemPage = (pathname: string) =>
@@ -22,12 +26,17 @@ export async function systemGate(
   if (!getSessionCookie(headers)) return "sign-in";
   const { status } = await systemAdminVisit(headers, getDb(), getAuth());
   if (status !== "member") return "pass";
-  // The System page alone is also open to admins the system admin gave it.
-  if (pathname === "/system") {
+  // The System page and Feature switches are also open to admins the system
+  // admin gave them.
+  const allowed =
+    pathname === "/system"
+      ? canSeeSystemPage
+      : isSwitchesPath(pathname)
+        ? canChangeSwitches
+        : null;
+  if (allowed) {
     const session = await getAuth().api.getSession({ headers });
-    if (session && (await canSeeSystemPage(getDb(), session.user.id))) {
-      return "pass";
-    }
+    if (session && (await allowed(getDb(), session.user.id))) return "pass";
   }
   return "not-found";
 }

@@ -72,7 +72,7 @@ async function loadSwitches(db: Database): Promise<Map<string, Switch>> {
 }
 
 /** A feature with no switch row yet: off in production, on in development and previews. */
-function defaultState(): State {
+export function defaultState(): State {
   return process.env.VERCEL_ENV === "production" ? "off" : "everyone";
 }
 

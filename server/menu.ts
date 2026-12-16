@@ -106,6 +106,8 @@ type Entry = MenuItem & {
   adminOnly?: boolean;
   /** Shown to an admin the system admin gave "see the System page". */
   systemPage?: true;
+  /** Shown to an admin the system admin gave "Change feature switches". */
+  switches?: true;
   feature?: Feature;
   /** Left out while this feature is on: a stand-in for when it's off. */
   unless?: Feature;
@@ -236,6 +238,12 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
       },
       { label: "System", href: "/system", icon: "gauge", systemPage: true },
       {
+        label: "Feature switches",
+        href: "/system/feature-switches",
+        icon: "toggle-right",
+        switches: true,
+      },
+      {
         label: "Setup checklist",
         href: "/setup",
         icon: "list-checks",
@@ -269,6 +277,8 @@ export type MenuAccess = {
   isOn: (feature: Feature) => boolean;
   /** An admin the system admin gave "see the System page". */
   canSeeSystemPage?: boolean;
+  /** An admin the system admin gave "Change feature switches". */
+  canChangeSwitches?: boolean;
   /** Setup isn't finished, so the Setup checklist leads the Admin group. */
   setupPending?: boolean;
 };
@@ -293,6 +303,7 @@ export function buildMenu(
           (!e.unless || !access.isOn(e.unless)) &&
           (!e.adminOnly || access.isAdmin) &&
           (!e.systemPage || access.canSeeSystemPage) &&
+          (!e.switches || access.canChangeSwitches) &&
           (!e.anyOf || e.anyOf.some(access.can)),
       )
       .map(({ label, href, icon }) => ({ label, href, icon })),
@@ -452,9 +463,12 @@ const WAY_BACK: readonly { from: string; to: Page }[] = [
  * isn't, since signed out it's the sign-in screen.
  */
 export function isSignedInPath(pathname: string): boolean {
-  // The System page is the system admin's too, and its sign-in lives under
-  // it: the system gate decides those requests, not this check.
-  const items = MENU.flatMap((g) => g.items).filter((e) => !e.systemPage);
+  // The System page and Feature switches are the system admin's too, whose
+  // sign-in lives under /system: the system gate decides those requests, not
+  // this check.
+  const items = MENU.flatMap((g) => g.items).filter(
+    (e) => !e.systemPage && !e.switches,
+  );
   return [...items, ...OTHER_TOP_LEVEL].some(
     ({ href }) =>
       href !== "/" && (pathname === href || pathname.startsWith(`${href}/`)),

@@ -1,6 +1,6 @@
 "use client";
 
-import { Briefcase, Check, Search, Users, X } from "lucide-react";
+import { Briefcase, Check, IdCard, Search, Users, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -57,7 +57,13 @@ function PickAvatar({
   }
   return (
     <SquareAvatar
-      icon={kind === "position" ? Briefcase : Users}
+      icon={
+        kind === "position"
+          ? Briefcase
+          : kind === "account-type"
+            ? IdCard
+            : Users
+      }
       size={small ? 24 : 32}
       className={small ? undefined : "lg:size-6"}
     />
@@ -429,17 +435,13 @@ export function ChosenList({
           key={m.id}
           className="flex min-h-14 items-center gap-3 border-border-muted px-4 not-first:border-t lg:min-h-11 lg:gap-2"
         >
-          <MemberAvatar
-            initials={m.initials}
-            size={32}
-            className="lg:size-6 lg:text-xs"
-          />
+          <PickAvatar m={m} />
           <span className="min-w-0 flex-1">
             <span className={cn(TYPE.itemTitle, "block truncate")}>
               {m.name}
             </span>
             <span className={cn("block text-fg-muted", TYPE.small)}>
-              {detail ? m.detail : "Member"}
+              {detail || m.kind ? m.detail : "Member"}
             </span>
           </span>
           <Button
