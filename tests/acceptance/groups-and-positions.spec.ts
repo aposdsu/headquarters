@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
+import { shortDate } from "../../lib/term-dates.ts";
+import { seedTermsOn } from "../../server/db/seed.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -34,6 +37,11 @@ import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 // dialogs (or alert dialogs) with the buttons named in the design.
 
 needsDatabase();
+
+// The seed moves the current term's last day (and, once it has to, next term) so
+// that term covers today.
+const seeded = seedTermsOn(chapterToday("America/Los_Angeles"));
+const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
 
 const dialog = (page: Page) =>
   page.getByRole("dialog").or(page.getByRole("alertdialog")).first();
@@ -460,7 +468,7 @@ test("Confirm an admin adds a member to a position's next term holders from its 
   ).toBeVisible();
   await expect(
     page.getByText(
-      "They get the position's permissions on Jan 19. Fall 2026 holders keep theirs until Dec 18.",
+      `They get the position's permissions on ${monthDay(seeded.spring2027.startsOn)}. Fall 2026 holders keep theirs until ${monthDay(seeded.fall2026.endsOn)}.`,
     ),
   ).toBeVisible();
   await expect(
