@@ -25,6 +25,8 @@
 //       storage alerts once per level per month.
 //   server/actions/alert-settings.ts
 //     saveAlertSettings(db, { meter, ...Alert }) (defineSystemAction)
+//     saveAdvisorEmail(db, { email }) (defineSystemAction
+//       "system.advisor-email"; an empty email removes the advisorEmail row)
 //   server/actions/upload-settings.ts
 //     saveUploadSettings(db, UploadSettings) (defineSystemAction; caps in bytes)
 //   server/storage/files.ts
@@ -226,6 +228,65 @@ describe("Alert settings", () => {
     }
     const { getAlertSettings } = await load("@root/server/meter-alerts.ts");
     expect((await getAlertSettings(w.db)).jobs.on).toBe(false);
+  });
+});
+
+describe("The advisor's email", () => {
+  async function advisor() {
+    const w = await world();
+    const { saveAdvisorEmail } = await load(
+      "@root/server/actions/alert-settings.ts",
+    );
+    return {
+      ...w,
+      saveAdvisor: (email: string) => saveAdvisorEmail(w.db, { email }),
+      stored: async () =>
+        (await w.db.select().from(w.s.chapterSettings))
+          .filter((r: { name: string }) => r.name === "advisorEmail")
+          .map((r: { value: string }) => r.value),
+      audit: async () =>
+        (await w.db.select().from(w.s.auditLog)).filter(
+          (r: { action: string }) => r.action === "system.advisor-email",
+        ),
+    };
+  }
+
+  it("Confirm the next alert to the advisor goes to a newly saved address, and the audit log records each change", async () => {
+    const w = await advisor();
+    await w.save({ meter: "jobs", me: false, advisor: true });
+    expect(await w.saveAdvisor("new-advisor@example.test")).toMatchObject({
+      ok: true,
+    });
+    await w.jobs("2027-02-20", 900);
+    await w.sweep("2027-02-20T11:00:00Z");
+    expect(w.sentTo()).toEqual(["new-advisor@example.test"]);
+    expect(await w.audit()).toMatchObject([{ actorKind: "system-admin" }]);
+
+    await w.saveAdvisor("later-advisor@example.test");
+    expect(await w.stored()).toEqual(["later-advisor@example.test"]);
+    expect(await w.audit()).toHaveLength(2);
+  });
+
+  it("Confirm HQ refuses an advisor email that isn't an email address and keeps the old one", async () => {
+    const w = await advisor();
+    const result = await w.saveAdvisor("not-an-email");
+    expect(result).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(JSON.stringify(result.fieldErrors)).toContain(
+      "Enter an email address, like name@example.com.",
+    );
+    expect(await w.stored()).toEqual([ADVISOR]);
+    expect(await w.audit()).toEqual([]);
+  });
+
+  it("Confirm clearing the advisor email removes it, records it and sends the advisor nothing", async () => {
+    const w = await advisor();
+    await w.save({ meter: "jobs", advisor: true });
+    expect(await w.saveAdvisor("")).toMatchObject({ ok: true });
+    expect(await w.stored()).toEqual([]);
+    expect(await w.audit()).toHaveLength(1);
+    await w.jobs("2027-02-20", 900);
+    await w.sweep("2027-02-20T11:00:00Z");
+    expect(w.sentTo()).toEqual([ADMIN]);
   });
 });
 
