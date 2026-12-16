@@ -2,7 +2,7 @@ import { z } from "zod";
 import { can, loadAccess } from "../permissions/check.ts";
 import { memberProgress } from "../progress.ts";
 import { currentTerm } from "../requirements.ts";
-import { defineRead, Forbidden, NotFound } from "./define.ts";
+import { defineRead, Forbidden } from "./define.ts";
 
 /**
  * A member's progress (see memberProgress), for the current term when no
@@ -24,8 +24,10 @@ export const viewMemberProgress = defineRead({
         throw new Forbidden();
       }
     }
+    // With no current term nobody owes anything yet.
     const termId = input.termId ?? (await currentTerm(db))?.id;
-    if (!termId) throw new NotFound("The current term");
-    return memberProgress(db, { memberId: input.memberId, termId });
+    return termId
+      ? memberProgress(db, { memberId: input.memberId, termId })
+      : [];
   },
 });
