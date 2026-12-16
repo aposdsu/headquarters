@@ -60,7 +60,7 @@ class Refused extends Error {
 }
 
 /**
- * Saves General: the name, time zone and color, then the logo when it
+ * Saves General: the chapter's settings fields, then the logo when it
  * changed (`logoFileId` is a new upload, or null to remove the logo). One
  * transaction, so a refused logo leaves nothing saved, its upload included.
  */

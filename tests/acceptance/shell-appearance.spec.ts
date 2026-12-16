@@ -2,6 +2,7 @@ import { signIn } from "../support/auth";
 import { getDb } from "../../server/db/index.ts";
 import { chapterSettings } from "../../server/db/schema.ts";
 import { test, expect } from "../support/test";
+import { holdChapterSettings } from "./chapter-settings-helpers";
 import { SEEDED, needsDatabase, isPhone, click, shot } from "./shell-helpers";
 
 // Dark mode, and the chapter's name and color in the shell.
@@ -54,6 +55,8 @@ test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU HQ in t
   context,
   page,
 }, testInfo) => {
+  // Another spec saves the General form, which would put the old name back.
+  const release = await holdChapterSettings(testInfo, "shared");
   const color = { hex: "#0057B8", rgb: "rgb(0, 87, 184)" };
   const db = getDb();
   for (const [name, value] of [
@@ -98,4 +101,5 @@ test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU HQ in t
   }, color.rgb);
   expect(used, "the chapter's color is on the page").toBe(true);
   await shot(page, testInfo, "chapter-name-and-color");
+  await release();
 });
