@@ -356,7 +356,7 @@ test("Confirm the system admin sees the email, background jobs, file storage and
       "aria-valuetext",
       /Jobs run today, 40 of 1,000 used, within limit/,
     );
-    await expect(jobs.getByText(/Resets \d{1,2}:00 [AP]M/)).toBeVisible();
+    await expect(jobs.getByText(/Resets at \d{1,2}:00 [AP]M/)).toBeVisible();
 
     const storage = box(page, "File storage");
     await expect(storage.getByText("Cloudflare R2 free plan")).toBeVisible();
