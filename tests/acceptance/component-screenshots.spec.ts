@@ -1,13 +1,12 @@
 import { spawnSync } from "node:child_process";
 import {
-  copyFileSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, expect } from "../support/test";
@@ -59,11 +58,21 @@ async function loadConfig() {
   };
 }
 
-function runShots(args: string[], configFile = CONFIG) {
+function runShots(
+  args: string[],
+  configFile = CONFIG,
+  env: Record<string, string> = {},
+) {
   const r = spawnSync(
     "pnpm",
     ["exec", "playwright", "test", "--config", `"${configFile}"`, ...args],
-    { cwd: ROOT, shell: true, encoding: "utf8", timeout: 300_000 },
+    {
+      cwd: ROOT,
+      shell: true,
+      encoding: "utf8",
+      timeout: 300_000,
+      env: { ...process.env, ...env },
+    },
   );
   return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 }
@@ -116,46 +125,58 @@ test.describe("Component screenshot tests", () => {
   test("Confirm CI runs the screenshot tests", async () => {
     const ci = read(".github", "workflows", "ci.yml");
     expect(ci).toMatch(/playwright\.screenshots\.config\.ts|pnpm screenshots/);
+    // Comparing, never rewriting: an updating run passes whatever changed.
+    expect(ci).not.toMatch(/screenshots:update|--update-snapshots/);
+    const { scripts } = JSON.parse(read("package.json")) as {
+      scripts: Record<string, string>;
+    };
+    expect(scripts.screenshots).not.toMatch(/--update-snapshots/);
     expect(ci).not.toMatch(/continue-on-error:\s*true/);
   });
 
-  // Linux only: the saved pictures are Linux pictures.
+  // The saved pictures are compared by CI's screenshots job, so the suite isn't
+  // run again here. A throwaway picture of a made-up box, taken and compared
+  // with the screenshot settings, shows that those settings catch a change.
   test("Confirm a change to a component's look fails the screenshot test and shows the difference", async ({}, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "run once");
-    test.skip(process.platform !== "linux", REASON);
-    const config = await loadConfig();
-    expect(config).toBeTruthy();
-
-    // Stand-in for a changed look: expect the dark picture where the light one
-    // should be, using a temporary snapshot folder and config.
+    const pw = JSON.stringify(
+      createRequire(CONFIG).resolve("@playwright/test"),
+    );
     const tmp = mkdtempSync(path.join(tmpdir(), "shots-diff-"));
-    const snaps = path.join(tmp, "snaps");
-    mkdirSync(snaps);
-    const pictures = walk(SHOTS).filter((f) => f.endsWith("-linux.png"));
-    const dark = pictures.find((f) => f.endsWith("-dark-linux.png"));
-    expect(dark, "a saved dark picture").toBeTruthy();
-    for (const f of pictures) {
-      const name = path.basename(f).replace(/-linux\.png$/, ".png");
-      copyFileSync(name.includes("-light") ? dark! : f, path.join(snaps, name));
-    }
+    writeFileSync(
+      path.join(tmp, "box.spec.js"),
+      `const { test, expect } = require(${pw});
+test("box", async ({ page }) => {
+  await page.setContent('<div style="width:200px;height:100px;background:' + process.env.BOX_COLOR + '"></div>');
+  await expect(page.locator("div")).toHaveScreenshot("box.png");
+});
+`,
+    );
     const tmpConfig = path.join(tmp, "playwright.changed.config.ts");
     writeFileSync(
       tmpConfig,
       `import base from ${JSON.stringify(CONFIG.replaceAll("\\", "/"))};
 export default {
   ...base,
-  testDir: ${JSON.stringify(path.join(ROOT, "tests", "screenshots"))},
+  testDir: ${JSON.stringify(tmp)},
+  testMatch: "*.spec.js",
   outputDir: ${JSON.stringify(path.join(tmp, "out"))},
-  snapshotPathTemplate: ${JSON.stringify(snaps.replaceAll("\\", "/") + "/{arg}-{projectName}{ext}")},
-  updateSnapshots: "none",
+  snapshotPathTemplate: ${JSON.stringify(tmp.replaceAll("\\", "/") + "/{arg}-{projectName}{ext}")},
   reporter: "line",
-  webServer: base.webServer && { ...(base.webServer as object), cwd: ${JSON.stringify(ROOT)} },
+  webServer: undefined,
 };
 `,
     );
-    const r = runShots([], tmpConfig);
-    expect(r.code, r.out).not.toBe(0);
-    expect(r.out).toMatch(
+    const shoot = (color: string, ...args: string[]) =>
+      runShots(["--project=light", ...args], tmpConfig, { BOX_COLOR: color });
+
+    const saved = shoot("white", "--update-snapshots");
+    expect(saved.code, saved.out).toBe(0);
+    const same = shoot("white");
+    expect(same.code, same.out).toBe(0);
+    const changed = shoot("black");
+    expect(changed.code, changed.out).not.toBe(0);
+    expect(changed.out).toMatch(
       /Screenshot comparison failed|pixels .* are different/i,
     );
     expect(
