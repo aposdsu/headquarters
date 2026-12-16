@@ -118,7 +118,11 @@ export const dashedLines = (page: Page) =>
 /** Chooses a member in a picker, whether it opens a popover or a sheet. */
 export async function pick(page: Page, field: RegExp, person: Person) {
   await click(page.getByRole("combobox", { name: field }).last());
-  await page.keyboard.type(person.last);
+  // On a phone the sheet opens with focus on its Close button, so type into
+  // the sheet's own search field when there is one.
+  const sheetSearch = page.getByRole("dialog").getByRole("combobox");
+  if (await sheetSearch.count()) await sheetSearch.last().fill(person.last);
+  else await page.keyboard.type(person.last);
   await click(
     page.getByRole("option", { name: new RegExp(person.last) }).first(),
   );
