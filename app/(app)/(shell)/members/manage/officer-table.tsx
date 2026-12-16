@@ -678,7 +678,7 @@ export function OfficerTableView({
                     scope="col"
                     aria-label="Name"
                     aria-sort={ariaSort("name")}
-                    className="h-9 px-4 font-semibold max-md:sticky max-md:left-0 max-md:z-10 max-md:bg-canvas-subtle"
+                    className="sticky left-0 z-10 h-9 bg-canvas-subtle px-4 font-semibold"
                   >
                     <span className="flex items-center gap-3">
                       {selecting && !tablet && tickAll}
@@ -710,7 +710,7 @@ export function OfficerTableView({
                     className="h-11 border-b border-border-muted last:border-b-0"
                   >
                     {selecting && tablet && <td className="px-4">{tick(m)}</td>}
-                    <td className="px-4 py-1 max-md:sticky max-md:left-0 max-md:z-10 max-md:bg-canvas">
+                    <td className="sticky left-0 z-10 bg-canvas px-4 py-1">
                       <span className="flex items-center gap-2 max-md:w-52">
                         {selecting && !tablet && tick(m)}
                         <MemberAvatar

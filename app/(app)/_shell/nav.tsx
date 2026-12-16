@@ -88,12 +88,19 @@ export function useShell(): Shell {
 /** The current page is the menu page with the longest address that starts it. */
 export function useCurrentHref(): string | null {
   const pathname = usePathname();
-  const hrefs = useShell()
+  const all = useShell()
     .menu.flatMap((g) => g.items)
-    .map((i) => i.href)
-    .filter(
-      (h) => h === pathname || (h !== "/" && pathname.startsWith(`${h}/`)),
-    );
+    .map((i) => i.href);
+  // Membership's other pages aren't below its address, but they are part of
+  // it, not of Members.
+  const path =
+    all.includes("/members/manage") &&
+    /^\/members\/(invitations|import)(\/|$)/.test(pathname)
+      ? "/members/manage"
+      : pathname;
+  const hrefs = all.filter(
+    (h) => h === path || (h !== "/" && path.startsWith(`${h}/`)),
+  );
   return hrefs.sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
