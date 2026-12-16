@@ -373,94 +373,94 @@ export function CreditTab({
                 </Button>
               </div>
             ) : (
-              <>
-                <ul className="overflow-hidden rounded-md border border-border-default lg:hidden">
-                  {shown.map((c) => (
-                    <li
-                      key={c.id}
-                      className="flex gap-3 border-t border-border-muted px-4 py-3 first:border-0"
-                    >
-                      <MemberAvatar initials={c.memberInitials} size={32} />
-                      <div className="min-w-0 flex-1">
-                        <p className={TYPE.itemTitle}>{c.memberName}</p>
-                        <p className={cn("text-fg-muted", TYPE.small)}>
-                          {from(c)} · {c.date}
-                          {c.partName && ` · ${c.partName}`}
-                        </p>
-                        {c.note && <p className={TYPE.body}>{c.note}</p>}
-                        {over(c) && (
-                          <p className={cn("text-attention-fg", TYPE.small)}>
-                            {over(c)}
-                          </p>
-                        )}
-                      </div>
-                      <span className="tabular-nums">{fig(c.amount)}</span>
-                      {more(c)}
-                    </li>
-                  ))}
-                </ul>
-                <div className="hidden overflow-hidden rounded-md border border-border-default lg:block">
-                  <table className="w-full text-left">
-                    <thead className="bg-canvas-subtle">
-                      <tr className={cn("text-fg-muted", TYPE.small)}>
-                        <th className="px-4 py-2 font-semibold">Member</th>
-                        <th className="px-4 py-2 text-right font-semibold">
-                          Amount
-                        </th>
-                        {r.parts.length > 0 && (
-                          <th className="px-4 py-2 font-semibold">Part</th>
-                        )}
-                        <th className="px-4 py-2 font-semibold">From</th>
-                        <th className="px-4 py-2 font-semibold">Note</th>
-                        <th className="px-4 py-2 font-semibold">Date</th>
-                        <th className="w-8">
-                          <span className="sr-only">Actions</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shown.map((c) => (
-                        <tr
-                          key={c.id}
-                          className="border-t border-border-muted align-top"
-                        >
-                          <td className="px-4 py-2">
-                            <span className="flex items-center gap-2">
-                              <MemberAvatar
-                                initials={c.memberInitials}
-                                size={24}
-                              />
-                              {c.memberName}
-                            </span>
-                          </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
-                            {fig(c.amount)}
-                            {over(c) && (
-                              <span
-                                className={cn(
-                                  "block text-attention-fg",
-                                  TYPE.small,
+              // One table for every width, so each credit has one "…"
+              // button: phones show the member cell's own lines, the
+              // amount and "…"; desktop shows every column.
+              <div className="overflow-hidden rounded-md border border-border-default">
+                <table className="w-full text-left">
+                  <thead className="bg-canvas-subtle max-lg:hidden">
+                    <tr className={cn("text-fg-muted", TYPE.small)}>
+                      <th className="px-4 py-2 font-semibold">Member</th>
+                      <th className="px-4 py-2 text-right font-semibold">
+                        Amount
+                      </th>
+                      {r.parts.length > 0 && (
+                        <th className="px-4 py-2 font-semibold">Part</th>
+                      )}
+                      <th className="px-4 py-2 font-semibold">From</th>
+                      <th className="px-4 py-2 font-semibold">Note</th>
+                      <th className="px-4 py-2 font-semibold">Date</th>
+                      <th className="w-8">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map((c) => (
+                      <tr
+                        key={c.id}
+                        className="border-t border-border-muted align-top first:border-0 lg:first:border-t"
+                      >
+                        <td className="py-3 pl-4 lg:px-4 lg:py-2">
+                          <div className="flex gap-3 lg:items-center lg:gap-2">
+                            <MemberAvatar
+                              initials={c.memberInitials}
+                              size={32}
+                              className="lg:size-6 lg:text-xs"
+                            />
+                            <div className="min-w-0">
+                              <p className="max-lg:font-semibold">
+                                {c.memberName}
+                              </p>
+                              <div className="lg:hidden">
+                                <p className={cn("text-fg-muted", TYPE.small)}>
+                                  {from(c)} · {c.date}
+                                  {c.partName && ` · ${c.partName}`}
+                                </p>
+                                {c.note && <p>{c.note}</p>}
+                                {over(c) && (
+                                  <p
+                                    className={cn(
+                                      "text-attention-fg",
+                                      TYPE.small,
+                                    )}
+                                  >
+                                    {over(c)}
+                                  </p>
                                 )}
-                              >
-                                {over(c)}
-                              </span>
-                            )}
-                          </td>
-                          {r.parts.length > 0 && (
-                            <td className="px-4 py-2">{c.partName}</td>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums lg:py-2">
+                          {fig(c.amount)}
+                          {over(c) && (
+                            <span
+                              className={cn(
+                                "block text-attention-fg max-lg:hidden",
+                                TYPE.small,
+                              )}
+                            >
+                              {over(c)}
+                            </span>
                           )}
-                          <td className="px-4 py-2">{from(c)}</td>
-                          <td className="px-4 py-2">{c.note}</td>
-                          <td className="px-4 py-2 whitespace-nowrap">
-                            {c.date}
+                        </td>
+                        {r.parts.length > 0 && (
+                          <td className="px-4 py-2 max-lg:hidden">
+                            {c.partName}
                           </td>
-                          <td className="py-1 pr-2">{more(c)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
+                        )}
+                        <td className="px-4 py-2 max-lg:hidden">{from(c)}</td>
+                        <td className="px-4 py-2 max-lg:hidden">{c.note}</td>
+                        <td className="px-4 py-2 whitespace-nowrap max-lg:hidden">
+                          {c.date}
+                        </td>
+                        <td className="w-8 py-1 pr-2 max-lg:py-2">{more(c)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </>
         )}
