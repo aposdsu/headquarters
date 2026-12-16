@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Affected } from "@/app/(app)/(shell)/groups/parts";
 import {
   MemberPicker,
+  MemberSearch,
   PickOne,
   type PickableMember,
 } from "@/components/member-picker";
@@ -123,6 +124,24 @@ export function GroupsExamples() {
             },
             { label: "4 positions · 6 holders · 2 grants" },
           ]}
+        />
+      </div>
+      <div data-testid="pick-one-disabled" className="max-w-[480px]">
+        <MemberSearch
+          members={[
+            {
+              id: "me",
+              name: "Priya Raman",
+              initials: "PR",
+              detail: "You can't add credit for yourself.",
+              disabled: true,
+            },
+            ...MEMBERS,
+          ]}
+          chosen={[]}
+          onToggle={() => {}}
+          label="Search members"
+          single
         />
       </div>
     </>

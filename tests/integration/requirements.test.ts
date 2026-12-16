@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { addCredit } from "@/server/actions/credit.ts";
 import {
   createRequirement,
   deleteRequirement,
@@ -199,4 +200,35 @@ it("refuses to delete a term that requirements are set for, saying so, instead o
   if (r.ok || r.error !== "invalid-input") return;
   expect(r.fieldErrors.termId?.[0]).toContain("1 requirements");
   expect(await listRequirements(t.db, termId)).toHaveLength(1);
+});
+
+it("adds credit sent twice with the same id once, with one audit entry", async () => {
+  const requirementId = await make({ cap: "5h" });
+  const [student] = await t.db
+    .insert(members)
+    .values({ firstName: "Jordan", lastName: "Lee" })
+    .returning();
+  const input = {
+    id: "0b0c4a52-3c1f-4b57-9c52-4d0b2a1f7a10",
+    requirementId,
+    memberId: student.id,
+    amount: "6h",
+    note: "Tutoring",
+  };
+  const first = await addCredit(t.db, actor, input);
+  const again = await addCredit(t.db, actor, input);
+  expect(first).toMatchObject({
+    ok: true,
+    data: { entered: 360, counted: 300 },
+  });
+  expect(again).toMatchObject({
+    ok: true,
+    data: { entered: 360, counted: 300 },
+  });
+  expect(await t.db.select().from(credits)).toHaveLength(1);
+  const entries = await t.db
+    .select()
+    .from(auditLog)
+    .where(eq(auditLog.recordId, input.id));
+  expect(entries).toHaveLength(1);
 });

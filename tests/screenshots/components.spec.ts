@@ -326,3 +326,15 @@ test("checklist: done, next, waiting and optional steps", async ({ page }) => {
   await page.goto("/test/components");
   await expect(page.getByTestId("checklist")).toHaveScreenshot("checklist.png");
 });
+
+for (const id of [
+  "family-tree-diagram",
+  "family-tree-path",
+  "family-tree-rows",
+  "family-tree-person",
+]) {
+  test(`family tree: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/family-tree");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}

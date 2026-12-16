@@ -65,6 +65,9 @@ export function FormButtons({
   return (
     <>
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
+      {/* The bar's room at the end of the page, so the form's last field can
+          scroll clear of it. */}
+      <div aria-hidden className="h-[69px] lg:hidden" />
       <div
         className={cn(
           "fixed inset-x-0 z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 md:px-6 lg:hidden",

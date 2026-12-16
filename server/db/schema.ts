@@ -1203,3 +1203,52 @@ export const officerTableViews = pgTable("officer_table_views", {
     .notNull()
     .default([]),
 });
+
+// The family tree. A family holds lines; a line is a member with no official
+// big and everyone below them through official links, so only who is whose big
+// and which family each line is in are stored.
+
+export const families = pgTable(
+  "families",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [uniqueIndex("families_name_unique").on(sql`lower(${t.name})`)],
+);
+
+export const familyLinks = pgTable(
+  "family_links",
+  {
+    bigId: uuid("big_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    littleId: uuid("little_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // An unofficial link is drawn, but changes neither family nor line.
+    official: boolean("official").notNull().default(true),
+    // The order links were made in: a member's line is that of their first
+    // official big.
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.bigId, t.littleId] }),
+    index("family_links_little_idx").on(t.littleId),
+    check("family_links_not_self", sql`${t.bigId} <> ${t.littleId}`),
+  ],
+);
+
+/** The family a line is in, by the member who starts it. No row: No family. */
+export const lineFamilies = pgTable("line_families", {
+  rootId: uuid("root_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  familyId: uuid("family_id")
+    .notNull()
+    .references(() => families.id, { onDelete: "cascade" }),
+});
