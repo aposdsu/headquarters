@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { test, expect } from "../support/test";
+import { expect } from "../support/test";
+import { test } from "./upload-settings-helpers";
 import type { Page } from "@playwright/test";
 
 // HQ shrinks an image in the browser with the canvas before it leaves the

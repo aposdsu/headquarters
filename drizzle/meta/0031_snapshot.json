@@ -1,5 +1,5 @@
 {
-  "id": "3fbd02b6-86cc-4146-932b-93fcbb9e2c2a",
+  "id": "1658b462-2b52-4b0d-8ca7-5bf4b4cc6c5f",
   "prevId": "5873f29d-1eda-4c7c-bd59-5015e3e20838",
   "version": "7",
   "dialect": "postgresql",
@@ -40,19 +40,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "graduation_place": {
-          "name": "graduation_place",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "graduates_to": {
-          "name": "graduates_to",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "deleted_at": {
           "name": "deleted_at",
@@ -294,6 +281,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "actor_kind": {
+          "name": "actor_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "action": {
           "name": "action",
           "type": "text",
@@ -377,7 +370,16 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "audit_log_actor_kind": {
+          "name": "audit_log_actor_kind",
+          "value": "\"audit_log\".\"actor_kind\" in ('member', 'system-admin', 'developer', 'hq')"
+        },
+        "audit_log_actor_matches": {
+          "name": "audit_log_actor_matches",
+          "value": "\"audit_log\".\"actor_kind\" is null or (\"audit_log\".\"actor_kind\" = 'member') = (\"audit_log\".\"actor_member_id\" is not null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.backups": {

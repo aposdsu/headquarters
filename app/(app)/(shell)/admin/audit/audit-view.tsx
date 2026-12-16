@@ -1,6 +1,13 @@
 "use client";
 
-import { ChevronRight, Shield, SlidersHorizontal } from "lucide-react";
+import {
+  ChevronRight,
+  Cog,
+  Shield,
+  SlidersHorizontal,
+  UserCog,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
@@ -12,7 +19,7 @@ import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useHydrated, useMedia, TABLET_UP } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
-import { DATE_CHOICES, KINDS } from "@/server/audit-kinds";
+import { DATE_CHOICES, KINDS, type ActorKind } from "@/server/audit-kinds";
 
 // The audit log's screen: filters kept in the address, then a table on tablet
 // and desktop or rows on phones. It only reads; a record's link opens the record.
@@ -20,8 +27,10 @@ import { DATE_CHOICES, KINDS } from "@/server/audit-kinds";
 export type Row = {
   id: string;
   when: string;
-  /** Null for a change a developer made, shown as "System admin". */
-  who: { name: string; initials: string } | null;
+  /** The member who made the change, or who did if no member did. */
+  who:
+    | { kind: "member"; name: string; initials: string }
+    | { kind: Exclude<ActorKind, "member"> };
   summary: string;
   recordKind: string;
   recordName: string;
@@ -45,17 +54,29 @@ const NO_FILTERS: Filters = {
 };
 // The most a phone's "Show more" loads; the server stops at the same number.
 const MOST_ON_A_PHONE = 500;
-const SYSTEM_ADMIN_NAME = "System admin";
+// Who made a change when no member did, each with its own square.
+const NOT_A_MEMBER: Record<
+  Exclude<ActorKind, "member">,
+  { name: string; Icon: LucideIcon }
+> = {
+  "system-admin": { name: "System admin", Icon: Shield },
+  developer: { name: "A developer", Icon: UserCog },
+  hq: { name: "HQ", Icon: Cog },
+};
 const box = "overflow-hidden rounded-md border border-border-default bg-canvas";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Who({ who, size }: { who: Row["who"]; size: 24 | 32 }) {
-  return who ? (
-    <>
-      <MemberAvatar initials={who.initials} size={size} />
-      {who.name}
-    </>
-  ) : (
+  if (who.kind === "member") {
+    return (
+      <>
+        <MemberAvatar initials={who.initials} size={size} />
+        {who.name}
+      </>
+    );
+  }
+  const { name, Icon } = NOT_A_MEMBER[who.kind];
+  return (
     <>
       <span
         aria-hidden
@@ -64,9 +85,9 @@ function Who({ who, size }: { who: Row["who"]; size: 24 | 32 }) {
           size === 24 ? "size-6" : "size-8",
         )}
       >
-        <Shield className="size-4" />
+        <Icon className="size-4" />
       </span>
-      {SYSTEM_ADMIN_NAME}
+      {name}
     </>
   );
 }

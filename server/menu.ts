@@ -429,6 +429,7 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
 const SETTINGS_FORMS: readonly Page[] = [
   { label: "Account", href: "/settings/account" },
   { label: "Account types", href: "/settings/chapter/account-types" },
+  { label: "Alerts", href: "/system/settings/alerts" },
 ];
 
 /**

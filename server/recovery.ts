@@ -3,11 +3,11 @@ import { and, eq, like } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import { createAccount } from "./accounts.ts";
+import { recordAudit } from "./audit-record.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   accounts,
-  auditLog,
   sessions,
   signInMethods,
   twoFactors,
@@ -92,16 +92,19 @@ export async function recoverSystemAdmin(
         .update(accounts)
         .set({ twoFactorEnabled: false, updatedAt: at })
         .where(eq(accounts.id, id));
-      await tx.insert(auditLog).values({
+      await recordAudit(
+        tx,
+        "developer",
+        {
+          action: "system-admin.reset",
+          summary:
+            "The recovery command reset the system admin login's password and two-step sign-in",
+          recordType: "account",
+          recordId: id,
+          recordName: NAME,
+        },
         at,
-        actorMemberId: null,
-        action: "system-admin.reset",
-        summary:
-          "The recovery command reset the system admin login's password and two-step sign-in",
-        recordType: "account",
-        recordId: id,
-        recordName: NAME,
-      });
+      );
       return { accountId: id, email: existing.email, password, created: false };
     }
 
@@ -135,15 +138,18 @@ export async function recoverSystemAdmin(
       .update(accounts)
       .set({ isSystemAdmin: true })
       .where(eq(accounts.id, id));
-    await tx.insert(auditLog).values({
+    await recordAudit(
+      tx,
+      "developer",
+      {
+        action: "system-admin.create",
+        summary: "The recovery command created the system admin login",
+        recordType: "account",
+        recordId: id,
+        recordName: NAME,
+      },
       at,
-      actorMemberId: null,
-      action: "system-admin.create",
-      summary: "The recovery command created the system admin login",
-      recordType: "account",
-      recordId: id,
-      recordName: NAME,
-    });
+    );
     return {
       accountId: id,
       email: email.data.toLowerCase(),

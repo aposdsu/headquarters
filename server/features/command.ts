@@ -1,9 +1,9 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { recordAudit } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
-  auditLog,
   featureSwitchAudience,
   featureSwitches,
   groups,
@@ -277,14 +277,17 @@ export async function changeSwitch(
         : state === "off"
           ? "off"
           : `on for some people (${targets.map((t) => t.name).join(", ")})`;
-    await tx.insert(auditLog).values({
+    await recordAudit(
+      tx,
+      "developer",
+      {
+        action: "feature-switches.change",
+        summary: `A developer turned ${label} ${result}`,
+        recordType: "feature-switch",
+        recordId: name,
+        recordName: label,
+      },
       at,
-      actorMemberId: null,
-      action: "feature-switches.change",
-      summary: `A developer turned ${label} ${result}`,
-      recordType: "feature-switch",
-      recordId: name,
-      recordName: label,
-    });
+    );
   });
 }

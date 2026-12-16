@@ -27,7 +27,7 @@ colors:
   attention-fg: "#9A6700"
   attention-fg-dark: "#D29922"
   danger-fg: "#D1242F"
-  danger-fg-dark: "#F85149"
+  danger-fg-dark: "#FF6A69"
   done-fg: "#8250DF"
   done-fg-dark: "#AB7DF8"
   button-primary: "#1F883D"
@@ -484,9 +484,11 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Attention text | Canvas | 4.87 | 7.50 |
 | Attention text | Subtle canvas | 4.57 | 6.86 |
 | Attention text (`attention-subtle-fg` light, `attention-fg` dark) | Attention muted | 6.58 | 6.33 |
-| Danger text | Canvas | 5.24 | 5.65 |
-| Danger text | Subtle canvas | 4.93 | 5.16 |
-| Danger text | Danger muted | 4.57 | 5.14 |
+| Danger text | Canvas | 5.24 | 6.77 |
+| Danger text | Subtle canvas | 4.93 | 6.20 |
+| Danger text | Danger muted | 4.57 | 6.17 |
+| Danger text (the danger outline button) | Default button | 4.93 | 5.33 |
+| Danger text (the danger outline button hovered, a danger menu item selected) | Control hover | 4.67 | 5.03 |
 | Done text | Canvas | 5.05 | 6.33 |
 | Done text | Subtle canvas | 4.74 | 5.79 |
 | Default text | Accent / success / attention / danger muted | 13.89 / 14.19 / 14.66 / 13.78 | 15.53 / 14.60 / 14.68 / 15.84 |
@@ -519,7 +521,7 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Meter, upload and step fill (`accent-emphasis`, UI) | Progress track | 4.10 | 3.03 |
 | Selected segment border (UI): `border-field` light, `fg-muted` dark | Control hover | 3.07 | 4.82 |
 | Approved segment border (`success-fg`, UI) | Control hover | 4.52 | 5.53 |
-| Rejected segment border (`danger-fg`, UI) | Control hover | 4.67 | 4.19 |
+| Rejected segment border (`danger-fg`, UI) | Control hover | 4.67 | 5.03 |
 | QR code (`#1F2328` on white in both modes) | White | 15.80 | 15.80 |
 
 Two exceptions are on purpose:
@@ -647,9 +649,9 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   The chapter reorders and hides pages within groups 1 to 3 (see Chapter settings › Menu); a page never moves to another group.
 - **The menu drawer** (phones; Kingsley, 2026-12-09) holds every destination, like the desktop sidebar. It slides in from the left over everything (app bar and tab bar included): up to 320px wide and never more than 85% of the screen, the screen's full height, `canvas`, 12px radius on its right corners, the overlay shadow and backdrop.
   - **Opening it:** the menu button only (Kingsley, 2026-12-09). There's no swipe in from the screen's edge: on Android and on iPhones, in the browser and installed to the home screen, that edge swipe is the phone's own Back gesture, and a web page can't take it over.
-  - **Closing it:** a swipe left on it (it starts inside the drawer, so it never clashes with Back), the backdrop, the x, Escape, Back, or choosing a page.
+  - **Closing it** (2026-12-15): the backdrop, the x, Escape, or choosing a page. Any change of page closes it, so the phone's Back goes back a page, as it does everywhere else in HQ, and the drawer closes with it instead of staying open over the page Back went to. There's no swipe to close it: a drawer whose list scrolls up and down would also catch sideways drags meant as scrolls, and the backdrop beside it is a large, easy tap.
   - **Header,** 56px with a bottom border: the logo mark (28px) and the app name ("APO HQ", from settings, 16/24 600) 8px apart, linking home, and an invisible x icon button on the right (`aria-label` "Close menu").
-  - **Search** comes first under the header: a 40px button shaped like the search field it opens (`search` icon, "Search HQ" in `fg-muted`), 12px from the header and 8px above the list.
+  - **Search** comes first under the header: a 40px button shaped like the search field it opens (`search` icon, "Search" in `fg-muted`), 12px from the header and 8px above the list. The label is "Search" alone (2026-12-15), the name the Search button has on every other size: the app's name comes from settings and is never written into a label, and the chapter's own name ("Search APO HQ") would only lengthen it.
   - **The list,** in this order, each a 40px nav item (16px icon 8px from the name) with the current page marked as in the sidebar:
   1. The top group, all of it (Home first), so the drawer is the whole map even though the tab bar holds the same pages.
   2. **Chapter**, in the chapter's order. Leaderboards uses the `list-ordered` icon and shows only while leaderboards are on; Blog only while the blog is on; Store only while the store is on. A page the chapter hides isn't here.
@@ -682,7 +684,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 | Search | `search` | Collapse the sidebar | `panel-left-close` |
 | Blog (built in Spring) | `newspaper` | Manage shared files | `folder-cog` |
 | Manage announcements | `square-pen` | | |
-| Pin navigation | `panel-left-open` | Free time | `calendar-clock` |
+| Expand the sidebar | `panel-left-open` | Free time | `calendar-clock` |
 
   Settings is one page for the member's own settings and the chapter's (see Settings), so it has one name and one icon, `settings`.
 
@@ -691,11 +693,11 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 **Tablet (768–1023px)**
 - **App bar:** the phone's earlier layout, since there's room: the logo mark and app name on the left (8px apart, linking home; a back button on detail pages), and on the right, 8px apart, **Search** (a default-style bordered 32px square button with a 16px `search` icon in `fg-muted`, `aria-label` "Search"), the bell and the avatar. Settings stays in the account menu.
 - The bottom tab bar becomes a **left rail**, 96px wide (Kingsley, 2026-12-09: wide enough that every name fits on one line, "Requirements" and "What I owe" included, never shortened), full height under the app bar, with a right border. Same five items, icon (24px) over its full name (4px apart), each 64px tall, inset 4px from the rail's edges and 4px apart. The current item gets a `control-hover` background, a 6px radius and `fg-default` 600 text. Pages reached from More mark More.
-- **More** opens the same list as a sheet from the left: 320px wide, the screen's full height (over the app bar and the rail), `canvas`, 12px radius on its right corners, the overlay shadow and backdrop. Its header is the sheet header ("More" and an x; see Dialog and sheet), and the list scrolls under it. Escape, the backdrop and the x close it.
+- **More** opens the same list as a sheet from the left: 320px wide, the screen's full height (over the app bar and the rail), `canvas`, 12px radius on its right corners, the overlay shadow and backdrop. Its header is the sheet header ("More" and an x; see Dialog and sheet), and the list scrolls under it. Escape, the backdrop and the x close it, and so does any change of page, Back included, as the phone's drawer.
 - The page uses the width right of the rail, with 24px page padding (Page width below, narrowed by the rail), arranged as Tablets says.
 
 **Desktop (1024px and up)**, laid out the way Monarch and Linear lay out an app: everything that's about the member (their notifications, their account) lives in the sidebar, and the content area belongs to the page.
-- **Sidebar:** 280px, full height, `canvas`, right border. 16px padding at the sides; nav items have 8px side padding. Its middle scrolls on its own; its top row and its bottom stay put. It was 248px until the top row gained Search, Settings and Collapse (Kingsley, 2026-12-06): four buttons and the app name need the extra 32px (the name alone needs about 60px).
+- **Sidebar:** 280px, full height, `canvas`, right border. 16px padding at the sides; nav items have 8px side padding. Its middle scrolls on its own; its top row and its bottom stay put. **The scrolling edge** (2026-12-15): while more of the list is below it, a 1px `border-muted` line runs across the top of the bottom part, and it goes once the list is scrolled to its end (a scroll-linked change, see Motion). The middle ends with 8px of padding, so its last item scrolls fully clear of the line. A row cut in half at that edge is how the member sees there's more, as in any list that scrolls; nothing else marks it. A short window (800px tall, with every Officer and Admin page shown) always scrolls here. It was 248px until the top row gained Search, Settings and Collapse (Kingsley, 2026-12-06): four buttons and the app name need the extra 32px (the name alone needs about 60px).
   - **Top row** (Kingsley, 2026-12-06, the way Monarch does it): 56px, 16px padding on the left and 8px on the right, so the last icon lines up with the 16px edge.
     - Left: the logo mark (32px) and the app name, 8px apart, linking home. A long name is cut short with an ellipsis; the buttons never move.
     - Right, 8px after the name: four invisible icon buttons, 32px square, 4px apart, each a 16px `fg-muted` icon, a 6px radius and `control-hover` on hover, with a tooltip naming it (below the button, after 400ms). In this order: **Search** (`search`, opens Search, see Components), **the bell** (see Bell and notifications), **Settings** (`settings`, the gear, opens Settings; Kingsley, 2026-12-07) and **Collapse** (`panel-left-close`, `aria-label` "Collapse sidebar").
@@ -703,14 +705,12 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
     - On the notifications page the bell is current, and on every Settings page (You or Chapter) the gear is: `control-hover` background and `aria-current="page"`.
     - The system admin's top row has Search (its own pages only), the bell and Collapse. It has no settings button, since Settings is in its navigation.
   - **Collapsed:** Collapse shrinks the sidebar to a **56px icon strip**, full height, `canvas`, right border, 8px padding at the sides. The page widens into the space it leaves (still up to 1280px).
-    - Top: the logo mark (32px, linking home), centred in a 56px row. Under it, 4px apart: Search, the bell and Settings, as 40px-wide, 32px-tall invisible icon buttons with the icon centred. The bell's badge becomes an 8px `accent-emphasis` dot with a 2px `canvas` ring at the icon's top right, and its `aria-label` still says the count.
-    - Nav: every item is its icon alone, 40 × 32px, in the same order. Group headings become 1px `border-muted` dividers with 8px around them. The current item keeps its `control-hover` background.
+    - Top: the logo mark (32px, linking home), centred in a 56px row. Under it, 4px apart: **Expand sidebar** (`panel-left-open`), Search, the bell and Settings, as 40px-wide, 32px-tall invisible icon buttons with the icon centred. The bell's badge becomes an 8px `accent-emphasis` dot with a 2px `canvas` ring at the icon's top right, and its `aria-label` still says the count.
+    - Nav: every item is its icon alone, 40 × 32px, in the same order. Group headings become 1px `border-muted` dividers with 8px around them. The current item keeps its `control-hover` background. It scrolls between the top and the bottom the way the full sidebar's middle does, with the same scrolling edge.
     - Bottom: Help and Report a bug as icons, the divider, then the account button as just the 24px avatar in a 40px square. It opens the account menu upward as before, left-aligned with the strip's padding.
     - Every icon has a tooltip with its name, 8px right of the strip, after 400ms, and the name as its `aria-label`.
-  - **Sliding out:** after the pointer rests on the strip for 150ms, the full sidebar slides out over the page from the left (200ms, ease-out), with the overlay shadow and no backdrop. The page doesn't move under it. It slides back (150ms) 300ms after the pointer leaves it, on Escape, or once a page is opened from it. Tabbing into the strip opens it the same way, with focus on the matching item in the full sidebar, and tabbing out closes it. With reduce motion on, it appears and goes at once.
-    - Its top row holds **Pin navigation** (`panel-left-open`) where Collapse was. Pinning puts the sidebar back in its place, and the page narrows again.
-    - A touch screen 1024px or wider has no pointer to rest, so there the strip shows Pin navigation as its first button under the logo mark, and the sidebar never slides out.
-  - **Remembered:** whether the sidebar is collapsed is saved to the member's account, so it stays that way on their next visit and on any computer. Everyone starts with it open. Phones and tablets are never affected.
+  - **Expanding it** (2026-12-15, replacing the slide-out): Expand sidebar (`aria-label` "Expand sidebar") puts the sidebar back in its place, and the page narrows again. Nothing slides out over the page when the pointer rests on the strip or focus moves into it: the strip is the whole collapsed sidebar, the same on a computer with a mouse and on a touch screen, and its tooltips name every icon. A sidebar that slides out on hover covers the page by accident whenever the pointer crosses the strip on its way to the browser's tabs or the page's left edge.
+  - **Remembered** (2026-12-15): whether the sidebar is collapsed is kept in this browser for a year, so it stays that way on the member's next visit on that computer. Another computer or browser starts with it open. It isn't saved to the account: whether the full sidebar fits is about the screen, not the person (a laptop and a large monitor want different answers), and the browser's own setting is there before the page draws, so the page never jumps from one width to the other. Everyone starts with it open. Phones and tablets are never affected.
   - **Nav items:** 32px tall, a 16px icon and body text, 8px between them, 6px radius.
   - **Groups** in this order (Kingsley, 2026-12-08; see The menu's groups above): the top group with no heading (Home, Events, Requirements, What I owe); **Chapter** (Members, Leaderboards, Shared files, Announcements, and Blog and Store while they're on); **Officer** and **Admin** (each item only with permission); **Links** (the chapter's own links).
   - Group headings are small type, 600, `fg-muted`, 16px above the group.
@@ -731,6 +731,15 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 - An admin given "see the System page" finds "System" in the Admin group (More on phones, the sidebar on desktop), and one given "Change feature switches" finds "Feature switches" after it.
 
 - **Skip to content** (Kingsley, 2026-12-09): every page starts with a "Skip to content" link, hidden until it has keyboard focus, that moves focus to the page's title. When HQ moves to another page without a full reload, focus goes to the new page's title (`h1`) and the page's name is announced, so a keyboard or screen reader user never starts again from the top of the sidebar.
+
+**Without JavaScript** (2026-12-15)
+- **The menu page,** at `/menu`, is the menu for a browser with JavaScript off. The phone's menu button, the tablet's More and the account button (in the app bar and at the bottom of the sidebar) are links to it; with JavaScript they open the drawer, the More sheet or the account menu instead, and nobody sees the page.
+  - A top-level page titled **"Menu"**, the name the menu button already has ("Open menu"), with nothing current in the menu. Form width (640px on desktop), with the page's usual padding.
+  - It holds the drawer's contents in the drawer's order: a 40px link shaped like a search field (1px `border-field`, 6px radius, the `search` icon and "Search" in `fg-muted`) to the Search results page, 8px above the list; then the drawer's list, 40px nav items with the group headings; then a divider and the last group with **Your profile** first (while profiles are on), since this page also stands in for the account menu: Your profile, Settings, Help, Report a bug, Sign out.
+  - Sign out works as a plain form here, so it signs out without JavaScript too.
+- **A page whose controls need JavaScript** says so at the top of what they cover, instead of letting a save or a choice do nothing: a note in a box, `canvas-subtle`, 1px `border-default`, 6px radius, 8px 12px padding, body text, 16px above what follows. With JavaScript on it isn't drawn at all. Its copy names what needs JavaScript and what turning it on gives: "{What} need(s) JavaScript. Turn it on in your browser to {what it's for}." The ones worded so far:
+  - Settings, above the form: "Settings need JavaScript. Turn it on in your browser to make changes."
+  - The Search results page, under the search field: "Choosing what to search, sorting and filtering need JavaScript. Turn it on in your browser to use them." The field itself still searches without JavaScript; the type choices, Sort and Filter don't respond.
 
 ### Page patterns
 
@@ -1397,7 +1406,8 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 - **Results,** in the overlay's group order, each group a box headed by its name and a counter ("Members 3"), 5 rows, and a link row "Show all 12 members" that shows the rest in place. With a single type on, one flat box with no heading, 20 rows, then "Show 20 more" on phones and pagination on tablet and desktop (Page patterns › How a list loads more, rule B; search results never scroll endlessly, (Kingsley, 2026-12-09)).
 - **A row** is the overlay's row (the same icon or avatar, the matched words in 600, the right-hand text), at the list's row heights (48px on desktop, 56px on phones and tablets). Announcements and blog posts add a one-line snippet in small `fg-muted` around the first match, cut with an ellipsis at both ends ("…the chapter's **budget** vote moves to…").
 - **Desktop:** the Filter panel's fields sit in a 240px left column (headed "Filter", with "Clear all" at its foot), applying as they change, and the results take the rest. Phones and tablets: the Filter button beside Sort, opening the sheet (phones) or the popover (tablets).
-- **States:** an empty query: the empty state, `search` icon, "Search members, groups, events and pages.", with the recent searches under it as link rows. No results: "Nothing matches "budget"." with a default "Clear filters" (when filters are on), and the "include" lines under it (Components › Search). Loading: three skeleton rows in each group's box. Failed: Error states › Page failed to load.
+- **Without JavaScript:** the note under the search field (The shell › Without JavaScript).
+- **States:** an empty query: the empty state, `search` icon, "Search members, groups, events and pages." No results: "Nothing matches "budget"." with a default "Clear filters" (when filters are on), and the "include" lines under it (Components › Search). Loading: three skeleton rows in each group's box. Failed: Error states › Page failed to load.
 - **Visibility:** as in the overlay, results and every count show only what the member may read.
 
 ### Not designed yet
@@ -1420,6 +1430,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   4. a divider;
   5. "Sign out" (`log-out`).
   It has fewer than 7 items, so phones get the menu too, not a sheet.
+- **Signing out** (2026-12-15), from the account menu, the drawer, More or the menu page, signs out at once with no confirmation and goes to the sign-in screen (the system admin's to its own sign-in). If it fails (no connection, or no answer in 15 seconds), the member stays on the page, still signed in, and an error toast says "Couldn't sign out. Check your connection and try again." (see Toast; it stays until dismissed). Never a browser alert.
 - **The menu drawer (phone) and More (tablet):** the last group is "Settings, Help, Report a bug, Sign out", Settings with the `settings` icon.
 - **The desktop sidebar** has the gear in its top row and the account button at its bottom (see The shell). Settings is in the account menu too, never in the Admin group.
 - **One page, two groups** (Kingsley, 2026-12-07, replacing the separate Your settings and Chapter settings of 2026-12-06): the member's own groups and the chapter's share one page and one sub-navigation, under "You" and "Chapter" headings, so nobody has to know which settings page holds what.
@@ -1866,7 +1877,8 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
      - For admins and the executive board: a default "Complete it for them" button under the rows (see the hand-over task).
   4. **Position account**. A box, header "Position account". One fact row: `mail` icon, the address in mono ("treasurer@aposdsu.org"), and a copy icon button (`aria-label` "Copy address"; toast "Copied"). The second line in small `fg-muted`: "Shared by everyone holding Treasurer. Its password and recovery details change at each hand-over." Admins get a default "Change" button: on the row's right on desktop, under the line on phones and tablets (so the address never wraps beside it). Holders see it read only.
      - **None set:** a muted row "No chapter Google account for this position." and, for admins, a default "Set an account" button.
-     - **Setting it:** a dialog (sheet on phones), "Position account", field "Chapter Google account" with hint "An address in the chapter's Google Workspace (@aposdsu.org).", green "Save". Outside the domain, the field error: "Use an @aposdsu.org address. HQ can't use accounts outside the chapter's Google Workspace." Removing it: an invisible "Remove account" in the dialog's footer, left-aligned, `danger-fg`. It asks first, with the confirmation pattern: "Remove the position account?", "The Treasurer stops using treasurer@aposdsu.org in HQ. The Google account itself isn't touched, and you can add it again.", a danger "Remove account" and a default "Cancel"; then the toast "Removed." (2026-12-08).
+     - **No Workspace domain set** (2026-12-15; Chapter settings › General): for someone who can set accounts, "Set an account" gives way to a small `fg-muted` line under the row, "Set the chapter's Google Workspace domain first.", then the link "Go to chapter settings" (to the domain field, with focus on it). Someone who can't open Chapter settings › General reads "The chapter's Google Workspace domain isn't set yet. An admin sets it in Settings." with no link. An account already set still shows and works; "Change" still opens the dialog, with that line and link in place of the field, no "Save", and "Remove account" kept.
+     - **Setting it:** a dialog (sheet on phones), "Position account", field "Chapter Google account" with hint "An address in the chapter's Google Workspace (@aposdsu.org).", the domain read from Chapter settings › General, green "Save". Outside the domain, the field error: "Use an @aposdsu.org address. HQ can't use accounts outside the chapter's Google Workspace." Removing it: an invisible "Remove account" in the dialog's footer, left-aligned, `danger-fg`. It asks first, with the confirmation pattern: "Remove the position account?", "The Treasurer stops using treasurer@aposdsu.org in HQ. The Google account itself isn't touched, and you can add it again.", a danger "Remove account" and a default "Cancel"; then the toast "Removed." (2026-12-08).
   5. **Permissions**. A box, header "What this position can do". Two parts, each a group heading row (`canvas-subtle`, small 600 `fg-muted`, as in the Picker):
      - **From roles:** a row per grant that reaches this position, title the role's name, meta the source line ("Group: Executive Board · Spring 2027", "Position: Treasurer · Spring 2027"). A chevron to the role. Empty: "No roles reach this position."
      - **Overrides:** a row per override: title the permission, a default "Added" (`plus`) or "Taken away" (`minus`) label on the right, meta "Set by Diego Flores, Mar 2". An x icon button removes it (`aria-label` "Remove override: Create events"; toast "Override removed." with Undo). Empty: "No overrides." Under the rows, a link row with a `plus`: "Add an override" (admins with "Change permissions" only).
@@ -2197,6 +2209,8 @@ A group added later goes before Google connection. There is no group for renamin
   - too small: "This logo is 300 × 300 pixels. Choose one at least 512 × 512.";
   - not square: HQ fits it inside the square on a transparent background and says so in small `fg-muted` under the preview: "Your logo isn't square, so HQ fits it inside the square."
   - Saved logos are kept as a 512-pixel PNG (ADR 0002). "Remove logo" confirms ("Remove the logo?", "HQ shows the placeholder mark until you upload another.", danger "Remove logo").
+- **"Google Workspace domain"** (2026-12-15), the last field, with the id `workspace-domain` so links can land on it. A text field (`autocapitalize="none"`, `spellcheck="false"`, `inputmode="url"`), placeholder "yourchapter.org". Hint: "The part after the @ in the chapter's Google accounts. Position accounts must be on it." HQ trims spaces, drops a leading @ and lowercases it on save. Not a domain (a `/`, an @ in the middle, no dot, a space): "Enter a domain like yourchapter.org, without the @." Empty is allowed: it starts empty, and until it's set nobody can set a position account (Groups and positions › Position account).
+  - **Changing or clearing it** while position accounts are on the old domain asks first, with the confirmation pattern and a green button, since nothing is destroyed: "Change the Google Workspace domain?", "3 position accounts are on @oldchapter.org. They keep working, but new position accounts must be on @newchapter.org.", green "Change domain"; or "Clear the Google Workspace domain?", "3 position accounts are on @oldchapter.org. They keep working, but nobody can set a position account until a domain is set.", green "Clear domain". Each with a default "Cancel". With none on the old domain it saves without asking.
 - **Saving** a new name or logo changes the app bar at once, behind the toast.
 
 **Menu** (decided 2026-12-06, Kingsley: "we should be able to hide or show certain parts of the nav if we're not using that part of the site, and reorganize the menu, as a permission"). What everyone's menu holds and in what order: the sidebar on desktop, the rail and tab bar on tablets and phones, and More. Anyone with "Change the menu" (admins, to start) can change it. It changes the menu for the whole chapter; each member's own home page order is theirs (see Page patterns › Home).
@@ -3692,20 +3706,19 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 | Dialog (tablet and desktop) | Fades in, rising 8px into the centre | Fades out |
 | Phone sheet | Slides up from the bottom edge, its full height | Slides back down |
 | Phone menu drawer | Slides in from the left edge, its full width | Slides back out to the left |
-| Desktop sidebar sliding out from the icon strip | Slides in from the left over the page | Slides back to the strip |
 | Details panel (desktop's notifications and similar, from the right) | Fades in, moving 24px from the right | Fades out |
 | Desktop Search | Fades in, rising 8px into place | Fades out |
 | Backdrop behind any of these | Fades in over the same 200ms | Fades out with it |
 | Toast | Fades in, rising 8px | Fades out, 150ms |
 | Tooltip | Fades in over 80ms after the pointer rests 400ms; on keyboard focus at once | Disappears at once |
 
-- **Following the finger:** a phone sheet can be dragged down by its grab handle or its header, and the drawer dragged left. Each follows the finger with no lag. Let go past a third of its size, or with a quick flick, and it closes in 150ms; otherwise it slides back in 200ms. A sheet with unsaved changes asks first (Dialog and sheet › Typing is never lost).
-- **Pinning and collapsing the desktop sidebar** is instant. It changes the width of the whole page, so animating it would rewrap every line and table many times over 200ms, which stutters on an older laptop. The sidebar sliding out over the page from the icon strip does animate, since nothing under it moves.
+- **Following the finger:** a phone sheet can be dragged down by its grab handle or its header. It follows the finger with no lag. Let go past a third of its size, or with a quick flick, and it closes in 150ms; otherwise it slides back in 200ms. A sheet with unsaved changes asks first (Dialog and sheet › Typing is never lost).
+- **Expanding and collapsing the desktop sidebar** is instant. It changes the width of the whole page, so animating it would rewrap every line and table many times over 200ms, which stutters on an older laptop.
 - **Nothing waits for motion.** A tap during an opening or closing animation goes through: tapping a menu item as it opens chooses it, and the page under a closing sheet takes taps at once. Pressing Back mid-animation closes it.
-- **Scroll-linked changes** follow the scroll, not a clock: the line under a pinned header fades in over the first 8px scrolled, and the fade at the edge of a scrolling tab row shows only while more is past it.
+- **Scroll-linked changes** follow the scroll, not a clock: the line under a pinned header fades in over the first 8px scrolled, and the fade at the edge of a scrolling tab row shows only while more is past it, and so does the line at the bottom of the sidebar's scrolling middle (The shell › Sidebar).
 - **Loops are only for waiting:** the skeleton's pulse (1.5s), a button's spinner (one turn every 0.8s) and the bar under a check-in code that shrinks as its 20 seconds run out. Nothing else repeats.
 
-**Reduce motion** (the phone's or computer's setting): every transition and animation is instant, slides included, so a sheet or drawer simply appears with its backdrop. Skeletons hold still and spinners stop, and the words ("Saving…", "Still loading…") say something is happening. Dragging a sheet or drawer still follows the finger, since the member is moving it.
+**Reduce motion** (the phone's or computer's setting): every transition and animation is instant, slides included, so a sheet or drawer simply appears with its backdrop. Skeletons hold still and spinners stop, and the words ("Saving…", "Still loading…") say something is happening. Dragging a sheet still follows the finger, since the member is moving it.
 
 **Never:** bounce or overshoot, parallax, a page sliding in when it opens, motion longer than 300ms (loops aside), animating a page's width or anything that makes text rewrap, or motion that's the only sign something happened (the toast or the change itself says it).
 
@@ -3825,7 +3838,7 @@ Every button has at least a 44×44px tap area on phones and tablets, even when i
 - **Primary:** `button-primary`, white text, a `rgba(31,35,40,0.15)` border (dark: `rgba(240,246,252,0.1)`), `button-primary-hover` on hover. One per screen.
 - **Default:** `button-default`, `button-default-fg` text, `border-default`, `control-hover` on hover. Icons in it are `fg-muted`.
 - **Danger:** `button-danger` with white text and the primary's border, `button-danger-hover` on hover (darker in both modes: a lighter red fails 4.5:1 with white in dark). Used only as the final button of a confirmation.
-- **Danger outline:** a default button with `danger-fg` text, for starting something destructive ("Delete event…", which then confirms).
+- **Danger outline:** a default button with `danger-fg` text, for starting something destructive ("Delete event…", which then confirms). Dark `danger-fg` is `#FF6A69` (2026-12-15), lighter than the `#F85149` it replaced, which measured 4.44:1 on the default button and 4.19:1 on its hover; the `danger-border` token (`#F8514966`) and `progress-fill-danger` keep `#F85149`, since a fill or a border needs only 3:1. Anything drawn in `danger-fg` itself, such as the rejected segment border, takes the new value.
 - **Invisible:** no background or border, `fg-default` text, `control-hover` on hover. For secondary actions in toolbars and side columns.
 - **Link:** `link` color, underline on hover.
 - **Icon button:** square at its size (32px on desktop, 40px on phones and tablets), invisible style, with an `aria-label`.
@@ -4273,7 +4286,7 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
 - **Desktop and tablet:** a dialog 640px wide (never wider than the screen less 24px each side), its top 15% of the window's height from the top, so the results grow downward without the field moving. `canvas`, 12px radius, overlay shadow, the dialog backdrop. On tablets it's centred right of the rail, like the tablet dialog. At most 70% of the window tall; the results scroll and the field stays.
   - **Field row:** 48px on desktop, 56px on tablets, a 16px `search` icon in `fg-muted` 16px from the left, then the field with no border of its own, body type, placeholder "Search members, groups, events and pages". A 1px `border-default` line under the row. At its right end: on desktop a small "Esc" key hint (small type, `fg-muted`, 1px `border-default`, 4px radius, 2px 6px padding); on tablets an x icon button (40px, `aria-label` "Close").
   - **Footer, desktop only:** 36px, `canvas-subtle`, a top border, small `fg-muted`: "↑↓ to move · Enter to open · Esc to close".
-- **Phone:** full screen, `canvas`, with no backdrop or radius. The top row is 56px, like the app bar: a 40px search field (with its `search` icon) filling the row, then an invisible "Cancel" button 8px after it. The field's placeholder is the short "Search HQ", since the full one doesn't fit at 390px; the hint under the recent searches says what it finds. The results fill the rest and scroll above the on-screen keyboard.
+- **Phone:** full screen, `canvas`, with no backdrop or radius. The top row is 56px, like the app bar: a 40px search field (with its `search` icon) filling the row, then an invisible "Cancel" button 8px after it. The field's placeholder is the short "Search" (2026-12-15, as the drawer's Search button), since the full one doesn't fit at 390px; the hint under it says what it finds. The results fill the rest and scroll above the on-screen keyboard.
 - **Results** come as the member types (from the first letter, after a 150ms pause), in groups, in this order, leaving out a group with nothing in it:
   1. **Members:** a 24px avatar (32px on phones and tablets), the preferred name and last name, and the status in small `fg-muted` at the row's right end ("Active", "Potential New Member", "Alum"). Finds a member by name, preferred name, or email where the person may see emails. Opens the member's profile.
   2. **Groups and positions:** the `network` icon, the name, and "Group" or "Position" in small `fg-muted` at the right end. Opens its page in Groups and positions.
@@ -4282,14 +4295,14 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
   - **Headings:** small type, 600, `fg-muted`, 12px above (the first 8px) and 4px below, inset to line up with the rows' icons.
   - **Rows:** 36px on desktop and 44px on phones and tablets, or 52px and 56px with a date line. 8px side padding, 6px radius, 8px from the dialog's edges, a 16px icon or the avatar 8px from the text. The matched letters are 600 in `fg-default`; the rest of the name is 400.
   - **At most 5 per group.** (Kingsley, 2026-12-08: this replaces "Show all", which expanded a group inside the overlay.) The last row of the results, after the groups, is "See all results for "budget"" (`search` icon, `link` color), opening the Search results page (Screens designed so far › Search results page) with the query and the overlay's choices. Enter with no row selected (the member moved the selection off the first row with ↑) opens it too.
-  - **The selected row** has a `control-hover` background. The first result is selected as results arrive; the arrow keys move the selection (and scroll it into view), Enter opens it, and the pointer selects whatever it rests on. Opening a result closes Search and saves the text to the member's recent searches.
+  - **The selected row** has a `control-hover` background. The first result is selected as results arrive; the arrow keys move the selection (and scroll it into view), Enter opens it, and the pointer selects whatever it rests on. Opening a result closes Search.
   - **Only what the person may see:** a page they can't open, an event hidden from them, a member field they may not see, or anything their permissions leave out never appears, not even as a count.
 - **What to search** (Kingsley, 2026-12-08: announcements and blog posts are searched on their own pages, and Search leaves them out unless asked): a row of filter choices under the field row, 8px 16px padding (12px 16px on phones), scrolling sideways on phones rather than wrapping: "Members", "Groups and positions", "Events", "Pages", "Announcements", "Blog posts" (Blog posts only while the blog is on). Each is a toggle chip: 32px tall (a 44px tap area on phones and tablets), full radius, small type; on, `accent-muted` background, a 1px `accent-emphasis` border, a 12px `check` and `fg-default` text, with `aria-pressed="true"`; off, `button-default` with a 1px `border-default` and `fg-muted` text.
   - The first four are on to start; Announcements and Blog posts are off. The choices reset to that each time Search opens.
   - Turning one on adds its results as their own group, after Pages: **Announcements** (`megaphone`, the first words of the text, and "Diego Flores · Mon, Mar 15" in small `fg-muted` under it; opens Announcements at it) and **Blog posts** (`newspaper`, the title, and "Jordan Lee · Mar 12" under it; opens the post). Turning one off takes its group away. Turning all off shows "Choose what to search." in the no-match style.
   - **The "include" line:** when a search finds nothing in the groups that are on, and Announcements or Blog posts is off but would match, a small `fg-muted` line under "Nothing matches", centred: "2 announcements match. Include announcements" (or "1 blog post matches. Include blog posts"), the last words a link that turns that filter on. With both: two lines.
   - **Counts and results never reveal hidden content:** they count and show only what that member may read. Announcements for the executive board, and blog posts that are drafts, submitted, scheduled or unpublished, are left out unless the member can see them.
-- **Nothing typed yet:** "Recent" (a heading) and up to 5 of the member's recent searches, newest first, each a row with a 16px `clock` icon and the text, and an x icon button at its right end (on hover on desktop, always on phones and tablets) that removes it (`aria-label` "Remove from recent searches"). Choosing one types it into the field. Under them, or alone when there are none, a hint in small `fg-muted`, 16px padding: "Try a name, a group, an event or a page."
+- **Nothing typed yet:** a hint alone, in small `fg-muted`, 16px padding: "Try a name, a group, an event or a page." Search keeps no list of recent searches (2026-12-15).
 - **No match:** one line centred, 32px padding, `fg-muted`: "Nothing matches "{text}"." The text the member typed is shown as typed, cut short with an ellipsis after 40 characters.
 - **Loading** (only if results take longer than 300ms): a skeleton heading and three skeleton rows in each group's place (see Loading). Earlier results stay up while new ones load.
 - **Error:** "Couldn't search right now." in `fg-muted`, with a default "Try again" button under it. Offline: "You're offline. Search needs a connection."
