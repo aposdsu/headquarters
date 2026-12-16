@@ -69,7 +69,7 @@ export function FormButtons({
           scroll clear of it. */}
       <div aria-hidden className="h-[69px] lg:hidden" />
       <div
-        data-action-bar
+        data-bottom-bar
         className={cn(
           "fixed inset-x-0 z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 md:px-6 lg:hidden",
           bare

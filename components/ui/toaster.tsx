@@ -1,23 +1,56 @@
 "use client";
 
 import { CircleAlert, Check, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Toaster as Sonner } from "sonner";
 
-// Toast (sonner): bottom of the screen on phones, above the tab
-// bar; bottom right on tablet and desktop. Above a sticky action bar when the
-// page has one (`data-action-bar`). 4 seconds; errors stay until dismissed.
+// How much of the bottom of the screen the fixed bars (tab bar, action bar)
+// take up. Measured, since a bar grows with the phone's text size and the safe
+// area. While a toast shows below desktop width, the page also gets the toast's
+// height plus 8px, so its last control can scroll clear of it.
+function useBottomBars() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const measure = () => {
+      const tops = [...document.querySelectorAll("[data-bottom-bar]")]
+        .filter((bar) => getComputedStyle(bar).position === "fixed")
+        .map((bar) => bar.getBoundingClientRect())
+        .filter((box) => box.height > 0)
+        .map((box) => window.innerHeight - box.top);
+      setHeight(Math.max(0, ...tops));
+      const toast = document.querySelector<HTMLElement>(
+        "[data-sonner-toast][data-front=true]",
+      );
+      document.body.style.paddingBottom =
+        toast && window.matchMedia("(max-width: 1023px)").matches
+          ? `${toast.offsetHeight + 8}px`
+          : "";
+    };
+    measure();
+    const changes = new MutationObserver(measure);
+    changes.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      changes.disconnect();
+      window.removeEventListener("resize", measure);
+      document.body.style.paddingBottom = "";
+    };
+  }, []);
+  return height;
+}
+
+// Toast (sonner): bottom of the screen on phones, 8px above the tab bar or
+// action bar; bottom right on tablet and desktop. 4 seconds; errors stay until
+// dismissed.
 export function Toaster() {
+  const bars = useBottomBars();
   return (
     <Sonner
       position="bottom-right"
       duration={4000}
-      offset={{
-        right: 24,
-        bottom: "calc(24px + var(--toast-bar-room, 0px))",
-      }}
+      offset={bars ? { bottom: bars + 8, right: 24 } : 24}
       mobileOffset={{
-        bottom:
-          "calc(56px + var(--toast-bar-room, 0px) + env(safe-area-inset-bottom))",
+        bottom: bars ? bars + 8 : "calc(8px + env(safe-area-inset-bottom))",
       }}
       icons={{
         close: <X aria-hidden className="size-4" />,
