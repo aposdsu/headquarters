@@ -29,7 +29,7 @@ import { makeMember } from "./roster-helpers";
 // test makes its own requirement and members with a unique tag. The e2e
 // database's current term is the seeded "Fall 2026".
 //
-// What the tests expect on the form (assumed where DESIGN.md gives no exact
+// What the tests expect on the form (assumed where the design gives no exact
 // accessible name):
 // - the time line's fields are labelled "Start date", "Start time", "End time"
 //   and "End date" (the date fields show "Thu, Mar 18", the time fields
