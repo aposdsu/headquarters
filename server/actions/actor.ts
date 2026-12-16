@@ -9,8 +9,8 @@ import type { Actor } from "./define.ts";
  * The member an action runs for, from the request's session cookie, or null
  * when nobody is signed in, the account belongs to no member or one removed
  * from the chapter, or it must set up two-step sign-in before it can do
- * anything. Removal counts at once, before a cached session cookie runs out. Pages, Server
- * Actions and route handlers pass this straight to an action.
+ * anything. Removal counts at once, before a cached session cookie runs out.
+ * Pages, Server Actions and route handlers pass this straight to an action.
  */
 export async function getActor(
   headers: Headers,
