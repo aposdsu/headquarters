@@ -495,6 +495,9 @@ export const addHolders = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  // A position whose override takes "Change permissions" away takes it from
+  // whoever is added to it.
+  lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const position = await livePosition(tx, input.positionId);
     const [term] = await tx
