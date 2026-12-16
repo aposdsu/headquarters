@@ -14,8 +14,9 @@ import {
   whoCanSee,
   type ShownField,
 } from "@/server/profile-fields";
-import type { SignInEmail } from "./change-sign-in-email";
-import { ForceResetMenu } from "./force-reset";
+import { Flash } from "@/components/ui/flash";
+import { MemberMenu, type ForceResetOffer } from "./member-menu";
+import { RestoreButton, type RemoveOffer } from "./remove-member";
 import { CopyButton, WhoCanSee } from "./profile-parts";
 
 // Phones: a centred header, Edit profile, then the About, Contact and Positions boxes. Tablet and desktop:
@@ -42,16 +43,23 @@ export function MemberProfile({
   viewer,
   audienceNames,
   forceReset,
+  remove,
+  removed,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
   /** Who sees each field shown to "some" people, by field id. */
   audienceNames: Record<string, string>;
-  /** Set for officers who may force a password reset: the "…" menu. */
-  forceReset?: { googleOnly: boolean; signIn: SignInEmail | null };
+  /** Set for officers who may force a password reset: in the "…" menu. */
+  forceReset?: ForceResetOffer;
+  /** Set for officers who may remove members: in the "…" menu. */
+  remove?: RemoveOffer;
+  /** Set when they're removed from the chapter: when ("Mar 15"), by whom, and whether the viewer may restore them. */
+  removed?: { on: string; by: string | null; canRestore: boolean } | null;
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
-  const canEdit = viewer.isSelf || viewer.managesRoster;
+  // A removed member's profile can't be edited until they're restored.
+  const canEdit = !removed && (viewer.isSelf || viewer.managesRoster);
   const byKey = new Map(p.fields.map((f) => [f.key, f]));
   /** The eye after a value, on the member's own profile only. */
   const eye = (field: ShownField | undefined) => {
@@ -204,8 +212,9 @@ export function MemberProfile({
               {eye(byKey.get("pronouns"))}
             </p>
           )}
-          {(p.status || p.positions.length > 0) && (
+          {(removed || p.status || p.positions.length > 0) && (
             <p className="mt-2 flex flex-wrap justify-center gap-2">
+              {removed && <StatusLabel>Removed</StatusLabel>}
               {p.status && <StatusLabel>{p.status.name}</StatusLabel>}
               {p.positions.map((name) => (
                 <StatusLabel key={name}>{name}</StatusLabel>
@@ -213,16 +222,30 @@ export function MemberProfile({
             </p>
           )}
         </header>
-        {(edit || forceReset) && (
+        {removed && (
+          <Flash
+            variant="info"
+            className={RIGHT}
+            action={
+              removed.canRestore && (
+                <RestoreButton memberId={p.id} name={p.name} />
+              )
+            }
+          >
+            Removed from the chapter {removed.on}
+            {removed.by && ` by ${removed.by}`}.
+          </Flash>
+        )}
+        {(edit || forceReset || remove) && (
           <div className={cn("flex gap-2", LEFT)}>
             {edit && <div className="min-w-0 flex-1">{edit}</div>}
-            {forceReset && (
-              <ForceResetMenu
+            {(forceReset || remove) && (
+              <MemberMenu
                 memberId={p.id}
                 name={p.name}
                 firstName={p.firstName}
-                googleOnly={forceReset.googleOnly}
-                signIn={forceReset.signIn}
+                forceReset={forceReset}
+                remove={remove}
               />
             )}
           </div>

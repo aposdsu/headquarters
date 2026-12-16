@@ -10,7 +10,9 @@ import {
   addMember,
   changeMemberEmail,
   forcePasswordReset,
+  removeMember,
   removeMemberPhoto,
+  restoreMember,
   saveProfileAnswers,
   setMemberPhoto,
 } from "@/server/actions/members";
@@ -87,6 +89,18 @@ export async function cancelSignInEmail(input: unknown) {
     await getRequestActor(),
     input,
   );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function removeFromChapter(input: unknown) {
+  const result = await removeMember(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function restore(input: unknown) {
+  const result = await restoreMember(getDb(), await getRequestActor(), input);
   if (result.ok) refresh();
   return result;
 }

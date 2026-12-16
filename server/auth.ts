@@ -48,6 +48,7 @@ import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
 import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { refuseForcedReset } from "./forced-reset.ts";
+import { refuseRemovedMember } from "./members/removal.ts";
 import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
 import {
   hqTwoStep,
@@ -152,6 +153,10 @@ export function authOptions(db: Database) {
     databaseHooks: {
       session: {
         create: {
+          // A member removed from the chapter can't sign in.
+          before: async (session) => {
+            await refuseRemovedMember(db, session.userId);
+          },
           after: async (session) => {
             await db
               .update(accounts)
