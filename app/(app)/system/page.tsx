@@ -213,8 +213,11 @@ async function NeedsLook({ readings }: { readings: Readings }) {
       </p>
     );
   }
-  // The wording for jobs and for a count that couldn't be read is a
-  // placeholder, not yet worded by the designer.
+  // The wording for a count that couldn't be read is a placeholder, and so is
+  // the used-up wording for anything but background jobs.
+  const usedUp = (name: string, until: string) => `${name} used up until ${until}`;
+  const time = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
+  const date = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const items = needsLook.map(({ kind }) => {
     switch (kind) {
       case "compute-runs-out":
@@ -222,9 +225,19 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           href: "#database",
           danger: true,
           text:
-            database.read && database.hours.runsOutAt
-              ? `Compute hours run out ${formatChapterTime(database.hours.runsOutAt, timeZone, "MMM d")}`
-              : "Compute hours run out",
+            database.read && database.hours.status === "limit-reached"
+              ? usedUp("Compute hours", date(database.hours.resetsAt))
+              : database.read && database.hours.runsOutAt
+                ? `Compute hours run out ${date(database.hours.runsOutAt)}`
+                : "Compute hours run out",
+        };
+      case "transfer-used-up":
+        return {
+          href: "#database",
+          danger: true,
+          text: database.read
+            ? usedUp("Data transfer", date(database.hours.resetsAt))
+            : "Data transfer used up",
         };
       case "database-unreadable":
         return { href: "#database", text: "Couldn't read database hours" };
@@ -233,9 +246,11 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           href: "#email",
           danger: true,
           text:
-            emails.read && emails.runsOutAt
-              ? `Emails run out around ${hour(emails.runsOutAt, timeZone)}`
-              : "Emails run out",
+            emails.read && emails.status === "limit-reached"
+              ? usedUp("Emails", "midnight")
+              : emails.read && emails.runsOutAt
+                ? `Emails run out around ${hour(emails.runsOutAt, timeZone)}`
+                : "Emails run out",
         };
       case "emails-unreadable":
         return { href: "#email", text: "Couldn't read emails sent" };
@@ -244,9 +259,11 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           href: "#jobs",
           danger: true,
           text:
-            jobs.read && jobs.runsOutAt
-              ? `Background jobs run out around ${hour(jobs.runsOutAt, timeZone)}`
-              : "Background jobs run out",
+            jobs.read && jobs.status === "limit-reached"
+              ? usedUp("Background jobs", time(jobs.resetsAt))
+              : jobs.read && jobs.runsOutAt
+                ? `Background jobs run out around ${hour(jobs.runsOutAt, timeZone)}`
+                : "Background jobs run out",
         };
       case "jobs-unreadable":
         return { href: "#jobs", text: "Couldn't read jobs run" };
@@ -257,6 +274,8 @@ async function NeedsLook({ readings }: { readings: Readings }) {
             ? `File storage is ${percent(storage)}% used`
             : "File storage is nearly full",
         };
+      case "storage-over-limit":
+        return { href: "#storage", text: "File storage is over the free limit" };
       case "storage-unreadable":
         return { href: "#storage", text: "Couldn't read file storage" };
       case "sending-disconnected":
@@ -322,17 +341,20 @@ async function Database({ readings }: { readings: Readings }) {
     );
   }
   const day: Day = (d) => formatChapterTime(d, timeZone, "MMM d");
+  const transferUsedUp =
+    database.transfer.usedBytes >= database.transfer.limitBytes;
   const transfer = `${gigabytes(database.transfer.usedBytes)} of ${gigabytes(database.transfer.limitBytes)} GB`;
   return (
     <>
       <HoursMeter hours={database.hours} day={day} timeZone={timeZone} />
       <Meter
+        limitReached={transferUsedUp}
         name="Data transfer"
         figures={transfer}
         spoken={transfer}
         used={database.transfer.usedBytes}
         limit={database.transfer.limitBytes}
-        note={`Resets ${day(database.hours.resetsAt)}`}
+        note={`${transferUsedUp ? "Back" : "Resets"} ${day(database.hours.resetsAt)}`}
       />
     </>
   );
@@ -344,14 +366,26 @@ function DailyMeter({
   name,
   reading,
   note,
+  back,
+  held,
   timeZone,
 }: {
   name: string;
-  reading: { used: number; limit: number; runsOutAt: Date | null };
+  reading: {
+    used: number;
+    limit: number;
+    status: "within-limit" | "runs-out-early" | "limit-reached";
+    runsOutAt: Date | null;
+  };
   note: string;
+  /** When it's back once the limit is reached. */
+  back: string;
+  /** What happens meanwhile. */
+  held?: string;
   timeZone: string;
 }) {
-  const { used, limit, runsOutAt } = reading;
+  const { used, limit, status, runsOutAt } = reading;
+  const reached = status === "limit-reached";
   const figures = `${count(used)} of ${count(limit)}`;
   return (
     <Meter
@@ -360,12 +394,16 @@ function DailyMeter({
       spoken={figures}
       used={used}
       limit={limit}
-      runsOutEarly={runsOutAt !== null}
+      runsOutEarly={status === "runs-out-early"}
+      limitReached={reached}
       note={
-        runsOutAt
-          ? `Runs out around ${hour(runsOutAt, timeZone)} at this pace`
-          : note
+        reached
+          ? back
+          : runsOutAt
+            ? `Runs out around ${hour(runsOutAt, timeZone)} at this pace`
+            : note
       }
+      extra={reached ? held : undefined}
     />
   );
 }
@@ -380,6 +418,8 @@ async function Emails({ readings }: { readings: Readings }) {
       name="Emails sent today"
       reading={emails}
       note="Counted since midnight"
+      back="Back at midnight"
+      held="HQ is holding emails and sends them then."
       timeZone={await readings.timeZone}
     />
   );
@@ -396,6 +436,7 @@ async function Jobs({ readings }: { readings: Readings }) {
       name="Jobs run today"
       reading={jobs}
       note={`Resets at ${formatChapterTime(jobs.resetsAt, timeZone, "h:mm a")}`}
+      back={`Back at ${formatChapterTime(jobs.resetsAt, timeZone, "h:mm a")}`}
       timeZone={timeZone}
     />
   );
@@ -409,6 +450,7 @@ async function Storage({ readings }: { readings: Readings }) {
   if (!storage.read) {
     return <Unreadable name="Files stored" service="Cloudflare" />;
   }
+  const over = storage.status === "over-limit";
   const near = storage.status === "near-limit";
   const figures = storageFigures(storage.usedBytes);
   return (
@@ -419,9 +461,10 @@ async function Storage({ readings }: { readings: Readings }) {
       used={storage.usedBytes}
       limit={storage.limitBytes}
       nearLimit={near}
-      note={near ? `${percent(storage)}% used` : "No monthly reset"}
+      overLimit={over}
+      note={near || over ? `${percent(storage)}% used` : "No monthly reset"}
       extra={
-        near ? "Past 10 GB, R2 charges about $0.015 per GB a month." : undefined
+        near || over ? "Past 10 GB, R2 charges about $0.015 per GB a month." : undefined
       }
     />
   );
@@ -531,6 +574,7 @@ function HoursMeter({
   timeZone: string;
 }) {
   const used = Math.round(hours.used * 10) / 10;
+  const reached = hours.status === "limit-reached";
   const runsOut = hours.status === "runs-out-early" ? hours.runsOutAt : null;
   return (
     <Meter
@@ -540,10 +584,11 @@ function HoursMeter({
       used={hours.used}
       limit={hours.limit}
       runsOutEarly={runsOut !== null}
+      limitReached={reached}
       note={
         runsOut
           ? `Runs out ${day(runsOut)} at this pace`
-          : `Resets ${day(hours.resetsAt)}`
+          : `${reached ? "Back" : "Resets"} ${day(hours.resetsAt)}`
       }
       extra={
         runsOut && hours.paidCost !== null
