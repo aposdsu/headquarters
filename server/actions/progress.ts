@@ -3,7 +3,7 @@ import type { Database } from "../db/index.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { memberProgress, requirementProgress } from "../progress.ts";
 import { currentTerm } from "../requirements.ts";
-import { defineRead, Forbidden, NotFound } from "./define.ts";
+import { defineRead, Forbidden } from "./define.ts";
 
 /**
  * A member's progress (see memberProgress), for the current term when no
@@ -17,9 +17,11 @@ export const viewMemberProgress = defineRead({
   feature: "requirements",
   run: async ({ db, actor, input }) => {
     if (input.memberId !== actor.memberId) await officer(db, actor.memberId);
+    // With no current term nobody owes anything yet.
     const termId = input.termId ?? (await currentTerm(db))?.id;
-    if (!termId) throw new NotFound("The current term");
-    return memberProgress(db, { memberId: input.memberId, termId });
+    return termId
+      ? memberProgress(db, { memberId: input.memberId, termId })
+      : [];
   },
 });
 
@@ -34,11 +36,9 @@ export const viewRequirementProgress = defineRead({
   run: async ({ db, actor, input }) => {
     await officer(db, actor.memberId);
     const termId = input.termId ?? (await currentTerm(db))?.id;
-    if (!termId) throw new NotFound("The current term");
-    return requirementProgress(db, {
-      requirementId: input.requirementId,
-      termId,
-    });
+    return termId
+      ? requirementProgress(db, { requirementId: input.requirementId, termId })
+      : [];
   },
 });
 
