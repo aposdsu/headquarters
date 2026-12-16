@@ -605,3 +605,35 @@ test("Confirm an admin who isn't the system admin gets not found on the system s
     await admin.release();
   }
 });
+
+test("Confirm the green button's hover color is #196C2E in dark mode and stays #1C8139 in light", async ({
+  page,
+}, testInfo) => {
+  const hover = () =>
+    page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--button-primary-hover")
+        .trim()
+        .toLowerCase(),
+    );
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  expect.soft(await hover(), "light").toBe("#1c8139");
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await hover(), "dark").toBe("#196c2e");
+  await shot(page, testInfo, "dark-button-hover-color");
+});
+
+test("Confirm resting the pointer on Save changes in dark mode leaves no contrast problem", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(`${SYSTEM_SETTINGS}/two-step`);
+    // Only hovered, never clicked, so no setting changes. Where the device has
+    // no pointer to hover with, this checks the resting button.
+    await page.getByRole("button", { name: "Save changes" }).hover();
+    await checkAccessibility(page);
+    await shot(page, testInfo, "dark-save-changes-hover");
+  });
+});
