@@ -1,0 +1,90 @@
+"use client";
+
+import { useState } from "react";
+import { LocationField, type LocationValue } from "@/components/location-field";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { TimePicker } from "@/components/ui/time-picker";
+import { TooltipProvider } from "@/components/ui/tooltip";
+
+const LOCATIONS: LocationValue[] = [
+  {
+    key: "a",
+    text: "De Anza Cove, 3000 N Mission Bay Dr, San Diego",
+    note: "Meet at Drop-off 2",
+  },
+  { key: "b", text: "https://meet.google.com/abc-defg-hij", note: "" },
+];
+
+const DESCRIPTION =
+  "<h3>What to bring</h3><p>Water, a hat and <strong>closed-toe shoes</strong>. Gloves are <em>provided</em>.</p>" +
+  '<ul><li>Sunscreen</li><li>A reusable bag</li></ul><p>Questions? <a href="https://example.com">Read the guide</a>.</p>' +
+  "<table><thead><tr><th>Shift</th><th>Lead</th></tr></thead><tbody><tr><td>9:00 AM</td><td>Priya</td></tr></tbody></table>";
+
+/** The event form's parts in their usual states. */
+export function EventsExamples() {
+  const [start, setStart] = useState<number | null>(14 * 60);
+  const [locations, setLocations] = useState(LOCATIONS);
+  // The app's shell gives the editor's toolbar its tooltips; this page has none.
+  return (
+    <TooltipProvider>
+      <section
+        data-testid="time-picker"
+        aria-label="Time picker"
+        className="flex gap-2 p-4 pb-72"
+      >
+        <TimePicker
+          label="Start time"
+          value={start}
+          onChange={setStart}
+          className="w-[112px]"
+        />
+        <TimePicker
+          label="Wrong time"
+          value={null}
+          onChange={() => {}}
+          error
+          className="w-[112px]"
+        />
+      </section>
+      <section
+        data-testid="location-field"
+        aria-label="Location field"
+        className="max-w-[640px] p-4"
+      >
+        <LocationField
+          id="location"
+          value={locations}
+          onChange={setLocations}
+        />
+      </section>
+      <section
+        data-testid="rich-text-editor"
+        aria-label="Rich-text editor"
+        className="max-w-[640px] p-4"
+      >
+        <RichTextEditor
+          id="description"
+          label="Description"
+          initialHtml={DESCRIPTION}
+          onChange={() => {}}
+          placeholder="What to bring, where to meet, who to ask."
+          uploadImage={async () => ({ ok: false, reason: "Not here." })}
+        />
+      </section>
+      <section
+        data-testid="rich-text-editor-empty"
+        aria-label="Empty rich-text editor"
+        className="max-w-[640px] p-4"
+      >
+        <RichTextEditor
+          id="description-empty"
+          label="Empty description"
+          initialHtml=""
+          onChange={() => {}}
+          placeholder="What to bring, where to meet, who to ask."
+          uploadImage={async () => ({ ok: false, reason: "Not here." })}
+        />
+      </section>
+    </TooltipProvider>
+  );
+}

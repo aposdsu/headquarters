@@ -64,7 +64,11 @@ it("has every feature's paths in the proxy's matcher", () => {
   const proxy = readFileSync("proxy.ts", "utf8");
   for (const f of FEATURES) {
     for (const p of f.paths as readonly string[]) {
-      expect(proxy, `${f.name}: ${p}`).toContain(`"${p}/:path*"`);
+      // "/events/*" is the pages under /events, matched as "/events/:path+".
+      const entry = p.endsWith("/*")
+        ? `"${p.slice(0, -2)}/:path+"`
+        : `"${p}/:path*"`;
+      expect(proxy, `${f.name}: ${p}`).toContain(entry);
     }
   }
 });
