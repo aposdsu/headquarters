@@ -6,10 +6,10 @@
 // GITHUB_TEST_URL points here.
 //
 // GitHub's side, with GitHub's paths:
-//   GET  /repos/aposdsu/headquarters/installation           app JWT -> {id}
+//   GET  /repos/{owner}/{name}/installation           app JWT -> {id}
 //   POST /app/installations/{id}/access_tokens              app JWT -> {token, expires_at}
-//   POST /repos/aposdsu/headquarters/issues                 installation token -> {number, html_url}
-//   GET  /aposdsu/headquarters/issues/{number}              the issue's page (html_url)
+//   POST /repos/{owner}/{name}/issues                 installation token -> {number, html_url}
+//   GET  /{owner}/{name}/issues/{number}              the issue's page (html_url)
 // The app JWT must be RS256, signed with the test private key, with the test app
 // id as its issuer and no more than 10 minutes long.
 // The tests' control API:
@@ -25,6 +25,7 @@ import {
 import type { AddressInfo } from "node:net";
 
 export const GITHUB_APP_ID = "424242";
+export const GITHUB_APP_REPOSITORY = "example-org/hq";
 
 // Made fresh for each run, so no private key is ever committed. It's kept in
 // the environment so the process that imports this file and the servers it
@@ -46,7 +47,7 @@ export type FakeIssue = {
   html_url: string;
 };
 
-const REPO = "/repos/aposdsu/headquarters";
+const REPO = `/repos/${GITHUB_APP_REPOSITORY}`;
 const INSTALLATION = 777;
 
 function validAppToken(token: string): boolean {
@@ -102,7 +103,7 @@ export async function startFakeGitHub(port = 0) {
     try {
       if (path === "/__fake/health") return send(res, 200, { ok: true });
       if (path === "/__fake/issues") return send(res, 200, issues);
-      if (/^\/aposdsu\/headquarters\/issues\/\d+$/.test(path)) {
+      if (new RegExp(`^/${GITHUB_APP_REPOSITORY}/issues/\\d+$`).test(path)) {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         return res.end(
           '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Issue</title></head><body><main><h1>Issue</h1></main></body></html>',
@@ -132,7 +133,7 @@ export async function startFakeGitHub(port = 0) {
         if (`${title}\n${body}`.includes(DOWN_MARKER))
           return send(res, 503, { message: "Service unavailable" });
         const number = issues.length + 1;
-        const html_url = `http://${req.headers.host}/aposdsu/headquarters/issues/${number}`;
+        const html_url = `http://${req.headers.host}/${GITHUB_APP_REPOSITORY}/issues/${number}`;
         issues.push({
           number,
           title: title ?? "",

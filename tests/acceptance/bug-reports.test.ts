@@ -6,7 +6,8 @@
 //                           -> { ok: true, data: { url } }, url being the issue's html_url.
 //                           `key` is a UUID made once per report: sending it again files nothing new.
 //   server/features/list.ts a "bug-reports" switch with no pages of its own.
-//   env: GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY (PEM), and GITHUB_TEST_URL, read
+//   env: GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY (PEM), GITHUB_APP_REPOSITORY
+//        ("owner/name") and GITHUB_TEST_URL, read
 //        only when APP_TEST_PAGES=1. The page address's origin is BETTER_AUTH_URL.
 import { randomUUID } from "node:crypto";
 import {
@@ -22,6 +23,7 @@ import {
   DOWN_MARKER,
   GITHUB_APP_ID,
   GITHUB_APP_PRIVATE_KEY,
+  GITHUB_APP_REPOSITORY,
   startFakeGitHub,
 } from "./fake-github-server.ts";
 
@@ -58,6 +60,7 @@ const ENV = [
   "GITHUB_TEST_URL",
   "GITHUB_APP_ID",
   "GITHUB_APP_PRIVATE_KEY",
+  "GITHUB_APP_REPOSITORY",
   "BETTER_AUTH_URL",
 ] as const;
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
@@ -77,6 +80,7 @@ beforeEach(() => {
     GITHUB_TEST_URL: github.url,
     GITHUB_APP_ID,
     GITHUB_APP_PRIVATE_KEY,
+    GITHUB_APP_REPOSITORY,
     BETTER_AUTH_URL: ORIGIN,
   });
   github.down = false;
