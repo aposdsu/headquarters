@@ -20,12 +20,8 @@ import { getDb } from "@/server/db";
 import { mayManageGoogle } from "@/server/google/guard";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
-import {
-  gigabytes,
-  startSystemPage,
-  storageFigures,
-  type SystemPage,
-} from "@/server/system-page";
+import { gigabytes, storageFigures } from "@/server/meter-alerts";
+import { startSystemPage, type SystemPage } from "@/server/system-page";
 import { Page } from "../_shell/page-frame";
 import { ReadAgain } from "./read-again";
 
