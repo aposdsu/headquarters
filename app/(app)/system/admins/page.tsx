@@ -5,12 +5,14 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import { loadSwitchAdmins } from "@/server/features/switches";
 import { pickerMembers } from "@/server/groups";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { listAdmins } from "@/server/roles";
 import { AddAdmin, AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
 import { dropAdmin, makeAdmin } from "./actions";
+import { SwitchAdmins } from "./switch-admins";
 
 // The system admin's Admins page: who has the admin role, and adding and
 // removing it, which is how a new chapter gets its first admins. The system
@@ -34,12 +36,15 @@ export default async function AdminsPage() {
   if (!(await isOn(db, "roles-and-grants", null))) {
     return <Page title="Admins" width="list" />;
   }
-  const [admins, can, everyone, { timeZone }] = await Promise.all([
-    listAdmins(db),
-    whoCanChangePermissions(db),
-    pickerMembers(db, OUTSIDER),
-    getChapterSettings(db),
-  ]);
+  const [admins, can, everyone, { timeZone }, switchAdmins] = await Promise.all(
+    [
+      listAdmins(db),
+      whoCanChangePermissions(db),
+      pickerMembers(db, OUTSIDER),
+      getChapterSettings(db),
+      loadSwitchAdmins(db),
+    ],
+  );
   const ids = new Set(admins.map((a) => a.memberId));
   const people = everyone.filter((m) => !ids.has(m.id));
   const add = (phone: boolean) => (
@@ -78,6 +83,17 @@ export default async function AdminsPage() {
         }))}
         last={can.size === 1 && ids.has([...can][0]) ? [...can][0] : null}
         remove={dropAdmin}
+      />
+      <SwitchAdmins
+        chosen={switchAdmins}
+        admins={admins
+          .filter((a) => !switchAdmins.some((s) => s.memberId === a.memberId))
+          .map((a) => ({
+            id: a.memberId,
+            name: a.name,
+            initials: a.initials,
+            detail: "",
+          }))}
       />
     </Page>
   );
