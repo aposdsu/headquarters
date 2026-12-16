@@ -48,6 +48,16 @@ test("signed-in shell: report a bug", async ({ page }) => {
   ).toHaveScreenshot("shell-report-bug.png");
 });
 
+test("signed-in shell: report a bug keeps its five lines on desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/test/components/shell");
+  await page.getByRole("button", { name: "Report a bug" }).click();
+  const field = page.getByRole("textbox", { name: "What went wrong?" });
+  expect((await field.boundingBox())!.height).toBeGreaterThan(100);
+});
+
 test("signed-in shell: account menu", async ({ page }) => {
   await page.goto("/test/components/shell");
   await page.getByRole("button", { name: "Avery Lin" }).click();

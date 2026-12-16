@@ -71,6 +71,8 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
   );
 
   const show = () => {
+    // The last report's toast would cover the dialog's words on a phone.
+    toast.dismiss("report-sent");
     setOpen(true);
     setDiscarding(false);
     setError(undefined);
@@ -230,7 +232,11 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
                       setKey(null);
                       setError(undefined);
                     }}
-                    className={cn(fieldClass(error), "h-auto py-1.5")}
+                    // A field's set heights would leave it one line tall.
+                    className={cn(
+                      fieldClass(error),
+                      "h-auto py-1.5 md:h-auto lg:h-auto",
+                    )}
                   />
                 )}
               </Field>
