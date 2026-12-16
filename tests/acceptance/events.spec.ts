@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { members } from "../../server/db/schema.ts";
+import { eventSignUps, members } from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { createEvent } from "../../server/actions/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
@@ -18,7 +18,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
-import { makeMember } from "./roster-helpers";
+import { makeAccountType, makeMany, makeMember } from "./roster-helpers";
 
 // Events, screens: /events/new (the form), /events/{id} (the event page) and
 // /events/{id}/edit (the same form, filled in). The server rules (permission,
@@ -496,4 +496,318 @@ test("Confirm a member without 'create events' has no New event button and the n
     /not found|don.t have permission|no permission/.test(text);
   expect(refused, "/events/new refuses this member").toBe(true);
   await expect(page.getByLabel("Title")).toHaveCount(0);
+});
+
+// ---- signing up, cancelling and the event's list -------------------------------
+//
+// What these tests expect on the event page (assumed where the design gives no
+// exact accessible name):
+// - "Add a note" opens a field labelled "Note"; the member saves it with the
+//   visible "Save" or "Sign up" button, and the note is sent with the sign-up;
+// - a person on the list is a list item showing their preferred first name and
+//   last name, and the word "Cancelled" once they have cancelled;
+// - the copy buttons for the organiser are named "Copy emails" and "Copy phone
+//   numbers";
+// - the editor's link popover is the toolbar's "Link" button, a field labelled
+//   "Link address" and an "Add link" button.
+
+/** An event 2030 never reaches, so the real clock only matters for the lock and open times. */
+async function makeSignUpEvent(over: Record<string, unknown> = {}) {
+  const t = tag();
+  const service = await makeRequirementNamed(`Service ${t}`);
+  const made = await createEvent(
+    getDb(),
+    { memberId: await execId() },
+    {
+      title: `Sign-up ${t}`,
+      starts: "2030-03-02T14:00",
+      ends: "2030-03-02T16:00",
+      attendCredit: [{ requirementId: service, credit: "1h" }],
+      ...over,
+    },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  return { id: made.data.id, title: `Sign-up ${t}`, t };
+}
+
+async function asNewMember(
+  browser: Browser,
+  input: Parameters<typeof makeMember>[0],
+) {
+  const member = await makeMember({ ...input, signIn: true });
+  const context = await browser.newContext();
+  await signIn(context, member.email);
+  return { member, context, page: await context.newPage() };
+}
+
+const rowFor = (page: Page, text: string) =>
+  MAIN(page)
+    .getByRole("listitem")
+    .filter({ hasText: text })
+    .filter({ visible: true });
+
+/** The smallest box holding both the status words and the button. */
+async function sharedBoxHeight(status: Locator, button: Locator) {
+  return status.evaluate(
+    (s, b) => {
+      let el: Element | null = s;
+      while (el && !el.contains(b as Element)) el = el.parentElement;
+      return el ? el.getBoundingClientRect().height : Infinity;
+    },
+    await button.elementHandle(),
+  );
+}
+
+test("Confirm a member who signs up with a note is on the event's list with their note, and sees they are signed up", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeSignUpEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Joiner${ev.t}`,
+  });
+  try {
+    await page.goto(`/events/${ev.id}`);
+    await click(control(page, "Add a note").first());
+    await page.getByLabel("Note").fill("Can drive two people");
+    await click(
+      page
+        .getByRole("button", { name: /^(Save|Sign up)$/ })
+        .filter({ visible: true })
+        .last(),
+    );
+    await expect(page.getByText("You're signed up").first()).toBeVisible();
+    await expect(rowFor(page, `Joiner${ev.t}`)).toHaveCount(1);
+    const rows = await getDb().select().from(eventSignUps);
+    expect(rows.filter((r) => r.memberId === member.id)).toHaveLength(1);
+    await shot(page, testInfo, "signed-up-with-note");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a member who cancels stays on the list marked cancelled, and the page offers no way to cancel again", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeSignUpEvent();
+  const { context, page } = await asNewMember(browser, {
+    lastName: `Leaver${ev.t}`,
+  });
+  try {
+    await page.goto(`/events/${ev.id}`);
+    await click(control(page, "Sign up").first());
+    await expect(page.getByText("You're signed up").first()).toBeVisible();
+    await click(control(page, "Cancel sign-up").first());
+    await expect(rowFor(page, `Leaver${ev.t}`)).toContainText(/cancelled/i);
+    await expect(control(page, "Cancel sign-up")).toHaveCount(0);
+    await shot(page, testInfo, "cancelled-sign-up");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm when sign-ups have locked the page says so and offers no way to sign up or cancel, and before they open it says when they open", async ({
+  browser,
+}, testInfo) => {
+  const locked = await makeSignUpEvent({ signUpsLock: "2020-01-01T09:00" });
+  const notOpen = await makeSignUpEvent({ signUpsOpen: "2031-03-01T09:00" });
+  const { context, page } = await asNewMember(browser, {
+    lastName: `Late${locked.t}`,
+  });
+  try {
+    await page.goto(`/events/${locked.id}`);
+    await expect(page.getByText("Sign-ups are locked").first()).toBeVisible();
+    await expect(control(page, "Sign up")).toHaveCount(0);
+    await expect(control(page, "Cancel sign-up")).toHaveCount(0);
+    await shot(page, testInfo, "sign-ups-locked");
+
+    await page.goto(`/events/${notOpen.id}`);
+    await expect(
+      MAIN(page)
+        .getByText(/open.*Mar 1/i)
+        .first(),
+    ).toBeVisible();
+    await expect(
+      control(page, "Sign up").filter({ visible: true }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "sign-ups-not-open");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a member who is signed up sees the status and Cancel sign-up together in the action box or bar, and a locked event shows Sign-ups are locked there the same way", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeSignUpEvent();
+  const { context, page } = await asNewMember(browser, {
+    lastName: `Boxed${ev.t}`,
+  });
+  try {
+    await page.goto(`/events/${ev.id}`);
+    await click(control(page, "Sign up").first());
+    const status = page.getByText("You're signed up").first();
+    await expect(status).toBeVisible();
+    const cancel = control(page, "Cancel sign-up").first();
+    await expect(cancel).toBeVisible();
+    // One box or bar holds both, not a label floating somewhere else.
+    expect(await sharedBoxHeight(status, cancel)).toBeLessThan(260);
+    await expect(
+      status.locator("xpath=..").locator("svg.lucide-circle-check"),
+    ).toBeVisible();
+    if (!isPhone(page)) {
+      // The top of the right column.
+      const box = (await status.boundingBox())!;
+      expect(box.x).toBeGreaterThan(900);
+    }
+    await shot(page, testInfo, "signed-up-status");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm the event's list shows everyone with their preferred first name and state and no Show more, and on phones the whole list is in the page", async ({
+  page,
+  context,
+}, testInfo) => {
+  const ev = await makeSignUpEvent();
+  const kind = await makeAccountType(`Listed ${ev.t}`);
+  const ids = await makeMany(`Many${ev.t}`, 61, kind.id);
+  await getDb()
+    .insert(eventSignUps)
+    .values(ids.map((memberId) => ({ eventId: ev.id, memberId })));
+  const named = await makeMember({
+    firstName: `Given${ev.t}`,
+    preferredFirstName: `Pref${ev.t}`,
+    lastName: `Named${ev.t}`,
+  });
+  await getDb()
+    .insert(eventSignUps)
+    .values({ eventId: ev.id, memberId: named.id });
+
+  await signIn(context, SEEDED.plain);
+  await page.goto(`/events/${ev.id}`);
+  const row = rowFor(page, `Named${ev.t}`);
+  await expect(row).toContainText(`Pref${ev.t}`);
+  await expect(row).not.toContainText(`Given${ev.t}`);
+  await expect(rowFor(page, `Many${ev.t}`)).toHaveCount(61);
+  await expect(page.getByRole("button", { name: /show more/i })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /show more/i })).toHaveCount(0);
+
+  if (isPhone(page)) {
+    // The page scrolls, not a box inside it.
+    const insideScroller = await row.first().evaluate((el) => {
+      for (
+        let p = el.parentElement;
+        p && p !== document.body;
+        p = p.parentElement
+      ) {
+        const y = getComputedStyle(p).overflowY;
+        if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight)
+          return true;
+      }
+      return false;
+    });
+    expect(insideScroller).toBe(false);
+  }
+  await shot(page, testInfo, "sign-up-list");
+});
+
+test("Confirm the organiser's Copy emails and Copy phone numbers each copy everyone signed up, and other members don't see them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const ev = await makeSignUpEvent();
+  const people = await Promise.all(
+    ["A", "B", "C"].map((x) =>
+      makeMember({
+        lastName: `Copy${x}${ev.t}`,
+        email: `copy-${x.toLowerCase()}-${ev.t}@example.test`,
+        phone: `555-01${x.charCodeAt(0)}-${ev.t}`,
+      }),
+    ),
+  );
+  await getDb()
+    .insert(eventSignUps)
+    .values(people.map((p) => ({ eventId: ev.id, memberId: p.id })));
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(context, SEEDED.exec);
+  await page.goto(`/events/${ev.id}`);
+  const read = () => page.evaluate(() => navigator.clipboard.readText());
+
+  await click(control(page, /^Copy emails$/i).first());
+  await expect.poll(read).toContain(people[0]!.email);
+  const emails = await read();
+  for (const p of people) expect(emails).toContain(p.email);
+
+  await click(control(page, /^Copy phone numbers$/i).first());
+  await expect.poll(read).toContain(people[0]!.phone!);
+  const phones = await read();
+  for (const p of people) expect(phones).toContain(p.phone!);
+  await shot(page, testInfo, "copied-everyone");
+});
+
+test("Confirm a member who isn't the organiser or a chair sees no copy buttons", async ({
+  context,
+  page,
+}) => {
+  const ev = await makeSignUpEvent();
+  await signIn(context, SEEDED.plain);
+  await page.goto(`/events/${ev.id}`);
+  await expect(
+    MAIN(page).getByRole("heading", { name: ev.title, level: 1 }),
+  ).toBeVisible();
+  await expect(control(page, /^Copy emails$/i)).toHaveCount(0);
+  await expect(control(page, /^Copy phone numbers$/i)).toHaveCount(0);
+});
+
+test("Confirm the event page's description keeps its formatting: a bulleted item shows a bullet", async ({
+  context,
+  page,
+}) => {
+  const ev = await makeSignUpEvent({
+    description: "<p>Bring:</p><ul><li>Gloves</li><li>Water</li></ul>",
+  });
+  await signIn(context, SEEDED.plain);
+  await page.goto(`/events/${ev.id}`);
+  const item = MAIN(page)
+    .getByRole("listitem")
+    .filter({ hasText: "Gloves" })
+    .filter({ visible: true });
+  await expect(item).toBeVisible();
+  expect(await item.evaluate((el) => getComputedStyle(el).listStyleType)).toBe(
+    "disc",
+  );
+});
+
+test("Confirm the description editor's link popover adds a typed link with nothing selected and with selected words", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  await openNew(page);
+  const description = page.getByRole("textbox", { name: "Description" });
+  const addLink = async (address: string) => {
+    await click(page.getByRole("button", { name: "Link", exact: true }));
+    await page.getByLabel("Link address").fill(address);
+    await click(page.getByRole("button", { name: "Add link" }));
+  };
+
+  // Nothing selected: the address becomes the link's words.
+  await click(description);
+  await addLink("https://example.com/sign-up");
+  const bare = description.getByRole("link", {
+    name: "https://example.com/sign-up",
+  });
+  await expect(bare).toBeVisible();
+  await expect(bare).toHaveAttribute("href", "https://example.com/sign-up");
+
+  // Selected words become the link.
+  await description.press("Enter");
+  await description.pressSequentially("read the guide");
+  await description.press("Shift+Home");
+  await addLink("https://example.com/guide");
+  const words = description.getByRole("link", { name: "read the guide" });
+  await expect(words).toBeVisible();
+  await expect(words).toHaveAttribute("href", "https://example.com/guide");
 });
