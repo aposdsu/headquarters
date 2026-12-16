@@ -63,6 +63,9 @@ The test author reads this file before writing any test and adds a line when a t
 
 ## Rules for specific areas
 
+- No fixed waits: wait for the condition, and to prove something never happens move the page's clock (`page.clock`) or wait for a later signal, then assert; a sleep only slows the suite.
+- Don't run another CI job's command (lint, typecheck, the screenshot suite) inside the e2e suite: check that CI runs it instead.
+- System admin: only a test about signing in goes through `/system/sign-in`; the rest use `asSystemAdmin` (`acceptance/system-page-helpers.ts`), which signs in with a session so its lock is held for less time.
 - Who can change permissions: the admin role tests expect the seeded admin to be the only one, so a test that gives anyone else "Change permissions" holds advisory lock `40000078` (the admin role tests' lock) until it has removed it.
 - Onboarding: a profile field asked during onboarding adds a step for every new member. A test that turns one on uses `changingFieldsTest` from `acceptance/onboarding-helpers.ts`, and a test that walks onboarding uses its `test`, so the two never run at the same time.
 - PostHog: it loads only when `VERCEL_ENV=production` and a member is signed in (never decided by page address). Every page carries the content security policy from `server/csp.ts`; a new outside address has to change that test's allowed list. The public surface is in the header of `acceptance/posthog.test.ts`.

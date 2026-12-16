@@ -1,0 +1,546 @@
+// Acceptance tests for creating and editing an event, server side.
+// Vitest + PGlite. The screens are in events.spec.ts (Playwright); with the
+// switch off the pages are in events.switches-off.spec.ts.
+//
+// The interface these tests build to (written before any code):
+//   server/features/list.ts   an "events" entry; featureForPath says "events" for /events/new, /events/{id} and /events/{id}/edit, not for /events
+//   server/actions/events.ts  (permission "create-events", feature switch "events")
+//     createEvent(db, actor, input) -> data { id }
+//     updateEvent(db, actor, { id, ...input })      the organiser, the event's chairs and
+//                                                   anyone with "create events" may; others are forbidden
+//     volunteerToChair(db, actor, { id })           signs the member up and adds them as a chair
+//     input: {
+//       title,
+//       starts, ends: "YYYY-MM-DDTHH:mm", wall-clock times in the chapter's time zone,
+//       allDay?: boolean              (the dates are kept, the times are ignored),
+//       repeat?: "none",
+//       locations?: [{ text, note? }],
+//       description?: string          (HTML from the editor),
+//       attendCredit: [{ requirementId, credit }]   the first row is the main requirement,
+//       runCredit?, driverCredit?: [{ requirementId, credit }],
+//       organiserId?: string          (the member creating it when left out),
+//       chairIds?: string[],
+//       volunteerChairs?: number | null   (room for this many volunteers; null or left out: off)
+//     }
+//     credit is the text typed in the field ("1h", "0", "2"), read as a requirement's cap is:
+//     an hours requirement gives minutes, a count requirement a number.
+//   server/events.ts          getEvent(db, id) -> {
+//       id, title, starts: Date, ends: Date, allDay, repeat,
+//       organiserId, chairIds, signedUpIds, volunteerChairs,
+//       locations: [{ text, note, label }]   label: "Zoom" | "Google Meet" | "Microsoft Teams"
+//                                            | "Discord" | "Link" for a call link, null for a place,
+//       descriptionHtml,
+//       mainRequirementId,
+//       attendCredit, runCredit, driverCredit: [{ requirementId, amount, main }],
+//       whoCanSee: "everyone", whoCanSignUp: "everyone-who-can-see" }
+//     (amount in the requirement's unit; main is true on the first attendCredit row only)
+//
+// Field errors the form shows, by field name: title "Add a title.", ends
+// "Enter an end time after the start time.", attendCredit "Add a main
+// requirement." when there are no rows, and for a row "Choose a requirement."
+// or "Enter the credit, or 0." under attendCredit.0.requirementId or
+// attendCredit.0.credit (the same for runCredit and driverCredit).
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function load(specifier: string): Promise<any> {
+  const target = specifier.startsWith("@root/")
+    ? "../../" + specifier.slice("@root/".length)
+    : specifier;
+  return import(/* @vite-ignore */ target);
+}
+
+type Opened = { db: any; close: () => Promise<void> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+let savedSwitches: string | undefined;
+beforeEach(() => {
+  savedSwitches = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+});
+const open: Opened[] = [];
+afterEach(async () => {
+  if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = savedSwitches;
+  try {
+    (await load("@root/server/clock.ts")).unpinClock();
+  } catch {
+    /* the test itself reports the missing module */
+  }
+  while (open.length) await open.pop()!.close();
+});
+
+const PINNED = new Date("2027-02-10T20:00:00Z");
+
+async function world() {
+  (await load("@root/server/clock.ts")).pinClock(PINNED);
+  const { createTestDb } = await load("@root/tests/support/db.ts");
+  const s = await load("@root/server/db/schema.ts");
+  const t: Opened = await createTestDb();
+  open.push(t);
+  const db = t.db;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const insert = async (table: unknown, values: any) =>
+    (await db.insert(table).values(values).returning())[0] as { id: string };
+
+  const term = await insert(s.terms, {
+    name: "Spring 2027",
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+    isCurrent: true,
+  });
+  let n = 0;
+  const member = () =>
+    insert(s.members, {
+      firstName: "Test",
+      lastName: `Person${++n}`,
+      email: `person${n}@example.test`,
+    });
+  const grantedOnly = async (...permissions: string[]) => {
+    const m = await member();
+    const role = await insert(s.roles, { name: `Role ${m.id}` });
+    for (const permission of permissions) {
+      await insert(s.rolePermissions, { roleId: role.id, permission });
+    }
+    await insert(s.grants, {
+      roleId: role.id,
+      termId: term.id,
+      memberId: m.id,
+    });
+    return m;
+  };
+  await insert(s.featureSwitches, { name: "requirements", state: "everyone" });
+  await insert(s.featureSwitches, { name: "events", state: "everyone" });
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+
+  const reqActions = await load("@root/server/actions/requirements.ts");
+  const actions = await load("@root/server/actions/events.ts");
+  const { getEvent } = await load("@root/server/events.ts");
+  const { getChapterSettings } = await load("@root/server/chapter-settings.ts");
+  const { TZDate } = await load("@date-fns/tz");
+
+  const setter = await grantedOnly("set-requirements");
+  const requirement = async (name: string, kind = "hours") =>
+    (
+      await reqActions.createRequirement(
+        db,
+        { memberId: setter.id },
+        { name, kind },
+      )
+    ).data.id as string;
+  const service = await requirement("Service");
+  const meetings = await requirement("Meetings", "count");
+
+  const creator = await grantedOnly("create-events");
+  const actor = { memberId: creator.id };
+  const base = (over: Record<string, unknown> = {}) => ({
+    title: "Beach cleanup",
+    starts: "2027-03-02T14:00",
+    ends: "2027-03-02T16:00",
+    attendCredit: [{ requirementId: service, credit: "2h" }],
+    ...over,
+  });
+  const create = (over: Record<string, unknown> = {}, who = actor) =>
+    actions.createEvent(db, who, base(over));
+  const timeZone = (await getChapterSettings(db)).timeZone as string;
+  /** The instant a wall-clock time is in the chapter's time zone. */
+  const at = (wall: string) => {
+    const [d, t2] = wall.split("T");
+    const [y, mo, da] = d!.split("-").map(Number);
+    const [h, mi] = t2!.split(":").map(Number);
+    return new Date(new TZDate(y, mo - 1, da, h, mi, 0, timeZone).getTime());
+  };
+
+  return {
+    ...t,
+    s,
+    actions,
+    member,
+    grantedOnly,
+    service,
+    meetings,
+    creator,
+    actor,
+    base,
+    create,
+    at,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    get: async (id: string) => (await getEvent(db, id)) as any,
+  };
+}
+
+// ---- creating ---------------------------------------------------------------
+
+describe("Creating an event", () => {
+  it("Confirm an event with a title, times in the chapter's time zone, a location, a description, a main requirement and extra requirements is saved with its creator as organiser", async () => {
+    const w = await world();
+    const r = await w.create({
+      locations: [{ text: "123 Main Street, Springfield, IL 62701" }],
+      description: "<p>Bring <strong>water</strong>.</p>",
+      attendCredit: [
+        { requirementId: w.service, credit: "2h" },
+        { requirementId: w.meetings, credit: "0" },
+      ],
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const e = await w.get(r.data.id);
+    expect(e.title).toBe("Beach cleanup");
+    expect(e.starts).toEqual(w.at("2027-03-02T14:00"));
+    expect(e.ends).toEqual(w.at("2027-03-02T16:00"));
+    expect(e.organiserId).toBe(w.creator.id);
+    expect(e.mainRequirementId).toBe(w.service);
+    expect(e.attendCredit).toEqual([
+      { requirementId: w.service, amount: 120, main: true },
+      { requirementId: w.meetings, amount: 0, main: false },
+    ]);
+    expect(e.descriptionHtml).toContain("<strong>water</strong>");
+    expect(e.whoCanSee).toBe("everyone");
+    expect(e.whoCanSignUp).toBe("everyone-who-can-see");
+    expect(e.repeat).toBe("none");
+  });
+
+  it("Confirm an address typed in full is kept as typed, with its note", async () => {
+    const w = await world();
+    const r = await w.create({
+      locations: [
+        { text: "123 Main Street, Springfield, IL 62701", note: "Drop-off 2" },
+      ],
+    });
+    const e = await w.get(r.data.id);
+    expect(e.locations).toEqual([
+      {
+        text: "123 Main Street, Springfield, IL 62701",
+        note: "Drop-off 2",
+        label: null,
+      },
+    ]);
+  });
+
+  it("Confirm a pasted meeting link is labelled Zoom, Google Meet, Microsoft Teams, Discord or Link by its kind", async () => {
+    const w = await world();
+    const links: [string, string][] = [
+      ["https://us02web.zoom.us/j/123456789", "Zoom"],
+      ["https://meet.google.com/abc-defg-hij", "Google Meet"],
+      [
+        "https://teams.microsoft.com/l/meetup-join/19%3ameeting",
+        "Microsoft Teams",
+      ],
+      ["https://discord.gg/abcdef", "Discord"],
+      ["https://example.com/call/42", "Link"],
+    ];
+    const r = await w.create({
+      locations: links.map(([text]) => ({ text })),
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const e = await w.get(r.data.id);
+    expect(e.locations.map((l: { label: string }) => l.label)).toEqual(
+      links.map(([, label]) => label),
+    );
+    expect(e.locations.map((l: { text: string }) => l.text)).toEqual(
+      links.map(([text]) => text),
+    );
+  });
+
+  it("Confirm formatting the editor makes is kept, and scripts, event-handler attributes and javascript: links are stripped by the server", async () => {
+    const w = await world();
+    const good =
+      '<h2>Plan</h2><p><strong>b</strong> <em>i</em> <u>u</u> <a href="https://example.com/x">link</a></p>' +
+      "<ul><li>one</li></ul><ol><li>two</li></ol>" +
+      "<table><tbody><tr><td>cell</td></tr></tbody></table>";
+    const bad =
+      '<script>alert(1)</script><p onclick="steal()">hi</p>' +
+      '<a href="javascript:alert(1)">bad link</a>' +
+      '<img src="https://example.com/a.png" onerror="alert(1)">';
+    const r = await w.create({ description: good + bad });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const html: string = (await w.get(r.data.id)).descriptionHtml;
+    expect(html).toMatch(/<h[1-6]/);
+    for (const kept of [
+      "<strong>b</strong>",
+      "<em>i</em>",
+      "<u>u</u>",
+      'href="https://example.com/x"',
+      "<li>one</li>",
+      "<li>two</li>",
+      "<ul>",
+      "<ol>",
+      "<table",
+      "<td>cell</td>",
+      "<img",
+    ]) {
+      expect(html, kept).toContain(kept);
+    }
+    for (const gone of [
+      "<script",
+      "alert(1)</",
+      "onclick",
+      "onerror",
+      "javascript:",
+    ]) {
+      expect(html.toLowerCase(), gone).not.toContain(gone);
+    }
+    expect(html).toContain("hi");
+  });
+
+  it("Confirm extra credit for running it and credit for drivers are kept with the event", async () => {
+    const w = await world();
+    const r = await w.create({
+      runCredit: [{ requirementId: w.service, credit: "1h" }],
+      driverCredit: [{ requirementId: w.service, credit: "1h" }],
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const e = await w.get(r.data.id);
+    expect(e.runCredit).toEqual([
+      { requirementId: w.service, amount: 60, main: false },
+    ]);
+    expect(e.driverCredit).toEqual([
+      { requirementId: w.service, amount: 60, main: false },
+    ]);
+  });
+
+  it("Confirm the organiser and event chairs are kept, and an organiser can be someone other than the creator", async () => {
+    const w = await world();
+    const organiser = await w.member();
+    const c1 = await w.member();
+    const c2 = await w.member();
+    const r = await w.create({
+      organiserId: organiser.id,
+      chairIds: [c1.id, c2.id],
+    });
+    const e = await w.get(r.data.id);
+    expect(e.organiserId).toBe(organiser.id);
+    expect([...e.chairIds].sort()).toEqual([c1.id, c2.id].sort());
+  });
+
+  it("Confirm All day keeps the dates and an end before the start is refused with the form's message", async () => {
+    const w = await world();
+    const allDay = await w.create({
+      allDay: true,
+      starts: "2027-03-02T00:00",
+      ends: "2027-03-03T00:00",
+    });
+    expect(allDay.ok, JSON.stringify(allDay)).toBe(true);
+    expect((await w.get(allDay.data.id)).allDay).toBe(true);
+
+    const bad = await w.create({
+      starts: "2027-03-02T14:00",
+      ends: "2027-03-02T13:00",
+    });
+    expect(bad.error).toBe("invalid-input");
+    expect(bad.fieldErrors.ends).toEqual([
+      "Enter an end time after the start time.",
+    ]);
+  });
+});
+
+describe("What an event needs before it is saved", () => {
+  it("Confirm an event without a main requirement can't be saved, and nothing is created", async () => {
+    const w = await world();
+    const r = await w.create({ attendCredit: [] });
+    expect(r.error).toBe("invalid-input");
+    expect(r.fieldErrors.attendCredit).toEqual(["Add a main requirement."]);
+    const rows = await w.db.select().from(w.s.events);
+    expect(rows).toEqual([]);
+  });
+
+  it("Confirm a missing title and a credit row with no requirement or no amount show the form's messages, and zero is allowed", async () => {
+    const w = await world();
+    const noTitle = await w.create({ title: "  " });
+    expect(noTitle.fieldErrors.title).toEqual(["Add a title."]);
+
+    const noReq = await w.create({
+      attendCredit: [{ requirementId: "", credit: "1h" }],
+    });
+    expect(noReq.error).toBe("invalid-input");
+    expect(noReq.fieldErrors["attendCredit.0.requirementId"]).toEqual([
+      "Choose a requirement.",
+    ]);
+
+    const noAmount = await w.create({
+      attendCredit: [{ requirementId: w.service, credit: "" }],
+      runCredit: [{ requirementId: w.service, credit: "" }],
+    });
+    expect(noAmount.error).toBe("invalid-input");
+    expect(noAmount.fieldErrors["attendCredit.0.credit"]).toEqual([
+      "Enter the credit, or 0.",
+    ]);
+    expect(noAmount.fieldErrors["runCredit.0.credit"]).toEqual([
+      "Enter the credit, or 0.",
+    ]);
+
+    const zero = await w.create({
+      attendCredit: [{ requirementId: w.service, credit: "0" }],
+    });
+    expect(zero.ok, JSON.stringify(zero)).toBe(true);
+    expect((await w.get(zero.data.id)).attendCredit[0].amount).toBe(0);
+  });
+});
+
+// ---- who may, and the switch ------------------------------------------------
+
+describe("Who may create events, and the events switch", () => {
+  it("Confirm a member without 'create events' is refused on the server, even with other permissions, and nothing is saved", async () => {
+    const w = await world();
+    const other = await w.grantedOnly("set-requirements", "create-tasks");
+    const r = await w.create({}, { memberId: other.id });
+    expect(r).toEqual({ ok: false, error: "forbidden" });
+    const plain = await w.member();
+    expect(await w.create({}, { memberId: plain.id })).toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+    expect(await w.db.select().from(w.s.events)).toEqual([]);
+  });
+
+  it("Confirm nobody signed in can create an event", async () => {
+    const w = await world();
+    const r = await w.actions.createEvent(w.db, null, w.base());
+    expect(r.error).toBe("not-signed-in");
+  });
+
+  it("Confirm the executive board and the Event organiser role have 'create events' by default", async () => {
+    const { PERMISSIONS } = await load("@root/server/permissions/list.ts");
+    const p = PERMISSIONS.find(
+      (x: { name: string }) => x.name === "create-events",
+    );
+    expect(p.defaultHolders).toEqual(
+      expect.arrayContaining(["executive-board", "event-organiser"]),
+    );
+  });
+
+  it("Confirm the events switch covers the form and the event pages but not the Events page itself", async () => {
+    const { featureForPath } = await load("@root/server/features/list.ts");
+    const id = "5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a11";
+    expect(featureForPath("/events/new")).toBe("events");
+    expect(featureForPath(`/events/${id}`)).toBe("events");
+    expect(featureForPath(`/events/${id}/edit`)).toBe("events");
+    expect(featureForPath("/events")).not.toBe("events");
+  });
+
+  it("Confirm every action answers not found while the events switch is off, even for an admin, and nothing changes", async () => {
+    const w = await world();
+    const made = await w.create();
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(
+        (await load("drizzle-orm")).eq(w.s.featureSwitches.name, "events"),
+      );
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const admin = await w.member();
+    await w.db.insert(w.s.admins).values({ memberId: admin.id });
+    const who = { memberId: admin.id };
+    for (const r of [
+      await w.actions.createEvent(w.db, who, w.base({ title: "Mine" })),
+      await w.actions.updateEvent(w.db, who, {
+        ...w.base({ title: "Mine" }),
+        id: made.data.id,
+      }),
+      await w.actions.volunteerToChair(w.db, who, { id: made.data.id }),
+    ]) {
+      expect(r.error).toBe("not-found");
+    }
+    const rows = await w.db.select().from(w.s.events);
+    expect(rows).toHaveLength(1);
+  });
+});
+
+// ---- editing and chairs -----------------------------------------------------
+
+describe("Editing an event and its chairs", () => {
+  it("Confirm the organiser and the event's chairs can edit it, and another member can't", async () => {
+    const w = await world();
+    const chair = await w.member();
+    const stranger = await w.member();
+    const r = await w.create({ chairIds: [chair.id] });
+    const id = r.data.id;
+
+    const byChair = await w.actions.updateEvent(
+      w.db,
+      { memberId: chair.id },
+      { ...w.base({ title: "Renamed by chair", chairIds: [chair.id] }), id },
+    );
+    expect(byChair.ok, JSON.stringify(byChair)).toBe(true);
+    expect((await w.get(id)).title).toBe("Renamed by chair");
+
+    const byOrganiser = await w.actions.updateEvent(w.db, w.actor, {
+      ...w.base({ title: "Renamed by organiser", chairIds: [chair.id] }),
+      id,
+    });
+    expect(byOrganiser.ok).toBe(true);
+
+    const byStranger = await w.actions.updateEvent(
+      w.db,
+      { memberId: stranger.id },
+      { ...w.base({ title: "Hijacked" }), id },
+    );
+    expect(byStranger).toEqual({ ok: false, error: "forbidden" });
+    expect((await w.get(id)).title).toBe("Renamed by organiser");
+  });
+
+  it("Confirm Edit saves every field again: new title, a removed extra credit row and a changed amount", async () => {
+    const w = await world();
+    const r = await w.create({
+      attendCredit: [
+        { requirementId: w.service, credit: "2h" },
+        { requirementId: w.meetings, credit: "1" },
+      ],
+    });
+    const id = r.data.id;
+    const u = await w.actions.updateEvent(w.db, w.actor, {
+      ...w.base({
+        title: "Beach cleanup 2",
+        attendCredit: [{ requirementId: w.service, credit: "3h" }],
+      }),
+      id,
+    });
+    expect(u.ok, JSON.stringify(u)).toBe(true);
+    const e = await w.get(id);
+    expect(e.title).toBe("Beach cleanup 2");
+    expect(e.attendCredit).toEqual([
+      { requirementId: w.service, amount: 180, main: true },
+    ]);
+  });
+});
+
+describe("Volunteering to chair", () => {
+  it("Confirm a member who volunteers is signed up and added as a chair, and once 2 have volunteered a third is turned away", async () => {
+    const w = await world();
+    const r = await w.create({ volunteerChairs: 2 });
+    const id = r.data.id;
+    const [a, b, c] = [await w.member(), await w.member(), await w.member()];
+    for (const m of [a, b]) {
+      const v = await w.actions.volunteerToChair(
+        w.db,
+        { memberId: m!.id },
+        { id },
+      );
+      expect(v.ok, JSON.stringify(v)).toBe(true);
+    }
+    const e = await w.get(id);
+    expect(e.chairIds).toEqual(expect.arrayContaining([a!.id, b!.id]));
+    expect(e.signedUpIds).toEqual(expect.arrayContaining([a!.id, b!.id]));
+
+    const third = await w.actions.volunteerToChair(
+      w.db,
+      { memberId: c!.id },
+      { id },
+    );
+    expect(third.ok).toBe(false);
+    const after = await w.get(id);
+    expect(after.chairIds).not.toContain(c!.id);
+    expect(after.signedUpIds).not.toContain(c!.id);
+  });
+
+  it("Confirm volunteering is refused when the event doesn't let members volunteer", async () => {
+    const w = await world();
+    const r = await w.create();
+    const m = await w.member();
+    const v = await w.actions.volunteerToChair(
+      w.db,
+      { memberId: m.id },
+      { id: r.data.id },
+    );
+    expect(v.ok).toBe(false);
+    expect((await w.get(r.data.id)).chairIds).not.toContain(m.id);
+  });
+});
