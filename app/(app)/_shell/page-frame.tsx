@@ -29,6 +29,11 @@ type FrameProps = {
   /** The header row's buttons, right-aligned on the title's line. */
   actions?: ReactNode;
   /**
+   * On phones the buttons get their own row under the title, sharing its
+   * width, so a long title isn't cut short.
+   */
+  phoneActionsRow?: boolean;
+  /**
    * The page draws its own h1 (a profile's centred header), so the header
    * row keeps only the way back, on desktop.
    */
@@ -63,6 +68,7 @@ export function PageFrame({
   title,
   width,
   actions,
+  phoneActionsRow = false,
   titleInContent = false,
   sub,
   parent,
@@ -94,6 +100,7 @@ export function PageFrame({
           className={cn(
             "flex min-h-12 items-center gap-2 border-b border-border-default py-2 lg:mt-1",
             sub && "flex-wrap",
+            phoneActionsRow && "max-md:flex-wrap",
           )}
         >
           {back}
@@ -106,7 +113,13 @@ export function PageFrame({
           </h1>
           {testing && <StatusLabel>Testing</StatusLabel>}
           {actions && (
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+            <div
+              className={cn(
+                "ml-auto flex shrink-0 items-center gap-2",
+                phoneActionsRow &&
+                  "max-md:basis-full max-md:pb-1 max-md:[&>*]:flex-1",
+              )}
+            >
               {actions}
             </div>
           )}
