@@ -157,6 +157,13 @@ test("Confirm a month on pace to run out shows Runs out early with the date, the
   );
   await checkAccessibility(page);
   await shot(page, testInfo, "runs-out-early");
+  // The bar takes the danger fill, checked in dark mode: in light mode it is the
+  // same red as danger text, so only dark tells the two apart.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(meter(page, /Compute hours/).locator("> div")).toHaveCSS(
+    "background-color",
+    "rgb(248, 81, 73)",
+  );
 });
 
 test("Confirm an admin given 'see the System page' finds System in the Admin menu group and reaches the page from it", async ({
