@@ -107,17 +107,12 @@ type Errors = Record<string, string>;
 const hhmm = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 const wall = (w: When) => `${w.date}T${hhmm(w.time ?? 0)}`;
+// The format holds the whole date, so the reference date is never used.
+const day = (date: string) => parseDate(date, "yyyy-MM-dd", new Date(0));
 const shiftDate = (date: string, days: number) =>
-  format(
-    addDays(parseDate(date, "yyyy-MM-dd", new Date()), days),
-    "yyyy-MM-dd",
-  );
+  format(addDays(day(date), days), "yyyy-MM-dd");
 const dayDiff = (a: string, b: string) =>
-  Math.round(
-    (parseDate(b, "yyyy-MM-dd", new Date()).getTime() -
-      parseDate(a, "yyyy-MM-dd", new Date()).getTime()) /
-      86_400_000,
-  );
+  Math.round((day(b).getTime() - day(a).getTime()) / 86_400_000);
 /** Minutes from one date and time to another. */
 const between = (a: When, b: When) =>
   dayDiff(a.date, b.date) * 1440 + (b.time ?? 0) - (a.time ?? 0);
