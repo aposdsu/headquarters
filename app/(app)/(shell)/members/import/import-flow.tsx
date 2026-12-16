@@ -17,9 +17,15 @@ import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
+import {
+  isApoonlineExport,
+  KEPT_COLUMNS,
+  NEVER_IMPORTED,
+} from "@/server/members/apoonline-export";
 import { FormButtons } from "../form-buttons";
 import { preview, runImport } from "./actions";
 import {
+  accountTypeValues,
   guessMapping,
   hasName,
   mappedRows,
@@ -31,12 +37,24 @@ import {
 // Import a spreadsheet, in four steps. The file is read in this browser and
 // kept only in this page's memory: HQ receives the matched name and email
 // cells, never the file. Reloading the page starts over at step 1.
-// Placeholder copy where the design has none, such as the file errors.
+// An APOonline member export is recognised by its headings: its columns
+// start matched, and step 2 also matches each of its Account Type values to
+// one of HQ's account types.
+// Placeholder copy where the design has none, such as the file errors and
+// everything the APOonline export adds.
 
-type Result = "ready" | "no-email" | "bad-email" | "missing-name" | "duplicate";
+type Result =
+  | "ready"
+  | "no-email"
+  | "bad-email"
+  | "missing-name"
+  | "duplicate"
+  | "not-imported"
+  | "existing";
 type Previewed = {
   rows: { result: Result }[];
   ready: number;
+  existing: number;
   wontImport: number;
 };
 type Tab = "all" | "ready" | "wont";
@@ -56,6 +74,13 @@ const FIELD_OPTIONS = [
   { value: "skip", label: "Don't import" },
 ];
 
+const EXPORT_OPTIONS = [
+  ...Object.entries(KEPT_COLUMNS).map(([value, label]) => ({ value, label })),
+  { value: "skip", label: "Don't import" },
+];
+
+const SKIP = "skip";
+
 const RESULT: Record<
   Result,
   { text: string; variant: "success" | "danger" | "default" }
@@ -65,17 +90,30 @@ const RESULT: Record<
   "bad-email": { text: "Bad email", variant: "danger" },
   "missing-name": { text: "Missing name", variant: "danger" },
   duplicate: { text: "Duplicate", variant: "danger" },
+  "not-imported": { text: "Won't import", variant: "danger" },
+  existing: { text: "Already in HQ", variant: "default" },
 };
 
 const wont = (r: Result) =>
-  r === "bad-email" || r === "missing-name" || r === "duplicate";
+  r === "bad-email" ||
+  r === "missing-name" ||
+  r === "duplicate" ||
+  r === "not-imported";
+
+/** An Account Type value as its select's name: a blank one has none. */
+const kindName = (kind: string) => kind || "No account type";
 
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export function ImportFlow({
   accountTypeId,
+  accountTypes,
+  apoonline,
 }: {
   accountTypeId: string | null;
+  accountTypes: { id: string; name: string }[];
+  /** Whether an APOonline export is recognised (its feature switch). */
+  apoonline: boolean;
 }) {
   const router = useRouter();
   const [step, setStep] = useState(1);
@@ -83,12 +121,16 @@ export function ImportFlow({
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<(Sheet & { ids: string[] }) | null>(null);
   const [mapping, setMapping] = useState<Field[]>([]);
+  const [isExport, setIsExport] = useState(false);
+  // For an APOonline export: the HQ account type for each Account Type value.
+  const [kinds, setKinds] = useState<Record<string, string>>({});
   const [mappingError, setMappingError] = useState<string>();
   const [checked, setChecked] = useState<Previewed | null>(null);
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<Tab>("all");
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState(0);
+  const [updated, setUpdated] = useState(0);
   // One id for this import, so a double submit or a retry imports once.
   const [importId] = useState(() => crypto.randomUUID());
 
@@ -128,7 +170,11 @@ export function ImportFlow({
       ...read.sheet,
       ids: read.sheet.records.map(() => crypto.randomUUID()),
     });
-    setMapping(guessMapping(read.sheet));
+    const exported =
+      apoonline && isApoonlineExport(read.sheet.columns.map((c) => c.name));
+    setIsExport(exported);
+    setMapping(guessMapping(read.sheet, exported));
+    setKinds({});
     setChecked(null);
   }
 
@@ -153,13 +199,20 @@ export function ImportFlow({
   async function toPreview() {
     if (!sheet || checking) return;
     if (!hasName(mapping)) {
-      setMappingError("Match a column to Name.");
+      setMappingError(
+        isExport
+          ? "Match columns to First name and Last name."
+          : "Match a column to Name.",
+      );
       return;
     }
     setChecking(true);
     try {
       const result = await within15s(
-        preview({ rows: mappedRows(sheet, mapping) }),
+        preview({
+          rows: mappedRows(sheet, mapping, isExport),
+          ...kindsInput(),
+        }),
       );
       if (!result.ok) throw new Error(result.error);
       setChecked(result.data);
@@ -172,22 +225,46 @@ export function ImportFlow({
     }
   }
 
+  const kindValues =
+    sheet && isExport ? accountTypeValues(sheet, mapping) : [];
+
+  /** The officer's account type for each Account Type value, for the actions. */
+  function kindsInput() {
+    if (!isExport) return {};
+    return {
+      kinds: Object.fromEntries(
+        kindValues.map((k) => [
+          k,
+          kinds[k] && kinds[k] !== SKIP && k !== NEVER_IMPORTED
+            ? kinds[k]
+            : null,
+        ]),
+      ),
+    };
+  }
+
   async function save() {
-    if (!sheet || !checked || !accountTypeId || importing) return;
+    if (!sheet || !checked || importing) return;
+    if (!isExport && !accountTypeId) return;
     setImporting(true);
     try {
-      const rows = mappedRows(sheet, mapping).map((r, i) => ({
+      const rows = mappedRows(sheet, mapping, isExport).map((r, i) => ({
         id: sheet.ids[i],
         ...r,
       }));
       const result = await within15s(
-        runImport({ id: importId, rows, accountTypeId }),
+        runImport({
+          id: importId,
+          rows,
+          ...(isExport ? kindsInput() : { accountTypeId }),
+        }),
       );
       if (!result.ok) throw new Error(result.error);
       // Nothing new: an earlier try that timed out had already imported
       // everyone who could be.
-      const { imported: made } = result.data;
+      const { imported: made, updated } = result.data;
       setImported(made === 0 ? checked.ready : made);
+      setUpdated(updated);
       // Nothing of the file stays once it's imported.
       setSheet(null);
       go(4);
@@ -201,16 +278,19 @@ export function ImportFlow({
   const rows = useMemo(
     () =>
       sheet && checked
-        ? mappedRows(sheet, mapping).map((r, i) => ({
+        ? mappedRows(sheet, mapping, isExport).map((r, i) => ({
             ...r,
             result: checked.rows[i].result,
           }))
         : [],
-    [sheet, checked, mapping],
+    [sheet, checked, mapping, isExport],
   );
   const shown = rows.filter(
     (r) =>
-      tab === "all" || (tab === "ready" ? !wont(r.result) : wont(r.result)),
+      tab === "all" ||
+      (tab === "ready"
+        ? r.result === "ready" || r.result === "no-email"
+        : wont(r.result)),
   );
 
   const stepNote = (
@@ -312,13 +392,65 @@ export function ImportFlow({
                       aria-label={c.name}
                       value={mapping[i]}
                       onChange={(v) => setField(i, v as Field)}
-                      options={FIELD_OPTIONS}
+                      options={isExport ? EXPORT_OPTIONS : FIELD_OPTIONS}
                       className="md:w-60 md:shrink-0"
                     />
                   </li>
                 ))}
               </ul>
             </section>
+            {kindValues.length > 0 && (
+              <section
+                aria-labelledby="kinds-box"
+                className="mt-4 overflow-hidden rounded-md border border-border-default"
+              >
+                <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+                  <h2 id="kinds-box" className={TYPE.sectionTitle}>
+                    Account types
+                  </h2>
+                  <span className={cn("ml-auto text-fg-muted", TYPE.small)}>
+                    {kindValues.length}
+                  </span>
+                </div>
+                <ul>
+                  {kindValues.map((k) => (
+                    <li
+                      key={k}
+                      className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:flex-row md:items-center md:justify-between md:gap-4"
+                    >
+                      <div className="min-w-0">
+                        <p className={cn("truncate", TYPE.itemTitle)}>
+                          {kindName(k)}
+                        </p>
+                        {k === NEVER_IMPORTED && (
+                          <p className={cn("text-fg-muted", TYPE.small)}>
+                            APOonline&apos;s own account, never imported.
+                          </p>
+                        )}
+                      </div>
+                      <Select
+                        aria-label={kindName(k)}
+                        value={k === NEVER_IMPORTED ? SKIP : (kinds[k] ?? SKIP)}
+                        onChange={(v) => {
+                          setKinds((m) => ({ ...m, [k]: v }));
+                          setChecked(null);
+                        }}
+                        options={[
+                          ...(k === NEVER_IMPORTED
+                            ? []
+                            : accountTypes.map((t) => ({
+                                value: t.id,
+                                label: t.name,
+                              }))),
+                          { value: SKIP, label: "Don't import" },
+                        ]}
+                        className="md:w-60 md:shrink-0"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <FormButtons
               submit="Preview import"
               busy={checking}
@@ -337,6 +469,9 @@ export function ImportFlow({
             </p>
             <p className="mt-3">
               <strong>{checked.ready}</strong> ready
+              {checked.existing > 0 && (
+                <span> · {checked.existing} already in HQ</span>
+              )}
               {checked.wontImport > 0 && (
                 <span className="font-semibold text-danger-fg">
                   {" "}
@@ -411,10 +546,17 @@ export function ImportFlow({
               }}
             >
               <FormButtons
-                submit={`Import ${people(checked.ready)}`}
+                submit={
+                  checked.ready === 0 && checked.existing > 0
+                    ? `Update ${people(checked.existing)}`
+                    : `Import ${people(checked.ready)}`
+                }
                 busy={importing}
                 busyLabel="Importing…"
-                disabled={checked.ready === 0 || !accountTypeId}
+                disabled={
+                  checked.ready + checked.existing === 0 ||
+                  (!isExport && !accountTypeId)
+                }
                 cancelLabel="Back"
                 onCancel={() => window.history.back()}
               />
@@ -425,7 +567,11 @@ export function ImportFlow({
         {step === 4 && (
           <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
             <Users aria-hidden className="size-6 text-fg-muted" />
-            <p className={TYPE.sectionTitle}>{people(imported)} imported</p>
+            <p className={TYPE.sectionTitle}>
+              {imported === 0 && updated > 0
+                ? `${people(updated)} updated`
+                : `${people(imported)} imported`}
+            </p>
             <p className="text-fg-muted">
               Invitations go out over the next few minutes.
             </p>

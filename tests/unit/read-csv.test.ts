@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountTypeValues,
   guessMapping,
   hasName,
   mappedRows,
   readCsv,
 } from "../../app/(app)/(shell)/members/import/read-csv.ts";
+import {
+  exportDate,
+  isApoonlineExport,
+  readExportRow,
+} from "../../server/members/apoonline-export.ts";
 
 function sheetOf(text: string) {
   const read = readCsv(text);
@@ -63,5 +69,77 @@ describe("matching columns", () => {
   it("has no name until one is matched", () => {
     expect(hasName(["email", "skip"])).toBe(false);
     expect(hasName(["first", "email"])).toBe(false);
+  });
+});
+
+describe("an APOonline export", () => {
+  const text =
+    "﻿APOonline ID,Full Name,First Name,Last Name,Login Email,Contact Email,Campus Address Line 1,Account Type\n" +
+    "ao-1,Ada Lovelace,Ada,Lovelace,Hidden,ada@b.test,1 Campus Row,Alum\n" +
+    "ao-2,Grace Hopper,Grace,Hopper,grace@b.test,,,Active\n" +
+    "ao-3,Sys Tem,Sys,Tem,,,,Alum\n";
+
+  it("is recognised by its headings, with a byte order mark", () => {
+    const sheet = sheetOf(text);
+    expect(isApoonlineExport(sheet.columns.map((c) => c.name))).toBe(true);
+    expect(isApoonlineExport(["Name", "Email"])).toBe(false);
+  });
+
+  it("matches the columns HQ keeps to themselves and skips the rest", () => {
+    const sheet = sheetOf(text);
+    const mapping = guessMapping(sheet, true);
+    expect(mapping).toEqual([
+      "APOonline ID",
+      "skip",
+      "First Name",
+      "Last Name",
+      "Login Email",
+      "Contact Email",
+      "skip",
+      "Account Type",
+    ]);
+    expect(hasName(mapping)).toBe(true);
+    expect(accountTypeValues(sheet, mapping)).toEqual(["Alum", "Active"]);
+  });
+
+  it("sends the matched cells by heading, never a skipped column, and previews the email HQ keeps", () => {
+    const sheet = sheetOf(text);
+    const [first] = mappedRows(sheet, guessMapping(sheet, true), true);
+    expect(first).toEqual({
+      name: "Ada Lovelace",
+      email: "ada@b.test",
+      apoonline: {
+        "APOonline ID": "ao-1",
+        "First Name": "Ada",
+        "Last Name": "Lovelace",
+        "Login Email": "Hidden",
+        "Contact Email": "ada@b.test",
+        "Account Type": "Alum",
+      },
+    });
+  });
+});
+
+describe("reading an export row", () => {
+  it("reads dates written either way, and nothing that isn't a date", () => {
+    expect(exportDate("2019-08-27")).toBe("2019-08-27");
+    expect(exportDate("8/27/2019 3:04 PM")).toBe("2019-08-27");
+    expect(exportDate("02/30/2019")).toBeNull();
+    expect(exportDate("Fall 2019")).toBeNull();
+  });
+
+  it("reads Hidden as empty and joins the home address", () => {
+    const p = readExportRow({
+      "First Name": "Hidden",
+      Birthday: "3/18/2004",
+      "Home Address Line 1": "5 Main St",
+      "Home Address City": "San Diego",
+      "Home Address State": "CA",
+      "Home Address Zip Code": "92182",
+      "Home Address Country": "Hidden",
+    });
+    expect(p.firstName).toBe("");
+    expect(p.birthday).toBe("2004-03-18");
+    expect(p.answers["home-address"]).toBe("5 Main St\nSan Diego, CA 92182");
   });
 });
