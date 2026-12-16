@@ -10,7 +10,7 @@ import { control, needsDatabase, openMenu } from "./shell-helpers";
 needsDatabase();
 test.use({ baseURL: offURL });
 
-test("Confirm the family tree's addresses answer not found while family-tree is off, and no menu entry, button or profile row points to it", async ({
+test("Confirm the family tree's addresses answer not found while family-tree is off, and no menu entry or link points to it", async ({
   page,
 }) => {
   const w = await world();
@@ -20,6 +20,8 @@ test("Confirm the family tree's addresses answer not found while family-tree is 
   await bigOf(big, little);
   await signInAs(page, w, "edit-the-family-tree", "manage-families");
 
+  // This server has every switch off, the roster's too, so the Members page
+  // and profiles (where the button and the family row would be) are gone.
   for (const path of [
     TREE,
     `${TREE}?member=${little.id}`,
@@ -27,19 +29,18 @@ test("Confirm the family tree's addresses answer not found while family-tree is 
     `${TREE}/families/new`,
     `${TREE}/families/${family.id}`,
     `${TREE}/everyone/${family.id}`,
+    "/members",
+    `/members/${little.id}`,
   ]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(404);
   }
 
-  const pointsThere = page.locator(`a[href^="${TREE}"]`);
-  for (const path of ["/", "/members", `/members/${little.id}`]) {
-    await page.goto(path);
-    await openMenu(page);
-    await expect(control(page, /Family tree|Manage families/)).toHaveCount(0);
-    await expect(pointsThere).toHaveCount(0);
+  for (const path of ["/", "/events", "/settings"]) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(200);
+    const menu = await openMenu(page);
+    await expect(control(menu, /Family tree|Manage families/)).toHaveCount(0);
+    await expect(page.locator(`a[href^="${TREE}"]`)).toHaveCount(0);
   }
-  await page.goto(`/members/${little.id}`);
-  await expect(page.getByRole("main")).toContainText(little.name);
-  await expect(page.getByRole("main")).not.toContainText(/['’]s line|Bigs?:/);
 });
