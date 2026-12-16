@@ -16,9 +16,8 @@ import { DOMAIN, DOMAIN_ERROR, normalizeDomain } from "@/lib/workspace-domain";
 import { saveGeneral, startLogoUpload } from "../../actions";
 
 // Settings › Chapter › General: name, time zone, logo, color and Google
-// Workspace domain. The logo
-// uploads as soon as it's chosen and is kept only when the form is saved, so
-// Cancel keeps the old one.
+// Workspace domain. The logo uploads as soon as it's chosen and is kept only
+// when the form is saved, so Cancel keeps the old one.
 
 type Fields = {
   name: string;
