@@ -1,7 +1,6 @@
 "use client";
 
 import { Ellipsis, Plus, Search } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DurationField } from "@/components/duration-field";
@@ -77,7 +76,6 @@ export function AddCredit({
   handSoFar: Record<string, number>;
   meId: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState("");
   const [memberId, setMemberId] = useState<string | null>(null);
@@ -144,7 +142,6 @@ export function AddCredit({
             : `Added ${fig(entered)} for ${memberName}.`,
         );
         setOpen(false);
-        router.refresh();
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
         setErrors({ amount: f.amount?.[0], note: f.note?.[0] });
@@ -490,7 +487,6 @@ function DeleteCredit({
   credits: ShownCredit[];
   onDone: () => void;
 }) {
-  const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   const fig = (n: number) => capFigure(r.kind, n);
 
@@ -502,7 +498,6 @@ function DeleteCredit({
       if (!result.ok) throw new Error(result.error);
       toast.success("Deleted.");
       onDone();
-      router.refresh();
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't delete the credit. Try again.");
