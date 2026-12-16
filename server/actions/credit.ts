@@ -76,6 +76,8 @@ type Added = {
   entered: number;
   /** How much of it counts, after the cap on outside credit. */
   counted: number;
+  /** Sent again: it was already added, so nothing changed. */
+  again: boolean;
 };
 
 /**
@@ -110,12 +112,18 @@ export const addCredit = defineAction({
       termId: r.termId,
       memberId: input.memberId,
     });
-    const added = (id: string, entered: number, counted: number): Added => ({
+    const added = (
+      id: string,
+      entered: number,
+      counted: number,
+      again = false,
+    ): Added => ({
       id,
       requirementName: r.name,
       memberName,
       entered,
       counted,
+      again,
     });
 
     if (input.id) {
@@ -125,7 +133,7 @@ export const addCredit = defineAction({
         .where(eq(credits.id, input.id));
       if (made) {
         const again = mine.find((c) => c.id === made.id)?.counted;
-        return added(made.id, made.amount, again ?? made.amount);
+        return added(made.id, made.amount, again ?? made.amount, true);
       }
     }
     if (r.blocked) {
@@ -175,12 +183,15 @@ export const addCredit = defineAction({
         : Math.min(amount, Math.max(0, r.cap - handSoFar));
     return added(saved.id, amount, counted);
   },
-  audit: (_input, added) => ({
-    summary: "Added credit by hand",
-    recordType: "credit",
-    recordId: added.id,
-    recordName: `${added.requirementName} for ${added.memberName}`,
-  }),
+  audit: (_input, added) =>
+    added.again
+      ? null
+      : {
+          summary: "Added credit by hand",
+          recordType: "credit",
+          recordId: added.id,
+          recordName: `${added.requirementName} for ${added.memberName}`,
+        },
 });
 
 /**
