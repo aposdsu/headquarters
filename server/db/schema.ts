@@ -1086,6 +1086,66 @@ export const credits = pgTable(
 );
 
 /**
+ * What members of an account type owe for a requirement in a term, in the
+ * kind's unit (minutes for hours, a percentage from 1 to 100). A type with no
+ * row takes the amount of the type it builds on; with none there either, it
+ * doesn't owe the requirement.
+ */
+export const requirementTargets = pgTable(
+  "requirement_targets",
+  {
+    requirementId: uuid("requirement_id").notNull(),
+    termId: uuid("term_id").notNull(),
+    accountTypeId: uuid("account_type_id")
+      .notNull()
+      .references(() => accountTypes.id),
+    amount: integer("amount").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.requirementId, t.termId, t.accountTypeId] }),
+    foreignKey({
+      name: "requirement_targets_requirement_term_fk",
+      columns: [t.requirementId, t.termId],
+      foreignColumns: [requirementTerms.requirementId, requirementTerms.termId],
+    }).onDelete("cascade"),
+    check("requirement_targets_amount", sql`${t.amount} >= 0`),
+  ],
+);
+
+/**
+ * One member's own amount for a requirement in a term, in place of their
+ * account type's. The reason is for officers who can set requirements only.
+ */
+export const requirementOverrides = pgTable(
+  "requirement_overrides",
+  {
+    requirementId: uuid("requirement_id").notNull(),
+    termId: uuid("term_id").notNull(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    reason: text("reason").notNull(),
+    setByMemberId: uuid("set_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    setAt: timestamp("set_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.requirementId, t.termId, t.memberId] }),
+    foreignKey({
+      name: "requirement_overrides_requirement_term_fk",
+      columns: [t.requirementId, t.termId],
+      foreignColumns: [requirementTerms.requirementId, requirementTerms.termId],
+    }).onDelete("cascade"),
+    check("requirement_overrides_amount", sql`${t.amount} >= 0`),
+  ],
+);
+
+/**
  * The fields a profile shows, in the order it shows them. HQ's built-in
  * fields have a `key` and can't be renamed, moved or deleted; the chapter
  * adds its own after them.
@@ -1302,4 +1362,133 @@ export const memberNotes = pgTable(
       .$defaultFn(now),
   },
   (t) => [index("member_notes_member_idx").on(t.memberId)],
+);
+
+/** Where an event happens: a place or address as typed, or a call link, with an optional note. */
+export type EventLocation = { text: string; note: string | null };
+
+/**
+ * A chapter event. Times are stored in UTC; an all-day event runs from the
+ * chapter's midnight on its first date to midnight after its last. Its
+ * credit, chairs and sign-ups are in the tables below.
+ */
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    allDay: boolean("all_day").notNull().default(false),
+    // In the form's order.
+    locations: jsonb("locations")
+      .$type<EventLocation[]>()
+      .notNull()
+      .default([]),
+    // Sanitised HTML (lib/rich-text.ts); images are stored files by id.
+    description: text("description").notNull().default(""),
+    organiserMemberId: uuid("organiser_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    // How many members may volunteer to chair; null when they can't.
+    volunteerChairs: smallint("volunteer_chairs"),
+    // Optional sign-up rules, kept from the form.
+    attendanceLimit: integer("attendance_limit"),
+    signUpsOpenAt: timestamp("sign_ups_open_at", { withTimezone: true }),
+    signUpsLockAt: timestamp("sign_ups_lock_at", { withTimezone: true }),
+    createdByMemberId: uuid("created_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check("events_times", sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      "events_volunteer_chairs",
+      sql`${t.volunteerChairs} is null or ${t.volunteerChairs} > 0`,
+    ),
+    check(
+      "events_attendance_limit",
+      sql`${t.attendanceLimit} is null or ${t.attendanceLimit} > 0`,
+    ),
+    index("events_starts_at_idx").on(t.startsAt),
+  ],
+);
+
+/**
+ * What an event gives: for attending, extra for running it (the organiser
+ * and chairs), and for driving. The first attending row is the main
+ * requirement. Amounts are in the requirement's unit (see requirements.kind).
+ */
+export const eventCredits = pgTable(
+  "event_credits",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    // The row's place in its list; 0 in "attending" is the main requirement.
+    position: smallint("position").notNull(),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.kind, t.position] }),
+    check(
+      "event_credits_kind",
+      sql`${t.kind} in ('attending', 'running', 'driving')`,
+    ),
+    check("event_credits_amount", sql`${t.amount} >= 0`),
+    index("event_credits_requirement_idx").on(t.requirementId),
+  ],
+);
+
+/** An event's chairs, named by the organiser or volunteered. */
+export const eventChairs = pgTable(
+  "event_chairs",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    volunteered: boolean("volunteered").notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("event_chairs_member_idx").on(t.memberId),
+  ],
+);
+
+/** Members on an event's sign-up list. */
+export const eventSignUps = pgTable(
+  "event_sign_ups",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("event_sign_ups_member_idx").on(t.memberId),
+  ],
 );

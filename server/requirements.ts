@@ -1,12 +1,20 @@
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import type { Database } from "./db/index.ts";
 import {
+  accountTypes,
+  memberAccountTypes,
+  members,
+  requirementOverrides,
   requirementParts,
   requirements,
+  requirementTargets,
   requirementTerms,
   terms,
 } from "./db/schema.ts";
+import { can, loadAccess } from "./permissions/check.ts";
+import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 
 // Reading requirements. Changes go through server/actions/requirements.ts.
 
@@ -129,4 +137,275 @@ export async function requirementTermIds(
     .where(eq(requirementTerms.requirementId, id))
     .orderBy(desc(terms.startsOn));
   return rows.map((r) => r.termId);
+}
+
+// Targets and overrides: what members owe. A member owes their override when
+// they have one, else their account type's target that term. A type with no
+// target of its own takes the target of the type it builds on, and so on up;
+// a type with none anywhere up its chain doesn't owe the requirement. Groups
+// and positions never add to what anyone owes.
+
+/** Account types in the chapter's order, deleted ones left out. */
+export async function chapterTypes(db: Database) {
+  return db
+    .select({
+      id: accountTypes.id,
+      name: accountTypes.name,
+      buildsOnId: accountTypes.buildsOnId,
+    })
+    .from(accountTypes)
+    .where(isNull(accountTypes.deletedAt))
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
+}
+
+/** The targets set on each type of a requirement in a term, by account type id. */
+export async function ownTargets(
+  db: Database,
+  requirementId: string,
+  termId: string,
+): Promise<Map<string, number>> {
+  const rows = await db
+    .select({
+      accountTypeId: requirementTargets.accountTypeId,
+      amount: requirementTargets.amount,
+    })
+    .from(requirementTargets)
+    .where(
+      and(
+        eq(requirementTargets.requirementId, requirementId),
+        eq(requirementTargets.termId, termId),
+      ),
+    );
+  return new Map(rows.map((r) => [r.accountTypeId, r.amount]));
+}
+
+/**
+ * Every requirement's own targets in a term, by requirement id, each in the
+ * chapter's order of account types: "Potential New Member 10h, Active 15h".
+ */
+export async function termTargets(
+  db: Database,
+  termId: string,
+): Promise<Map<string, { accountType: string; amount: number }[]>> {
+  const rows = await db
+    .select({
+      requirementId: requirementTargets.requirementId,
+      accountType: accountTypes.name,
+      amount: requirementTargets.amount,
+    })
+    .from(requirementTargets)
+    .innerJoin(
+      accountTypes,
+      eq(accountTypes.id, requirementTargets.accountTypeId),
+    )
+    .where(
+      and(
+        eq(requirementTargets.termId, termId),
+        isNull(accountTypes.deletedAt),
+      ),
+    )
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
+  const byRequirement = new Map<
+    string,
+    { accountType: string; amount: number }[]
+  >();
+  for (const { requirementId, ...t } of rows) {
+    byRequirement.set(requirementId, [
+      ...(byRequirement.get(requirementId) ?? []),
+      t,
+    ]);
+  }
+  return byRequirement;
+}
+
+/** One row per account type, in the chapter's order, with what its members owe. */
+export async function listTargets(
+  db: Database,
+  requirementId: string,
+  termId: string,
+): Promise<TargetRow[]> {
+  const [types, own] = await Promise.all([
+    chapterTypes(db),
+    ownTargets(db, requirementId, termId),
+  ]);
+  return resolveTargets(types, own);
+}
+
+export type EffectiveTarget = {
+  /** In the kind's unit; null when the member doesn't owe it. */
+  amount: number | null;
+  /**
+   * override: set for this member. account-type: their type's own target.
+   * inherited: from a type their type builds on. none: no account type that
+   * term, or one that doesn't owe it.
+   */
+  source: "override" | "account-type" | "inherited" | "none";
+};
+
+/** Members still in the chapter: a removed member keeps their account type. */
+export function inChapter(db: Database, memberId: AnyPgColumn) {
+  return inArray(
+    memberId,
+    db
+      .select({ id: members.id })
+      .from(members)
+      .where(isNull(members.removedAt)),
+  );
+}
+
+/**
+ * What each member owes for a requirement in a term, by member id: every
+ * member with an account type or an override that term, or only the members
+ * asked for. Never holds an override's reason, so it's safe for any screen.
+ */
+export async function effectiveTargets(
+  db: Database,
+  requirementId: string,
+  termId: string,
+  memberIds?: readonly string[],
+): Promise<Map<string, EffectiveTarget>> {
+  if (memberIds && memberIds.length === 0) return new Map();
+  const [targets, held, overrides] = await Promise.all([
+    listTargets(db, requirementId, termId),
+    db
+      .select({
+        memberId: memberAccountTypes.memberId,
+        accountTypeId: memberAccountTypes.accountTypeId,
+      })
+      .from(memberAccountTypes)
+      .where(
+        and(
+          eq(memberAccountTypes.termId, termId),
+          memberIds
+            ? inArray(memberAccountTypes.memberId, [...memberIds])
+            : inChapter(db, memberAccountTypes.memberId),
+        ),
+      ),
+    db
+      .select({
+        memberId: requirementOverrides.memberId,
+        amount: requirementOverrides.amount,
+      })
+      .from(requirementOverrides)
+      .where(
+        and(
+          eq(requirementOverrides.requirementId, requirementId),
+          eq(requirementOverrides.termId, termId),
+          memberIds
+            ? inArray(requirementOverrides.memberId, [...memberIds])
+            : inChapter(db, requirementOverrides.memberId),
+        ),
+      ),
+  ]);
+  const byType = new Map(targets.map((t) => [t.accountTypeId, t]));
+  const result = new Map<string, EffectiveTarget>();
+  for (const id of memberIds ?? []) {
+    result.set(id, { amount: null, source: "none" });
+  }
+  for (const h of held) {
+    const t = byType.get(h.accountTypeId);
+    result.set(
+      h.memberId,
+      t?.amount == null
+        ? { amount: null, source: "none" }
+        : {
+            amount: t.amount,
+            source: t.fromAccountTypeId ? "inherited" : "account-type",
+          },
+    );
+  }
+  for (const o of overrides) {
+    result.set(o.memberId, { amount: o.amount, source: "override" });
+  }
+  return result;
+}
+
+/** What one member owes for a requirement in a term (see effectiveTargets). */
+export async function effectiveTarget(
+  db: Database,
+  requirementId: string,
+  termId: string,
+  memberId: string,
+): Promise<EffectiveTarget> {
+  const all = await effectiveTargets(db, requirementId, termId, [memberId]);
+  return all.get(memberId)!;
+}
+
+export type Override = {
+  memberId: string;
+  amount: number;
+  /** Only for officers who can set requirements. */
+  reason?: string;
+  /** Who set it: a member id, null once that member is deleted. */
+  setBy?: string | null;
+  setAt?: Date;
+};
+
+/**
+ * The overrides of a requirement in a term, newest first. The reason, who set
+ * it and when are only in the result for a viewer who can set requirements;
+ * everyone else, the member included, gets the amount alone.
+ */
+export async function listOverrides(
+  db: Database,
+  viewer: { memberId: string },
+  requirementId: string,
+  termId: string,
+  memberId?: string,
+): Promise<Override[]> {
+  const [rows, access] = await Promise.all([
+    db
+      .select({
+        memberId: requirementOverrides.memberId,
+        amount: requirementOverrides.amount,
+        reason: requirementOverrides.reason,
+        setByMemberId: requirementOverrides.setByMemberId,
+        setAt: requirementOverrides.setAt,
+      })
+      .from(requirementOverrides)
+      .where(
+        and(
+          eq(requirementOverrides.requirementId, requirementId),
+          eq(requirementOverrides.termId, termId),
+          memberId
+            ? eq(requirementOverrides.memberId, memberId)
+            : inChapter(db, requirementOverrides.memberId),
+        ),
+      )
+      .orderBy(desc(requirementOverrides.setAt)),
+    loadAccess(db, viewer.memberId),
+  ]);
+  if (!can(access, "set-requirements")) {
+    return rows.map((r) => ({ memberId: r.memberId, amount: r.amount }));
+  }
+  return rows.map((r) => ({
+    memberId: r.memberId,
+    amount: r.amount,
+    reason: r.reason,
+    setBy: r.setByMemberId,
+    setAt: r.setAt,
+  }));
+}
+
+/** One member's override (see listOverrides), or null when they have none. */
+export async function getOverride(
+  db: Database,
+  viewer: { memberId: string },
+  requirementId: string,
+  termId: string,
+  memberId: string,
+): Promise<Omit<Override, "memberId"> | null> {
+  const [found] = await listOverrides(
+    db,
+    viewer,
+    requirementId,
+    termId,
+    memberId,
+  );
+  if (!found) return null;
+  const rest: Omit<Override, "memberId"> & { memberId?: string } = {
+    ...found,
+  };
+  delete rest.memberId;
+  return rest;
 }

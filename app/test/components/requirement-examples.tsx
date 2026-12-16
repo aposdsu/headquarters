@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { AdjustedMarker } from "@/components/adjusted-marker";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
 import { RequirementLabel } from "@/components/requirement-label";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { SWATCH_ORDER, COLOR_NAMES } from "@/lib/requirement-colors";
 
 // Examples for the requirement parts: the filled requirement label in each color, the
-// Color field and the duration field (reading, empty and error).
+// Color field, the duration field (reading, empty and error) and the
+// "Adjusted" marker after a requirement's name.
 export function RequirementExamples() {
   const [color, setColor] = useState<(typeof SWATCH_ORDER)[number]>("pink");
   const [typed, setTyped] = useState("1:30");
@@ -62,6 +65,19 @@ export function RequirementExamples() {
           onChange={setWrong}
           error="Enter a length of time, like 1:30 or 1h 30m."
         />
+      </section>
+      <section
+        data-testid="adjusted-marker"
+        aria-label="Adjusted marker"
+        className="p-4"
+      >
+        {/* The app's shell provides this; the example page has no shell. */}
+        <TooltipProvider>
+          <p className="flex items-center font-semibold">
+            Service
+            <AdjustedMarker />
+          </p>
+        </TooltipProvider>
       </section>
     </>
   );

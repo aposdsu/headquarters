@@ -1,5 +1,5 @@
 {
-  "id": "5acaa01a-935e-4c12-9989-3e3b23b7b7d6",
+  "id": "79a42931-9bf2-4a6f-9747-6cb54342e45f",
   "prevId": "c007fc0f-8dec-4f8c-a39f-c1516882109e",
   "version": "7",
   "dialect": "postgresql",
@@ -1947,12 +1947,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "imported_pnm_class": {
-          "name": "imported_pnm_class",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "account_id": {
           "name": "account_id",
           "type": "text",
@@ -2884,6 +2878,100 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.requirement_overrides": {
+      "name": "requirement_overrides",
+      "schema": "",
+      "columns": {
+        "requirement_id": {
+          "name": "requirement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "term_id": {
+          "name": "term_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by_member_id": {
+          "name": "set_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "set_at": {
+          "name": "set_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "requirement_overrides_member_id_members_id_fk": {
+          "name": "requirement_overrides_member_id_members_id_fk",
+          "tableFrom": "requirement_overrides",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "requirement_overrides_set_by_member_id_members_id_fk": {
+          "name": "requirement_overrides_set_by_member_id_members_id_fk",
+          "tableFrom": "requirement_overrides",
+          "tableTo": "members",
+          "columnsFrom": ["set_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "requirement_overrides_requirement_term_fk": {
+          "name": "requirement_overrides_requirement_term_fk",
+          "tableFrom": "requirement_overrides",
+          "tableTo": "requirement_terms",
+          "columnsFrom": ["requirement_id", "term_id"],
+          "columnsTo": ["requirement_id", "term_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "requirement_overrides_requirement_id_term_id_member_id_pk": {
+          "name": "requirement_overrides_requirement_id_term_id_member_id_pk",
+          "columns": ["requirement_id", "term_id", "member_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "requirement_overrides_amount": {
+          "name": "requirement_overrides_amount",
+          "value": "\"requirement_overrides\".\"amount\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.requirement_parts": {
       "name": "requirement_parts",
       "schema": "",
@@ -2946,6 +3034,72 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.requirement_targets": {
+      "name": "requirement_targets",
+      "schema": "",
+      "columns": {
+        "requirement_id": {
+          "name": "requirement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "term_id": {
+          "name": "term_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_type_id": {
+          "name": "account_type_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "requirement_targets_account_type_id_account_types_id_fk": {
+          "name": "requirement_targets_account_type_id_account_types_id_fk",
+          "tableFrom": "requirement_targets",
+          "tableTo": "account_types",
+          "columnsFrom": ["account_type_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "requirement_targets_requirement_term_fk": {
+          "name": "requirement_targets_requirement_term_fk",
+          "tableFrom": "requirement_targets",
+          "tableTo": "requirement_terms",
+          "columnsFrom": ["requirement_id", "term_id"],
+          "columnsTo": ["requirement_id", "term_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "requirement_targets_requirement_id_term_id_account_type_id_pk": {
+          "name": "requirement_targets_requirement_id_term_id_account_type_id_pk",
+          "columns": ["requirement_id", "term_id", "account_type_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "requirement_targets_amount": {
+          "name": "requirement_targets_amount",
+          "value": "\"requirement_targets\".\"amount\" >= 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.requirement_terms": {
