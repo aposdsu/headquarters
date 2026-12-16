@@ -1,0 +1,86 @@
+import { sign } from "node:crypto";
+import { now } from "./clock.ts";
+
+// The chapter's GitHub App, used to file bug reports. A token is made for each
+// report with the app's private key and lasts an hour; nothing is stored.
+
+type Env = Record<string, string | undefined>;
+
+/** GitHub, or the fake one a server running test pages points at. */
+function apiUrl(env: Env): string {
+  return env.APP_TEST_PAGES === "1" && env.GITHUB_TEST_URL
+    ? env.GITHUB_TEST_URL.replace(/\/$/, "")
+    : "https://api.github.com";
+}
+
+/** Where reports are filed, as "owner/name". */
+function repository(env: Env): string {
+  if (!env.GITHUB_APP_REPOSITORY) {
+    throw new Error("Set GITHUB_APP_REPOSITORY to file bug reports.");
+  }
+  return env.GITHUB_APP_REPOSITORY;
+}
+
+/** The short-lived token that proves HQ holds the app's private key. */
+function appToken(env: Env): string {
+  const { GITHUB_APP_ID: id, GITHUB_APP_PRIVATE_KEY: key } = env;
+  if (!id || !key) {
+    throw new Error(
+      "Set GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY to file bug reports.",
+    );
+  }
+  const encode = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const seconds = Math.floor(now().getTime() / 1000);
+  // Back-dated a minute for clock drift; GitHub allows at most ten minutes.
+  const claims = { iat: seconds - 60, exp: seconds + 540, iss: id };
+  const head = `${encode({ alg: "RS256", typ: "JWT" })}.${encode(claims)}`;
+  // A key pasted into one line keeps its line breaks as "\n".
+  const pem = key.replace(/\\n/g, "\n");
+  return `${head}.${sign("RSA-SHA256", Buffer.from(head), pem).toString("base64url")}`;
+}
+
+/** Files an issue labelled `bug`. Throws when GitHub can't take it. */
+export async function fileBugIssue(
+  issue: { title: string; body: string },
+  env: Env = process.env,
+): Promise<{ number: number; url: string }> {
+  // One limit for all three calls: a member is waiting, and so is a database
+  // transaction.
+  const signal = AbortSignal.timeout(10_000);
+  const call = async <T>(path: string, token: string, body?: object) => {
+    const response = await fetch(`${apiUrl(env)}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${token}`,
+        "user-agent": "headquarters",
+        "x-github-api-version": "2022-11-28",
+      },
+      body: body && JSON.stringify(body),
+      signal,
+    });
+    if (!response.ok) {
+      throw new Error(`GitHub answered ${response.status} to ${path}.`);
+    }
+    return (await response.json()) as T;
+  };
+
+  const jwt = appToken(env);
+  const repo = repository(env);
+  const installation = await call<{ id: number }>(
+    `/repos/${repo}/installation`,
+    jwt,
+  );
+  const { token } = await call<{ token: string }>(
+    `/app/installations/${installation.id}/access_tokens`,
+    jwt,
+    {},
+  );
+  const created = await call<{ number: number; html_url: string }>(
+    `/repos/${repo}/issues`,
+    token,
+    { ...issue, labels: ["bug"] },
+  );
+  return { number: created.number, url: created.html_url };
+}
