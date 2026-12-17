@@ -156,6 +156,59 @@ describe("Recording follows the session, never the address", () => {
     return { ...t, auth, id, cookie };
   }
 
+  it("Confirm a member who turns Record my visits off is no longer recorded, while errors are still reported", async () => {
+    const { posthogConfigForRequest } = await load("@root/server/recording.ts");
+    const { setRecordMyVisits } = await load("@root/server/actions/privacy.ts");
+    const { members, auditLog } = await load("@root/server/db/schema.ts");
+    const { db, auth, id, cookie } = await setup();
+    const [member] = await db
+      .insert(members)
+      .values({
+        firstName: "Pat",
+        lastName: "Member",
+        email: "pat@example.org",
+        accountId: id,
+      })
+      .returning();
+    const actor = { memberId: member.id };
+    const audits = async () => (await db.select().from(auditLog)).length;
+    const options = async () =>
+      (
+        await posthogConfigForRequest({
+          headers: new Headers({ cookie }),
+          db,
+          auth,
+          env: LIVE,
+        })
+      ).options;
+    expect((await options()).disable_session_recording).toBe(false);
+    const before = await audits();
+
+    expect(await setRecordMyVisits(db, actor, { on: false })).toMatchObject({
+      ok: true,
+    });
+    expect(await options()).toMatchObject({
+      disable_session_recording: true,
+      capture_exceptions: true,
+    });
+    expect(await audits()).toBe(before + 1);
+
+    expect(await setRecordMyVisits(db, null, { on: true })).toEqual({
+      ok: false,
+      error: "not-signed-in",
+    });
+    expect(await setRecordMyVisits(db, actor, { on: "yes" })).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+    });
+    expect((await options()).disable_session_recording).toBe(true);
+
+    expect(await setRecordMyVisits(db, actor, { on: true })).toMatchObject({
+      ok: true,
+    });
+    expect((await options()).disable_session_recording).toBe(false);
+  });
+
   it("Confirm someone who isn't signed in gets no recording, on any page", async () => {
     const { posthogConfigForRequest } = await load("@root/server/recording.ts");
     const { db, auth } = await setup();
