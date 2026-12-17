@@ -11,6 +11,7 @@
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
+import { staleNames } from "./e2e-stale.ts";
 
 const args = process.argv.slice(2);
 if (args.length === 0) {
@@ -64,10 +65,22 @@ function pnpm(pnpmArgs: string[], env: NodeJS.ProcessEnv) {
     .status;
 }
 
+// A crashed or killed run never reaches its cleanup and leaves its database
+// running, so each start removes the ones whose run is gone. Runs still going
+// are left alone.
+const leftovers = staleNames(
+  docker("ps", "--filter", "name=hq-e2e-", "--format", "{{.Names}}")
+    .out.split(/\s+/)
+    .filter(Boolean),
+);
+if (leftovers.length > 0) docker("rm", "--force", ...leftovers);
+
 const name = `hq-e2e-${process.pid}-${Date.now()}`;
 // Ctrl+C reaches Playwright too; wait for it to stop, then remove the database.
+// A terminate signal does the same, so the database isn't left behind.
 let stopped = false;
-process.on("SIGINT", () => (stopped = true));
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+  process.on(signal, () => (stopped = true));
 
 let code = 1;
 try {
