@@ -135,12 +135,23 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.exec);
-  await openNew(page);
-
-  // Defaults: today, the next whole hour, one hour long, the person creating it.
   const { timeZone } = await getChapterSettings(getDb());
-  const today = formatChapterTime(now(), timeZone, "EEE, MMM d");
-  await expect(page.getByLabel("Start date")).toContainText(today);
+  const startDay = (at: Date) =>
+    formatChapterTime(
+      new Date(Math.floor(at.getTime() / 3_600_000) * 3_600_000 + 3_600_000),
+      timeZone,
+      "EEE, MMM d",
+    );
+  const before = now();
+  await openNew(page);
+  const after = now();
+
+  // Defaults: the next whole hour (which is tomorrow from 11:00 PM to midnight
+  // chapter time), one hour long, the person creating it. The page may be built
+  // just before or just after an hour boundary, so either clock reading counts.
+  await expect(page.getByLabel("Start date")).toContainText(
+    new RegExp(`(${startDay(before)}|${startDay(after)})(?!\\d)`),
+  );
   const startTime = await page.getByLabel("Start time").inputValue();
   expect(startTime).toMatch(/^\d{1,2}:00 [AP]M$/);
   const endTime = await page.getByLabel("End time").inputValue();
