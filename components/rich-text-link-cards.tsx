@@ -50,6 +50,33 @@ function topBlock(area: HTMLElement, node: Node | null): HTMLElement | null {
   return at instanceof HTMLElement ? at : null;
 }
 
+// What ends a line typed straight into the editor, outside any paragraph.
+const LINE_ENDS = new Set(["P", "H3", "UL", "OL", "TABLE", "BR", "DIV"]);
+
+/**
+ * The text already on the caret's line: its paragraph's, or the line's when
+ * it was typed straight into the editor. Null for a line that can't have a
+ * card under it (a heading, a list or a table).
+ */
+function caretLine(area: HTMLElement, node: Node | null): string | null {
+  let top = node;
+  while (top && top.parentNode !== area) top = top.parentNode;
+  if (!top || top === area) return "";
+  if (top instanceof HTMLElement && LINE_ENDS.has(top.tagName)) {
+    return top.tagName === "P" ? (top.textContent ?? "") : null;
+  }
+  const ends = (n: Node) =>
+    n instanceof HTMLElement && LINE_ENDS.has(n.tagName);
+  let text = top.textContent ?? "";
+  for (let n = top.previousSibling; n && !ends(n); n = n.previousSibling) {
+    text = (n.textContent ?? "") + text;
+  }
+  for (let n = top.nextSibling; n && !ends(n); n = n.nextSibling) {
+    text += n.textContent ?? "";
+  }
+  return text;
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -209,13 +236,10 @@ export function useLinkCards(
       e.preventDefault();
       const selection = window.getSelection();
       const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-      const block = range ? topBlock(el, range.startContainer) : null;
-      const otherWords = (block?.textContent ?? "")
-        .replace(selection?.toString() ?? "", "")
-        .trim();
+      const line = range ? caretLine(el, range.startContainer) : "";
       const onItsOwn =
-        !otherWords &&
-        (!block || block.tagName === "P") &&
+        line !== null &&
+        !line.replace(selection?.toString() ?? "", "").trim() &&
         !shiftHeld.current &&
         Boolean(readPreview);
 
