@@ -574,7 +574,7 @@
   // Posting: a green split button, "Post" and a chevron with Post now and Schedule…; Schedule… asks for a date and a quarter-hour.
   function annPost(ctx, st) {
     var R = 'announcement-form', d = isD(ctx), sch = st.sched ? st.schedD || 'Fri, Mar 19' : '', at = st.schedT || '9:00 AM';
-    var posted = 'rsm:ann-manage:posted=true|tab=posted|postedPrio=' + (st.prio || 'standard') + '|postedAud=' + (st.aud || 'all') + (st.aud === 'types' ? '|postedTypes=' + (st.types == null ? 'act' : st.types) : '') + '|postedBn=' + (st.bn ? st.bnTone || 'warning' : '') + '|postedPop=' + (st.pop ? 'true' : '') + '|toast=Posted.';
+    var posted = 'rsm:ann-manage:posted=true|tab=posted|postedPrio=' + (st.prio || 'standard') + '|postedAud=' + (st.aud || 'all') + (st.aud === 'types' ? '|postedTypes=' + (st.types == null ? 'act' : st.types) : st.aud === 'other' ? '|postedEx=' + (st.ex || '') : '') + '|postedBn=' + (st.bn ? st.bnTone || 'warning' : '') + '|postedPop=' + (st.pop ? 'true' : '') + '|toast=Posted.';
     var go = sch ? 'rsm:ann-manage:tab=scheduled|toast=Scheduled for ' + sch + ', ' + at + '.' : posted;
     var split = function (size, cls) {
       var label = sch ? 'Schedule for ' + sch + ', ' + at : 'Post';

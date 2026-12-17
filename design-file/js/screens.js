@@ -958,13 +958,13 @@ window.SCR = (function () {
   // The ticked account types on a posted row: short plural names, leaving out any a ticked type already includes, and "and the types that build on them" after one others build on (DESIGN.md › Announcements › Who it's for, on the row)
   function postedTypes(list) {
     var ids = String(list == null ? 'act' : list).split(',').filter(Boolean);
-    return ids.filter(function (id) { return !ids.some(function (o) { return o !== id && U.atAbove(id).indexOf(o) >= 0; }); }).map(function (id) { return U.atype(id)[2] + (U.atInclude(id).length ? ' and the types that build on them' : ''); }).join(', ');
+    return U.ATYPES.map(function (t) { return t[0]; }).filter(function (id) { return ids.indexOf(id) >= 0; }).filter(function (id) { return !ids.some(function (o) { return o !== id && U.atAbove(id).indexOf(o) >= 0; }); }).map(function (id) { return U.atype(id)[2] + (U.atInclude(id).length ? ' and the types that build on them' : ''); }).join(', ');
   }
   function annPage(ctx, st, manage) {
     st = st || {};
     var R = manage ? 'ann-manage' : 'announcements', d = isD(ctx);
     if (manage && st.pins != null) ANN_PINS = String(st.pins).split(',').filter(Boolean);
-    var mine = { key: 'mine', who: D.me, when: 'Just now', aud: st.postedAud === 'exec' ? 'Executive board' : st.postedAud === 'types' ? postedTypes(st.postedTypes) : 'Everyone', exec: st.postedAud === 'exec', banner: st.postedBn || null, popup: st.postedPop ? 'Spring formal tickets' : null, important: st.postedPrio === 'important', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } };
+    var mine = { key: 'mine', who: D.me, when: 'Just now', aud: st.postedAud === 'exec' ? 'Executive board' : st.postedAud === 'types' ? postedTypes(st.postedTypes) : st.postedAud === 'other' ? (st.postedEx === 'types' ? 'PNMs and the types that build on them, Executive Board' : 'Spring 2027 PNM class, Executive Board') : 'Everyone', exec: st.postedAud === 'exec', banner: st.postedBn || null, popup: st.postedPop ? 'Spring formal tickets' : null, important: st.postedPrio === 'important', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } };
     var gone = String(st.gone || '').split(',');
     var list = annAll(ctx, st.posted ? [mine] : null).filter(function (a) { return gone.indexOf(annKey(a)) < 0; });
     var tab = manage && st.tab === 'scheduled' ? 'scheduled' : 'posted';
