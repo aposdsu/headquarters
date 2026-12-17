@@ -120,6 +120,14 @@ export const FEATURES = [
     paths: [],
   },
   {
+    name: "shared-files",
+    label: "Shared files",
+    covers:
+      "The Shared files and Manage shared files pages, and adding a file by link",
+    // Folders open at /files/<folder> and /files/manage/<folder>.
+    paths: ["/files"],
+  },
+  {
     name: "notifications",
     label: "Notifications",
     covers: "The bell, the Notifications page, and the notifications HQ sends",

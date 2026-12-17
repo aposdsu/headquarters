@@ -128,7 +128,12 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
     items: [
       { label: "Members", href: "/members", icon: "users", feature: "roster" },
       { label: "Leaderboards", href: "/leaderboards", icon: "list-ordered" },
-      { label: "Shared files", href: "/files", icon: "folder" },
+      {
+        label: "Shared files",
+        href: "/files",
+        icon: "folder",
+        feature: "shared-files",
+      },
       { label: "Announcements", href: "/announcements", icon: "megaphone" },
       { label: "Store", href: "/store", icon: "shopping-bag" },
     ],
@@ -192,6 +197,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/files/manage",
         icon: "folder-cog",
         anyOf: ["manage-shared-files"],
+        feature: "shared-files",
       },
       {
         label: "Membership",

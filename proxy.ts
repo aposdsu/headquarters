@@ -109,5 +109,6 @@ export const config = {
     "/reports/:path*",
     "/owe/:path*",
     "/money/:path*",
+    "/files/:path*",
   ],
 };
