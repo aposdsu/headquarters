@@ -265,7 +265,12 @@ test("Confirm an officer with Manage the ledger but not Download CSVs sees the l
   const keeper = await makeLedgerKeeper(`Keeper${t}`, { download: false });
   await signIn(context, keeper.email);
   await page.goto(LEDGER);
-  await expect(page.getByRole("tab", { name: "Ledger" })).toBeVisible();
+  // The Ledger is their only Money tab, so no tab row is drawn; the page's
+  // action and the box's count show the ledger is there.
+  await expect(
+    page.getByRole("button", { name: "Add entry", exact: true }).first(),
+  ).toBeVisible();
+  await expect(main(page).getByText(/\d+ entr(y|ies)/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(
     0,
   );
