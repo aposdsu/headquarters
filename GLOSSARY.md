@@ -157,7 +157,7 @@ The person who created an **Event**.
 A person the **Organiser** names to help run an **Event**.
 
 **Suggested event**:
-An **Event** a member without "Create events" puts forward, through the "Suggest events" permission, which nobody has until officers grant it. It isn't on any **Calendar** and nobody can sign up for it until someone with "Create events" approves it in the Closing queue; until then the member sees "Waiting for approval". Added 2026-12-09.
+An **Event** a member who can't edit calendars puts forward, through the "Suggest events" permission, which nobody has until officers grant it. It isn't on any **Calendar** and nobody can sign up for it until someone who can edit calendars approves it in the Closing queue; until then the member sees "Waiting for approval". Added 2026-12-09.
 _Avoid_: Proposal (that's the later "with approval" grants), event request
 
 ## Files
