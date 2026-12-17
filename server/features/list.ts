@@ -185,6 +185,13 @@ export const FEATURES = [
     paths: ["/events/*"],
   },
   {
+    name: "reports",
+    label: "Reports",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "Reports, starting with the Member details report and its CSV",
+    paths: ["/reports"],
+  },
+  {
     name: "dues",
     label: "Dues",
     // Placeholder copy, not yet worded by the designer.

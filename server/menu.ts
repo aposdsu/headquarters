@@ -173,6 +173,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/reports",
         icon: "chart-column",
         anyOf: ["view-reports"],
+        feature: "reports",
       },
       {
         label: "Group email",
