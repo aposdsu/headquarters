@@ -1227,13 +1227,33 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     const describe_ = (who: { id: string } | null, input: object) =>
       w.actions.describeEventDelete(db, who && as(who), input);
     const deliver = () => outbox.processOutbox(db, real.handlers);
-    const outboxRows = async () =>
+    const allOutboxRows = async () =>
       (await db.select().from(s.outbox)) as {
         key: string;
         kind: string;
+        payload: any;
         doneAt: Date | null;
         doneSteps: string[];
       }[];
+    // Only the cancel emails' rows: creating and deleting events queue
+    // calendar rows of their own, which these tests don't count.
+    const outboxRows = async () =>
+      (await allOutboxRows()).filter((r) => r.kind === "event-cancelled-email");
+    /**
+     * The Google copy rows queued for an event: one each time it is made,
+     * changed or deleted, while Google's calendars are on (a switch with no
+     * row counts as on in tests).
+     */
+    const syncRows = async (eventId: string) =>
+      (await allOutboxRows()).filter(
+        (r) => r.kind === "google-event" && r.payload.eventId === eventId,
+      );
+    const calendarsOff = async () => {
+      await db
+        .insert(s.featureSwitches)
+        .values({ name: "google-calendars", state: "off" });
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+    };
     const audits = async (action: string) =>
       ((await db.select().from(s.auditLog)) as any[]).filter(
         (a) => a.action === action,
@@ -1307,7 +1327,10 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
       remove,
       describe_,
       deliver,
+      allOutboxRows,
       outboxRows,
+      syncRows,
+      calendarsOff,
       audits,
       notifications,
       eventRows,
@@ -1690,6 +1713,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
       deleteReason: "Removed by an organiser",
     });
     await w.addFile(other);
+    const before = (await w.allOutboxRows()).length;
 
     const r = await w.describe_(w.creator, { id });
     expect(r).toEqual({
@@ -1709,7 +1733,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect((await w.get(id)).title).toBe("Beach cleanup");
     expect(await w.signUpRows(id)).toHaveLength(3);
     expect(await w.notifications()).toHaveLength(0);
-    expect(await w.outboxRows()).toHaveLength(0);
+    expect(await w.allOutboxRows()).toHaveLength(before);
     expect(await w.audits("events.delete")).toHaveLength(0);
   });
 
@@ -1745,10 +1769,15 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     const f1 = await w.addFile(id, { kind: "description-image" });
     const f2 = await w.addFile(id);
     const f3 = await w.addFile(other);
+    const queuedFor = (await w.syncRows(id)).length;
+    const queuedForOther = (await w.syncRows(other)).length;
 
     const r = await w.remove(w.creator, { id });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(r.data).toMatchObject({ id, title: "Beach cleanup", deleted: 1 });
+    // Its Google copy goes with it: one more row for this event, none for the other.
+    expect((await w.syncRows(id)).length).toBe(queuedFor + 1);
+    expect((await w.syncRows(other)).length).toBe(queuedForOther);
 
     expect(await w.get(id)).toBeNull();
     expect(await w.eventRows([id])).toHaveLength(0);
@@ -1788,6 +1817,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
 
   it("Confirm each member who was signed up gets an in-app notification that the event was deleted, and members who weren't signed up or had cancelled get nothing", async () => {
     const w = await lifeWorld();
+    await w.calendarsOff();
     const [a, b, left, outsider] = [
       await w.person(),
       await w.person(),
@@ -1799,6 +1829,8 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     await w.dropSignUp(id, left.id);
 
     expect((await w.remove(w.creator, { id })).ok).toBe(true);
+    // With Google's calendars off nothing is queued for Google.
+    expect(await w.syncRows(id)).toHaveLength(0);
     const notes = await w.notifications();
     expect(notes.map((n) => n.memberId).sort()).toEqual([a.id, b.id].sort());
     expect(notes.some((n) => [left.id, outsider.id].includes(n.memberId))).toBe(
@@ -1880,6 +1912,9 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     await w.db
       .insert(w.s.eventChairs)
       .values({ eventId: ids[1], memberId: chair.id });
+    const queued = async () =>
+      Promise.all(ids.map(async (d) => (await w.syncRows(d!)).length));
+    const queuedBefore = await queued();
 
     // A chair of one date can't take a wider scope; nothing is lost or sent.
     for (const applyTo of ["all", "following"]) {
@@ -1890,6 +1925,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     }
     expect(await w.eventRows(ids)).toHaveLength(3);
     expect(await w.notifications()).toHaveLength(0);
+    expect(await queued()).toEqual(queuedBefore);
 
     const one = await w.remove(w.creator, { id: ids[0] });
     expect(one.ok, JSON.stringify(one)).toBe(true);
@@ -1904,6 +1940,8 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     });
     expect(rest.data.deleted).toBe(2);
     expect(await w.eventRows(ids)).toHaveLength(0);
+    // One more Google row for each date deleted, whatever the scope.
+    expect(await queued()).toEqual(queuedBefore.map((n) => n + 1));
     expect((await w.notifications()).map((n) => n.key).sort()).toEqual(
       [
         `${ids[0]}:${a.id}`,
