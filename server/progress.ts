@@ -8,6 +8,10 @@ import type { Database } from "./db/index.ts";
 import { credits, terms } from "./db/schema.ts";
 import {
   effectiveTarget,
+  effectiveTargets,
+  type EffectiveTarget,
+  getRequirement,
+  inChapter,
   type Kind,
   listRequirements,
 } from "./requirements.ts";
@@ -43,6 +47,99 @@ const ORDER: Record<ProgressStatus, number> = {
   counter: 3,
 };
 
+/** Where a member stands on one requirement: the figures every progress row shares. */
+export type Standing = Pick<
+  ProgressRow,
+  "target" | "adjusted" | "term" | "year" | "allTime" | "neededByNow" | "status"
+>;
+
+/** One member's row in a requirement's progress table. */
+export type RequirementProgressRow = Standing & { memberId: string };
+
+type Given = { termId: string; amount: number; createdAt: Date };
+
+/**
+ * The terms a term's figures add up (itself, its calendar year, everything
+ * before it) and the share of it gone by, from midnight on its first day to
+ * midnight after its last, in the chapter's time zone.
+ */
+async function termWindow(db: Database, termId: string) {
+  const [allTerms, { timeZone }] = await Promise.all([
+    db
+      .select({ id: terms.id, startsOn: terms.startsOn, endsOn: terms.endsOn })
+      .from(terms),
+    getChapterSettings(db),
+  ]);
+  const term = allTerms.find((t) => t.id === termId);
+  if (!term) return null;
+  const upTo = allTerms.filter((t) => t.startsOn <= term.startsOn);
+  const year = term.startsOn.slice(0, 4);
+  const start = chapterDayStart(term.startsOn, timeZone).getTime();
+  const end = chapterDayStart(term.endsOn, timeZone, 1).getTime();
+  return {
+    termId,
+    upTo: upTo.map((t) => t.id),
+    sameYear: new Set(
+      upTo.filter((t) => t.startsOn.slice(0, 4) === year).map((t) => t.id),
+    ),
+    gone: Math.min(1, Math.max(0, (now().getTime() - start) / (end - start))),
+  };
+}
+
+type Window = NonNullable<Awaited<ReturnType<typeof termWindow>>>;
+
+/**
+ * Where one member stands on one requirement, from their credits on it in
+ * the window's terms; null when they owe nothing and have no credit.
+ */
+function standing(
+  w: Window,
+  cap: number | null,
+  owed: EffectiveTarget,
+  given: readonly Given[],
+): Standing | null {
+  // The cap on outside credit applies to each term on its own.
+  const byTerm = new Map<string, number>();
+  for (const termId of w.upTo) {
+    const own = given.filter((c) => c.termId === termId);
+    if (own.length === 0) continue;
+    const counted = countCredits(
+      own.map((c) => ({ ...c, fromEvent: false })),
+      cap,
+    ).total;
+    byTerm.set(termId, counted);
+  }
+  const sum = (keep: (id: string) => boolean) =>
+    [...byTerm].reduce((n, [id, v]) => (keep(id) ? n + v : n), 0);
+  const done = byTerm.get(w.termId) ?? 0;
+  const allTime = sum(() => true);
+  const target = owed.amount;
+  if (target === null && allTime === 0) return null;
+  // Whole units, rounded up: 2.4 meetings needed by now means 3.
+  const neededByNow =
+    target === null ? null : Math.ceil(target * w.gone - 1e-9);
+  const status: ProgressStatus =
+    target === null
+      ? "counter"
+      : done >= target
+        ? "met"
+        : done < neededByNow!
+          ? "behind"
+          : "on-pace";
+  return {
+    target,
+    adjusted: owed.source === "override",
+    term: done,
+    year: sum((id) => w.sameYear.has(id)),
+    allTime,
+    neededByNow,
+    status,
+  };
+}
+
+const NOTHING_OWED: EffectiveTarget = { amount: null, source: "none" };
+const share = (r: Standing) => (r.target ? r.term / r.target : 1);
+
 /**
  * A member's progress in a term: a row for each requirement set for it that
  * they owe, and for any they owe nothing on but have credit for (a counter).
@@ -53,26 +150,16 @@ export async function memberProgress(
   db: Database,
   where: { memberId: string; termId: string },
 ): Promise<ProgressRow[]> {
-  const [allTerms, all, { timeZone }] = await Promise.all([
-    db
-      .select({ id: terms.id, startsOn: terms.startsOn, endsOn: terms.endsOn })
-      .from(terms),
+  const [w, all] = await Promise.all([
+    termWindow(db, where.termId),
     listRequirements(db, where.termId),
-    getChapterSettings(db),
   ]);
-  const term = allTerms.find((t) => t.id === where.termId);
   // ponytail: percentage requirements are left out until percentage targets
   // are built; they count attendance, not credit.
   const shown = all.filter((r) => r.kind !== "percentage");
-  if (!term || shown.length === 0) return [];
-  const upTo = allTerms.filter((t) => t.startsOn <= term.startsOn);
-  const sameYear = new Set(
-    upTo
-      .filter((t) => t.startsOn.slice(0, 4) === term.startsOn.slice(0, 4))
-      .map((t) => t.id),
-  );
+  if (!w || shown.length === 0) return [];
 
-  const [targets, given] = await Promise.all([
+  const [owed, given] = await Promise.all([
     Promise.all(
       shown.map((r) => effectiveTarget(db, r.id, where.termId, where.memberId)),
     ),
@@ -91,72 +178,81 @@ export async function memberProgress(
             credits.requirementId,
             shown.map((r) => r.id),
           ),
-          inArray(
-            credits.termId,
-            upTo.map((t) => t.id),
-          ),
+          inArray(credits.termId, w.upTo),
         ),
       ),
   ]);
 
-  // The share of the term gone by, from midnight on its first day to
-  // midnight after its last, in the chapter's time zone.
-  const start = chapterDayStart(term.startsOn, timeZone).getTime();
-  const end = chapterDayStart(term.endsOn, timeZone, 1).getTime();
-  const gone = Math.min(
-    1,
-    Math.max(0, (now().getTime() - start) / (end - start)),
-  );
-
   const rows = shown.flatMap((r, i): ProgressRow[] => {
-    // The cap on outside credit applies to each term on its own.
-    const byTerm = new Map<string, number>();
-    for (const t of upTo) {
-      const own = given.filter(
-        (c) => c.requirementId === r.id && c.termId === t.id,
-      );
-      if (own.length === 0) continue;
-      const counted = countCredits(
-        own.map((c) => ({ ...c, fromEvent: false })),
-        r.cap,
-      ).total;
-      byTerm.set(t.id, counted);
-    }
-    const sum = (ids: (id: string) => boolean) =>
-      [...byTerm].reduce((n, [id, v]) => (ids(id) ? n + v : n), 0);
-    const done = byTerm.get(term.id) ?? 0;
-    const allTime = sum(() => true);
-    const target = targets[i]!.amount;
-    if (target === null && allTime === 0) return [];
-    // Whole units, rounded up: 2.4 meetings needed by now means 3.
-    const neededByNow =
-      target === null ? null : Math.ceil(target * gone - 1e-9);
-    const status: ProgressStatus =
-      target === null
-        ? "counter"
-        : done >= target
-          ? "met"
-          : done < neededByNow!
-            ? "behind"
-            : "on-pace";
-    return [
-      {
-        requirementId: r.id,
-        name: r.name,
-        color: r.color,
-        kind: r.kind,
-        target,
-        adjusted: targets[i]!.source === "override",
-        term: done,
-        year: sum((id) => sameYear.has(id)),
-        allTime,
-        neededByNow,
-        status,
-      },
-    ];
+    const s = standing(
+      w,
+      r.cap,
+      owed[i]!,
+      given.filter((c) => c.requirementId === r.id),
+    );
+    return s
+      ? [
+          {
+            requirementId: r.id,
+            name: r.name,
+            color: r.color,
+            kind: r.kind,
+            ...s,
+          },
+        ]
+      : [];
   });
-  const share = (r: ProgressRow) => (r.target ? r.term / r.target : 1);
   return rows.sort(
     (a, b) => ORDER[a.status] - ORDER[b.status] || share(a) - share(b),
   );
+}
+
+/**
+ * Everyone's progress on one requirement in a term: a row for each member
+ * still in the chapter who owes it, and for any who owe nothing but have
+ * credit on it. The same figures as memberProgress, read for the whole
+ * requirement at once (a fixed number of queries, however many members).
+ * Least done first.
+ */
+export async function requirementProgress(
+  db: Database,
+  where: { requirementId: string; termId: string },
+): Promise<RequirementProgressRow[]> {
+  const [w, r, owed, given] = await Promise.all([
+    termWindow(db, where.termId),
+    getRequirement(db, where.requirementId, where.termId),
+    effectiveTargets(db, where.requirementId, where.termId),
+    db
+      .select({
+        memberId: credits.memberId,
+        termId: credits.termId,
+        amount: credits.amount,
+        createdAt: credits.createdAt,
+      })
+      .from(credits)
+      .where(
+        and(
+          eq(credits.requirementId, where.requirementId),
+          inChapter(db, credits.memberId),
+        ),
+      ),
+  ]);
+  if (!w || !r || r.kind === "percentage") return [];
+  const inWindow = new Set(w.upTo);
+  const byMember = new Map<string, Given[]>();
+  for (const c of given) {
+    if (!inWindow.has(c.termId)) continue;
+    byMember.set(c.memberId, [...(byMember.get(c.memberId) ?? []), c]);
+  }
+  const ids = new Set([...owed.keys(), ...byMember.keys()]);
+  const rows = [...ids].flatMap((memberId): RequirementProgressRow[] => {
+    const s = standing(
+      w,
+      r.cap,
+      owed.get(memberId) ?? NOTHING_OWED,
+      byMember.get(memberId) ?? [],
+    );
+    return s ? [{ memberId, ...s }] : [];
+  });
+  return rows.sort((a, b) => share(a) - share(b));
 }

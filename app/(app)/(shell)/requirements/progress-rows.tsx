@@ -18,7 +18,8 @@ const WORDS: Record<ProgressStatus, string> = {
   counter: "",
 };
 
-function Label({ status }: { status: ProgressStatus }) {
+/** The status label a progress row and a progress table show. */
+export function ProgressLabel({ status }: { status: ProgressStatus }) {
   if (status === "on-pace")
     return <StatusLabel variant="success">On pace</StatusLabel>;
   if (status === "behind")
@@ -65,7 +66,7 @@ export function ProgressRows({
             {r.adjusted && <AdjustedMarker />}
           </span>
           <span className="ml-auto">
-            <Label status={r.status} />
+            <ProgressLabel status={r.status} />
           </span>
         </div>
         {r.target !== null && (
