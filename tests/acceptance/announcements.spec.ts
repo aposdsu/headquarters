@@ -570,9 +570,7 @@ test("Confirm a link pasted on a line of its own shows its card under the text b
   await expect(
     main.getByText("Spring Food Drive Wrap-up", { exact: true }),
   ).toBeVisible();
-  await expect(textBox(page)).toHaveValue(
-    new RegExp(url.replace(/[?.]/g, "\\$&")),
-  );
+  expect(await textBox(page).inputValue()).toContain(url);
   await shot(page, testInfo, "card-under-the-text-box");
 
   // Deleting the link's text takes its card away.
