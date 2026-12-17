@@ -2,15 +2,18 @@ import QRCode from "qrcode";
 import { cn } from "@/lib/utils";
 
 /**
- * A QR code for an authenticator app to scan: 160px, dark on white with an
- * 8px quiet zone in both themes, so phones can read it. Hidden from screen
- * readers, since the key beside it says the same thing.
+ * A QR code for a phone's camera: dark on white in both themes, so phones
+ * can read it. 160px with an 8px quiet zone unless `className` says
+ * otherwise. Hidden from screen readers unless it has a `label`, since the
+ * text beside it usually says the same thing.
  */
 export function QrCode({
   value,
+  label,
   className,
 }: {
   value: string;
+  label?: string;
   className?: string;
 }) {
   const { size, data } = QRCode.create(value).modules;
@@ -22,7 +25,9 @@ export function QrCode({
   }
   return (
     <div
-      aria-hidden
+      {...(label
+        ? { role: "img", "aria-label": label }
+        : { "aria-hidden": true })}
       className={cn(
         "size-40 rounded-md border border-border-default bg-white p-2",
         className,

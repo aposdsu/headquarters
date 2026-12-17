@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -1484,6 +1485,20 @@ export const events = pgTable(
     signUpsLockAt: timestamp("sign_ups_lock_at", { withTimezone: true }),
     // Null until the event is closed. A closed event takes no more attendance.
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    // When check-in opens and closes, relative to the event's times
+    // (lib/check-in-times.ts), so moving the event moves check-in too.
+    checkInOpens: text("check_in_opens").notNull().default("30-before-start"),
+    checkInCloses: text("check_in_closes").notNull().default("halfway"),
+    // Signs the event's check-in codes. Secret: never sent to a browser.
+    checkInKey: text("check_in_key")
+      .notNull()
+      .default(
+        sql`encode(sha256((gen_random_uuid()::text || gen_random_uuid()::text)::bytea), 'hex')`,
+      ),
+    // Where the organiser's check-in screen was when it opened: the point
+    // members must be near to check in with the code.
+    checkInLatitude: doublePrecision("check_in_latitude"),
+    checkInLongitude: doublePrecision("check_in_longitude"),
     // The calendar its organiser put it on; null for its main requirement's.
     // Deleting that calendar moves it back to the main requirement's.
     calendarId: uuid("calendar_id").references(() => calendars.id, {
@@ -1513,6 +1528,14 @@ export const events = pgTable(
     check(
       "events_volunteer_chairs",
       sql`${t.volunteerChairs} is null or ${t.volunteerChairs} > 0`,
+    ),
+    check(
+      "events_check_in_opens",
+      sql`${t.checkInOpens} in ('30-before-start', 'at-start')`,
+    ),
+    check(
+      "events_check_in_closes",
+      sql`${t.checkInCloses} in ('at-start', '10-after-start', '20-after-start', '30-after-start', '1h-after-start', 'halfway', '1h-before-end', '30-before-end', '10-before-end', 'at-end')`,
     ),
     check(
       "events_attendance_limit",
@@ -1607,6 +1630,37 @@ export const eventSignUps = pgTable(
   (t) => [
     primaryKey({ columns: [t.eventId, t.memberId] }),
     index("event_sign_ups_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * Who checked in to an event, once each: with the organiser's code ("qr")
+ * or checked in by the organiser, a chair or a closer ("hand").
+ */
+export const eventCheckIns = pgTable(
+  "event_check_ins",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    method: text("method").notNull(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    // Who checked them in by hand; null for their own check-in, or once that
+    // person is no longer in HQ.
+    byMemberId: uuid("by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    check("event_check_ins_method", sql`${t.method} in ('qr', 'hand')`),
+    index("event_check_ins_member_idx").on(t.memberId),
   ],
 );
 
