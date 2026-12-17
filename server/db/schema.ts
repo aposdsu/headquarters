@@ -20,6 +20,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
+import type { LinkPreview } from "../links/preview.ts";
 
 // New tables go here; run `pnpm db:generate` to write the migration. Changes
 // are expand-then-contract: the code already deployed
@@ -1507,4 +1508,38 @@ export const eventSignUps = pgTable(
     primaryKey({ columns: [t.eventId, t.memberId] }),
     index("event_sign_ups_member_idx").on(t.memberId),
   ],
+);
+
+/**
+ * What HQ read from a pasted link, kept so the same link isn't read again
+ * for a while. Only the preview's few fields, never the page; a null
+ * preview means the link has nothing to show.
+ */
+export const linkPreviews = pgTable("link_previews", {
+  url: text("url").primaryKey(),
+  preview: jsonb("preview").$type<LinkPreview>(),
+  readAt: timestamp("read_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/**
+ * Each time a member's paste or file link made HQ read a link, so each
+ * member's reads can be limited. Rows older than the limit's window are
+ * deleted as new ones are added.
+ */
+export const linkReads = pgTable(
+  "link_reads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    readAt: timestamp("read_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("link_reads_member_idx").on(t.memberId, t.readAt)],
 );
