@@ -8,15 +8,24 @@ import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
+  accountTypes,
   eventChairs,
   eventCredits,
   events,
   eventSignUps,
+  groups,
   members,
+  positions,
   requirements,
+  type EventAudience,
 } from "../db/schema.ts";
 import {
+  audienceKeys,
+  audienceReach,
   canEditEvent,
+  canSeeEvent,
+  mayJoinEvent,
+  outsideWhoCanSee,
   fromWallClock,
   getEvent,
   hasRoomToVolunteer,
@@ -25,6 +34,7 @@ import {
   type EventDetail,
 } from "../events.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { termForToday } from "../terms.ts";
 import {
   defineAction,
   Forbidden,
@@ -54,6 +64,14 @@ const creditRow = z.object({
 const creditList = z.array(creditRow).max(20).default([]);
 const wallClock = z.string().regex(WALL);
 
+const ids = z.array(z.uuid()).max(200).default([]);
+/** Some of the chapter: any mix of account types, groups and positions. */
+const audience = z.object({
+  accountTypeIds: ids,
+  groupIds: ids,
+  positionIds: ids,
+});
+
 const eventFields = z.object({
   title: z.string().trim().min(1, "Add a title.").max(200),
   starts: wallClock,
@@ -79,6 +97,10 @@ const eventFields = z.object({
   attendanceLimit: z.int().min(1).max(100_000).nullable().default(null),
   signUpsOpen: wallClock.nullable().default(null),
   signUpsLock: wallClock.nullable().default(null),
+  whoCanSee: z.union([z.literal("everyone"), audience]).default("everyone"),
+  whoCanSignUp: z
+    .union([z.literal("everyone-who-can-see"), audience])
+    .default("everyone-who-can-see"),
 });
 type Fields = z.output<typeof eventFields>;
 
@@ -198,6 +220,62 @@ async function saveParts(
 }
 
 /** The event row's columns from the form's fields. */
+/**
+ * Who can see and sign up, as stored (null for everyone), refusing a sign-up
+ * choice that reaches people who can't see the event.
+ */
+async function audiences(tx: Database, input: Fields) {
+  const { whoCanSee, whoCanSignUp } = input;
+  const empty = (a: EventAudience) => audienceKeys(a).length === 0;
+  // Placeholder copy, not yet worded by the designer.
+  if (whoCanSee !== "everyone" && empty(whoCanSee)) {
+    throw new InvalidInput("whoCanSee", "Choose who can see it.");
+  }
+  if (whoCanSignUp !== "everyone-who-can-see" && empty(whoCanSignUp)) {
+    throw new InvalidInput("whoCanSignUp", "Choose who can sign up.");
+  }
+  const outside =
+    whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see"
+      ? []
+      : outsideWhoCanSee(
+          await audienceReach(tx, (await termForToday(tx))?.id ?? null),
+          whoCanSee,
+          whoCanSignUp,
+        );
+  if (outside.length) {
+    const names = await choiceNames(tx, outside);
+    throw new InvalidInput(
+      "whoCanSignUp",
+      `${names.join(", ")} can't see this event. Add them to who can see it first.`,
+    );
+  }
+  return {
+    whoCanSee: whoCanSee === "everyone" ? null : whoCanSee,
+    whoCanSignUp: whoCanSignUp === "everyone-who-can-see" ? null : whoCanSignUp,
+  };
+}
+
+/** The names of account types, groups and positions, from their reach keys. */
+async function choiceNames(tx: Database, keys: string[]): Promise<string[]> {
+  const idsOf = (kind: string) =>
+    keys.filter((k) => k.startsWith(`${kind}:`)).map((k) => k.split(":")[1]!);
+  // One after another: inside a transaction they share one connection.
+  const named = async (
+    table: typeof accountTypes | typeof groups | typeof positions,
+    kind: string,
+  ) =>
+    idsOf(kind).length
+      ? tx
+          .select({ name: table.name })
+          .from(table)
+          .where(inArray(table.id, idsOf(kind)))
+      : [];
+  const types = await named(accountTypes, "account-type");
+  const groupRows = await named(groups, "group");
+  const positionRows = await named(positions, "position");
+  return [...types, ...groupRows, ...positionRows].map((r) => r.name);
+}
+
 async function columns(tx: Database, input: Fields, organiserId: string) {
   const { timeZone } = await getChapterSettings(tx);
   const at = (wall: string | null) =>
@@ -228,6 +306,7 @@ async function columns(tx: Database, input: Fields, organiserId: string) {
     attendanceLimit: input.attendanceLimit,
     signUpsOpenAt: at(input.signUpsOpen),
     signUpsLockAt: at(input.signUpsLock),
+    ...(await audiences(tx, input)),
     updatedAt: now(),
   };
 }
@@ -311,7 +390,7 @@ export const updateEvent = defineAction({
 export const volunteerToChair = defineAction({
   name: "events.volunteer-to-chair",
   input: z.object({ id: z.uuid() }),
-  // Anyone who can sign up, which until audiences exist is every member.
+  // Anyone the event lets sign up; checked below.
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
@@ -323,6 +402,9 @@ export const volunteerToChair = defineAction({
       .for("update");
     const event = await getEvent(tx, input.id);
     if (!event) throw new NotFound("That event");
+    const access = await loadAccess(tx, actor.memberId);
+    if (!canSeeEvent(access, event)) throw new NotFound("That event");
+    if (!mayJoinEvent(access, event)) throw new Forbidden();
     if (event.chairIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
     }
@@ -355,12 +437,22 @@ export const volunteerToChair = defineAction({
       : null,
 });
 
-// Signing up and cancelling. Anyone who can sign up may, which until
-// audiences exist is every member. Each locks the event's row first, so the
-// open and lock times are read once for the whole change.
+// Signing up and cancelling, for members the event lets sign up. Each locks
+// the event's row first, so the open and lock times are read once for the
+// whole change.
 
-/** The event, locked, refusing a change once sign-ups aren't open. */
-async function openForSignUps(tx: Database, id: string): Promise<EventDetail> {
+/**
+ * The event, locked, refusing a change once sign-ups aren't open. An event
+ * the member can't see is not found; `joining` also needs them to be in who
+ * can sign up. Leaving, or changing a note, only needs them to see it: people
+ * already on the list keep their spot when who can sign up changes.
+ */
+async function openForSignUps(
+  tx: Database,
+  id: string,
+  memberId: string,
+  joining = false,
+): Promise<EventDetail> {
   await tx
     .select({ id: events.id })
     .from(events)
@@ -368,6 +460,9 @@ async function openForSignUps(tx: Database, id: string): Promise<EventDetail> {
     .for("update");
   const event = await getEvent(tx, id);
   if (!event) throw new NotFound("That event");
+  const access = await loadAccess(tx, memberId);
+  if (!canSeeEvent(access, event)) throw new NotFound("That event");
+  if (joining && !mayJoinEvent(access, event)) throw new Forbidden();
   const window = signUpWindow(event, now());
   if (window.state === "locked") {
     throw new InvalidInput("", "Sign-ups are locked.");
@@ -398,7 +493,7 @@ export const signUpForEvent = defineAction({
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
-    const event = await openForSignUps(tx, input.id);
+    const event = await openForSignUps(tx, input.id, actor.memberId, true);
     // Signing up again is safe: a retry finds it done and changes nothing.
     if (event.signedUpIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
@@ -434,7 +529,7 @@ export const cancelEventSignUp = defineAction({
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
-    const event = await openForSignUps(tx, input.id);
+    const event = await openForSignUps(tx, input.id, actor.memberId);
     if (!event.signedUpIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, cancelled: false };
     }
@@ -472,7 +567,7 @@ export const saveSignUpNote = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     // A note changes with the sign-up, so not once sign-ups lock.
-    const event = await openForSignUps(tx, input.id);
+    const event = await openForSignUps(tx, input.id, actor.memberId);
     const saved = await tx
       .update(eventSignUps)
       .set({ note: input.note || null, noteForEveryone: input.noteForEveryone })

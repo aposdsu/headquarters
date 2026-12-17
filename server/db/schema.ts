@@ -1364,6 +1364,13 @@ export const memberNotes = pgTable(
   (t) => [index("member_notes_member_idx").on(t.memberId)],
 );
 
+/** Some of the chapter: account types, groups and positions, any mix. */
+export type EventAudience = {
+  accountTypeIds: string[];
+  groupIds: string[];
+  positionIds: string[];
+};
+
 /** Where an event happens: a place or address as typed, or a call link, with an optional note. */
 export type EventLocation = { text: string; note: string | null };
 
@@ -1387,6 +1394,11 @@ export const events = pgTable(
       .default([]),
     // Sanitised HTML (lib/rich-text.ts); images are stored files by id.
     description: text("description").notNull().default(""),
+    // Who can see it and who can sign up: the account types, groups and
+    // positions chosen, any mix. Null is everyone in the chapter, and
+    // everyone who can see it.
+    whoCanSee: jsonb("who_can_see").$type<EventAudience>(),
+    whoCanSignUp: jsonb("who_can_sign_up").$type<EventAudience>(),
     organiserMemberId: uuid("organiser_member_id").references(
       () => members.id,
       { onDelete: "set null" },
