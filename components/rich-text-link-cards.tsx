@@ -138,11 +138,13 @@ export function useLinkCards(
   const attach = useCallback(
     (anchor: HTMLAnchorElement, known: LinkPreview | null, emit = true) => {
       const el = area.current;
-      if (!el || !readPreview) return null;
+      const block = el ? topBlock(el, anchor) : null;
+      if (!block || !readPreview) return null;
       const host = document.createElement("div");
       host.contentEditable = "false";
       host.dataset.linkCard = "";
       host.className = "mt-2";
+      block.after(host);
       anchor.setAttribute("data-preview", "");
       const id = nextId.current++;
       update([...cardsRef.current, { id, anchor, host, preview: known }]);
