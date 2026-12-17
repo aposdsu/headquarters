@@ -4,6 +4,9 @@ import { eq } from "drizzle-orm";
 import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { getDb } from "../../server/db/index.ts";
+import { handlers } from "../../server/jobs/handlers.ts";
+import { processOutbox } from "../../server/jobs/outbox.ts";
+import { googleURL } from "../support/ports";
 import { eventSignUps, members, terms } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -294,6 +297,15 @@ test("Confirm a connected member with adding off sees Add to Google Calendar on 
     control(page, "Add to Google Calendar").filter({ visible: true }).first(),
   );
   await expect(page.getByText("Added to Google Calendar.")).toBeVisible();
+
+  // The click queued the work. Deliver the outbox here, as QStash would, with
+  // the handlers pointed at the fake Google (the app server's own settings).
+  Object.assign(process.env, {
+    GOOGLE_TEST_URL: googleURL,
+    GOOGLE_MEMBERS_CLIENT_ID: "e2e-members-client",
+    GOOGLE_MEMBERS_CLIENT_SECRET: "e2e-members-secret",
+  });
+  await processOutbox(getDb(), handlers);
 
   const added = await fakeGet<{ title: string; description?: string }[]>(
     "/__fake/events",

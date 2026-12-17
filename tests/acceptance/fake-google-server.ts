@@ -12,6 +12,7 @@
 //   GET  /calendar/v3/calendars/{id}/events
 //   POST /calendar/v3/calendars/{id}/events   adds the event the caller sent (id, summary,
 //        description, start, end, iCalUID) to that calendar; 409 for an id already there
+//   PUT, PATCH, DELETE .../events/{eventId}   change or remove it; 404 when it isn't there
 // Sign in with Google uses the same consent screen with the openid, email and
 // profile scopes (shown by their own names), and the token answer carries an id
 // token with the account's email and name. The consent screen's "Google
@@ -280,6 +281,39 @@ createServer(async (req, res) => {
           })),
         });
       const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(path);
+      const one = /^\/calendar\/v3\/calendars\/([^/]+)\/events\/([^/]+)$/.exec(
+        path,
+      );
+      if (one) {
+        a.calendars ??= calendars;
+        const calendar = a.calendars.find(
+          (c) => c.id === decodeURIComponent(one[1]),
+        );
+        if (!calendar) return send(res, 404, { error: "not found" });
+        const at = calendar.events.findIndex(
+          (e) => e.id === decodeURIComponent(one[2]),
+        );
+        if (at < 0) return send(res, 404, { error: "event not found" });
+        if (method === "DELETE") {
+          calendar.events.splice(at, 1);
+          res.writeHead(204);
+          return res.end();
+        }
+        if (method === "PUT" || method === "PATCH") {
+          const sent = JSON.parse(await readBody(req));
+          const w = (v: { date?: string; dateTime?: string } | undefined) =>
+            v ? (v.dateTime ?? v.date ?? "") : undefined;
+          const was = calendar.events[at]!;
+          calendar.events[at] = {
+            ...was,
+            title: sent.summary ?? was.title,
+            description: sent.description ?? was.description,
+            start: w(sent.start) ?? was.start,
+            end: w(sent.end) ?? was.end,
+          };
+          return send(res, 200, { id: was.id });
+        }
+      }
       if (m && method === "POST") {
         a.calendars ??= calendars;
         const calendar = a.calendars.find(
