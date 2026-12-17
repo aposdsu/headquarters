@@ -1,5 +1,3 @@
-import { headers } from "next/headers";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Meter } from "@/components/meter";
 import { TYPE } from "@/components/ui/type";
@@ -8,13 +6,12 @@ import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
-import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { STORAGE_BYTES, storageFigures } from "@/server/meter-alerts";
 import { listStoredFiles } from "@/server/storage/listing";
-import { systemAdminVisit } from "@/server/system-admin";
 import { Page } from "../../_shell/page-frame";
 import { FilesTable, type FileRowView } from "./files-table";
+import { requireSystemPage } from "@/server/system-page-access";
 
 // Everything HQ keeps in R2, for the system admin to see and clear. Only
 // the system admin, with two-step sign-in done, sees it.
@@ -25,11 +22,9 @@ const NEAR = 0.8;
 export default async function StoredFilesPage({
   searchParams,
 }: PageProps<"/system/files">) {
+  await requireSystemPage("/system/files");
   await connection();
   const db = getDb();
-  // Checked here too: a layout's check doesn't stop a page's own reads.
-  const visit = await systemAdminVisit(await headers(), db, getAuth());
-  if (visit.status !== "ready") notFound();
   const [view, { timeZone }, params] = await Promise.all([
     listStoredFiles(db, { deleted: true }),
     getChapterSettings(db),

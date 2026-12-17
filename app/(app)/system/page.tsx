@@ -29,6 +29,7 @@ import {
 } from "@/server/system-page";
 import { Page } from "../_shell/page-frame";
 import { ReadAgain } from "./read-again";
+import { requireSystemPage } from "@/server/system-page-access";
 
 // The System page: what each service HQ depends on has used, read when the
 // page opens or on "Read again", never in the background.
@@ -98,6 +99,8 @@ function Box({
 type Day = (d: Date) => string;
 
 async function Boxes() {
+  // Who may look is checked here, before anything is read.
+  await requireSystemPage("/system");
   // Read when asked for, not when the app is built.
   await connection();
   const readings = startSystemPage({ db: getDb() });

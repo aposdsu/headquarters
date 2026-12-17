@@ -5,6 +5,7 @@ import { getDb } from "@/server/db";
 import { getAlertSettings, ownerAddresses } from "@/server/meter-alerts";
 import { alertPeople } from "../../people";
 import { AlertForm } from "./alert-form";
+import { requireSystemPage } from "@/server/system-page-access";
 
 // One meter's alert: on or off, its levels and who gets it.
 export const instant = false;
@@ -13,6 +14,7 @@ export default async function AlertPage({
 }: {
   params: Promise<{ meter: string }>;
 }) {
+  await requireSystemPage("/system/settings/alerts/[meter]");
   await connection();
   const meter = (await params).meter as Meter;
   if (!METERS.includes(meter)) notFound();

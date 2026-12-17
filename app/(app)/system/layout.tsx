@@ -4,11 +4,7 @@ import type { ReactNode } from "react";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { systemAdminVisit } from "@/server/system-admin";
-import {
-  isSwitchesPath,
-  memberChangesSwitches,
-  memberSeesSystemPage,
-} from "@/server/system-access";
+import { systemPageAccess } from "@/server/system-page-access";
 import { getRequestActor } from "@/server/request";
 import { loadShell, loadSystemShell } from "../_shell/load";
 import { PATH_HEADER } from "../_shell/path-header";
@@ -40,14 +36,11 @@ export default async function SystemLayout({
 async function ChapterAdminVisit({ children }: { children: ReactNode }) {
   const path = ((await headers()).get(PATH_HEADER) ?? "").split("?")[0];
   const actor = await getRequestActor();
-  if (!actor) notFound();
-  const allowed =
-    path === "/system"
-      ? memberSeesSystemPage
-      : isSwitchesPath(path)
-        ? memberChangesSwitches
-        : null;
-  if (!allowed || !(await allowed(getDb(), actor.memberId))) notFound();
+  const access = await systemPageAccess(getDb(), path, {
+    status: "member",
+    memberId: actor?.memberId,
+  });
+  if (access === "not-found") notFound();
   const shell = await loadShell();
   if (!shell) notFound();
   return <AppShell shell={shell}>{children}</AppShell>;

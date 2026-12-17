@@ -12,6 +12,7 @@ import {
 import { Page } from "../../../_shell/page-frame";
 import { Changes } from "./changes";
 import { SwitchForm } from "./switch-form";
+import { requireSystemPage } from "@/server/system-page-access";
 
 // One switch: who sees it, and every change made to it.
 export const instant = false;
@@ -19,6 +20,7 @@ export const instant = false;
 export default async function SwitchPage({
   params,
 }: PageProps<"/system/feature-switches/[name]">) {
+  await requireSystemPage("/system/feature-switches/[name]");
   await connection();
   const { name } = await params;
   if (!isFeature(name)) notFound();
