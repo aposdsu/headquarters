@@ -111,6 +111,7 @@ export const config = {
     "/check-in/:path*",
     "/settings/chapter/check-in/:path*",
     "/reports/:path*",
+    "/announcements/:path*",
     "/owe/:path*",
     "/money/:path*",
     "/tasks/:path+",
