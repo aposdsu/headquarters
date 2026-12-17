@@ -84,12 +84,8 @@
           "name": "account_types_builds_on_id_account_types_id_fk",
           "tableFrom": "account_types",
           "tableTo": "account_types",
-          "columnsFrom": [
-            "builds_on_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["builds_on_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -253,12 +249,8 @@
           "name": "admins_member_id_members_id_fk",
           "tableFrom": "admins",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -266,12 +258,8 @@
           "name": "admins_added_by_member_id_members_id_fk",
           "tableFrom": "admins",
           "tableTo": "members",
-          "columnsFrom": [
-            "added_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["added_by_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -386,12 +374,8 @@
           "name": "audit_log_actor_member_id_members_id_fk",
           "tableFrom": "audit_log",
           "tableTo": "members",
-          "columnsFrom": [
-            "actor_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -486,12 +470,8 @@
           "name": "calendars_requirement_id_requirements_id_fk",
           "tableFrom": "calendars",
           "tableTo": "requirements",
-          "columnsFrom": [
-            "requirement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requirement_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -501,9 +481,7 @@
         "calendars_requirement_id_unique": {
           "name": "calendars_requirement_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "requirement_id"
-          ]
+          "columns": ["requirement_id"]
         }
       },
       "policies": {},
@@ -644,12 +622,8 @@
           "name": "credits_member_id_members_id_fk",
           "tableFrom": "credits",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -657,12 +631,8 @@
           "name": "credits_part_id_requirement_parts_id_fk",
           "tableFrom": "credits",
           "tableTo": "requirement_parts",
-          "columnsFrom": [
-            "part_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["part_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -670,12 +640,8 @@
           "name": "credits_added_by_member_id_members_id_fk",
           "tableFrom": "credits",
           "tableTo": "members",
-          "columnsFrom": [
-            "added_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["added_by_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -683,14 +649,8 @@
           "name": "credits_requirement_id_term_id_requirement_terms_requirement_id_term_id_fk",
           "tableFrom": "credits",
           "tableTo": "requirement_terms",
-          "columnsFrom": [
-            "requirement_id",
-            "term_id"
-          ],
-          "columnsTo": [
-            "requirement_id",
-            "term_id"
-          ],
+          "columnsFrom": ["requirement_id", "term_id"],
+          "columnsTo": ["requirement_id", "term_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -779,10 +739,7 @@
         "email_sends_job_address": {
           "name": "email_sends_job_address",
           "nullsNotDistinct": false,
-          "columns": [
-            "job_key",
-            "address"
-          ]
+          "columns": ["job_key", "address"]
         }
       },
       "policies": {},
@@ -835,12 +792,8 @@
           "name": "event_chairs_event_id_events_id_fk",
           "tableFrom": "event_chairs",
           "tableTo": "events",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -848,12 +801,8 @@
           "name": "event_chairs_member_id_members_id_fk",
           "tableFrom": "event_chairs",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -861,10 +810,7 @@
       "compositePrimaryKeys": {
         "event_chairs_event_id_member_id_pk": {
           "name": "event_chairs_event_id_member_id_pk",
-          "columns": [
-            "event_id",
-            "member_id"
-          ]
+          "columns": ["event_id", "member_id"]
         }
       },
       "uniqueConstraints": {},
@@ -929,12 +875,8 @@
           "name": "event_credits_event_id_events_id_fk",
           "tableFrom": "event_credits",
           "tableTo": "events",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -942,12 +884,8 @@
           "name": "event_credits_requirement_id_requirements_id_fk",
           "tableFrom": "event_credits",
           "tableTo": "requirements",
-          "columnsFrom": [
-            "requirement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requirement_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -955,11 +893,7 @@
       "compositePrimaryKeys": {
         "event_credits_event_id_kind_position_pk": {
           "name": "event_credits_event_id_kind_position_pk",
-          "columns": [
-            "event_id",
-            "kind",
-            "position"
-          ]
+          "columns": ["event_id", "kind", "position"]
         }
       },
       "uniqueConstraints": {},
@@ -1041,12 +975,8 @@
           "name": "event_sign_ups_event_id_events_id_fk",
           "tableFrom": "event_sign_ups",
           "tableTo": "events",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1054,12 +984,8 @@
           "name": "event_sign_ups_member_id_members_id_fk",
           "tableFrom": "event_sign_ups",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1067,10 +993,7 @@
       "compositePrimaryKeys": {
         "event_sign_ups_event_id_member_id_pk": {
           "name": "event_sign_ups_event_id_member_id_pk",
-          "columns": [
-            "event_id",
-            "member_id"
-          ]
+          "columns": ["event_id", "member_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1207,12 +1130,8 @@
           "name": "events_organiser_member_id_members_id_fk",
           "tableFrom": "events",
           "tableTo": "members",
-          "columnsFrom": [
-            "organiser_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organiser_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1220,12 +1139,8 @@
           "name": "events_calendar_id_calendars_id_fk",
           "tableFrom": "events",
           "tableTo": "calendars",
-          "columnsFrom": [
-            "calendar_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["calendar_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1233,12 +1148,8 @@
           "name": "events_created_by_member_id_members_id_fk",
           "tableFrom": "events",
           "tableTo": "members",
-          "columnsFrom": [
-            "created_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1374,12 +1285,8 @@
           "name": "family_links_big_id_members_id_fk",
           "tableFrom": "family_links",
           "tableTo": "members",
-          "columnsFrom": [
-            "big_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["big_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1387,12 +1294,8 @@
           "name": "family_links_little_id_members_id_fk",
           "tableFrom": "family_links",
           "tableTo": "members",
-          "columnsFrom": [
-            "little_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["little_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1400,10 +1303,7 @@
       "compositePrimaryKeys": {
         "family_links_big_id_little_id_pk": {
           "name": "family_links_big_id_little_id_pk",
-          "columns": [
-            "big_id",
-            "little_id"
-          ]
+          "columns": ["big_id", "little_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1464,12 +1364,8 @@
           "name": "feature_switch_audience_switch_name_feature_switch_name_fk",
           "tableFrom": "feature_switch_audience",
           "tableTo": "feature_switch",
-          "columnsFrom": [
-            "switch_name"
-          ],
-          "columnsTo": [
-            "name"
-          ],
+          "columnsFrom": ["switch_name"],
+          "columnsTo": ["name"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1477,12 +1373,8 @@
           "name": "feature_switch_audience_group_id_groups_id_fk",
           "tableFrom": "feature_switch_audience",
           "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1490,12 +1382,8 @@
           "name": "feature_switch_audience_position_id_positions_id_fk",
           "tableFrom": "feature_switch_audience",
           "tableTo": "positions",
-          "columnsFrom": [
-            "position_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["position_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1503,12 +1391,8 @@
           "name": "feature_switch_audience_account_type_id_account_types_id_fk",
           "tableFrom": "feature_switch_audience",
           "tableTo": "account_types",
-          "columnsFrom": [
-            "account_type_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_type_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1516,12 +1400,8 @@
           "name": "feature_switch_audience_member_id_members_id_fk",
           "tableFrom": "feature_switch_audience",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1584,12 +1464,8 @@
           "name": "feature_switch_changed_by_member_id_members_id_fk",
           "tableFrom": "feature_switch",
           "tableTo": "members",
-          "columnsFrom": [
-            "changed_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["changed_by_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1659,12 +1535,8 @@
           "name": "google_connections_connected_by_members_id_fk",
           "tableFrom": "google_connections",
           "tableTo": "members",
-          "columnsFrom": [
-            "connected_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["connected_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1795,12 +1667,8 @@
           "name": "grants_role_id_roles_id_fk",
           "tableFrom": "grants",
           "tableTo": "roles",
-          "columnsFrom": [
-            "role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1808,12 +1676,8 @@
           "name": "grants_term_id_terms_id_fk",
           "tableFrom": "grants",
           "tableTo": "terms",
-          "columnsFrom": [
-            "term_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1821,12 +1685,8 @@
           "name": "grants_group_id_groups_id_fk",
           "tableFrom": "grants",
           "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1834,12 +1694,8 @@
           "name": "grants_position_id_positions_id_fk",
           "tableFrom": "grants",
           "tableTo": "positions",
-          "columnsFrom": [
-            "position_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["position_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1847,12 +1703,8 @@
           "name": "grants_account_type_id_account_types_id_fk",
           "tableFrom": "grants",
           "tableTo": "account_types",
-          "columnsFrom": [
-            "account_type_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_type_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1860,12 +1712,8 @@
           "name": "grants_member_id_members_id_fk",
           "tableFrom": "grants",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1873,12 +1721,8 @@
           "name": "grants_approver_member_id_members_id_fk",
           "tableFrom": "grants",
           "tableTo": "members",
-          "columnsFrom": [
-            "approver_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approver_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2025,12 +1869,8 @@
           "name": "hidden_calendars_member_id_members_id_fk",
           "tableFrom": "hidden_calendars",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2038,10 +1878,7 @@
       "compositePrimaryKeys": {
         "hidden_calendars_member_id_calendar_id_pk": {
           "name": "hidden_calendars_member_id_calendar_id_pk",
-          "columns": [
-            "member_id",
-            "calendar_id"
-          ]
+          "columns": ["member_id", "calendar_id"]
         }
       },
       "uniqueConstraints": {},
@@ -2110,12 +1947,8 @@
           "name": "invitations_member_id_members_id_fk",
           "tableFrom": "invitations",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2123,12 +1956,8 @@
           "name": "invitations_invited_by_member_id_members_id_fk",
           "tableFrom": "invitations",
           "tableTo": "members",
-          "columnsFrom": [
-            "invited_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invited_by_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2138,16 +1967,12 @@
         "invitations_member_id_unique": {
           "name": "invitations_member_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "member_id"
-          ]
+          "columns": ["member_id"]
         },
         "invitations_token_hash_unique": {
           "name": "invitations_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -2202,12 +2027,8 @@
           "name": "line_families_root_id_members_id_fk",
           "tableFrom": "line_families",
           "tableTo": "members",
-          "columnsFrom": [
-            "root_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["root_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2215,12 +2036,8 @@
           "name": "line_families_family_id_families_id_fk",
           "tableFrom": "line_families",
           "tableTo": "families",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["family_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2285,12 +2102,8 @@
           "name": "member_account_type_changes_member_id_members_id_fk",
           "tableFrom": "member_account_type_changes",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2298,12 +2111,8 @@
           "name": "member_account_type_changes_term_id_terms_id_fk",
           "tableFrom": "member_account_type_changes",
           "tableTo": "terms",
-          "columnsFrom": [
-            "term_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2311,10 +2120,7 @@
       "compositePrimaryKeys": {
         "member_account_type_changes_member_id_term_id_pk": {
           "name": "member_account_type_changes_member_id_term_id_pk",
-          "columns": [
-            "member_id",
-            "term_id"
-          ]
+          "columns": ["member_id", "term_id"]
         }
       },
       "uniqueConstraints": {},
@@ -2351,12 +2157,8 @@
           "name": "member_account_types_member_id_members_id_fk",
           "tableFrom": "member_account_types",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2364,12 +2166,8 @@
           "name": "member_account_types_term_id_terms_id_fk",
           "tableFrom": "member_account_types",
           "tableTo": "terms",
-          "columnsFrom": [
-            "term_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2377,12 +2175,8 @@
           "name": "member_account_types_account_type_id_account_types_id_fk",
           "tableFrom": "member_account_types",
           "tableTo": "account_types",
-          "columnsFrom": [
-            "account_type_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_type_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2390,10 +2184,7 @@
       "compositePrimaryKeys": {
         "member_account_types_member_id_term_id_pk": {
           "name": "member_account_types_member_id_term_id_pk",
-          "columns": [
-            "member_id",
-            "term_id"
-          ]
+          "columns": ["member_id", "term_id"]
         }
       },
       "uniqueConstraints": {},
@@ -2424,12 +2215,8 @@
           "name": "member_busy_sync_member_id_members_id_fk",
           "tableFrom": "member_busy_sync",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2504,12 +2291,8 @@
           "name": "member_busy_times_member_id_members_id_fk",
           "tableFrom": "member_busy_times",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2584,12 +2367,8 @@
           "name": "member_notes_member_id_members_id_fk",
           "tableFrom": "member_notes",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2597,12 +2376,8 @@
           "name": "member_notes_author_id_members_id_fk",
           "tableFrom": "member_notes",
           "tableTo": "members",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["author_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2750,12 +2525,8 @@
           "name": "members_account_id_user_id_fk",
           "tableFrom": "members",
           "tableTo": "user",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -2763,12 +2534,8 @@
           "name": "members_removed_by_member_id_members_id_fk",
           "tableFrom": "members",
           "tableTo": "members",
-          "columnsFrom": [
-            "removed_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["removed_by_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2778,16 +2545,12 @@
         "members_apoonline_id_unique": {
           "name": "members_apoonline_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "apoonline_id"
-          ]
+          "columns": ["apoonline_id"]
         },
         "members_account_id_unique": {
           "name": "members_account_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "account_id"
-          ]
+          "columns": ["account_id"]
         }
       },
       "policies": {},
@@ -2826,12 +2589,8 @@
           "name": "notification_seen_member_id_members_id_fk",
           "tableFrom": "notification_seen",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2997,12 +2756,8 @@
           "name": "notifications_member_id_members_id_fk",
           "tableFrom": "notifications",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3012,9 +2767,7 @@
         "notifications_key_unique": {
           "name": "notifications_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "key"
-          ]
+          "columns": ["key"]
         }
       },
       "policies": {},
@@ -3074,12 +2827,8 @@
           "name": "officer_table_views_member_id_members_id_fk",
           "tableFrom": "officer_table_views",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3183,9 +2932,7 @@
         "outbox_key_unique": {
           "name": "outbox_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "key"
-          ]
+          "columns": ["key"]
         }
       },
       "policies": {},
@@ -3237,12 +2984,8 @@
           "name": "position_holders_position_id_positions_id_fk",
           "tableFrom": "position_holders",
           "tableTo": "positions",
-          "columnsFrom": [
-            "position_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["position_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3250,12 +2993,8 @@
           "name": "position_holders_member_id_members_id_fk",
           "tableFrom": "position_holders",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3263,12 +3002,8 @@
           "name": "position_holders_term_id_terms_id_fk",
           "tableFrom": "position_holders",
           "tableTo": "terms",
-          "columnsFrom": [
-            "term_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3276,11 +3011,7 @@
       "compositePrimaryKeys": {
         "position_holders_position_id_member_id_term_id_pk": {
           "name": "position_holders_position_id_member_id_term_id_pk",
-          "columns": [
-            "position_id",
-            "member_id",
-            "term_id"
-          ]
+          "columns": ["position_id", "member_id", "term_id"]
         }
       },
       "uniqueConstraints": {},
@@ -3337,12 +3068,8 @@
           "name": "position_overrides_position_id_positions_id_fk",
           "tableFrom": "position_overrides",
           "tableTo": "positions",
-          "columnsFrom": [
-            "position_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["position_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3350,12 +3077,8 @@
           "name": "position_overrides_set_by_member_id_members_id_fk",
           "tableFrom": "position_overrides",
           "tableTo": "members",
-          "columnsFrom": [
-            "set_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["set_by_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -3365,10 +3088,7 @@
         "position_overrides_once": {
           "name": "position_overrides_once",
           "nullsNotDistinct": false,
-          "columns": [
-            "position_id",
-            "permission"
-          ]
+          "columns": ["position_id", "permission"]
         }
       },
       "policies": {},
@@ -3445,12 +3165,8 @@
           "name": "positions_group_id_groups_id_fk",
           "tableFrom": "positions",
           "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3512,12 +3228,8 @@
           "name": "profile_answers_member_id_members_id_fk",
           "tableFrom": "profile_answers",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3525,12 +3237,8 @@
           "name": "profile_answers_field_id_profile_fields_id_fk",
           "tableFrom": "profile_answers",
           "tableTo": "profile_fields",
-          "columnsFrom": [
-            "field_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["field_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3538,10 +3246,7 @@
       "compositePrimaryKeys": {
         "profile_answers_member_id_field_id_pk": {
           "name": "profile_answers_member_id_field_id_pk",
-          "columns": [
-            "member_id",
-            "field_id"
-          ]
+          "columns": ["member_id", "field_id"]
         }
       },
       "uniqueConstraints": {},
@@ -3636,9 +3341,7 @@
         "profile_fields_key_unique": {
           "name": "profile_fields_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "key"
-          ]
+          "columns": ["key"]
         }
       },
       "policies": {},
@@ -3698,9 +3401,7 @@
         "rate_limit_key_unique": {
           "name": "rate_limit_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "key"
-          ]
+          "columns": ["key"]
         }
       },
       "policies": {},
@@ -3761,12 +3462,8 @@
           "name": "requirement_overrides_member_id_members_id_fk",
           "tableFrom": "requirement_overrides",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3774,12 +3471,8 @@
           "name": "requirement_overrides_set_by_member_id_members_id_fk",
           "tableFrom": "requirement_overrides",
           "tableTo": "members",
-          "columnsFrom": [
-            "set_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["set_by_member_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -3787,14 +3480,8 @@
           "name": "requirement_overrides_requirement_term_fk",
           "tableFrom": "requirement_overrides",
           "tableTo": "requirement_terms",
-          "columnsFrom": [
-            "requirement_id",
-            "term_id"
-          ],
-          "columnsTo": [
-            "requirement_id",
-            "term_id"
-          ],
+          "columnsFrom": ["requirement_id", "term_id"],
+          "columnsTo": ["requirement_id", "term_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3802,11 +3489,7 @@
       "compositePrimaryKeys": {
         "requirement_overrides_requirement_id_term_id_member_id_pk": {
           "name": "requirement_overrides_requirement_id_term_id_member_id_pk",
-          "columns": [
-            "requirement_id",
-            "term_id",
-            "member_id"
-          ]
+          "columns": ["requirement_id", "term_id", "member_id"]
         }
       },
       "uniqueConstraints": {},
@@ -3871,12 +3554,8 @@
           "name": "requirement_parts_requirement_id_requirements_id_fk",
           "tableFrom": "requirement_parts",
           "tableTo": "requirements",
-          "columnsFrom": [
-            "requirement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requirement_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3922,12 +3601,8 @@
           "name": "requirement_targets_account_type_id_account_types_id_fk",
           "tableFrom": "requirement_targets",
           "tableTo": "account_types",
-          "columnsFrom": [
-            "account_type_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_type_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3935,14 +3610,8 @@
           "name": "requirement_targets_requirement_term_fk",
           "tableFrom": "requirement_targets",
           "tableTo": "requirement_terms",
-          "columnsFrom": [
-            "requirement_id",
-            "term_id"
-          ],
-          "columnsTo": [
-            "requirement_id",
-            "term_id"
-          ],
+          "columnsFrom": ["requirement_id", "term_id"],
+          "columnsTo": ["requirement_id", "term_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3950,11 +3619,7 @@
       "compositePrimaryKeys": {
         "requirement_targets_requirement_id_term_id_account_type_id_pk": {
           "name": "requirement_targets_requirement_id_term_id_account_type_id_pk",
-          "columns": [
-            "requirement_id",
-            "term_id",
-            "account_type_id"
-          ]
+          "columns": ["requirement_id", "term_id", "account_type_id"]
         }
       },
       "uniqueConstraints": {},
@@ -4006,12 +3671,8 @@
           "name": "requirement_terms_requirement_id_requirements_id_fk",
           "tableFrom": "requirement_terms",
           "tableTo": "requirements",
-          "columnsFrom": [
-            "requirement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requirement_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4019,12 +3680,8 @@
           "name": "requirement_terms_term_id_terms_id_fk",
           "tableFrom": "requirement_terms",
           "tableTo": "terms",
-          "columnsFrom": [
-            "term_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4032,10 +3689,7 @@
       "compositePrimaryKeys": {
         "requirement_terms_requirement_id_term_id_pk": {
           "name": "requirement_terms_requirement_id_term_id_pk",
-          "columns": [
-            "requirement_id",
-            "term_id"
-          ]
+          "columns": ["requirement_id", "term_id"]
         }
       },
       "uniqueConstraints": {},
@@ -4137,12 +3791,8 @@
           "name": "role_permissions_role_id_roles_id_fk",
           "tableFrom": "role_permissions",
           "tableTo": "roles",
-          "columnsFrom": [
-            "role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4150,10 +3800,7 @@
       "compositePrimaryKeys": {
         "role_permissions_role_id_permission_pk": {
           "name": "role_permissions_role_id_permission_pk",
-          "columns": [
-            "role_id",
-            "permission"
-          ]
+          "columns": ["role_id", "permission"]
         }
       },
       "uniqueConstraints": {},
@@ -4186,9 +3833,7 @@
         "roles_name_unique": {
           "name": "roles_name_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "name"
-          ]
+          "columns": ["name"]
         }
       },
       "policies": {},
@@ -4274,9 +3919,7 @@
         "scheduled_job_key_unique": {
           "name": "scheduled_job_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "key"
-          ]
+          "columns": ["key"]
         }
       },
       "policies": {},
@@ -4358,12 +4001,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4373,9 +4012,7 @@
         "session_token_unique": {
           "name": "session_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
+          "columns": ["token"]
         }
       },
       "policies": {},
@@ -4487,12 +4124,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4638,12 +4271,8 @@
           "name": "stored_files_uploaded_by_members_id_fk",
           "tableFrom": "stored_files",
           "tableTo": "members",
-          "columnsFrom": [
-            "uploaded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["uploaded_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -4651,12 +4280,8 @@
           "name": "stored_files_deleted_by_members_id_fk",
           "tableFrom": "stored_files",
           "tableTo": "members",
-          "columnsFrom": [
-            "deleted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["deleted_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -4666,9 +4291,7 @@
         "stored_files_key_unique": {
           "name": "stored_files_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "key"
-          ]
+          "columns": ["key"]
         }
       },
       "policies": {},
@@ -4714,12 +4337,8 @@
           "name": "system_grants_member_id_members_id_fk",
           "tableFrom": "system_grants",
           "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4727,10 +4346,7 @@
       "compositePrimaryKeys": {
         "system_grants_member_id_permission_pk": {
           "name": "system_grants_member_id_permission_pk",
-          "columns": [
-            "member_id",
-            "permission"
-          ]
+          "columns": ["member_id", "permission"]
         }
       },
       "uniqueConstraints": {},
@@ -4799,9 +4415,7 @@
         "terms_name_unique": {
           "name": "terms_name_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "name"
-          ]
+          "columns": ["name"]
         }
       },
       "policies": {},
@@ -4906,12 +4520,8 @@
           "name": "two_factor_user_id_user_id_fk",
           "tableFrom": "two_factor",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }

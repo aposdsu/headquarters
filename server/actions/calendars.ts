@@ -41,7 +41,10 @@ async function checkNameFree(tx: Database, name: string) {
     .from(calendars)
     .where(sql`lower(${calendars.name}) = lower(${name})`);
   if (taken) {
-    throw new InvalidInput("name", `There's already a calendar called ${name}.`);
+    throw new InvalidInput(
+      "name",
+      `There's already a calendar called ${name}.`,
+    );
   }
 }
 
