@@ -129,7 +129,12 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
     heading: "Chapter",
     items: [
       { label: "Members", href: "/members", icon: "users", feature: "roster" },
-      { label: "Leaderboards", href: "/leaderboards", icon: "list-ordered" },
+      {
+        label: "Leaderboards",
+        href: "/leaderboards",
+        icon: "list-ordered",
+        feature: "leaderboards",
+      },
       { label: "Shared files", href: "/files", icon: "folder" },
       {
         label: "Announcements",

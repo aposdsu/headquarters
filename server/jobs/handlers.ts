@@ -15,6 +15,10 @@ import {
 } from "../email/event-cancelled.ts";
 import { sendInvitationBatch, sendInvitationEmail } from "../email/invite.ts";
 import {
+  createWeeklyEventsTask,
+  weeklyEventsHandlers,
+} from "../email/weekly-events.ts";
+import {
   RESET_EMAIL_KIND,
   sendPasswordResetEmail,
 } from "../email/password-reset.ts";
@@ -58,6 +62,8 @@ export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
   // A member disconnected Google Calendar.
   "google-calendar-revoke": revokeGoogleCalendar(),
+  // The Sunday email of the coming week's events.
+  ...weeklyEventsHandlers(),
   // The email that goes with a notification.
   "notification-email": createNotificationEmailHandler(),
   // A link to set a new password, from Forgot password.
@@ -116,6 +122,9 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await refreshAllBusyTimes(db)),
   // Anything changed in the chapter's Google calendars, put back.
   checkGoogleCalendarsDaily(),
+
+  // The coming Sunday's email of the week's events, scheduled.
+  createWeeklyEventsTask(),
 
   // Failure notices that arrived since the last check.
   createBounceCheckTask(),
