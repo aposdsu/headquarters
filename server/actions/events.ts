@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
+import {
+  CHECK_IN_CLOSES,
+  CHECK_IN_OPENS,
+  checkInProblem,
+  DEFAULT_CHECK_IN_OPENS,
+  defaultCloses,
+} from "../../lib/check-in-times.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -79,6 +86,10 @@ const eventFields = z.object({
   attendanceLimit: z.int().min(1).max(100_000).nullable().default(null),
   signUpsOpen: wallClock.nullable().default(null),
   signUpsLock: wallClock.nullable().default(null),
+  checkInOpens: z.enum(CHECK_IN_OPENS).default(DEFAULT_CHECK_IN_OPENS),
+  // Left out, it's the event's own starting choice (halfway, or the first
+  // that keeps check-in open long enough).
+  checkInCloses: z.enum(CHECK_IN_CLOSES).optional(),
 });
 type Fields = z.output<typeof eventFields>;
 
@@ -213,6 +224,11 @@ async function columns(tx: Database, input: Fields, organiserId: string) {
           24 * 60 * 60 * 1000,
       )
     : at(input.ends)!;
+  const times = { starts: startsAt, ends: endsAt };
+  const checkInCloses =
+    input.checkInCloses ?? defaultCloses(times, input.checkInOpens);
+  const problem = checkInProblem(times, input.checkInOpens, checkInCloses);
+  if (problem) throw new InvalidInput(problem.field, problem.message);
   return {
     title: input.title,
     startsAt,
@@ -228,6 +244,8 @@ async function columns(tx: Database, input: Fields, organiserId: string) {
     attendanceLimit: input.attendanceLimit,
     signUpsOpenAt: at(input.signUpsOpen),
     signUpsLockAt: at(input.signUpsLock),
+    checkInOpens: input.checkInOpens,
+    checkInCloses,
     updatedAt: now(),
   };
 }

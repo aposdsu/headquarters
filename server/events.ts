@@ -1,5 +1,11 @@
 import { TZDate } from "@date-fns/tz";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import {
+  checkInClosesAt,
+  checkInOpensAt,
+  type CheckInCloses,
+  type CheckInOpens,
+} from "../lib/check-in-times.ts";
 import { linkKind, type LinkKind } from "../lib/locations.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { richTextFileIds, withImageLinks } from "../lib/rich-text.ts";
@@ -62,6 +68,10 @@ export type EventDetail = {
   attendanceLimit: number | null;
   signUpsOpenAt: Date | null;
   signUpsLockAt: Date | null;
+  checkInOpens: CheckInOpens;
+  checkInCloses: CheckInCloses;
+  checkInOpensAt: Date;
+  checkInClosesAt: Date;
   locations: { text: string; note: string | null; label: LinkKind | null }[];
   descriptionHtml: string;
   mainRequirementId: string | null;
@@ -129,6 +139,16 @@ export async function getEvent(
     attendanceLimit: event.attendanceLimit,
     signUpsOpenAt: event.signUpsOpenAt,
     signUpsLockAt: event.signUpsLockAt,
+    checkInOpens: event.checkInOpens as CheckInOpens,
+    checkInCloses: event.checkInCloses as CheckInCloses,
+    checkInOpensAt: checkInOpensAt(
+      { starts: event.startsAt, ends: event.endsAt },
+      event.checkInOpens as CheckInOpens,
+    ),
+    checkInClosesAt: checkInClosesAt(
+      { starts: event.startsAt, ends: event.endsAt },
+      event.checkInCloses as CheckInCloses,
+    ),
     locations: event.locations.map((l) => ({
       text: l.text,
       note: l.note,

@@ -102,5 +102,8 @@ export const config = {
     "/two-step/:path*",
     "/settings/account/two-step/:path*",
     "/events/:path+",
+    "/events/:part/check-in/:path*",
+    "/check-in/:path*",
+    "/settings/chapter/check-in/:path*",
   ],
 };
