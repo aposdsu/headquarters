@@ -33,6 +33,7 @@ import { revokeGoogleCalendar } from "../google/revoke.ts";
 import { createNotificationEmailHandler } from "../notifications/email.ts";
 import { deleteOldNotifications } from "../notifications/retention.ts";
 import { runDailyStorageCheck } from "../storage/check.ts";
+import { DELETE_OBJECT_KIND, deleteStoredObject } from "../storage/files.ts";
 import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
 import type { Handlers } from "./outbox.ts";
 import { getQStashSchedules, type QStashClient } from "./qstash.ts";
@@ -69,6 +70,8 @@ export const handlers: Handlers = {
   ...meterAlertHandlers(),
   // The email when the nightly backup is overdue.
   ...backupOverdueHandlers(),
+  // A deleted file's object in R2, once the deletion has committed.
+  [DELETE_OBJECT_KIND]: deleteStoredObject,
 };
 
 export type DailyTask = (ctx: {

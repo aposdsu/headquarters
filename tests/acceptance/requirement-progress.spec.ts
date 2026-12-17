@@ -1,0 +1,327 @@
+import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import {
+  credits,
+  requirementOverrides,
+  requirements,
+  requirementTargets,
+  requirementTerms,
+} from "../../server/db/schema.ts";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { grantOnly } from "./invitations-helpers";
+import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+
+// The officer's progress table, screen: the "Progress" tab of a requirement's
+// page (/requirements/{id}), the first tab and the one a page opens on. The
+// rules behind it (who owes it, behind, one read for the whole requirement)
+// are in requirement-progress.test.ts.
+//
+// Every test makes its own requirement, account types and members with unique
+// names, so the table holds only that test's people. The clock can't be pinned
+// here, so the amounts read the same on any day of the term: 1h or 2h of 100h
+// is always behind, enough credit is always met, and "needed by now" is never
+// asserted (the exact pace rules are in the Vitest file).
+//
+// What the tests expect on screen (from the design):
+// - the tab "Progress" with a counter of members who owe it ("Progress 3"),
+//   selected by default;
+// - a summary line over the table: "3 members · 1 behind · 2 met";
+// - a "Search members" field and two selects, "Pace" (Everyone, Behind, On
+//   pace, Met, Can't meet) and "Account type" (the design's second select is
+//   misspelled "Statusype"; it sits beside Pace and filters by account type,
+//   so it is read as "Account type", with "Everyone" and then each type).
+//   On phones a "Filter" button opens a panel holding the same two; choosing
+//   in it applies at once and Escape closes it;
+// - a real table with column headers Member, Status, Progress, Required,
+//   Needed by now and Pace (some are folded into other cells on phones and
+//   tablets, so only Member, Progress and Required are asserted); a member's
+//   row holds a link named by their name, the progress figure ("1h"), the
+//   required amount ("100h") and the Pace label ("Behind", "Met"); an adjusted
+//   member's Required cell also says "Adjusted";
+// - sortable headers Member, Progress and Status, announced with aria-sort;
+//   the table starts on Progress, least done first;
+// - empty states "No one owes <name> this term." and "Nothing matches these
+//   filters." with a "Clear filters" button.
+
+needsDatabase();
+
+const MAIN = (page: Page) => page.getByRole("main");
+
+type Person = { id: string; email: string; lastName: string };
+
+/** A requirement owing 100h to one account type, with members and credit. */
+async function setUp(
+  people: {
+    minutes: number;
+    override?: { amount: number; reason: string };
+    type?: "a" | "b" | "none";
+  }[],
+) {
+  const db = getDb();
+  const t = tag();
+  const typeA = await makeAccountType(`Alpha ${t}`);
+  const typeB = await makeAccountType(`Beta ${t}`);
+  const name = `Progress table ${t}`;
+  const [r] = await db
+    .insert(requirements)
+    .values({ name, color: "green", kind: "hours" })
+    .returning({ id: requirements.id });
+  await db
+    .insert(requirementTerms)
+    .values({ requirementId: r!.id, termId: THIS_TERM });
+  for (const type of [typeA, typeB]) {
+    await db.insert(requirementTargets).values({
+      requirementId: r!.id,
+      termId: THIS_TERM,
+      accountTypeId: type.id,
+      amount: 6000,
+    });
+  }
+  const members: Person[] = [];
+  for (const [i, p] of people.entries()) {
+    const type = p.type === "b" ? typeB : p.type === "none" ? null : typeA;
+    const m = await makeMember({
+      lastName: `Row${t}${String.fromCharCode(97 + i)}`,
+      typeId: type?.id,
+    });
+    if (p.override) {
+      await db.insert(requirementOverrides).values({
+        requirementId: r!.id,
+        termId: THIS_TERM,
+        memberId: m.id,
+        amount: p.override.amount,
+        reason: p.override.reason,
+      });
+    }
+    if (p.minutes) {
+      await db.insert(credits).values({
+        requirementId: r!.id,
+        termId: THIS_TERM,
+        memberId: m.id,
+        amount: p.minutes,
+      });
+    }
+    members.push(m);
+  }
+  return { name, id: r!.id, members, typeA, typeB, t };
+}
+
+const rowOf = (page: Page, member: Person): Locator =>
+  MAIN(page).getByRole("row").filter({ hasText: member.lastName });
+
+/** Member last names in the order the table lists them. */
+async function order(page: Page, members: Person[]) {
+  const names = await MAIN(page)
+    .getByRole("row")
+    .evaluateAll((rows) => rows.map((r) => r.textContent ?? ""));
+  return names
+    .map((text) => members.findIndex((m) => text.includes(m.lastName)))
+    .filter((i) => i >= 0);
+}
+
+async function openProgress(page: Page, id: string) {
+  await page.goto(`/requirements/${id}`);
+  await expect(page.getByRole("tab", { name: /^Progress/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(MAIN(page).getByRole("table")).toBeVisible();
+}
+
+/** Sets one of the two filters, through the Filter panel on phones. */
+async function filterBy(
+  page: Page,
+  label: "Pace" | "Account type",
+  to: string,
+) {
+  let scope: Page | Locator = page;
+  if (isPhone(page)) {
+    await click(page.getByRole("button", { name: "Filter" }));
+    scope = page.getByRole("dialog");
+  }
+  const field = scope.getByRole("combobox", { name: label });
+  if (await field.evaluate((el) => el.tagName === "SELECT")) {
+    await field.selectOption({ label: to });
+  } else {
+    await click(field);
+    await click(scope.getByRole("option", { name: to, exact: true }));
+  }
+  if (isPhone(page)) await page.keyboard.press("Escape");
+}
+
+const header = (page: Page, name: string) =>
+  MAIN(page).getByRole("columnheader", { name, exact: true });
+
+test("Confirm an officer opening a requirement sees each member who owes it with progress, the required amount and the Behind mark, and a summary", async ({
+  context,
+  page,
+}, testInfo) => {
+  const reason = `Family emergency ${tag()}`;
+  const s = await setUp([
+    { minutes: 60 }, // 1h of 100h: behind
+    { minutes: 6000 }, // all of it: met
+    { minutes: 120, override: { amount: 60, reason } }, // 2h of an adjusted 1h: met
+    { minutes: 0, type: "none" }, // owes nothing
+  ]);
+  const [behind, met, adjusted, nobody] = s.members as [
+    Person,
+    Person,
+    Person,
+    Person,
+  ];
+  await signIn(context, SEEDED.exec);
+  await openProgress(page, s.id);
+
+  await expect(page.getByRole("tab", { name: /^Progress/ })).toContainText("3");
+  await expect(
+    MAIN(page).getByText(/3 members.*1 behind.*2 met/),
+  ).toBeVisible();
+  await expect(rowOf(page, nobody)).toHaveCount(0);
+
+  const first = rowOf(page, behind);
+  await expect(
+    first.getByRole("link", { name: behind.lastName }),
+  ).toBeVisible();
+  await expect(first).toContainText("1h");
+  await expect(first).toContainText("100h");
+  await expect(first).toContainText("Behind");
+  await expect(first).not.toContainText("Adjusted");
+
+  await expect(rowOf(page, met)).toContainText("100h");
+  await expect(rowOf(page, met)).toContainText("Met");
+  await expect(rowOf(page, met)).not.toContainText("Behind");
+
+  await expect(rowOf(page, adjusted)).toContainText("Adjusted");
+  await expect(rowOf(page, adjusted)).toContainText("2h");
+  // The reason for an adjustment is never on this screen.
+  await expect(page.getByText(reason)).toHaveCount(0);
+  await shot(page, testInfo, "requirement-progress-table");
+});
+
+test("Confirm the table starts on least done first and sorts the other way by Progress", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp([{ minutes: 6000 }, { minutes: 120 }, { minutes: 60 }]);
+  const [done, some, little] = s.members as [Person, Person, Person];
+  await signIn(context, SEEDED.exec);
+  await openProgress(page, s.id);
+
+  expect(await order(page, s.members)).toEqual([2, 1, 0]);
+  await expect(header(page, "Progress")).toHaveAttribute(
+    "aria-sort",
+    "ascending",
+  );
+
+  await click(header(page, "Progress").getByRole("button"));
+  await expect(header(page, "Progress")).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  );
+  expect(await order(page, s.members)).toEqual([0, 1, 2]);
+
+  await click(header(page, "Member").getByRole("button"));
+  await expect(header(page, "Member")).toHaveAttribute(
+    "aria-sort",
+    /ascending|descending/,
+  );
+  const byName = await order(page, s.members);
+  expect([...byName].sort()).toEqual([0, 1, 2]);
+  expect([done, some, little]).toHaveLength(3);
+});
+
+test("Confirm filtering to members who are behind, by account type or by name updates the table, and Clear filters brings everyone back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([
+    { minutes: 60, type: "a" },
+    { minutes: 6000, type: "a" },
+    { minutes: 120, type: "b" },
+  ]);
+  const [alphaBehind, alphaMet, betaBehind] = s.members as [
+    Person,
+    Person,
+    Person,
+  ];
+  await signIn(context, SEEDED.exec);
+  await openProgress(page, s.id);
+
+  await filterBy(page, "Pace", "Behind");
+  await expect(rowOf(page, alphaBehind)).toBeVisible();
+  await expect(rowOf(page, betaBehind)).toBeVisible();
+  await expect(rowOf(page, alphaMet)).toHaveCount(0);
+  await shot(page, testInfo, "requirement-progress-behind");
+
+  await filterBy(page, "Account type", s.typeB.name);
+  await expect(rowOf(page, betaBehind)).toBeVisible();
+  await expect(rowOf(page, alphaBehind)).toHaveCount(0);
+
+  await filterBy(page, "Pace", "Met");
+  await expect(
+    MAIN(page).getByText("Nothing matches these filters."),
+  ).toBeVisible();
+  await click(MAIN(page).getByRole("button", { name: "Clear filters" }));
+  for (const m of s.members) await expect(rowOf(page, m)).toBeVisible();
+
+  const search = MAIN(page)
+    .getByRole("searchbox", { name: "Search members" })
+    .or(MAIN(page).getByRole("textbox", { name: "Search members" }));
+  await search.fill(alphaMet.lastName);
+  await expect(rowOf(page, alphaMet)).toBeVisible();
+  await expect(rowOf(page, alphaBehind)).toHaveCount(0);
+});
+
+test("Confirm a row opens that member's page for the requirement", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp([{ minutes: 60 }]);
+  const [m] = s.members as [Person];
+  await signIn(context, SEEDED.exec);
+  await openProgress(page, s.id);
+  await click(rowOf(page, m).getByRole("link", { name: m.lastName }));
+  await expect(page).toHaveURL(
+    new RegExp(`/requirements/${s.id}/members/${m.id}$`),
+  );
+});
+
+test("Confirm a requirement nobody owes says so, with no action", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp([{ minutes: 0, type: "none" }]);
+  await signIn(context, SEEDED.exec);
+  await page.goto(`/requirements/${s.id}`);
+  await expect(
+    MAIN(page).getByText(`No one owes ${s.name} this term.`),
+  ).toBeVisible();
+  await expect(MAIN(page).getByRole("table")).toHaveCount(0);
+});
+
+test("Confirm someone who can add credit by hand sees the table, and a member with neither permission gets a real 404", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp([{ minutes: 60 }]);
+  const [m] = s.members as [Person];
+  const clerk = await makeMember({
+    lastName: `Clerk${tag()}`,
+    signIn: true,
+  });
+  await grantOnly(clerk.id, "add-credit-by-hand");
+
+  await signIn(context, clerk.email);
+  await openProgress(page, s.id);
+  await expect(rowOf(page, m)).toContainText("Behind");
+
+  await context.clearCookies();
+  await signIn(context, SEEDED.plain);
+  const res = await page.goto(`/requirements/${s.id}`);
+  expect(res?.status()).toBe(404);
+  await expect(MAIN(page).getByRole("table")).toHaveCount(0);
+  await expect(page.getByText(s.name)).toHaveCount(0);
+  await expect(page.getByText(m.lastName)).toHaveCount(0);
+});

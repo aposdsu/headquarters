@@ -8,6 +8,7 @@ import {
   signInMethods,
 } from "../db/schema.ts";
 import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
+import type { Database } from "../db/index.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { defineAction } from "./define.ts";
 
@@ -57,10 +58,51 @@ export const setGoogleCalendarShown = defineAction({
 });
 
 /**
- * Deletes everything HQ kept about the member's Google Calendar and queues
- * revoking HQ's access with Google (server/google/revoke.ts). Disconnecting
- * when nothing is connected changes nothing.
+ * Deletes everything HQ kept about a member's Google Calendar and queues
+ * revoking HQ's access with Google (server/google/revoke.ts), inside the
+ * caller's transaction. With nothing connected it changes nothing.
  */
+export async function forgetGoogleCalendar(
+  tx: Database,
+  member: { id: string; accountId: string | null },
+) {
+  const removed = member.accountId
+    ? await tx
+        .delete(signInMethods)
+        .where(
+          and(
+            eq(signInMethods.userId, member.accountId),
+            eq(signInMethods.providerId, CALENDAR_PROVIDER),
+          ),
+        )
+        .returning({
+          id: signInMethods.id,
+          refreshToken: signInMethods.refreshToken,
+          accessToken: signInMethods.accessToken,
+        })
+    : [];
+  await tx
+    .delete(hiddenGoogleCalendars)
+    .where(eq(hiddenGoogleCalendars.memberId, member.id));
+  // The busy times for the free-time heat map go with the connection.
+  await tx
+    .delete(memberBusyTimes)
+    .where(eq(memberBusyTimes.memberId, member.id));
+  await tx.delete(memberBusySync).where(eq(memberBusySync.memberId, member.id));
+  for (const connection of removed) {
+    // Revoking either token ends the whole grant. The token stays
+    // encrypted, and the handler deletes it once Google has it.
+    const token = connection.refreshToken ?? connection.accessToken;
+    if (!token) continue;
+    await queueSideEffect(tx, {
+      key: `google-calendar-revoke:${connection.id}`,
+      kind: "google-calendar-revoke",
+      payload: { connectionId: connection.id, token },
+    });
+  }
+}
+
+/** The member disconnects their own Google Calendar. */
 export const disconnectGoogleCalendar = defineAction({
   name: "google-calendar.disconnect",
   input: z.object({}),
@@ -71,42 +113,10 @@ export const disconnectGoogleCalendar = defineAction({
       .select({ accountId: members.accountId })
       .from(members)
       .where(eq(members.id, actor.memberId));
-    const removed = member?.accountId
-      ? await tx
-          .delete(signInMethods)
-          .where(
-            and(
-              eq(signInMethods.userId, member.accountId),
-              eq(signInMethods.providerId, CALENDAR_PROVIDER),
-            ),
-          )
-          .returning({
-            id: signInMethods.id,
-            refreshToken: signInMethods.refreshToken,
-            accessToken: signInMethods.accessToken,
-          })
-      : [];
-    await tx
-      .delete(hiddenGoogleCalendars)
-      .where(eq(hiddenGoogleCalendars.memberId, actor.memberId));
-    // The busy times for the free-time heat map go with the connection.
-    await tx
-      .delete(memberBusyTimes)
-      .where(eq(memberBusyTimes.memberId, actor.memberId));
-    await tx
-      .delete(memberBusySync)
-      .where(eq(memberBusySync.memberId, actor.memberId));
-    for (const connection of removed) {
-      // Revoking either token ends the whole grant. The token stays
-      // encrypted, and the handler deletes it once Google has it.
-      const token = connection.refreshToken ?? connection.accessToken;
-      if (!token) continue;
-      await queueSideEffect(tx, {
-        key: `google-calendar-revoke:${connection.id}`,
-        kind: "google-calendar-revoke",
-        payload: { connectionId: connection.id, token },
-      });
-    }
+    await forgetGoogleCalendar(tx, {
+      id: actor.memberId,
+      accountId: member?.accountId ?? null,
+    });
     return { memberId: actor.memberId };
   },
   audit: (_input, { memberId }) => ({
