@@ -232,6 +232,8 @@ test("Confirm the fourth link in a text stays plain with the note under the fiel
   await nextLine(page);
   await paste(page, article());
   await expect(removeButtons(page)).toHaveCount(3);
+  // The final axe scan counts a field half under the sticky app bar as too small.
+  await page.evaluate(() => window.scrollTo(0, 0));
 });
 
 test("Confirm a link to a page with no title, an internal address or a slow page stays plain with no error shown", async ({
@@ -259,6 +261,8 @@ test("Confirm a link to a page with no title, an internal address or a slow page
   }
   await expect(MAIN(page).getByRole("alert")).toHaveCount(0);
   await expect(page.getByText(/couldn't|error|failed/i)).toHaveCount(0);
+  // The final axe scan counts a field half under the sticky app bar as too small.
+  await page.evaluate(() => window.scrollTo(0, 0));
 });
 
 test("Confirm an X post link becomes a card with the author, handle and the post's text, from X's oEmbed", async ({
