@@ -34,7 +34,7 @@ describe("buildMenu", () => {
   });
 
   it("shows an Officer page for any one of its permissions", () => {
-    expect(labels(member(["manage-the-ledger"]))[2]).toEqual([
+    expect(labels(member(["manage-dues-and-fees"]))[2]).toEqual([
       "Officer",
       ["Money"],
     ]);

@@ -8,12 +8,12 @@ import {
 import { getAuth } from "./auth.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import { accounts } from "./db/schema.ts";
+import { accounts, members } from "./db/schema.ts";
 import { getSignedInAccount } from "./session.ts";
 
 // A member's "record my visits" setting. It stops recordings
-// of their visits, never error reports. The switch for it comes with the
-// settings page's notification settings.
+// of their visits, never error reports. Its switch is in Settings, under
+// Privacy.
 
 /** Whether visits by this account are recorded: on unless they turned it off. */
 export async function getRecordVisits(
@@ -24,6 +24,19 @@ export async function getRecordVisits(
     .select({ recordVisits: accounts.recordVisits })
     .from(accounts)
     .where(eq(accounts.id, accountId));
+  return row?.recordVisits ?? true;
+}
+
+/** The same for a member; on for one with no sign-in yet. */
+export async function memberRecordsVisits(
+  db: Database,
+  memberId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ recordVisits: accounts.recordVisits })
+    .from(members)
+    .innerJoin(accounts, eq(accounts.id, members.accountId))
+    .where(eq(members.id, memberId));
   return row?.recordVisits ?? true;
 }
 

@@ -34,3 +34,12 @@ export function termRange(startsOn: string, endsOn: string): string {
   if (a.y !== b.y) return `${shortDate(startsOn)} – ${shortDate(endsOn)}`;
   return `${a.month} ${a.d} – ${b.month} ${b.d}, ${b.y}`;
 }
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "Fri, Mar 19". */
+export function dayDate(iso: string): string {
+  const { y, month, d } = parts(iso);
+  const weekday = new Date(Date.UTC(y, MONTHS.indexOf(month), d)).getUTCDay();
+  return `${DAYS[weekday]}, ${month} ${d}`;
+}

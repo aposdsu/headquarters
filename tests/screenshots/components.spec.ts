@@ -35,6 +35,8 @@ for (const id of [
 }
 
 for (const id of [
+  "check-in-fields",
+  "check-in-fields-error",
   "location-field",
   "rich-text-editor",
   "rich-text-editor-empty",
@@ -44,6 +46,13 @@ for (const id of [
     await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
   });
 }
+
+test("money: money field", async ({ page }) => {
+  await page.goto("/test/components/money");
+  await expect(page.getByTestId("money-field")).toHaveScreenshot(
+    "money-field.png",
+  );
+});
 
 test("events: time picker's list", async ({ page }) => {
   await page.goto("/test/components/events");
@@ -114,6 +123,15 @@ test("notifications: rows in every state", async ({ page }) => {
   await page.goto("/test/components/notifications");
   await expect(page.getByTestId("notification-rows")).toHaveScreenshot(
     "notification-rows.png",
+  );
+});
+
+test("notifications: the settings table at its starting values", async ({
+  page,
+}) => {
+  await page.goto("/test/components/notification-settings");
+  await expect(page.getByTestId("notification-choices")).toHaveScreenshot(
+    "notification-choices.png",
   );
 });
 
@@ -361,6 +379,13 @@ for (const id of [
 ]) {
   test(`family tree: ${id}`, async ({ page }) => {
     await page.goto("/test/components/family-tree");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
+for (const id of ["file-rows", "file-upload-rows", "add-file-switch"]) {
+  test(`files: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/files");
     await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
   });
 }

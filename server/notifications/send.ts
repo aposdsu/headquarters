@@ -3,6 +3,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { notifications } from "../db/schema.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import type { NotificationKind } from "./kinds.ts";
 import type {
   AnnouncementStyle,
   NotificationAction,
@@ -10,6 +11,7 @@ import type {
   NotificationIcon,
   TextPart,
 } from "./model.ts";
+import { wants } from "./preferences.ts";
 
 export { NOTIFICATION_CATEGORIES } from "./model.ts";
 
@@ -22,8 +24,8 @@ export type NewNotification = {
   key: string;
   memberId: string;
   category: NotificationCategory;
-  /** What happened, such as "spot-opened". */
-  kind: string;
+  /** What happened, such as "spot-opened"; the member's choices go by it. */
+  kind: NotificationKind;
   /** The kind's icon, such as "clock". */
   icon: NotificationIcon;
   /** The sentence, with the subject (an event, a person) bold. */
@@ -34,7 +36,7 @@ export type NewNotification = {
   actions?: NotificationAction[];
   /** For an announcement: how its row is styled. */
   announcement?: AnnouncementStyle;
-  /** Also send an email with this subject. */
+  /** Its email's subject, sent if the member has this kind's email on. */
   email?: { subject: string };
   /** When it happened; now unless a test or a backfill says otherwise. */
   createdAt?: Date;
@@ -75,7 +77,9 @@ export async function sendNotification(
       .where(eq(notifications.key, n.key));
     return { id: existing.id, created: false };
   }
-  if (n.email) {
+  // Not queued when the member turned it off, so it costs no job; the handler
+  // asks again, in case they turn it off before it sends.
+  if (n.email && (await wants(tx, n.memberId, n.kind, "email"))) {
     await queueSideEffect(tx, {
       key: `notification-email:${row.id}`,
       kind: "notification-email",

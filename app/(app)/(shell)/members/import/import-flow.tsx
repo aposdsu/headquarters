@@ -21,6 +21,7 @@ import {
   isApoonlineExport,
   KEPT_COLUMNS,
   NEVER_IMPORTED,
+  readExportRow,
 } from "@/server/members/apoonline-export";
 import { FormButtons } from "../form-buttons";
 import { preview, runImport } from "./actions";
@@ -286,12 +287,14 @@ export function ImportFlow({
       sheet && checked
         ? mappedRows(sheet, mapping, isExport).map((r, i) => ({
             ...r,
+            pnmClass: r.apoonline ? readExportRow(r.apoonline).pnmClass : "",
             result: checked.rows[i].result,
             warnings: checked.rows[i].warnings,
           }))
         : [],
     [sheet, checked, mapping, isExport],
   );
+  const showPnm = isExport && mapping.includes("Potential New Member Class");
   const shown = rows.filter(
     (r) =>
       tab === "all" || (tab === "ready" ? !wont(r.result) : wont(r.result)),
@@ -503,11 +506,51 @@ export function ImportFlow({
               onChange={setTab}
               className="mt-2 border-b border-border-default max-md:-mx-4 max-md:px-4"
             />
+            {/* Phones: rows in a box, so a warning is never squeezed into a column. */}
+            <ul
+              aria-label="People in the file"
+              className="mt-4 overflow-hidden rounded-md border border-border-default md:hidden"
+            >
+              {shown.map((r, i) => {
+                const details = [
+                  r.email,
+                  showPnm && r.pnmClass ? `${r.pnmClass} PNM class` : "",
+                ].filter(Boolean);
+                return (
+                  <li
+                    key={i}
+                    className="border-border-muted px-4 py-3 not-first:border-t"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className={cn("min-w-0 break-words", TYPE.itemTitle)}>
+                        {r.name || <span className="text-fg-muted">—</span>}
+                      </p>
+                      <StatusLabel variant={RESULT[r.result].variant}>
+                        {RESULT[r.result].text}
+                      </StatusLabel>
+                    </div>
+                    {details.length > 0 && (
+                      <p className={cn("break-all text-fg-muted", TYPE.small)}>
+                        {details.join(" · ")}
+                      </p>
+                    )}
+                    {r.warnings.map((w) => (
+                      <p
+                        key={w}
+                        className={cn("mt-1 text-fg-muted", TYPE.small)}
+                      >
+                        {w}
+                      </p>
+                    ))}
+                  </li>
+                );
+              })}
+            </ul>
             <div
               role="region"
               aria-label="People in the file"
               tabIndex={0}
-              className="mt-4 overflow-x-auto rounded-md border border-border-default"
+              className="mt-4 hidden overflow-x-auto rounded-md border border-border-default md:block"
             >
               <table className="w-full border-collapse text-left">
                 <thead>
@@ -526,6 +569,11 @@ export function ImportFlow({
                     <th scope="col" className="px-4 py-2 font-semibold">
                       Email
                     </th>
+                    {showPnm && (
+                      <th scope="col" className="px-4 py-2 font-semibold">
+                        PNM class
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -534,7 +582,12 @@ export function ImportFlow({
                       <td className="sticky left-0 min-w-40 bg-canvas px-4 py-2">
                         {r.name || <span className="text-fg-muted">—</span>}
                       </td>
-                      <td className="px-4 py-2">
+                      <td
+                        className={cn(
+                          "px-4 py-2",
+                          r.warnings.length > 0 && "min-w-60",
+                        )}
+                      >
                         <StatusLabel variant={RESULT[r.result].variant}>
                           {RESULT[r.result].text}
                         </StatusLabel>
@@ -550,6 +603,13 @@ export function ImportFlow({
                       <td className="px-4 py-2 whitespace-nowrap">
                         {r.email || <span className="text-fg-muted">—</span>}
                       </td>
+                      {showPnm && (
+                        <td className="px-4 py-2 whitespace-nowrap">
+                          {r.pnmClass || (
+                            <span className="text-fg-muted">—</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

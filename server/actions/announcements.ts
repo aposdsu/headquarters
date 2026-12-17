@@ -211,7 +211,7 @@ async function publish(tx: Database, id: string): Promise<boolean> {
       key: `${jobKey(id)}:${memberId}`,
       memberId,
       category: "announcements",
-      kind: "announcement-posted",
+      kind: "announcement",
       icon: "megaphone",
       text: [
         { text: name, bold: true },
@@ -222,6 +222,13 @@ async function publish(tx: Database, id: string): Promise<boolean> {
         },
       ],
       href: `/announcements#announcement-${id}`,
+      // Placeholder copy, not yet worded by the designer. Sent only to
+      // members who turned announcement emails on.
+      email: {
+        subject: important
+          ? `Important announcement from ${name}`
+          : `New announcement from ${name}`,
+      },
       announcement: {
         tone: null,
         priority: important ? "important" : "standard",

@@ -40,6 +40,8 @@ type FrameProps = {
   titleInContent?: boolean;
   /** A line under the title, inside the header. */
   sub?: ReactNode;
+  /** The period shown, right after the title ("‹ Spring 2027 ›"). */
+  period?: ReactNode;
   children?: ReactNode;
 };
 
@@ -71,6 +73,7 @@ export function PageFrame({
   phoneActionsRow = false,
   titleInContent = false,
   sub,
+  period,
   parent,
   testing = false,
   children,
@@ -111,6 +114,7 @@ export function PageFrame({
           >
             {title}
           </h1>
+          {period}
           {testing && <StatusLabel>Testing</StatusLabel>}
           {actions && (
             <div
