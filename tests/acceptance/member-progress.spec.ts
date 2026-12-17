@@ -1,0 +1,243 @@
+import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import {
+  credits,
+  grants,
+  requirementOverrides,
+  requirements,
+  requirementTargets,
+  requirementTerms,
+  rolePermissions,
+  roles,
+} from "../../server/db/schema.ts";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
+import { needsDatabase, shot } from "./shell-helpers";
+
+// A member's progress, screens: the "My progress" box on Home and the
+// "Progress" section of Requirements (/tasks). The rules (this term, year and
+// all time, behind, caps, who may read) are in member-progress.test.ts.
+//
+// Every test makes its own account type, member and requirements with unique
+// names. The e2e database's current term is the seeded Fall 2026, and the
+// clock can't be pinned here, so these tests pick amounts that are the same
+// on any day of the term: 1h of 100h is always behind, enough credit is always
+// met, and nothing is asserted about the exact "needed by now" figure.
+//
+// What the tests expect on screen (from the design): a box headed "My
+// progress" on Home and a section headed "Progress" on Requirements; one row
+// per requirement with its name, a status label ("Behind", "Met"), the bar as
+// an image named like "1%, behind", a left figure "1h of 100h done", the right
+// figure "Done for this term" when met, "4 this term" for a counter with no
+// label, " · Adjusted" with an info button named "About Adjusted" for an
+// officer's change, a summary like "1 behind" beside the heading, and the one
+// muted row "You don't owe any requirements this term." for a member who owes
+// nothing. Rows are found by their text inside the page's main area.
+
+needsDatabase();
+
+const MAIN = (page: Page) => page.getByRole("main");
+
+async function setUp(
+  over: {
+    kind?: "hours" | "count" | "counter";
+    target?: number | null;
+    credit?: number;
+    override?: { amount: number; reason: string };
+    noType?: boolean;
+  } = {},
+) {
+  const db = getDb();
+  const t = tag();
+  const type = await makeAccountType(`Progress type ${t}`);
+  const member = await makeMember({
+    lastName: `Prog${t}`,
+    signIn: true,
+    typeId: over.noType ? undefined : type.id,
+  });
+  const name = `Progress ${t}`;
+  const [r] = await db
+    .insert(requirements)
+    .values({ name, color: "green", kind: over.kind ?? "hours" })
+    .returning({ id: requirements.id });
+  await db
+    .insert(requirementTerms)
+    .values({ requirementId: r!.id, termId: THIS_TERM });
+  if (over.target) {
+    await db.insert(requirementTargets).values({
+      requirementId: r!.id,
+      termId: THIS_TERM,
+      accountTypeId: type.id,
+      amount: over.target,
+    });
+  }
+  if (over.override) {
+    await db.insert(requirementOverrides).values({
+      requirementId: r!.id,
+      termId: THIS_TERM,
+      memberId: member.id,
+      amount: over.override.amount,
+      reason: over.override.reason,
+    });
+  }
+  const addCredit = async (amount: number) => {
+    await db.insert(credits).values({
+      requirementId: r!.id,
+      termId: THIS_TERM,
+      memberId: member.id,
+      amount,
+    });
+  };
+  if (over.credit) await addCredit(over.credit);
+  return { member, name, requirementId: r!.id, type, addCredit };
+}
+
+async function officerWith(...permissions: string[]) {
+  const officer = await makeMember({
+    lastName: `Officer${tag()}`,
+    signIn: true,
+  });
+  const db = getDb();
+  const [role] = await db
+    .insert(roles)
+    .values({ name: `Progress ${tag()}` })
+    .returning({ id: roles.id });
+  await db
+    .insert(rolePermissions)
+    .values(
+      permissions.map((permission) => ({ roleId: role!.id, permission })),
+    );
+  await db
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: officer.id });
+  return officer;
+}
+
+test("Confirm a member with credits sees each requirement's progress with a bar and a Behind mark on Home", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp({ target: 6000, credit: 60 }); // 1h of 100h
+  await signIn(context, s.member.email);
+  await page.goto("/");
+  const main = MAIN(page);
+  await expect(
+    main.getByRole("heading", { name: "My progress" }),
+  ).toBeVisible();
+  await expect(main.getByText(s.name)).toBeVisible();
+  await expect(main.getByText("1h of 100h done")).toBeVisible();
+  await expect(main.getByText("Behind", { exact: true })).toBeVisible();
+  await expect(main.getByRole("img", { name: /^1%, behind/ })).toBeVisible();
+  await expect(main.getByText(/1 behind/).first()).toBeVisible();
+  await shot(page, testInfo, "my-progress-behind");
+});
+
+test("Confirm the same progress shows on Requirements, and a member who has done it all sees Met", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp({ target: 600, credit: 650 }); // 10h owed, 10h 50m done
+  await signIn(context, s.member.email);
+  await page.goto("/tasks");
+  const main = MAIN(page);
+  await expect(main.getByRole("heading", { name: "Progress" })).toBeVisible();
+  await expect(main.getByText(s.name)).toBeVisible();
+  await expect(main.getByText("10h 50m of 10h done")).toBeVisible();
+  await expect(main.getByText("Met", { exact: true })).toBeVisible();
+  await expect(main.getByText("Done for this term")).toBeVisible();
+  await expect(main.getByText("Behind", { exact: true })).toHaveCount(0);
+  await shot(page, testInfo, "requirements-progress-met");
+});
+
+test("Confirm an override's target is the one the progress row uses, with the Adjusted marker and never the reason", async ({
+  context,
+  page,
+}, testInfo) => {
+  const reason = `Family emergency ${tag()}`;
+  // The type owes 100h, the member's override 1h: 2h done is met on the override.
+  const s = await setUp({
+    target: 6000,
+    credit: 120,
+    override: { amount: 60, reason },
+  });
+  await signIn(context, s.member.email);
+  await page.goto("/tasks");
+  const main = MAIN(page);
+  await expect(main.getByText("2h of 1h done")).toBeVisible();
+  await expect(main.getByText("Met", { exact: true })).toBeVisible();
+  await expect(main.getByText("Adjusted")).toBeVisible();
+  await expect(
+    main.getByRole("button", { name: "About Adjusted" }),
+  ).toBeVisible();
+  await expect(page.getByText(reason)).toHaveCount(0);
+  await shot(page, testInfo, "progress-adjusted");
+});
+
+test("Confirm a credit added shows in the total on the next load, with no running total kept", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp({ target: 6000, credit: 60 });
+  await signIn(context, s.member.email);
+  await page.goto("/tasks");
+  await expect(MAIN(page).getByText("1h of 100h done")).toBeVisible();
+
+  await s.addCredit(150);
+  await page.reload();
+  await expect(MAIN(page).getByText("3h 30m of 100h done")).toBeVisible();
+  await expect(MAIN(page).getByText("1h of 100h done")).toHaveCount(0);
+});
+
+test("Confirm a requirement with no target is a counter with its count and no Behind mark", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp({ kind: "counter", credit: 4 });
+  await signIn(context, s.member.email);
+  await page.goto("/tasks");
+  const main = MAIN(page);
+  await expect(main.getByText(s.name)).toBeVisible();
+  await expect(main.getByText("4 this term")).toBeVisible();
+  await expect(main.getByText("Behind", { exact: true })).toHaveCount(0);
+  await expect(main.getByText("On pace", { exact: true })).toHaveCount(0);
+  await shot(page, testInfo, "progress-counter");
+});
+
+test("Confirm a member who owes nothing sees one muted row saying so on Home and Requirements", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp({ target: 6000, noType: true });
+  await signIn(context, s.member.email);
+  for (const path of ["/", "/tasks"]) {
+    await page.goto(path);
+    await expect(
+      MAIN(page).getByText("You don't owe any requirements this term."),
+    ).toBeVisible();
+    await expect(MAIN(page).getByText(s.name)).toHaveCount(0);
+  }
+});
+
+test("Confirm another member's progress is shown only to someone with permission for requirements", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp({ target: 6000, credit: 60 });
+  const peer = await makeMember({ lastName: `Peer${tag()}`, signIn: true });
+  const officer = await officerWith("set-requirements");
+
+  await signIn(context, peer.email);
+  await page.goto(`/members/${s.member.id}`);
+  await expect(MAIN(page)).toBeVisible();
+  await expect(MAIN(page).getByText(s.name)).toHaveCount(0);
+  await expect(MAIN(page).getByText("1h of 100h")).toHaveCount(0);
+
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  await page.goto(`/members/${s.member.id}`);
+  await expect(MAIN(page).getByText(s.name)).toBeVisible();
+  await expect(MAIN(page).getByText(/1h of 100h/)).toBeVisible();
+  // An officer's view of someone else shows no "signed up" segment or wording.
+  await expect(MAIN(page).getByText(/signed up/)).toHaveCount(0);
+});

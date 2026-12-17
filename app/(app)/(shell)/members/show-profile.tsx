@@ -18,6 +18,7 @@ import { and, eq } from "drizzle-orm";
 import type { SignInEmail } from "./change-sign-in-email";
 import type { ForceResetOffer } from "./member-menu";
 import type { RemoveOffer } from "./remove-member";
+import { viewMemberProgress } from "@/server/actions/progress";
 import { MemberProfile } from "./profile";
 import { MemberTimeline } from "./timeline";
 
@@ -85,6 +86,10 @@ export async function showProfile(memberId: string | null) {
     remove = { impact, lastAdmin: who.size === 1 && who.has(profile.id) };
   }
   const timelineOn = await isOn(getDb(), "member-timeline", access);
+  // Shown to the member and the officers allowed to read it; the read says who.
+  const progress = await viewMemberProgress(db, access, {
+    memberId: profile.id,
+  });
   return (
     <MemberProfile
       permissionsHref={permissionsHref}
@@ -102,6 +107,7 @@ export async function showProfile(memberId: string | null) {
           canRestore: mayRemove,
         }
       }
+      progress={progress.ok ? progress.data : undefined}
       timeline={
         timelineOn && (
           <MemberTimeline
