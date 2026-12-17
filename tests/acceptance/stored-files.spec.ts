@@ -429,7 +429,10 @@ test("Confirm on a phone the list shows 50 rows, then Show 50 more and Show the 
       // A list of 50 rows or fewer has nothing under the box.
       await search(page).fill(`More000 ${t}`);
       await expect(entries(page, t)).toHaveCount(1);
-      await expect(page.getByText(/That's all|\d+ of \d+$/)).toHaveCount(0);
+      // The desktop pagination stays in the page, hidden, so only visible text counts.
+      await expect(
+        page.getByText(/That's all|\d+ of \d+$/).filter({ visible: true }),
+      ).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
     });
   } finally {
