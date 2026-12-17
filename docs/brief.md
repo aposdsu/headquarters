@@ -343,7 +343,7 @@ Everything below is in the Launch release unless it's marked otherwise.
   - The closer can change any one person's credit amount.
   - Closing gives the credit, and reopening undoes it.
   - Events waiting to be closed sit in a queue.
-  - Who gets the "Close this event" task is a chapter setting (client decision, 2026-12-17). It starts as the event's organiser and chairs; the other choice is everyone who can close events, which means the organiser, the chairs and anyone with "Close events". Either way, anyone who can close events can still close any event from the Closing queue.
+  - Who gets the "Close this event" task is a chapter setting (client decision, 2026-12-17). It starts as the event's organiser and chairs; the other choice is everyone who can close events, which means the organiser, the chairs and anyone with "Close events". Either way, anyone with "Close events" can still close any event from the Closing queue.
   - A second approval is another chapter setting, off to start (client decision, 2026-12-17). When it's on, closing leaves the event "Closed, waiting for approval", and the organiser, or anyone with "Close events", other than whoever closed it, approves the close. A chair without "Close events" can close the event but can't approve it. Members' hours and credit count from the approval, never from the closing. Events waiting for approval sit in the Closing queue, and reopening one sends it back with nothing to take away.
 - Linked events, where credit counts only once a member has attended all of them. Each part can carry a fraction of the credit.
 - Carpools: who's driving and how many seats they have.
