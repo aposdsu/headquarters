@@ -369,8 +369,15 @@
     {
       "idx": 52,
       "version": "7",
-      "when": 1797500336405,
-      "tag": "0052_announcements",
+      "when": 1797496436749,
+      "tag": "0052_member_calendar_copies",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797504699257,
+      "tag": "0053_announcements",
       "breakpoints": true
     }
   ]

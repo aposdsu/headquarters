@@ -14,12 +14,16 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
+import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { GoogleCalendar } from "@/server/google/member-calendar";
+import type { AddingSettings } from "@/server/google/member-copies";
 import { cn, saved } from "@/lib/utils";
 import {
+  addAll,
   connectGoogleCalendar,
   disconnect,
+  setAdding,
   showGoogleCalendar,
 } from "./actions";
 
@@ -32,6 +36,8 @@ const SMALL =
 const ITEM_TITLE =
   "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
 
+type Offer = { count: number; calendarName: string } | null;
+
 type Calendars =
   | null
   | { status: "ok"; list: GoogleCalendar[] }
@@ -40,10 +46,18 @@ type Calendars =
 export function GoogleCalendarSettings({
   connection,
   calendars,
+  adding,
+  addable,
+  offer,
   cameBack,
 }: {
   connection: { email: string; connectedOn: string } | null;
   calendars: Calendars;
+  /** Null while HQ doesn't add events: no "Events you sign up for" box. */
+  adding: AddingSettings | null;
+  /** The Google calendars the member owns, which copies can go to. */
+  addable: { id: string; name: string }[];
+  offer: Offer;
   cameBack: "connected" | "cancelled" | "taken" | "failed" | null;
 }) {
   const router = useRouter();
@@ -85,7 +99,13 @@ export function GoogleCalendarSettings({
         </Flash>
       )}
       {connection ? (
-        <Connected connection={connection} calendars={calendars} />
+        <Connected
+          connection={connection}
+          calendars={calendars}
+          adding={adding}
+          addable={addable}
+          offer={offer}
+        />
       ) : (
         <NotConnected />
       )}
@@ -128,9 +148,15 @@ function NotConnected() {
 function Connected({
   connection,
   calendars,
+  adding,
+  addable,
+  offer,
 }: {
   connection: { email: string; connectedOn: string };
   calendars: Calendars;
+  adding: AddingSettings | null;
+  addable: { id: string; name: string }[];
+  offer: Offer;
 }) {
   const router = useRouter();
   const list = calendars?.status === "ok" ? calendars.list : [];
@@ -152,7 +178,7 @@ function Connected({
 
   return (
     <>
-      {calendars?.status === "access-ended" && (
+      {(calendars?.status === "access-ended" || adding?.stopped) && (
         <Flash
           variant="attention"
           action={
@@ -232,7 +258,137 @@ function Connected({
         </p>
       </div>
 
+      {adding && (
+        <SignedUpEvents
+          adding={adding}
+          calendars={addable}
+          mainId={connection.email}
+          offer={offer}
+        />
+      )}
+
       <DisconnectButton />
+    </>
+  );
+}
+
+const events = (n: number) => `${n} ${n === 1 ? "event" : "events"}`;
+
+/**
+ * The "Events you sign up for" box: adding on or off, which calendar, and
+ * the catch-up offer for this term's events that aren't there yet.
+ */
+function SignedUpEvents({
+  adding,
+  calendars,
+  mainId,
+  offer,
+}: {
+  adding: AddingSettings;
+  mainId: string;
+  calendars: { id: string; name: string }[];
+  offer: Offer;
+}) {
+  const router = useRouter();
+  const [on, setOn] = useOptimistic(adding.on);
+  // A member's main calendar's id is their Google address.
+  const main = calendars.find((c) => c.id === mainId) ?? calendars[0];
+  const [chosen, setChosen] = useOptimistic(
+    adding.calendarId ?? main?.id ?? "",
+  );
+  const [, startSaving] = useTransition();
+  const [addingAll, startAdding] = useTransition();
+  const [offerGone, setOfferGone] = useState(false);
+  const save = (change: { on: boolean; calendarId?: string }) =>
+    startSaving(async () => {
+      setOn(change.on);
+      if (change.calendarId) setChosen(change.calendarId);
+      if (await saved(setAdding(change))) toast.success("Saved.");
+      else toast.error("Couldn't save. Try again.");
+      router.refresh();
+    });
+  const addEvents = () =>
+    startAdding(async () => {
+      const answer = await addAll();
+      if (!answer.ok) {
+        toast.error("Couldn't add your events. Try again.");
+        return;
+      }
+      setOfferGone(true);
+      toast.success(`Added ${events(answer.data.added)}.`);
+      router.refresh();
+    });
+
+  return (
+    <>
+      {offer && on && !offerGone && (
+        <Flash
+          variant="info"
+          action={
+            <Button size="small" busy={addingAll} onClick={addEvents}>
+              {addingAll
+                ? "Adding…"
+                : `Add ${events(offer.count)} to ${offer.calendarName}`}
+            </Button>
+          }
+        >
+          You&apos;re signed up for {events(offer.count)} this term that
+          aren&apos;t in your Google Calendar.
+        </Flash>
+      )}
+      <div>
+        <section
+          aria-labelledby="signed-up-events"
+          className="overflow-hidden rounded-md border border-border-default bg-canvas"
+        >
+          <h3
+            id="signed-up-events"
+            className="border-b border-border-default bg-canvas-subtle px-4 py-3 text-base leading-6 font-semibold"
+          >
+            Events you sign up for
+          </h3>
+          {adding.allowed ? (
+            <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-b border-border-muted px-4 py-3 last:border-b-0">
+              <span className="min-w-0">
+                Add events I sign up for to Google Calendar
+              </span>
+              <Switch
+                checked={on}
+                onCheckedChange={(value) => save({ on: value })}
+              />
+            </label>
+          ) : (
+            // Connected before HQ added events, or adding unticked on
+            // Google's screen: Google is asked again for just that.
+            // Placeholder copy, not yet worded by the designer.
+            <div className="flex flex-col items-start gap-3 px-4 py-3">
+              <p>
+                HQ can&apos;t add events to your Google Calendar yet. Allow it
+                on Google&apos;s screen.
+              </p>
+              <form action={connectGoogleCalendar}>
+                <ConnectButton size="small">Allow adding events</ConnectButton>
+              </form>
+            </div>
+          )}
+          {on && calendars.length > 0 && (
+            <div className="flex flex-col gap-1 px-4 py-3">
+              <label htmlFor="add-them-to" className="font-semibold">
+                Add them to
+              </label>
+              <Select
+                id="add-them-to"
+                value={chosen}
+                onChange={(calendarId) => save({ on: true, calendarId })}
+                options={calendars.map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </div>
+          )}
+        </section>
+        <p className={cn(SMALL, "mt-2 text-fg-muted")}>
+          Cancelling in HQ takes the event off again.
+        </p>
+      </div>
     </>
   );
 }
