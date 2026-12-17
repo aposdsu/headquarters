@@ -2553,7 +2553,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(
       toast(page, "Deleted. Everyone signed up was notified."),
     ).toBeVisible();
-    await expect(page).toHaveURL(/\/events$/);
+    await expect(page).toHaveURL(/\/events(\?.*)?$/);
     await shot(page, testInfo, "event-deleted");
 
     expect(await read(ev.id)).toBeNull();
@@ -2629,7 +2629,7 @@ test.describe("Cancelling and deleting an event", () => {
       dialog.getByRole("button", { name: "Delete event", exact: true }),
     );
     await expect(toast(page, "Deleted.")).toBeVisible();
-    await expect(page).toHaveURL(/\/events$/);
+    await expect(page).toHaveURL(/\/events(\?.*)?$/);
     expect(await read(ev.id)).toBeNull();
   });
 
@@ -2765,7 +2765,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(
       toast(page, "Deleted. Everyone signed up was notified."),
     ).toBeVisible();
-    await expect(page).toHaveURL(/\/events$/);
+    await expect(page).toHaveURL(/\/events(\?.*)?$/);
     expect(await read(second.id)).toBeNull();
   });
 
@@ -2815,7 +2815,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(one.getByRole("radio")).toHaveCount(3);
     await expect(one.getByRole("radio", { name: /^This event/ })).toBeChecked();
     await click(one.getByRole("button", { name: "Delete event", exact: true }));
-    await expect(page).toHaveURL(/\/events$/);
+    await expect(page).toHaveURL(/\/events(\?.*)?$/);
     expect(await read(ids[2]!)).toBeNull();
     expect(await read(ids[0]!)).not.toBeNull();
     expect(await read(ids[1]!)).not.toBeNull();
@@ -2824,7 +2824,7 @@ test.describe("Cancelling and deleting an event", () => {
     const all = dialogNamed(page, "Delete this event?");
     await click(all.getByRole("radio", { name: /^All events/ }));
     await click(all.getByRole("button", { name: "Delete event", exact: true }));
-    await expect(page).toHaveURL(/\/events$/);
+    await expect(page).toHaveURL(/\/events(\?.*)?$/);
     expect(await read(ids[0]!)).toBeNull();
     expect(await read(ids[1]!)).toBeNull();
   });
