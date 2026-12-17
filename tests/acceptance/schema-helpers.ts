@@ -132,7 +132,10 @@ export const make = {
   async position(c: Client, groupId?: string): Promise<string> {
     const group = groupId ?? (await make.group(c));
     return (
-      await insert(c, "positions", { group_id: group, name: unique("Position") })
+      await insert(c, "positions", {
+        group_id: group,
+        name: unique("Position"),
+      })
     ).id;
   },
   async accountType(c: Client): Promise<string> {

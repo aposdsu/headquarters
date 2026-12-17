@@ -127,7 +127,11 @@ describe("Announcement banners and pop-ups", () => {
       await tryInsert(
         c,
         "announcements",
-        await announcement({ ...banner, banner_from: UNTIL, banner_until: FROM }),
+        await announcement({
+          ...banner,
+          banner_from: UNTIL,
+          banner_until: FROM,
+        }),
       ),
     ).toBe(CHECK);
     expect(
@@ -147,7 +151,10 @@ describe("Announcement dismissals", () => {
       text: "Hello",
       audience: { kind: "everyone" },
     });
-    return { announcement_id: announcement.id, member_id: await make.member(c) };
+    return {
+      announcement_id: announcement.id,
+      member_id: await make.member(c),
+    };
   }
 
   it("Confirm a member dismisses an announcement once", async () => {
@@ -174,7 +181,11 @@ describe("Announcement dismissals", () => {
       params: [a.announcement_id, a.member_id],
     };
     await expectOnDelete(c, "cascade", {
-      parent: { table: "announcements", where: "id = $1", params: [a.announcement_id] },
+      parent: {
+        table: "announcements",
+        where: "id = $1",
+        params: [a.announcement_id],
+      },
       child: where,
     });
     const b = await dismissal();
@@ -321,8 +332,16 @@ describe("Push subscriptions", () => {
     const values = await subscription();
     const row = await insert(c, "push_subscriptions", values);
     await expectOnDelete(c, "cascade", {
-      parent: { table: "members", where: "id = $1", params: [values.member_id] },
-      child: { table: "push_subscriptions", where: "id = $1", params: [row.id] },
+      parent: {
+        table: "members",
+        where: "id = $1",
+        params: [values.member_id],
+      },
+      child: {
+        table: "push_subscriptions",
+        where: "id = $1",
+        params: [row.id],
+      },
     });
   });
 });
@@ -472,8 +491,16 @@ describe("Shared file folders", () => {
     const inner = await folder({ parent_id: top.id });
     const file = await make.sharedFile(c, { folder_id: inner.id });
     await expectOnDelete(c, "cascade", {
-      parent: { table: "shared_file_folders", where: "id = $1", params: [top.id] },
-      child: { table: "shared_file_folders", where: "id = $1", params: [inner.id] },
+      parent: {
+        table: "shared_file_folders",
+        where: "id = $1",
+        params: [top.id],
+      },
+      child: {
+        table: "shared_file_folders",
+        where: "id = $1",
+        params: [inner.id],
+      },
     });
     expect(
       (await c.query("select 1 from shared_files where id = $1", [file])).rows,
@@ -520,9 +547,9 @@ describe("Stars on shared files and folders", () => {
       name: unique("Folder"),
       slug: unique("folder"),
     });
-    expect(
-      await tryInsert(c, "shared_file_stars", { member_id: member }),
-    ).toBe(CHECK);
+    expect(await tryInsert(c, "shared_file_stars", { member_id: member })).toBe(
+      CHECK,
+    );
     expect(
       await tryInsert(c, "shared_file_stars", {
         member_id: member,
@@ -531,7 +558,10 @@ describe("Stars on shared files and folders", () => {
       }),
     ).toBe(CHECK);
     expect(
-      await tryInsert(c, "shared_file_stars", { member_id: member, file_id: file }),
+      await tryInsert(c, "shared_file_stars", {
+        member_id: member,
+        file_id: file,
+      }),
     ).toBeNull();
     expect(
       await tryInsert(c, "shared_file_stars", {
@@ -554,7 +584,10 @@ describe("Stars on shared files and folders", () => {
       folder_id: folder.id,
     });
     expect(
-      await tryInsert(c, "shared_file_stars", { member_id: member, file_id: file }),
+      await tryInsert(c, "shared_file_stars", {
+        member_id: member,
+        file_id: file,
+      }),
     ).toBe(UNIQUE);
     expect(
       await tryInsert(c, "shared_file_stars", {
@@ -583,7 +616,11 @@ describe("Stars on shared files and folders", () => {
     });
     await expectOnDelete(c, "cascade", {
       parent: { table: "shared_files", where: "id = $1", params: [file] },
-      child: { table: "shared_file_stars", where: "id = $1", params: [byFile.id] },
+      child: {
+        table: "shared_file_stars",
+        where: "id = $1",
+        params: [byFile.id],
+      },
     });
     const byFolder = await insert(c, "shared_file_stars", {
       member_id: member,
@@ -595,7 +632,11 @@ describe("Stars on shared files and folders", () => {
         where: "id = $1",
         params: [folder.id],
       },
-      child: { table: "shared_file_stars", where: "id = $1", params: [byFolder.id] },
+      child: {
+        table: "shared_file_stars",
+        where: "id = $1",
+        params: [byFolder.id],
+      },
     });
     const byMember = await insert(c, "shared_file_stars", {
       member_id: member,
@@ -603,7 +644,11 @@ describe("Stars on shared files and folders", () => {
     });
     await expectOnDelete(c, "cascade", {
       parent: { table: "members", where: "id = $1", params: [member] },
-      child: { table: "shared_file_stars", where: "id = $1", params: [byMember.id] },
+      child: {
+        table: "shared_file_stars",
+        where: "id = $1",
+        params: [byMember.id],
+      },
     });
   });
 });

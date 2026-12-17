@@ -157,10 +157,25 @@ describe("Closing an event, guest answers and linked events", () => {
 
   it("Confirm an event remembers when its guests' answers were last read", async () => {
     const event = await make.event(c);
-    expect((await one(c, "select guest_answers_read_at from events where id = $1", [event])).guest_answers_read_at).toBeNull();
-    await c.query("update events set guest_answers_read_at = $2 where id = $1", [event, NOW]);
-    const read = await one(c, "select guest_answers_read_at from events where id = $1", [event]);
-    expect(new Date(read.guest_answers_read_at).toISOString()).toBe("2100-01-01T12:00:00.000Z");
+    expect(
+      (
+        await one(c, "select guest_answers_read_at from events where id = $1", [
+          event,
+        ])
+      ).guest_answers_read_at,
+    ).toBeNull();
+    await c.query(
+      "update events set guest_answers_read_at = $2 where id = $1",
+      [event, NOW],
+    );
+    const read = await one(
+      c,
+      "select guest_answers_read_at from events where id = $1",
+      [event],
+    );
+    expect(new Date(read.guest_answers_read_at).toISOString()).toBe(
+      "2100-01-01T12:00:00.000Z",
+    );
   });
 
   it("Confirm deleting a link between events leaves the events and empties their link", async () => {
@@ -354,9 +369,9 @@ describe("Guests added by organisers", () => {
   });
 
   it("Confirm a guest must have a name", async () => {
-    expect(await tryInsert(c, "event_guests", await guest({ name: null }))).toBe(
-      NOT_NULL,
-    );
+    expect(
+      await tryInsert(c, "event_guests", await guest({ name: null })),
+    ).toBe(NOT_NULL);
   });
 
   it("Confirm an event refuses the same email twice, whatever its case, and allows many guests with no email", async () => {
@@ -401,7 +416,11 @@ describe("Guests added by organisers", () => {
 
   it("Confirm deleting an event deletes its guests, and deleting who added a guest keeps the guest", async () => {
     const adder = await make.member(c);
-    const a = await insert(c, "event_guests", await guest({ added_by_member_id: adder }));
+    const a = await insert(
+      c,
+      "event_guests",
+      await guest({ added_by_member_id: adder }),
+    );
     await expectOnDelete(c, "set null", {
       parent: { table: "members", where: "id = $1", params: [adder] },
       child: {
@@ -494,9 +513,9 @@ describe("Carpools", () => {
 
   it("Confirm a car leaves at a minute of the day from 0 to 1439", async () => {
     for (const leaving_at of [-1, 1440]) {
-      expect(
-        await tryInsert(c, "event_cars", await car({ leaving_at })),
-      ).toBe(CHECK);
+      expect(await tryInsert(c, "event_cars", await car({ leaving_at }))).toBe(
+        CHECK,
+      );
     }
     for (const leaving_at of [0, 1439]) {
       expect(
@@ -546,9 +565,7 @@ describe("Carpools", () => {
       expect(await tryInsert(c, "event_car_riders", both)).toBe(CHECK);
       const neither = await rider({ driver_id: null });
       expect(await tryInsert(c, "event_car_riders", neither)).toBe(CHECK);
-      expect(
-        await tryInsert(c, "event_car_riders", await rider()),
-      ).toBeNull();
+      expect(await tryInsert(c, "event_car_riders", await rider())).toBeNull();
       const dropped = await rider({ driver_id: null, dropped_by_id: other });
       expect(await tryInsert(c, "event_car_riders", dropped)).toBeNull();
     });
@@ -633,11 +650,7 @@ describe("Meeting minutes", () => {
   it("Confirm minutes must name their Drive file, address and name", async () => {
     for (const column of ["drive_file_id", "url", "name"]) {
       expect(
-        await tryInsert(
-          c,
-          "event_minutes",
-          await minutes({ [column]: null }),
-        ),
+        await tryInsert(c, "event_minutes", await minutes({ [column]: null })),
       ).toBe(NOT_NULL);
     }
   });
@@ -768,7 +781,9 @@ describe("Subscribed calendars", () => {
     const row = await one(c, "select * from calendars where id = $1", [id]);
     expect(row.google_name).toBe("Campus events");
     expect(row.sync_token).toBe("token-1");
-    expect(new Date(row.read_at).toISOString()).toBe("2100-01-01T12:00:00.000Z");
+    expect(new Date(row.read_at).toISOString()).toBe(
+      "2100-01-01T12:00:00.000Z",
+    );
   });
 
   it("Confirm two calendars can't subscribe to the same Google calendar", async () => {
@@ -785,7 +800,10 @@ describe("Subscribed calendars", () => {
   it("Confirm many HQ's own calendars can have no Google calendar to read", async () => {
     await make.calendar(c);
     expect(
-      await tryInsert(c, "calendars", { name: unique("Calendar"), color: "red" }),
+      await tryInsert(c, "calendars", {
+        name: unique("Calendar"),
+        color: "red",
+      }),
     ).toBeNull();
   });
 

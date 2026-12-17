@@ -82,7 +82,9 @@ describe("Budgets", () => {
 
   it("Confirm a budget's amount is more than zero", async () => {
     for (const cents of [0, -5]) {
-      expect(await tryInsert(c, "budgets", await budget({ cents }))).toBe(CHECK);
+      expect(await tryInsert(c, "budgets", await budget({ cents }))).toBe(
+        CHECK,
+      );
     }
   });
 
@@ -130,7 +132,7 @@ describe("Budgets", () => {
       ["terms", byGroup.term_id, g.id],
       ["groups", byGroup.group_id, g.id],
       ["terms", byPosition.term_id, p.id],
-      ["positions", byPosition.position_id, p.id],
+      ["positions", p.position_id, p.id],
     ];
     for (const [table, parent, child] of cases) {
       await expectOnDelete(c, "restrict", {
@@ -189,7 +191,10 @@ describe("Who else sees a budget", () => {
   it("Confirm deleting a budget or a member removes that audience row", async () => {
     const budget = await make.budget(c);
     const member = await make.member(c);
-    await insert(c, "budget_audiences", { budget_id: budget, member_id: member });
+    await insert(c, "budget_audiences", {
+      budget_id: budget,
+      member_id: member,
+    });
     const where = {
       table: "budget_audiences",
       where: "budget_id = $1 and member_id = $2",
@@ -200,7 +205,10 @@ describe("Who else sees a budget", () => {
       child: where,
     });
     const other = await make.member(c);
-    await insert(c, "budget_audiences", { budget_id: budget, member_id: other });
+    await insert(c, "budget_audiences", {
+      budget_id: budget,
+      member_id: other,
+    });
     await expectOnDelete(c, "cascade", {
       parent: { table: "budgets", where: "id = $1", params: [budget] },
       child: { ...where, params: [budget, other] },
@@ -292,7 +300,11 @@ describe("Store items and sizes", () => {
 
   it("Confirm deleting an item's photo keeps the item and empties its photo", async () => {
     const photo = await make.storedFile(c, "store-photo");
-    const row = await insert(c, "store_items", await item({ photo_file_id: photo }));
+    const row = await insert(
+      c,
+      "store_items",
+      await item({ photo_file_id: photo }),
+    );
     await expectOnDelete(c, "set null", {
       parent: { table: "stored_files", where: "id = $1", params: [photo] },
       child: {
@@ -308,7 +320,11 @@ describe("Store items and sizes", () => {
     const storeItem = await insert(c, "store_items", await item());
     for (const price_cents of [0, -100]) {
       expect(
-        await tryInsert(c, "store_item_sizes", await size(storeItem.id, { price_cents })),
+        await tryInsert(
+          c,
+          "store_item_sizes",
+          await size(storeItem.id, { price_cents }),
+        ),
       ).toBe(CHECK);
     }
   });
@@ -316,13 +332,23 @@ describe("Store items and sizes", () => {
   it("Confirm an item has each size once, and one-size items use an empty size", async () => {
     const storeItem = await insert(c, "store_items", await item());
     await insert(c, "store_item_sizes", await size(storeItem.id));
-    expect(await tryInsert(c, "store_item_sizes", await size(storeItem.id))).toBe(UNIQUE);
     expect(
-      await tryInsert(c, "store_item_sizes", await size(storeItem.id, { size: "L" })),
+      await tryInsert(c, "store_item_sizes", await size(storeItem.id)),
+    ).toBe(UNIQUE);
+    expect(
+      await tryInsert(
+        c,
+        "store_item_sizes",
+        await size(storeItem.id, { size: "L" }),
+      ),
     ).toBeNull();
     const oneSize = await insert(c, "store_items", await item());
     expect(
-      await tryInsert(c, "store_item_sizes", await size(oneSize.id, { size: "" })),
+      await tryInsert(
+        c,
+        "store_item_sizes",
+        await size(oneSize.id, { size: "" }),
+      ),
     ).toBeNull();
   });
 
@@ -330,7 +356,11 @@ describe("Store items and sizes", () => {
     const storeItem = await insert(c, "store_items", await item());
     const s = await insert(c, "store_item_sizes", await size(storeItem.id));
     await expectOnDelete(c, "cascade", {
-      parent: { table: "store_items", where: "id = $1", params: [storeItem.id] },
+      parent: {
+        table: "store_items",
+        where: "id = $1",
+        params: [storeItem.id],
+      },
       child: { table: "store_item_sizes", where: "id = $1", params: [s.id] },
     });
   });
@@ -397,7 +427,9 @@ describe("Store orders", () => {
       { total_cents: 0 },
       { total_cents: -100 },
     ]) {
-      expect(await tryInsert(c, "store_orders", await order(extra))).toBe(CHECK);
+      expect(await tryInsert(c, "store_orders", await order(extra))).toBe(
+        CHECK,
+      );
     }
   });
 
@@ -405,7 +437,11 @@ describe("Store orders", () => {
     const values = await order();
     const row = await insert(c, "store_orders", values);
     await expectOnDelete(c, "cascade", {
-      parent: { table: "members", where: "id = $1", params: [values.member_id] },
+      parent: {
+        table: "members",
+        where: "id = $1",
+        params: [values.member_id],
+      },
       child: { table: "store_orders", where: "id = $1", params: [row.id] },
     });
   });
@@ -414,7 +450,11 @@ describe("Store orders", () => {
     const values = await order();
     const row = await insert(c, "store_orders", values);
     await expectOnDelete(c, "restrict", {
-      parent: { table: "store_items", where: "id = $1", params: [values.item_id] },
+      parent: {
+        table: "store_items",
+        where: "id = $1",
+        params: [values.item_id],
+      },
       child: { table: "store_orders", where: "id = $1", params: [row.id] },
     });
   });

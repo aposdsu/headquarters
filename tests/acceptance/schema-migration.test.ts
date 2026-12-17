@@ -112,7 +112,10 @@ function markerIndex(): number {
   return index;
 }
 
-let wasm: { pgliteWasmModule: WebAssembly.Module; initdbWasmModule: WebAssembly.Module };
+let wasm: {
+  pgliteWasmModule: WebAssembly.Module;
+  initdbWasmModule: WebAssembly.Module;
+};
 const opened: PGlite[] = [];
 const folders: string[] = [];
 
@@ -152,7 +155,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const client of opened) await client.close().catch(() => {});
-  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+  for (const folder of folders)
+    rmSync(folder, { recursive: true, force: true });
 });
 
 describe("The migration that adds the remaining tables", () => {
@@ -221,7 +225,9 @@ describe("The migration that adds the remaining tables", () => {
 
     await applyAll(client);
 
-    expect((await one(db, "select * from events where id = $1", [event])).title).toBeTruthy();
+    expect(
+      (await one(db, "select * from events where id = $1", [event])).title,
+    ).toBeTruthy();
     expect(
       await one(
         db,
@@ -234,13 +240,27 @@ describe("The migration that adds the remaining tables", () => {
       guest_answers_read_at: null,
     });
     expect(
-      (await one(db, "select method from event_check_ins where event_id = $1", [event])).method,
+      (
+        await one(
+          db,
+          "select method from event_check_ins where event_id = $1",
+          [event],
+        )
+      ).method,
     ).toBe("qr");
     expect(
-      await one(db, "select amount, source, event_id from credits where id = $1", [credit.id]),
+      await one(
+        db,
+        "select amount, source, event_id from credits where id = $1",
+        [credit.id],
+      ),
     ).toEqual({ amount: 90, source: "hand", event_id: null });
     expect(
-      await one(db, "select name, subscribed_google_id, sync_token from calendars where id = $1", [calendar]),
+      await one(
+        db,
+        "select name, subscribed_google_id, sync_token from calendars where id = $1",
+        [calendar],
+      ),
     ).toMatchObject({ subscribed_google_id: null, sync_token: null });
     expect(
       await one(
@@ -255,10 +275,18 @@ describe("The migration that adds the remaining tables", () => {
       approver_member_id: null,
     });
     expect(
-      (await one(db, "select cents from dues_amounts where term_id = $1", [term])).cents,
+      (
+        await one(db, "select cents from dues_amounts where term_id = $1", [
+          term,
+        ])
+      ).cents,
     ).toBe(8500);
     expect(
-      (await one(db, "select budget_id from ledger_entries where id = $1", [entry.id])).budget_id,
+      (
+        await one(db, "select budget_id from ledger_entries where id = $1", [
+          entry.id,
+        ])
+      ).budget_id,
     ).toBeNull();
     expect(
       await one(

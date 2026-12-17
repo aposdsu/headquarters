@@ -120,10 +120,7 @@ describe("Task forms", () => {
       ...extra,
     });
   }
-  async function question(
-    taskId: string,
-    extra: Record<string, unknown> = {},
-  ) {
+  async function question(taskId: string, extra: Record<string, unknown> = {}) {
     return {
       task_id: taskId,
       position: 0,
@@ -149,15 +146,23 @@ describe("Task forms", () => {
     });
     await expectOnDelete(c, "cascade", {
       parent: { table: "tasks", where: "id = $1", params: [task] },
-      child: { table: "task_form_sections", where: "id = $1", params: [sec.id] },
+      child: {
+        table: "task_form_sections",
+        where: "id = $1",
+        params: [sec.id],
+      },
     });
     // The question and the submission went with the task as well.
     expect(
-      (await c.query("select 1 from task_questions where id = $1", [q.id])).rows,
+      (await c.query("select 1 from task_questions where id = $1", [q.id]))
+        .rows,
     ).toHaveLength(0);
     expect(
-      (await c.query("select 1 from task_submissions where task_id = $1", [task]))
-        .rows,
+      (
+        await c.query("select 1 from task_submissions where task_id = $1", [
+          task,
+        ])
+      ).rows,
     ).toHaveLength(0);
   });
 
@@ -166,7 +171,11 @@ describe("Task forms", () => {
     const next = await section(task, { position: 1 });
     const first = await section(task, { next_section_id: next.id });
     await expectOnDelete(c, "set null", {
-      parent: { table: "task_form_sections", where: "id = $1", params: [next.id] },
+      parent: {
+        table: "task_form_sections",
+        where: "id = $1",
+        params: [next.id],
+      },
       child: {
         table: "task_form_sections",
         where: "id = $1",
@@ -192,14 +201,22 @@ describe("Task forms", () => {
       ).toBeNull();
     }
     expect(
-      await tryInsert(c, "task_questions", await question(task, { kind: "rating" })),
+      await tryInsert(
+        c,
+        "task_questions",
+        await question(task, { kind: "rating" }),
+      ),
     ).toBe(CHECK);
   });
 
   it("Confirm a question must have a label", async () => {
     const task = await make.task(c);
     expect(
-      await tryInsert(c, "task_questions", await question(task, { label: null })),
+      await tryInsert(
+        c,
+        "task_questions",
+        await question(task, { label: null }),
+      ),
     ).toBe(NOT_NULL);
   });
 
@@ -212,7 +229,11 @@ describe("Task forms", () => {
       await question(task, { section_id: sec.id }),
     );
     await expectOnDelete(c, "cascade", {
-      parent: { table: "task_form_sections", where: "id = $1", params: [sec.id] },
+      parent: {
+        table: "task_form_sections",
+        where: "id = $1",
+        params: [sec.id],
+      },
       child: { table: "task_questions", where: "id = $1", params: [q.id] },
     });
   });
@@ -249,13 +270,21 @@ describe("Task form submissions", () => {
       ).toBeNull();
     }
     expect(
-      await tryInsert(c, "task_submissions", await submission({ state: "lost" })),
+      await tryInsert(
+        c,
+        "task_submissions",
+        await submission({ state: "lost" }),
+      ),
     ).toBe(CHECK);
   });
 
   it("Confirm a submission must have answers", async () => {
     expect(
-      await tryInsert(c, "task_submissions", await submission({ answers: null })),
+      await tryInsert(
+        c,
+        "task_submissions",
+        await submission({ answers: null }),
+      ),
     ).toBe(NOT_NULL);
   });
 
@@ -329,7 +358,11 @@ describe("Transitions between terms", () => {
     const row = await insert(c, "position_transitions", values);
     await expectOnDelete(c, "cascade", {
       parent: { table: "tasks", where: "id = $1", params: [values.task_id] },
-      child: { table: "position_transitions", where: "id = $1", params: [row.id] },
+      child: {
+        table: "position_transitions",
+        where: "id = $1",
+        params: [row.id],
+      },
     });
   });
 
@@ -378,7 +411,9 @@ describe("Transitions between terms", () => {
       await tryInsert(
         c,
         "position_transitions",
-        await transition({ position_id: "00000000-0000-4000-8000-000000000042" }),
+        await transition({
+          position_id: "00000000-0000-4000-8000-000000000042",
+        }),
       ),
     ).toBe(FOREIGN_KEY);
   });
@@ -387,7 +422,11 @@ describe("Transitions between terms", () => {
 describe("Member preferences", () => {
   it("Confirm a member has one value per preference name", async () => {
     const member = await make.member(c);
-    const values = { member_id: member, name: "home-blocks", value: { order: [] } };
+    const values = {
+      member_id: member,
+      name: "home-blocks",
+      value: { order: [] },
+    };
     await insert(c, "member_preferences", values);
     expect(await tryInsert(c, "member_preferences", values)).toBe(UNIQUE);
     expect(
@@ -450,9 +489,9 @@ describe("Saved filters", () => {
   });
 
   it("Confirm a saved filter must have a name and a filter", async () => {
-    expect(await tryInsert(c, "saved_filters", await filter({ name: null }))).toBe(
-      NOT_NULL,
-    );
+    expect(
+      await tryInsert(c, "saved_filters", await filter({ name: null })),
+    ).toBe(NOT_NULL);
     expect(
       await tryInsert(c, "saved_filters", await filter({ filter: null })),
     ).toBe(NOT_NULL);
@@ -462,7 +501,11 @@ describe("Saved filters", () => {
     const values = await filter();
     const row = await insert(c, "saved_filters", values);
     await expectOnDelete(c, "cascade", {
-      parent: { table: "members", where: "id = $1", params: [values.member_id] },
+      parent: {
+        table: "members",
+        where: "id = $1",
+        params: [values.member_id],
+      },
       child: { table: "saved_filters", where: "id = $1", params: [row.id] },
     });
   });
@@ -487,7 +530,13 @@ describe("Saved reports", () => {
   });
 
   it("Confirm a report is about members, credit, events, attendance or money", async () => {
-    for (const subject of ["members", "credit", "events", "attendance", "money"]) {
+    for (const subject of [
+      "members",
+      "credit",
+      "events",
+      "attendance",
+      "money",
+    ]) {
       expect(
         await tryInsert(c, "saved_reports", await report({ subject })),
       ).toBeNull();
@@ -503,9 +552,9 @@ describe("Saved reports", () => {
         await tryInsert(c, "saved_reports", await report({ view })),
       ).toBeNull();
     }
-    expect(await tryInsert(c, "saved_reports", await report({ view: "pie" }))).toBe(
-      CHECK,
-    );
+    expect(
+      await tryInsert(c, "saved_reports", await report({ view: "pie" })),
+    ).toBe(CHECK);
   });
 
   it("Confirm a report must have a name, columns and filters", async () => {
@@ -520,7 +569,11 @@ describe("Saved reports", () => {
     const values = await report();
     const row = await insert(c, "saved_reports", values);
     await expectOnDelete(c, "cascade", {
-      parent: { table: "members", where: "id = $1", params: [values.member_id] },
+      parent: {
+        table: "members",
+        where: "id = $1",
+        params: [values.member_id],
+      },
       child: { table: "saved_reports", where: "id = $1", params: [row.id] },
     });
   });
