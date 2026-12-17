@@ -4,7 +4,8 @@
 // While it's gone, every admin's menu has Setup checklist first and their home
 // page has the setup box, and finishing gives the seeded executive board more
 // permissions for a moment. So a test that unfinishes setup, or that depends on
-// it being finished, holds this lock.
+// it being finished, holds this lock. A spec that unfinishes it is also named
+// *.alone.spec.ts and runs apart from all other specs.
 import type { TestInfo } from "@playwright/test";
 import pg from "pg";
 import { getDb } from "../../server/db/index.ts";

@@ -80,6 +80,10 @@ function attributes(tag: string, raw: string): string {
     const href =
       found.href && safeUrl(found.href, ["http:", "https:", "mailto:"]);
     if (href) out.push(["href", href]);
+    // The link shows its preview card (only http and https links can).
+    if (href && "data-preview" in found && /^https?:/.test(href)) {
+      out.push(["data-preview", ""]);
+    }
   }
   if (tag === "img") {
     const id = found["data-file-id"];
@@ -140,4 +144,59 @@ export function withImageLinks(
     const link = links.get(id);
     return link ? `${tag} src="${escapeAttribute(link)}"` : tag;
   });
+}
+
+/** At most this many links in one text get a preview card. */
+export const MAX_LINK_CARDS = 3;
+
+const PREVIEW_LINK = /<a href="([^"]*)" data-preview="">/g;
+
+/** The links a sanitised text shows preview cards for, first ones first. */
+export function richTextPreviewLinks(html: string): string[] {
+  return [...html.matchAll(PREVIEW_LINK)]
+    .map((m) => decode(m[1]!))
+    .slice(0, MAX_LINK_CARDS);
+}
+
+export type RichTextPart =
+  { kind: "html"; html: string } | { kind: "card"; url: string };
+
+/**
+ * A sanitised text cut after each top-level element that holds a previewed
+ * link, so a reader's page can put the link's card under its paragraph.
+ * Only links `hasCard` accepts get one, and at most three.
+ */
+export function splitAtPreviews(
+  html: string,
+  hasCard: (url: string) => boolean,
+): RichTextPart[] {
+  const parts: RichTextPart[] = [];
+  let depth = 0;
+  let start = 0;
+  let pending: string[] = [];
+  let shown = 0;
+  // Sanitised text is well formed and has only the editor's tags, so
+  // counting opening and closing tags finds the top-level elements.
+  for (const m of html.matchAll(/<(\/?)([a-z0-9]+)([^>]*)>/g)) {
+    const [whole, closing, tag, rest] = m;
+    if (!closing && tag === "a" && rest!.includes(' data-preview=""')) {
+      const url = decode(/href="([^"]*)"/.exec(rest!)?.[1] ?? "");
+      if (shown < MAX_LINK_CARDS && hasCard(url)) {
+        pending.push(url);
+        shown++;
+      }
+    }
+    if (EMPTY.has(tag!)) continue;
+    depth += closing ? -1 : 1;
+    if (depth === 0 && pending.length) {
+      const end = m.index + whole.length;
+      parts.push({ kind: "html", html: html.slice(start, end) });
+      for (const url of pending) parts.push({ kind: "card", url });
+      start = end;
+      pending = [];
+    }
+  }
+  if (start < html.length)
+    parts.push({ kind: "html", html: html.slice(start) });
+  return parts;
 }

@@ -1,4 +1,3 @@
-import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { sessions } from "../../server/db/schema.ts";
@@ -9,15 +8,14 @@ import {
   acceptInvitation,
   acceptedAt,
   accountsFor,
-  askForBirthday,
   button,
   buttonOrLink,
-  changingFieldsTest,
+  checkBothModes,
   createAccountButton,
   email,
   expectStep,
-  field,
   firstName,
+  heading,
   invitePerson,
   lastName,
   memberState,
@@ -31,14 +29,14 @@ import {
   pronouns,
   test,
 } from "./onboarding-helpers";
-import { makeField } from "./profile-fields-helpers";
 import { click, shot } from "./shell-helpers";
 
 // Accepting an invitation and onboarding, screens. The link is /invite/<token>;
 // onboarding is /welcome/about, /welcome/contact and /welcome/details, with
 // /welcome going to the step reached. `members.onboarding_step` is 1 (About
 // you), 2 (Contact), 3 (Chapter details), or null for anyone not onboarding.
-// The switched-off server is in onboarding.switches-off.spec.ts.
+// The switched-off server is in onboarding.switches-off.spec.ts, and the fields
+// the chapter asks for during onboarding are in onboarding.alone.spec.ts.
 
 const EXPIRED = "This invitation has expired";
 const USED = "This invitation was already used";
@@ -50,17 +48,6 @@ const randomAddress = () =>
 test.beforeEach(async ({ context }) => {
   await context.setExtraHTTPHeaders({ "x-forwarded-for": randomAddress() });
 });
-
-/** Loads the page in dark and then light mode; every load is checked with axe. */
-async function checkBothModes(page: Page, path: string) {
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto(path);
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto(path);
-}
-
-const heading = (page: Page, name: string | RegExp) =>
-  page.getByRole("heading", { name });
 
 test("Confirm opening an invitation link and setting a password makes the person's account, links it to their member record, signs them in and starts onboarding", async ({
   page,
@@ -283,62 +270,6 @@ test("Confirm a member who signs out halfway through onboarding returns to the s
   await expect(ownPronouns(page)).toHaveValue("ze/zir");
   await shot(page, testInfo, "onboarding-returned");
 });
-
-changingFieldsTest(
-  "Confirm onboarding asks for every field the chapter asks during onboarding, with a birthday as Month and Day, and won't finish until each is filled in",
-  async ({ page }, testInfo) => {
-    const major = await makeField("Major", { askDuringOnboarding: true });
-    await askForBirthday();
-    const invited = await invitePerson();
-    await acceptInvitation(page, invited.link);
-
-    await expect(page.getByText("Step 1 of 3")).toBeVisible();
-    await click(button(page, "Add contact details"));
-    await expectStep(page, "contact");
-    await expect(page.getByText("Step 2 of 3")).toBeVisible();
-    await phone(page).fill("(619) 555-0134");
-    await click(button(page, "Add chapter details"));
-
-    await expectStep(page, "details");
-    await checkBothModes(page, "/welcome/details");
-    await expect(page.getByText("Step 3 of 3")).toBeVisible();
-    await expect(buttonOrLink(page, "Back")).toBeVisible();
-    const majorField = field(page, new RegExp(`^${major.name}`));
-    const month = page.getByLabel("Month", { exact: true });
-    const day = page.getByLabel("Day", { exact: true });
-    // Asked on the earlier steps, so not again here.
-    for (const asked of [firstName(page), phone(page), email(page)])
-      await expect(asked).toHaveCount(0);
-
-    await click(button(page, "Go to HQ"));
-    await expect(majorField).toHaveAttribute("aria-invalid", "true");
-    await expect(month).toHaveAttribute("aria-invalid", "true");
-    await expectStep(page, "details");
-
-    await majorField.fill("Marine biology");
-    await click(button(page, "Go to HQ"));
-    await expect(month).toHaveAttribute("aria-invalid", "true");
-    await expectStep(page, "details");
-    expect((await memberState(invited.memberId)).onboarding_step).toBe(3);
-
-    await month.selectOption({ label: "March" });
-    await day.selectOption({ label: "18" });
-    await shot(page, testInfo, "onboarding-chapter-details");
-    await click(button(page, "Go to HQ"));
-    await expect(heading(page, "Home")).toBeVisible();
-
-    expect(await memberState(invited.memberId)).toMatchObject({
-      birthday_month: 3,
-      birthday_day: 18,
-      onboarding_step: null,
-    });
-    const { rows } = await getDb().$client.query(
-      "select value from profile_answers where member_id = $1 and field_id = $2",
-      [invited.memberId, major.id],
-    );
-    expect(rows).toEqual([{ value: "Marine biology" }]);
-  },
-);
 
 test("Confirm an expired, replaced or unknown invitation link says it has expired and to ask an officer for a new one", async ({
   page,

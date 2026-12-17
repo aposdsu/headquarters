@@ -10,19 +10,12 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
-import {
-  bodyText,
-  choose,
-  main,
-  makeMember,
-  makeOfficer,
-  tag,
-} from "./roster-helpers";
-import { changingFieldsTest } from "./onboarding-helpers";
+import { bodyText, main, makeMember, makeOfficer, tag } from "./roster-helpers";
 import {
   LIST,
   answer,
   cleanUpFields,
+  fieldRow,
   makeBoardOfficer,
   makeField,
   profileBody,
@@ -32,7 +25,8 @@ import {
 // profiles, and Edit profile. What the actions do (permissions, audit, edit
 // rules, who may read an answer, the onboarding list) is in
 // profile-fields.test.ts (Vitest); the switched-off server is in
-// profile-fields.switches-off.spec.ts.
+// profile-fields.switches-off.spec.ts. The test that asks a new field during
+// onboarding is in profile-fields.alone.spec.ts.
 //
 // SHARED STATE: every spec runs in parallel against one seeded database, so
 // each test makes its own fields (names with a random tag), members and officers
@@ -64,14 +58,6 @@ async function expectNoAccess(page: Page, path: string) {
 
 const profilePath = (id: string) => `/members/${id}`;
 const editPath = (id: string) => `/members/${id}/edit`;
-
-/** A field's row on the list (a list item on phones, a table row on desktop), by its name. */
-const fieldRow = (page: Page, name: string) =>
-  main(page)
-    .getByRole("listitem")
-    .or(main(page).getByRole("row"))
-    .filter({ hasText: name })
-    .first();
 
 /** True when the field can't be typed in: no such control, or a disabled or read-only one. */
 async function notEditable(page: Page, label: string) {
@@ -148,53 +134,6 @@ test("Confirm a member without Change chapter settings can't open the Profile fi
   await signIn(context, officer.email);
   await expectNoAccess(page, LIST);
 });
-
-// Holds off the onboarding tests: a field asked during onboarding adds a step
-// for every new member.
-changingFieldsTest(
-  "Confirm an admin adds a field with who sees it, who decides, who edits it and asking for it in onboarding, sees it in the list marked Required, then deletes it with a confirmation",
-  async ({ context, page }, testInfo) => {
-    const name = `Major ${testInfo.project.name} ${tag()}`;
-    await signIn(context, SEEDED.admin);
-    await page.goto(LIST);
-    await click(control(main(page), "Add field").first());
-
-    await page.getByLabel("Name", { exact: true }).fill("");
-    await click(page.getByRole("button", { name: /^Add field$/ }));
-    await expect(page.getByText("Give the field a name.")).toBeVisible();
-
-    await page.getByLabel("Name", { exact: true }).fill(name);
-    await choose(page, "Who can see it", "Private");
-    await click(page.getByRole("radio", { name: "Each member" }));
-    await click(page.getByRole("radio", { name: "Only officers" }));
-    await click(
-      page.getByRole("checkbox", { name: "Ask for it during onboarding" }),
-    );
-    await shot(page, testInfo, "profile-field-form");
-    await click(page.getByRole("button", { name: /^Add field$/ }));
-
-    await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-    const row = control(main(page), new RegExp(name)).first();
-    await expect(row).toBeVisible();
-    await expect(
-      main(page).getByText(
-        /Short text · Private · Each member chooses · Only officers edit it/,
-      ),
-    ).toBeVisible();
-    await expect(fieldRow(page, name).getByText("Required")).toBeVisible();
-
-    await click(row);
-    await expect(page.getByLabel("Name", { exact: true })).toHaveValue(name);
-    await click(page.getByRole("button", { name: "Delete field…" }));
-    const dialog = page.getByRole("dialog", {
-      name: `Delete the ${name} field?`,
-    });
-    await expect(dialog).toBeVisible();
-    await click(dialog.getByRole("button", { name: "Delete field" }));
-    await expect(page.getByText("Field deleted.")).toBeVisible();
-    await expect(page.getByText(name)).toHaveCount(0);
-  },
-);
 
 test("Confirm a built-in field's form shows its name read only, and Name, Contact phone and Contact email always ask in onboarding", async ({
   context,
