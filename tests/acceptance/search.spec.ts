@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { makeAccountType, makeMember } from "./roster-helpers";
+import { makeAudienceEvent } from "./events-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   choice,
@@ -14,8 +17,8 @@ import {
 // executive board), Riley (admin), Taylor (alumnus, no grants), Sam Okafor
 // (Service Chair), Jamie Chen (PNM). Page results come from the menu
 // (server/menu.ts) with its current names; "tasks" finds Requirements.
-// Events and blog posts have no tables yet: those cases are
-// fixme below; announcements are in announcements.spec.ts. The Search page is in search-page.spec.ts.
+// Blog posts have no table yet: those cases are fixme below. Announcements
+// are in announcements.spec.ts, and the Search page in search-page.spec.ts.
 
 needsDatabase();
 
@@ -265,16 +268,115 @@ const waits = (type: string, description: string) => ({
   annotation: { type, description },
 });
 
-test.fixme(
-  "Confirm matching events show upcoming first, then past",
-  waits("fixme", "waits for events"),
-  async () => {},
-);
-test.fixme(
-  "Confirm an event hidden from a member whose title contains budget gives no result, no count and no matches line",
-  waits("fixme", "waits for events"),
-  async () => {},
-);
+// Event results. Each test makes its own members, account type and events
+// under a unique word, so it never changes what another spec sees.
+const word = () => randomUUID().slice(0, 8);
+
+async function signedInMember(
+  context: import("@playwright/test").BrowserContext,
+  lastName: string,
+  typeId?: string,
+) {
+  const member = await makeMember({ lastName, typeId, signIn: true });
+  await signIn(context, member.email);
+  return member;
+}
+
+test("Confirm matching events show upcoming first, then past, with the event's date", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = word();
+  const make = (name: string, day: string) =>
+    makeAudienceEvent({
+      title: `${t} ${name}`,
+      starts: `${day}T14:00`,
+      ends: `${day}T16:00`,
+    });
+  await make("past older", "2020-02-01");
+  await make("upcoming later", "2030-04-01");
+  await make("past recent", "2020-05-01");
+  await make("upcoming soon", "2030-03-02");
+  await signedInMember(context, `Searcher${t}`);
+
+  const order = [
+    ["upcoming soon", "Sat, Mar 2 · 2:00 PM"],
+    ["upcoming later", "Mon, Apr 1 · 2:00 PM"],
+    ["past recent", "Fri, May 1 · 2:00 PM · Past"],
+    ["past older", "Sat, Feb 1 · 2:00 PM · Past"],
+  ] as const;
+
+  // The dialog: each row names the event with its date line, in that order.
+  await page.goto("/");
+  await openSearch(page);
+  await type(page, t);
+  const events = page.getByRole("group", { name: "Events" });
+  const rows = events.getByRole("option");
+  await expect(rows).toHaveCount(4);
+  for (const [i, [name, date]] of order.entries()) {
+    await expect(rows.nth(i)).toContainText(`${t} ${name}`);
+    await expect(rows.nth(i)).toContainText(date);
+  }
+  await shot(page, testInfo, "events-found-upcoming-then-past");
+
+  // The Search page: the same order and dates.
+  await page.goto(`/search?q=${t}&types=events`);
+  const links = page.getByRole("main").getByRole("link").filter({ hasText: t });
+  await expect(links).toHaveCount(4);
+  for (const [i, [name, date]] of order.entries()) {
+    await expect(links.nth(i)).toContainText(`${t} ${name}`);
+    await expect(links.nth(i)).toContainText(date);
+  }
+});
+
+test("Confirm an event hidden from a member whose title contains budget gives no result, no count and no matches line", async ({
+  browser,
+}, testInfo) => {
+  const t = word();
+  const seers = await makeAccountType(`Seers ${t}`);
+  const others = await makeAccountType(`Others ${t}`);
+  // A word only this test's event has, so other specs' events never match.
+  const q = `budget${t}`;
+  const title = `${q} planning`;
+  await makeAudienceEvent({ title, whoCanSee: { accountTypeIds: [seers.id] } });
+
+  const asMember = async (lastName: string, typeId: string) => {
+    const context = await browser.newContext();
+    await signedInMember(context, lastName, typeId);
+    return { context, page: await context.newPage() };
+  };
+  const hidden = await asMember(`Hidden${t}`, others.id);
+  const allowed = await asMember(`Allowed${t}`, seers.id);
+  try {
+    const body = recordResponses(hidden.page);
+    await hidden.page.goto("/");
+    await openSearch(hidden.page);
+    await type(hidden.page, q);
+    await expect(
+      hidden.page.getByText(`Nothing matches "${q}".`),
+    ).toBeVisible();
+    await expect(result(hidden.page, new RegExp(q))).toHaveCount(0);
+
+    await hidden.page.goto(`/search?q=${q}&types=members,groups,events,pages`);
+    await expect(choice(hidden.page, "Events 0")).toBeVisible();
+    await expect(hidden.page.getByText("0 results")).toBeVisible();
+    await expect(hidden.page.getByText(/\d+ matches/i)).toHaveCount(0);
+    await expect(hidden.page.getByText(title)).toHaveCount(0);
+    expect(await body()).not.toContain(title);
+    await shot(hidden.page, testInfo, "hidden-event-not-found-in-search");
+
+    await allowed.page.goto(`/search?q=${q}&types=members,groups,events,pages`);
+    await expect(choice(allowed.page, "Events 1")).toBeVisible();
+    await expect(allowed.page.getByText("1 result")).toBeVisible();
+    await expect(
+      allowed.page.getByRole("main").getByRole("link", { name: new RegExp(q) }),
+    ).toBeVisible();
+  } finally {
+    await hidden.context.close();
+    await allowed.context.close();
+  }
+});
+
 test.fixme(
   "Confirm a private profile field never matches or appears for a member who may not see it",
   waits("fixme", "waits for profile-field visibility"),

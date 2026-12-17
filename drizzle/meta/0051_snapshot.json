@@ -1,5 +1,5 @@
 {
-  "id": "c708de1c-2c3c-4219-a6c2-743370c0e549",
+  "id": "c515cb6f-76cb-4b45-b3b3-70e0173244be",
   "prevId": "6bf2dc9d-29ac-4222-a097-8ce589f20413",
   "version": "7",
   "dialect": "postgresql",
@@ -268,135 +268,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.announcements": {
-      "name": "announcements",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "posted_by": {
-          "name": "posted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "image_file_id": {
-          "name": "image_file_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image_description": {
-          "name": "image_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "audience": {
-          "name": "audience",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "priority": {
-          "name": "priority",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'standard'"
-        },
-        "card_links": {
-          "name": "card_links",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "post_at": {
-          "name": "post_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "posted_at": {
-          "name": "posted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "edited_at": {
-          "name": "edited_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "announcements_posted_idx": {
-          "name": "announcements_posted_idx",
-          "columns": [
-            {
-              "expression": "posted_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "announcements_posted_by_members_id_fk": {
-          "name": "announcements_posted_by_members_id_fk",
-          "tableFrom": "announcements",
-          "tableTo": "members",
-          "columnsFrom": ["posted_by"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "announcements_image_file_id_stored_files_id_fk": {
-          "name": "announcements_image_file_id_stored_files_id_fk",
-          "tableFrom": "announcements",
-          "tableTo": "stored_files",
-          "columnsFrom": ["image_file_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "announcements_priority": {
-          "name": "announcements_priority",
-          "value": "\"announcements\".\"priority\" in ('standard', 'important')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.audit_log": {
@@ -1722,6 +1593,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "who_can_see": {
+          "name": "who_can_see",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "who_can_sign_up": {
+          "name": "who_can_sign_up",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "organiser_member_id": {
           "name": "organiser_member_id",

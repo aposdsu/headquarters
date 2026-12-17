@@ -13,9 +13,14 @@ import {
 import { listAnnouncements } from "./announcements.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
+  calendars,
+  eventChairs,
+  eventCredits,
+  events,
   groups,
   memberAccountTypes,
   members,
@@ -24,8 +29,10 @@ import {
   terms,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
+import { canSeeEvent } from "./events.ts";
 import { FEATURES, type Feature } from "./features/list.ts";
 import { buildMenu, type MenuIcon } from "./menu.ts";
+import { termForToday } from "./terms.ts";
 import {
   memberNameColumns,
   memberNameSql,
@@ -92,6 +99,10 @@ export type SearchInput = {
   sort?: Sort;
   /** An account type's id: only members of that status this term. */
   status?: string;
+  /** Events starting in the last 30 days ("30d"), this term ("term") or last term ("last-term"). */
+  date?: string;
+  /** A chapter calendar's id: only events on that calendar. */
+  calendar?: string;
 };
 
 type Found = SearchRow & { words: string[]; date?: Date };
@@ -106,7 +117,7 @@ type Found = SearchRow & { words: string[]; date?: Date };
 export async function search(
   db: Database,
   access: Access,
-  { q, types, sort = "best", status }: SearchInput,
+  { q, types, sort = "best", status, date, calendar }: SearchInput,
 ): Promise<SearchGroup[]> {
   const text = q.trim().toLowerCase();
   if (!text) return [];
@@ -117,9 +128,10 @@ export async function search(
         ? findMembers(db, access, text, status)
         : [],
     groups: () => findGroups(db, text),
-    // Events have no table yet; its finder goes here once they do,
-    // reading only the events this member may see.
-    events: async () => [],
+    events: async () =>
+      (await isOn(db, "events", access))
+        ? findEvents(db, access, text, date, calendar)
+        : [],
     pages: () => findPages(db, access, text),
     announcements: async () =>
       (await isOn(db, "announcements", access))
@@ -298,6 +310,149 @@ async function emailVisibility(
   const choice = new Map(choices.map((c) => [c.memberId, c.visibility]));
   return (id) =>
     canSee(email, (choice.get(id) ?? null) as Visibility | null, id, viewer);
+}
+
+/**
+ * Events the member may see whose title matches: upcoming ones soonest first,
+ * then past ones most recent first, each with its date. Filtered by when it
+ * starts and by its calendar: the one chosen for it, or else its main
+ * requirement's.
+ */
+async function findEvents(
+  db: Database,
+  access: Access,
+  text: string,
+  date: string | undefined,
+  calendar: string | undefined,
+): Promise<Found[]> {
+  const [rows, { timeZone }, window] = await Promise.all([
+    db
+      .select({
+        id: events.id,
+        title: events.title,
+        startsAt: events.startsAt,
+        allDay: events.allDay,
+        whoCanSee: events.whoCanSee,
+        organiserId: events.organiserMemberId,
+      })
+      .from(events)
+      .where(
+        and(
+          ilike(events.title, containing(text)),
+          calendar
+            ? or(
+                eq(events.calendarId, calendar),
+                and(
+                  isNull(events.calendarId),
+                  inArray(
+                    events.id,
+                    db
+                      .select({ id: eventCredits.eventId })
+                      .from(eventCredits)
+                      .innerJoin(
+                        calendars,
+                        eq(calendars.requirementId, eventCredits.requirementId),
+                      )
+                      .where(
+                        and(
+                          eq(eventCredits.kind, "attending"),
+                          eq(eventCredits.position, 0),
+                          eq(calendars.id, calendar),
+                        ),
+                      ),
+                  ),
+                ),
+              )
+            : undefined,
+        ),
+      ),
+    getChapterSettings(db),
+    dateWindow(db, date),
+  ]);
+  const chairs = rows.length
+    ? await db
+        .select({
+          eventId: eventChairs.eventId,
+          memberId: eventChairs.memberId,
+        })
+        .from(eventChairs)
+        .where(
+          inArray(
+            eventChairs.eventId,
+            rows.map((r) => r.id),
+          ),
+        )
+    : [];
+  const at = now();
+  const seen = rows.filter((r) => {
+    const day = formatChapterTime(r.startsAt, timeZone, "yyyy-MM-dd");
+    const inWindow =
+      !window ||
+      (window.from <= day &&
+        day <= window.to &&
+        (window.until === undefined || r.startsAt <= window.until));
+    return (
+      inWindow &&
+      canSeeEvent(access, {
+        whoCanSee: r.whoCanSee ?? "everyone",
+        organiserId: r.organiserId,
+        chairIds: chairs
+          .filter((c) => c.eventId === r.id)
+          .map((c) => c.memberId),
+      })
+    );
+  });
+  const upcoming = seen
+    .filter((r) => r.startsAt >= at)
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  const past = seen
+    .filter((r) => r.startsAt < at)
+    .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
+  return [...upcoming, ...past].map((r) => {
+    const when = formatChapterTime(
+      r.startsAt,
+      timeZone,
+      r.allDay ? "EEE, MMM d" : "EEE, MMM d · h:mm a",
+    );
+    return {
+      key: `event:${r.id}`,
+      label: r.title,
+      href: `/events/${r.id}`,
+      detail: r.startsAt < at ? `${when} · Past` : when,
+      icon: "calendar-days" as const,
+      words: [r.title],
+      date: r.startsAt,
+    };
+  });
+}
+
+/** The chapter dates a Date filter keeps, from and to, or null for any time. */
+async function dateWindow(
+  db: Database,
+  date: string | undefined,
+): Promise<{ from: string; to: string; until?: Date } | null> {
+  if (date === "30d") {
+    const { timeZone } = await getChapterSettings(db);
+    const today = chapterToday(timeZone);
+    const from = formatChapterTime(
+      new Date(now().getTime() - 30 * 24 * 60 * 60 * 1000),
+      timeZone,
+      "yyyy-MM-dd",
+    );
+    // The last 30 days, up to now.
+    return { from, to: today, until: now() };
+  }
+  if (date !== "term" && date !== "last-term") return null;
+  const current = await termForToday(db);
+  const all = await db
+    .select({ id: terms.id, startsOn: terms.startsOn, endsOn: terms.endsOn })
+    .from(terms)
+    .orderBy(asc(terms.startsOn));
+  const i = all.findIndex((t) => t.id === current?.id);
+  const term = date === "term" ? all[i] : i > 0 ? all[i - 1] : undefined;
+  // No such term: nothing matches.
+  if (!term) return { from: "9999-12-31", to: "0000-01-01" };
+  return { from: term.startsOn, to: term.endsOn };
 }
 
 async function findGroups(db: Database, text: string): Promise<Found[]> {

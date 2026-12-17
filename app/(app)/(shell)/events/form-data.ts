@@ -6,19 +6,22 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import type { Database } from "@/server/db";
+import { listAccountTypes } from "@/server/account-types";
 import {
+  audienceReach,
   descriptionForReading,
   requirementsById,
   type EventDetail,
 } from "@/server/events";
 import { isOn } from "@/server/features/check";
-import { pickerMembers } from "@/server/groups";
+import { listGroups, pickerMembers } from "@/server/groups";
+import { loadMemberNames } from "@/server/members/name";
 import type { Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
 import { getTerm, termForToday } from "@/server/terms";
-import type { EventValues, When } from "./event-form";
+import type { AudienceChoice, EventValues, When } from "./event-form";
 
 // What the event form needs from the server: the choices it offers, and its
 // starting values, a new event's defaults or a saved event's fields.
@@ -30,15 +33,80 @@ export async function loadFormData(
   access: Access,
   event: EventDetail | null,
 ) {
-  const [{ timeZone }, current, people, uploadSettings, term, checkIn] =
-    await Promise.all([
-      getChapterSettings(db),
-      listRequirements(db),
-      profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
-      getUploadSettings(db),
-      termForToday(db).then((t) => (t ? getTerm(db, t.id) : undefined)),
-      isOn(db, "check-in", access),
-    ]);
+  const thisTerm = await termForToday(db);
+  const [
+    { timeZone },
+    current,
+    people,
+    uploadSettings,
+    types,
+    groupRows,
+    reach,
+    signUpNames,
+    term,
+    checkIn,
+  ] = await Promise.all([
+    getChapterSettings(db),
+    listRequirements(db),
+    profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
+    getUploadSettings(db),
+    listAccountTypes(db),
+    listGroups(db, null),
+    audienceReach(db, thisTerm?.id ?? null),
+    loadMemberNames(db, event?.signedUpIds ?? []),
+    thisTerm ? getTerm(db, thisTerm.id) : undefined,
+    isOn(db, "check-in", access),
+  ]);
+  const count = (key: string) => reach.members.get(key)?.size ?? 0;
+  const members = (n: number) => `${n} ${n === 1 ? "member" : "members"}`;
+  // What "Only some people" offers, with how many each covers today.
+  const audienceChoices: AudienceChoice[] = [
+    ...types.map((t) => ({
+      kind: "account-type" as const,
+      id: t.id,
+      name: t.name,
+      initials: "",
+      detail: members(count(`account-type:${t.id}`)),
+    })),
+    ...groupRows.map((g) => ({
+      kind: "group" as const,
+      id: g.id,
+      name: g.name,
+      initials: "",
+      detail: members(count(`group:${g.id}`)),
+    })),
+    ...groupRows.flatMap((g) =>
+      g.positions.map((p) => ({
+        kind: "position" as const,
+        id: p.id,
+        name: p.name,
+        initials: "",
+        detail: `${g.name} · ${members(count(`position:${p.id}`))}`,
+      })),
+    ),
+  ];
+  // Who's on the list now, with what reaches them, so the form can say who
+  // a narrower audience leaves out before it saves.
+  const keysOf = new Map<string, string[]>();
+  for (const [key, ids] of reach.members) {
+    for (const id of ids) keysOf.set(id, [...(keysOf.get(id) ?? []), key]);
+  }
+  const typeName = new Map(types.map((t) => [t.id, t.name]));
+  const signedUp = (event?.signedUpIds ?? []).flatMap((id) => {
+    const name = signUpNames.get(id);
+    if (!name) return [];
+    const keys = keysOf.get(id) ?? [];
+    const type = keys.find((k) => k.startsWith("account-type:"));
+    return [
+      {
+        id,
+        name: name.name,
+        initials: name.initials,
+        accountType: type ? (typeName.get(type.split(":")[1]!) ?? "") : "",
+        keys,
+      },
+    ];
+  });
   const when = (at: Date): When => {
     const [date, h, m] = formatChapterTime(
       at,
@@ -106,6 +174,8 @@ export async function loadFormData(
       attendanceLimit: event.attendanceLimit,
       signUpsOpen: event.signUpsOpenAt && when(event.signUpsOpenAt),
       signUpsLock: event.signUpsLockAt && when(event.signUpsLockAt),
+      whoCanSee: event.whoCanSee,
+      whoCanSignUp: event.whoCanSignUp,
       checkInOpens: event.checkInOpens,
       checkInCloses: event.checkInCloses,
     };
@@ -143,6 +213,8 @@ export async function loadFormData(
       attendanceLimit: null,
       signUpsOpen: null,
       signUpsLock: lockPassed ? start : lockAtFive,
+      whoCanSee: "everyone",
+      whoCanSignUp: "everyone-who-can-see",
       checkInOpens: DEFAULT_CHECK_IN_OPENS,
       checkInCloses: null,
     };
@@ -168,6 +240,14 @@ export async function loadFormData(
     requirements,
     people,
     covers: people.length,
+    audienceChoices,
+    reach: {
+      members: Object.fromEntries(
+        [...reach.members].map(([k, ids]) => [k, [...ids]]),
+      ),
+      groupOf: Object.fromEntries(reach.groupOf),
+    },
+    signedUp,
     today,
     timeZone,
     timeZoneLabel: timeZoneSummary(timeZone),

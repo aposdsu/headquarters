@@ -68,6 +68,7 @@ export function SearchResults({
   filters,
   groups,
   statuses,
+  calendars,
 }: {
   q: string;
   types: SearchType[];
@@ -75,6 +76,8 @@ export function SearchResults({
   filters: Filters;
   groups: SearchGroup[];
   statuses: { id: string; name: string }[];
+  /** The chapter's calendars. */
+  calendars: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const offered = useSearchTypes();
@@ -117,7 +120,7 @@ export function SearchResults({
     return () => clearTimeout(timer);
   });
 
-  const fields = filterFields(statuses).filter((f) =>
+  const fields = filterFields(statuses, calendars).filter((f) =>
     f.types.some((t) => types.includes(t)),
   );
   const chosen = fields.filter((f) => filters[f.key]);
@@ -322,7 +325,10 @@ type Field = {
 };
 
 /** The Filter panel's fields, each shown while one of its types is on. */
-function filterFields(statuses: { id: string; name: string }[]): Field[] {
+function filterFields(
+  statuses: { id: string; name: string }[],
+  calendars: { id: string; name: string }[],
+): Field[] {
   return [
     {
       key: "date",
@@ -348,9 +354,10 @@ function filterFields(statuses: { id: string; name: string }[]): Field[] {
       key: "calendar",
       label: "Calendar",
       types: ["events"],
-      // Only "All calendars" until events are searched and can list the
-      // calendars this member may see.
-      options: [["", "All calendars"]],
+      options: [
+        ["", "All calendars"],
+        ...calendars.map((c): [string, string] => [c.id, c.name]),
+      ],
     },
   ];
 }
