@@ -1366,6 +1366,86 @@ export const officerTableViews = pgTable("officer_table_views", {
     .default([]),
 });
 
+/**
+ * A member's own display choices that follow them to every device, one row
+ * per choice. Each name and the shape of its value are listed in code.
+ */
+export const memberPreferences = pgTable(
+  "member_preferences",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.name] })],
+);
+
+/** A filter of the member list an officer saved under a name, theirs alone. */
+export const savedFilters = pgTable(
+  "saved_filters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    filter: jsonb("filter").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    uniqueIndex("saved_filters_name_once").on(
+      t.memberId,
+      sql`lower(${t.name})`,
+    ),
+  ],
+);
+
+/** A report an officer built and saved: its owner's alone. */
+export const savedReports = pgTable(
+  "saved_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // What each row is about.
+    subject: text("subject").notNull(),
+    // "current", "all", or a term's id.
+    term: text("term").notNull().default("current"),
+    columns: jsonb("columns").notNull(),
+    filters: jsonb("filters").notNull(),
+    view: text("view").notNull().default("table"),
+    // A chart's "shows" and "for each" columns.
+    chart: jsonb("chart"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "saved_reports_subject",
+      sql`${t.subject} in ('members', 'credit', 'events', 'attendance', 'money')`,
+    ),
+    check("saved_reports_view", sql`${t.view} in ('table', 'bar', 'line')`),
+    index("saved_reports_member_idx").on(t.memberId),
+  ],
+);
+
 // The family tree. A family holds lines; a line is a member with no official
 // big and everyone below them through official links, so only who is whose big
 // and which family each line is in are stored.
@@ -2389,9 +2469,21 @@ export const tasks = pgTable(
       .notNull()
       .references(() => terms.id),
     dueOn: date("due_on", { mode: "string" }).notNull(),
-    // How it's done: "tick", each member marks it done. Forms and dues come
-    // later.
+    // How it's done: "tick", each member marks it done; "form", an approved
+    // form; "dues", HQ ticks it off once their dues are covered;
+    // "transition", a position's handover between terms.
     how: text("how").notNull().default("tick"),
+    // The term whose dues a "dues" task is for: one dues task per term.
+    duesTermId: uuid("dues_term_id")
+      .unique()
+      .references(() => terms.id),
+    // When a form's uploads are deleted: once the answers are approved, or
+    // when the task closes.
+    deleteUploads: text("delete_uploads").notNull().default("after-approval"),
+    // The one person who approves a form's answers.
+    approverMemberId: uuid("approver_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
     createdByMemberId: uuid("created_by_member_id").references(
       () => members.id,
       { onDelete: "set null" },
@@ -2402,7 +2494,11 @@ export const tasks = pgTable(
       .$defaultFn(now),
   },
   (t) => [
-    check("tasks_how", sql`${t.how} in ('tick')`),
+    check("tasks_how", sql`${t.how} in ('tick', 'form', 'dues', 'transition')`),
+    check(
+      "tasks_delete_uploads",
+      sql`${t.deleteUploads} in ('after-approval', 'when-task-closes')`,
+    ),
     index("tasks_term_idx").on(t.termId),
   ],
 );
@@ -2454,6 +2550,124 @@ export const taskCompletions = pgTable(
     primaryKey({ columns: [t.taskId, t.memberId] }),
     index("task_completions_member_idx").on(t.memberId),
   ],
+);
+
+/**
+ * A section of a task's form, in order. After it, the form goes to
+ * nextSectionId, or is submitted when that's null.
+ */
+export const taskFormSections = pgTable(
+  "task_form_sections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    title: text("title"),
+    nextSectionId: uuid("next_section_id").references(
+      (): AnyPgColumn => taskFormSections.id,
+      { onDelete: "set null" },
+    ),
+  },
+  (t) => [index("task_form_sections_task_idx").on(t.taskId)],
+);
+
+/** A question on a task's form, in order within its section. */
+export const taskQuestions = pgTable(
+  "task_questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    // Null on a form without sections.
+    sectionId: uuid("section_id").references(() => taskFormSections.id, {
+      onDelete: "cascade",
+    }),
+    position: smallint("position").notNull(),
+    kind: text("kind").notNull(),
+    label: text("label").notNull(),
+    required: boolean("required").notNull().default(false),
+    // The choices, and for each the section it goes to, if any.
+    options: jsonb("options"),
+  },
+  (t) => [
+    check(
+      "task_questions_kind",
+      sql`${t.kind} in ('short', 'paragraph', 'choice', 'checkboxes', 'dropdown', 'date', 'file')`,
+    ),
+    index("task_questions_task_idx").on(t.taskId),
+  ],
+);
+
+/**
+ * A member's answers to a task's form, one per member, replaced when they
+ * submit again. Approving it marks the task done.
+ */
+export const taskSubmissions = pgTable(
+  "task_submissions",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // By question id. A file answer keeps its stored file's id and name, so
+    // the name stays after the file is deleted.
+    answers: jsonb("answers").notNull(),
+    state: text("state").notNull().default("submitted"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    decidedByMemberId: uuid("decided_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    // Why it was sent back, for the member.
+    note: text("note"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.memberId] }),
+    check(
+      "task_submissions_state",
+      sql`${t.state} in ('submitted', 'approved', 'sent-back')`,
+    ),
+  ],
+);
+
+/**
+ * A position's handover from one term's holders to the next, done through its
+ * transition task. Once it's completed, the incoming holders' permissions
+ * through the position start and the outgoing holders' stop.
+ */
+export const positionTransitions = pgTable(
+  "position_transitions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    positionId: uuid("position_id")
+      .notNull()
+      .references(() => positions.id),
+    fromTermId: uuid("from_term_id")
+      .notNull()
+      .references(() => terms.id),
+    toTermId: uuid("to_term_id")
+      .notNull()
+      .references(() => terms.id),
+    taskId: uuid("task_id")
+      .notNull()
+      .unique()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    completedByMemberId: uuid("completed_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+  },
+  (t) => [unique("position_transitions_once").on(t.positionId, t.toTermId)],
 );
 
 /**
