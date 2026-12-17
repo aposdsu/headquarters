@@ -44,8 +44,16 @@ test("Confirm the Events page shows nothing about Google Calendar", async ({
 }) => {
   await signIn(context, SEEDED.plain);
   await page.goto("/events");
-  await page.getByRole("button", { name: /^(View and filter|Filter)/ }).click();
+  // With every switch off there is nothing to filter, so no panel to open.
+  await expect(
+    page.getByRole("button", { name: /^(View and filter|Filter)/ }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Events", level: 1 }),
+  ).toBeAttached();
   await expect(page.getByText(/google/i)).toHaveCount(0);
+  await expect(page.getByText("Your Google calendars")).toHaveCount(0);
+  await expect(page.getByText("Google Calendar settings")).toHaveCount(0);
   await expect(page.getByText("See your own events")).toHaveCount(0);
   await expect(page.getByText("Connect Google Calendar")).toHaveCount(0);
 });
