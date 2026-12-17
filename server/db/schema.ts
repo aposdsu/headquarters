@@ -865,6 +865,43 @@ export const hiddenGoogleCalendars = pgTable(
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
 );
 
+/**
+ * A member's choices for adding the events they sign up for to their own
+ * Google Calendar. No row means the defaults: adding on, to their main
+ * calendar.
+ */
+export const memberCalendarAdding = pgTable("member_calendar_adding", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  on: boolean("on").notNull().default(true),
+  // Google's id for the calendar copies go to; null for their main one.
+  googleCalendarId: text("google_calendar_id"),
+  // When HQ found their access had ended. A connection made after it
+  // starts adding again.
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+});
+
+/**
+ * Each copy of an event HQ added to a member's own Google Calendar: where it
+ * is, under the id made from the event's and the member's. Kept apart from
+ * the event, so the copy can still be deleted once the event is gone.
+ */
+export const memberEventCopies = pgTable(
+  "member_event_copies",
+  {
+    eventId: uuid("event_id").notNull(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    googleCalendarId: text("google_calendar_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("member_event_copies_member_idx").on(t.memberId),
+  ],
+);
+
 // Notifications. One row per notification per member,
 // made by sendNotification (server/notifications/send.ts). Rows older than 12
 // months are deleted by the daily sweep.

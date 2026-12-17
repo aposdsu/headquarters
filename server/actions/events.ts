@@ -20,6 +20,7 @@ import {
 } from "../../lib/repeat.ts";
 import { sanitizeRichText } from "../../lib/rich-text.ts";
 import { queueEventSync } from "../calendars.ts";
+import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
@@ -984,6 +985,7 @@ export const signUpForEvent = defineAction({
         target: [eventSignUps.eventId, eventSignUps.memberId],
         set: values,
       });
+    await queueMemberCopy(tx, event.id, actor.memberId);
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>
@@ -1016,6 +1018,7 @@ export const cancelEventSignUp = defineAction({
           eq(eventSignUps.memberId, actor.memberId),
         ),
       );
+    await queueMemberCopy(tx, event.id, actor.memberId);
     return { id: event.id, title: event.title, cancelled: true };
   },
   audit: (_input, event) =>

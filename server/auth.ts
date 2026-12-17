@@ -229,6 +229,8 @@ export function authOptions(db: Database) {
             // A refresh token, so HQ can read later without asking again.
             accessType: "offline",
             prompt: "consent",
+            // Asking for adding events later keeps what was granted before.
+            authorizationUrlParams: { include_granted_scopes: "true" },
             getUserInfo: async (tokens) =>
               tokens.accessToken
                 ? primaryCalendarUser(tokens.accessToken)
