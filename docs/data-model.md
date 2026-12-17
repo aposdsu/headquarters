@@ -554,7 +554,7 @@ How the rest of HQ is built. `docs/adr/0018-build-order-before-launch.md` record
 
 ### Stage 1: the schema pull request
 
-One pull request, in milestone 1 under the Foundation epic, builds every table, column, constraint and index the [Data and API sections](#data-and-api-milestone-2) add, in one migration. It holds a migration test (the migration applies to a database migrated from the previous `main`, and to an empty one) and integrity tests for every constraint it adds: each check refuses a bad row, each unique index refuses a duplicate, each foreign key's `on delete` does what the design says. It has no server functions, pages, menu entries or feature switches; tables nobody uses yet stay empty.
+One pull request, in milestone 1 under the Foundation epic, builds every table, column, constraint and index the [Data and API sections](#data-and-api-milestone-1) add, in one migration. It holds a migration test (the migration applies to a database migrated from the previous `main`, and to an empty one) and integrity tests for every constraint it adds: each check refuses a bad row, each unique index refuses a duplicate, each foreign key's `on delete` does what the design says. It has no server functions, pages, menu entries or feature switches; tables nobody uses yet stay empty.
 
 | Area | Adds |
 |---|---|
@@ -692,6 +692,17 @@ Answered already, so not asked: who a group budget's "committee's chair" is (the
 - **Milestone 3:** #143 (a script that records what Drive answers).
 - **Milestone 4:** #65 Launch check (gains the squash step in the build plan), #82 Full test import (uses `invitations.import`).
 - **#55 Help page:** a static page at `/help` that reads no database (no switch, per the ticket), plus tooltips. No schema, no functions.
+
+### Data and API: milestone 1
+
+#### #417 Setup makes the starter Chair role (switch `chapter-setup`)
+
+- **Tables read:** `chapter_settings` (the setup-finished row, `chairRoleId`), `roles`.
+- **Tables added:** none. Writes `roles`, `role_permissions` and the chapter setting key `chairRoleId`.
+- **Server functions:** `STARTING_ROLES` in `server/setup.ts` gains "Chair" with `defaultPermissions("chair")` (Create events, Create tasks and Post announcements) and no grant, so its entries' grant target becomes optional. `setup.finish` makes it with `newRole` like the others and writes `chairRoleId` with its id, in the same transaction. The seed writes `chairRoleId` for its Chair role.
+- **A chapter already set up:** `scripts/migrate.ts`, which Vercel runs before every build, runs one idempotent step after the migrations, so production and the development database get it without anyone signing in. In one transaction: when setup has finished and `chairRoleId` is unset, it takes the role named "Chair" if exactly one exists, otherwise makes Chair as setup does, then writes `chairRoleId` and one audit entry by the system admin ("Added the starter Chair role"). Once the key is set it reads one row and does nothing. It isn't a migration, so the squash doesn't touch it; the launch check removes it once every database has the key.
+- **Queries:** `chairRoleId(db)` in `server/setup.ts`, returning the id or null (unset, or the role deleted).
+- **Routes:** none.
 
 ### Data and API: milestone 2
 
