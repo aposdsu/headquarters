@@ -9,10 +9,15 @@ import {
   tasks,
   terms,
 } from "../db/schema.ts";
+import { currentTerm } from "../requirements.ts";
+import { loadMemberNames } from "../members/name.ts";
 import {
   closesOn,
   coveredMembers,
   isTaskFor,
+  loadAudience,
+  listManagedTasks,
+  listOwnTasks,
   taskToday,
   type TaskAudience,
 } from "../tasks.ts";
@@ -259,4 +264,59 @@ export const countAudience = defineRead({
   feature: FEATURE,
   run: async ({ db, input }) =>
     (await coveredMembers(db, input.termId, input.audience)).length,
+});
+
+/** The signed-in member's tasks this term, by tab; empty with no current term. */
+export const viewOwnTasks = defineRead({
+  input: z.object({}),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ db, actor }) => {
+    const term = await currentTerm(db);
+    return term
+      ? listOwnTasks(db, actor.memberId, { termId: term.id })
+      : { todo: [], done: [], closed: [] };
+  },
+});
+
+/** The tasks the signed-in officer set in a term, for Manage requirements. */
+export const viewManagedTasks = defineRead({
+  input: z.object({ termId: z.uuid() }),
+  permission: "create-tasks",
+  feature: FEATURE,
+  run: async ({ db, actor, input }) =>
+    listManagedTasks(db, actor.memberId, input.termId),
+});
+
+/**
+ * What saving a new audience for a task would change: the members who'd get
+ * it and those who'd lose it, by name, for the form's confirmation.
+ */
+export const describeAudienceChange = defineRead({
+  input: z.object({
+    id: z.uuid(),
+    termId: z.uuid(),
+    audience: audienceInput,
+  }),
+  permission: "create-tasks",
+  feature: FEATURE,
+  run: async ({ db, input }) => {
+    const [task] = await db
+      .select({ termId: tasks.termId })
+      .from(tasks)
+      .where(eq(tasks.id, input.id));
+    if (!task) throw new NotFound("That task");
+    const [before, after] = await Promise.all([
+      loadAudience(db, input.id).then((a) => coveredMembers(db, task.termId, a)),
+      coveredMembers(db, input.termId, input.audience),
+    ]);
+    const gain = after.filter((id) => !before.includes(id));
+    const lose = before.filter((id) => !after.includes(id));
+    const names = await loadMemberNames(db, [...gain, ...lose]);
+    const named = (ids: string[]) =>
+      ids
+        .flatMap((id) => names.get(id)?.name ?? [])
+        .sort((a, b) => a.localeCompare(b));
+    return { gain: named(gain), lose: named(lose) };
+  },
 });

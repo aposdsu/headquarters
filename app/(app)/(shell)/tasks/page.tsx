@@ -1,7 +1,12 @@
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import { requireFeature } from "@/server/features/page";
+import { viewOwnTasks } from "@/server/actions/tasks";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { getDb } from "@/server/db";
+import { getRequestActor } from "@/server/request";
 import { Page } from "../../_shell/page-frame";
 import { MutedRow } from "../groups/parts";
 import { ownProgress } from "../requirements/own-progress";
@@ -10,36 +15,96 @@ import {
   ProgressRows,
   ProgressSummary,
 } from "../requirements/progress-rows";
+import { ProgressSortMenu } from "../requirements/progress-sort";
+import { TryAgain } from "../requirements/try-again";
+import { TaskTabs, type TaskRowView } from "./task-list";
+import { taskMeta } from "./words";
 
-// Requirements: everything a member owes the chapter this term. Its Progress
-// section is here; Tasks joins it beside Progress on desktop once tasks are
-// built.
+// Requirements: everything a member owes the chapter this term. Progress, a
+// row for each requirement, and Tasks, beside it on desktop. Each section is
+// there while its feature is on; with neither, the page isn't found.
 export const instant = false;
 
+/** The member's tasks by tab, null while tasks are off for them, or "failed". */
+async function ownTasks(): Promise<Record<
+  "todo" | "done" | "closed",
+  TaskRowView[]
+> | null | "failed"> {
+  const db = getDb();
+  try {
+    const [result, { timeZone }] = await Promise.all([
+      viewOwnTasks(db, await getRequestActor(), {}),
+      getChapterSettings(db),
+    ]);
+    if (!result.ok) return null;
+    const view = (list: typeof result.data.todo) =>
+      list.map((t) => ({
+        id: t.id,
+        title: t.title,
+        meta: taskMeta(t, timeZone),
+        state: t.state,
+      }));
+    return {
+      todo: view(result.data.todo),
+      done: view(result.data.done),
+      closed: view(result.data.closed),
+    };
+  } catch {
+    // Only Tasks failed: Progress still shows.
+    return "failed";
+  }
+}
+
 export default async function RequirementsPage() {
-  await requireFeature("requirements");
-  const rows = await ownProgress();
-  if (!rows) notFound();
+  await connection();
+  const [progress, tasks] = await Promise.all([ownProgress(), ownTasks()]);
+  if (!progress && !tasks) notFound();
   return (
     <Page title="Requirements" width="full">
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="progress-title">
-          <div className="mb-2 flex flex-wrap items-baseline gap-x-2">
-            <h2 id="progress-title" className={TYPE.sectionTitle}>
-              Progress
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        {progress && (
+          <section aria-labelledby="progress-title">
+            <div className="mb-2 flex flex-wrap items-center gap-x-2">
+              <h2 id="progress-title" className={TYPE.sectionTitle}>
+                Progress
+              </h2>
+              {progress.rows.length > 0 && (
+                <span
+                  className={cn(
+                    "ml-auto flex items-center gap-2 text-fg-muted",
+                    TYPE.small,
+                  )}
+                >
+                  <ProgressSummary rows={progress.rows} />
+                  <ProgressSortMenu sort={progress.sort} of="Progress" />
+                </span>
+              )}
+            </div>
+            <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
+              {progress.rows.length === 0 ? (
+                <MutedRow>{OWES_NOTHING}</MutedRow>
+              ) : (
+                <ProgressRows rows={progress.rows} own counts />
+              )}
+            </ul>
+          </section>
+        )}
+        {tasks && (
+          <section aria-labelledby="tasks-title">
+            <h2 id="tasks-title" className={cn("mb-2", TYPE.sectionTitle)}>
+              Tasks
             </h2>
-            <span className={cn("ml-auto text-fg-muted", TYPE.small)}>
-              <ProgressSummary rows={rows} />
-            </span>
-          </div>
-          <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
-            {rows.length === 0 ? (
-              <MutedRow>{OWES_NOTHING}</MutedRow>
+            {tasks === "failed" ? (
+              <div className="rounded-md border border-border-default bg-canvas p-4">
+                <Flash variant="danger" action={<TryAgain />}>
+                  Couldn&rsquo;t load your tasks.
+                </Flash>
+              </div>
             ) : (
-              <ProgressRows rows={rows} own />
+              <TaskTabs tasks={tasks} />
             )}
-          </ul>
-        </section>
+          </section>
+        )}
       </div>
     </Page>
   );
