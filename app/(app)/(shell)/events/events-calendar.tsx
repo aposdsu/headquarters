@@ -91,6 +91,8 @@ type Props = {
   reading: boolean;
   date: string;
   today: string;
+  /** The chapter's wall-clock time now, "2030-03-12T14:05". */
+  now: string;
   show: Show;
   period: { title: string; previous: string; next: string; days: string[] };
   entries: ViewEntry[];
@@ -191,16 +193,21 @@ function daysOf(entry: ViewEntry): string[] {
 /** The order a day's entries show in: signed up first, then the chapter's, then the member's own. */
 const rank = (e: ViewEntry) => (e.kind === "google" ? 2 : e.signedUp ? 0 : 1);
 
-/** What an entry's accessible name says besides its title. */
-function entryName(e: ViewEntry, time = true) {
-  const parts = [
-    e.inGoogleCalendar ? "In Google Calendar: " : "",
-    e.title,
-    time && e.short ? `, ${e.short}` : "",
+/** Words only screen readers get, around an entry's visible text. */
+const Spoken = ({ children }: { children: ReactNode }) => (
+  <span className="sr-only">{children}</span>
+);
+
+/** What an entry's name says before and after its title, where marks stand in for words. */
+function spokenBefore(e: ViewEntry) {
+  return e.inGoogleCalendar ? <Spoken>In Google Calendar: </Spoken> : null;
+}
+function spokenAfter(e: ViewEntry) {
+  const words = [
     e.signedUp ? ", signed up" : "",
     e.clash ? ", clashes with your calendar" : "",
-  ];
-  return parts.join("");
+  ].join("");
+  return words ? <Spoken>{words}</Spoken> : null;
 }
 
 export function EventsCalendar(props: Props) {
@@ -211,6 +218,7 @@ export function EventsCalendar(props: Props) {
     reading,
     date,
     today,
+    now,
     show,
     period,
     entries,
@@ -236,10 +244,15 @@ export function EventsCalendar(props: Props) {
     router.replace(href(want === "week" && mobile ? "day" : want, date, show));
   }, [chooseView, date, show, router]);
 
-  const pick = (next: ViewName) => {
-    void saveView({ screen: phone ? "phone" : "large", view: next });
-    router.push(href(next, date, show));
-  };
+  // The picked view shows at once, while the page for it loads.
+  const [, startPicking] = useTransition();
+  const [shownView, setShownView] = useOptimistic(view);
+  const pick = (next: ViewName) =>
+    startPicking(() => {
+      setShownView(next);
+      void saveView({ screen: phone ? "phone" : "large", view: next });
+      router.push(href(next, date, show));
+    });
   const choose = (next: Show) => {
     setCookie(SHOW_COOKIE, next);
     router.push(href(view, date, next));
@@ -304,7 +317,7 @@ export function EventsCalendar(props: Props) {
     <FilterBody
       sheet={sheet}
       views={sheet ? views : []}
-      view={view}
+      view={shownView}
       onView={pick}
       show={show}
       onShow={choose}
@@ -376,7 +389,9 @@ export function EventsCalendar(props: Props) {
           </IconNav>
           <h2 className={cn(SECTION_TITLE, "truncate")}>{period.title}</h2>
           <span className="flex-1" />
-          {months && <ViewSwitch views={views} view={view} onChange={pick} />}
+          {months && (
+            <ViewSwitch views={views} view={shownView} onChange={pick} />
+          )}
           <FilterPopover count={filters}>{panel(false)}</FilterPopover>
           {months && (
             <Button
@@ -410,8 +425,10 @@ export function EventsCalendar(props: Props) {
         )}
         {hiddenCount > 0 && (
           <p className={cn(SMALL, "text-fg-muted")}>
-            Showing {shownCalendars.length - hiddenCount} of{" "}
-            {shownCalendars.length} calendars.{" "}
+            <span>
+              Showing {shownCalendars.length - hiddenCount} of{" "}
+              {shownCalendars.length} calendars.
+            </span>{" "}
             <a
               href="#"
               onClick={(e) => {
@@ -458,6 +475,7 @@ export function EventsCalendar(props: Props) {
               entries={entries}
               days={period.days}
               today={today}
+              now={now}
               phone={phone}
               week={view === "week"}
               onOpen={(id, anchor) => setOpen({ id, anchor })}
@@ -580,13 +598,10 @@ function FilterPopover({
 }) {
   return (
     <Popover.Root>
-      <Popover.Trigger
-        aria-label={count ? `Filter ${count}` : "Filter"}
-        className={buttonClass("default", "control", "lg:h-8")}
-      >
+      <Popover.Trigger className={buttonClass("default", "control", "lg:h-8")}>
         <SlidersHorizontal aria-hidden />
         Filter
-        {count > 0 && <span className="tabular-nums">{count}</span>}
+        {count > 0 && <span className="tabular-nums"> {count}</span>}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
@@ -1202,7 +1217,6 @@ function ListRow({ entry, time }: { entry: ViewEntry; time: string }) {
       {entry.kind === "chapter" ? (
         <Link
           href={`/events/${entry.eventId}`}
-          aria-label={entry.title}
           className="flex gap-2 px-4 py-3 hover:bg-control-hover"
         >
           {body}
@@ -1289,44 +1303,48 @@ function MonthView({
                 >
                   <button
                     type="button"
-                    aria-label={`${name}, open in Day view`}
                     onClick={() => onDay(d)}
                     className="flex h-full w-full flex-col items-center gap-px overflow-hidden px-px py-0.5"
                   >
-                    {number}
-                    {list.map((e) => (
-                      <span
-                        key={e.key}
-                        className={cn(
-                          "w-full truncate border-l-2 pl-0.5 text-left text-[10px] leading-[14px]",
-                          e.kind === "google"
-                            ? "border-fg-muted bg-canvas-subtle font-normal text-fg-muted"
-                            : "font-semibold",
-                        )}
-                        style={
-                          e.kind === "chapter"
-                            ? {
-                                borderColor: `var(--cal-${e.color})`,
-                                backgroundColor: e.signedUp
-                                  ? `var(--cal-${e.color}-muted)`
-                                  : `color-mix(in srgb, var(--cal-${e.color}) 12%, transparent)`,
-                              }
-                            : undefined
-                        }
-                      >
-                        {e.title}
-                      </span>
-                    ))}
+                    <Spoken>{`${name}, open in Day view`}</Spoken>
+                    <span aria-hidden className="contents">
+                      {number}
+                      {list.map((e) => (
+                        <span
+                          key={e.key}
+                          className={cn(
+                            "w-full truncate border-l-2 pl-0.5 text-left text-[10px] leading-[14px]",
+                            e.kind === "google"
+                              ? "border-fg-muted bg-canvas-subtle font-normal text-fg-muted"
+                              : "font-semibold",
+                          )}
+                          style={
+                            e.kind === "chapter"
+                              ? {
+                                  borderColor: `var(--cal-${e.color})`,
+                                  backgroundColor: e.signedUp
+                                    ? `var(--cal-${e.color}-muted)`
+                                    : `color-mix(in srgb, var(--cal-${e.color}) 12%, transparent)`,
+                                }
+                              : undefined
+                          }
+                        >
+                          {e.title}
+                        </span>
+                      ))}
+                    </span>
                   </button>
                 </div>
               ) : (
                 <div
                   key={d}
                   role="gridcell"
-                  aria-label={name}
                   className="flex min-w-0 flex-col gap-0.5 border-l border-border-muted p-1 first:border-l-0"
                 >
-                  <span className="px-1">{number}</span>
+                  <Spoken>{`${name}: `}</Spoken>
+                  <span aria-hidden className="px-1">
+                    {number}
+                  </span>
                   {list.slice(0, 3).map((e) => (
                     <MonthLine key={e.key} entry={e} onOpen={onOpen} />
                   ))}
@@ -1357,6 +1375,7 @@ function MonthLine({
 }) {
   const inside = (
     <>
+      {spokenBefore(entry)}
       {entry.clash && (
         <CalendarX aria-hidden className="size-3 shrink-0 text-attention-fg" />
       )}
@@ -1369,16 +1388,17 @@ function MonthLine({
       <span className={cn("truncate", entry.signedUp && "font-semibold")}>
         {entry.title}
       </span>
+      {spokenAfter(entry)}
     </>
   );
+  // 24px, the smallest target the accessibility rules allow for a pointer.
   const line =
-    "flex h-5 w-full min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs leading-[18px]";
+    "flex h-6 w-full min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs leading-[18px]";
   if (entry.kind === "google")
     return <span className={cn(line, "text-fg-muted")}>{inside}</span>;
   return (
     <button
       type="button"
-      aria-label={entryName(entry)}
       onClick={(e) => onOpen(entry.eventId!, e.currentTarget)}
       className={cn(line, "hover:bg-control-hover")}
       style={
@@ -1467,6 +1487,7 @@ function TimeGrid({
   entries,
   days,
   today,
+  now,
   phone,
   week,
   onOpen,
@@ -1476,6 +1497,8 @@ function TimeGrid({
   entries: ViewEntry[];
   days: string[];
   today: string;
+  /** The chapter's wall-clock time now, "2030-03-12T14:05". */
+  now: string;
   phone: boolean;
   week: boolean;
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1495,19 +1518,8 @@ function TimeGrid({
     if (scroller.current)
       scroller.current.scrollTop = (earliest / 60) * HOUR_PX - 12;
   }, [earliest, days]);
-  const [now, setNow] = useState<string | null>(null);
-  useEffect(() => {
-    const tick = () => {
-      const d = new Date();
-      setNow(`${d.getHours()}:${d.getMinutes()}`);
-    };
-    tick();
-    const timer = setInterval(tick, 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const nowMinutes = now
-    ? Number(now.split(":")[0]) * 60 + Number(now.split(":")[1])
-    : null;
+  // The chapter's time when the page was drawn.
+  const nowMinutes = now.startsWith(today) ? minutes(now) : null;
   const gutter = phone ? "w-9" : "w-[52px]";
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-border-default max-md:-mx-4 md:rounded-md md:border">
@@ -1534,11 +1546,11 @@ function TimeGrid({
               <button
                 key={d}
                 type="button"
-                aria-label={`${dayLabel(d)}, open in Day view`}
                 onClick={() => onDay(d)}
                 className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px] hover:bg-control-hover"
               >
                 {label}
+                <Spoken>, open in Day view</Spoken>
               </button>
             ) : (
               <span
@@ -1653,6 +1665,7 @@ function Block({
     : entry.short;
   const inside = (
     <>
+      {spokenBefore(entry)}
       <span
         className={cn(
           "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
@@ -1675,6 +1688,7 @@ function Block({
           {detail}
         </span>
       )}
+      {spokenAfter(entry)}
     </>
   );
   const box = cn(
@@ -1701,7 +1715,6 @@ function Block({
   return phone ? (
     <Link
       href={`/events/${entry.eventId}`}
-      aria-label={entryName(entry)}
       className={box}
       style={{ ...style, ...colors }}
     >
@@ -1710,7 +1723,6 @@ function Block({
   ) : (
     <button
       type="button"
-      aria-label={entryName(entry)}
       onClick={(e) => onOpen(entry.eventId!, e.currentTarget)}
       className={box}
       style={{ ...style, ...colors }}
@@ -1746,15 +1758,19 @@ function WeekStrip({
           <button
             key={d}
             type="button"
-            aria-label={`${dayLabel(d)}${busy.has(d) ? "" : ", no events"}`}
             aria-pressed={chosen}
             onClick={() => onDay(d)}
             className="flex flex-col items-center gap-0.5"
           >
-            <span className="text-[11px] leading-[14px] text-fg-muted">
+            <Spoken>{`${dayLabel(d)}${busy.has(d) ? "" : ", no events"}`}</Spoken>
+            <span
+              aria-hidden
+              className="text-[11px] leading-[14px] text-fg-muted"
+            >
               {dayLabel(d).charAt(0)}
             </span>
             <span
+              aria-hidden
               className={cn(
                 "flex size-7 items-center justify-center rounded-full text-xs leading-[18px] font-semibold",
                 chosen && d === today && "bg-accent-emphasis text-white",

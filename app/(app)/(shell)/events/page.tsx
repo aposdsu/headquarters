@@ -14,7 +14,8 @@ import {
 } from "@/server/calendar-period";
 import { loadCalendarView, type Show } from "@/server/calendar-view";
 import { getChapterSettings } from "@/server/chapter-settings";
-import { chapterToday } from "@/server/chapter-time";
+import { chapterToday, formatChapterTime } from "@/server/chapter-time";
+import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { refreshBusyTimes } from "@/server/google/busy-times";
@@ -146,6 +147,7 @@ async function EventsBody({ searchParams }: Props) {
       reading={reading}
       date={date}
       today={today}
+      now={formatChapterTime(now(), timeZone, "yyyy-MM-dd'T'HH:mm")}
       show={show}
       period={{
         title: period.title,
