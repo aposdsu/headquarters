@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { money, readMoney } from "../../lib/money.ts";
+import { itemAndSize } from "../../lib/store.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
+  chapterSettings,
   notifications,
   storedFiles,
   storeItems,
@@ -13,6 +15,7 @@ import {
 } from "../db/schema.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { removeStoredFile } from "../storage/files.ts";
+import { VENMO_ACCOUNT } from "../store.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // The chapter store: the Treasurer (whoever can manage dues and fees) lists
@@ -378,7 +381,6 @@ async function markPaid(tx: Database, orderIds: string[]): Promise<Marked[]> {
       .update(storeOrders)
       .set({ status: "paid", paidAt: now() })
       .where(eq(storeOrders.id, o.id));
-    const label = o.size ? `${o.itemName}, ${o.size}` : o.itemName;
     await sendNotification(tx, {
       key: paidKey(o.id),
       memberId: o.memberId,
@@ -387,7 +389,7 @@ async function markPaid(tx: Database, orderIds: string[]): Promise<Marked[]> {
       icon: "shopping-bag",
       text: [
         { text: "Your order of " },
-        { text: label, bold: true },
+        { text: itemAndSize(o.itemName, o.size), bold: true },
         { text: ` (${money(o.totalCents)}) is marked paid.` },
       ],
       href: `/store/orders/${o.id}`,
@@ -519,4 +521,51 @@ export const markOrdersNotPickedUp = defineAction({
     return marked;
   },
   audit: markedAudit("Marked a store order not picked up"),
+});
+
+/**
+ * Sets the chapter's Venmo account, which members pay store orders to, or
+ * clears it with null. Members then pay the Treasurer the way the chapter asks.
+ */
+export const setVenmoAccount = defineAction({
+  name: "store.set-venmo-account",
+  input: z.object({
+    // Venmo usernames are 5 to 30 letters, numbers, hyphens and underscores.
+    venmoAccount: z
+      .string()
+      .trim()
+      .regex(
+        /^@[A-Za-z0-9_-]{5,30}$/,
+        // Placeholder copy, not yet worded by the designer.
+        "Enter the Venmo account, starting with @.",
+      )
+      .nullable(),
+  }),
+  permission: TREASURER,
+  feature: FEATURE,
+  run: async ({ tx, input: { venmoAccount } }) => {
+    if (venmoAccount) {
+      await tx
+        .insert(chapterSettings)
+        .values({ name: VENMO_ACCOUNT, value: venmoAccount })
+        .onConflictDoUpdate({
+          target: chapterSettings.name,
+          set: { value: venmoAccount },
+        });
+    } else {
+      await tx
+        .delete(chapterSettings)
+        .where(eq(chapterSettings.name, VENMO_ACCOUNT));
+    }
+    return { cleared: !venmoAccount };
+  },
+  // Never the account itself.
+  audit: (_input, { cleared }) => ({
+    summary: cleared
+      ? "Removed the chapter's Venmo account"
+      : "Changed the chapter's Venmo account",
+    recordType: "chapter-settings",
+    recordId: "chapter",
+    recordName: "Chapter settings",
+  }),
 });

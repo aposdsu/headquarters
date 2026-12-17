@@ -13,6 +13,7 @@ import {
   Lock,
   PanelLeft,
   QrCode,
+  Banknote,
   Settings,
   Shield,
   Users,
@@ -41,6 +42,7 @@ const GROUP_ICONS = {
   image: ImageIcon,
   "key-round": KeyRound,
   "qr-code": QrCode,
+  banknote: Banknote,
 };
 
 /**

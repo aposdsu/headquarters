@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Actor } from "./actions/define.ts";
-import { getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
+  chapterSettings,
   storedFiles,
   storeItems,
   storeItemSizes,
@@ -52,6 +52,18 @@ export type StoreOrder = {
   status: StoreOrderStatus;
   orderedAt: Date;
 };
+
+/** The chapter's chapter_settings row for its Venmo account. */
+export const VENMO_ACCOUNT = "venmoAccount";
+
+/** The Venmo account members pay store orders to, such as "@chapter", or null. */
+export async function getVenmoAccount(db: Database): Promise<string | null> {
+  const [row] = await db
+    .select({ value: chapterSettings.value })
+    .from(chapterSettings)
+    .where(eq(chapterSettings.name, VENMO_ACCOUNT));
+  return row?.value ?? null;
+}
 
 /** Whether this member runs the store: adds items and marks orders. */
 export function runsStore(access: Access): boolean {
@@ -246,6 +258,5 @@ export async function getOrder(
   const [order] = await loadOrders(db, and(eq(storeOrders.id, orderId)));
   if (!order) return null;
   if (order.memberId !== access.memberId && !runsStore(access)) return null;
-  const { venmoAccount } = await getChapterSettings(db);
-  return { ...order, venmoAccount };
+  return { ...order, venmoAccount: await getVenmoAccount(db) };
 }
