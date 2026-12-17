@@ -953,3 +953,176 @@ describe("Submitting attendance", () => {
     });
   });
 });
+
+// ---- attendance limits ------------------------------------------------------
+//
+// An event's attendanceLimit (null = no limit) caps how many members are on the
+// list: signUpForEvent refuses with a field error "" saying the event is full,
+// a cancelled sign-up frees its spot, and two members racing for the last spot
+// get exactly one success. Guests are counted by a later feature.
+
+describe("Attendance limits", () => {
+  const fullMessage = /full/i;
+
+  /** Signs `count` new members up, so the event has that many on its list. */
+  async function fillWith(
+    w: Awaited<ReturnType<typeof world>>,
+    id: string,
+    count: number,
+  ) {
+    for (let i = 0; i < count; i++) {
+      const m = await w.member();
+      const r = await w.actions.signUpForEvent(
+        w.db,
+        { memberId: m.id },
+        { id },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+  }
+
+  it("Confirm with a limit of 10 and 10 signed up, an 11th member is refused, told the event is full, and is not on the list", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 10 })).data;
+    await fillWith(w, id, 10);
+
+    const eleventh = await w.member();
+    const r = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: eleventh.id },
+      { id },
+    );
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(messages(r)).toMatch(fullMessage);
+
+    const list = (await w.get(id)).signUps as { memberId: string }[];
+    expect(list).toHaveLength(10);
+    expect(list.map((s) => s.memberId)).not.toContain(eleventh.id);
+  });
+
+  it("Confirm an event with no limit takes sign-ups without end, and the last spot under a limit is still given", async () => {
+    const w = await world();
+    const open = (await w.create({ attendanceLimit: null })).data.id;
+    await fillWith(w, open, 12);
+
+    const capped = (await w.create({ attendanceLimit: 3 })).data.id;
+    await fillWith(w, capped, 3);
+    expect(((await w.get(capped)).signUps as unknown[]).length).toBe(3);
+  });
+
+  it("Confirm a member already on a full event's list who signs up again is not refused and keeps their note", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 2 })).data;
+    const mine = await w.member();
+    await w.actions.signUpForEvent(
+      w.db,
+      { memberId: mine.id },
+      { id, note: "Bringing snacks" },
+    );
+    await fillWith(w, id, 1);
+
+    // Already on the list, so signing up again is still a harmless no-op, not "full".
+    const again = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: mine.id },
+      { id },
+    );
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    const entry = (await w.get(id)).signUps.find(
+      (s: { memberId: string }) => s.memberId === mine.id,
+    );
+    expect(entry).toMatchObject({ note: "Bringing snacks", cancelled: false });
+  });
+
+  it("Confirm two members who both submit for the last spot at the same moment get exactly one spot and the other is told the event is full", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 3 })).data;
+    await fillWith(w, id, 2);
+    const a = await w.member();
+    const b = await w.member();
+
+    const results = await Promise.all(
+      [a, b].map((m) =>
+        w.actions.signUpForEvent(w.db, { memberId: m.id }, { id }),
+      ),
+    );
+    expect(results.filter((r: { ok: boolean }) => r.ok)).toHaveLength(1);
+    const refused = results.find((r: { ok: boolean }) => !r.ok);
+    expect(messages(refused)).toMatch(fullMessage);
+    const list = (await w.get(id)).signUps as {
+      memberId: string;
+      cancelled: boolean;
+    }[];
+    expect(list.filter((s) => !s.cancelled)).toHaveLength(3);
+  });
+
+  it("Confirm a member who cancels from a full event frees the spot, and the next member can sign up", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 2 })).data;
+    const first = await w.member();
+    const second = await w.member();
+    const next = await w.member();
+    for (const m of [first, second]) {
+      await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    }
+    const refused = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: next.id },
+      { id },
+    );
+    expect(refused.ok).toBe(false);
+
+    const cancel = await w.actions.cancelEventSignUp(
+      w.db,
+      { memberId: first.id },
+      { id },
+    );
+    expect(cancel.ok, JSON.stringify(cancel)).toBe(true);
+
+    const taken = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: next.id },
+      { id },
+    );
+    expect(taken.ok, JSON.stringify(taken)).toBe(true);
+
+    // Full again: the cancelled member can't take their old spot back.
+    const back = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: first.id },
+      { id },
+    );
+    expect(back.ok).toBe(false);
+    expect(messages(back)).toMatch(fullMessage);
+    const active = (
+      (await w.get(id)).signUps as {
+        memberId: string;
+        cancelled: boolean;
+      }[]
+    )
+      .filter((s) => !s.cancelled)
+      .map((s) => s.memberId)
+      .sort();
+    expect(active).toEqual([second.id, next.id].sort());
+  });
+
+  it("Confirm raising the limit on a full event opens a spot for the next member", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 1 })).data;
+    const a = await w.member();
+    const b = await w.member();
+    await w.actions.signUpForEvent(w.db, { memberId: a.id }, { id });
+    expect(
+      (await w.actions.signUpForEvent(w.db, { memberId: b.id }, { id })).ok,
+    ).toBe(false);
+
+    const update = await w.actions.updateEvent(w.db, w.actor, {
+      id,
+      ...w.base({ attendanceLimit: 2 }),
+    });
+    expect(update.ok, JSON.stringify(update)).toBe(true);
+    const r = await w.actions.signUpForEvent(w.db, { memberId: b.id }, { id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  });
+});
