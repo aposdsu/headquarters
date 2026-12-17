@@ -86,7 +86,13 @@ export async function asNewMember(browser: Browser, lastName: string) {
 export const open = (page: Page, view: string, date = `${MONTH}-01`) =>
   page.goto(`/events?view=${view}&date=${date}`);
 
-export const main = (page: Page) => page.getByRole("main");
+/** The calendar: toolbar, chips, the "Showing N of M calendars." line and the view; not desktop's column beside it. */
+export const main = (page: Page) =>
+  page.getByRole("region", { name: "Calendar" });
+
+/** The period's heading in the toolbar (or the phone header row). */
+export const period = (page: Page) =>
+  main(page).getByRole("heading", { level: 2 });
 
 /** The button that opens the Filter panel: "Filter" (and its count) or, on phones, "View and filter". */
 export const filterButton = (page: Page) =>

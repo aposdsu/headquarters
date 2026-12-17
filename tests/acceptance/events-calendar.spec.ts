@@ -24,6 +24,7 @@ import {
   makeCalendar,
   makeCalendarEvent,
   open,
+  period,
   openFilter,
   showChip,
 } from "./events-calendar-helpers";
@@ -41,6 +42,9 @@ import {
 //
 // What the tests expect on screen (assumed where the design gives no exact
 // accessible name):
+// - a region named "Calendar" holds the toolbar (or phone header row), the Show
+//   chip, the "Showing N of M calendars." line and the view, not desktop's
+//   column beside it; the period is its level 2 heading;
 // - tablet and desktop: the toolbar is one row holding the buttons "Today",
 //   "Previous" and "Next", the period as a level 2 heading, a radio group named
 //   "View" with the radios "List", "Day", "Week" and "Month", and a button
@@ -143,11 +147,8 @@ test("Confirm the toolbar is one aligned row of equal-height controls on a large
       await expect(control, name).toBeVisible();
       boxes.push((await control.boundingBox())!);
     }
-    const period = (await page
-      .getByRole("heading", { level: 2 })
-      .first()
-      .boundingBox())!;
-    const middles = [...boxes, period].map((b) => b.y + b.height / 2);
+    const heading = (await period(page).first().boundingBox())!;
+    const middles = [...boxes, heading].map((b) => b.y + b.height / 2);
     expect(
       Math.max(...middles) - Math.min(...middles),
       "one line",
@@ -338,19 +339,14 @@ test("Confirm List shows the month by day with Show earlier days and Previous in
     await expect(
       page.getByRole("button", { name: "Show earlier days" }),
     ).toBeVisible();
-    const period = await page
-      .getByRole("heading", { level: 2 })
-      .first()
-      .textContent();
+    const before = await period(page).first().textContent();
     await click(
       page
         .getByRole("button", { name: /^Previous/ })
         .or(page.getByRole("link", { name: /^Previous/ }))
         .first(),
     );
-    await expect(
-      page.getByRole("heading", { level: 2 }).first(),
-    ).not.toHaveText(period!);
+    await expect(period(page).first()).not.toHaveText(before!);
     await expect(
       page.getByRole("button", { name: "Show earlier days" }),
     ).toHaveCount(0);
