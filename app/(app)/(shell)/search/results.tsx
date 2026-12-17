@@ -28,6 +28,7 @@ import {
   TypeChip,
   typeLabel,
   useMedia,
+  useSearchTypes,
 } from "../../_shell/search";
 
 // The Search results page's controls and results. Every change goes into the
@@ -48,6 +49,7 @@ const NOUNS: Record<SearchType, string> = {
   groups: "groups and positions",
   events: "events",
   pages: "pages",
+  announcements: "announcements",
 };
 
 /** Rows in a box while several types are on, and per step with one. */
@@ -75,6 +77,7 @@ export function SearchResults({
   statuses: { id: string; name: string }[];
 }) {
   const router = useRouter();
+  const offered = useSearchTypes();
   const [pending, startTransition] = useTransition();
   const slow = useAfter(pending, 300);
   const desktop = useMedia("(min-width: 1024px)");
@@ -232,7 +235,7 @@ export function SearchResults({
         aria-label="What to search"
         className="flex flex-wrap gap-2"
       >
-        {TYPES.map(({ type, label }) => (
+        {offered.map(({ type, label }) => (
           <TypeChip
             key={type}
             label={label}
