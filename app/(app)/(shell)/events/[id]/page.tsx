@@ -167,8 +167,10 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // reach Google; without it, or without a connection, they save it
   // themselves.
   const addButton =
-    signedUp && adding && !adding.on && !adding.stopped && !inGoogle;
-  const addMenu = signedUp && !adding;
+    signedUp && adding?.allowed && !adding.on && !adding.stopped && !inGoogle;
+  // Without HQ adding events, or without Google's permission for it, they
+  // save it themselves.
+  const addMenu = signedUp && !adding?.allowed;
   const googleUrl = addMenu ? await googleTemplateUrl(db, event.id) : null;
   const at = (d: Date) => time(d, "EEE, MMM d 'at' h:mm a");
   // Placeholder copy, not yet worded by the designer.

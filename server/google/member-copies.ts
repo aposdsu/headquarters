@@ -41,7 +41,9 @@ export const MEMBER_COPY_KIND = "member-event-copy";
 export const EVENT_COPIES_KIND = "member-event-copies";
 
 const API = "https://www.googleapis.com/calendar/v3";
-const TIMEOUT_MS = 10_000;
+// Everything one copy, or one look at the member's calendars, asks of Google
+// together; a page passes its own, shorter, limit.
+const TIMEOUT_MS = 30_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Google's id for a member's copy: both ids without hyphens, which is base32hex. */
@@ -86,6 +88,8 @@ function stoppedFor(
 }
 
 export type AddingSettings = {
+  /** They let HQ add events (Google's permission), when they connected. */
+  allowed: boolean;
   /** Events they sign up for are added. On from the moment they connect. */
   on: boolean;
   /** The Google calendar copies go to; null for their main one. */
@@ -103,8 +107,10 @@ export async function addingSettings(
   const connection = await connectionRow(db, memberId);
   if (!connection) return null;
   const adding = await addingRow(db, memberId);
+  const allowed = granted(connection).includes(ADDING_SCOPE);
   return {
-    on: granted(connection).includes(ADDING_SCOPE) && (adding?.on ?? true),
+    allowed,
+    on: allowed && (adding?.on ?? true),
     calendarId: adding?.googleCalendarId ?? null,
     stopped: stoppedFor(adding, connection),
   };
@@ -155,7 +161,13 @@ export async function queueEventCopies(
 
 // Calling Google as the member.
 
-type MemberAccess = { db: Database; deps: MemberGoogleDeps; token: string };
+type MemberAccess = {
+  db: Database;
+  deps: MemberGoogleDeps;
+  token: string;
+  /** One deadline for everything asked of Google with this access. */
+  signal: AbortSignal;
+};
 
 async function memberAccess(
   db: Database,
@@ -163,18 +175,43 @@ async function memberAccess(
   deps: MemberGoogleDeps,
 ): Promise<MemberAccess> {
   const env = deps.env ?? process.env;
+  const signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
   const token = await accessToken(db, connection, {
     env,
     fetchFn: deps.fetch ?? fetch,
-    signal: AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS),
+    signal,
   });
-  return { db, deps, token };
+  return { db, deps, token, signal };
 }
 
 /** Google answered that the copy isn't there. */
 class Gone extends Error {}
 /** Google refused because a copy with that id is already there. */
 class Taken extends Error {}
+/** Google won't let the member write to that calendar (it isn't theirs). */
+class NotWritable extends Error {}
+
+const Refusal = z.object({
+  error: z.object({
+    status: z.string().optional(),
+    errors: z.array(z.object({ reason: z.string().optional() })).optional(),
+  }),
+});
+
+/**
+ * Why Google answered 403: a rate limit (retried), the adding permission
+ * withdrawn (HQ stops), or a calendar the member can't write to.
+ */
+function refusal(json: unknown): Error {
+  const parsed = Refusal.safeParse(json);
+  const reason = parsed.success
+    ? parsed.data.error.errors?.[0]?.reason
+    : undefined;
+  if (reason && /rateLimitExceeded|quotaExceeded/i.test(reason))
+    return new Error(`Google answered 403 (${reason}).`);
+  if (reason === "insufficientPermissions") return new AccessEnded();
+  return new NotWritable();
+}
 
 async function call(
   access: MemberAccess,
@@ -191,11 +228,12 @@ async function call(
         : { "Content-Type": "application/json" }),
     },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    signal: AbortSignal.timeout(access.deps.timeoutMs ?? TIMEOUT_MS),
+    signal: access.signal,
   });
-  // Revoked, expired, or the calendar no longer theirs to write to.
-  if (response.status === 401 || response.status === 403)
-    throw new AccessEnded();
+  // Revoked or expired.
+  if (response.status === 401) throw new AccessEnded();
+  if (response.status === 403)
+    throw refusal(await response.json().catch(() => undefined));
   if (response.status === 404 || response.status === 410) throw new Gone();
   if (response.status === 409) throw new Taken();
   // Errors carry the status only: Google's body can quote an address.
@@ -204,9 +242,13 @@ async function call(
   return text ? JSON.parse(text) : undefined;
 }
 
-async function memberCalendars(access: MemberAccess) {
+/** The member's calendars: all they can see, or only the ones they own, which copies can go to. */
+async function memberCalendars(access: MemberAccess, owned = false) {
+  const query = owned
+    ? "?minAccessRole=owner&maxResults=250"
+    : "?maxResults=250";
   const list = CalendarList.parse(
-    await call(access, `${CALENDAR_LIST_URL}?maxResults=250`),
+    await call(access, `${CALENDAR_LIST_URL}${query}`),
   );
   return list.items.map((c) => ({
     id: c.id,
@@ -305,6 +347,27 @@ export async function eventInGoogleCalendar(
   }
 }
 
+/**
+ * The calendars the member owns, which copies can go to, or null when they
+ * aren't connected or Google doesn't answer.
+ */
+export async function addableCalendars(
+  db: Database,
+  memberId: string,
+  deps: MemberGoogleDeps = {},
+): Promise<{ id: string; name: string; primary: boolean }[] | null> {
+  const connection = await connectionRow(db, memberId);
+  if (!connection?.refreshToken) return null;
+  try {
+    return await memberCalendars(
+      await memberAccess(db, connection, deps),
+      true,
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** The events the member is signed up for, not cancelled, that start in the current term. */
 async function signedUpThisTerm(
   db: Database,
@@ -352,7 +415,7 @@ async function offerFor(
     const there = await findInGoogle(db, access, memberId, signedUp);
     const eventIds = signedUp.filter((id) => !there.has(id));
     if (eventIds.length === 0) return null;
-    const calendars = await memberCalendars(access);
+    const calendars = await memberCalendars(access, true);
     const target =
       calendars.find((c) => c.id === settings.calendarId) ??
       calendars.find((c) => c.primary);
@@ -470,7 +533,7 @@ async function syncCopy(
     const calendarId =
       copy?.googleCalendarId ??
       adding?.googleCalendarId ??
-      (await memberCalendars(access)).find((c) => c.primary)?.id;
+      (await memberCalendars(access, true)).find((c) => c.primary)?.id;
     if (!calendarId) throw new Error("The member has no main calendar.");
     const { timeZone } = await getChapterSettings(db);
     const chapter = googleBody(event!, timeZone);
@@ -510,6 +573,9 @@ async function syncCopy(
         });
     });
   } catch (error) {
+    // A calendar the member can't write to: nothing to add there, and
+    // nothing to retry. Their other copies carry on.
+    if (error instanceof NotWritable) return;
     if (!(error instanceof AccessEnded)) throw error;
     await db
       .insert(memberCalendarAdding)

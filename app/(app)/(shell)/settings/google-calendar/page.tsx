@@ -9,7 +9,11 @@ import {
   getCalendarConnection,
   loadOwnEvents,
 } from "@/server/google/member-calendar";
-import { addingSettings, catchUpOffer } from "@/server/google/member-copies";
+import {
+  addableCalendars,
+  addingSettings,
+  catchUpOffer,
+} from "@/server/google/member-copies";
 import { getRequestActor } from "@/server/request";
 import { GoogleCalendarSettings } from "./settings";
 
@@ -60,7 +64,12 @@ async function Settings({ searchParams }: Props) {
     ? await loadOwnEvents(db, actor.memberId, null)
     : null;
   const adding = connection ? await addingSettings(db, actor.memberId) : null;
-  const offer = adding?.on ? await catchUpOffer(db, actor.memberId) : null;
+  const [offer, addable] = adding
+    ? await Promise.all([
+        adding.on ? catchUpOffer(db, actor.memberId) : null,
+        adding.allowed ? addableCalendars(db, actor.memberId) : null,
+      ])
+    : [null, null];
   return (
     <GoogleCalendarSettings
       connection={
@@ -79,6 +88,7 @@ async function Settings({ searchParams }: Props) {
           : calendars && { status: calendars.status }
       }
       adding={adding}
+      addable={addable ?? []}
       offer={offer}
       cameBack={connected ? "connected" : error ? errorKind(error) : null}
     />

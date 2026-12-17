@@ -9,18 +9,16 @@ import {
   members,
   signInMethods,
 } from "../db/schema.ts";
+import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
 import {
-  CALENDAR_PROVIDER,
-  getCalendarConnection,
-} from "../google/member-calendar.ts";
-import {
-  addingSwitchedOn,
+  addableCalendars,
+  addingSettings,
   queueCatchUp,
   queueMemberCopy,
 } from "../google/member-copies.ts";
 import type { Database } from "../db/index.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
-import { defineAction, NotFound } from "./define.ts";
+import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // A member's own Google Calendar connection. Connecting is Better
 // Auth's (server/auth.ts); these are what a member changes afterwards.
@@ -140,11 +138,20 @@ export const disconnectGoogleCalendar = defineAction({
 // Adding the events a member signs up for to their own Google Calendar.
 // Behind "calendar-adding" and, under it, "google-calendars".
 
-/** The member's calendar connection, refusing as not found while adding is switched off. */
+// Placeholder copy, not yet worded by the designer.
+const NOT_ALLOWED =
+  "Allow HQ to add events on Google's screen first, from Google Calendar settings.";
+const NOT_YOURS = "Choose one of your own Google calendars.";
+const NOT_CHECKED = "Couldn't check your Google calendars. Try again.";
+
+/**
+ * The member's adding settings, refusing as not found while adding is
+ * switched off or they aren't connected.
+ */
 async function forAdding(tx: Database, memberId: string) {
-  if (!(await addingSwitchedOn(tx))) throw new NotFound("That page");
-  const connection = await getCalendarConnection(tx, memberId);
-  if (!connection) throw new NotFound("Your Google Calendar connection");
+  const settings = await addingSettings(tx, memberId);
+  if (!settings) throw new NotFound("Your Google Calendar connection");
+  return settings;
 }
 
 /**
@@ -161,7 +168,16 @@ export const setAddSignedUpEvents = defineAction({
   permission: "any-member",
   feature: "calendar-adding",
   run: async ({ tx, actor, input }) => {
-    await forAdding(tx, actor.memberId);
+    const settings = await forAdding(tx, actor.memberId);
+    if (input.on && !settings.allowed)
+      throw new InvalidInput("on", NOT_ALLOWED);
+    if (input.calendarId) {
+      const own = await addableCalendars(tx, actor.memberId);
+      if (!own) throw new InvalidInput("calendarId", NOT_CHECKED);
+      if (!own.some((c) => c.id === input.calendarId)) {
+        throw new InvalidInput("calendarId", NOT_YOURS);
+      }
+    }
     const set = {
       on: input.on,
       ...(input.calendarId === undefined
@@ -215,7 +231,8 @@ export const addEventToGoogleCalendar = defineAction({
   permission: "any-member",
   feature: "calendar-adding",
   run: async ({ tx, actor, input }) => {
-    await forAdding(tx, actor.memberId);
+    const settings = await forAdding(tx, actor.memberId);
+    if (!settings.allowed) throw new InvalidInput("", NOT_ALLOWED);
     const [signUp] = await tx
       .select({ cancelledAt: eventSignUps.cancelledAt })
       .from(eventSignUps)

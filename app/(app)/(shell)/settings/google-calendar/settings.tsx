@@ -47,6 +47,7 @@ export function GoogleCalendarSettings({
   connection,
   calendars,
   adding,
+  addable,
   offer,
   cameBack,
 }: {
@@ -54,6 +55,8 @@ export function GoogleCalendarSettings({
   calendars: Calendars;
   /** Null while HQ doesn't add events: no "Events you sign up for" box. */
   adding: AddingSettings | null;
+  /** The Google calendars the member owns, which copies can go to. */
+  addable: { id: string; name: string }[];
   offer: Offer;
   cameBack: "connected" | "cancelled" | "taken" | "failed" | null;
 }) {
@@ -100,6 +103,7 @@ export function GoogleCalendarSettings({
           connection={connection}
           calendars={calendars}
           adding={adding}
+          addable={addable}
           offer={offer}
         />
       ) : (
@@ -145,11 +149,13 @@ function Connected({
   connection,
   calendars,
   adding,
+  addable,
   offer,
 }: {
   connection: { email: string; connectedOn: string };
   calendars: Calendars;
   adding: AddingSettings | null;
+  addable: { id: string; name: string }[];
   offer: Offer;
 }) {
   const router = useRouter();
@@ -255,7 +261,7 @@ function Connected({
       {adding && (
         <SignedUpEvents
           adding={adding}
-          calendars={list}
+          calendars={addable}
           mainId={connection.email}
           offer={offer}
         />
@@ -280,7 +286,7 @@ function SignedUpEvents({
 }: {
   adding: AddingSettings;
   mainId: string;
-  calendars: GoogleCalendar[];
+  calendars: { id: string; name: string }[];
   offer: Offer;
 }) {
   const router = useRouter();
@@ -341,15 +347,30 @@ function SignedUpEvents({
           >
             Events you sign up for
           </h3>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-b border-border-muted px-4 py-3 last:border-b-0">
-            <span className="min-w-0">
-              Add events I sign up for to Google Calendar
-            </span>
-            <Switch
-              checked={on}
-              onCheckedChange={(value) => save({ on: value })}
-            />
-          </label>
+          {adding.allowed ? (
+            <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-b border-border-muted px-4 py-3 last:border-b-0">
+              <span className="min-w-0">
+                Add events I sign up for to Google Calendar
+              </span>
+              <Switch
+                checked={on}
+                onCheckedChange={(value) => save({ on: value })}
+              />
+            </label>
+          ) : (
+            // Connected before HQ added events, or adding unticked on
+            // Google's screen: Google is asked again for just that.
+            // Placeholder copy, not yet worded by the designer.
+            <div className="flex flex-col items-start gap-3 px-4 py-3">
+              <p>
+                HQ can&apos;t add events to your Google Calendar yet. Allow it
+                on Google&apos;s screen.
+              </p>
+              <form action={connectGoogleCalendar}>
+                <ConnectButton size="small">Allow adding events</ConnectButton>
+              </form>
+            </div>
+          )}
           {on && calendars.length > 0 && (
             <div className="flex flex-col gap-1 px-4 py-3">
               <label htmlFor="add-them-to" className="font-semibold">
