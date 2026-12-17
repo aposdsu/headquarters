@@ -24,6 +24,10 @@ export const STORED_FILE_KINDS = [
 
 export type StoredFileKind = (typeof STORED_FILE_KINDS)[number];
 
+/** The reason kept on a file the system admin deleted from Stored files. */
+export const SYSTEM_ADMIN_DELETE_REASON =
+  "Deleted by the system admin to save space";
+
 const UPLOAD_SETTINGS = "uploadSettings";
 
 /** The system admin's upload settings, or the defaults until they're saved. */

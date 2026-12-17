@@ -6,7 +6,7 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 // The Money page's tabs, kept in the address (?tab=) so a tab can be shared
 // and survives a reload. With one tab, there's no tab row.
 
-export type MoneyTab = "who-owes" | "dues-and-fees";
+export type MoneyTab = "who-owes" | "dues-and-fees" | "ledger";
 
 export function MoneyTabs({
   tabs,

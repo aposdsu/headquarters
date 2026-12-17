@@ -43,3 +43,10 @@ export function dayDate(iso: string): string {
   const weekday = new Date(Date.UTC(y, MONTHS.indexOf(month), d)).getUTCDay();
   return `${DAYS[weekday]}, ${month} ${d}`;
 }
+
+/** "YYYY-MM-DD" plus some days (minus, for a negative number). */
+export function addDays(iso: string, days: number): string {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}

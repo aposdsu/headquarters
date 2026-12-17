@@ -176,6 +176,16 @@ export const FEATURES = [
     paths: ["/requirements"],
   },
   {
+    name: "tasks",
+    label: "Tasks",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Tasks officers set for members, ticked off on Requirements and followed on Manage requirements",
+    // Requirements (/tasks) itself is always there; the task pages under it
+    // are this feature's.
+    paths: ["/tasks/*"],
+  },
+  {
     name: "events",
     label: "Events",
     // Placeholder copy, not yet worded by the designer.
@@ -197,6 +207,16 @@ export const FEATURES = [
     // them too.
     paths: ["/events/*/check-in", "/check-in", "/settings/chapter/check-in"],
     signedOut: true,
+  },
+  {
+    name: "month-calendar",
+    label: "Calendar views",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Day, Week and Month on the Events page, Filter, the summary boxes and calendar colors",
+    // The Events page and its List view are always there; /calendar opens it
+    // in the member's last view.
+    paths: ["/calendar"],
   },
   {
     name: "google-calendars",
@@ -233,11 +253,27 @@ export const FEATURES = [
     paths: ["/leaderboards"],
   },
   {
+    name: "announcements",
+    label: "Announcements",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Announcements, Manage announcements, and announcements on home and in Search",
+    paths: ["/announcements"],
+  },
+  {
     name: "dues",
     label: "Dues",
     // Placeholder copy, not yet worded by the designer.
     covers: "What I owe, and the Money page's dues, fees and recorded payments",
     paths: ["/owe", "/money"],
+  },
+  {
+    name: "ledger",
+    label: "Ledger",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "The Money page's ledger: money in and out, and its CSV",
+    // Its tab is on the Money page, which the dues switch covers.
+    paths: [],
   },
 ] as const satisfies readonly Entry[];
 
