@@ -33,6 +33,7 @@ import {
   defineAction,
   defineRead,
   Forbidden,
+  InvalidInput,
   NotFound,
   type Actor,
 } from "./define.ts";
@@ -54,10 +55,14 @@ async function forRunning(tx: Database, actor: Actor, eventId: string) {
       id: events.id,
       title: events.title,
       organiserId: events.organiserMemberId,
+      cancelledAt: events.cancelledAt,
     })
     .from(events)
     .where(eq(events.id, eventId));
   if (!event) throw new NotFound("That event");
+  // Placeholder copy, not yet worded by the designer.
+  if (event.cancelledAt)
+    throw new InvalidInput("", "This event was cancelled.");
   const chairs = await tx
     .select({ memberId: eventChairs.memberId })
     .from(eventChairs)
@@ -188,8 +193,8 @@ export const scanCheckIn = defineAction({
       return result("expired");
     }
     const window = windowOf(row, at);
-    // A pass from just before closing finds it closed.
-    if (window.state !== "open") {
+    // A pass from just before closing finds it closed, and so does a cancelled event's.
+    if (row.cancelledAt || window.state !== "open") {
       return result("closed", { at: window.closesAt });
     }
 

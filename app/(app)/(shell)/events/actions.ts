@@ -2,8 +2,12 @@
 
 import { refresh } from "next/cache";
 import {
+  cancelEvent,
   cancelEventSignUp,
   createEvent,
+  deleteEvent,
+  describeEventCancel,
+  describeEventDelete,
   saveSignUpNote,
   signUpForEvent,
   submitAttendance,
@@ -49,6 +53,29 @@ export async function create(input: unknown) {
 /** Saves the event form's changes. */
 export async function update(input: unknown) {
   return updateEvent(getDb(), await getRequestActor(), input);
+}
+
+/** Who cancelling would tell, for the cancel confirmation. */
+export async function describeCancel(input: unknown) {
+  return describeEventCancel(getDb(), await getRequestActor(), input);
+}
+
+/** What deleting would take, for the delete confirmation. */
+export async function describeDelete(input: unknown) {
+  return describeEventDelete(getDb(), await getRequestActor(), input);
+}
+
+/** Cancels the event, or the dates of its series, and emails everyone signed up. */
+export async function cancel(input: unknown) {
+  const result = await cancelEvent(getDb(), await getRequestActor(), input);
+  // The page comes back marked cancelled.
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Deletes the event, or the dates of its series. */
+export async function remove(input: unknown) {
+  return deleteEvent(getDb(), await getRequestActor(), input);
 }
 
 /** Adds the member as a chair, and signs them up. */

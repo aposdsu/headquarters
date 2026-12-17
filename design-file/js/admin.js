@@ -485,7 +485,7 @@
       var tr = st.loading ? [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:80%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:' + [85, 60, 75, 55, 70][i - 1] + '%"></span></td><td><span class="skel" style="width:60%"></span></td></tr>'; }).join('')
         : rows.map(function (a) { var w = auditWho(a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + (a[6] ? 'Deleted' : esc(a[3])) + '</div></td></tr>'; }).join('');
       body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr><th style="width:150px">When</th><th style="width:180px">Who</th><th>What</th><th style="width:220px">Record</th></tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
-        (st.loading ? '' : U.pager({ total: st.filtered ? 38 : 2184 }));
+        (st.loading ? '' : U.pager({ total: st.filtered ? 38 : 2184, noAll: true }));
     } else {
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
         // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
@@ -740,7 +740,7 @@
   /* ================= Stored files (system admin) (DESIGN.md › Stored files (system admin), 2026-12-08) =================
      Every file HQ keeps in Cloudflare R2, with its record. /system/files; the demo's address is #demo/sys:files.
      State (S.rs['stored-files']): q (search) ; kind ; status (use | unused | norec) ; before (Uploaded before, 2027-03-dd) ; showDel ;
-     sort, dir ; sel (selected ids, a comma list) ; gone (ids deleted here, a comma list) ; more (phones: the rest of the rows) ;
+     sort, dir ; sel (selected ids, a comma list) ; gone (ids deleted here, a comma list) ; more (phones and tablets: 100 rows, not 50) ;
      overlay: filter | sort | menu | del1 | delN ; fo (the Filter panel's open list: kind | status | before) ; mon (the month calendar,
      0 = March 2027) ; who (the row whose … menu or confirmation is open) ; tip (the row whose disabled checkbox shows its tooltip) ;
      busy (Deleting…) ; empty (nothing stored yet) ; loading. */
@@ -939,10 +939,10 @@
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="' + act + '">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var chips = (st.kind ? chip('Kind', SF_KIND[st.kind][1], 'rsm:' + SF + ':kind=|sel=') : '') + (st.status ? chip('Status', SF_STATUS[st.status][1], 'rsm:' + SF + ':status=|sel=') : '') + (st.before ? chip('Uploaded before', sfDay(st.before), 'rsm:' + SF + ':before=|sel=') : '');
     if (chips) chips = '<div class="chips">' + chips + '<a href="#" data-act="' + SF_CLEAR + '">Clear filters</a></div>';
-    // The rows: all that match, sorted; a page of them on tablet and desktop (Rows per page, with All), 20 then Show more on phones.
+    // The rows: all that match, sorted; a page of them on desktop (Rows per page: 25, 50 or 100, no All), 50 then Show 50 more on phones and tablets.
     var all = sfRows(st), flagged = !!(nf || st.q);
-    var g = window.HQ_PG || {}, per = g.per === 'All' ? Infinity : +(g.per || 50);
-    var rows = p ? (st.more ? all : all.slice(0, 20)) : all.slice(0, per);
+    var g = window.HQ_PG || {}, per = g.per === 'All' ? 100 : +(g.per || 50);
+    var rows = rowsView ? all.slice(0, st.more ? 100 : 50) : all.slice(0, per);
     var sel = sfList(st.sel).filter(function (id) { var f = sfFile(id); return f && !sfGone(st, f) && !sfLock(f); });
     var pick = rows.filter(function (f) { return !sfGone(st, f) && !sfLock(f); }).map(function (f) { return f[0]; });
     var pageSel = pick.length && pick.every(function (id) { return sel.indexOf(id) >= 0; });
@@ -980,7 +980,8 @@
     else headH = '<h2 class="t-section">' + sfPl(count, 'file', 'files').replace(/^\d+/, function (x) { return (+x).toLocaleString('en-US'); }) + '</h2><div class="aside">' + U.check(!!st.showDel, 'Show deleted', null, 'rsm:' + SF + ':showDel=' + !st.showDel + '|sel=') + '</div>';
     var menuOpen = st.overlay === 'menu';
     var box = '<section class="box sf-box' + (menuOpen || st.tip ? ' ad-open' : '') + '"><div class="box-h"' + (sel.length ? ' style="padding:0"' : '') + '>' + headH + '</div>' + body + '</section>';
-    var pager = !all.length || st.loading ? '' : !p ? U.pager({ total: flagged || st.kind ? count : tot.n }) : U.showMore({ shown: st.more ? all.length : Math.min(20, all.length), total: all.length, step: 20, act: 'rs:' + SF + ':more:true' });
+    var pgTotal = flagged || st.kind ? count : tot.n;
+    var pager = !all.length || st.loading ? '' : d ? U.pager({ total: pgTotal, noAll: true }) : U.showMore({ shown: Math.min(st.more ? 100 : 50, pgTotal), total: pgTotal, act: 'rs:' + SF + ':more:true' });
     // Overlays: phones get the Filter and Sort sheets and the confirmations. A popover or menu open on the page closes on a click
     // outside it (the listener below), as the officer table's do.
     var overlay = '';

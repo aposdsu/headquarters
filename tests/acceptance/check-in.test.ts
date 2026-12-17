@@ -490,6 +490,38 @@ describe("Scanning the current code", () => {
     expect(r).toEqual({ ok: false, error: "not-found" });
     expect(await w.lib.listCheckIns(w.db, w.id)).toEqual([]);
   });
+
+  it("Confirm a scan for a cancelled event answers closed, with a pass held from before it was cancelled, and neither checks the member in nor signs anyone up", async () => {
+    const w = await scanWorld();
+    expect((await w.save({ withoutSignUp: true })).ok).toBe(true);
+    const going = await w.signedUp();
+    const walkIn = await w.member();
+    // Both hold a valid pass while check-in is open.
+    const passes = new Map<string, string>();
+    for (const m of [going, walkIn]) {
+      const read = await w.lib.readScan(w.db, m.id, await w.code());
+      expect(read.state).toBe("ready");
+      passes.set(m.id, read.pass);
+    }
+
+    const cancelled = await w.actions.cancelEvent(w.db, w.actor, { id: w.id });
+    expect(cancelled.ok, messages(cancelled)).toBe(true);
+
+    for (const m of [going, walkIn]) {
+      const r = await w.checkIn.scanCheckIn(
+        w.db,
+        { memberId: m.id },
+        { eventId: w.id, pass: passes.get(m.id), ...north(10) },
+      );
+      expect(r.ok, messages(r)).toBe(true);
+      expect(r.data.outcome).toBe("closed");
+    }
+    expect(await w.lib.listCheckIns(w.db, w.id)).toEqual([]);
+    // The member who was signed up still is, and the walk-in was not added.
+    const signedUpIds = (await w.get(w.id)).signedUpIds;
+    expect(signedUpIds).toContain(going.id);
+    expect(signedUpIds).not.toContain(walkIn.id);
+  });
 });
 
 describe("Codes that can't be forged or replayed", () => {

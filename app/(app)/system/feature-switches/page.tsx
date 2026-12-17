@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { loadSwitches, type SwitchView } from "@/server/features/switches";
 import { Page } from "../../_shell/page-frame";
+import { requireSystemPage } from "@/server/system-page-access";
 
 // Every feature still being built, with who sees it. The system layout lets
 // in the system admin and the admins it gave this to.
@@ -72,6 +73,7 @@ function Row({ s }: { s: SwitchView }) {
 }
 
 export default async function FeatureSwitchesPage() {
+  await requireSystemPage("/system/feature-switches");
   // Read at request time: who sees a feature changes.
   await connection();
   const switches = await loadSwitches(getDb());

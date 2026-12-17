@@ -13,6 +13,7 @@ import {
   members,
   terms,
 } from "./db/schema.ts";
+import { countsTowardProgress } from "./events.ts";
 import {
   effectiveTarget,
   effectiveTargets,
@@ -223,6 +224,7 @@ export async function memberProgress(
           eq(eventSignUps.memberId, where.memberId),
           isNull(eventSignUps.cancelledAt),
           eq(eventCredits.kind, "attending"),
+          countsTowardProgress,
           gte(events.startsAt, w.start),
           lt(events.startsAt, w.end),
           gt(events.endsAt, now()),
