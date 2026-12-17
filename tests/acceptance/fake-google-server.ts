@@ -30,6 +30,35 @@
 // An event in /__fake/set may also carry id, description and iCalUID; Google
 // reads give them back.
 // Unset, an address has one primary calendar named "Personal" and no events.
+//
+// Drive and Google's file picker (shared files). Drive files are kept by id,
+// so tests make ids of their own (33 random characters, as Drive's are):
+//   POST /__fake/drive-file {id, name, mimeType?, owner?, anyone?, strangerSees?, trashed?,
+//                            resourceKey?, createdTime?, modifiedTime?, shareable?}
+//        mimeType "application/pdf", owner "owner@example.org", anyone true (anyone with the link can view),
+//        strangerSees "sign-in" | "request-access" (what a signed-out visitor gets when anyone is false),
+//        trashed false, shareable true (false: Google refuses to turn link sharing on)
+//   GET  /__fake/drive-file?id=   the file as kept now (so a test sees "anyone" turn on)
+//   GET  /drive/v3/files/{id}     name, mimeType, resourceKey, owners, createdTime, modifiedTime, trashed;
+//                                 needs a Bearer token the fake issued, or a ?key= (a public file read with an API key)
+//   POST /drive/v3/files/{id}/permissions   {type: "anyone", role: "reader"}; needs a Bearer token; 403 when not shareable
+// A signed-out visitor's view, the pages HQ's link check reads. The app sends reads of drive.google.com and
+// docs.google.com here, as it sends hosts ending in .test to the fake web (the real Host and path arrive):
+//   /file/d/{id}/view|preview, /document/d/{id}/edit, /spreadsheets/d/{id}/edit, /presentation/d/{id}/edit,
+//   /open?id=, /uc?id=
+//   anyone       200 with the file's name as <title> and og:title
+//   not anyone   302 to https://accounts.google.com/v3/signin/identifier, or 403 "You need access" (request-access)
+//   missing or trashed   404
+// Google's browser scripts, which HQ loads from here instead of Google (googleUrl maps their paths):
+//   GET /js/api.js    (apis.google.com/js/api.js)   gapi.load("picker") and google.picker, the file picker
+//   GET /gsi/client   (accounts.google.com/gsi/client)  google.accounts.oauth2.initTokenClient, the sign-in for the picker
+// What the picker does is set by the test in the page's localStorage, key "fake-google", as JSON:
+//   account   who Google has signed in (default: the account HQ suggested with `hint`/`login_hint`)
+//   pick      {id, name, mimeType, url, resourceKey?} the file "chosen"; null or missing: the picker is closed
+//   blocked   true: the browser blocks Google's sign-in window (the token client's error_callback gets popup_failed_to_open)
+// and what happened is in `window.__fakeGoogle` (reset by a reload): tokenRequests [{hint, account, scope}],
+// tokens [string], pickers [{title, token, views}]. A token is `picker-<account>-<8 hex>`, good for userinfo
+// and the Drive routes above, and nothing else, so no database or server state is needed.
 import {
   createServer,
   type IncomingMessage,
@@ -106,8 +135,109 @@ async function readBody(req: IncomingMessage): Promise<string> {
 
 function bearerAddress(req: IncomingMessage): string | null {
   const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
-  return token ? (accessTokens.get(token) ?? null) : null;
+  if (!token) return null;
+  // A token the fake picker's sign-in made in the browser (see the header).
+  const picked = /^picker-(.+)-[0-9a-f]{8}$/.exec(token)?.[1];
+  return accessTokens.get(token) ?? picked ?? null;
 }
+
+type DriveFile = {
+  id: string;
+  name: string;
+  mimeType: string;
+  owner: string;
+  anyone: boolean;
+  strangerSees: "sign-in" | "request-access";
+  trashed: boolean;
+  resourceKey?: string;
+  createdTime: string;
+  modifiedTime: string;
+  shareable: boolean;
+};
+const driveFiles = new Map<string, DriveFile>();
+
+const STRANGER_PATH =
+  /^\/(?:file\/d|document\/d|spreadsheets\/d|presentation\/d)\/([^/]+)\/(?:view|preview|edit)$/;
+
+const PICKER_SCRIPTS = `
+(() => {
+  const config = () => {
+    try { return JSON.parse(localStorage.getItem("fake-google") || "{}"); } catch { return {}; }
+  };
+  const log = (window.__fakeGoogle = window.__fakeGoogle || { tokenRequests: [], tokens: [], pickers: [] });
+  window.google = window.google || {};
+  window.gapi = window.gapi || {};
+  const random8 = () => Math.random().toString(16).slice(2, 10).padEnd(8, "0");
+
+  google.accounts = google.accounts || {};
+  google.accounts.oauth2 = {
+    initTokenClient(options) {
+      return {
+        requestAccessToken(overrides = {}) {
+          const settings = config();
+          if (settings.blocked) {
+            if (options.error_callback) options.error_callback({ type: "popup_failed_to_open" });
+            return;
+          }
+          const hint = overrides.hint || overrides.login_hint || options.hint || options.login_hint || "";
+          const account = settings.account || hint;
+          const token = "picker-" + account + "-" + random8();
+          log.tokenRequests.push({ hint, account, scope: options.scope });
+          log.tokens.push(token);
+          setTimeout(() => options.callback({
+            access_token: token, expires_in: 3599, token_type: "Bearer", scope: options.scope,
+          }), 0);
+        },
+      };
+    },
+  };
+
+  gapi.load = (name, options) => {
+    const done = typeof options === "function" ? options : options && options.callback;
+    if (name === "picker") installPicker();
+    if (done) setTimeout(done, 0);
+  };
+
+  function installPicker() {
+    class View { constructor(id) { this.id = id; } }
+    for (const method of ["setIncludeFolders", "setSelectFolderEnabled", "setEnableDrives", "setMimeTypes", "setMode", "setParent", "setOwnedByMe", "setStarred", "setQuery"])
+      View.prototype[method] = function () { return this; };
+    class PickerBuilder {
+      constructor() { this.settings = { views: [] }; }
+      addView(view) { this.settings.views.push(view); return this; }
+      setOAuthToken(token) { this.settings.token = token; return this; }
+      setTitle(title) { this.settings.title = title; return this; }
+      setCallback(callback) { this.settings.callback = callback; return this; }
+      build() {
+        const settings = this.settings;
+        return {
+          setVisible(visible) {
+            if (!visible) return;
+            log.pickers.push({ title: settings.title, token: settings.token, views: settings.views.length });
+            const pick = config().pick;
+            setTimeout(() => settings.callback(pick
+              ? { action: "picked", docs: [pick] }
+              : { action: "cancel" }), 0);
+          },
+          dispose() {},
+        };
+      }
+    }
+    for (const method of ["setAppId", "setDeveloperKey", "setOrigin", "setLocale", "setSize", "enableFeature", "disableFeature", "setSelectableMimeTypes", "setRelayUrl", "setMaxItems"])
+      PickerBuilder.prototype[method] = function () { return this; };
+    google.picker = {
+      Action: { PICKED: "picked", CANCEL: "cancel" },
+      Response: { ACTION: "action", DOCUMENTS: "docs" },
+      Document: { ID: "id", NAME: "name", MIME_TYPE: "mimeType", URL: "url", RESOURCE_KEY: "resourceKey", LAST_EDITED_UTC: "lastEditedUtc" },
+      ViewId: { DOCS: "all", DOCUMENTS: "documents", SPREADSHEETS: "spreadsheets", PRESENTATIONS: "presentations", PDFS: "pdfs", FOLDERS: "folders" },
+      Feature: { SUPPORT_DRIVES: "sdr", MULTISELECT_ENABLED: "multiselect", NAV_HIDDEN: "navhidden" },
+      DocsView: View,
+      View,
+      PickerBuilder,
+    };
+  }
+})();
+`;
 
 const SCOPE_NAMES: Record<string, string> = {
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly":
@@ -136,6 +266,28 @@ createServer(async (req, res) => {
       account(address).mode = mode;
       return send(res, 200, {});
     }
+    if (path === "/__fake/drive-file" && method === "POST") {
+      const given = JSON.parse(await readBody(req));
+      const now = new Date().toISOString();
+      driveFiles.set(given.id, {
+        mimeType: "application/pdf",
+        owner: "owner@example.org",
+        anyone: true,
+        strangerSees: "sign-in",
+        trashed: false,
+        createdTime: now,
+        modifiedTime: now,
+        shareable: true,
+        ...given,
+      });
+      return send(res, 200, {});
+    }
+    if (path === "/__fake/drive-file" && method === "GET")
+      return send(
+        res,
+        200,
+        driveFiles.get(url.searchParams.get("id") ?? "") ?? null,
+      );
     const asked = url.searchParams.get("address") ?? "";
     if (path === "/__fake/auth-requests")
       return send(res, 200, account(asked).authRequests);
@@ -254,6 +406,91 @@ createServer(async (req, res) => {
         email: address,
         email_verified: true,
         name: nameOf(address),
+      });
+    }
+
+    // ---- Google's browser scripts (the file picker and its sign-in)
+    if (path === "/js/api.js" || path === "/gsi/client") {
+      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
+      return void res.end(PICKER_SCRIPTS);
+    }
+
+    // ---- Drive: what a signed-out visitor sees
+    const stranger =
+      STRANGER_PATH.exec(path)?.[1] ??
+      (path === "/open" || path === "/uc"
+        ? url.searchParams.get("id")
+        : undefined);
+    if (stranger !== undefined && method === "GET") {
+      const file = driveFiles.get(stranger ?? "");
+      if (!file || file.trashed) {
+        res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
+        return void res.end(
+          "<!doctype html><title>Not Found</title><p>Sorry, the file you have requested does not exist.</p>",
+        );
+      }
+      if (file.anyone) {
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        return void res.end(
+          `<!doctype html><html><head><meta charset="utf-8"><title>${escape(file.name)} - Google Drive</title><meta property="og:title" content="${escape(file.name)}"><meta property="og:site_name" content="Google Drive"></head><body><p>${escape(file.name)}</p></body></html>`,
+        );
+      }
+      if (file.strangerSees === "request-access") {
+        res.writeHead(403, { "content-type": "text/html; charset=utf-8" });
+        return void res.end(
+          "<!doctype html><title>Google Drive - Access Denied</title><h1>You need access</h1><p>Request access, or switch to an account with access.</p>",
+        );
+      }
+      res.writeHead(302, {
+        location: "https://accounts.google.com/v3/signin/identifier",
+      });
+      return void res.end();
+    }
+
+    // ---- Drive: the API
+    const driveMatch = /^\/drive\/v3\/files\/([^/]+)(\/permissions)?$/.exec(
+      path,
+    );
+    if (driveMatch) {
+      const file = driveFiles.get(decodeURIComponent(driveMatch[1]!));
+      const signedIn = bearerAddress(req);
+      if (driveMatch[2]) {
+        if (!signedIn) return send(res, 401, { error: "unauthorized" });
+        if (!file || method !== "POST")
+          return send(res, 404, {
+            error: { code: 404, message: "File not found." },
+          });
+        if (!file.shareable)
+          return send(res, 403, {
+            error: {
+              code: 403,
+              message:
+                "The user does not have sufficient permissions for this file.",
+            },
+          });
+        file.anyone = true;
+        return send(res, 200, {
+          id: "anyoneWithLink",
+          type: "anyone",
+          role: "reader",
+        });
+      }
+      if (!signedIn && !url.searchParams.has("key"))
+        return send(res, 401, { error: "unauthorized" });
+      if (!file)
+        return send(res, 404, {
+          error: { code: 404, message: "File not found." },
+        });
+      return send(res, 200, {
+        id: file.id,
+        name: file.name,
+        mimeType: file.mimeType,
+        ...(file.resourceKey ? { resourceKey: file.resourceKey } : {}),
+        owners: [{ emailAddress: file.owner }],
+        createdTime: file.createdTime,
+        modifiedTime: file.modifiedTime,
+        trashed: file.trashed,
+        webViewLink: `https://drive.google.com/file/d/${file.id}/view`,
       });
     }
 

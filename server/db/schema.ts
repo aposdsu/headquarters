@@ -1481,6 +1481,45 @@ export const calendars = pgTable(
   ],
 );
 
+/** The calendar view a member used last, for each kind of screen. */
+export const memberCalendarViews = pgTable(
+  "member_calendar_views",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // "phone", or "large" for tablets and desktops.
+    screen: text("screen").notNull(),
+    // "list", "day", "week" (large screens only) or "month".
+    view: text("view").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.screen] }),
+    check(
+      "member_calendar_views_screen",
+      sql`${t.screen} in ('phone', 'large')`,
+    ),
+    check(
+      "member_calendar_views_view",
+      sql`${t.view} in ('list', 'day', 'week', 'month')`,
+    ),
+  ],
+);
+
+/** A chapter calendar a member hid from their own views. Nothing changes in Google. */
+export const hiddenChapterCalendars = pgTable(
+  "hidden_chapter_calendars",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
+);
+
 /** Where an event happens: a place or address as typed, or a call link, with an optional note. */
 export type EventLocation = { text: string; note: string | null };
 
@@ -1780,6 +1819,44 @@ export const linkReads = pgTable(
       .$defaultFn(now),
   },
   (t) => [index("link_reads_member_idx").on(t.memberId, t.readAt)],
+);
+
+/**
+ * A file in Shared files: a link to a Drive file, or to any page or file
+ * somewhere else, that anyone can open. HQ keeps only what it needs to list
+ * and open it, never the file itself or any Google permission.
+ */
+export const sharedFiles = pgTable(
+  "shared_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // What makes two links the same file: a Drive file's id, else the address
+    // without its #fragment. A file is in the list once.
+    key: text("key").notNull().unique(),
+    // Where it opens.
+    url: text("url").notNull(),
+    // Its name in HQ, which the officer may change from the title.
+    name: text("name").notNull(),
+    // What the page or file called itself when it was added.
+    title: text("title").notNull(),
+    // One of FILE_KINDS (server/shared-files/kinds.ts).
+    kind: text("kind").notNull(),
+    // The address's host without "www.", such as "drive.google.com".
+    site: text("site").notNull(),
+    // For a Drive file: its id and resource key, and its dates in Drive.
+    driveFileId: text("drive_file_id"),
+    resourceKey: text("resource_key"),
+    fileCreatedAt: timestamp("file_created_at", { withTimezone: true }),
+    fileModifiedAt: timestamp("file_modified_at", { withTimezone: true }),
+    addedByMemberId: uuid("added_by_member_id")
+      .notNull()
+      .references(() => members.id),
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("shared_files_added_idx").on(t.addedAt)],
 );
 
 // Money. Every amount is US dollars in whole cents, so nothing is lost to
