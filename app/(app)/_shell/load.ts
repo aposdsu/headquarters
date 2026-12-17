@@ -54,6 +54,8 @@ export type Shell = {
   permissionsHref?: string;
   /** Whether "Report a bug" shows in the menu. */
   bugReports: boolean;
+  /** Whether Search offers announcements. */
+  announcements: boolean;
   member: { name: string; initials: string; email: string };
   /** The bell: how many notifications are new, or null with the feature off (no bell). */
   notifications: { count: number } | null;
@@ -129,6 +131,7 @@ export async function loadShell(): Promise<Shell | null> {
         permissionsHref: `/members/${actor.memberId}/permissions`,
       }),
     bugReports: on.has("bug-reports"),
+    announcements: on.has("announcements"),
     member: {
       name: memberName(member),
       initials: memberInitials(member),
@@ -163,6 +166,7 @@ export async function loadSystemShell(email: string): Promise<Shell> {
     testing: [],
     profileOn: false,
     bugReports: false,
+    announcements: false,
     member: { name: "System admin", initials: "SA", email },
     notifications: null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
