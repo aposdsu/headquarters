@@ -373,7 +373,8 @@ export function MoreActions({ event }: { event: LifecycleEvent }) {
   const { ask, busy, dialog } = useEventLifecycle(event);
   return (
     <>
-      <DropdownMenu>
+      {/* Not modal: a modal menu hides the rest of the page from screen readers. */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button className="w-full" busy={busy !== null}>
             <Ellipsis aria-hidden />
