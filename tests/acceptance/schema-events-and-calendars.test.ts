@@ -1279,3 +1279,28 @@ describe("Extra credit for chairs", () => {
     }
   });
 });
+
+describe("Typed check-in code", () => {
+  const event = (extra: Record<string, unknown> = {}) => ({
+    title: unique("Event"),
+    starts_at: "2100-01-01T10:00:00Z",
+    ends_at: "2100-01-01T11:00:00Z",
+    ...extra,
+  });
+
+  it("Confirm an event doesn't offer a typed check-in code unless told to", async () => {
+    expect((await insert(c, "events", event())).offers_typed_code).toBe(false);
+  });
+
+  it("Confirm an event can offer a typed check-in code", async () => {
+    expect(
+      await tryInsert(c, "events", event({ offers_typed_code: true })),
+    ).toBeNull();
+  });
+
+  it("Confirm an event must say whether it offers a typed check-in code", async () => {
+    expect(
+      await tryInsert(c, "events", event({ offers_typed_code: null })),
+    ).toBe(NOT_NULL);
+  });
+});

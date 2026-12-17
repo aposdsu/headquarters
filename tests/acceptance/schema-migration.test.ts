@@ -55,7 +55,12 @@ const NEW_TABLES = [
 ];
 
 const NEW_COLUMNS: Record<string, string[]> = {
-  events: ["closed_by_member_id", "guest_answers_read_at", "link_id"],
+  events: [
+    "closed_by_member_id",
+    "guest_answers_read_at",
+    "link_id",
+    "offers_typed_code",
+  ],
   credits: ["event_id", "source"],
   event_check_ins: ["photo_file_id"],
   calendars: [
