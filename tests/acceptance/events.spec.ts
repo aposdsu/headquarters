@@ -5,9 +5,16 @@ import { eq, inArray } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { events, eventSignUps, members } from "../../server/db/schema.ts";
+import {
+  events,
+  eventSignUps,
+  members,
+  notifications,
+  storedFiles,
+} from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { createEvent, updateEvent } from "../../server/actions/events.ts";
+import { getEvent } from "../../server/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../../server/chapter-time.ts";
 import { now } from "../../server/clock.ts";
@@ -1170,6 +1177,638 @@ test.describe("Repeating events", () => {
       await page.goto(`/events/${id}/edit`);
       await heading("Edit event");
       await expect(label()).toHaveCount(0);
+    }
+  });
+});
+
+// ---- cancelling and deleting an event -------------------------------------------
+//
+// What these tests expect on the event page and the edit form (assumed where
+// the design gives no exact accessible name):
+// - on the event page the organiser's "More actions" button (a menu button)
+//   opens a menu with the menu items "Cancel event…" and "Delete event…"; a
+//   cancelled event's menu has only "Delete event…". On the edit form the same
+//   two are buttons at the bottom of the main column;
+// - the dialogs are named by their title ("Cancel this event?", "Delete this
+//   event?"); the cancel dialog has a field labelled "Message"; a series adds
+//   a radio group of "This event", "This and following events" and "All
+//   events" (This event chosen), as "Change which events?" does;
+// - the cancel dialog's box says "3 people are told" and lists the first
+//   people's names; the delete dialog's box has one row per change: "3 members
+//   lose their spot", "3 members get a notification in HQ" (with "And by email
+//   or push, if they turned it on." under it) and "2 files are deleted", each
+//   left out when it doesn't apply;
+// - "Cancel it instead" is a link or button inside the delete dialog;
+// - a cancelled event shows the label "Cancelled" under its title and a flash
+//   "<name> cancelled this event on <Wed, Dec 16>." with the message in quotes.
+
+test.describe("Cancelling and deleting an event", () => {
+  const CANCEL = "Cancel event…";
+  const DELETE = "Delete event…";
+  /** Server-side actions this ticket adds, loaded late so this file still compiles before they exist. */
+  const lifecycle = async () =>
+    (await import("../../server/actions/events.ts")) as unknown as Record<
+      string,
+      (...args: unknown[]) => Promise<{ ok: boolean; data?: unknown }>
+    >;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const read = async (id: string) => (await getEvent(getDb(), id)) as any;
+
+  const today = async () => {
+    const { timeZone } = await getChapterSettings(getDb());
+    return formatChapterTime(now(), timeZone, "EEE, MMM d");
+  };
+
+  type Made = {
+    id: string;
+    title: string;
+    t: string;
+    going: { id: string; lastName: string; email: string }[];
+  };
+
+  /** An event of the seeded executive board member, with people on its list. */
+  async function makeEventWith(
+    options: {
+      going?: number;
+      left?: number;
+      files?: number;
+      chairIds?: string[];
+    } = {},
+  ): Promise<Made> {
+    const base = await makeSignUpEvent(
+      options.chairIds ? { chairIds: options.chairIds } : {},
+    );
+    const people = async (n: number, kind: string) =>
+      Promise.all(
+        Array.from({ length: n }, async (_, i) => {
+          const lastName = `${kind}${i}${base.t}`;
+          const m = await makeMember({ lastName, signIn: true });
+          return { id: m.id, lastName, email: m.email };
+        }),
+      );
+    const going = await people(options.going ?? 0, "Going");
+    const left = await people(options.left ?? 0, "Left");
+    const db = getDb();
+    const rows = [...going, ...left].map((p) => ({
+      eventId: base.id,
+      memberId: p.id,
+      ...(left.includes(p) ? { cancelledAt: new Date() } : {}),
+    }));
+    if (rows.length) await db.insert(eventSignUps).values(rows);
+    const files = options.files ?? 0;
+    for (let i = 0; i < files + 1; i++) {
+      await db.insert(storedFiles).values({
+        key: `files/${randomUUID()}`,
+        bucket: "e2e",
+        kind: "event-file",
+        size: 1000,
+        contentType: "image/png",
+        confirmedAt: new Date(),
+        belongsToType: "event",
+        belongsToId: base.id,
+        // One more than asked for was already removed, and isn't counted.
+        ...(i === files
+          ? { deletedAt: new Date(), deleteReason: "Removed by an organiser" }
+          : {}),
+      });
+    }
+    return { ...base, going };
+  }
+
+  /** Three Tuesdays in March 2030 (the 5th, 12th and 19th), in date order. */
+  async function makeSeriesEvent() {
+    const t = tag();
+    const service = await makeRequirementNamed(`Service ${t}`);
+    const title = `Cancel series ${t}`;
+    const made = await createEvent(
+      getDb(),
+      { memberId: await execId() },
+      {
+        title,
+        starts: "2030-03-05T18:00",
+        ends: "2030-03-05T20:00",
+        attendCredit: [{ requirementId: service, credit: "1h" }],
+        repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 3 } },
+      },
+    );
+    if (!made.ok) throw new Error(JSON.stringify(made));
+    const rows = await getDb()
+      .select()
+      .from(events)
+      .where(eq(events.title, title));
+    return {
+      title,
+      ids: rows
+        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+        .map((r) => r.id),
+    };
+  }
+
+  const dialogNamed = (page: Page, name: string) =>
+    page.getByRole("dialog", { name });
+
+  /** Opens the event page's More actions menu and presses one of its items. */
+  async function chooseFromMenu(page: Page, item: string) {
+    await click(
+      page
+        .getByRole("button", { name: "More actions" })
+        .filter({ visible: true })
+        .first(),
+    );
+    await click(page.getByRole("menuitem", { name: item }));
+  }
+  async function openFromPage(page: Page, id: string, item: string) {
+    await page.goto(`/events/${id}`);
+    await chooseFromMenu(page, item);
+  }
+  async function openFromForm(page: Page, id: string, item: string) {
+    await page.goto(`/events/${id}/edit`);
+    await click(page.getByRole("button", { name: item, exact: true }));
+  }
+  const cancelledLabel = (page: Page) =>
+    MAIN(page)
+      .getByText("Cancelled", { exact: true })
+      .filter({ visible: true })
+      .first();
+  const toast = (page: Page, text: string) =>
+    page.getByText(text, { exact: true }).filter({ visible: true }).first();
+
+  test("Confirm Cancel event… asks first who is told and for an optional message, offers Keep event and never a plain Cancel, and Keep event leaves the event as it was", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 3, left: 1 });
+    await openFromPage(page, ev.id, CANCEL);
+
+    const dialog = dialogNamed(page, "Cancel this event?");
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText(
+        "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up gets an email.",
+      ),
+    ).toBeVisible();
+    await expect(dialog.getByLabel("Message")).toBeVisible();
+    await expect(dialog.getByText("Added to the email.")).toBeVisible();
+    // The person who cancelled their sign-up isn't told.
+    await expect(dialog.getByText("3 people are told")).toBeVisible();
+    for (const p of ev.going) {
+      await expect(dialog.getByText(p.lastName).first()).toBeVisible();
+    }
+    await expect(dialog.getByRole("radio")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: "Cancel event", exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Keep event", exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Cancel", exact: true }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "cancel-event-dialog");
+
+    await click(dialog.getByRole("button", { name: "Keep event" }));
+    await expect(dialog).toHaveCount(0);
+    expect((await read(ev.id)).cancelled).toBeNull();
+    await expect(cancelledLabel(page)).toHaveCount(0);
+  });
+
+  test("Confirm cancelling an event keeps it, marks it Cancelled with who cancelled it, when and the message, says emails are on their way, and takes away signing up, notes and Cancel event…", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 2 });
+    await openFromPage(page, ev.id, CANCEL);
+
+    const dialog = dialogNamed(page, "Cancel this event?");
+    await dialog.getByLabel("Message").fill("Rain moved us indoors");
+    await click(
+      dialog.getByRole("button", { name: "Cancel event", exact: true }),
+    );
+    await expect(
+      toast(page, "Cancelled. Emails are on their way."),
+    ).toBeVisible();
+
+    await expect(cancelledLabel(page)).toBeVisible();
+    await expect(
+      MAIN(page)
+        .getByText(`Avery Lin cancelled this event on ${await today()}`)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await expect(
+      MAIN(page)
+        .getByText(/["“]Rain moved us indoors["”]/)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: ev.title, level: 1 }),
+    ).toBeVisible();
+    for (const name of ["Sign up", "Cancel sign-up", "Add a note"]) {
+      await expect(control(page, name).filter({ visible: true })).toHaveCount(
+        0,
+      );
+    }
+    // The event is still there, and its list too.
+    for (const p of ev.going) {
+      await expect(rowFor(page, p.lastName)).toHaveCount(1);
+    }
+    await shot(page, testInfo, "cancelled-event-organiser");
+
+    const stored = await read(ev.id);
+    expect(stored.cancelled).toMatchObject({
+      byId: await execId(),
+      message: "Rain moved us indoors",
+    });
+    expect(stored.signedUpIds).toHaveLength(2);
+
+    // A cancelled event's menu has only Delete event….
+    await click(
+      page
+        .getByRole("button", { name: "More actions" })
+        .filter({ visible: true })
+        .first(),
+    );
+    await expect(page.getByRole("menuitem", { name: DELETE })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: CANCEL })).toHaveCount(0);
+  });
+
+  test("Confirm a member who was signed up sees a cancelled event marked Cancelled with who cancelled it and why, and has no sign-up, note, cancel or delete controls", async ({
+    browser,
+  }, testInfo) => {
+    const ev = await makeEventWith();
+    const { member, context, page } = await asNewMember(browser, {
+      lastName: `Told${ev.t}`,
+    });
+    try {
+      await getDb()
+        .insert(eventSignUps)
+        .values({ eventId: ev.id, memberId: member.id });
+      const cancelled = await (
+        await lifecycle()
+      ).cancelEvent!(
+        getDb(),
+        { memberId: await execId() },
+        { id: ev.id, message: "The venue closed" },
+      );
+      expect(cancelled.ok, JSON.stringify(cancelled)).toBe(true);
+
+      await page.goto(`/events/${ev.id}`);
+      await expect(cancelledLabel(page)).toBeVisible();
+      await expect(
+        MAIN(page)
+          .getByText(`Avery Lin cancelled this event on ${await today()}`)
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
+      await expect(
+        MAIN(page)
+          .getByText(/["“]The venue closed["”]/)
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
+      for (const name of [
+        "Sign up",
+        "Cancel sign-up",
+        "Add a note",
+        "Edit note",
+        "Edit event",
+        CANCEL,
+        DELETE,
+      ]) {
+        await expect(control(page, name).filter({ visible: true })).toHaveCount(
+          0,
+        );
+      }
+      await shot(page, testInfo, "cancelled-event-member");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("Confirm Delete event… asks first what will change: who loses their spot, who is notified and how many files go, with Cancel it instead, and Cancel changes nothing", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 3, left: 1, files: 2 });
+    await openFromPage(page, ev.id, DELETE);
+
+    const dialog = dialogNamed(page, "Delete this event?");
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText(
+        "This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification.",
+      ),
+    ).toBeVisible();
+    // Only the three still signed up, and only the two files not already gone.
+    await expect(dialog.getByText(/3 members.* lose their spot/)).toBeVisible();
+    await expect(
+      dialog.getByText("3 members get a notification in HQ"),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText("And by email or push, if they turned it on."),
+    ).toBeVisible();
+    await expect(dialog.getByText("2 files are deleted")).toBeVisible();
+    await expect(
+      dialog.getByText(
+        "To keep it in HQ and email everyone signed up, cancel it instead.",
+      ),
+    ).toBeVisible();
+    await expect(control(dialog, "Cancel it instead")).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Delete event", exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Cancel", exact: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "delete-event-dialog");
+
+    // Nothing has happened yet, and Cancel keeps it.
+    expect(await read(ev.id)).not.toBeNull();
+    await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
+    await expect(dialog).toHaveCount(0);
+    expect(await read(ev.id)).not.toBeNull();
+    expect(
+      await getDb()
+        .select()
+        .from(eventSignUps)
+        .where(eq(eventSignUps.eventId, ev.id)),
+    ).toHaveLength(4);
+  });
+
+  test("Confirm the delete dialog's Cancel it instead link swaps it for the cancel dialog, which cancels the event", async ({
+    context,
+    page,
+  }) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 2 });
+    await openFromPage(page, ev.id, DELETE);
+    const del = dialogNamed(page, "Delete this event?");
+    await click(control(del, "Cancel it instead"));
+    await expect(del).toHaveCount(0);
+    const dialog = dialogNamed(page, "Cancel this event?");
+    await expect(dialog).toBeVisible();
+    await click(
+      dialog.getByRole("button", { name: "Cancel event", exact: true }),
+    );
+    await expect(
+      toast(page, "Cancelled. Emails are on their way."),
+    ).toBeVisible();
+    expect((await read(ev.id)).cancelled).not.toBeNull();
+  });
+
+  test("Confirm deleting an event removes it and its list and files, opens the Events page with Deleted. Everyone signed up was notified., and the members who were signed up (not those who had cancelled) get a notification in HQ", async ({
+    browser,
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 2, left: 1, files: 1 });
+    await openFromPage(page, ev.id, DELETE);
+    const dialog = dialogNamed(page, "Delete this event?");
+    await click(
+      dialog.getByRole("button", { name: "Delete event", exact: true }),
+    );
+
+    await expect(page).toHaveURL(/\/events$/);
+    await expect(
+      toast(page, "Deleted. Everyone signed up was notified."),
+    ).toBeVisible();
+    await shot(page, testInfo, "event-deleted");
+
+    expect(await read(ev.id)).toBeNull();
+    expect(
+      await getDb()
+        .select()
+        .from(eventSignUps)
+        .where(eq(eventSignUps.eventId, ev.id)),
+    ).toHaveLength(0);
+    const files = await getDb()
+      .select()
+      .from(storedFiles)
+      .where(eq(storedFiles.belongsToId, ev.id));
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) expect(f.deletedAt).not.toBeNull();
+    const response = await page.goto(`/events/${ev.id}`);
+    expect(response?.status()).toBe(404);
+
+    const told = await getDb()
+      .select()
+      .from(notifications)
+      .where(eq(notifications.kind, "event-deleted"));
+    const mine = told.filter((n) =>
+      n.key.startsWith(`event-deleted:${ev.id}:`),
+    );
+    expect(mine.map((n) => n.memberId).sort()).toEqual(
+      ev.going.map((p) => p.id).sort(),
+    );
+
+    // One of them reads it on the Notifications page.
+    const reader = await browser.newContext();
+    try {
+      await signIn(reader, ev.going[0]!.email);
+      const readerPage = await reader.newPage();
+      await readerPage.goto("/notifications");
+      await expect(
+        MAIN(readerPage)
+          .getByText(
+            `${ev.title} on Sat, Mar 2 was deleted. You're no longer signed up.`,
+          )
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
+    } finally {
+      await reader.close();
+    }
+  });
+
+  test("Confirm deleting an event nobody is signed up for says only Deleted. and the dialog lists no spots or notifications", async ({
+    context,
+    page,
+  }) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith();
+    await openFromPage(page, ev.id, DELETE);
+    const dialog = dialogNamed(page, "Delete this event?");
+    await expect(dialog.getByText(/lose their spot/)).toHaveCount(0);
+    await expect(dialog.getByText(/get a notification/)).toHaveCount(0);
+    await expect(dialog.getByText(/files? (is|are) deleted/)).toHaveCount(0);
+    await click(
+      dialog.getByRole("button", { name: "Delete event", exact: true }),
+    );
+    await expect(page).toHaveURL(/\/events$/);
+    await expect(toast(page, "Deleted.")).toBeVisible();
+    expect(await read(ev.id)).toBeNull();
+  });
+
+  test("Confirm the edit form ends with danger buttons Cancel event… and Delete event… that open the same confirmations, and each can be completed from there", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const first = await makeEventWith({ going: 2 });
+    await page.goto(`/events/${first.id}/edit`);
+    await expect(
+      page.getByRole("button", { name: CANCEL, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: DELETE, exact: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "edit-form-cancel-delete");
+
+    await click(page.getByRole("button", { name: CANCEL, exact: true }));
+    const cancel = dialogNamed(page, "Cancel this event?");
+    await expect(cancel).toBeVisible();
+    await click(cancel.getByRole("button", { name: "Keep event" }));
+    await expect(cancel).toHaveCount(0);
+    await click(page.getByRole("button", { name: DELETE, exact: true }));
+    const del = dialogNamed(page, "Delete this event?");
+    await expect(del).toBeVisible();
+    await expect(del.getByText(/2 members.* lose their spot/)).toBeVisible();
+    await click(del.getByRole("button", { name: "Cancel", exact: true }));
+    await expect(del).toHaveCount(0);
+    expect((await read(first.id)).cancelled).toBeNull();
+
+    await click(page.getByRole("button", { name: CANCEL, exact: true }));
+    await click(
+      cancel.getByRole("button", { name: "Cancel event", exact: true }),
+    );
+    await expect(
+      toast(page, "Cancelled. Emails are on their way."),
+    ).toBeVisible();
+    expect((await read(first.id)).cancelled).not.toBeNull();
+
+    const second = await makeEventWith({ going: 1 });
+    await openFromForm(page, second.id, DELETE);
+    await click(
+      dialogNamed(page, "Delete this event?").getByRole("button", {
+        name: "Delete event",
+        exact: true,
+      }),
+    );
+    await expect(page).toHaveURL(/\/events$/);
+    await expect(
+      toast(page, "Deleted. Everyone signed up was notified."),
+    ).toBeVisible();
+    expect(await read(second.id)).toBeNull();
+  });
+
+  test("Confirm cancelling a date of a series asks which events with This event chosen, and This and following events cancels that date and the later ones", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const { ids } = await makeSeriesEvent();
+    await openFromPage(page, ids[1]!, CANCEL);
+
+    const dialog = dialogNamed(page, "Cancel this event?");
+    await expect(dialog.getByRole("radio")).toHaveCount(3);
+    await expect(
+      dialog.getByRole("radio", { name: /^This event/ }),
+    ).toBeChecked();
+    await expect(
+      dialog.getByRole("radio", { name: /^This and following events/ }),
+    ).not.toBeChecked();
+    await expect(
+      dialog.getByRole("radio", { name: /^All events/ }),
+    ).not.toBeChecked();
+    await shot(page, testInfo, "cancel-series-dialog");
+
+    await click(
+      dialog.getByRole("radio", { name: /^This and following events/ }),
+    );
+    await click(
+      dialog.getByRole("button", { name: "Cancel event", exact: true }),
+    );
+    await expect(
+      toast(page, "Cancelled. Emails are on their way."),
+    ).toBeVisible();
+    expect((await read(ids[0]!)).cancelled).toBeNull();
+    expect((await read(ids[1]!)).cancelled).not.toBeNull();
+    expect((await read(ids[2]!)).cancelled).not.toBeNull();
+  });
+
+  test("Confirm deleting a date of a series asks which events, and All events deletes every date while This event, the default, deletes only that one", async ({
+    context,
+    page,
+  }) => {
+    await signIn(context, SEEDED.exec);
+    const { ids } = await makeSeriesEvent();
+    await openFromPage(page, ids[2]!, DELETE);
+    const one = dialogNamed(page, "Delete this event?");
+    await expect(one.getByRole("radio")).toHaveCount(3);
+    await expect(one.getByRole("radio", { name: /^This event/ })).toBeChecked();
+    await click(one.getByRole("button", { name: "Delete event", exact: true }));
+    await expect(page).toHaveURL(/\/events$/);
+    expect(await read(ids[2]!)).toBeNull();
+    expect(await read(ids[0]!)).not.toBeNull();
+    expect(await read(ids[1]!)).not.toBeNull();
+
+    await openFromPage(page, ids[0]!, DELETE);
+    const all = dialogNamed(page, "Delete this event?");
+    await click(all.getByRole("radio", { name: /^All events/ }));
+    await click(all.getByRole("button", { name: "Delete event", exact: true }));
+    await expect(page).toHaveURL(/\/events$/);
+    expect(await read(ids[0]!)).toBeNull();
+    expect(await read(ids[1]!)).toBeNull();
+  });
+
+  test("Confirm a member who isn't the organiser, a chair or an admin never sees Cancel event… or Delete event…, and an event's chair does", async ({
+    browser,
+  }, testInfo) => {
+    const chairMember = await makeMember({
+      lastName: `Chair${tag()}`,
+      signIn: true,
+    });
+    const ev = await makeEventWith({ going: 1, chairIds: [chairMember.id] });
+    const stranger = await asNewMember(browser, { lastName: `Plain${ev.t}` });
+    const chairContext = await browser.newContext();
+    await signIn(chairContext, chairMember.email);
+    const chairPage = await chairContext.newPage();
+    try {
+      for (const path of [`/events/${ev.id}`, `/events/${ev.id}/edit`]) {
+        await stranger.page.goto(path);
+        for (const name of [CANCEL, DELETE]) {
+          await expect(
+            control(stranger.page, name).filter({ visible: true }),
+          ).toHaveCount(0);
+        }
+      }
+      // Even the page's More actions menu, if there is one, has neither.
+      await stranger.page.goto(`/events/${ev.id}`);
+      const more = stranger.page
+        .getByRole("button", { name: "More actions" })
+        .filter({ visible: true });
+      if (await more.count()) {
+        await click(more.first());
+        await expect(
+          stranger.page.getByRole("menuitem", { name: CANCEL }),
+        ).toHaveCount(0);
+        await expect(
+          stranger.page.getByRole("menuitem", { name: DELETE }),
+        ).toHaveCount(0);
+      }
+      await shot(stranger.page, testInfo, "event-page-no-cancel-delete");
+
+      await chairPage.goto(`/events/${ev.id}`);
+      await click(
+        chairPage
+          .getByRole("button", { name: "More actions" })
+          .filter({ visible: true })
+          .first(),
+      );
+      await expect(
+        chairPage.getByRole("menuitem", { name: CANCEL }),
+      ).toBeVisible();
+      await expect(
+        chairPage.getByRole("menuitem", { name: DELETE }),
+      ).toBeVisible();
+    } finally {
+      await stranger.context.close();
+      await chairContext.close();
     }
   });
 });
