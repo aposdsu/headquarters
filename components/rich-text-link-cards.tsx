@@ -140,6 +140,9 @@ export function useLinkCards(
       if (block.nextSibling !== card.host) block.after(card.host);
       keep.push(card);
     }
+    // Links in text being edited are words, not tab stops: the caret moves
+    // through them. (The sanitiser drops the attribute when it's saved.)
+    for (const a of el.querySelectorAll("a")) a.tabIndex = -1;
     // So the caret can always get under the last card.
     const last = el.lastChild;
     if (last instanceof HTMLElement && last.dataset.linkCard !== undefined) {
@@ -211,7 +214,9 @@ export function useLinkCards(
   /** Cards for the links a saved text already marks, as it opens. */
   const open = useCallback(() => {
     const el = area.current;
-    if (!el || !readPreview) return;
+    if (!el) return;
+    place();
+    if (!readPreview) return;
     for (const anchor of el.querySelectorAll<HTMLAnchorElement>(
       "a[data-preview]",
     )) {
@@ -219,7 +224,7 @@ export function useLinkCards(
         anchor.removeAttribute("data-preview");
       } else attach(anchor, null, false);
     }
-  }, [area, attach, readPreview]);
+  }, [area, attach, place, readPreview]);
 
   /** Handles a pasted link; false when the paste isn't one. */
   const paste = useCallback(

@@ -173,10 +173,16 @@ export function LinkPreviewCard({ preview }: { preview: LinkPreview }) {
       href={preview.url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`${preview.title}, ${preview.site}, opens in a new tab`}
       className={cn(BOX, "block no-underline hover:bg-canvas-subtle")}
     >
-      <Contents preview={preview} />
+      {/* The link's name is its title and site; it's text rather than an
+          aria-label so the words on the card never contradict it. */}
+      <span className="sr-only">
+        {preview.title}, {preview.site}, opens in a new tab
+      </span>
+      <div aria-hidden>
+        <Contents preview={preview} />
+      </div>
     </a>
   );
 }
