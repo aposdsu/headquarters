@@ -30,6 +30,8 @@ export type ChapterSettings = {
   calendarEmail: string | null;
   /** The name app email is sent from, or null for the app's name. */
   senderName: string | null;
+  /** The Venmo account members pay store orders to, such as "@chapter". */
+  venmoAccount: string | null;
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
@@ -44,6 +46,7 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   sendingEmail: null,
   calendarEmail: null,
   senderName: null,
+  venmoAccount: null,
 };
 
 export type ChapterSettingName = keyof ChapterSettings;
@@ -59,6 +62,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   sendingEmail: "sending account",
   calendarEmail: "calendar account",
   senderName: "sender name",
+  venmoAccount: "Venmo account",
 };
 
 function isTimeZone(value: string): boolean {
@@ -99,6 +103,16 @@ export const chapterSettingsSchema = z.object({
   sendingEmail: email.nullable(),
   calendarEmail: email.nullable(),
   senderName: z.string().trim().min(1).max(80).nullable(),
+  // Venmo usernames are 5 to 30 letters, numbers, hyphens and underscores.
+  venmoAccount: z
+    .string()
+    .trim()
+    // Placeholder copy, not yet worded by the designer.
+    .regex(
+      /^@[A-Za-z0-9_-]{5,30}$/,
+      "Enter the Venmo account, starting with @.",
+    )
+    .nullable(),
 }) satisfies z.ZodType<ChapterSettings>;
 
 /** The chapter's settings, with the default for each one it hasn't saved. */

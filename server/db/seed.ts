@@ -304,6 +304,7 @@ export async function seed(
       { name: "name", value: "Chapter" },
       { name: FINISHED_ROW, value: SEEDED_AT.toISOString() },
       { name: TREASURER_ROW, value: seedPositions.treasurer.id },
+      { name: "venmoAccount", value: "@chapter-store" },
     ]);
     await tx.insert(terms).values(Object.values(seededTerms));
     await tx.insert(accountTypes).values(Object.values(seedAccountTypes));

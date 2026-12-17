@@ -1,0 +1,251 @@
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import type { Actor } from "./actions/define.ts";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { now } from "./clock.ts";
+import type { Database } from "./db/index.ts";
+import {
+  storedFiles,
+  storeItems,
+  storeItemSizes,
+  storeOrders,
+  type StoreOrderStatus,
+} from "./db/schema.ts";
+import { isOn } from "./features/check.ts";
+import { loadMemberNames } from "./members/name.ts";
+import { type Access, can, loadAccess } from "./permissions/check.ts";
+import { signDownload } from "./storage/client.ts";
+
+// What the store's pages read: the items, an item, and orders. Amounts are
+// whole cents. The Treasurer is whoever can manage dues and fees; they see
+// hidden items and everyone's orders. While the store switch is off for the
+// reader, every read finds nothing.
+
+const DAY_MS = 86_400_000;
+/** A member's picked-up orders leave their list this long after pickup. */
+const PICKED_UP_SHOWN_DAYS = 30;
+
+export type StoreSize = { size: string; priceCents: number };
+
+export type StoreItem = {
+  id: string;
+  name: string;
+  description: string | null;
+  hidden: boolean;
+  sizes: StoreSize[];
+  photoFileId: string | null;
+  /** A link to the photo for an hour, or null without one. */
+  photoUrl: string | null;
+  hasOrders: boolean;
+};
+
+export type StoreOrder = {
+  id: string;
+  number: number;
+  memberId: string;
+  memberName: string;
+  itemId: string;
+  itemName: string;
+  /** "" for an item with one size only. */
+  size: string;
+  quantity: number;
+  totalCents: number;
+  status: StoreOrderStatus;
+  orderedAt: Date;
+};
+
+/** Whether this member runs the store: adds items and marks orders. */
+export function runsStore(access: Access): boolean {
+  return can(access, "manage-dues-and-fees");
+}
+
+/** The reader's access, or null when the store is off for them. */
+async function storeAccess(db: Database, actor: Actor | null) {
+  if (!actor) return null;
+  const access = await loadAccess(db, actor.memberId);
+  return (await isOn(db, "store", access)) ? access : null;
+}
+
+async function photoUrls(db: Database, fileIds: string[]) {
+  if (fileIds.length === 0) return new Map<string, string>();
+  const files = await db
+    .select({
+      id: storedFiles.id,
+      bucket: storedFiles.bucket,
+      key: storedFiles.key,
+    })
+    .from(storedFiles)
+    .where(
+      and(
+        inArray(storedFiles.id, fileIds),
+        sql`${storedFiles.deletedAt} is null`,
+      ),
+    );
+  const urls = await Promise.all(
+    files.map((f) => signDownload(f.bucket, f.key)),
+  );
+  return new Map(files.map((f, i) => [f.id, urls[i]!]));
+}
+
+async function loadItems(
+  db: Database,
+  where: ReturnType<typeof eq> | undefined,
+): Promise<StoreItem[]> {
+  const items = await db
+    .select({
+      id: storeItems.id,
+      name: storeItems.name,
+      description: storeItems.description,
+      hidden: storeItems.hidden,
+      photoFileId: storeItems.photoFileId,
+      hasOrders: sql<boolean>`exists (select 1 from ${storeOrders} where ${storeOrders.itemId} = ${storeItems.id})`,
+    })
+    .from(storeItems)
+    .where(where)
+    .orderBy(desc(storeItems.createdAt), asc(storeItems.name));
+  if (items.length === 0) return [];
+  const sizes = await db
+    .select()
+    .from(storeItemSizes)
+    .where(
+      inArray(
+        storeItemSizes.itemId,
+        items.map((i) => i.id),
+      ),
+    )
+    .orderBy(asc(storeItemSizes.position));
+  const urls = await photoUrls(
+    db,
+    items.flatMap((i) => i.photoFileId ?? []),
+  );
+  return items.map((i) => ({
+    ...i,
+    sizes: sizes
+      .filter((s) => s.itemId === i.id)
+      .map(({ size, priceCents }) => ({ size, priceCents })),
+    photoUrl: i.photoFileId ? (urls.get(i.photoFileId) ?? null) : null,
+  }));
+}
+
+/** The store's items, newest first; hidden ones only for the Treasurer. */
+export async function listStoreItems(
+  db: Database,
+  actor: Actor | null,
+): Promise<StoreItem[]> {
+  const access = await storeAccess(db, actor);
+  if (!access) return [];
+  return loadItems(
+    db,
+    runsStore(access) ? undefined : eq(storeItems.hidden, false),
+  );
+}
+
+/** One item, or null when it doesn't exist or is hidden from the reader. */
+export async function getStoreItem(
+  db: Database,
+  actor: Actor | null,
+  itemId: string,
+): Promise<StoreItem | null> {
+  const access = await storeAccess(db, actor);
+  if (!access) return null;
+  const [item] = await loadItems(db, eq(storeItems.id, itemId));
+  if (!item || (item.hidden && !runsStore(access))) return null;
+  return item;
+}
+
+async function loadOrders(
+  db: Database,
+  where: ReturnType<typeof and>,
+): Promise<StoreOrder[]> {
+  const rows = await db
+    .select({
+      id: storeOrders.id,
+      number: storeOrders.number,
+      memberId: storeOrders.memberId,
+      itemId: storeOrders.itemId,
+      itemName: storeOrders.itemName,
+      size: storeOrders.size,
+      quantity: storeOrders.quantity,
+      totalCents: storeOrders.totalCents,
+      status: storeOrders.status,
+      orderedAt: storeOrders.orderedAt,
+    })
+    .from(storeOrders)
+    .where(where)
+    .orderBy(desc(storeOrders.number));
+  const names = await loadMemberNames(
+    db,
+    rows.map((r) => r.memberId),
+  );
+  return rows.map((r) => ({
+    ...r,
+    memberName: names.get(r.memberId)?.name ?? "",
+  }));
+}
+
+/** Everyone's orders, newest first, for the Treasurer only. */
+export async function listOrders(
+  db: Database,
+  actor: Actor | null,
+  { status }: { status?: StoreOrderStatus },
+): Promise<StoreOrder[]> {
+  const access = await storeAccess(db, actor);
+  if (!access || !runsStore(access)) return [];
+  return loadOrders(
+    db,
+    and(status ? eq(storeOrders.status, status) : undefined),
+  );
+}
+
+/** How many orders the Treasurer has in each status. */
+export async function countOrders(
+  db: Database,
+  actor: Actor | null,
+): Promise<Record<StoreOrderStatus, number>> {
+  const counts = { "not-paid": 0, paid: 0, "picked-up": 0 };
+  const access = await storeAccess(db, actor);
+  if (!access || !runsStore(access)) return counts;
+  const rows = await db
+    .select({ status: storeOrders.status, n: sql<number>`count(*)::int` })
+    .from(storeOrders)
+    .groupBy(storeOrders.status);
+  for (const r of rows) counts[r.status] = r.n;
+  return counts;
+}
+
+/**
+ * The reader's own orders, newest first. Picked-up orders drop off 30 days
+ * after pickup.
+ */
+export async function listMyOrders(
+  db: Database,
+  actor: Actor | null,
+): Promise<StoreOrder[]> {
+  const access = await storeAccess(db, actor);
+  if (!access) return [];
+  const since = new Date(now().getTime() - PICKED_UP_SHOWN_DAYS * DAY_MS);
+  return loadOrders(
+    db,
+    and(
+      eq(storeOrders.memberId, access.memberId),
+      sql`(${storeOrders.pickedUpAt} is null or ${storeOrders.pickedUpAt} >= ${since})`,
+    ),
+  );
+}
+
+/**
+ * One order with how to pay for it, for the member who placed it or the
+ * Treasurer; null for anyone else.
+ */
+export async function getOrder(
+  db: Database,
+  actor: Actor | null,
+  orderId: string,
+): Promise<(StoreOrder & { venmoAccount: string | null }) | null> {
+  const access = await storeAccess(db, actor);
+  if (!access) return null;
+  const [order] = await loadOrders(db, and(eq(storeOrders.id, orderId)));
+  if (!order) return null;
+  if (order.memberId !== access.memberId && !runsStore(access)) return null;
+  const { venmoAccount } = await getChapterSettings(db);
+  return { ...order, venmoAccount };
+}

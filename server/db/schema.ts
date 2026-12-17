@@ -1883,6 +1883,93 @@ export const duesPayments = pgTable(
   ],
 );
 
+/** Something the chapter sells in its store, picked up from the Treasurer. */
+export const storeItems = pgTable("store_items", {
+  // The form's idempotency key, so a double submit makes one item.
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  photoFileId: uuid("photo_file_id").references(() => storedFiles.id, {
+    onDelete: "set null",
+  }),
+  // Hidden items show only to the Treasurer and can't be ordered.
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/** An item's sizes and their prices, in the order the Treasurer listed them. */
+export const storeItemSizes = pgTable(
+  "store_item_sizes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => storeItems.id, { onDelete: "cascade" }),
+    // "" for an item with one size only.
+    size: text("size").notNull(),
+    priceCents: integer("price_cents").notNull(),
+    position: smallint("position").notNull(),
+  },
+  (t) => [
+    unique("store_item_sizes_item_size").on(t.itemId, t.size),
+    check("store_item_sizes_price", sql`${t.priceCents} > 0`),
+  ],
+);
+
+export const STORE_ORDER_STATUSES = ["not-paid", "paid", "picked-up"] as const;
+export type StoreOrderStatus = (typeof STORE_ORDER_STATUSES)[number];
+
+/**
+ * A member's order. Paid for outside HQ; the Treasurer marks it paid, then
+ * picked up. The item's name, size and price are copied in, so changing the
+ * item later never changes what was ordered.
+ */
+export const storeOrders = pgTable(
+  "store_orders",
+  {
+    // The form's idempotency key, so a double submit places one order.
+    id: uuid("id").primaryKey(),
+    // What the member writes in their payment's note to match it.
+    number: integer("number")
+      .notNull()
+      .unique()
+      .generatedAlwaysAsIdentity({ startWith: 1001 }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // An item with orders is hidden, never deleted.
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => storeItems.id),
+    itemName: text("item_name").notNull(),
+    size: text("size").notNull(),
+    quantity: smallint("quantity").notNull(),
+    totalCents: integer("total_cents").notNull(),
+    status: text("status", { enum: STORE_ORDER_STATUSES })
+      .notNull()
+      .default("not-paid"),
+    orderedAt: timestamp("ordered_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("store_orders_member_idx").on(t.memberId),
+    index("store_orders_item_idx").on(t.itemId),
+    check("store_orders_quantity", sql`${t.quantity} > 0`),
+    check("store_orders_total", sql`${t.totalCents} > 0`),
+    check(
+      "store_orders_status",
+      sql`${t.status} in ('not-paid', 'paid', 'picked-up')`,
+    ),
+  ],
+);
+
 /**
  * Files on an event: flyers, documents and photos uploaded to HQ's storage,
  * or links HQ checked anyone can open. A link keeps only its address and what

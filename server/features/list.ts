@@ -232,6 +232,16 @@ export const FEATURES = [
     covers: "What I owe, and the Money page's dues, fees and recorded payments",
     paths: ["/owe", "/money"],
   },
+  {
+    name: "store",
+    label: "Store",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "The chapter store: items, ordering, marking orders paid and picked up, and the chapter's Venmo account",
+    // The store, each item and order, and the Money group in chapter
+    // settings, which holds only the Venmo account members pay orders to.
+    paths: ["/store", "/settings/chapter/money"],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];

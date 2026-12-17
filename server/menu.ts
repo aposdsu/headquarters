@@ -130,7 +130,12 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
       { label: "Leaderboards", href: "/leaderboards", icon: "list-ordered" },
       { label: "Shared files", href: "/files", icon: "folder" },
       { label: "Announcements", href: "/announcements", icon: "megaphone" },
-      { label: "Store", href: "/store", icon: "shopping-bag" },
+      {
+        label: "Store",
+        href: "/store",
+        icon: "shopping-bag",
+        feature: "store",
+      },
     ],
   },
   {
