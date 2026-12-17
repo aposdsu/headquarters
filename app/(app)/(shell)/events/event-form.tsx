@@ -39,6 +39,12 @@ import { TYPE } from "@/components/ui/type";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
 import type { UploadSettings } from "@/lib/uploads";
+import {
+  checkInProblem,
+  defaultCloses,
+  type CheckInCloses,
+  type CheckInOpens,
+} from "@/lib/check-in-times";
 import { cn, within15s } from "@/lib/utils";
 import { Page } from "../../_shell/page-frame";
 import {
@@ -48,6 +54,7 @@ import {
   startImageUpload,
   update,
 } from "./actions";
+import { CheckInFields, type WallTimes } from "./check-in-fields";
 import { NeedsJavaScript } from "./needs-javascript";
 import {
   buildRepeat,
@@ -82,6 +89,9 @@ export type EventValues = {
   attendanceLimit: number | null;
   signUpsOpen: When | null;
   signUpsLock: When | null;
+  checkInOpens: CheckInOpens;
+  /** Null while it follows the event's own starting choice. */
+  checkInCloses: CheckInCloses | null;
 };
 type CreditValue = { requirementId: string; credit: string };
 
@@ -131,6 +141,15 @@ const dayDiff = (a: string, b: string) =>
 const between = (a: When, b: When) =>
   dayDiff(a.date, b.date) * 1440 + (b.time ?? 0) - (a.time ?? 0);
 
+/** The event's start and end as instants on a wall clock: only their differences and times of day are used. */
+function wallTimes(start: When, end: When, allDay: boolean): WallTimes {
+  const at = (w: When, time: number) =>
+    new Date(Date.parse(`${w.date}T00:00:00Z`) + time * 60_000);
+  return allDay
+    ? { starts: at(start, 0), ends: at(end, 1440) }
+    : { starts: at(start, start.time ?? 0), ends: at(end, end.time ?? 0) };
+}
+
 /** The end time's list: quarter-hours after the start, each with its length. */
 function endOptions(start: When, end: When): TimeOption[] {
   const sameDay = start.date === end.date;
@@ -159,6 +178,7 @@ function check(v: {
   volunteerChairs: string;
   attendanceLimit: string;
   typos: Set<string>;
+  checkIn: { opens: CheckInOpens; closes: CheckInCloses } | null;
   repeatError: string | null;
 }): Errors {
   const errors: Errors = {};
@@ -185,6 +205,14 @@ function check(v: {
   ) {
     errors.attendanceLimit = WHOLE_NUMBER;
   }
+  if (v.checkIn && !errors.times && !errors.ends) {
+    const problem = checkInProblem(
+      wallTimes(v.start, v.end, v.allDay),
+      v.checkIn.opens,
+      v.checkIn.closes,
+    );
+    if (problem) errors[problem.field] = problem.message;
+  }
   return errors;
 }
 
@@ -210,6 +238,8 @@ type FormProps = {
   timeZone: string;
   timeZoneLabel: string;
   uploadSettings: UploadSettings;
+  /** Whether the check-in switch is on for this member. */
+  checkIn: boolean;
   /** The date a new series ends on to start with: the last day of the term. */
   defaultEnds: string;
   /** For a saved date of a series: how it repeats and whether it was changed on its own. */
@@ -238,6 +268,7 @@ function FormBody({
   timeZone,
   timeZoneLabel,
   uploadSettings,
+  checkIn,
   defaultEnds,
   series,
   onSaved,
@@ -281,6 +312,8 @@ function FormBody({
   const [signUpsLock, setSignUpsLock] = useState<When>(
     initial.signUpsLock ?? { date: "", time: null },
   );
+  const [checkInOpens, setCheckInOpens] = useState(initial.checkInOpens);
+  const [chosenCloses, setChosenCloses] = useState(initial.checkInCloses);
   const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
   // "Change which events?" asks first when a date of a series is saved.
   const [asking, setAsking] = useState(false);
@@ -321,8 +354,12 @@ function FormBody({
     toFocus.current = null;
   }, [lists]);
 
+  const times = wallTimes(start, end, allDay);
+  // Until the organiser picks one, closing follows the event's times.
+  const checkInCloses = chosenCloses ?? defaultCloses(times, checkInOpens);
   const built = buildRepeat(repeatState, start.date);
   const values = {
+    checkIn: checkIn ? { opens: checkInOpens, closes: checkInCloses } : null,
     title,
     start,
     end,
@@ -449,6 +486,7 @@ function FormBody({
       attendanceLimit: attendanceLimit.trim() ? Number(attendanceLimit) : null,
       signUpsOpen: signUpsOpen.date ? wall(signUpsOpen) : null,
       signUpsLock: signUpsLock.date ? wall(signUpsLock) : null,
+      ...(checkIn && { checkInOpens, checkInCloses }),
     };
     try {
       const result = await within15s(
@@ -718,6 +756,17 @@ function FormBody({
                 </FieldError>
               )}
             </section>
+
+            {checkIn && (
+              <CheckInFields
+                times={times}
+                opens={checkInOpens}
+                closes={checkInCloses}
+                onOpens={edit(setCheckInOpens)}
+                onCloses={edit(setChosenCloses)}
+                errors={errors}
+              />
+            )}
           </div>
 
           {/* The right column (desktop); after the details elsewhere. */}

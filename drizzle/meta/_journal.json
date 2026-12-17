@@ -344,6 +344,13 @@
       "when": 1797485483800,
       "tag": "0048_notification_choices",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797489124210,
+      "tag": "0049_event_check_ins",
+      "breakpoints": true
     }
   ]
 }

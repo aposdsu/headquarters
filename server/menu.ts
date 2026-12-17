@@ -504,6 +504,9 @@ export function parentOf(
     !pages.some((p) => p.href === "/groups")
   )
     return { label: "Your profile", href: "/profile" };
+  // An event's check-in screen goes back to its event.
+  const checkIn = /^(\/events\/[^/]+)\/check-in$/.exec(pathname);
+  if (checkIn) return { label: "Event", href: checkIn[1]! };
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );
