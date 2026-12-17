@@ -1,6 +1,14 @@
 "use client";
 
-import { Briefcase, Check, IdCard, Search, Users, X } from "lucide-react";
+import {
+  Briefcase,
+  Check,
+  CircleAlert,
+  IdCard,
+  Search,
+  Users,
+  X,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -308,7 +316,10 @@ export function MemberPicker({
   noMatchHint,
   chosenDetail = false,
   placeholder,
+  errors,
 }: {
+  /** A chosen one that's a problem, by id, shown on its row. */
+  errors?: Record<string, string>;
   members: PickableMember[];
   chosen: string[];
   onChange: (ids: string[]) => void;
@@ -391,6 +402,7 @@ export function MemberPicker({
         members={members.filter((m) => chosen.includes(m.id))}
         onRemove={toggle}
         detail={chosenDetail}
+        errors={errors}
       />
     </div>
   );
@@ -424,10 +436,13 @@ export function ChosenList({
   members,
   onRemove,
   detail = false,
+  errors,
 }: {
   members: PickableMember[];
   onRemove: (id: string) => void;
   detail?: boolean;
+  /** A chosen one that's a problem, by id: its row says why in place of its detail. */
+  errors?: Record<string, string>;
 }) {
   const [all, setAll] = useState(false);
   if (!members.length) return null;
@@ -439,14 +454,28 @@ export function ChosenList({
           key={m.id}
           className="flex min-h-14 items-center gap-3 border-border-muted px-4 not-first:border-t lg:min-h-11 lg:gap-2"
         >
-          <PickAvatar m={m} />
+          {errors?.[m.id] ? (
+            <SquareAvatar
+              icon={CircleAlert}
+              size={32}
+              className="bg-danger-muted text-danger-fg shadow-none lg:size-6"
+            />
+          ) : (
+            <PickAvatar m={m} />
+          )}
           <span className="min-w-0 flex-1">
             <span className={cn(TYPE.itemTitle, "block truncate")}>
               {m.name}
             </span>
-            <span className={cn("block text-fg-muted", TYPE.small)}>
-              {detail || m.kind ? m.detail : "Member"}
-            </span>
+            {errors?.[m.id] ? (
+              <span className={cn("block text-danger-fg", TYPE.small)}>
+                {errors[m.id]}
+              </span>
+            ) : (
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {detail || m.kind ? m.detail : "Member"}
+              </span>
+            )}
           </span>
           <Button
             variant="invisible"

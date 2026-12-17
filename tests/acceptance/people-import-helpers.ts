@@ -12,8 +12,9 @@
 // - the file field is a file input labelled "Choose a file";
 // - each file column has a select named after the column, offering "Name",
 //   "Email" and "Don't import" (native or one that opens a list of options);
-// - the preview is a table whose rows hold the person's name (or email) and a
-//   result label, with the tabs "All", "Ready" and "Won't import".
+// - the preview holds the person's name (or email) and a result label in each
+//   row, with the tabs "All", "Ready" and "Won't import": a table on tablet
+//   and desktop, a list of rows in a box on phones.
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
@@ -89,9 +90,16 @@ export async function matchColumn(page: Page, column: string, field: string) {
   await click(page.getByRole("option", { name: field, exact: true }));
 }
 
-/** A preview row, found by text it holds: the person's name, or their email. */
+/**
+ * A preview row, found by text it holds: the person's name, or their email.
+ * A table row on tablet and desktop, a list item on phones.
+ */
 export const previewRow = (page: Page, text: string): Locator =>
-  main(page).getByRole("row").filter({ hasText: text }).first();
+  main(page)
+    .getByRole("row")
+    .or(main(page).getByRole("listitem"))
+    .filter({ hasText: text })
+    .first();
 
 /** Goes through the first two steps with a file whose columns need no matching by hand. */
 export async function toPreview(page: Page, file: ReturnType<typeof csvFile>) {
