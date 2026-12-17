@@ -294,7 +294,11 @@ async function earlierTermCredit(
   s: Awaited<ReturnType<typeof setUp>>,
   amount: number,
 ) {
-  await getDb().insert(credits).values({
+  const db = getDb();
+  await db
+    .insert(requirementTerms)
+    .values({ requirementId: s.requirementId, termId: LAST_TERM });
+  await db.insert(credits).values({
     requirementId: s.requirementId,
     termId: LAST_TERM,
     memberId: s.member.id,
