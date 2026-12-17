@@ -958,7 +958,8 @@ window.SCR = (function () {
   // The ticked account types on a posted row: short plural names, leaving out any a ticked type already includes, and "and the types that build on them" after one others build on (DESIGN.md › Announcements › Who it's for, on the row)
   function postedTypes(list) {
     var ids = String(list == null ? 'act' : list).split(',').filter(Boolean);
-    return U.ATYPES.map(function (t) { return t[0]; }).filter(function (id) { return ids.indexOf(id) >= 0; }).filter(function (id) { return !ids.some(function (o) { return o !== id && U.atAbove(id).indexOf(o) >= 0; }); }).map(function (id) { return U.atype(id)[2] + (U.atInclude(id).length ? ' and the types that build on them' : ''); }).join(', ');
+    var names = U.ATYPES.map(function (t) { return t[0]; }).filter(function (id) { return ids.indexOf(id) >= 0; }).filter(function (id) { return !ids.some(function (o) { return o !== id && U.atAbove(id).indexOf(o) >= 0; }); }).map(function (id) { return U.atype(id)[2] + (U.atInclude(id).length ? ' and the types that build on them' : ''); });
+    return names.length > 3 ? names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more' : names.join(', ');
   }
   function annPage(ctx, st, manage) {
     st = st || {};

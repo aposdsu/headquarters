@@ -295,7 +295,7 @@
     else {
       var t = ledgerTable(ctx, rows, { panel: st.panel }), net = t.inS - t.outS;
       box = U.box({ head: '<h2 class="t-section">' + rows.length + ' entries</h2>', aside: '<span class="t-small muted">Net <b class="tnum">' + (net < 0 ? MINUS : '') + money(Math.abs(net)) + '</b></span>', body: t.html }) +
-        (d ? U.pager({ total: rows.length }) : '');
+        (d ? U.pager({ total: rows.length, noAll: true }) : '');
     }
     return tools + box;
   }
