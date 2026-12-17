@@ -1435,6 +1435,157 @@ test("Confirm a closed event shows Closed and no way to send or edit attendance"
   }
 });
 
+// ---- attendance limits --------------------------------------------------------
+//
+// An event's attendance limit caps its list. The page says how many spots are
+// taken, turns "Sign up" into a full state when none are left, and a sign-up
+// that loses the race for the last spot is refused in words that say the event
+// is full. The waiting list is a later feature, so these tests don't look for
+// it. The server rules (numbers, notes, raising the limit) are in
+// events.test.ts.
+
+const FULL = /\bfull\b/i;
+const visible = (l: Locator) => l.filter({ visible: true }).first();
+
+/** Puts members straight on an event's list, as the sign-up action does. */
+async function signUpAll(eventId: string, memberIds: string[]) {
+  for (const memberId of memberIds) {
+    const r = await signUpForEvent(getDb(), { memberId }, { id: eventId });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+  }
+}
+
+const newPeople = (t: string, count: number) =>
+  Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      makeMember({ lastName: `Limit${t}${i}` }),
+    ),
+  );
+
+test("Confirm an event with spots left shows how many are taken and lets a member sign up, and once it is full the page says so and offers no Sign up", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeSignUpEvent({ attendanceLimit: 2 });
+  const [early] = await newPeople(ev.t, 1);
+  await signUpAll(ev.id, [early!.id]);
+  const { context, page } = await asNewMember(browser, {
+    lastName: `Joiner${ev.t}`,
+  });
+  try {
+    await page.goto(`/events/${ev.id}`);
+    await expect(visible(page.getByText("1 of 2 signed up"))).toBeVisible();
+    await expect(visible(control(page, "Sign up"))).toBeVisible();
+    await expect(visible(page.getByText(FULL))).toHaveCount(0);
+    await shot(page, testInfo, "spots-left");
+
+    const [last] = await newPeople(`${ev.t}z`, 1);
+    await signUpAll(ev.id, [last!.id]);
+    await page.reload();
+    await expect(visible(page.getByText("2 of 2 signed up"))).toBeVisible();
+    await expect(visible(page.getByText(FULL))).toBeVisible();
+    await expect(
+      control(page, "Sign up").filter({ visible: true }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "event-full");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a member whose page was open when the last spot went is refused with a message that the event is full, and is not on the list", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeSignUpEvent({ attendanceLimit: 2 });
+  const [early, taker] = await newPeople(ev.t, 2);
+  await signUpAll(ev.id, [early!.id]);
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Slow${ev.t}`,
+  });
+  try {
+    await page.goto(`/events/${ev.id}`);
+    await expect(visible(control(page, "Sign up"))).toBeVisible();
+    // Someone else takes the last spot while this page still shows one.
+    await signUpAll(ev.id, [taker!.id]);
+    await click(control(page, "Sign up").first());
+    await expect(visible(page.getByText(FULL))).toBeVisible();
+    await expect(page.getByText("You're signed up")).toHaveCount(0);
+    const rows = await getDb()
+      .select()
+      .from(eventSignUps)
+      .where(eq(eventSignUps.eventId, ev.id));
+    expect(rows.map((r) => r.memberId)).not.toContain(member.id);
+    expect(rows).toHaveLength(2);
+    await shot(page, testInfo, "refused-event-full");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a member who cancels from a full event frees a spot, and the next member signs up from the page", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeSignUpEvent({ attendanceLimit: 2 });
+  const [other] = await newPeople(ev.t, 1);
+  const leaver = await asNewMember(browser, { lastName: `Leaver${ev.t}` });
+  const next = await asNewMember(browser, { lastName: `Next${ev.t}` });
+  try {
+    await leaver.page.goto(`/events/${ev.id}`);
+    await click(control(leaver.page, "Sign up").first());
+    await expect(
+      leaver.page.getByText("You're signed up").first(),
+    ).toBeVisible();
+    await signUpAll(ev.id, [other!.id]);
+
+    await next.page.goto(`/events/${ev.id}`);
+    await expect(visible(next.page.getByText(FULL))).toBeVisible();
+    await expect(
+      control(next.page, "Sign up").filter({ visible: true }),
+    ).toHaveCount(0);
+
+    await click(control(leaver.page, "Cancel sign-up").first());
+    await expect(visible(control(leaver.page, "Sign up"))).toBeVisible();
+
+    await next.page.reload();
+    await expect(
+      visible(next.page.getByText("1 of 2 signed up")),
+    ).toBeVisible();
+    await click(control(next.page, "Sign up").first());
+    await expect(next.page.getByText("You're signed up").first()).toBeVisible();
+    await expect(
+      visible(next.page.getByText("2 of 2 signed up")),
+    ).toBeVisible();
+    await shot(next.page, testInfo, "spot-freed-and-taken");
+  } finally {
+    await leaver.context.close();
+    await next.context.close();
+  }
+});
+
+test("Confirm two members racing for the last spot at the same moment on the real database get exactly one, every time", async () => {
+  // Several rounds: a check made before the event is locked would let both in
+  // on some of them.
+  for (let round = 0; round < 6; round++) {
+    const ev = await makeSignUpEvent({ attendanceLimit: 1 });
+    const [a, b] = await newPeople(`${ev.t}r${round}`, 2);
+    const results = await Promise.all(
+      [a!, b!].map((m) =>
+        signUpForEvent(getDb(), { memberId: m.id }, { id: ev.id }),
+      ),
+    );
+    expect(
+      results.filter((r) => r.ok),
+      `round ${round}: ${JSON.stringify(results)}`,
+    ).toHaveLength(1);
+    const refused = results.find((r) => !r.ok);
+    expect(JSON.stringify(refused)).toMatch(FULL);
+    const rows = await getDb()
+      .select()
+      .from(eventSignUps)
+      .where(eq(eventSignUps.eventId, ev.id));
+    expect(rows.filter((r) => r.cancelledAt === null)).toHaveLength(1);
+  }
+});
+
 // ---- repeating events -----------------------------------------------------------
 
 test.describe("Repeating events", () => {
