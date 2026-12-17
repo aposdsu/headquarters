@@ -1,4 +1,5 @@
 import { asc, isNull } from "drizzle-orm";
+import { listCalendars } from "@/server/calendars";
 import { getDb } from "@/server/db";
 import { accountTypes } from "@/server/db/schema";
 import { getRequestAccess } from "@/server/request";
@@ -46,18 +47,39 @@ export default async function SearchPage({
       ? statusParam
       : undefined;
 
+  // Events' filters apply while Events is on, as Member status does.
+  const dateParam = one("date");
+  const date =
+    types.includes("events") &&
+    (dateParam === "30d" || dateParam === "term" || dateParam === "last-term")
+      ? dateParam
+      : undefined;
+  const calendarParam = one("calendar");
+  const calendar =
+    types.includes("events") && calendarParam && UUID.test(calendarParam)
+      ? calendarParam
+      : undefined;
+
   const access = await getRequestAccess();
   // The shell's layout sends someone who isn't signed in to sign in.
   if (!access) return null;
   const db = getDb();
-  const [groups, statuses] = await Promise.all([
+  const [groups, statuses, calendars] = await Promise.all([
     // Every type, so an off type's choice still shows its count.
-    search(db, access, { q, types: SEARCH_TYPES, sort, status }),
+    search(db, access, {
+      q,
+      types: SEARCH_TYPES,
+      sort,
+      status,
+      date,
+      calendar,
+    }),
     db
       .select({ id: accountTypes.id, name: accountTypes.name })
       .from(accountTypes)
       .where(isNull(accountTypes.deletedAt))
       .orderBy(asc(accountTypes.name)),
+    listCalendars(db),
   ]);
 
   return (
@@ -68,13 +90,12 @@ export default async function SearchPage({
         sort={sort}
         filters={{
           status: status ?? "",
-          // Events' filters: kept in the address, but not applied yet because
-          // events aren't searched yet.
-          date: one("date") ?? "",
-          calendar: one("calendar") ?? "",
+          date: dateParam ?? "",
+          calendar: calendarParam ?? "",
         }}
         groups={groups}
         statuses={statuses}
+        calendars={calendars.map((r) => ({ id: r.id, name: r.name }))}
       />
     </Page>
   );

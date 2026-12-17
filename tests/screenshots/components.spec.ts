@@ -35,6 +35,8 @@ for (const id of [
 }
 
 for (const id of [
+  "check-in-fields",
+  "check-in-fields-error",
   "location-field",
   "rich-text-editor",
   "rich-text-editor-empty",
@@ -377,6 +379,13 @@ for (const id of [
 ]) {
   test(`family tree: ${id}`, async ({ page }) => {
     await page.goto("/test/components/family-tree");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
+for (const id of ["file-rows", "file-upload-rows", "add-file-switch"]) {
+  test(`files: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/files");
     await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
   });
 }

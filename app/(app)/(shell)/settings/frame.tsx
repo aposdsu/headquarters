@@ -12,6 +12,7 @@ import {
   Link2,
   Lock,
   PanelLeft,
+  QrCode,
   Settings,
   Shield,
   Users,
@@ -39,6 +40,7 @@ const GROUP_ICONS = {
   eye: Eye,
   image: ImageIcon,
   "key-round": KeyRound,
+  "qr-code": QrCode,
 };
 
 /**

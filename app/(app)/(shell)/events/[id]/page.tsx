@@ -18,18 +18,27 @@ import { Counter, StatusLabel } from "@/components/ui/label";
 import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
+import { checkInWindow } from "@/lib/check-in-times";
 import { linkHref } from "@/lib/locations";
 import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
+import {
+  anyWayOn,
+  canRunCheckIn,
+  getCheckInSettings,
+  memberCheckIn,
+} from "@/server/check-in";
 import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import {
   canEditEvent,
+  canSeeEvent,
   descriptionForReading,
   getEvent,
   hasRoomToVolunteer,
+  mayJoinEvent,
   requirementsById,
   seriesSummary,
   signUpContacts,
@@ -38,15 +47,22 @@ import {
   type EventDetail,
   type SignUpWindow,
 } from "@/server/events";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames, type MemberName } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
+import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
 import { CopyContacts } from "./copy-contacts";
-import { SignUpActions, type SignUpState } from "./sign-up-actions";
+import {
+  SignUpActions,
+  type CheckInAction,
+  type SignUpState,
+} from "./sign-up-actions";
+import { FilesSection } from "./files-section";
 import { VolunteerButton } from "./volunteer-button";
 
 // An event's page: who runs it, what it gives, when and where, what it's
@@ -66,7 +82,8 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   if (!/^[0-9a-f-]{36}$/i.test(id) || !access) notFound();
   const db = getDb();
   const event = await getEvent(db, id);
-  if (!event) notFound();
+  // An event the member may not see answers as if it didn't exist.
+  if (!event || !canSeeEvent(access, event)) notFound();
   const credits = [
     ...event.attendCredit,
     ...event.runCredit,
@@ -105,6 +122,13 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       : { emails: [], phones: [] },
     event.seriesId ? seriesSummary(db, event.seriesId) : null,
   ]);
+  const checkIn = await checkInAction(
+    db,
+    access,
+    event,
+    event.signedUpIds.includes(access.memberId),
+    (d) => formatChapterTime(d, timeZone, "h:mm a"),
+  );
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
   const loadedAt = now();
@@ -115,12 +139,18 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
+  // Someone already on the list keeps their spot, and can still leave it,
+  // after who can sign up changes.
+  const mayJoin = mayJoinEvent(access, event);
   const state: SignUpState = event.closedAt
     ? { window: "closed" }
-    : window.state === "not-open"
-      ? { window: "not-open", opens }
-      : { window: window.state, signedUp };
+    : !mayJoin && !signedUp
+      ? { window: "not-allowed" }
+      : window.state === "not-open"
+        ? { window: "not-open", opens }
+        : { window: window.state, signedUp };
   const canVolunteer =
+    mayJoin &&
     hasRoomToVolunteer(event) &&
     event.organiserId !== access.memberId &&
     !event.chairIds.includes(access.memberId);
@@ -257,6 +287,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
               text: mine?.note ?? "",
               forEveryone: mine?.noteForEveryone ?? false,
             }}
+            checkIn={checkIn}
           />
           {actions}
           <Facts
@@ -299,12 +330,46 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             editable={editable}
             contacts={contacts}
           />
+          <FilesSection
+            eventId={event.id}
+            editable={editable}
+            started={now() >= event.starts}
+          />
         </div>
       </div>
       {/* The sticky bar's room at the end of the page. */}
       <div aria-hidden className="h-[69px] lg:hidden" />
     </Page>
   );
+}
+
+/**
+ * Check-in's action on the page: from when check-in opens until the event
+ * ends, the people who run it open the check-in screen; while it's open, a
+ * member who may check in gets "Check in", and once they have, when.
+ */
+async function checkInAction(
+  db: ReturnType<typeof getDb>,
+  access: Access,
+  event: EventDetail,
+  signedUp: boolean,
+  clock: (at: Date) => string,
+): Promise<CheckInAction> {
+  if (!(await isOn(db, "check-in", access))) return null;
+  const settings = await getCheckInSettings(db);
+  if (!anyWayOn(settings)) return null;
+  const at = now();
+  const window = checkInWindow(event, at);
+  if (canRunCheckIn(access, event) && at >= window.opensAt && at < event.ends) {
+    return { kind: "run" };
+  }
+  const checkedIn = await memberCheckIn(db, event.id, access.memberId);
+  if (checkedIn) return { kind: "done", time: clock(checkedIn) };
+  return window.state === "open" &&
+    settings.qr &&
+    (signedUp || settings.withoutSignUp)
+    ? { kind: "scan" }
+    : null;
 }
 
 /** The facts box: when, where, and how many are signed up. */

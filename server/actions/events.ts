@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gte, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
+import {
+  CHECK_IN_CLOSES,
+  CHECK_IN_OPENS,
+  checkInProblem,
+  DEFAULT_CHECK_IN_OPENS,
+  defaultCloses,
+  opensChoices,
+  type CheckInCloses,
+  type CheckInOpens,
+} from "../../lib/check-in-times.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import {
   addDays,
@@ -15,6 +25,7 @@ import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
+  accountTypes,
   calendars,
   eventAttendance,
   eventChairs,
@@ -22,11 +33,18 @@ import {
   events,
   eventSeries,
   eventSignUps,
+  groups,
   members,
+  positions,
   requirements,
+  type EventAudience,
 } from "../db/schema.ts";
+import { audienceKeys, outsideWhoCanSee } from "../../lib/audience.ts";
 import {
+  audienceReach,
   canEditEvent,
+  canSeeEvent,
+  mayJoinEvent,
   fromWallClock,
   getEvent,
   hasRoomToVolunteer,
@@ -34,7 +52,9 @@ import {
   type CreditKind,
   type EventDetail,
 } from "../events.ts";
+import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { termForToday } from "../terms.ts";
 import {
   defineAction,
   Forbidden,
@@ -42,6 +62,7 @@ import {
   NotFound,
   type Actor,
 } from "./define.ts";
+import { withCheckedLinks } from "./event-files.ts";
 
 // Creating and changing events. Times come in as wall-clock times in the
 // chapter's time zone ("2027-03-02T14:00"); credit as typed in the form
@@ -64,6 +85,14 @@ const creditRow = z.object({
 });
 const creditList = z.array(creditRow).max(20).default([]);
 const wallClock = z.string().regex(WALL);
+
+const ids = z.array(z.uuid()).max(200).default([]);
+/** Some of the chapter: any mix of account types, groups and positions. */
+const audience = z.object({
+  accountTypeIds: ids,
+  groupIds: ids,
+  positionIds: ids,
+});
 
 const eventFields = z.object({
   title: z.string().trim().min(1, "Add a title.").max(200),
@@ -90,6 +119,16 @@ const eventFields = z.object({
   attendanceLimit: z.int().min(1).max(100_000).nullable().default(null),
   signUpsOpen: wallClock.nullable().default(null),
   signUpsLock: wallClock.nullable().default(null),
+  whoCanSee: z.union([z.literal("everyone"), audience]).default("everyone"),
+  whoCanSignUp: z
+    .union([z.literal("everyone-who-can-see"), audience])
+    .default("everyone-who-can-see"),
+  // Left out by someone the check-in switch is off for. A new event then
+  // gets the starting choices, and a saved one keeps its own.
+  checkInOpens: z.enum(CHECK_IN_OPENS).optional(),
+  // Left out with opening given, it's the starting choice for that opening
+  // (halfway, or the first that keeps check-in open long enough).
+  checkInCloses: z.enum(CHECK_IN_CLOSES).optional(),
   // A chapter calendar other than its main requirement's; null for that
   // one. Left out when changing an event, it stays where it is.
   calendarId: z.uuid().nullable().optional(),
@@ -243,8 +282,147 @@ async function writeChairs(
   if (rows.length) await tx.insert(eventChairs).values(rows);
 }
 
-/** The event row's columns from the form's fields. */
-function columns(timeZone: string, input: Core, organiserId: string) {
+/**
+ * Who can see and sign up, as stored (null for everyone), refusing a sign-up
+ * choice that reaches people who can't see the event.
+ */
+async function audiences(
+  tx: Database,
+  input: Pick<Fields, "whoCanSee" | "whoCanSignUp">,
+) {
+  const { whoCanSee, whoCanSignUp } = input;
+  const empty = (a: EventAudience) => audienceKeys(a).length === 0;
+  // Placeholder copy, not yet worded by the designer.
+  if (whoCanSee !== "everyone" && empty(whoCanSee)) {
+    throw new InvalidInput("whoCanSee", "Choose who can see it.");
+  }
+  if (whoCanSignUp !== "everyone-who-can-see" && empty(whoCanSignUp)) {
+    throw new InvalidInput("whoCanSignUp", "Choose who can sign up.");
+  }
+  if (whoCanSee !== "everyone") await requireChoices(tx, whoCanSee);
+  if (whoCanSignUp !== "everyone-who-can-see") {
+    await requireChoices(tx, whoCanSignUp);
+  }
+  const outside =
+    whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see"
+      ? []
+      : outsideWhoCanSee(
+          await audienceReach(tx, (await termForToday(tx))?.id ?? null),
+          whoCanSee,
+          whoCanSignUp,
+        );
+  if (outside.length) {
+    const names = await choiceNames(tx, outside);
+    throw new InvalidInput(
+      "whoCanSignUp",
+      `${names.join(", ")} can't see this event. Add them to who can see it first.`,
+    );
+  }
+  return {
+    whoCanSee: whoCanSee === "everyone" ? null : whoCanSee,
+    whoCanSignUp: whoCanSignUp === "everyone-who-can-see" ? null : whoCanSignUp,
+  };
+}
+
+/** Whether a stored audience (null for everyone) is the one the event has. */
+const sameAudience = (
+  stored: EventAudience | null,
+  had: EventAudience | "everyone" | "everyone-who-can-see",
+) =>
+  typeof had === "string"
+    ? stored === null
+    : stored !== null &&
+      [...audienceKeys(stored)].sort().join() ===
+        [...audienceKeys(had)].sort().join();
+
+/** Refuses a choice that no longer exists, such as a group removed while the form was open. */
+async function requireChoices(tx: Database, a: EventAudience) {
+  const lists = [
+    [accountTypes, a.accountTypeIds],
+    [groups, a.groupIds],
+    [positions, a.positionIds],
+  ] as const;
+  for (const [table, ids] of lists) {
+    if (!ids.length) continue;
+    const found = await tx
+      .select({ id: table.id })
+      .from(table)
+      .where(inArray(table.id, ids));
+    if (found.length < new Set(ids).size) {
+      throw new NotFound("A choice in who can see or sign up");
+    }
+  }
+}
+
+/** The names of account types, groups and positions, from their reach keys. */
+async function choiceNames(tx: Database, keys: string[]): Promise<string[]> {
+  const idsOf = (kind: string) =>
+    keys.filter((k) => k.startsWith(`${kind}:`)).map((k) => k.split(":")[1]!);
+  // One after another: inside a transaction they share one connection.
+  const named = async (
+    table: typeof accountTypes | typeof groups | typeof positions,
+    kind: string,
+  ) =>
+    idsOf(kind).length
+      ? tx
+          .select({ name: table.name })
+          .from(table)
+          .where(inArray(table.id, idsOf(kind)))
+      : [];
+  const types = await named(accountTypes, "account-type");
+  const groupRows = await named(groups, "group");
+  const positionRows = await named(positions, "position");
+  return [...types, ...groupRows, ...positionRows].map((r) => r.name);
+}
+
+type CheckInChoice = {
+  checkInOpens: CheckInOpens;
+  checkInCloses: CheckInCloses;
+};
+
+/**
+ * When check-in opens and closes. Choices the form sent are checked against
+ * the event's times. Without them, a saved event keeps its own unless the
+ * new times rule them out, and then it gets the starting choices, as a new
+ * event does.
+ */
+function checkInChoice(
+  times: { starts: Date; ends: Date },
+  input: Core,
+  saved: CheckInChoice | null,
+): CheckInChoice {
+  if (!input.checkInOpens && !input.checkInCloses) {
+    if (
+      saved &&
+      !checkInProblem(times, saved.checkInOpens, saved.checkInCloses)
+    ) {
+      // Only the two choices: `saved` may be the whole event.
+      return {
+        checkInOpens: saved.checkInOpens,
+        checkInCloses: saved.checkInCloses,
+      };
+    }
+    const opens =
+      saved && opensChoices(times).includes(saved.checkInOpens)
+        ? saved.checkInOpens
+        : DEFAULT_CHECK_IN_OPENS;
+    return { checkInOpens: opens, checkInCloses: defaultCloses(times, opens) };
+  }
+  const opens =
+    input.checkInOpens ?? saved?.checkInOpens ?? DEFAULT_CHECK_IN_OPENS;
+  const closes = input.checkInCloses ?? defaultCloses(times, opens);
+  const problem = checkInProblem(times, opens, closes);
+  if (problem) throw new InvalidInput(problem.field, problem.message);
+  return { checkInOpens: opens, checkInCloses: closes };
+}
+
+/** The event row's columns from the form's fields; `saved` is the event's check-in before the change. */
+function columns(
+  timeZone: string,
+  input: Core,
+  organiserId: string,
+  saved: CheckInChoice | null = null,
+) {
   const at = (wall: string | null) =>
     wall === null ? null : fromWallClock(wall, timeZone);
   // An all-day event runs from midnight on its first date to midnight after
@@ -258,6 +436,11 @@ function columns(timeZone: string, input: Core, organiserId: string) {
           24 * 60 * 60 * 1000,
       )
     : at(input.ends)!;
+  const checkIn = checkInChoice(
+    { starts: startsAt, ends: endsAt },
+    input,
+    saved,
+  );
   return {
     title: input.title,
     startsAt,
@@ -273,6 +456,7 @@ function columns(timeZone: string, input: Core, organiserId: string) {
     attendanceLimit: input.attendanceLimit,
     signUpsOpenAt: at(input.signUpsOpen),
     signUpsLockAt: at(input.signUpsLock),
+    ...checkIn,
     updatedAt: now(),
   };
 }
@@ -301,90 +485,98 @@ async function pickedCalendar(
     : calendar.id;
 }
 
-export const createEvent = defineAction({
-  name: "events.create",
-  // The id is the form's idempotency key, so a double submit makes one event.
-  input: eventFields
-    .extend({ id: z.uuid().optional() })
-    .superRefine(checkFields)
-    .superRefine((v, ctx) => {
-      if (v.repeat === "none") return;
-      const plan = planSeries(v.starts.slice(0, 10), v.repeat);
-      if (!plan.ok) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["repeat"],
-          message: plan.message,
-        });
-      }
-    }),
-  permission: "create-events",
-  feature: FEATURE,
-  run: async ({ tx, actor, input }) => {
-    const id = input.id ?? randomUUID();
-    const [existing] = await tx
-      .select({ id: events.id })
-      .from(events)
-      .where(eq(events.id, id));
-    if (existing) return { id, title: input.title, created: false, events: 0 };
-    const organiserId = input.organiserId ?? actor.memberId;
-    const { timeZone } = await getChapterSettings(tx);
-    const parts = await prepareParts(tx, input, organiserId);
-
-    // Every date of a series is an event of its own, each with the first's
-    // time of day, length and sign-up times, moved to its date.
-    const first = input.starts.slice(0, 10);
-    let seriesId: string | null = null;
-    let dates = [first];
-    if (input.repeat !== "none") {
-      const plan = planSeries(first, input.repeat);
-      if (!plan.ok) throw new InvalidInput("repeat", plan.message);
-      dates = plan.dates;
-      [{ id: seriesId }] = await tx
-        .insert(eventSeries)
-        .values({ repeat: input.repeat })
-        .returning({ id: eventSeries.id });
-    }
-    const calendarId = await pickedCalendar(
-      tx,
-      input.calendarId ?? null,
-      input.attendCredit[0]?.requirementId,
-    );
-    const rows = dates.map((date, i) => {
-      const days = daysBetween(first, date);
-      const dated = {
-        ...input,
-        starts: shifted(input.starts, days),
-        ends: shifted(input.ends, days),
-        signUpsOpen: input.signUpsOpen && shifted(input.signUpsOpen, days),
-        signUpsLock: input.signUpsLock && shifted(input.signUpsLock, days),
-      };
-      return {
-        id: i === 0 ? id : randomUUID(),
-        ...columns(timeZone, dated, organiserId),
-        calendarId,
-        createdByMemberId: actor.memberId,
-        seriesId,
-      };
-    });
-    await tx.insert(events).values(rows);
-    const ids = rows.map((r) => r.id);
-    await writeCredits(tx, ids, parts.credits, ALL_KINDS);
-    if (parts.chairIds.length) await writeChairs(tx, ids, parts.chairIds);
-    for (const eventId of ids) await queueEventSync(tx, eventId);
-    return { id, title: input.title, created: true, events: ids.length };
-  },
-  audit: (_input, event) =>
-    event.created
-      ? {
-          summary:
-            event.events > 1 ? "Created a repeating event" : "Created an event",
-          recordType: "event",
-          recordId: event.id,
-          recordName: event.title,
+export const createEvent = withCheckedLinks(
+  defineAction({
+    name: "events.create",
+    // The id is the form's idempotency key, so a double submit makes one event.
+    input: eventFields
+      .extend({ id: z.uuid().optional(), files: newEventFiles.default([]) })
+      .superRefine(checkFields)
+      .superRefine((v, ctx) => {
+        if (v.repeat === "none") return;
+        const plan = planSeries(v.starts.slice(0, 10), v.repeat);
+        if (!plan.ok) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["repeat"],
+            message: plan.message,
+          });
         }
-      : null,
-});
+      }),
+    permission: "create-events",
+    feature: FEATURE,
+    run: async ({ tx, actor, input }) => {
+      const id = input.id ?? randomUUID();
+      const [existing] = await tx
+        .select({ id: events.id })
+        .from(events)
+        .where(eq(events.id, id));
+      if (existing)
+        return { id, title: input.title, created: false, events: 0 };
+      const organiserId = input.organiserId ?? actor.memberId;
+      const { timeZone } = await getChapterSettings(tx);
+      const parts = await prepareParts(tx, input, organiserId);
+
+      // Every date of a series is an event of its own, each with the first's
+      // time of day, length and sign-up times, moved to its date.
+      const first = input.starts.slice(0, 10);
+      let seriesId: string | null = null;
+      let dates = [first];
+      if (input.repeat !== "none") {
+        const plan = planSeries(first, input.repeat);
+        if (!plan.ok) throw new InvalidInput("repeat", plan.message);
+        dates = plan.dates;
+        [{ id: seriesId }] = await tx
+          .insert(eventSeries)
+          .values({ repeat: input.repeat })
+          .returning({ id: eventSeries.id });
+      }
+      const calendarId = await pickedCalendar(
+        tx,
+        input.calendarId ?? null,
+        input.attendCredit[0]?.requirementId,
+      );
+      const audience = await audiences(tx, input);
+      const rows = dates.map((date, i) => {
+        const days = daysBetween(first, date);
+        const dated = {
+          ...input,
+          starts: shifted(input.starts, days),
+          ends: shifted(input.ends, days),
+          signUpsOpen: input.signUpsOpen && shifted(input.signUpsOpen, days),
+          signUpsLock: input.signUpsLock && shifted(input.signUpsLock, days),
+        };
+        return {
+          id: i === 0 ? id : randomUUID(),
+          ...columns(timeZone, dated, organiserId),
+          ...audience,
+          calendarId,
+          createdByMemberId: actor.memberId,
+          seriesId,
+        };
+      });
+      await tx.insert(events).values(rows);
+      const ids = rows.map((r) => r.id);
+      await writeCredits(tx, ids, parts.credits, ALL_KINDS);
+      if (parts.chairIds.length) await writeChairs(tx, ids, parts.chairIds);
+      for (const eventId of ids) await queueEventSync(tx, eventId);
+      await attachEventFiles(tx, actor, id, input.files, null);
+      return { id, title: input.title, created: true, events: ids.length };
+    },
+    audit: (_input, event) =>
+      event.created
+        ? {
+            summary:
+              event.events > 1
+                ? "Created a repeating event"
+                : "Created an event",
+            recordType: "event",
+            recordId: event.id,
+            recordName: event.title,
+          }
+        : null,
+  }),
+);
 
 /** Loads the event for a change, refusing anyone who may not edit it. */
 async function forEditing(tx: Database, actor: Actor, id: string) {
@@ -401,252 +593,271 @@ async function forEditing(tx: Database, actor: Actor, id: string) {
   return event;
 }
 
-export const updateEvent = defineAction({
-  name: "events.update",
-  input: eventFields
-    .omit({ repeat: true })
-    .extend({
-      id: z.uuid(),
-      // Which dates of a series change: this one, it and the later ones, or
-      // every one. Ignored for an event that doesn't repeat.
-      applyTo: z.enum(["this", "following", "all"]).default("this"),
-    })
-    .superRefine(checkFields),
-  // The organiser, the event's chairs and anyone who can create events; checked
-  // against the event in `run`.
-  permission: "any-member",
-  feature: FEATURE,
-  run: async ({ tx, actor, input }) => {
-    // One change to a series at a time, so two can't each rewrite the dates.
-    const [head] = await tx
-      .select({ seriesId: events.seriesId })
-      .from(events)
-      .where(eq(events.id, input.id));
-    if (head?.seriesId) {
-      await tx
-        .select({ id: eventSeries.id })
-        .from(eventSeries)
-        .where(eq(eventSeries.id, head.seriesId))
-        .for("update");
-    }
-    const event = await forEditing(tx, actor, input.id);
-    const organiserId =
-      input.organiserId ?? event.organiserId ?? actor.memberId;
-    const { timeZone } = await getChapterSettings(tx);
-    const parts = await prepareParts(tx, input, organiserId);
-    const submitted = columns(timeZone, input, organiserId);
-    const [{ calendarId: ownCalendar }] = await tx
-      .select({ calendarId: events.calendarId })
-      .from(events)
-      .where(eq(events.id, input.id));
-    // Leaving the calendar out keeps it.
-    const picked =
-      input.calendarId === undefined
-        ? ownCalendar
-        : await pickedCalendar(
-            tx,
-            input.calendarId,
-            input.attendCredit[0]?.requirementId,
-          );
-
-    // The other dates the change reaches, each keeping what it wasn't
-    // changed in: only what the organiser changed on this date is changed there.
-    const others =
-      event.seriesId && input.applyTo !== "this"
-        ? await tx
-            .select({
-              id: events.id,
-              startsAt: events.startsAt,
-              organiserId: events.organiserMemberId,
-            })
-            .from(events)
-            .where(
-              and(
-                eq(events.seriesId, event.seriesId),
-                ne(events.id, event.id),
-                input.applyTo === "following"
-                  ? gte(events.startsAt, event.starts)
-                  : undefined,
-              ),
-            )
-            .orderBy(asc(events.startsAt))
-            .for("update")
-        : [];
-    if (others.length) {
-      const access = await loadAccess(tx, actor.memberId);
-      const chairs = await tx
-        .select({
-          eventId: eventChairs.eventId,
-          memberId: eventChairs.memberId,
-        })
-        .from(eventChairs)
-        .where(
-          inArray(
-            eventChairs.eventId,
-            others.map((o) => o.id),
-          ),
-        );
-      for (const other of others) {
-        const chairIds = chairs
-          .filter((c) => c.eventId === other.id)
-          .map((c) => c.memberId);
-        if (
-          !canEditEvent(access, { organiserId: other.organiserId, chairIds })
-        ) {
-          throw new Forbidden();
-        }
-      }
-    }
-
-    const wallOf = (at: Date) =>
-      formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
-    const same = (a: Date | null, b: Date | null) =>
-      a?.getTime() === b?.getTime();
-    const creditsOf = (rows: { requirementId: string; amount: number }[]) =>
-      JSON.stringify(rows.map((r) => [r.requirementId, r.amount]));
-    const savedCredit: Record<CreditKind, string> = {
-      attending: creditsOf(event.attendCredit),
-      running: creditsOf(event.runCredit),
-      driving: creditsOf(event.driverCredit),
-    };
-    const changedKinds = ALL_KINDS.filter(
-      (kind) =>
-        creditsOf(parts.credits.filter((c) => c.kind === kind)) !==
-        savedCredit[kind],
-    );
-    const changed = {
-      title: submitted.title !== event.title,
-      description: submitted.description !== event.descriptionHtml,
-      locations:
-        JSON.stringify(submitted.locations) !==
-        JSON.stringify(
-          event.locations.map((l) => ({ text: l.text, note: l.note })),
-        ),
-      allDay: submitted.allDay !== event.allDay,
-      organiser: submitted.organiserMemberId !== event.organiserId,
-      volunteerChairs: submitted.volunteerChairs !== event.volunteerChairs,
-      attendanceLimit: submitted.attendanceLimit !== event.attendanceLimit,
-      calendar: picked !== ownCalendar,
-      // Time of day and length; a date stays where it is.
-      time:
-        submitted.allDay !== event.allDay ||
-        submitted.endsAt.getTime() - submitted.startsAt.getTime() !==
-          event.ends.getTime() - event.starts.getTime() ||
-        wallOf(submitted.startsAt).slice(11) !== wallOf(event.starts).slice(11),
-      signUpsOpen: !same(submitted.signUpsOpenAt, event.signUpsOpenAt),
-      signUpsLock: !same(submitted.signUpsLockAt, event.signUpsLockAt),
-      chairs:
-        JSON.stringify([...parts.chairIds].sort()) !==
-        JSON.stringify([...event.chairIds].sort()),
-    };
-    const anyChange =
-      Object.values(changed).some(Boolean) || changedKinds.length > 0;
-
-    // This date takes everything that was submitted. One changed on its own
-    // says so.
-    await tx
-      .update(events)
-      .set({
-        ...submitted,
-        calendarId: picked,
-        ...(event.seriesId && input.applyTo === "this" && anyChange
-          ? { changedAlone: true }
-          : {}),
+export const updateEvent = withCheckedLinks(
+  defineAction({
+    name: "events.update",
+    input: eventFields
+      .omit({ repeat: true })
+      .extend({
+        id: z.uuid(),
+        // Which dates of a series change: this one, it and the later ones, or
+        // every one. Ignored for an event that doesn't repeat.
+        applyTo: z.enum(["this", "following", "all"]).default("this"),
+        files: newEventFiles.default([]),
       })
-      .where(eq(events.id, input.id));
-    await writeCredits(tx, [input.id], parts.credits, ALL_KINDS);
-    await writeChairs(tx, [input.id], parts.chairIds);
+      .superRefine(checkFields),
+    // The organiser, the event's chairs and anyone who can create events; checked
+    // against the event in `run`.
+    permission: "any-member",
+    feature: FEATURE,
+    run: async ({ tx, actor, input }) => {
+      // One change to a series at a time, so two can't each rewrite the dates.
+      const [head] = await tx
+        .select({ seriesId: events.seriesId })
+        .from(events)
+        .where(eq(events.id, input.id));
+      if (head?.seriesId) {
+        await tx
+          .select({ id: eventSeries.id })
+          .from(eventSeries)
+          .where(eq(eventSeries.id, head.seriesId))
+          .for("update");
+      }
+      const event = await forEditing(tx, actor, input.id);
+      const organiserId =
+        input.organiserId ?? event.organiserId ?? actor.memberId;
+      const { timeZone } = await getChapterSettings(tx);
+      const parts = await prepareParts(tx, input, organiserId);
+      const submitted = columns(timeZone, input, organiserId, event);
+      const audience = await audiences(tx, input);
+      const [{ calendarId: ownCalendar }] = await tx
+        .select({ calendarId: events.calendarId })
+        .from(events)
+        .where(eq(events.id, input.id));
+      // Leaving the calendar out keeps it.
+      const picked =
+        input.calendarId === undefined
+          ? ownCalendar
+          : await pickedCalendar(
+              tx,
+              input.calendarId,
+              input.attendCredit[0]?.requirementId,
+            );
 
-    if (others.length && anyChange) {
-      const ids = others.map((o) => o.id);
-      const common = {
-        updatedAt: submitted.updatedAt,
-        ...(changed.calendar && { calendarId: picked }),
-        ...(changed.title && { title: submitted.title }),
-        ...(changed.description && { description: submitted.description }),
-        ...(changed.locations && { locations: submitted.locations }),
-        ...(changed.allDay && { allDay: submitted.allDay }),
-        ...(changed.organiser && {
-          organiserMemberId: submitted.organiserMemberId,
-        }),
-        ...(changed.volunteerChairs && {
-          volunteerChairs: submitted.volunteerChairs,
-        }),
-        ...(changed.attendanceLimit && {
-          attendanceLimit: submitted.attendanceLimit,
-        }),
-      };
-      const perDate =
-        changed.time || changed.signUpsOpen || changed.signUpsLock;
-      if (!perDate) {
-        await tx.update(events).set(common).where(inArray(events.id, ids));
-      } else {
-        const firstDate = wallOf(event.starts).slice(0, 10);
-        const lastOffset = daysBetween(
-          input.starts.slice(0, 10),
-          input.ends.slice(0, 10),
-        );
-        for (const other of others) {
-          const date = wallOf(other.startsAt).slice(0, 10);
-          const days = daysBetween(firstDate, date);
-          const when = changed.time
-            ? columns(
-                timeZone,
-                {
-                  ...input,
-                  starts: `${date}${input.starts.slice(10)}`,
-                  ends: `${addDays(date, lastOffset)}${input.ends.slice(10)}`,
-                },
-                organiserId,
+      // The other dates the change reaches, each keeping what it wasn't
+      // changed in: only what the organiser changed on this date is changed there.
+      const others =
+        event.seriesId && input.applyTo !== "this"
+          ? await tx
+              .select({
+                id: events.id,
+                startsAt: events.startsAt,
+                organiserId: events.organiserMemberId,
+              })
+              .from(events)
+              .where(
+                and(
+                  eq(events.seriesId, event.seriesId),
+                  ne(events.id, event.id),
+                  input.applyTo === "following"
+                    ? gte(events.startsAt, event.starts)
+                    : undefined,
+                ),
               )
-            : null;
-          await tx
-            .update(events)
-            .set({
-              ...common,
-              ...(when && { startsAt: when.startsAt, endsAt: when.endsAt }),
-              ...(changed.signUpsOpen && {
-                signUpsOpenAt: input.signUpsOpen
-                  ? fromWallClock(shifted(input.signUpsOpen, days), timeZone)
-                  : null,
-              }),
-              ...(changed.signUpsLock && {
-                signUpsLockAt: input.signUpsLock
-                  ? fromWallClock(shifted(input.signUpsLock, days), timeZone)
-                  : null,
-              }),
-            })
-            .where(eq(events.id, other.id));
+              .orderBy(asc(events.startsAt))
+              .for("update")
+          : [];
+      if (others.length) {
+        const access = await loadAccess(tx, actor.memberId);
+        const chairs = await tx
+          .select({
+            eventId: eventChairs.eventId,
+            memberId: eventChairs.memberId,
+          })
+          .from(eventChairs)
+          .where(
+            inArray(
+              eventChairs.eventId,
+              others.map((o) => o.id),
+            ),
+          );
+        for (const other of others) {
+          const chairIds = chairs
+            .filter((c) => c.eventId === other.id)
+            .map((c) => c.memberId);
+          if (
+            !canEditEvent(access, { organiserId: other.organiserId, chairIds })
+          ) {
+            throw new Forbidden();
+          }
         }
       }
-      if (changedKinds.length) {
-        await writeCredits(tx, ids, parts.credits, changedKinds);
+
+      const wallOf = (at: Date) =>
+        formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
+      const same = (a: Date | null, b: Date | null) =>
+        a?.getTime() === b?.getTime();
+      const creditsOf = (rows: { requirementId: string; amount: number }[]) =>
+        JSON.stringify(rows.map((r) => [r.requirementId, r.amount]));
+      const savedCredit: Record<CreditKind, string> = {
+        attending: creditsOf(event.attendCredit),
+        running: creditsOf(event.runCredit),
+        driving: creditsOf(event.driverCredit),
+      };
+      const changedKinds = ALL_KINDS.filter(
+        (kind) =>
+          creditsOf(parts.credits.filter((c) => c.kind === kind)) !==
+          savedCredit[kind],
+      );
+      const changed = {
+        title: submitted.title !== event.title,
+        description: submitted.description !== event.descriptionHtml,
+        locations:
+          JSON.stringify(submitted.locations) !==
+          JSON.stringify(
+            event.locations.map((l) => ({ text: l.text, note: l.note })),
+          ),
+        allDay: submitted.allDay !== event.allDay,
+        organiser: submitted.organiserMemberId !== event.organiserId,
+        volunteerChairs: submitted.volunteerChairs !== event.volunteerChairs,
+        attendanceLimit: submitted.attendanceLimit !== event.attendanceLimit,
+        calendar: picked !== ownCalendar,
+        // Time of day and length; a date stays where it is.
+        time:
+          submitted.allDay !== event.allDay ||
+          submitted.endsAt.getTime() - submitted.startsAt.getTime() !==
+            event.ends.getTime() - event.starts.getTime() ||
+          wallOf(submitted.startsAt).slice(11) !==
+            wallOf(event.starts).slice(11),
+        signUpsOpen: !same(submitted.signUpsOpenAt, event.signUpsOpenAt),
+        signUpsLock: !same(submitted.signUpsLockAt, event.signUpsLockAt),
+        chairs:
+          JSON.stringify([...parts.chairIds].sort()) !==
+          JSON.stringify([...event.chairIds].sort()),
+        audience:
+          !sameAudience(audience.whoCanSee, event.whoCanSee) ||
+          !sameAudience(audience.whoCanSignUp, event.whoCanSignUp),
+        checkIn:
+          submitted.checkInOpens !== event.checkInOpens ||
+          submitted.checkInCloses !== event.checkInCloses,
+      };
+      const anyChange =
+        Object.values(changed).some(Boolean) || changedKinds.length > 0;
+
+      // This date takes everything that was submitted. One changed on its own
+      // says so.
+      await tx
+        .update(events)
+        .set({
+          ...submitted,
+          ...audience,
+          calendarId: picked,
+          ...(event.seriesId && input.applyTo === "this" && anyChange
+            ? { changedAlone: true }
+            : {}),
+        })
+        .where(eq(events.id, input.id));
+      await writeCredits(tx, [input.id], parts.credits, ALL_KINDS);
+      await writeChairs(tx, [input.id], parts.chairIds);
+
+      if (others.length && anyChange) {
+        const ids = others.map((o) => o.id);
+        const common = {
+          updatedAt: submitted.updatedAt,
+          ...(changed.calendar && { calendarId: picked }),
+          ...(changed.audience && audience),
+          ...(changed.title && { title: submitted.title }),
+          ...(changed.description && { description: submitted.description }),
+          ...(changed.locations && { locations: submitted.locations }),
+          ...(changed.allDay && { allDay: submitted.allDay }),
+          ...(changed.organiser && {
+            organiserMemberId: submitted.organiserMemberId,
+          }),
+          ...(changed.volunteerChairs && {
+            volunteerChairs: submitted.volunteerChairs,
+          }),
+          ...(changed.attendanceLimit && {
+            attendanceLimit: submitted.attendanceLimit,
+          }),
+          // Relative to each date's own times, so the same choice fits them all.
+          ...(changed.checkIn && {
+            checkInOpens: submitted.checkInOpens,
+            checkInCloses: submitted.checkInCloses,
+          }),
+        };
+        const perDate =
+          changed.time || changed.signUpsOpen || changed.signUpsLock;
+        if (!perDate) {
+          await tx.update(events).set(common).where(inArray(events.id, ids));
+        } else {
+          const firstDate = wallOf(event.starts).slice(0, 10);
+          const lastOffset = daysBetween(
+            input.starts.slice(0, 10),
+            input.ends.slice(0, 10),
+          );
+          for (const other of others) {
+            const date = wallOf(other.startsAt).slice(0, 10);
+            const days = daysBetween(firstDate, date);
+            const when = changed.time
+              ? columns(
+                  timeZone,
+                  {
+                    ...input,
+                    starts: `${date}${input.starts.slice(10)}`,
+                    ends: `${addDays(date, lastOffset)}${input.ends.slice(10)}`,
+                  },
+                  organiserId,
+                )
+              : null;
+            await tx
+              .update(events)
+              .set({
+                ...common,
+                ...(when && { startsAt: when.startsAt, endsAt: when.endsAt }),
+                ...(changed.signUpsOpen && {
+                  signUpsOpenAt: input.signUpsOpen
+                    ? fromWallClock(shifted(input.signUpsOpen, days), timeZone)
+                    : null,
+                }),
+                ...(changed.signUpsLock && {
+                  signUpsLockAt: input.signUpsLock
+                    ? fromWallClock(shifted(input.signUpsLock, days), timeZone)
+                    : null,
+                }),
+              })
+              .where(eq(events.id, other.id));
+          }
+        }
+        if (changedKinds.length) {
+          await writeCredits(tx, ids, parts.credits, changedKinds);
+        }
+        if (changed.chairs) await writeChairs(tx, ids, parts.chairIds);
       }
-      if (changed.chairs) await writeChairs(tx, ids, parts.chairIds);
-    }
-    await queueEventSync(tx, input.id);
-    if (anyChange) {
-      for (const other of others) await queueEventSync(tx, other.id);
-    }
-    return {
-      id: input.id,
-      title: input.title,
-      events: 1 + (anyChange ? others.length : 0),
-    };
-  },
-  audit: (_input, event) => ({
-    summary:
-      event.events > 1 ? "Changed a repeating event" : "Changed an event",
-    recordType: "event",
-    recordId: event.id,
-    recordName: event.title,
+      await attachEventFiles(tx, actor, input.id, input.files, null);
+      await queueEventSync(tx, input.id);
+      if (anyChange) {
+        for (const other of others) await queueEventSync(tx, other.id);
+      }
+      return {
+        id: input.id,
+        title: input.title,
+        events: 1 + (anyChange ? others.length : 0),
+      };
+    },
+    audit: (_input, event) => ({
+      summary:
+        event.events > 1 ? "Changed a repeating event" : "Changed an event",
+      recordType: "event",
+      recordId: event.id,
+      recordName: event.title,
+    }),
   }),
-});
+);
 
 export const volunteerToChair = defineAction({
   name: "events.volunteer-to-chair",
   input: z.object({ id: z.uuid() }),
-  // Anyone who can sign up, which until audiences exist is every member.
+  // Anyone the event lets sign up; checked below.
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
@@ -658,6 +869,9 @@ export const volunteerToChair = defineAction({
       .for("update");
     const event = await getEvent(tx, input.id);
     if (!event) throw new NotFound("That event");
+    const access = await loadAccess(tx, actor.memberId);
+    if (!canSeeEvent(access, event)) throw new NotFound("That event");
+    if (!mayJoinEvent(access, event)) throw new Forbidden();
     if (event.chairIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
     }
@@ -690,12 +904,22 @@ export const volunteerToChair = defineAction({
       : null,
 });
 
-// Signing up and cancelling. Anyone who can sign up may, which until
-// audiences exist is every member. Each locks the event's row first, so the
-// open and lock times are read once for the whole change.
+// Signing up and cancelling, for members the event lets sign up. Each locks
+// the event's row first, so the open and lock times are read once for the
+// whole change.
 
-/** The event, locked, refusing a change once sign-ups aren't open. */
-async function openForSignUps(tx: Database, id: string): Promise<EventDetail> {
+/**
+ * The event, locked, refusing a change once sign-ups aren't open. An event
+ * the member can't see is not found; `joining` also needs them to be in who
+ * can sign up. Leaving, or changing a note, only needs them to see it: people
+ * already on the list keep their spot when who can sign up changes.
+ */
+async function openForSignUps(
+  tx: Database,
+  id: string,
+  memberId: string,
+  joining = false,
+): Promise<EventDetail> {
   await tx
     .select({ id: events.id })
     .from(events)
@@ -703,6 +927,9 @@ async function openForSignUps(tx: Database, id: string): Promise<EventDetail> {
     .for("update");
   const event = await getEvent(tx, id);
   if (!event) throw new NotFound("That event");
+  const access = await loadAccess(tx, memberId);
+  if (!canSeeEvent(access, event)) throw new NotFound("That event");
+  if (joining && !mayJoinEvent(access, event)) throw new Forbidden();
   const window = signUpWindow(event, now());
   if (window.state === "locked") {
     throw new InvalidInput("", "Sign-ups are locked.");
@@ -733,7 +960,7 @@ export const signUpForEvent = defineAction({
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
-    const event = await openForSignUps(tx, input.id);
+    const event = await openForSignUps(tx, input.id, actor.memberId, true);
     // Signing up again is safe: a retry finds it done and changes nothing.
     if (event.signedUpIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
@@ -769,7 +996,7 @@ export const cancelEventSignUp = defineAction({
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
-    const event = await openForSignUps(tx, input.id);
+    const event = await openForSignUps(tx, input.id, actor.memberId);
     if (!event.signedUpIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, cancelled: false };
     }
@@ -911,7 +1138,7 @@ export const saveSignUpNote = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     // A note changes with the sign-up, so not once sign-ups lock.
-    const event = await openForSignUps(tx, input.id);
+    const event = await openForSignUps(tx, input.id, actor.memberId);
     const saved = await tx
       .update(eventSignUps)
       .set({ note: input.note || null, noteForEveryone: input.noteForEveryone })

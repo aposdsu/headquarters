@@ -1,9 +1,17 @@
 "use client";
 
-import { CircleCheck, Clock, Lock, Pencil, StickyNote } from "lucide-react";
+import {
+  CircleCheck,
+  Clock,
+  Lock,
+  Pencil,
+  QrCode,
+  StickyNote,
+} from "lucide-react";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
@@ -25,6 +33,8 @@ export type SignUpState =
   | { window: "open"; signedUp: boolean }
   | { window: "locked"; signedUp: boolean }
   | { window: "not-open"; opens: string }
+  /** They can see the event, but it's for others to sign up for. */
+  | { window: "not-allowed" }
   | { window: "closed" };
 
 /** Set while the member can send or change their attendance. */
@@ -34,6 +44,13 @@ export type Attendance = {
 };
 
 type Note = { text: string; forEveryone: boolean };
+
+/**
+ * Check-in's place in the bar, while it applies: the organiser's "Open
+ * check-in", a member's "Check in", or that they have.
+ */
+export type CheckInAction =
+  { kind: "run" } | { kind: "scan" } | { kind: "done"; time: string } | null;
 
 const NOTE_LIMIT = 200;
 
@@ -52,11 +69,13 @@ export function SignUpActions({
   id,
   state,
   note: savedNote,
+  checkIn = null,
   attendance,
 }: {
   id: string;
   state: SignUpState;
   note: Note;
+  checkIn?: CheckInAction;
   attendance: Attendance | null;
 }) {
   // What the member just did, shown at once; the page's fresh data comes back
@@ -66,6 +85,7 @@ export function SignUpActions({
   const signedUp = justDid ?? ("signedUp" in state && state.signedUp);
   const [busy, setBusy] = useState<"sign-up" | "cancel" | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   // What the sheet opened with, so a refresh of the page under it (the event
   // closing, say) doesn't take it away before it can say why.
   const [sheet, setSheet] = useState<Attendance | null>(null);
@@ -128,6 +148,13 @@ export function SignUpActions({
       <div className="min-w-0 flex-1">
         <StatusLabel variant="done">Closed</StatusLabel>
       </div>
+    );
+  } else if (state.window === "not-allowed") {
+    status = (
+      <Status icon={<Lock aria-hidden className="text-fg-muted" />}>
+        {/* Placeholder copy, not yet worded by the designer. */}
+        Only some people can sign up
+      </Status>
     );
   } else if (attendance) {
     const sent = attendance.sent !== null;
@@ -207,6 +234,50 @@ export function SignUpActions({
     );
   }
 
+  // Once check-in opens it takes the bar's main place, until the event ends
+  // and attendance takes over.
+  const checkingIn = !attendance && state.window !== "closed" ? checkIn : null;
+  if (checkingIn?.kind === "run") {
+    noteButton = false;
+    main = (
+      <Link
+        href={`/events/${id}/check-in`}
+        className={buttonClass(
+          "primary",
+          "bar",
+          "flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium",
+        )}
+      >
+        <QrCode aria-hidden />
+        Open check-in
+      </Link>
+    );
+  } else if (checkingIn?.kind === "scan") {
+    noteButton = false;
+    main = (
+      <Button
+        variant="primary"
+        size="bar"
+        onClick={() => setScanOpen(true)}
+        className="flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium"
+      >
+        <QrCode aria-hidden />
+        Check in
+      </Button>
+    );
+  } else if (checkingIn?.kind === "done") {
+    noteButton = false;
+    main = null;
+    status = (
+      <Status
+        icon={<CircleCheck aria-hidden className="text-success-fg" />}
+        under={checkingIn.time}
+      >
+        Checked in
+      </Status>
+    );
+  }
+
   return (
     <>
       <div
@@ -239,6 +310,25 @@ export function SignUpActions({
           </Button>
         )}
       </div>
+      {scanOpen && (
+        <Dialog open onOpenChange={setScanOpen}>
+          <DialogContent
+            title="Check in"
+            footer={
+              <DialogClose asChild>
+                <Button>Close</Button>
+              </DialogClose>
+            }
+            hideX
+          >
+            <p>Scan the code on the organiser&apos;s phone with your camera.</p>
+            <QrCode
+              aria-hidden
+              className="mx-auto mt-4 size-16 text-fg-muted"
+            />
+          </DialogContent>
+        </Dialog>
+      )}
       {sheet && (
         <AttendanceSheet
           id={id}

@@ -1,5 +1,5 @@
 {
-  "id": "a521b6ee-45d0-4089-81fe-d96dc1fc4bf3",
+  "id": "e1b36e3d-b21f-4c37-a193-0beb3cfeea38",
   "prevId": "e4169518-217e-4e41-974c-dec2c315d92b",
   "version": "7",
   "dialect": "postgresql",
@@ -1111,6 +1111,104 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.event_check_ins": {
+      "name": "event_check_ins",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "by_member_id": {
+          "name": "by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "event_check_ins_member_idx": {
+          "name": "event_check_ins_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_check_ins_event_id_events_id_fk": {
+          "name": "event_check_ins_event_id_events_id_fk",
+          "tableFrom": "event_check_ins",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_check_ins_member_id_members_id_fk": {
+          "name": "event_check_ins_member_id_members_id_fk",
+          "tableFrom": "event_check_ins",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_check_ins_by_member_id_members_id_fk": {
+          "name": "event_check_ins_by_member_id_members_id_fk",
+          "tableFrom": "event_check_ins",
+          "tableTo": "members",
+          "columnsFrom": ["by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "event_check_ins_event_id_member_id_pk": {
+          "name": "event_check_ins_event_id_member_id_pk",
+          "columns": ["event_id", "member_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "event_check_ins_method": {
+          "name": "event_check_ins_method",
+          "value": "\"event_check_ins\".\"method\" in ('qr', 'hand')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.event_credits": {
       "name": "event_credits",
       "schema": "",
@@ -1413,6 +1511,39 @@
           "primaryKey": false,
           "notNull": false
         },
+        "check_in_opens": {
+          "name": "check_in_opens",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'30-before-start'"
+        },
+        "check_in_closes": {
+          "name": "check_in_closes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'halfway'"
+        },
+        "check_in_key": {
+          "name": "check_in_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "encode(sha256((gen_random_uuid()::text || gen_random_uuid()::text)::bytea), 'hex')"
+        },
+        "check_in_latitude": {
+          "name": "check_in_latitude",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "check_in_longitude": {
+          "name": "check_in_longitude",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
         "calendar_id": {
           "name": "calendar_id",
           "type": "uuid",
@@ -1534,6 +1665,14 @@
         "events_volunteer_chairs": {
           "name": "events_volunteer_chairs",
           "value": "\"events\".\"volunteer_chairs\" is null or \"events\".\"volunteer_chairs\" > 0"
+        },
+        "events_check_in_opens": {
+          "name": "events_check_in_opens",
+          "value": "\"events\".\"check_in_opens\" in ('30-before-start', 'at-start')"
+        },
+        "events_check_in_closes": {
+          "name": "events_check_in_closes",
+          "value": "\"events\".\"check_in_closes\" in ('at-start', '10-after-start', '20-after-start', '30-after-start', '1h-after-start', 'halfway', '1h-before-end', '30-before-end', '10-before-end', 'at-end')"
         },
         "events_attendance_limit": {
           "name": "events_attendance_limit",
@@ -2441,104 +2580,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.ledger_entries": {
-      "name": "ledger_entries",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "direction": {
-          "name": "direction",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entered_on": {
-          "name": "entered_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recorded_by_member_id": {
-          "name": "recorded_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ledger_entries_entered_on_idx": {
-          "name": "ledger_entries_entered_on_idx",
-          "columns": [
-            {
-              "expression": "entered_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ledger_entries_recorded_by_member_id_members_id_fk": {
-          "name": "ledger_entries_recorded_by_member_id_members_id_fk",
-          "tableFrom": "ledger_entries",
-          "tableTo": "members",
-          "columnsFrom": ["recorded_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ledger_entries_cents": {
-          "name": "ledger_entries_cents",
-          "value": "\"ledger_entries\".\"cents\" > 0"
-        },
-        "ledger_entries_direction": {
-          "name": "ledger_entries_direction",
-          "value": "\"ledger_entries\".\"direction\" in ('in', 'out')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.line_families": {
