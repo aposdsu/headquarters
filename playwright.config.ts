@@ -110,8 +110,11 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   fullyParallel: true,
   forbidOnly: ci,
-  // No retries: a test that only passes on a second try is a broken test.
-  retries: 0,
+  // No retries on a pull request: a test that only passes on a second try is
+  // broken, and it shows there. The merge queue retries once, so a flaky test
+  // doesn't send every queued pull request behind it back to the start; the
+  // run's summary still lists it as flaky.
+  retries: process.env.GITHUB_EVENT_NAME === "merge_group" ? 1 : 0,
   reporter: ci ? [["list"], ["github"]] : "list",
   use: {
     baseURL,

@@ -97,6 +97,7 @@ export const config = {
     "/profile/:path*",
     "/settings/chapter/profile-fields/:path*",
     "/free-time/:path*",
+    "/calendar/:path*",
     "/requirements/:path*",
     "/admin/audit/:path*",
     "/groups/:path*",

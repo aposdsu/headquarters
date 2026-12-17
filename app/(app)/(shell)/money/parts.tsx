@@ -116,6 +116,8 @@ export function DueLabel({
 
 /** "$85.00 · $45.00 paid · Due Fri, Mar 19", or "Added Mon, Mar 8" for a fee due now. */
 export function chargeMeta(c: Charge): string {
+  // A late fee says which dues weren't paid, and by when.
+  if (c.detail) return c.detail;
   const when = c.dueOn
     ? `Due ${dayDate(c.dueOn)}`
     : `Added ${dayDate(c.addedOn)}`;

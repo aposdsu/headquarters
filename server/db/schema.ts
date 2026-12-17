@@ -1481,6 +1481,45 @@ export const calendars = pgTable(
   ],
 );
 
+/** The calendar view a member used last, for each kind of screen. */
+export const memberCalendarViews = pgTable(
+  "member_calendar_views",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // "phone", or "large" for tablets and desktops.
+    screen: text("screen").notNull(),
+    // "list", "day", "week" (large screens only) or "month".
+    view: text("view").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.screen] }),
+    check(
+      "member_calendar_views_screen",
+      sql`${t.screen} in ('phone', 'large')`,
+    ),
+    check(
+      "member_calendar_views_view",
+      sql`${t.view} in ('list', 'day', 'week', 'month')`,
+    ),
+  ],
+);
+
+/** A chapter calendar a member hid from their own views. Nothing changes in Google. */
+export const hiddenChapterCalendars = pgTable(
+  "hidden_chapter_calendars",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
+);
+
 /** Where an event happens: a place or address as typed, or a call link, with an optional note. */
 export type EventLocation = { text: string; note: string | null };
 
@@ -2115,5 +2154,59 @@ export const announcements = pgTable(
       sql`${t.priority} in ('standard', 'important')`,
     ),
     index("announcements_posted_idx").on(t.postedAt),
+  ],
+);
+
+/**
+ * The chapter's late fee settings: one row, or none while late fees have
+ * never been set (off). Turned off, the row stays with its last amount and
+ * grace period, and the settings page starts afresh.
+ */
+export const lateFeeSettings = pgTable(
+  "late_fee_settings",
+  {
+    // Always true: the table holds one row.
+    id: boolean("id").primaryKey().default(true),
+    enabled: boolean("enabled").notNull().default(false),
+    cents: integer("cents").notNull(),
+    // Days after dues are due before the fee is added.
+    graceDays: integer("grace_days").notNull(),
+    // Dues due on or after this day get late fees. Set when they're turned
+    // on (that day less the grace period then), so dues whose grace period
+    // had already ended get none, and changing the grace later never brings
+    // them back: late fees never apply back in time.
+    firstDueOn: date("first_due_on", { mode: "string" }),
+  },
+  (t) => [
+    check("late_fee_settings_one_row", sql`${t.id}`),
+    check("late_fee_settings_cents", sql`${t.cents} > 0`),
+    check("late_fee_settings_grace", sql`${t.graceDays} between 0 and 365`),
+  ],
+);
+
+/** A late fee added to a member for a term's dues: at most one each. */
+export const lateFees = pgTable(
+  "late_fees",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    cents: integer("cents").notNull(),
+    // The day it was added, when it's due.
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    // The grace period's last day, which the member is told the dues
+    // weren't paid by.
+    unpaidBy: date("unpaid_by", { mode: "string" }).notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.termId] }),
+    check("late_fees_cents", sql`${t.cents} > 0`),
   ],
 );

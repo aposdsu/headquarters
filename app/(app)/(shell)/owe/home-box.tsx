@@ -12,7 +12,7 @@ import { getDb } from "@/server/db";
 import { dueLabel, getWhatIOwe, unpaid } from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
-import { DueLabel, MoneyBox, MutedRow } from "../money/parts";
+import { chargeMeta, DueLabel, MoneyBox, MutedRow } from "../money/parts";
 import { TryAgain } from "../requirements/try-again";
 
 const SHOWN = 3;
@@ -98,9 +98,11 @@ async function Owed() {
                 )}
               >
                 <DueLabel dueOn={c.dueOn} today={today} />
-                {c.dueOn
-                  ? dueText(c.dueOn, today)
-                  : `Added ${dayDate(c.addedOn)}`}
+                {c.kind === "late-fee"
+                  ? chargeMeta(c)
+                  : c.dueOn
+                    ? dueText(c.dueOn, today)
+                    : `Added ${dayDate(c.addedOn)}`}
               </span>
             </span>
             <span className="tabular-nums">
