@@ -63,6 +63,8 @@ import {
   startImageUpload,
   update,
 } from "./actions";
+import type { EventFile, NewEventFile } from "@/server/event-files";
+import { EventFilesField } from "./event-files-field";
 import { CheckInFields, type WallTimes } from "./check-in-fields";
 import { NeedsJavaScript } from "./needs-javascript";
 import {
@@ -267,6 +269,8 @@ const fieldFor = (key: string) =>
 type FormProps = {
   /** The event being edited; none for a new one. */
   saved?: { id: string; title: string };
+  /** The event's files and photos, when editing. */
+  files?: EventFile[];
   initial: EventValues;
   requirements: Requirement[];
   people: PickableMember[];
@@ -304,6 +308,7 @@ export function EventForm(props: FormProps) {
 
 function FormBody({
   saved,
+  files = [],
   initial,
   requirements,
   people,
@@ -328,6 +333,7 @@ function FormBody({
     rows.map((r) => ({ ...r, key: crypto.randomUUID() }));
 
   const [title, setTitle] = useState(initial.title);
+  const [newFiles, setNewFiles] = useState<NewEventFile[]>([]);
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
   const [allDay, setAllDay] = useState(initial.allDay);
@@ -612,6 +618,7 @@ function FormBody({
       whoCanSee,
       whoCanSignUp,
       ...(checkIn && { checkInOpens, checkInCloses }),
+      files: newFiles,
     };
     try {
       const result = await within15s(
@@ -861,6 +868,13 @@ function FormBody({
                 />
               </div>
             </div>
+
+            <EventFilesField
+              eventId={eventId}
+              saved={files}
+              uploadSettings={uploadSettings}
+              onChange={edit(setNewFiles)}
+            />
 
             <section className="flex flex-col gap-6">
               <h2 className={TYPE.sectionTitle}>Credit</h2>

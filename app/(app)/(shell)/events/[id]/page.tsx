@@ -62,6 +62,7 @@ import {
   type CheckInAction,
   type SignUpState,
 } from "./sign-up-actions";
+import { FilesSection } from "./files-section";
 import { VolunteerButton } from "./volunteer-button";
 
 // An event's page: who runs it, what it gives, when and where, what it's
@@ -328,6 +329,11 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             viewer={access.memberId}
             editable={editable}
             contacts={contacts}
+          />
+          <FilesSection
+            eventId={event.id}
+            editable={editable}
+            started={now() >= event.starts}
           />
         </div>
       </div>
