@@ -3,6 +3,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import { calendars, eventCredits, events, requirements } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
+import { queueEventCopies } from "./google/member-copies.ts";
 import { queueSideEffect } from "./jobs/outbox.ts";
 
 // Chapter calendars: one per requirement, and others people with "Manage
@@ -73,8 +74,9 @@ export async function queueCalendarDelete(
 /**
  * Queues bringing the event's Google copy in line with HQ: making it, moving
  * it to its calendar, changing it, or deleting it once the event is gone
- * from HQ. Each change gets its own row; the handler reads the event as it
- * is then. Nothing is queued while HQ doesn't keep Google's calendars.
+ * from HQ, and every member's own copy with it. Each change gets its own
+ * row; the handler reads the event as it is then. Nothing is queued while HQ
+ * doesn't keep Google's calendars.
  */
 export async function queueEventSync(
   tx: Database,
@@ -86,6 +88,8 @@ export async function queueEventSync(
     kind: EVENT_KIND,
     payload: { eventId },
   });
+  // Members' own copies follow it too.
+  await queueEventCopies(tx, eventId);
 }
 
 /** The calendar an event belongs on: its own pick, or its main requirement's. */
@@ -149,6 +153,18 @@ export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
     ...rows.filter((c) => c.requirementId),
     ...rows.filter((c) => !c.requirementId),
   ];
+}
+
+/** One calendar, or null. */
+export async function getCalendar(
+  db: Database,
+  id: string,
+): Promise<CalendarSummary | null> {
+  const [found] = await db
+    .select(summary)
+    .from(calendars)
+    .where(eq(calendars.id, id));
+  return found ?? null;
 }
 
 /** The colors of the calendars that aren't a requirement's. */
