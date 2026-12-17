@@ -2,7 +2,7 @@ import { getDb } from "../../server/db/index.ts";
 import { seedGroups } from "../../server/db/seed.ts";
 import { positions } from "../../server/db/schema.ts";
 import { sessionCookies, signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { test, expect, checkAccessibility } from "../support/test";
 import {
   INVITATIONS,
   markBounced,
@@ -322,7 +322,7 @@ test("Confirm only members matching every everyday filter and filter row show, e
   await panel.getByRole("textbox", { name: "Value" }).fill(old.email);
   await closePanel(page);
   await expect.poll(listed).toEqual([O]);
-  const chips = page.getByRole("button", { name: /^Remove filter: / });
+  const chips = page.getByRole("button", { name: /, remove$/ });
   await expect(chips).toHaveCount(2);
   await shot(page, testInfo, "filtered");
 
@@ -388,7 +388,7 @@ test("Confirm the Position, Last signed in, Email bounces and Two-step sign-in o
   await closePanel(page);
   await expect.poll(listed).toEqual([B]);
   await expect(
-    page.getByRole("button", { name: /^Remove filter: .*Email bounces/ }),
+    page.getByRole("button", { name: "Only Email bounces, remove" }),
   ).toBeVisible();
   await clear();
 
@@ -408,6 +408,46 @@ test("Confirm the Position, Last signed in, Email bounces and Two-step sign-in o
   await pick(panel.getByRole("combobox", { name: "Position" }), `Chair ${t}`);
   await closePanel(page);
   await expect(page.getByText("No members match these filters.")).toBeVisible();
+});
+
+test("Confirm each filter chip's accessible name is its visible text followed by ', remove', the page passes axe with the chips showing, and pressing a chip removes its filter", async ({
+  page,
+}) => {
+  const t = tag();
+  const type = await makeAccountType(`Chip${t}`);
+  const officer = await officerWith("manage-the-roster");
+  await makeMember({ lastName: `In${t}`, typeId: type.id });
+  const bounced = await makeMember({
+    lastName: `Bounced${t}`,
+    typeId: type.id,
+  });
+  await markBounced(bounced.id);
+  await signInAndOpen(page, officer, t);
+
+  const panel = await openPanel(page, "Filter");
+  await pick(panel.getByRole("combobox", { name: "Status" }), type.name);
+  await click(panel.getByRole("checkbox", { name: "Email bounces" }));
+  await closePanel(page);
+
+  const status = page.getByRole("button", {
+    name: `Status ${type.name}, remove`,
+    exact: true,
+  });
+  const only = page.getByRole("button", {
+    name: "Only Email bounces, remove",
+    exact: true,
+  });
+  await expect(status).toBeVisible();
+  await expect(only).toBeVisible();
+  await expect(status).toContainText(`Status ${type.name}`);
+  await expect(only).toContainText("Only Email bounces");
+  await checkAccessibility(page);
+
+  await expect(row(page, full(`In${t}`))).toHaveCount(0);
+  await click(only);
+  await expect(only).toHaveCount(0);
+  await expect(status).toBeVisible();
+  await expect(row(page, full(`In${t}`))).toBeVisible();
 });
 
 // --- Editing in place -------------------------------------------------------

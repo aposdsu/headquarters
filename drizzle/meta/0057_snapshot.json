@@ -1,5 +1,5 @@
 {
-  "id": "11ff5f7d-d74f-42ee-b01b-3bb7aabc4e05",
+  "id": "28afcefd-0554-4363-844f-3905a95419c4",
   "prevId": "1151f1c7-a60f-4b1d-937b-664bea14ba47",
   "version": "7",
   "dialect": "postgresql",
@@ -2842,6 +2842,143 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.late_fee_settings": {
+      "name": "late_fee_settings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "boolean",
+          "primaryKey": true,
+          "notNull": true,
+          "default": true
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grace_days": {
+          "name": "grace_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "first_due_on": {
+          "name": "first_due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "late_fee_settings_one_row": {
+          "name": "late_fee_settings_one_row",
+          "value": "\"late_fee_settings\".\"id\""
+        },
+        "late_fee_settings_cents": {
+          "name": "late_fee_settings_cents",
+          "value": "\"late_fee_settings\".\"cents\" > 0"
+        },
+        "late_fee_settings_grace": {
+          "name": "late_fee_settings_grace",
+          "value": "\"late_fee_settings\".\"grace_days\" between 0 and 365"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.late_fees": {
+      "name": "late_fees",
+      "schema": "",
+      "columns": {
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "term_id": {
+          "name": "term_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "due_on": {
+          "name": "due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unpaid_by": {
+          "name": "unpaid_by",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_at": {
+          "name": "added_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "late_fees_member_id_members_id_fk": {
+          "name": "late_fees_member_id_members_id_fk",
+          "tableFrom": "late_fees",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "late_fees_term_id_terms_id_fk": {
+          "name": "late_fees_term_id_terms_id_fk",
+          "tableFrom": "late_fees",
+          "tableTo": "terms",
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "late_fees_member_id_term_id_pk": {
+          "name": "late_fees_member_id_term_id_pk",
+          "columns": ["member_id", "term_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "late_fees_cents": {
+          "name": "late_fees_cents",
+          "value": "\"late_fees\".\"cents\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.ledger_entries": {
       "name": "ledger_entries",
       "schema": "",
@@ -5414,131 +5551,6 @@
           "name": "session_token_unique",
           "nullsNotDistinct": false,
           "columns": ["token"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.shared_files": {
-      "name": "shared_files",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "site": {
-          "name": "site",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "drive_file_id": {
-          "name": "drive_file_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resource_key": {
-          "name": "resource_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "file_created_at": {
-          "name": "file_created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "file_modified_at": {
-          "name": "file_modified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "added_by_member_id": {
-          "name": "added_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_at": {
-          "name": "added_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "shared_files_added_idx": {
-          "name": "shared_files_added_idx",
-          "columns": [
-            {
-              "expression": "added_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "shared_files_added_by_member_id_members_id_fk": {
-          "name": "shared_files_added_by_member_id_members_id_fk",
-          "tableFrom": "shared_files",
-          "tableTo": "members",
-          "columnsFrom": ["added_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "shared_files_key_unique": {
-          "name": "shared_files_key_unique",
-          "nullsNotDistinct": false,
-          "columns": ["key"]
         }
       },
       "policies": {},
