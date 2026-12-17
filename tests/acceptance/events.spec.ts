@@ -7,7 +7,12 @@ import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import { events, eventSignUps, members } from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
-import { createEvent, updateEvent } from "../../server/actions/events.ts";
+import {
+  createEvent,
+  submitAttendance,
+  updateEvent,
+} from "../../server/actions/events.ts";
+import { getEvent } from "../../server/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../../server/chapter-time.ts";
 import { now } from "../../server/clock.ts";
@@ -820,6 +825,242 @@ test("Confirm the description editor's link popover adds a typed link with nothi
   const words = description.getByRole("link", { name: "read the guide" });
   await expect(words).toBeVisible();
   await expect(words).toHaveAttribute("href", "https://example.com/guide");
+});
+
+// ---- submitting attendance ------------------------------------------------------
+//
+// What these tests expect on the event page once the event has ended:
+// - "Submit attendance" opens a dialog (a sheet on phones) with a radio group
+//   "Summary" / "Times"; Summary has a textbox "What you did", Times has the
+//   fields "Arrived" and "Left", which read "2:00 PM" as the event form's do;
+// - an event is closed once events.closedAt is set.
+
+/** An event long over, so the real clock is past its end at any time the suite runs. */
+const makeEndedEvent = () =>
+  makeSignUpEvent({
+    starts: "2020-03-02T14:00",
+    ends: "2020-03-02T16:00",
+  });
+
+/** Signing up locks when an event ends, so the list is filled directly. */
+const putOnList = (eventId: string, memberId: string) =>
+  getDb().insert(eventSignUps).values({ eventId, memberId });
+
+const attendance = async (eventId: string) =>
+  (await getEvent(getDb(), eventId))!.attendance;
+
+const close = (eventId: string) =>
+  getDb().update(events).set({ closedAt: now() }).where(eq(events.id, eventId));
+
+test("Confirm a member on an ended event's list submits a short summary, sees it waiting for approval, and can edit it", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Summary${ev.t}`,
+  });
+  try {
+    await putOnList(ev.id, member.id);
+    await page.goto(`/events/${ev.id}`);
+    await click(control(page, "Submit attendance").first());
+    const sheet = page.getByRole("dialog", { name: "Submit attendance" });
+    await expect(
+      sheet.getByText(
+        "The closer approves it when they close the event. It doesn't give credit by itself.",
+      ),
+    ).toBeVisible();
+    await click(sheet.getByRole("radio", { name: "Summary" }));
+    const what = sheet.getByRole("textbox", { name: "What you did" });
+    await expect(what).toHaveAttribute(
+      "placeholder",
+      "For example, came at 10 and sorted cans until noon.",
+    );
+    await what.fill("Came at 2 and sorted cans");
+    await expect(sheet.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await click(sheet.getByRole("button", { name: "Submit attendance" }));
+
+    await expect(
+      page.getByText("Attendance sent.").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await expect(
+      page.getByText("Waiting for approval").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(control(page, "Submit attendance")).toHaveCount(0);
+    await shot(page, testInfo, "attendance-waiting-for-approval");
+
+    // Still there after a reload, and the same sheet opens filled in.
+    await page.reload();
+    await click(control(page, "Edit attendance").first());
+    const again = page.getByRole("dialog");
+    await expect(
+      again.getByRole("textbox", { name: "What you did" }),
+    ).toHaveValue("Came at 2 and sorted cans");
+    await again
+      .getByRole("textbox", { name: "What you did" })
+      .fill("Came at 2 and drove the cans over");
+    await click(again.getByRole("button", { name: "Save changes" }));
+    await expect(again).toBeHidden();
+    expect(await attendance(ev.id)).toEqual([
+      {
+        memberId: member.id,
+        summary: "Came at 2 and drove the cans over",
+        arrived: null,
+        left: null,
+      },
+    ]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a member sends the times they arrived and left, starting on the event's own, and a leaving time before the arrival is refused with what was typed kept", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Times${ev.t}`,
+  });
+  try {
+    await putOnList(ev.id, member.id);
+    await page.goto(`/events/${ev.id}`);
+    await click(control(page, "Submit attendance").first());
+    const sheet = page.getByRole("dialog", { name: "Submit attendance" });
+    await click(sheet.getByRole("radio", { name: "Times" }));
+    const arrived = sheet.getByLabel("Arrived", { exact: true });
+    const left = sheet.getByLabel("Left", { exact: true });
+    await expect(arrived).toHaveValue("2:00 PM");
+    await expect(left).toHaveValue("4:00 PM");
+
+    await left.fill("1pm");
+    await left.press("Enter");
+    await click(sheet.getByRole("button", { name: "Submit attendance" }));
+    await expect(
+      sheet.getByText("Enter a time you left after the time you arrived."),
+    ).toBeVisible();
+    await expect(left).toHaveValue("1:00 PM");
+    expect(await attendance(ev.id)).toEqual([]);
+    await shot(page, testInfo, "left-before-arrived");
+
+    await arrived.fill("2:15pm");
+    await arrived.press("Enter");
+    await left.fill("3:45pm");
+    await left.press("Enter");
+    await click(sheet.getByRole("button", { name: "Submit attendance" }));
+    await expect(
+      page.getByText("Waiting for approval").filter({ visible: true }),
+    ).toBeVisible();
+    expect(await attendance(ev.id)).toEqual([
+      { memberId: member.id, summary: null, arrived: "14:15", left: "15:45" },
+    ]);
+
+    await click(control(page, "Edit attendance").first());
+    const again = page.getByRole("dialog");
+    await expect(again.getByLabel("Arrived", { exact: true })).toHaveValue(
+      "2:15 PM",
+    );
+    await expect(again.getByLabel("Left", { exact: true })).toHaveValue(
+      "3:45 PM",
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm Submit attendance shows to a member on an ended event's list, and not before the end or to a member who isn't on it", async ({
+  browser,
+}, testInfo) => {
+  const over = await makeEndedEvent();
+  const upcoming = await makeSignUpEvent();
+  const notMine = await makeEndedEvent();
+  const cancelled = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Shown${over.t}`,
+  });
+  try {
+    await putOnList(over.id, member.id);
+    await putOnList(upcoming.id, member.id);
+    await getDb().insert(eventSignUps).values({
+      eventId: cancelled.id,
+      memberId: member.id,
+      cancelledAt: now(),
+    });
+
+    await page.goto(`/events/${over.id}`);
+    await expect(control(page, "Submit attendance").first()).toBeVisible();
+    await shot(page, testInfo, "submit-attendance-after-the-end");
+
+    for (const ev of [upcoming, notMine, cancelled]) {
+      await page.goto(`/events/${ev.id}`);
+      await expect(
+        MAIN(page).getByRole("heading", { name: ev.title, level: 1 }),
+      ).toBeVisible();
+      await expect(control(page, "Submit attendance")).toHaveCount(0);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm sending attendance after the event closed says it was closed in the sheet, disables the button and saves nothing", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `TooLate${ev.t}`,
+  });
+  try {
+    await putOnList(ev.id, member.id);
+    await page.goto(`/events/${ev.id}`);
+    await click(control(page, "Submit attendance").first());
+    const sheet = page.getByRole("dialog", { name: "Submit attendance" });
+    await click(sheet.getByRole("radio", { name: "Summary" }));
+    await sheet
+      .getByRole("textbox", { name: "What you did" })
+      .fill("Sorted cans");
+    // The closer closes it while the sheet is open.
+    await close(ev.id);
+    const send = sheet.getByRole("button", { name: "Submit attendance" });
+    await click(send);
+    await expect(
+      sheet.getByText(
+        "This event was closed, so attendance can't be sent. Ask the organiser.",
+      ),
+    ).toBeVisible();
+    await expect(send).toBeDisabled();
+    expect(await attendance(ev.id)).toEqual([]);
+    await shot(page, testInfo, "closed-while-sending");
+  } finally {
+    await context.close();
+  }
+});
+
+test("Confirm a closed event shows Closed and no way to send or edit attendance", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeEndedEvent();
+  const { member, context, page } = await asNewMember(browser, {
+    lastName: `Shut${ev.t}`,
+  });
+  try {
+    await putOnList(ev.id, member.id);
+    const sent = await submitAttendance(
+      getDb(),
+      { memberId: member.id },
+      { id: ev.id, summary: "Sorted cans" },
+    );
+    expect(sent.ok, JSON.stringify(sent)).toBe(true);
+    await close(ev.id);
+    await page.goto(`/events/${ev.id}`);
+    await expect(
+      MAIN(page).getByText("Closed", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect(control(page, "Submit attendance")).toHaveCount(0);
+    await expect(control(page, "Edit attendance")).toHaveCount(0);
+    await shot(page, testInfo, "closed-event");
+  } finally {
+    await context.close();
+  }
 });
 
 // ---- repeating events -----------------------------------------------------------
