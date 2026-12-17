@@ -242,6 +242,14 @@ export const FEATURES = [
     covers: "What I owe, and the Money page's dues, fees and recorded payments",
     paths: ["/owe", "/money"],
   },
+  {
+    name: "ledger",
+    label: "Ledger",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "The Money page's ledger: money in and out, and its CSV",
+    // Its tab is on the Money page, which the dues switch covers.
+    paths: [],
+  },
 ] as const satisfies readonly Entry[];
 
 export type Feature = (typeof FEATURES)[number]["name"];
