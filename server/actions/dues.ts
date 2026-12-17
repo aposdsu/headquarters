@@ -2,12 +2,12 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { money, readMoney } from "../../lib/money.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
+import { now } from "../clock.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
   duesAmounts,
-  duesChanges,
   duesPayments,
   duesTerms,
   fees,
@@ -527,21 +527,19 @@ export const changeDues = defineAction({
         `${who.firstName} has paid ${money(dues.paidCents)} toward these dues. Enter ${money(dues.paidCents)} or more.`,
       );
     }
-    await tx
-      .insert(memberDues)
-      .values({ memberId: who.id, termId: input.termId, cents: input.amount })
-      .onConflictDoUpdate({
-        target: [memberDues.memberId, memberDues.termId],
-        set: { cents: input.amount },
-      });
-    await tx.insert(duesChanges).values({
-      memberId: who.id,
-      termId: input.termId,
-      fromCents: dues.amountCents,
-      toCents: input.amount,
+    const change = {
+      cents: input.amount,
       note: input.note,
       changedByMemberId: actor.memberId,
-    });
+      changedAt: now(),
+    };
+    await tx
+      .insert(memberDues)
+      .values({ memberId: who.id, termId: input.termId, ...change })
+      .onConflictDoUpdate({
+        target: [memberDues.memberId, memberDues.termId],
+        set: change,
+      });
     await refuseCredit(tx, [who.id]);
     return who;
   },
@@ -559,9 +557,8 @@ export const putBackDues = defineAction({
   input: z.object({ memberId: z.uuid(), termId: z.uuid() }),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, actor, input }) => {
+  run: async ({ tx, input }) => {
     const who = await lockMember(tx, input.memberId);
-    const dues = await duesFor(tx, who.id, input.termId);
     const [removed] = await tx
       .delete(memberDues)
       .where(
@@ -572,13 +569,6 @@ export const putBackDues = defineAction({
       )
       .returning({ cents: memberDues.cents });
     if (!removed) throw new NotFound("Those changed dues");
-    await tx.insert(duesChanges).values({
-      memberId: who.id,
-      termId: input.termId,
-      fromCents: removed.cents,
-      toCents: dues.usualCents,
-      changedByMemberId: actor.memberId,
-    });
     return who;
   },
   audit: (_input, who) => ({

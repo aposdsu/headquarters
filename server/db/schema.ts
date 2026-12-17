@@ -1759,8 +1759,9 @@ export const duesPayments = pgTable(
 
 /**
  * A member's own dues for a term, set by a money officer in place of what
- * their account type pays (the chapter agreed to lower them). It stays when
- * the account type's dues change later; putting them back removes it.
+ * their account type pays (the chapter agreed to lower them), and why. It
+ * stays when the account type's dues change later; putting them back removes
+ * it. Changing them again replaces it, and the audit log keeps each change.
  */
 export const memberDues = pgTable(
   "member_dues",
@@ -1773,31 +1774,9 @@ export const memberDues = pgTable(
       .references(() => terms.id),
     // Zero: they owe no dues that term.
     cents: integer("cents").notNull(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.memberId, t.termId] }),
-    check("member_dues_cents", sql`${t.cents} >= 0`),
-  ],
-);
-
-/**
- * Each change to a member's dues, for their history. The note is for money
- * officers only: nothing sent to anyone else, the member included, carries it.
- * Putting dues back has no note.
- */
-export const duesChanges = pgTable(
-  "dues_changes",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    memberId: uuid("member_id")
-      .notNull()
-      .references(() => members.id, { onDelete: "cascade" }),
-    termId: uuid("term_id")
-      .notNull()
-      .references(() => terms.id),
-    fromCents: integer("from_cents").notNull(),
-    toCents: integer("to_cents").notNull(),
-    note: text("note"),
+    // Why, for money officers only: nothing sent to anyone else, the member
+    // included, carries it.
+    note: text("note").notNull(),
     changedByMemberId: uuid("changed_by_member_id").references(
       () => members.id,
       { onDelete: "set null" },
@@ -1807,5 +1786,8 @@ export const duesChanges = pgTable(
       .defaultNow()
       .$defaultFn(now),
   },
-  (t) => [index("dues_changes_member_idx").on(t.memberId)],
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.termId] }),
+    check("member_dues_cents", sql`${t.cents} >= 0`),
+  ],
 );

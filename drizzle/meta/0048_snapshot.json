@@ -1,5 +1,5 @@
 {
-  "id": "5da7663e-1e27-4c05-b430-79e9c47d1ed6",
+  "id": "cd45202d-281e-4449-9e2a-7519535eae24",
   "prevId": "6f233ce3-065a-4381-a47c-28c820dfb76b",
   "version": "7",
   "dialect": "postgresql",
@@ -724,113 +724,6 @@
           "value": "\"dues_amounts\".\"cents\" > 0"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.dues_changes": {
-      "name": "dues_changes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "from_cents": {
-          "name": "from_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "to_cents": {
-          "name": "to_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "changed_by_member_id": {
-          "name": "changed_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "changed_at": {
-          "name": "changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "dues_changes_member_idx": {
-          "name": "dues_changes_member_idx",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "dues_changes_member_id_members_id_fk": {
-          "name": "dues_changes_member_id_members_id_fk",
-          "tableFrom": "dues_changes",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "dues_changes_term_id_terms_id_fk": {
-          "name": "dues_changes_term_id_terms_id_fk",
-          "tableFrom": "dues_changes",
-          "tableTo": "terms",
-          "columnsFrom": ["term_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "dues_changes_changed_by_member_id_members_id_fk": {
-          "name": "dues_changes_changed_by_member_id_members_id_fk",
-          "tableFrom": "dues_changes",
-          "tableTo": "members",
-          "columnsFrom": ["changed_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.dues_payments": {
@@ -2967,6 +2860,25 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_by_member_id": {
+          "name": "changed_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {},
@@ -2987,6 +2899,15 @@
           "columnsFrom": ["term_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "member_dues_changed_by_member_id_members_id_fk": {
+          "name": "member_dues_changed_by_member_id_members_id_fk",
+          "tableFrom": "member_dues",
+          "tableTo": "members",
+          "columnsFrom": ["changed_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

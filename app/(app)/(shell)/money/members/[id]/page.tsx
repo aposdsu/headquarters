@@ -81,12 +81,6 @@ export default async function MemberAccountPage({ params }: Props) {
       : [],
   );
   const changeable = dues.filter((d) => d.paidCents < d.amountCents);
-  // The "…" goes on the newest change of each term whose dues are still changed.
-  const newest = new Set(
-    dues
-      .filter((d) => d.amountCents !== d.usualCents)
-      .map((d) => account.changes.find((c) => c.termId === d.termId)?.id),
-  );
   const fee = (c: (typeof account.charges)[number]) => (
     <FeeMenu
       member={member}
@@ -130,9 +124,7 @@ export default async function MemberAccountPage({ params }: Props) {
               feeMenu={fee}
               changeMenu={(c) => {
                 const d = dues.find((x) => x.termId === c.termId);
-                return newest.has(c.id) && d ? (
-                  <DuesChangeMenu member={member} dues={d} />
-                ) : undefined;
+                return d && <DuesChangeMenu member={member} dues={d} />;
               }}
               paymentMenu={(p) => (
                 <PaymentMenu member={member} payment={p} today={today} />

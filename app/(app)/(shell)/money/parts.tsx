@@ -216,7 +216,7 @@ export function HistoryBox({
       payment,
     })),
     ...account.changes.map((change) => ({
-      at: change.on,
+      at: change.changedOn,
       order: 2,
       change,
     })),
@@ -231,10 +231,10 @@ export function HistoryBox({
       {entries.map((e) =>
         "change" in e ? (
           <MoneyRow
-            key={e.change.id}
+            key={`change-${e.change.termId}`}
             title={`${e.change.name} changed`}
             meta={[
-              dayDate(e.change.on),
+              dayDate(e.change.changedOn),
               officer && e.change.by && `By ${e.change.by}`,
               `${money(e.change.fromCents)} to ${money(e.change.toCents)}`,
             ]

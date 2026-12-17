@@ -6,7 +6,6 @@ import {
   accountTypes,
   chapterSettings,
   duesAmounts,
-  duesChanges,
   duesPayments,
   duesTerms,
   fees,
@@ -62,23 +61,26 @@ export type Payment = {
   recordedAt: Date;
 };
 
-/** A change to a member's dues for a term. */
+/**
+ * A member's dues for a term changed by a money officer: from what their
+ * account type pays to their own amount. Gone once they're put back.
+ */
 export type DuesChange = {
-  id: string;
   termId: string;
+  termName: string;
   /** "Spring 2027 dues". */
   name: string;
   fromCents: number;
   toCents: number;
   /** The day it was changed ("YYYY-MM-DD"). */
-  on: string;
-  changedAt: Date;
+  changedOn: string;
+  /** Who changed it, for money officers; null in everyone else's reads. */
   by: string | null;
   /**
-   * Why: for money officers only. Null in every read that isn't theirs, so
-   * it's never sent to anyone else, the member included.
+   * Why: only in money officers' reads. Everyone else's leave the key out,
+   * so it's never sent to them, the member included.
    */
-  note: string | null;
+  note?: string;
 };
 
 export type Account = {
@@ -127,7 +129,7 @@ export async function loadAccounts(
     ? inArray(members.id, [...memberIds])
     : isNull(members.removedAt);
 
-  const [settings, dues, feeRows, payments, changes] = await Promise.all([
+  const [settings, dues, feeRows, payments] = await Promise.all([
     getChapterSettings(db),
     db
       .select({
@@ -136,6 +138,15 @@ export async function loadAccounts(
         termName: terms.name,
         usualCents: duesAmounts.cents,
         ownCents: memberDues.cents,
+        // Read only for money officers, so it never leaves the database for
+        // anyone else.
+        note: notes ? memberDues.note : sql<null>`null`,
+        changedAt: memberDues.changedAt,
+        changedBy: notes
+          ? sql<
+              string | null
+            >`(select ${memberNameSql} from ${members} where ${members.id} = ${memberDues.changedByMemberId})`
+          : sql<null>`null`,
         dueOn: duesTerms.dueOn,
         setAt: duesTerms.setAt,
         accountType: accountTypes.pluralName,
@@ -190,26 +201,6 @@ export async function loadAccounts(
       .from(duesPayments)
       .innerJoin(members, eq(members.id, duesPayments.memberId))
       .where(forMembers),
-    db
-      .select({
-        memberId: duesChanges.memberId,
-        id: duesChanges.id,
-        termId: duesChanges.termId,
-        termName: terms.name,
-        fromCents: duesChanges.fromCents,
-        toCents: duesChanges.toCents,
-        changedAt: duesChanges.changedAt,
-        // Left out of the query itself, so it never leaves the database for
-        // anyone but a money officer.
-        note: notes ? duesChanges.note : sql<string | null>`null`,
-        by: sql<
-          string | null
-        >`(select ${memberNameSql} from ${members} where ${members.id} = ${duesChanges.changedByMemberId})`,
-      })
-      .from(duesChanges)
-      .innerJoin(members, eq(members.id, duesChanges.memberId))
-      .innerJoin(terms, eq(terms.id, duesChanges.termId))
-      .where(forMembers),
   ]);
 
   const accounts = new Map<
@@ -240,6 +231,18 @@ export async function loadAccounts(
       usualCents: d.usualCents,
       paidCents: 0,
     });
+    if (d.ownCents !== null && d.changedAt) {
+      of(d.memberId).changes.push({
+        termId: d.termId,
+        termName: d.termName,
+        name: `${d.termName} dues`,
+        fromCents: d.usualCents,
+        toCents: d.ownCents,
+        changedOn: day(d.changedAt),
+        by: d.changedBy,
+        ...(d.note === null ? {} : { note: d.note }),
+      });
+    }
   }
   for (const f of feeRows) {
     of(f.memberId).charges.push({
@@ -256,13 +259,6 @@ export async function loadAccounts(
     });
   }
   for (const { memberId, ...p } of payments) of(memberId).payments.push(p);
-  for (const { memberId, termName, ...c } of changes) {
-    of(memberId).changes.push({
-      ...c,
-      name: `${termName} dues`,
-      on: day(c.changedAt),
-    });
-  }
 
   return new Map(
     [...accounts].map(([memberId, a]) => {
@@ -279,8 +275,8 @@ export async function loadAccounts(
           memberId,
           charges: applyPayments(a.charges, paid),
           payments,
-          changes: a.changes.sort(
-            (x, y) => y.changedAt.getTime() - x.changedAt.getTime(),
+          changes: a.changes.sort((x, y) =>
+            y.changedOn.localeCompare(x.changedOn),
           ),
           owedCents: charged - paid,
         },
