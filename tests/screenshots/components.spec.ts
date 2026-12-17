@@ -45,6 +45,13 @@ for (const id of [
   });
 }
 
+test("money: money field", async ({ page }) => {
+  await page.goto("/test/components/money");
+  await expect(page.getByTestId("money-field")).toHaveScreenshot(
+    "money-field.png",
+  );
+});
+
 test("events: time picker's list", async ({ page }) => {
   await page.goto("/test/components/events");
   await page.getByRole("combobox", { name: "Start time" }).click();
@@ -114,6 +121,15 @@ test("notifications: rows in every state", async ({ page }) => {
   await page.goto("/test/components/notifications");
   await expect(page.getByTestId("notification-rows")).toHaveScreenshot(
     "notification-rows.png",
+  );
+});
+
+test("notifications: the settings table at its starting values", async ({
+  page,
+}) => {
+  await page.goto("/test/components/notification-settings");
+  await expect(page.getByTestId("notification-choices")).toHaveScreenshot(
+    "notification-choices.png",
   );
 });
 

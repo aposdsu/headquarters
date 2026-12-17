@@ -1,0 +1,45 @@
+// Helpers for the dues specs. Every test makes its own account type, members
+// and Treasurer in the e2e database, with names no other test uses, so
+// parallel tests never share anything. Dues are arranged through the actions,
+// so only the test about setting dues drives that form.
+import { getDb } from "../../server/db/index.ts";
+import { setDues } from "../../server/actions/dues.ts";
+import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
+import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
+
+export { THIS_TERM, makeAccountType, makeMember, tag };
+
+/** A member with a sign-in whose only grant is "Manage dues and fees", this term. */
+export async function makeTreasurer(lastName: string) {
+  const db = getDb();
+  const treasurer = await makeMember({ lastName, signIn: true });
+  const [role] = await db
+    .insert(roles)
+    .values({ name: `Dues ${tag()}` })
+    .returning({ id: roles.id });
+  await db
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "manage-dues-and-fees" });
+  await db
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: treasurer.id });
+  return treasurer;
+}
+
+/** Sets this term's dues for one account type, as `actor` (a Treasurer). */
+export async function arrangeDues(
+  actor: { id: string },
+  accountTypeId: string,
+  amount: string,
+) {
+  const r = await setDues(
+    getDb(),
+    { memberId: actor.id },
+    {
+      termId: THIS_TERM,
+      dueOn: "2099-03-19",
+      amounts: [{ accountTypeId, amount }],
+    },
+  );
+  if (!r.ok) throw new Error(`Setting dues failed: ${JSON.stringify(r)}`);
+}
