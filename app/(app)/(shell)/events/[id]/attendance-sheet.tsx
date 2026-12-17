@@ -126,8 +126,9 @@ export function AttendanceSheet({
         title="Submit attendance"
         description={
           <span className={cn("text-fg-muted", TYPE.small)}>
-            The closer approves it when they close the event. It doesn&rsquo;t
-            give credit by itself.
+            {
+              "The closer approves it when they close the event. It doesn't give credit by itself."
+            }
           </span>
         }
         footer={
