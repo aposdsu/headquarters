@@ -1,4 +1,10 @@
-import { CalendarDays, ExternalLink, Pencil, Users } from "lucide-react";
+import {
+  CalendarDays,
+  ExternalLink,
+  Pencil,
+  Repeat,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -9,6 +15,7 @@ import { RICH_TEXT } from "@/components/rich-text-style";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
 import { Counter, StatusLabel } from "@/components/ui/label";
+import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
 import { checkInWindow } from "@/lib/check-in-times";
@@ -31,6 +38,7 @@ import {
   getEvent,
   hasRoomToVolunteer,
   requirementsById,
+  seriesSummary,
   signUpContacts,
   signUpWindow,
   type CreditRow,
@@ -56,7 +64,8 @@ import { VolunteerButton } from "./volunteer-button";
 
 // An event's page: who runs it, what it gives, when and where, what it's
 // about, and who's signed up. Members sign up, with a note if they like, and
-// cancel while sign-ups are open. Organisers, chairs and anyone who can
+// cancel while sign-ups are open; after it ends, those on the list send their
+// attendance until it's closed. Organisers, chairs and anyone who can
 // create events get Edit event and copy everyone's emails or phone numbers;
 // a member gets Volunteer to chair while there's room. Files and photos come
 // later.
@@ -86,6 +95,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     previews,
     photos,
     contacts,
+    series,
   ] = await Promise.all([
     getChapterSettings(db),
     loadMemberNames(db, [
@@ -106,6 +116,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     editable && event.signedUpIds.length > 0
       ? signUpContacts(db, access, event.signedUpIds)
       : { emails: [], phones: [] },
+    event.seriesId ? seriesSummary(db, event.seriesId) : null,
   ]);
   const checkIn = await checkInAction(
     db,
@@ -116,15 +127,17 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   );
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
-  const window = signUpWindow(event, now());
+  const loadedAt = now();
+  const window = signUpWindow(event, loadedAt);
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
   const signedUp = event.signedUpIds.includes(access.memberId);
   const at = (d: Date) => time(d, "EEE, MMM d 'at' h:mm a");
   // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
-  const state: SignUpState =
-    window.state === "not-open"
+  const state: SignUpState = event.closedAt
+    ? { window: "closed" }
+    : window.state === "not-open"
       ? { window: "not-open", opens }
       : { window: window.state, signedUp };
   const canVolunteer =
@@ -154,6 +167,19 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   function time(d: Date, pattern: string) {
     return formatChapterTime(d, timeZone, pattern);
   }
+  const sent = event.attendance.find((a) => a.memberId === access.memberId);
+  const attendance =
+    signedUp && !event.closedAt && loadedAt >= event.ends
+      ? {
+          sent: sent ?? null,
+          defaults: event.allDay
+            ? { arrived: null, left: null }
+            : {
+                arrived: time(event.starts, "HH:mm"),
+                left: time(event.ends, "HH:mm"),
+              },
+        }
+      : null;
   const lastDay = new Date(event.ends.getTime() - (event.allDay ? DAY : 0));
   const sameDay =
     time(event.starts, "yyyy-MM-dd") === time(lastDay, "yyyy-MM-dd");
@@ -183,9 +209,26 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
 
   // One column on phones and tablets (who, credit, actions, facts, About);
   // on desktop the actions and facts sit in the right column.
+  // How it repeats: "Repeats every Tuesday", and where the series ends.
+  const repeats =
+    event.repeat !== "none" && series
+      ? {
+          words: `Repeats ${repeatWords(event.repeat, time(event.starts, "yyyy-MM-dd")).replace(/^Every/, "every")}`,
+          until: `Until ${time(series.lastStarts, "EEE, MMM d")} · ${series.events} events`,
+        }
+      : null;
+
   return (
-    <Page title={event.title} width="list">
-      {(window.state === "open" || canVolunteer || editable) && (
+    <Page
+      title={event.title}
+      width="list"
+      sub={
+        event.changedAlone && (
+          <StatusLabel>Changed for this date only</StatusLabel>
+        )
+      }
+    >
+      {(window.state === "open" || attendance || canVolunteer || editable) && (
         <NeedsJavaScript />
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
@@ -229,6 +272,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           <SignUpActions
             id={event.id}
             state={state}
+            attendance={attendance}
             note={{
               text: mine?.note ?? "",
               forEveryone: mine?.noteForEveryone ?? false,
@@ -242,6 +286,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             window={window}
             opens={opens}
             locks={at}
+            repeats={repeats}
           />
         </aside>
 
@@ -319,7 +364,9 @@ function Facts({
   window,
   opens,
   locks,
+  repeats,
 }: {
+  repeats: { words: string; until: string } | null;
   when: string;
   event: EventDetail;
   window: SignUpWindow;
@@ -340,6 +387,14 @@ function Facts({
   return (
     <ul className="flex flex-col gap-3 rounded-md border border-border-default p-4 lg:order-2">
       <Fact icon={<CalendarDays aria-hidden className="size-4" />}>{when}</Fact>
+      {repeats && (
+        <Fact icon={<Repeat aria-hidden className="size-4" />}>
+          <span className="block">{repeats.words}</span>
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {repeats.until}
+          </span>
+        </Fact>
+      )}
       {event.locations.map((l, i) => {
         const Icon = locationIcon(l.label);
         const note = l.note && (

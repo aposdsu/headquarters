@@ -1,6 +1,7 @@
-import { Page } from "../_shell/page-frame";
 import { Suspense } from "react";
+import { Page } from "../_shell/page-frame";
 import { MyProgressBox, MyProgressLoading } from "./my-progress-box";
+import { WhatIOweBox } from "./owe/home-box";
 import { SetupBox } from "./setup/home-box";
 
 // A signed-in member's home. Signed out, the layout shows sign-in here instead.
@@ -14,6 +15,7 @@ export default function Home() {
         <Suspense fallback={<MyProgressLoading />}>
           <MyProgressBox />
         </Suspense>
+        <WhatIOweBox />
       </div>
     </Page>
   );

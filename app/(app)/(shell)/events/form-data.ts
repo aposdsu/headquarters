@@ -1,4 +1,5 @@
 import { formatDuration } from "@/lib/duration";
+import { addDays, repeatWords } from "@/lib/repeat";
 import { timeZoneSummary } from "@/lib/time-zones";
 import { DEFAULT_CHECK_IN_OPENS } from "@/lib/check-in-times";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -16,6 +17,7 @@ import type { Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
+import { getTerm, termForToday } from "@/server/terms";
 import type { EventValues, When } from "./event-form";
 
 // What the event form needs from the server: the choices it offers, and its
@@ -28,12 +30,13 @@ export async function loadFormData(
   access: Access,
   event: EventDetail | null,
 ) {
-  const [{ timeZone }, current, people, uploadSettings, checkIn] =
+  const [{ timeZone }, current, people, uploadSettings, term, checkIn] =
     await Promise.all([
       getChapterSettings(db),
       listRequirements(db),
       profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
       getUploadSettings(db),
+      termForToday(db).then((t) => (t ? getTerm(db, t.id) : undefined)),
       isOn(db, "check-in", access),
     ]);
   const when = (at: Date): When => {
@@ -145,8 +148,23 @@ export async function loadFormData(
     };
   }
 
+  // A new series starts out ending on the last day of the term.
+  const defaultEnds = term?.endsOn ?? addDays(today, 56);
+  const series =
+    event && event.repeat !== "none"
+      ? {
+          words: repeatWords(
+            event.repeat,
+            formatChapterTime(event.starts, timeZone, "yyyy-MM-dd"),
+          ),
+          changedAlone: event.changedAlone,
+        }
+      : null;
+
   return {
     initial,
+    defaultEnds,
+    series,
     requirements,
     people,
     covers: people.length,
