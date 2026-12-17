@@ -299,9 +299,11 @@ async function audiences(
   if (whoCanSignUp !== "everyone-who-can-see" && empty(whoCanSignUp)) {
     throw new InvalidInput("whoCanSignUp", "Choose who can sign up.");
   }
-  if (whoCanSee !== "everyone") await requireChoices(tx, whoCanSee);
+  if (whoCanSee !== "everyone") {
+    await requireChoices(tx, "whoCanSee", whoCanSee);
+  }
   if (whoCanSignUp !== "everyone-who-can-see") {
-    await requireChoices(tx, whoCanSignUp);
+    await requireChoices(tx, "whoCanSignUp", whoCanSignUp);
   }
   const outside =
     whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see"
@@ -335,21 +337,32 @@ const sameAudience = (
       [...audienceKeys(stored)].sort().join() ===
         [...audienceKeys(had)].sort().join();
 
-/** Refuses a choice that no longer exists, such as a group removed while the form was open. */
-async function requireChoices(tx: Database, a: EventAudience) {
+/**
+ * Refuses a choice that no longer exists, such as a group removed while the
+ * form was open. A removed group or position stays in the database, marked
+ * deleted, so it counts as gone.
+ */
+async function requireChoices(
+  tx: Database,
+  field: "whoCanSee" | "whoCanSignUp",
+  a: EventAudience,
+) {
   const lists = [
-    [accountTypes, a.accountTypeIds],
-    [groups, a.groupIds],
-    [positions, a.positionIds],
+    [accountTypes, a.accountTypeIds, undefined],
+    [groups, a.groupIds, groups.deletedAt],
+    [positions, a.positionIds, positions.deletedAt],
   ] as const;
-  for (const [table, ids] of lists) {
+  for (const [table, ids, deletedAt] of lists) {
     if (!ids.length) continue;
     const found = await tx
       .select({ id: table.id })
       .from(table)
-      .where(inArray(table.id, ids));
+      .where(
+        and(inArray(table.id, ids), deletedAt ? isNull(deletedAt) : undefined),
+      );
     if (found.length < new Set(ids).size) {
-      throw new NotFound("A choice in who can see or sign up");
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(field, "A choice here was removed. Choose again.");
     }
   }
 }
