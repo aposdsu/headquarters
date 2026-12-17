@@ -122,7 +122,7 @@ export const FEATURES = [
     name: "notifications",
     label: "Notifications",
     covers: "The bell, the Notifications page, and the notifications HQ sends",
-    paths: ["/notifications"],
+    paths: ["/notifications", "/settings/notifications"],
   },
   {
     name: "invitations",
@@ -200,6 +200,13 @@ export const FEATURES = [
     // Placeholder copy, not yet worded by the designer.
     covers: "Reports, starting with the Member details report and its CSV",
     paths: ["/reports"],
+  },
+  {
+    name: "dues",
+    label: "Dues",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "What I owe, and the Money page's dues, fees and recorded payments",
+    paths: ["/owe", "/money"],
   },
 ] as const satisfies readonly Entry[];
 
