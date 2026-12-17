@@ -1652,3 +1652,34 @@ export const duesPayments = pgTable(
     check("dues_payments_cents", sql`${t.cents} > 0`),
   ],
 );
+
+/**
+ * The ledger: money the chapter took in or paid out, recorded by hand by
+ * whoever manages the ledger. Dues payments aren't added here by themselves.
+ * The category is its name: HQ starts with a set of them, and one used here
+ * that isn't among them is a category from then on.
+ */
+export const ledgerEntries = pgTable(
+  "ledger_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    direction: text("direction").notNull(),
+    cents: integer("cents").notNull(),
+    enteredOn: date("entered_on", { mode: "string" }).notNull(),
+    category: text("category").notNull(),
+    note: text("note").notNull(),
+    recordedByMemberId: uuid("recorded_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("ledger_entries_entered_on_idx").on(t.enteredOn),
+    check("ledger_entries_cents", sql`${t.cents} > 0`),
+    check("ledger_entries_direction", sql`${t.direction} in ('in', 'out')`),
+  ],
+);

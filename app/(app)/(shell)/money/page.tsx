@@ -4,7 +4,10 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { listMoneyTerms, loadOwesTable, type MoneyTerm } from "@/server/dues";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { ledgerHasEntries, listCategories, listLedger } from "@/server/ledger";
+import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { termForToday } from "@/server/terms";
@@ -12,42 +15,67 @@ import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
 import { DuesAndFees } from "./dues-and-fees";
 import { HeaderAction } from "./header-action";
+import { Ledger } from "./ledger";
 import { PeriodTitle } from "./period";
 import { MoneyTabs, type MoneyTab } from "./tabs";
 import { WhoOwes } from "./who-owes";
 import { NeedsJavaScript } from "./needs-javascript";
 
-// Money: Who owes what and Dues and fees, for anyone with "Manage dues and
-// fees", with the term in the title for every tab. The Ledger and Budgets
-// tabs join when they're built.
+// Money, with the term in the title for every tab: Who owes what and Dues
+// and fees for anyone with "Manage dues and fees", and the Ledger for anyone
+// with "Manage the ledger", each while its switch is on. The Budgets tab joins
+// when it's built.
 export const instant = false;
 
-type Props = { searchParams: Promise<{ term?: string; tab?: string }> };
+type Props = {
+  searchParams: Promise<{
+    term?: string;
+    tab?: string;
+    from?: string;
+    to?: string;
+    category?: string;
+    page?: string;
+  }>;
+};
+
+const PAGE_SIZE = 50;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export default async function MoneyPage({ searchParams }: Props) {
   await requireFeature("dues");
   const access = await getRequestAccess();
-  if (!access || !can(access, "manage-dues-and-fees")) {
+  const db = getDb();
+  const [duesOn, ledgerOn] = await Promise.all([
+    isOn(db, "dues", access),
+    isOn(db, "ledger", access),
+  ]);
+  const dues = Boolean(access && duesOn && can(access, "manage-dues-and-fees"));
+  const keepsLedger = Boolean(
+    access && ledgerOn && can(access, "manage-the-ledger"),
+  );
+  if (!access || (!dues && !keepsLedger)) {
     return (
       <Page title="Money" width="list">
         <NoPermission />
       </Page>
     );
   }
-  const db = getDb();
-  const [{ term: asked, tab: askedTab }, terms, today, settings] =
-    await Promise.all([
-      searchParams,
-      listMoneyTerms(db),
-      termForToday(db),
-      getChapterSettings(db),
-    ]);
+  const [query, terms, today, settings] = await Promise.all([
+    searchParams,
+    listMoneyTerms(db),
+    termForToday(db),
+    getChapterSettings(db),
+  ]);
+  const { term: asked, tab: askedTab } = query;
   const term =
     terms.find((t) => t.slug === asked) ??
     terms.find((t) => t.id === today?.id) ??
     terms.at(-1);
-  const tab: MoneyTab =
-    askedTab === "dues-and-fees" ? "dues-and-fees" : "who-owes";
+  const allowed: MoneyTab[] = [
+    ...(dues ? (["who-owes", "dues-and-fees"] as const) : []),
+    ...(keepsLedger ? (["ledger"] as const) : []),
+  ];
+  const tab: MoneyTab = allowed.find((t) => t === askedTab) ?? allowed[0]!;
   if (!term) {
     return (
       <Page title="Money" width="list">
@@ -56,8 +84,80 @@ export default async function MoneyPage({ searchParams }: Props) {
       </Page>
     );
   }
-  const rows = await loadOwesTable(db, term.id);
+  const day = chapterToday(settings.timeZone);
+  const href = (t: MoneyTerm) =>
+    `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
+  // Who owes what's counter shows on every tab, so its table loads with them.
+  const rows = dues ? await loadOwesTable(db, term.id) : [];
   const owing = rows.filter((r) => r.owedCents > 0).length;
+  const tabs = [
+    ...(dues
+      ? [
+          { value: "who-owes" as const, label: "Who owes what", count: owing },
+          { value: "dues-and-fees" as const, label: "Dues and fees" },
+        ]
+      : []),
+    ...(keepsLedger ? [{ value: "ledger" as const, label: "Ledger" }] : []),
+  ];
+
+  if (tab === "ledger") {
+    const from =
+      query.from && DAY.test(query.from) ? query.from : term.startsOn;
+    const to = query.to && DAY.test(query.to) ? query.to : term.endsOn;
+    const page = Math.max(1, Number(query.page) || 1);
+    const [ledger, categories, anyEntries] = await Promise.all([
+      listLedger(db, {
+        from,
+        to,
+        category: query.category || undefined,
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+      }),
+      listCategories(db),
+      ledgerHasEntries(db),
+    ]);
+    const names = await loadMemberNames(db, [
+      ...new Set(ledger.entries.flatMap((e) => e.recordedById ?? [])),
+    ]);
+    return (
+      <Page
+        title="Money"
+        width="list"
+        period={<PeriodTitle terms={terms} term={term} href={href} />}
+        phoneActionsRow
+        actions={
+          <HeaderAction kind="entry" categories={categories} today={day} />
+        }
+      >
+        <NeedsJavaScript />
+        <MoneyTabs value={tab} tabs={tabs} />
+        <Ledger
+          view={{
+            entries: ledger.entries.map((e) => ({
+              ...e,
+              recordedBy:
+                (e.recordedById && names.get(e.recordedById)?.name) || "",
+            })),
+            count: ledger.count,
+            inCents: ledger.inCents,
+            outCents: ledger.outCents,
+            netCents: ledger.netCents,
+            from,
+            to,
+            category: query.category ?? "",
+            start: { from: term.startsOn, to: term.endsOn },
+            anyEntries,
+            page,
+            pages: Math.max(1, Math.ceil(ledger.count / PAGE_SIZE)),
+          }}
+          categories={categories}
+          canDownload={can(access, "download-csvs")}
+          today={day}
+        />
+      </Page>
+    );
+  }
+
   const members = rows.map((r) => ({
     id: r.memberId,
     name: r.name,
@@ -66,10 +166,6 @@ export default async function MoneyPage({ searchParams }: Props) {
     detail: r.status ?? "",
     owedCents: r.owedCents,
   }));
-  const day = chapterToday(settings.timeZone);
-  const href = (t: MoneyTerm) =>
-    `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
-
   return (
     <Page
       title="Money"
@@ -85,13 +181,7 @@ export default async function MoneyPage({ searchParams }: Props) {
       }
     >
       <NeedsJavaScript />
-      <MoneyTabs
-        value={tab}
-        tabs={[
-          { value: "who-owes", label: "Who owes what", count: owing },
-          { value: "dues-and-fees", label: "Dues and fees" },
-        ]}
-      />
+      <MoneyTabs value={tab} tabs={tabs} />
       {tab === "who-owes" ? (
         <WhoOwes rows={rows} today={day} />
       ) : (

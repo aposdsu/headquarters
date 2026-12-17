@@ -38,7 +38,7 @@ const MEMBERS_ERROR = "Choose at least one member.";
 const NO_TERM_ERROR = "Add a term first, in Settings › Terms.";
 
 /** The text typed in a money field, read as whole cents. */
-const amount = z
+export const amount = z
   .string()
   .max(30)
   .transform((typed, ctx) => {

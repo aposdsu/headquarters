@@ -316,6 +316,13 @@
       "when": 1797479740854,
       "tag": "0044_money",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797483303515,
+      "tag": "0045_ledger",
+      "breakpoints": true
     }
   ]
 }
