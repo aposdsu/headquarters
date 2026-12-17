@@ -1,4 +1,3 @@
-import { TZDate } from "@date-fns/tz";
 import {
   and,
   count,
@@ -13,6 +12,7 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterDayStart } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { auditLog } from "./db/schema.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
@@ -84,12 +84,6 @@ export const actorKindOf = (e: {
   actorMemberId: string | null;
 }): ActorKind => e.actorKind ?? (e.actorMemberId ? "member" : "system-admin");
 
-/** Midnight of a "YYYY-MM-DD" day in the chapter's time zone, `plusDays` later. */
-function startOfDay(value: string, timeZone: string, plusDays = 0): Date {
-  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
-  return new Date(new TZDate(y, m - 1, d + plusDays, timeZone).getTime());
-}
-
 export async function listAuditLog(
   db: Database,
   actor: Actor | null,
@@ -117,8 +111,8 @@ export async function listAuditLog(
       or(...kind.prefixes.map((p) => like(auditLog.action, `${p}%`)))!,
     );
   }
-  if (q.from) where.push(gte(auditLog.at, startOfDay(q.from, timeZone)));
-  if (q.to) where.push(lt(auditLog.at, startOfDay(q.to, timeZone, 1)));
+  if (q.from) where.push(gte(auditLog.at, chapterDayStart(q.from, timeZone)));
+  if (q.to) where.push(lt(auditLog.at, chapterDayStart(q.to, timeZone, 1)));
   const filter = where.length ? and(...where) : undefined;
 
   const limit = q.upTo ?? q.pageSize;
