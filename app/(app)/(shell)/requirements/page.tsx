@@ -41,7 +41,8 @@ export default async function RequirementsPage({ searchParams }: Props) {
   // Officers who add credit by hand find each requirement's Credit tab here,
   // but only "Set requirements" makes new ones.
   const sets = Boolean(access && can(access, "set-requirements"));
-  const seesRequirements = sets || Boolean(access && can(access, "add-credit-by-hand"));
+  const seesRequirements =
+    sets || Boolean(access && can(access, "add-credit-by-hand"));
   const db = getDb();
   const [{ term: asked, tab: askedTab }, terms] = await Promise.all([
     searchParams,
@@ -76,8 +77,7 @@ export default async function RequirementsPage({ searchParams }: Props) {
       title="Manage requirements"
       width="list"
       actions={
-        editable &&
-        (tab === "tasks" ? <NewTask /> : sets && <NewRequirement />)
+        editable && (tab === "tasks" ? <NewTask /> : sets && <NewRequirement />)
       }
     >
       <NeedsJavaScript />

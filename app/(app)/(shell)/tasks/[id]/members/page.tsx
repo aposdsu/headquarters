@@ -70,7 +70,9 @@ export default async function WhosDonePage({
           id: r.member.id,
           name: r.member.name,
           memberStatus: r.status,
-          doneOn: r.doneAt ? formatChapterTime(r.doneAt, timeZone, "MMM d") : null,
+          doneOn: r.doneAt
+            ? formatChapterTime(r.doneAt, timeZone, "MMM d")
+            : null,
         }))}
       />
     </Page>

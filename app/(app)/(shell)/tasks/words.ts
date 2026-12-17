@@ -6,7 +6,6 @@ export { taskDay };
 
 // How a task's dates and state are written: "Due Fri, Mar 19".
 
-
 /** "Tue, Feb 2", the chapter's day a moment fell on. */
 export function doneDay(at: Date, timeZone: string): string {
   return formatChapterTime(at, timeZone, "EEE, MMM d");

@@ -54,7 +54,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   const label = state && STATE_LABEL[state];
 
   const officer = manages && (
-    <div className="flex gap-2 max-md:[&>*]:flex-1 md:flex-col md:gap-0">
+    <div className="flex gap-2 md:flex-col md:gap-0 max-md:[&>*]:flex-1">
       <Link
         href={`/tasks/${task.id}/members`}
         className={buttonClass("default", "control", sideButton)}

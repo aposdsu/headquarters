@@ -26,10 +26,9 @@ import { taskMeta } from "./words";
 export const instant = false;
 
 /** The member's tasks by tab, null while tasks are off for them, or "failed". */
-async function ownTasks(): Promise<Record<
-  "todo" | "done" | "closed",
-  TaskRowView[]
-> | null | "failed"> {
+async function ownTasks(): Promise<
+  Record<"todo" | "done" | "closed", TaskRowView[]> | null | "failed"
+> {
   const db = getDb();
   try {
     const [result, { timeZone }] = await Promise.all([

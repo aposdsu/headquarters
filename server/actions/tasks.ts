@@ -21,7 +21,13 @@ import {
   taskToday,
   type TaskAudience,
 } from "../tasks.ts";
-import { Closed, defineAction, defineRead, Forbidden, NotFound } from "./define.ts";
+import {
+  Closed,
+  defineAction,
+  defineRead,
+  Forbidden,
+  NotFound,
+} from "./define.ts";
 
 // Tasks officers set for members, and members ticking them off. Only people
 // with "Create tasks" make, change or delete them; a member ticks off their
@@ -190,7 +196,12 @@ export const deleteTask = defineAction({
 /** The task for ticking, refusing a member it isn't for and a closed task. */
 async function forTicking(tx: Database, taskId: string, memberId: string) {
   const [task] = await tx
-    .select({ id: tasks.id, title: tasks.title, dueOn: tasks.dueOn, endsOn: terms.endsOn })
+    .select({
+      id: tasks.id,
+      title: tasks.title,
+      dueOn: tasks.dueOn,
+      endsOn: terms.endsOn,
+    })
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
     .where(eq(tasks.id, taskId));
@@ -307,7 +318,9 @@ export const describeAudienceChange = defineRead({
       .where(eq(tasks.id, input.id));
     if (!task) throw new NotFound("That task");
     const [before, after] = await Promise.all([
-      loadAudience(db, input.id).then((a) => coveredMembers(db, task.termId, a)),
+      loadAudience(db, input.id).then((a) =>
+        coveredMembers(db, task.termId, a),
+      ),
       coveredMembers(db, input.termId, input.audience),
     ]);
     const gain = after.filter((id) => !before.includes(id));

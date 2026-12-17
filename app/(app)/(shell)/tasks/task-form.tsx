@@ -29,7 +29,9 @@ type Values = {
   chosen: string[];
 };
 
-type Errors = Partial<Record<"title" | "dueOn" | "audience" | "termId", string>>;
+type Errors = Partial<
+  Record<"title" | "dueOn" | "audience" | "termId", string>
+>;
 
 const PICKER = "Search account types, groups, positions and members";
 // Placeholder copy, not yet worded by the designer.
@@ -38,7 +40,9 @@ const FAILED = "Couldn't save the task. Try again.";
 /** The action's audience from the picker's ids. */
 function audienceOf(chosen: string[]) {
   const of = (kind: string) =>
-    chosen.filter((c) => c.startsWith(`${kind}:`)).map((c) => c.slice(kind.length + 1));
+    chosen
+      .filter((c) => c.startsWith(`${kind}:`))
+      .map((c) => c.slice(kind.length + 1));
   return {
     accountTypeIds: of("account-type"),
     groupIds: of("group"),
@@ -64,7 +68,10 @@ export function TaskForm({
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [covers, setCovers] = useState<number | null>(task?.covers ?? null);
-  const [change, setChange] = useState<{ gain: string[]; lose: string[] } | null>(null);
+  const [change, setChange] = useState<{
+    gain: string[];
+    lose: string[];
+  } | null>(null);
   // The form's idempotency key, so a double submit makes one task.
   const [key] = useState(() => crypto.randomUUID());
 
@@ -112,8 +119,11 @@ export function TaskForm({
     if (!values.dueOn) found.dueOn = "Choose a due date.";
     if (values.chosen.length === 0) found.audience = "Choose who it's for.";
     setErrors(found);
-    const first = (["title", "dueOn", "audience"] as const).find((k) => found[k]);
-    if (first) document.getElementById(first)?.scrollIntoView({ block: "center" });
+    const first = (["title", "dueOn", "audience"] as const).find(
+      (k) => found[k],
+    );
+    if (first)
+      document.getElementById(first)?.scrollIntoView({ block: "center" });
     return !first;
   }
 
@@ -123,11 +133,18 @@ export function TaskForm({
     if (task) {
       // A change to who it's for is confirmed first.
       const saved = initial.chosen.slice().sort().join(",");
-      if (saved !== values.chosen.slice().sort().join(",") || initial.termId !== values.termId) {
+      if (
+        saved !== values.chosen.slice().sort().join(",") ||
+        initial.termId !== values.termId
+      ) {
         setSaving(true);
         try {
           const r = await within15s(
-            describeChange({ id: task.id, termId: values.termId, audience: audienceOf(values.chosen) }),
+            describeChange({
+              id: task.id,
+              termId: values.termId,
+              audience: audienceOf(values.chosen),
+            }),
           );
           if (!r.ok) throw new Error(r.error);
           if (r.data.gain.length || r.data.lose.length) {
@@ -149,7 +166,9 @@ export function TaskForm({
     setSaving(true);
     try {
       const result = await within15s(
-        task ? update({ id: task.id, ...input() }) : create({ id: key, ...input() }),
+        task
+          ? update({ id: task.id, ...input() })
+          : create({ id: key, ...input() }),
       );
       if (result.ok) {
         toast.success("Saved.");
@@ -256,9 +275,17 @@ export function TaskForm({
               />
             )}
           </Field>
-          <Field id="how" label="How it's done" below="Each member marks it done.">
+          <Field
+            id="how"
+            label="How it's done"
+            below="Each member marks it done."
+          >
             {(props) => (
-              <select {...props} defaultValue="tick" className={cn(fieldClass(), "md:w-[320px]")}>
+              <select
+                {...props}
+                defaultValue="tick"
+                className={cn(fieldClass(), "md:w-[320px]")}
+              >
                 <option value="tick">They tick it off</option>
               </select>
             )}
@@ -269,13 +296,20 @@ export function TaskForm({
           busy={saving}
           busyLabel="Saving…"
           quiet
-          onCancel={() => router.push(task ? `/tasks/${task.id}` : "/requirements?tab=tasks")}
+          onCancel={() =>
+            router.push(task ? `/tasks/${task.id}` : "/requirements?tab=tasks")
+          }
         />
       </form>
 
-      {task && <DeleteTask id={task.id} title={task.title} covers={task.covers} />}
+      {task && (
+        <DeleteTask id={task.id} title={task.title} covers={task.covers} />
+      )}
 
-      <Dialog open={change !== null} onOpenChange={(o) => !o && !saving && setChange(null)}>
+      <Dialog
+        open={change !== null}
+        onOpenChange={(o) => !o && !saving && setChange(null)}
+      >
         {change && (
           <DialogContent
             title="Save who it's for?"
@@ -284,7 +318,11 @@ export function TaskForm({
                 <DialogClose asChild>
                   <Button disabled={saving}>Cancel</Button>
                 </DialogClose>
-                <Button variant="primary" busy={saving} onClick={() => void save()}>
+                <Button
+                  variant="primary"
+                  busy={saving}
+                  onClick={() => void save()}
+                >
                   Save changes
                 </Button>
               </>
@@ -304,10 +342,20 @@ export function TaskForm({
             <Affected
               rows={[
                 ...(change.gain.length
-                  ? [{ label: `Get it: ${change.gain.length}`, names: change.gain }]
+                  ? [
+                      {
+                        label: `Get it: ${change.gain.length}`,
+                        names: change.gain,
+                      },
+                    ]
                   : []),
                 ...(change.lose.length
-                  ? [{ label: `Lose it: ${change.lose.length}`, names: change.lose }]
+                  ? [
+                      {
+                        label: `Lose it: ${change.lose.length}`,
+                        names: change.lose,
+                      },
+                    ]
                   : []),
               ]}
             />
@@ -319,7 +367,15 @@ export function TaskForm({
 }
 
 /** The edit form's last section: deleting the task, once confirmed. */
-function DeleteTask({ id, title, covers }: { id: string; title: string; covers: number }) {
+function DeleteTask({
+  id,
+  title,
+  covers,
+}: {
+  id: string;
+  title: string;
+  covers: number;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -344,7 +400,11 @@ function DeleteTask({ id, title, covers }: { id: string; title: string; covers: 
     <section className="mt-8 border-t border-border-default pt-6">
       {/* Placeholder copy, not yet worded by the designer. */}
       <h2 className="text-base leading-6 font-semibold">Delete task</h2>
-      <Button variant="danger-outline" className="mt-3" onClick={() => setOpen(true)}>
+      <Button
+        variant="danger-outline"
+        className="mt-3"
+        onClick={() => setOpen(true)}
+      >
         Delete task…
       </Button>
       <Dialog open={open} onOpenChange={(o) => !deleting && setOpen(o)}>
@@ -355,7 +415,11 @@ function DeleteTask({ id, title, covers }: { id: string; title: string; covers: 
               <DialogClose asChild>
                 <Button disabled={deleting}>Cancel</Button>
               </DialogClose>
-              <Button variant="danger" busy={deleting} onClick={() => void confirm()}>
+              <Button
+                variant="danger"
+                busy={deleting}
+                onClick={() => void confirm()}
+              >
                 Delete task
               </Button>
             </>

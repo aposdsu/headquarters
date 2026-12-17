@@ -62,4 +62,3 @@ export const sortOwnProgress = defineAction({
   // Only how their own page is sorted changed: nothing for the audit log.
   audit: () => null,
 });
-

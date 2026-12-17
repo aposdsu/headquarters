@@ -20,7 +20,11 @@ export async function formTerms(
   return db
     .select({ id: terms.id, name: terms.name, endsOn: terms.endsOn })
     .from(terms)
-    .where(keep ? or(gte(terms.endsOn, today), eq(terms.id, keep)) : gte(terms.endsOn, today))
+    .where(
+      keep
+        ? or(gte(terms.endsOn, today), eq(terms.id, keep))
+        : gte(terms.endsOn, today),
+    )
     .orderBy(asc(terms.startsOn));
 }
 

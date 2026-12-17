@@ -495,7 +495,10 @@ export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
       .from(taskCompletions)
       .where(eq(taskCompletions.taskId, task.id)),
     db
-      .select({ memberId: memberAccountTypes.memberId, name: accountTypes.name })
+      .select({
+        memberId: memberAccountTypes.memberId,
+        name: accountTypes.name,
+      })
       .from(memberAccountTypes)
       .innerJoin(
         accountTypes,

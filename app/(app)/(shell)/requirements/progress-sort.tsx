@@ -57,7 +57,9 @@ export function ProgressSortMenu({
         <Ellipsis aria-hidden className="text-fg-muted" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <div className={cn("px-2 pb-1 font-semibold text-fg-muted", TYPE.small)}>
+        <div
+          className={cn("px-2 pb-1 font-semibold text-fg-muted", TYPE.small)}
+        >
           Sort
         </div>
         <DropdownMenuRadioGroup
