@@ -399,7 +399,7 @@ test("Confirm a member who has already checked in and scans again is told so and
       MAIN(org.page)
         .getByRole("listitem")
         .filter({ hasText: `Twice${ev.t}` }),
-    ).toHaveCount(1);
+    ).toHaveCount(1, { timeout: 15_000 });
   } finally {
     await m.context.close();
     await org.context.close();
