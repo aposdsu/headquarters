@@ -940,7 +940,12 @@ function FormBody({
                 onPick={pickTime}
               />
             )}
-            <div hidden={tab !== "details"} className="flex flex-col gap-6">
+            <div
+              role={findTime ? "tabpanel" : undefined}
+              aria-label={findTime ? "Event details" : undefined}
+              hidden={tab !== "details"}
+              className="flex flex-col gap-6"
+            >
               <Field id="event-location" label="Location" optional>
                 {(props) => (
                   <LocationField

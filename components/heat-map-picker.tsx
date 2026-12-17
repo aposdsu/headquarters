@@ -124,8 +124,6 @@ export function PickerSkeleton() {
   );
 }
 
-type Box = { top: number; left: number; width: number; height: number };
-
 const sameStretch = (a: Stretch | null, b: Stretch | null) =>
   a === b ||
   (!!a && !!b && a.day === b.day && a.from === b.from && a.to === b.to);
@@ -280,46 +278,38 @@ export function HeatMapPicker({
     setPreview(null);
   }
 
-  // The outline is drawn over the cells it covers, measured from them.
-  const [box, setBox] = useState<Box | null>(null);
-  const measure = useCallback(() => {
-    const root = wrapper.current;
-    if (!root || !shown) return setBox(null);
-    const from = Math.max(shown.from, firstRow);
-    const to = Math.min(shown.to, lastRow);
-    if (from >= to) return setBox(null);
-    const cell = (slot: number) =>
-      root.querySelector<HTMLElement>(
-        `[data-day="${shown.day}"][data-slot="${slot}"]`,
-      );
-    const a = cell(from)?.getBoundingClientRect();
-    const b = cell(to - 1)?.getBoundingClientRect();
-    if (!a || !b) return setBox(null);
-    const origin = root.getBoundingClientRect();
-    const next = {
-      top: a.top - origin.top,
-      left: a.left - origin.left,
-      width: a.width,
-      height: b.bottom - a.top,
-    };
-    setBox((old) =>
-      old &&
-      old.top === next.top &&
-      old.left === next.left &&
-      old.width === next.width &&
-      old.height === next.height
-        ? old
-        : next,
-    );
-  }, [shown, firstRow, lastRow]);
+  // The outline is drawn over the cells it covers, measured from them and
+  // placed on the element itself, so a drag doesn't render twice.
+  const outline = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    measure();
     const root = wrapper.current;
-    if (!root) return;
-    const observer = new ResizeObserver(measure);
+    const el = outline.current;
+    if (!root || !el || !shown) return;
+    const place = () => {
+      const from = Math.max(shown.from, firstRow);
+      const to = Math.min(shown.to, lastRow);
+      const cell = (slot: number) =>
+        root.querySelector<HTMLElement>(
+          `[data-day="${shown.day}"][data-slot="${slot}"]`,
+        );
+      const a = from < to ? cell(from)?.getBoundingClientRect() : undefined;
+      const b = from < to ? cell(to - 1)?.getBoundingClientRect() : undefined;
+      if (!a || !b) {
+        el.style.display = "none";
+        return;
+      }
+      const origin = root.getBoundingClientRect();
+      el.style.display = "";
+      el.style.top = `${a.top - origin.top}px`;
+      el.style.left = `${a.left - origin.left}px`;
+      el.style.width = `${a.width}px`;
+      el.style.height = `${b.bottom - a.top}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
     observer.observe(root);
     return () => observer.disconnect();
-  }, [measure, cells, wide, all]);
+  }, [shown, firstRow, lastRow, cells, wide, all]);
 
   return (
     <>
@@ -420,19 +410,15 @@ export function HeatMapPicker({
           </tbody>
         </table>
 
-        {shown && box && (
+        {shown && (
           <div
+            ref={outline}
             data-outline
             data-day={shown.day}
             data-from={shown.from}
             data-to={shown.to}
             aria-hidden
-            style={{
-              top: box.top,
-              left: box.left,
-              width: box.width,
-              height: box.height,
-            }}
+            style={{ display: "none" }}
             className={cn(
               "absolute z-[1] rounded-[5px] outline-2 outline-offset-[3px] outline-accent-emphasis",
               preview ? "cursor-grabbing" : "cursor-grab",
@@ -456,20 +442,23 @@ export function HeatMapPicker({
   );
 }
 
-/** The outline's top or bottom edge: a grip and a taller area to press. */
+/**
+ * The outline's top or bottom edge: a 10px area to press, centred on the
+ * edge of its cells, with the grip on the outline's line.
+ */
 function Edge({ side }: { side: "top" | "bottom" }) {
   return (
     <div
       data-edge={side}
       className={cn(
         "absolute inset-x-0 h-2.5 cursor-ns-resize",
-        side === "top" ? "-top-[9px]" : "-bottom-[9px]",
+        side === "top" ? "-top-[5px]" : "-bottom-[5px]",
       )}
     >
       <i
         className={cn(
           "absolute left-1/2 h-1 w-4 -translate-x-1/2 rounded-full bg-accent-emphasis",
-          side === "top" ? "top-[3px]" : "bottom-[3px]",
+          side === "top" ? "-top-px" : "-bottom-px",
         )}
       />
     </div>

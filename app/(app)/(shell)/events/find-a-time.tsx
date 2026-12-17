@@ -178,7 +178,11 @@ export function FindATime({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div
+      role="tabpanel"
+      aria-label="Find a time"
+      className="flex flex-col gap-2"
+    >
       {line}
       {body}
       {audience && loaded && loaded.data.connected > 0 && (
