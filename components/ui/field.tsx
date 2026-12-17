@@ -32,7 +32,7 @@ export function Field({
   children,
 }: {
   id: string;
-  label: string;
+  label: ReactNode;
   /** Adds "(Optional)" after the label. */
   optional?: boolean;
   /** An info button right after the label. */

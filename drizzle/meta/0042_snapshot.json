@@ -1,5 +1,5 @@
 {
-  "id": "aa148769-e90c-4979-86af-66e3193f4c28",
+  "id": "3e14195c-dacd-4aee-bf8e-1211a46955bd",
   "prevId": "bc775920-8be1-4b9c-a6c4-e4081d56611f",
   "version": "7",
   "dialect": "postgresql",
@@ -2383,6 +2383,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_member_id": {
+          "name": "deleted_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2426,6 +2438,15 @@
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "members_deleted_by_member_id_members_id_fk": {
+          "name": "members_deleted_by_member_id_members_id_fk",
+          "tableFrom": "members",
+          "tableTo": "members",
+          "columnsFrom": ["deleted_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2450,63 +2471,6 @@
         "members_birthday": {
           "name": "members_birthday",
           "value": "(\"members\".\"birthday_month\" is null and \"members\".\"birthday_day\" is null) or (\"members\".\"birthday_month\" between 1 and 12 and \"members\".\"birthday_day\" between 1 and 31 and make_date(2000, \"members\".\"birthday_month\", \"members\".\"birthday_day\") is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.notification_choices": {
-      "name": "notification_choices",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "channel": {
-          "name": "channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "notification_choices_member_id_members_id_fk": {
-          "name": "notification_choices_member_id_members_id_fk",
-          "tableFrom": "notification_choices",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "notification_choices_member_id_kind_channel_pk": {
-          "name": "notification_choices_member_id_kind_channel_pk",
-          "columns": ["member_id", "kind", "channel"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "notification_choices_channel": {
-          "name": "notification_choices_channel",
-          "value": "\"notification_choices\".\"channel\" in ('push', 'email')"
         }
       },
       "isRLSEnabled": false
