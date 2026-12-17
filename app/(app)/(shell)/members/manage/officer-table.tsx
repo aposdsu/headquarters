@@ -608,13 +608,13 @@ export function OfficerTableView({
             <button
               key={chip.key}
               type="button"
+              aria-label={`${chip.name} ${chip.value}, remove`}
               onClick={() => narrow(chip.without)}
               className={cn(
                 "relative flex h-8 items-center gap-1 rounded-full border border-border-default bg-button-default pr-2.5 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5 lg:before:hidden",
                 TYPE.small,
               )}
             >
-              <span className="sr-only">Remove filter: </span>
               <span className="text-fg-muted">{chip.name}</span>{" "}
               <span className="font-semibold">{chip.value}</span>
               <X aria-hidden className="size-3" />

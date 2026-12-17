@@ -5,6 +5,7 @@ import { twoStepSummary } from "@/lib/two-step";
 import { getDb } from "@/server/db";
 import { getAlertSettings } from "@/server/meter-alerts";
 import { getUploadSettings } from "@/server/storage/files";
+import { requireSystemPage } from "@/server/system-page-access";
 import { getTwoStepSettings } from "@/server/two-step";
 import { SettingsFrame, type FrameGroup } from "../../(shell)/settings/frame";
 
@@ -51,6 +52,7 @@ export default async function SystemSettingsLayout({
 }: {
   children: ReactNode;
 }) {
+  await requireSystemPage("/system/settings");
   return (
     <SettingsFrame groups={await systemSettingsGroups()}>
       {children}

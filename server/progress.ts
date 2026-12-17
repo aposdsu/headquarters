@@ -1,11 +1,19 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import { countCredits } from "./credit.ts";
 import type { Database } from "./db/index.ts";
-import { credits, terms } from "./db/schema.ts";
+import {
+  credits,
+  eventCredits,
+  events,
+  eventSignUps,
+  members,
+  terms,
+} from "./db/schema.ts";
+import { countsTowardProgress } from "./events.ts";
 import {
   effectiveTarget,
   effectiveTargets,
@@ -37,8 +45,20 @@ export type ProgressRow = {
   allTime: number;
   /** Where they'd be if the term's amount were spread evenly over the term. */
   neededByNow: number | null;
+  /**
+   * What events they're signed up for this term would give, for events not
+   * over yet: coming, not counted.
+   */
+  signedUp: number;
+  /** What counts toward it besides events: nothing, or hand credit up to a cap. */
+  blockHandCredit: boolean;
+  cap: number | null;
   status: ProgressStatus;
 };
+
+/** The orders a member can sort their own rows in. */
+export const PROGRESS_SORTS = ["behind", "needed", "name"] as const;
+export type ProgressSort = (typeof PROGRESS_SORTS)[number];
 
 const ORDER: Record<ProgressStatus, number> = {
   behind: 0,
@@ -74,15 +94,23 @@ async function termWindow(db: Database, termId: string) {
   if (!term) return null;
   const upTo = allTerms.filter((t) => t.startsOn <= term.startsOn);
   const year = term.startsOn.slice(0, 4);
-  const start = chapterDayStart(term.startsOn, timeZone).getTime();
-  const end = chapterDayStart(term.endsOn, timeZone, 1).getTime();
+  const start = chapterDayStart(term.startsOn, timeZone);
+  const end = chapterDayStart(term.endsOn, timeZone, 1);
   return {
     termId,
+    start,
+    end,
     upTo: upTo.map((t) => t.id),
     sameYear: new Set(
       upTo.filter((t) => t.startsOn.slice(0, 4) === year).map((t) => t.id),
     ),
-    gone: Math.min(1, Math.max(0, (now().getTime() - start) / (end - start))),
+    gone: Math.min(
+      1,
+      Math.max(
+        0,
+        (now().getTime() - start.getTime()) / (end.getTime() - start.getTime()),
+      ),
+    ),
   };
 }
 
@@ -159,7 +187,7 @@ export async function memberProgress(
   const shown = all.filter((r) => r.kind !== "percentage");
   if (!w || shown.length === 0) return [];
 
-  const [owed, given] = await Promise.all([
+  const [owed, given, coming] = await Promise.all([
     Promise.all(
       shown.map((r) => effectiveTarget(db, r.id, where.termId, where.memberId)),
     ),
@@ -181,7 +209,30 @@ export async function memberProgress(
           inArray(credits.termId, w.upTo),
         ),
       ),
+    // Credit for attending the term's events they're signed up for that
+    // aren't over yet.
+    db
+      .select({
+        requirementId: eventCredits.requirementId,
+        amount: sql<number>`sum(${eventCredits.amount})::int`,
+      })
+      .from(eventSignUps)
+      .innerJoin(events, eq(events.id, eventSignUps.eventId))
+      .innerJoin(eventCredits, eq(eventCredits.eventId, events.id))
+      .where(
+        and(
+          eq(eventSignUps.memberId, where.memberId),
+          isNull(eventSignUps.cancelledAt),
+          eq(eventCredits.kind, "attending"),
+          countsTowardProgress,
+          gte(events.startsAt, w.start),
+          lt(events.startsAt, w.end),
+          gt(events.endsAt, now()),
+        ),
+      )
+      .groupBy(eventCredits.requirementId),
   ]);
+  const signedUp = new Map(coming.map((c) => [c.requirementId, c.amount]));
 
   const rows = shown.flatMap((r, i): ProgressRow[] => {
     const s = standing(
@@ -198,13 +249,51 @@ export async function memberProgress(
             color: r.color,
             kind: r.kind,
             ...s,
+            signedUp: signedUp.get(r.id) ?? 0,
+            blockHandCredit: r.blockHandCredit,
+            cap: r.cap,
           },
         ]
       : [];
   });
-  return rows.sort(
-    (a, b) => ORDER[a.status] - ORDER[b.status] || share(a) - share(b),
-  );
+  return sortProgress(rows, "behind");
+}
+
+/**
+ * Rows in a member's chosen order: most behind first (behind, then the
+ * least done), most still needed (the biggest share of the required amount
+ * left), or by name.
+ */
+export function sortProgress(
+  rows: ProgressRow[],
+  sort: ProgressSort,
+): ProgressRow[] {
+  const byName = (a: ProgressRow, b: ProgressRow) =>
+    a.name.localeCompare(b.name);
+  const order =
+    sort === "name"
+      ? byName
+      : sort === "needed"
+        ? (a: ProgressRow, b: ProgressRow) =>
+            share(a) - share(b) || byName(a, b)
+        : (a: ProgressRow, b: ProgressRow) =>
+            ORDER[a.status] - ORDER[b.status] ||
+            share(a) - share(b) ||
+            byName(a, b);
+  return [...rows].sort(order);
+}
+
+/** The order a member chose for their own rows. */
+export async function ownProgressSort(
+  db: Database,
+  memberId: string,
+): Promise<ProgressSort> {
+  const [me] = await db
+    .select({ sort: members.progressSort })
+    .from(members)
+    .where(eq(members.id, memberId));
+  const sort = me?.sort;
+  return PROGRESS_SORTS.find((s) => s === sort) ?? "behind";
 }
 
 /**

@@ -18,7 +18,8 @@ import {
 import { isOn } from "@/server/features/check";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
-import type { Access } from "@/server/permissions/check";
+import { weekRange } from "@/server/free-time";
+import { can, type Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
@@ -72,6 +73,7 @@ export async function loadFormData(
     signUpNames,
     term,
     checkIn,
+    reading,
   ] = await Promise.all([
     getChapterSettings(db),
     listRequirements(db),
@@ -83,6 +85,7 @@ export async function loadFormData(
     loadMemberNames(db, [...datesOf.keys()]),
     thisTerm ? getTerm(db, thisTerm.id) : undefined,
     isOn(db, "check-in", access),
+    isOn(db, "calendar-reading", access),
   ]);
   const count = (key: string) => reach.members.get(key)?.size ?? 0;
   const members = (n: number) => `${n} ${n === 1 ? "member" : "members"}`;
@@ -262,9 +265,16 @@ export async function loadFormData(
         }
       : null;
 
+  // The Find a time tab: the map reads from this week to the last week HQ
+  // keeps busy times for, for people who can create events.
+  const { firstWeek, lastWeek } = await weekRange(db);
+  const findTime =
+    reading && can(access, "create-events") ? { firstWeek, lastWeek } : null;
+
   return {
     initial,
     defaultEnds,
+    findTime,
     series,
     requirements,
     people,

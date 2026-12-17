@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 // The heat map's week row.
 // Changing week swaps the grid at once, with no slide. Each control is a link
@@ -9,12 +10,15 @@ import { buttonClass } from "@/components/ui/button";
 // the map. A disabled one has no address.
 function Control({
   href,
+  onPress,
   disabled,
   className,
   label,
   children,
 }: {
-  href: string;
+  href?: string;
+  /** Acts in place, as a button, for a map that isn't a page of its own. */
+  onPress?: () => void;
   disabled: boolean;
   className: string;
   label?: string;
@@ -27,8 +31,25 @@ function Control({
       </button>
     );
   }
+  if (onPress) {
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        className={className}
+        onClick={onPress}
+      >
+        {children}
+      </button>
+    );
+  }
   return (
-    <Link href={href} role="button" aria-label={label} className={className}>
+    <Link
+      href={href ?? ""}
+      role="button"
+      aria-label={label}
+      className={className}
+    >
       {children}
     </Link>
   );
@@ -39,13 +60,22 @@ export function WeekRow({
   previousHref,
   nextHref,
   thisWeekHref,
+  onPrevious,
+  onNext,
+  onThisWeek,
   onFirstWeek,
   onLastWeek,
+  className,
 }: {
   range: string;
-  previousHref: string;
-  nextHref: string;
-  thisWeekHref: string;
+  previousHref?: string;
+  nextHref?: string;
+  thisWeekHref?: string;
+  /** Instead of the addresses: the row's controls act in place. */
+  onPrevious?: () => void;
+  onNext?: () => void;
+  onThisWeek?: () => void;
+  className?: string;
   /** This week: "Previous week" and "This week" are disabled. */
   onFirstWeek: boolean;
   /** The eighth week ahead: HQ reads no further. */
@@ -53,9 +83,15 @@ export function WeekRow({
 }) {
   const icon = buttonClass("invisible", "icon", "size-7 lg:size-7");
   return (
-    <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-border-default bg-canvas py-1.5 pr-2 pl-1">
+    <div
+      className={cn(
+        "sticky top-0 z-10 flex items-center gap-1 border-b border-border-default bg-canvas py-1.5 pr-2 pl-1",
+        className,
+      )}
+    >
       <Control
         href={previousHref}
+        onPress={onPrevious}
         disabled={onFirstWeek}
         label="Previous week"
         className={icon}
@@ -67,6 +103,7 @@ export function WeekRow({
       </h2>
       <Control
         href={thisWeekHref}
+        onPress={onThisWeek}
         disabled={onFirstWeek}
         className={buttonClass("default", "small")}
       >
@@ -74,6 +111,7 @@ export function WeekRow({
       </Control>
       <Control
         href={nextHref}
+        onPress={onNext}
         disabled={onLastWeek}
         label="Next week"
         className={icon}

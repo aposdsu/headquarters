@@ -955,11 +955,17 @@ window.SCR = (function () {
   // st.postedBn: a banner tone ; st.postedPop ; st.q: Search announcements (text, who posted, who it's for: only what the member may read) ; st.empty
   // Manage only: st.tab posted | scheduled ; st.amenu (a row's "…" open: its key) ; st.overlay delete | delsched (st.del: its key) ;
   // st.gone (keys deleted) ; st.edited (a key just edited: "· Edited") ; st.pins (pinned keys, comma-separated)
+  // The ticked account types on a posted row: short plural names, leaving out any a ticked type already includes, and "and the types that build on them" after one others build on (DESIGN.md › Announcements › Who it's for, on the row)
+  function postedTypes(list) {
+    var ids = String(list == null ? 'act' : list).split(',').filter(Boolean);
+    var names = U.ATYPES.map(function (t) { return t[0]; }).filter(function (id) { return ids.indexOf(id) >= 0; }).filter(function (id) { return !ids.some(function (o) { return o !== id && U.atAbove(id).indexOf(o) >= 0; }); }).map(function (id) { return U.atype(id)[2] + (U.atInclude(id).length ? ' and the types that build on them' : ''); });
+    return names.length > 3 ? names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more' : names.join(', ');
+  }
   function annPage(ctx, st, manage) {
     st = st || {};
     var R = manage ? 'ann-manage' : 'announcements', d = isD(ctx);
     if (manage && st.pins != null) ANN_PINS = String(st.pins).split(',').filter(Boolean);
-    var mine = { key: 'mine', who: D.me, when: 'Just now', aud: st.postedAud === 'exec' ? 'Executive board' : 'Actives, PNMs', exec: st.postedAud === 'exec', banner: st.postedBn || null, popup: st.postedPop ? 'Spring formal tickets' : null, important: st.postedPrio === 'important', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } };
+    var mine = { key: 'mine', who: D.me, when: 'Just now', aud: st.postedAud === 'exec' ? 'Executive board' : st.postedAud === 'types' ? postedTypes(st.postedTypes) : st.postedAud === 'other' ? (st.postedEx === 'types' ? 'PNMs and the types that build on them, Executive Board' : 'Spring 2027 PNM class, Executive Board') : 'Everyone', exec: st.postedAud === 'exec', banner: st.postedBn || null, popup: st.postedPop ? 'Spring formal tickets' : null, important: st.postedPrio === 'important', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer with the date and ticket price' } };
     var gone = String(st.gone || '').split(',');
     var list = annAll(ctx, st.posted ? [mine] : null).filter(function (a) { return gone.indexOf(annKey(a)) < 0; });
     var tab = manage && st.tab === 'scheduled' ? 'scheduled' : 'posted';
@@ -1014,23 +1020,33 @@ window.SCR = (function () {
      st.audOpen the select's list. Text: a textarea whose links pasted alone get cards under it (ui.js does the pasting and keeps
      the demo's text in window.HQ_ANN). st.lp draws a state: loading | drive | min (a private Drive file) | x | web | video |
      none (no preview) | removed (Backspace straight after) | four (three cards and a fourth plain link). */
-  var ANN_TYPES = [['pnm', 'Potential New Members', 18], ['act', 'Actives', 52], ['asc', 'Associates', 0], ['alu', 'Alumni', 531]];
+  // The account types and what builds on what are U.ATYPES (ui.js): ticking a type includes the types that build on it.
+  var ANN_NOTE = 'To leave a type out, choose groups or members under Something else…';
+  function typeChecks(R, ticked) {
+    return '<div class="ann-types" id="ann-types" role="group" aria-label="Account types">' + U.ATYPES.map(function (t) {
+      var on = ticked.indexOf(t[0]) >= 0, next = on ? ticked.filter(function (k) { return k !== t[0]; }) : ticked.concat([t[0]]);
+      var up = U.atAbove(t[0]).filter(function (k) { return ticked.indexOf(k) >= 0; }), inc = U.atInclude(t[0]);
+      if (up.length) return U.check(true, t[2], 'Included with ' + U.atNames(up.map(U.atype), 9), '', { locked: R + '-inc-' + t[0] });
+      return U.check(on, t[2], U.atMembers(U.atCount(t[0])) + (inc.length ? ', includes ' + U.atNames(inc, 3) : ''), 'rs:' + R + ':types:' + next.join(','));
+    }).join('') + '</div>';
+  }
+  function typeCover(ticked) {
+    return ticked.length ? '<div class="t-small muted ann-cover">Covers ' + U.atCovers(ticked) + ' members' + (ticked.some(function (k) { return U.atInclude(k).length; }) ? '. ' + ANN_NOTE : '') + '</div>'
+      : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose at least one account type.</span></div>';
+  }
+  window.TYPE_CHECKS = { checks: typeChecks, cover: typeCover };
   function annAudience(ctx, st) {
     var R = 'announcement-form', aud = st.aud || 'all', after = '';
     var ticked = st.types != null ? String(st.types).split(',').filter(Boolean) : ['act'];
-    if (aud === 'types') {
-      var n = 0;
-      after = '<div class="ann-types" role="group" aria-label="Account types">' + ANN_TYPES.map(function (t) {
-        var on = ticked.indexOf(t[0]) >= 0, next = on ? ticked.filter(function (k) { return k !== t[0]; }) : ticked.concat([t[0]]);
-        if (on) n += t[2];
-        return U.check(on, t[1], t[2] ? t[2] + ' members' : 'No members', 'rs:' + R + ':types:' + next.join(','));
-      }).join('') + '</div>' +
-        (ticked.length ? '<div class="t-small muted ann-cover">Covers ' + n + ' members</div>' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose at least one account type.</span></div>');
-    }
-    if (aud === 'other') after = '<div class="ann-other">' + U.input({ icon: 'search', ph: 'Search people, groups and positions' }) +
+    if (aud === 'types') after = typeChecks(R, ticked) + typeCover(ticked);
+    if (aud === 'other' && st.ex === 'types') after = '<div class="ann-other">' + U.input({ icon: 'search', ph: 'Search people, groups and positions' }) +
+      '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · ' + U.atMembers(U.atCount('pnm')), meta2: 'Includes ' + U.atNames(U.atInclude('pnm'), 3) }) +
+      U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · ' + U.atMembers(U.atCount('act')), meta2: 'Included with PNMs' }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Executive Board', meta: 'Group · 9 members' }) +
+      '</div><div class="t-small muted ann-cover">Covers ' + U.atCovers(['pnm']) + ' members. To leave a type out, choose groups or members instead.</div></div>';
+    else if (aud === 'other') after = '<div class="ann-other">' + U.input({ icon: 'search', ph: 'Search people, groups and positions' }) +
       '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'bookmark' }), name: 'Spring 2027 PNM class', meta: 'Saved filter · 14 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Executive Board', meta: 'Group · 9 members' }) +
       '</div><div class="t-small muted ann-cover">Covers 23 members</div></div>';
-    return U.descSelect({ label: 'Who it’s for', id: 'ann-aud', options: [['all', 'Everyone', 'Covers all 615 members.'], ['exec', 'Executive board', 'Only this term’s executive board and the admins see it. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types.'], ['other', 'Something else…', 'Groups, positions, single members or a saved filter.']],
+    return U.descSelect({ label: 'Who it’s for', id: 'ann-aud', options: [['all', 'Everyone', 'Covers all 615 members.'], ['exec', 'Executive board', 'Only this term’s executive board and the admins see it. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Groups, positions, single members or a saved filter.']],
       cur: aud, open: !!st.audOpen, act: 'rs:' + R + ':audOpen:' + !st.audOpen, pick: 'rsm:' + R + ':audOpen=false|aud=', w: isD(ctx) ? 320 : 0, after: after });
   }
   var ANN_TEXT = 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.';

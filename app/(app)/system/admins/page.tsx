@@ -13,6 +13,7 @@ import { AddAdmin, AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
 import { dropAdmin, makeAdmin } from "./actions";
 import { SwitchAdmins } from "./switch-admins";
+import { requireSystemPage } from "@/server/system-page-access";
 
 // The system admin's Admins page: who has the admin role, and adding and
 // removing it, which is how a new chapter gets its first admins. The system
@@ -30,6 +31,7 @@ const OUTSIDER = {
 };
 
 export default async function AdminsPage() {
+  await requireSystemPage("/system/admins");
   // Read at request time: who's an admin changes, and the switch reads the clock.
   await connection();
   const db = getDb();

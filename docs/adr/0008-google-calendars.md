@@ -8,7 +8,7 @@
 
 Each requirement's calendar, and any other calendar the chapter makes (a meetings calendar, say), is a real, public Google calendar that HQ keeps up to date. HQ holds the master record of every event and sends changes to Google on its own. When a member who has connected their Google Calendar signs up, HQ adds a copy of the event to the calendar they chose and keeps that copy in step. Members who haven't connected get no invitation: after signing up, they can add the event to their own calendar themselves. HQ never shows the same event twice: when an event is also in a member's Google Calendar, HQ shows its own entry, marked as being there.
 
-For members, HQ is the source of truth: signing up or cancelling in HQ is their answer, and nothing they do in Google changes it. Guests never use HQ. Organisers add them in HQ, by email (Google sends the invitation) or by name only, and guests answer or cancel in Google. HQ reads guests' answers when someone opens the event, before sign-ups lock, and every morning, so the database isn't woken at all hours.
+For members, HQ is the source of truth: signing up or cancelling in HQ is their answer, and nothing they do in Google changes it. Guests never use HQ. People who can edit the event's calendar add them in HQ, by email (Google sends the invitation) or by name only, and guests answer or cancel in Google. HQ reads guests' answers when someone opens the event, before sign-ups lock, and every morning, so the database isn't woken at all hours.
 
 Each signed-up event reaches a member's own calendar one way only, so it shows once. Showing or hiding a calendar in HQ changes only HQ's own views. The private calendar feed is parked.
 
@@ -57,12 +57,12 @@ Each signed-up event reaches a member's own calendar one way only, so it shows o
 
 ### Guests
 
-- An organiser or event chair adds guests in HQ, in two ways:
+- Anyone who can edit the event (calendar access, 2026-12-17) adds guests in HQ, in two ways:
   - **By email.** HQ adds them to the Google event and Google sends the invitation. They answer, change their answer or cancel in Google.
   - **By name only.** An entry on the event's list with no invitation, for someone without an email.
-- Guests count toward the attendance limit, except an invited guest who has answered "No". When an event is full, HQ doesn't let organisers add more guests.
+- Guests count toward the attendance limit, except an invited guest who has answered "No". When an event is full, HQ doesn't let anyone add more guests.
 - "Guests can invite others" is off on every Google event, so the guest list only changes through HQ or a guest's own answer.
-- Organisers and event chairs can remove a guest or change their answer from HQ, which changes the Google event.
+- Anyone who can edit the event can remove a guest or change their answer from HQ, which changes the Google event.
 - Guests never earn credit, and there's no guest form or "ask to join" in HQ.
 
 ### Guests' answers from Google

@@ -9,7 +9,15 @@ import {
   createBounceCheckHandler,
   createBounceCheckTask,
 } from "../email/bounces.ts";
+import {
+  EVENT_CANCELLED_KIND,
+  sendEventCancelledEmails,
+} from "../email/event-cancelled.ts";
 import { sendInvitationBatch, sendInvitationEmail } from "../email/invite.ts";
+import {
+  createWeeklyEventsTask,
+  weeklyEventsHandlers,
+} from "../email/weekly-events.ts";
 import {
   RESET_EMAIL_KIND,
   sendPasswordResetEmail,
@@ -27,6 +35,7 @@ import {
   sendConfirmEmail,
   sendNoticeEmail,
 } from "../email-change.ts";
+import { POST_KIND, postScheduled } from "../actions/announcements.ts";
 import { createErrorClient } from "../errors.ts";
 import { refreshAllBusyTimes } from "../google/busy-times.ts";
 import {
@@ -43,6 +52,7 @@ import { sweepUnconfirmedUploads } from "../storage/sweep.ts";
 import type { Handlers } from "./outbox.ts";
 import { getQStashSchedules, type QStashClient } from "./qstash.ts";
 import { createSweepScheduleHandler } from "./sweep-schedule.ts";
+import { addLateFees } from "../late-fees.ts";
 
 // What HQ's background work does. New work is added to these two lists; how
 // is in .claude/skills/side-effects/SKILL.md.
@@ -52,6 +62,8 @@ export const handlers: Handlers = {
   "sweep-schedule": createSweepScheduleHandler(getQStashSchedules),
   // A member disconnected Google Calendar.
   "google-calendar-revoke": revokeGoogleCalendar(),
+  // The Sunday email of the coming week's events.
+  ...weeklyEventsHandlers(),
   // The email that goes with a notification.
   "notification-email": createNotificationEmailHandler(),
   // A link to set a new password, from Forgot password.
@@ -67,6 +79,8 @@ export const handlers: Handlers = {
   [CONFIRM_KIND]: sendConfirmEmail(),
   [NOTICE_KIND]: sendNoticeEmail(),
   [CHANGED_KIND]: sendChangedEmail(),
+  // An event was cancelled: one email to each member signed up.
+  [EVENT_CANCELLED_KIND]: sendEventCancelledEmails(),
   // 30 minutes after a batch of email: read Gmail's failure notices.
   "bounce-check": createBounceCheckHandler(),
   // The database-hours alert's emails.
@@ -81,6 +95,8 @@ export const handlers: Handlers = {
   ...memberCopyHandlers(),
   // A deleted file's object in R2, once the deletion has committed.
   [DELETE_OBJECT_KIND]: deleteStoredObject,
+  // A scheduled announcement, at its time.
+  [POST_KIND]: postScheduled,
 };
 
 export type DailyTask = (ctx: {
@@ -100,10 +116,15 @@ export const dailyTasks: DailyTask[] = [
   async ({ db }) => void (await deleteOldNotifications(db)),
   // A missing or overdue nightly backup.
   checkBackupAge(createErrorClient(process.env)),
+  // Late fees for dues still owed once their grace period has ended.
+  async ({ db }) => void (await addLateFees(db)),
   // Members' busy times for the free-time heat map, read again.
   async ({ db }) => void (await refreshAllBusyTimes(db)),
   // Anything changed in the chapter's Google calendars, put back.
   checkGoogleCalendarsDaily(),
+
+  // The coming Sunday's email of the week's events, scheduled.
+  createWeeklyEventsTask(),
 
   // Failure notices that arrived since the last check.
   createBounceCheckTask(),

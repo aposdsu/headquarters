@@ -97,6 +97,13 @@ window.DATA = (function () {
       { name: 'Chapter meetings', status: 'pace', pct: 27, all: '41 of 48', done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '27%, on pace, needs 6 of the 8 left' },
       { name: 'Interviews', status: 'count', all: '19', done: '4 this term' }
     ],
+    // A requirement the member's account type is set to 0 for: Met from the start (DESIGN.md › Progress row › A requirement set to 0).
+    // Nothing done, credit anyway, and a percentage. year: the "This year" figure, since there's no "of" to cut at.
+    progressZero: {
+      none: { name: 'Leadership', status: 'met', pct: 100, all: '6', year: '0', done: '0 required', zeroTxt: '', need: 'Done for this term', aria: '100%, met, 0 required' },
+      credit: { name: 'Service', status: 'met', pct: 100, all: '61h', year: '3h', done: '3h done', zeroTxt: '0 required', need: 'Done for this term', aria: '100%, met, 0 required' },
+      pct: { name: 'Chapter meetings', status: 'met', pct: 100, all: '41 of 48', year: '2 of 12 attended', done: '2 of 12 attended', zeroTxt: '0% required', need: 'Done for this term', aria: '100%, met, 0% required' }
+    },
     // What an Active owes, on another Active's profile (the rows above, with Leadership).
     progressActive: [
       { name: 'Service', status: 'met', pct: 100, all: '61h', done: '15h of 15h', need: 'Done for this term', aria: '100%, met' },
@@ -163,7 +170,7 @@ window.DATA = (function () {
     ],
 
     announcements: [
-      { who: 'df', when: '2h ago', aud: 'Actives, PNMs', urgent: true, text: 'Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.' },
+      { who: 'df', when: '2h ago', aud: 'PNMs and the types that build on them', urgent: true, text: 'Sunday’s chapter meeting moves to Room 220 in the student union. Same time, 6:00 PM.' },
       { who: 'hp', when: 'Yesterday', aud: 'Everyone', text: 'Spring formal tickets are on sale until Fri, Mar 26. Pay for yours on What I owe.', img: { h: 200, alt: 'Spring formal flyer' } },
       { who: 'mc', when: 'Mon, Mar 8', aud: 'Actives', text: 'Spring dues are $85.00 and due Fri, Mar 19. Need a payment plan? Fill this in and I’ll get back to you:', links: [{ url: 'https://docs.google.com/forms/d/payment-plan' }] },
       // Link preview cards for readers (DESIGN.md › Components › Link preview card): an X post, and a page with no preview (a plain link).
@@ -292,7 +299,7 @@ window.DATA = (function () {
     annMore: [
       { key: 'exec', who: 'pr', when: '5h ago', aud: 'Executive board', exec: true, banner: 'warning', after: 0, text: 'Tonight’s exec meeting moves to 8:00 PM, on Zoom. The link is in the exec chat.' },
       { key: 'pop2', who: 'pr', when: 'Mon, Mar 15, 9:41 AM', aud: 'Everyone', important: true, popup: 'Only pay dues on What I owe', after: 0, text: 'The chapter’s bank card was reported lost. Don’t pay anyone who asks for dues outside HQ: dues are only paid on What I owe.' },
-      { key: 'notice', who: 'am', when: 'Sun, Mar 14, 8:45 PM', aud: 'Actives, PNMs', banner: 'notice', after: 1, text: 'Leadership workshop sign-ups close Thursday. Six spots left.' },
+      { key: 'notice', who: 'am', when: 'Sun, Mar 14, 8:45 PM', aud: 'PNMs and the types that build on them', banner: 'notice', after: 1, text: 'Leadership workshop sign-ups close Thursday. Six spots left.' },
       { key: 'pop1', who: 'df', when: 'Sun, Mar 14, 8:30 PM', aud: 'Everyone', popup: 'License and insurance by Fri, Mar 19', after: 1, text: 'Everyone driving to a service event needs their license and insurance on file by Fri, Mar 19. Add them on your profile, or you can’t drive in a carpool after that.', img: { h: 180, alt: 'A driver’s license and an insurance card on a table' } }
     ],
     // Scheduled announcements (the Scheduled tab, for people with Post announcements).

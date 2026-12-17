@@ -269,13 +269,13 @@ export function ProgressTable({
             <button
               key={c.name}
               type="button"
+              aria-label={`${c.name} ${c.value}, remove`}
               onClick={c.off}
               className={cn(
                 "relative flex h-8 items-center gap-1 rounded-full border border-border-default bg-button-default pr-2.5 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5",
                 TYPE.small,
               )}
             >
-              <span className="sr-only">Remove </span>
               <span className="text-fg-muted">{c.name}</span>{" "}
               <span className="font-semibold">{c.value}</span>
               <X aria-hidden className="size-3" />

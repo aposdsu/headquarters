@@ -11,7 +11,7 @@ import type {
   NotificationIcon,
   TextPart,
 } from "./model.ts";
-import { wants } from "./preferences.ts";
+import { wants, whoWants } from "./preferences.ts";
 
 export { NOTIFICATION_CATEGORIES } from "./model.ts";
 
@@ -87,4 +87,54 @@ export async function sendNotification(
     });
   }
   return { id: row.id, created: true };
+}
+
+/**
+ * Sends one notification to many members in a few queries, for something
+ * every member is told. `key` gets the member's id added, so sending it twice
+ * makes one notification each.
+ */
+export async function sendNotificationToMembers(
+  tx: Database,
+  memberIds: string[],
+  n: Omit<NewNotification, "memberId">,
+): Promise<void> {
+  if (memberIds.length === 0) return;
+  const rows = await tx
+    .insert(notifications)
+    .values(
+      memberIds.map((memberId) => ({
+        key: `${n.key}:${memberId}`,
+        memberId,
+        category: n.category,
+        kind: n.kind,
+        icon: n.icon,
+        parts: n.text,
+        href: n.href,
+        actions: n.actions ?? [],
+        priority: n.announcement?.priority ?? null,
+        bannerTone: n.announcement?.tone ?? null,
+        popup: n.announcement?.popup ?? false,
+        execBoard: n.announcement?.execBoard ?? false,
+        createdAt: n.createdAt ?? now(),
+      })),
+    )
+    .onConflictDoNothing({ target: notifications.key })
+    .returning({ id: notifications.id, memberId: notifications.memberId });
+  const { email } = n;
+  if (!email || rows.length === 0) return;
+  const emailed = await whoWants(
+    tx,
+    rows.map((r) => r.memberId),
+    n.kind,
+    "email",
+  );
+  for (const row of rows) {
+    if (!emailed.has(row.memberId)) continue;
+    await queueSideEffect(tx, {
+      key: `notification-email:${row.id}`,
+      kind: "notification-email",
+      payload: { notificationId: row.id, subject: email.subject },
+    });
+  }
 }

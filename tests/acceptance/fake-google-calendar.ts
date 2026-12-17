@@ -11,6 +11,10 @@ export type FakeEvent = {
   title: string;
   start: string; // ISO date-time, or a date (yyyy-mm-dd) for an all-day event
   end: string;
+  /** Google's id for the event; the fake makes one up when it's left out. */
+  id?: string;
+  iCalUID?: string;
+  description?: string;
 };
 export type FakeCalendar = { id: string; name: string; events: FakeEvent[] };
 export type Call = {
@@ -97,7 +101,9 @@ export function createFakeGoogleCalendar() {
         if (!calendar) return json(404, { error: "not found" });
         return json(200, {
           items: calendar.events.map((e, i) => ({
-            id: `${calendar.id}-${i}`,
+            id: e.id ?? `${calendar.id}-${i}`,
+            ...(e.iCalUID ? { iCalUID: e.iCalUID } : {}),
+            ...(e.description ? { description: e.description } : {}),
             summary: e.title,
             start: dateField(e.start),
             end: dateField(e.end),

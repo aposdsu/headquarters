@@ -396,3 +396,18 @@ for (const id of ["file-rows", "file-upload-rows", "add-file-switch"]) {
     await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
   });
 }
+
+for (const id of ["files-list", "files-empty", "files-empty-manage"]) {
+  test(`shared files: ${id}`, async ({ page }) => {
+    await page.goto("/test/components/shared-files");
+    await expect(page.getByTestId(id)).toHaveScreenshot(`${id}.png`);
+  });
+}
+
+test("shared files: the list's table on desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/test/components/shared-files");
+  await expect(page.getByTestId("files-list")).toHaveScreenshot(
+    "files-list-table.png",
+  );
+});

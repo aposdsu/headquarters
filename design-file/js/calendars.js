@@ -58,29 +58,24 @@
   function codeRow(ctx) { return '<div class="row cl-code"><div class="row-main"><div class="row-meta mono">' + CALA + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy ' + CALA, size: bsz(ctx), act: 'toast:Copied.' }) + '</div>'; }
 
   /* ---------- Who can see it: announcements' four-option select, with a calendar's words ---------- */
-  var TYPES = [['pnm', 'Potential New Members', 18], ['act', 'Actives', 52], ['asc', 'Associates', 0], ['alu', 'Alumni', 531]];
+  // The account types and what builds on what are U.ATYPES (ui.js); the checkboxes are the announcement form's (screens.js › typeChecks).
   // st.who all|exec|types|other ; st.whoOpen ; st.types (ticked keys, comma-separated) ; st.ex committee|pnm (what Something else… picked) ; st.err who
   function whoField(ctx, R, st) {
     var who = st.who || 'all', after = '';
     if (who === 'types') {
-      var ticked = st.types != null ? String(st.types).split(',').filter(Boolean) : ['act'], n = 0;
-      after = '<div class="ann-types" role="group" aria-label="Account types">' + TYPES.map(function (t) {
-        var on = ticked.indexOf(t[0]) >= 0, next = on ? ticked.filter(function (k) { return k !== t[0]; }) : ticked.concat([t[0]]);
-        if (on) n += t[2];
-        return U.check(on, t[1], t[2] ? t[2] + ' members' : 'No members', 'rs:' + R + ':types:' + next.join(','));
-      }).join('') + '</div>' +
-        (ticked.length ? '<div class="t-small muted ann-cover">Covers ' + n + ' members</div>' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose at least one account type.</span></div>');
+      var ticked = st.types != null ? String(st.types).split(',').filter(Boolean) : ['act'];
+      after = window.TYPE_CHECKS.checks(R, ticked) + window.TYPE_CHECKS.cover(ticked);
     }
     if (who === 'other') {
-      var picked = st.ex === 'pnm' ? [['users', 'Potential New Members', 'Account type · 18 members'], ['briefcase', 'PNM Educator', 'Position · 2 holders']]
+      var picked = st.ex === 'pnm' ? [['users', 'PNMs', 'Account type · ' + U.atMembers(U.atCount('pnm')), 'Includes ' + U.atNames(U.atInclude('pnm'), 3)], ['briefcase', 'PNM Educator', 'Position · 2 holders']]
         : st.err === 'who' ? [] : [['users', 'Fundraising committee', 'Group · 6 members'], ['briefcase', 'President', 'Position · 1 holder']];
       after = '<div class="ann-other">' + U.input({ icon: 'search', ph: 'Search account types, groups, positions and members', state: st.err === 'who' ? 'error' : '' }) +
-        (picked.length ? '<div class="box" style="margin-top:8px">' + picked.map(function (p) { return U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: p[0] }), name: p[1], meta: p[2] }); }).join('') + '</div>' +
-          '<div class="t-small muted ann-cover">Covers ' + (st.ex === 'pnm' ? 20 : 7) + ' members</div>' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who can see it.</span></div>') + '</div>';
+        (picked.length ? '<div class="box" style="margin-top:8px">' + picked.map(function (p) { return U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: p[0] }), name: p[1], meta: p[2], meta2: p[3] }); }).join('') + '</div>' +
+          '<div class="t-small muted ann-cover">' + (st.ex === 'pnm' ? 'Covers ' + (U.atCovers(['pnm']) + 1) + ' members. To leave a type out, choose groups or members instead.' : 'Covers 7 members') + '</div>' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who can see it.</span></div>') + '</div>';
     }
     after += '<p class="t-small muted cl-always">People with Manage calendars always see every calendar.</p>' +
       (who === 'all' ? '' : '<p class="t-small muted cl-always">Only these people see it in HQ, and it’s private in Google.</p>');
-    return U.descSelect({ label: 'Who can see it', id: R + '-who', options: [['all', 'Everyone in the chapter', 'Every member can see it and its events. Covers 70 members.'], ['exec', 'Executive board', 'This term’s executive board. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types.'], ['other', 'Something else…', 'Any mix of groups, positions, account types and single members.']],
+    return U.descSelect({ label: 'Who can see it', id: R + '-who', options: [['all', 'Everyone in the chapter', 'Every member can see it and its events. Covers 70 members.'], ['exec', 'Executive board', 'This term’s executive board. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Any mix of groups, positions, account types and single members.']],
       cur: who, open: !!st.whoOpen, act: 'rs:' + R + ':whoOpen:' + !st.whoOpen, pick: 'rsm:' + R + ':whoOpen=false|err=|who=', w: isD(ctx) ? 320 : 0, after: after });
   }
   function colorField(ctx, R, name, cur, hint) {

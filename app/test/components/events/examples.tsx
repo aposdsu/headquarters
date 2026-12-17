@@ -1,6 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import {
+  HeatMapPicker,
+  PickerBox,
+  type PickerData,
+} from "@/components/heat-map-picker";
 import { LocationField, type LocationValue } from "@/components/location-field";
 import { CheckInFields } from "@/app/(app)/(shell)/events/check-in-fields";
 import { RichTextEditor } from "@/components/rich-text-editor";
@@ -27,10 +32,27 @@ const DESCRIPTION =
   '<ul><li>Sunscreen</li><li>A reusable bag</li></ul><p>Questions? <a href="https://example.com">Read the guide</a>.</p>' +
   "<table><thead><tr><th>Shift</th><th>Lead</th></tr></thead><tbody><tr><td>9:00 AM</td><td>Priya</td></tr></tbody></table>";
 
+// A week of free time for 20 connected people: busiest at midday, with Sunday
+// and the early hours quiet.
+const WEEK: PickerData = {
+  weekStart: "2027-03-07",
+  connected: 20,
+  cells: Array.from({ length: 7 * 32 }, (_, i) => {
+    const day = Math.floor(i / 32);
+    const slot = i % 32;
+    const free = Math.max(0, 20 - Math.abs(slot - 12) - (day === 0 ? 12 : 0));
+    return { free };
+  }),
+};
+
 /** The event form's parts in their usual states. */
 export function EventsExamples() {
   const [start, setStart] = useState<number | null>(14 * 60);
   const [locations, setLocations] = useState(LOCATIONS);
+  const [when, setWhen] = useState({
+    start: { date: "2027-03-09", time: (19 * 60) as number | null },
+    end: { date: "2027-03-09", time: (21 * 60) as number | null },
+  });
   // The app's shell gives the editor's toolbar its tooltips; this page has none.
   return (
     <TooltipProvider>
@@ -83,6 +105,30 @@ export function EventsExamples() {
               "Check-in has to stay open for at least 30 minutes. Choose a later time.",
           }}
         />
+      </section>
+      <section
+        data-testid="heat-map-picker"
+        aria-label="Find a time"
+        className="max-w-[640px] p-4"
+      >
+        <PickerBox
+          title="When they're free"
+          aside="20 of 34 connected"
+          weekStart={WEEK.weekStart}
+          firstWeek="2027-03-07"
+          lastWeek="2027-05-02"
+          onWeek={() => {}}
+        >
+          <HeatMapPicker
+            data={WEEK}
+            timeZone="America/Los_Angeles"
+            busy={false}
+            start={when.start}
+            end={when.end}
+            allDay={false}
+            onPick={(start, end) => setWhen({ start, end })}
+          />
+        </PickerBox>
       </section>
       <section
         data-testid="location-field"

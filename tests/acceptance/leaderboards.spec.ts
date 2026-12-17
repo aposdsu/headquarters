@@ -1,0 +1,507 @@
+import { randomInt } from "node:crypto";
+import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import {
+  credits,
+  requirements,
+  requirementTerms,
+} from "../../server/db/schema.ts";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import {
+  LAST_TERM,
+  makeAccountType,
+  makeMember,
+  tag,
+  THIS_TERM,
+} from "./roster-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+
+// Requirement leaderboards, screens: /leaderboards, a tab per requirement, a
+// table (a list on phones) of every member ranked by this term's credit, the
+// Filter panel with its "PNM class" combobox and its "Group by PNM class"
+// checkbox. Behind the `leaderboards` switch (leaderboards.switches-off.spec.ts).
+//
+// Every member is listed, and every spec shares one database, so each test
+// makes its own requirement and puts credit only in it: every member who isn't
+// the test's own has no credit there and shares the last rank, which makes the
+// ranks of the test's members exact (1, 2, 2, 4, then everyone else at one more
+// than the members with credit). Members' last names carry a tag, so rows are
+// found by last name, and a test only asserts the order and ranks of its own
+// rows. A test that filters or groups gives its members PNM classes of their
+// own ("Spring 2501", a season and a year no other test uses), kept as written
+// on the member (imported_pnm_class), so the class lists hold only its members.
+//
+// What the tests expect on screen (from the design): a page headed
+// "Leaderboards"; underline tabs named after each requirement (behind a "More"
+// menu when they don't fit); under the tabs one row per member, a table row on
+// tablet and desktop and a list item on phones, whose first text is the rank,
+// then the member's preferred first name and last name, their PNM class and
+// their credit ("2h 30m", "0h" for none). Tablet and desktop: columns Rank,
+// Member, PNM class and Credit, the last three sorted by their header buttons
+// (a column header with aria-sort), Credit most first to start, Rank never
+// sorting. A "Filter" button (named "Filter 1" while one filter is on) opens a
+// panel: a popover on desktop, a sheet titled "Filter the leaderboard" on
+// phones with a "Show 18 members" button that closes it. In it a "PNM class"
+// combobox lists each class as an option, and a "Group by PNM class"
+// checkbox. A chosen class shows a chip, a button named "Remove filter: PNM
+// class Fall 2501". Grouped, each class is one row (columns Rank, PNM class,
+// Members, Average, Total on desktop; "Average 2h 40m · 3 members" and the
+// total on phones) and pressing a row opens that class's list.
+
+needsDatabase();
+
+const MAIN = (page: Page) => page.getByRole("main");
+
+type Who = {
+  first: string;
+  last: string;
+  preferred?: string;
+  /** Credit this term, in minutes. */
+  minutes?: number;
+  /** Credit in the previous term, in minutes (which must not count). */
+  lastTermMinutes?: number;
+  /** The PNM class kept on the member as written. */
+  pnmClass?: string;
+};
+
+/** A season and a year no other test uses, so a class holds only this test's members. */
+function classes() {
+  const year = randomInt(2100, 2990);
+  return {
+    older: `Spring ${year}`,
+    middle: `Spring ${year + 1}`,
+    newer: `Spring ${year + 2}`,
+    fall: `Fall ${year}`,
+  };
+}
+
+/**
+ * A requirement for this term (and last term), the members with their credit,
+ * and a member to sign in as. Every member is of one account type this term.
+ */
+async function setUp(people: Who[]) {
+  const t = tag();
+  const db = getDb();
+  const type = await makeAccountType(`Board type ${t}`);
+  const viewer = await makeMember({
+    firstName: "Vic",
+    lastName: `Viewer${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  const name = `Board ${t}`;
+  const [r] = await db
+    .insert(requirements)
+    .values({ name, color: "green", kind: "hours" })
+    .returning({ id: requirements.id });
+  await db.insert(requirementTerms).values([
+    { requirementId: r!.id, termId: THIS_TERM },
+    { requirementId: r!.id, termId: LAST_TERM },
+  ]);
+  for (const p of people) {
+    const m = await makeMember({
+      firstName: p.first,
+      lastName: `${p.last}${t}`,
+      preferredFirstName: p.preferred,
+      typeId: type.id,
+    });
+    if (p.pnmClass) {
+      await db.$client.query(
+        "update members set imported_pnm_class = $2 where id = $1",
+        [m.id, p.pnmClass],
+      );
+    }
+    if (p.minutes !== undefined) {
+      await db.insert(credits).values({
+        requirementId: r!.id,
+        termId: THIS_TERM,
+        memberId: m.id,
+        amount: p.minutes,
+      });
+    }
+    if (p.lastTermMinutes) {
+      await db.insert(credits).values({
+        requirementId: r!.id,
+        termId: LAST_TERM,
+        memberId: m.id,
+        amount: p.lastTermMinutes,
+      });
+    }
+  }
+  /** The tag-carrying last name, to find a member's row by. */
+  const last = (short: string) => `${short}${t}`;
+  return { t, name, viewer, last };
+}
+
+/** Opens a requirement's board, through "More" when the tab row has pushed its tab there. */
+async function openBoard(page: Page, requirement: string, lastName: string) {
+  await page.goto("/leaderboards");
+  await expect(
+    page.getByRole("heading", { name: /^Leaderboards/ }),
+  ).toBeVisible();
+  const tab = page.getByRole("tab", { name: requirement, exact: true });
+  const more = page.getByRole("tab", { name: /^More/ });
+  await expect(tab.or(more).first()).toBeVisible();
+  if (await tab.isVisible()) {
+    await click(tab);
+  } else {
+    await click(more);
+    await click(page.getByRole("menuitem", { name: requirement, exact: true }));
+  }
+  await expect(row(page, lastName)).toBeVisible();
+}
+
+/** Every member's entry: a table row on tablet and desktop, a list item on phones. */
+const entries = (page: Page) =>
+  MAIN(page).getByRole("row").or(MAIN(page).getByRole("listitem"));
+
+const row = (page: Page, text: string | RegExp): Locator =>
+  entries(page).filter({ hasText: text }).first();
+
+/** The rank at the start of an entry's text. */
+async function rankOf(entry: Locator) {
+  const text = await entry.innerText();
+  const found = /^\s*(\d+)/.exec(text);
+  expect(found, `a rank at the start of "${text}"`).not.toBeNull();
+  return Number(found![1]);
+}
+
+/** The order the entries holding these texts come in, top to bottom. */
+async function orderOf(page: Page, texts: string[]) {
+  const all = await entries(page).allInnerTexts();
+  const at = texts.map((text) =>
+    all.findIndex((entry) => entry.includes(text)),
+  );
+  for (const [i, index] of at.entries()) {
+    expect(index, `a row for ${texts[i]}`).toBeGreaterThanOrEqual(0);
+  }
+  return [...texts].sort(
+    (a, b) => at[texts.indexOf(a)]! - at[texts.indexOf(b)]!,
+  );
+}
+
+const filterButton = (page: Page) =>
+  MAIN(page).getByRole("button", { name: /^Filter/ });
+
+async function openFilter(page: Page) {
+  await click(filterButton(page));
+  await expect(
+    page.getByRole("combobox", { name: "PNM class", exact: true }),
+  ).toBeVisible();
+}
+
+/** Closes the filter panel: the sheet's "Show N members" on phones, Escape elsewhere. */
+async function closeFilter(page: Page) {
+  if (isPhone(page)) {
+    await click(
+      page.getByRole("button", { name: /^Show \d+ (members?|classes|class)$/ }),
+    );
+    await expect(
+      page.getByRole("dialog", { name: "Filter the leaderboard" }),
+    ).toHaveCount(0);
+  } else {
+    await page.keyboard.press("Escape");
+  }
+}
+
+async function pickClass(page: Page, pnmClass: string) {
+  const field = page.getByRole("combobox", { name: "PNM class", exact: true });
+  await click(field);
+  await click(
+    page.getByRole("option", { name: new RegExp(`^${pnmClass}\\b`) }).first(),
+  );
+}
+
+const chip = (page: Page, pnmClass: string) =>
+  page.getByRole("button", { name: new RegExp(`PNM class ${pnmClass}`) });
+
+test("Confirm a leaderboard ranks members by this term's credit and shows each by preferred first name", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([
+    { first: "Robert", preferred: "Bobby", last: "Rankone", minutes: 180 },
+    // Ten hours last term must not count: this term they have one hour.
+    { first: "Yara", last: "Ranktwo", minutes: 60, lastTermMinutes: 600 },
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Rankone"));
+
+  const one = row(page, s.last("Rankone"));
+  const two = row(page, s.last("Ranktwo"));
+  await expect(one).toContainText("Bobby");
+  await expect(one).not.toContainText("Robert");
+  await expect(one).toContainText("3h");
+  await expect(two).toContainText("Yara");
+  await expect(two).toContainText("1h");
+  await expect(two).not.toContainText("11h");
+  expect(await rankOf(one)).toBe(1);
+  expect(await rankOf(two)).toBe(2);
+  expect(await orderOf(page, [s.last("Ranktwo"), s.last("Rankone")])).toEqual([
+    s.last("Rankone"),
+    s.last("Ranktwo"),
+  ]);
+  await shot(page, testInfo, "leaderboard-ranked-by-this-terms-credit");
+});
+
+test("Confirm members with the same credit share a rank and the next rank skips", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([
+    { first: "Alma", last: "Tiea", minutes: 150 },
+    { first: "Bruno", last: "Tieb", minutes: 90 },
+    { first: "Cleo", last: "Tiec", minutes: 90 },
+    { first: "Dara", last: "Tied", minutes: 30 },
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Tiea"));
+
+  const ranks = await Promise.all(
+    ["Tiea", "Tieb", "Tiec", "Tied"].map((n) => rankOf(row(page, s.last(n)))),
+  );
+  expect(ranks).toEqual([1, 2, 2, 4]);
+  await shot(page, testInfo, "leaderboard-ties-share-a-rank");
+});
+
+test("Confirm members with no credit this term are listed last, sharing one rank, in name order", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([
+    { first: "Alma", last: "Gota", minutes: 150 },
+    { first: "Bruno", last: "Gotb", minutes: 60 },
+    // Credit only from last term is no credit this term.
+    { first: "Abel", last: "Nonea", lastTermMinutes: 300 },
+    { first: "Zane", last: "Noneb" },
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Noneb"));
+
+  // Two members have credit, so everyone else shares rank 3, with "0h".
+  const everyone = await entries(page).allInnerTexts();
+  const ranked = everyone
+    .map((text) => /^\s*(\d+)/.exec(text))
+    .filter((found) => found !== null)
+    .map((found) => Number(found![1]));
+  expect(ranked.slice(0, 2)).toEqual([1, 2]);
+  expect(ranked.length).toBeGreaterThan(4);
+  expect(new Set(ranked.slice(2))).toEqual(new Set([3]));
+  for (const n of ["Nonea", "Noneb"]) {
+    const entry = row(page, s.last(n));
+    expect(await rankOf(entry)).toBe(3);
+    await expect(entry).toContainText("0h");
+  }
+  // The viewer has none either: nobody is left off.
+  await expect(row(page, s.last("Viewer"))).toBeVisible();
+  expect(
+    await orderOf(page, [s.last("Noneb"), s.last("Nonea"), s.last("Gotb")]),
+  ).toEqual([s.last("Gotb"), s.last("Nonea"), s.last("Noneb")]);
+  await shot(page, testInfo, "leaderboard-lists-members-with-no-credit");
+});
+
+test("Confirm picking a PNM class in the filter panel shows only that class ranked among themselves, with a chip that removes it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const c = classes();
+  const s = await setUp([
+    // The best credit overall is in the other class, so this class's top
+    // member is 2nd on the whole board and 1st among their own.
+    { first: "Rhea", last: "Other", minutes: 300, pnmClass: c.older },
+    { first: "Pia", last: "Inone", minutes: 60, pnmClass: c.fall },
+    { first: "Quin", last: "Intwo", minutes: 30, pnmClass: c.fall },
+    { first: "Tess", last: "Inthree", pnmClass: c.fall },
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Other"));
+  expect(await rankOf(row(page, s.last("Inone")))).toBe(2);
+
+  await openFilter(page);
+  await pickClass(page, c.fall);
+  await closeFilter(page);
+
+  await expect(chip(page, c.fall)).toBeVisible();
+  await expect(filterButton(page)).toHaveAccessibleName(/^Filter 1/);
+  await expect(row(page, s.last("Inone"))).toBeVisible();
+  await expect(entries(page).filter({ hasText: s.last("Other") })).toHaveCount(
+    0,
+  );
+  const ranks = await Promise.all(
+    ["Inone", "Intwo", "Inthree"].map((n) => rankOf(row(page, s.last(n)))),
+  );
+  expect(ranks).toEqual([1, 2, 3]);
+  await shot(page, testInfo, "leaderboard-filtered-by-pnm-class");
+
+  await click(chip(page, c.fall));
+  await expect(chip(page, c.fall)).toHaveCount(0);
+  await expect(row(page, s.last("Other"))).toBeVisible();
+  expect(await rankOf(row(page, s.last("Inone")))).toBe(2);
+});
+
+test("Confirm the table's Member, PNM class and Credit headers sort it, a second press reverses it, and Rank never changes", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones have no headers: they list in rank order.");
+  const c = classes();
+  const s = await setUp([
+    { first: "Aaron", last: "Alpha", minutes: 120, pnmClass: c.older },
+    { first: "Bella", last: "Bravo", minutes: 180, pnmClass: c.newer },
+    { first: "Carla", last: "Charlie", minutes: 60, pnmClass: c.middle },
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Alpha"));
+
+  const [alpha, bravo, charlie] = ["Alpha", "Bravo", "Charlie"].map((n) =>
+    s.last(n),
+  );
+  const header = (name: string) =>
+    MAIN(page).getByRole("columnheader", { name: new RegExp(`^${name}`) });
+  const press = (name: string) => click(header(name).getByRole("button"));
+  const order = async () => orderOf(page, [alpha!, bravo!, charlie!]);
+  const ranksNow = async () =>
+    Promise.all([alpha!, bravo!, charlie!].map((n) => rankOf(row(page, n))));
+
+  // Credit, most first, to start.
+  await expect(header("Credit")).toHaveAttribute("aria-sort", "descending");
+  expect(await order()).toEqual([bravo, alpha, charlie]);
+
+  await press("Member");
+  await expect(header("Member")).toHaveAttribute("aria-sort", "ascending");
+  expect(await order()).toEqual([alpha, bravo, charlie]);
+  await press("Member");
+  await expect(header("Member")).toHaveAttribute("aria-sort", "descending");
+  expect(await order()).toEqual([charlie, bravo, alpha]);
+  // Rank says where each stands on credit, whatever the order.
+  expect(await ranksNow()).toEqual([2, 1, 3]);
+  await shot(page, testInfo, "leaderboard-sorted-by-member");
+
+  // A class sorts newest first, then oldest first.
+  await press("PNM class");
+  await expect(header("PNM class")).toHaveAttribute("aria-sort", "descending");
+  expect(await order()).toEqual([bravo, charlie, alpha]);
+  await press("PNM class");
+  await expect(header("PNM class")).toHaveAttribute("aria-sort", "ascending");
+  expect(await order()).toEqual([alpha, charlie, bravo]);
+
+  // Credit sorts most first, then least first.
+  await press("Credit");
+  await expect(header("Credit")).toHaveAttribute("aria-sort", "descending");
+  expect(await order()).toEqual([bravo, alpha, charlie]);
+  await press("Credit");
+  await expect(header("Credit")).toHaveAttribute("aria-sort", "ascending");
+  expect(await order()).toEqual([charlie, alpha, bravo]);
+  expect(await ranksNow()).toEqual([2, 1, 3]);
+
+  // Rank is a heading only: nothing to press, and it states standing.
+  await expect(header("Rank")).toBeVisible();
+  await expect(header("Rank").getByRole("button")).toHaveCount(0);
+});
+
+test("Confirm phones list members in rank order with no sortable headers", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Desktop sorts by its headers, tested above.");
+  const s = await setUp([
+    { first: "Aaron", last: "Alpha", minutes: 120 },
+    { first: "Bella", last: "Bravo", minutes: 180 },
+    { first: "Carla", last: "Charlie", minutes: 60 },
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Alpha"));
+
+  await expect(MAIN(page).getByRole("columnheader")).toHaveCount(0);
+  expect(
+    await orderOf(page, [s.last("Alpha"), s.last("Bravo"), s.last("Charlie")]),
+  ).toEqual([s.last("Bravo"), s.last("Alpha"), s.last("Charlie")]);
+  await shot(page, testInfo, "leaderboard-phone-rank-order");
+});
+
+test("Confirm Group by PNM class makes each class one row ranked by its members' average, with its total and member count, and disables the PNM class field", async ({
+  context,
+  page,
+}, testInfo) => {
+  const c = classes();
+  // The first class: 8h among three members (average 2h 40m). The second:
+  // 2h among two (average 1h), though its members have more credit each than
+  // the first class's third member.
+  const s = await setUp([
+    { first: "Ann", last: "Gone", minutes: 360, pnmClass: c.fall },
+    { first: "Ben", last: "Gtwo", minutes: 120, pnmClass: c.fall },
+    { first: "Cy", last: "Gthree", pnmClass: c.fall },
+    { first: "Di", last: "Gfour", minutes: 60, pnmClass: c.older },
+    { first: "Ed", last: "Gfive", minutes: 60, pnmClass: c.older },
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Gone"));
+
+  await openFilter(page);
+  await click(page.getByRole("checkbox", { name: "Group by PNM class" }));
+  await expect(
+    page.getByRole("combobox", { name: "PNM class", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText("Grouped by PNM class shows every class."),
+  ).toBeVisible();
+  await closeFilter(page);
+
+  const first = row(page, c.fall);
+  const second = row(page, c.older);
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  // One row per class: no member rows any more.
+  await expect(entries(page).filter({ hasText: s.last("Gone") })).toHaveCount(
+    0,
+  );
+  expect(await rankOf(first)).toBe(1);
+  expect(await rankOf(second)).toBe(2);
+  expect(await orderOf(page, [c.older, c.fall])).toEqual([c.fall, c.older]);
+  await expect(first).toContainText("2h 40m");
+  await expect(first).toContainText("8h");
+  await expect(second).toContainText("1h");
+  await expect(second).toContainText("2h");
+  if (isPhone(page)) {
+    await expect(first).toContainText("3 members");
+    await expect(second).toContainText("2 members");
+  } else {
+    for (const name of ["Rank", "PNM class", "Members", "Average", "Total"]) {
+      await expect(
+        MAIN(page).getByRole("columnheader", { name: new RegExp(`^${name}`) }),
+      ).toBeVisible();
+    }
+    expect(await first.innerText()).toMatch(/(^|\s)3(\s|$)/);
+    expect(await second.innerText()).toMatch(/(^|\s)2(\s|$)/);
+  }
+  await shot(page, testInfo, "leaderboard-grouped-by-pnm-class");
+
+  // A class's row opens that class's list: the class filter on, grouping off.
+  await click(first.getByText(c.fall).first());
+  await expect(chip(page, c.fall)).toBeVisible();
+  await expect(row(page, s.last("Gone"))).toBeVisible();
+  await expect(entries(page).filter({ hasText: s.last("Gfour") })).toHaveCount(
+    0,
+  );
+  expect(await rankOf(row(page, s.last("Gone")))).toBe(1);
+  expect(await rankOf(row(page, s.last("Gtwo")))).toBe(2);
+  expect(await rankOf(row(page, s.last("Gthree")))).toBe(3);
+});
+
+test("Confirm the leaderboard has no Who select", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([{ first: "Alma", last: "Solo", minutes: 60 }]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Solo"));
+
+  await expect(page.getByRole("combobox", { name: /\bWho\b/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Who\b/ })).toHaveCount(0);
+  await expect(MAIN(page).getByText("Who", { exact: true })).toHaveCount(0);
+  await expect(MAIN(page).getByLabel(/^Who\b/)).toHaveCount(0);
+  // Narrowing is the Filter button's job.
+  await expect(filterButton(page)).toBeVisible();
+  await shot(page, testInfo, "leaderboard-has-no-who-select");
+});

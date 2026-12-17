@@ -187,7 +187,7 @@ test("Confirm choosing a kind narrows the list, the Filter button counts the fil
   await expectShown(page, ["Task A.", "Task B."]);
   await expect(filterButton(page, "Filter 1")).toBeVisible();
   await expect(
-    main(page).getByRole("button", { name: /^Remove filter/ }),
+    main(page).getByRole("button", { name: /, remove$/ }),
   ).toHaveCount(0);
   await expect(main(page).getByText("Today", { exact: true })).toBeVisible();
 

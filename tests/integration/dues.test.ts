@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   addFee,
+  changeDues,
   editFee,
   editPayment,
   recordPayment,
@@ -16,6 +17,7 @@ import {
   fees,
   grants,
   memberAccountTypes,
+  memberDues,
   members,
   rolePermissions,
   roles,
@@ -249,4 +251,60 @@ it("leaves the dues of account types it isn't given alone, and an empty amount t
     amounts: [{ accountTypeId: typeId, amount: "" }],
   });
   expect((await getAccount(t.db, jordan)).owedCents).toBe(0);
+});
+
+it("never charges changed dues above what the member's account type pays, after they move to a cheaper type", async () => {
+  const [pnm] = await t.db
+    .insert(accountTypes)
+    .values({ name: "PNM", pluralName: "PNMs" })
+    .returning();
+  await setDues(t.db, actor, {
+    termId,
+    dueOn: "2027-03-19",
+    amounts: [{ accountTypeId: pnm.id, amount: "120.00" }],
+  });
+  await t.db
+    .update(memberAccountTypes)
+    .set({ accountTypeId: pnm.id })
+    .where(eq(memberAccountTypes.memberId, jordan));
+  const changed = await changeDues(t.db, actor, {
+    memberId: jordan,
+    termId,
+    amount: "100.00",
+    note: "Hardship request form",
+  });
+  expect(changed.ok).toBe(true);
+  expect((await getAccount(t.db, jordan)).owedCents).toBe(10000);
+
+  // Now an Active, who pay $85.00: they owe that, and nothing reads as changed.
+  await t.db
+    .update(memberAccountTypes)
+    .set({ accountTypeId: typeId })
+    .where(eq(memberAccountTypes.memberId, jordan));
+  const account = await getAccount(t.db, jordan);
+  expect(account.owedCents).toBe(8500);
+  expect(account.changes).toEqual([]);
+});
+
+it("treats changing dues to the account type's own amount as putting them back, so no hidden change is kept", async () => {
+  const change = (amount: string) =>
+    changeDues(t.db, actor, {
+      memberId: jordan,
+      termId,
+      amount,
+      note: "Hardship request form",
+    });
+  expect((await change("45.00")).ok).toBe(true);
+  expect((await getAccount(t.db, jordan)).changes).toHaveLength(1);
+  expect((await change("85.00")).ok).toBe(true);
+  expect(await t.db.select().from(memberDues)).toEqual([]);
+  expect((await getAccount(t.db, jordan)).changes).toEqual([]);
+
+  // Raising the type's dues later reaches this member like everyone else.
+  await setDues(t.db, actor, {
+    termId,
+    dueOn: "2027-03-19",
+    amounts: [{ accountTypeId: typeId, amount: "90.00" }],
+  });
+  expect((await getAccount(t.db, jordan)).owedCents).toBe(9000);
 });

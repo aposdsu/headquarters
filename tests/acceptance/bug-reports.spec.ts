@@ -79,7 +79,7 @@ test("Confirm a member is told the report is public before they can send it", as
 
   await click(dialog(page).getByRole("button", { name: "Cancel" }));
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page).toHaveURL(/\/events$/);
+  await expect(page).toHaveURL(/\/events(\?|$)/);
 });
 
 test("Confirm a sent report files one bug issue with the page and device, and the toast links to it", async ({

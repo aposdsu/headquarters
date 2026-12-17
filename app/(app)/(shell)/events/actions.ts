@@ -2,8 +2,12 @@
 
 import { refresh } from "next/cache";
 import {
+  cancelEvent,
   cancelEventSignUp,
   createEvent,
+  deleteEvent,
+  describeEventCancel,
+  describeEventDelete,
   saveSignUpNote,
   signUpForEvent,
   submitAttendance,
@@ -15,7 +19,13 @@ import {
   addEventToGoogleCalendar,
   setGoogleCalendarShown,
 } from "@/server/actions/google-calendar";
+import {
+  saveCalendarView,
+  setCalendarColor,
+  setCalendarHidden,
+} from "@/server/actions/calendar-view";
 import { getDb } from "@/server/db";
+import { getFreeTime } from "@/server/free-time";
 import { previewLink } from "@/server/links/previews";
 import { getRequestActor } from "@/server/request";
 
@@ -30,6 +40,11 @@ export async function linkPreview(url: string) {
   return result.ok ? result.data : null;
 }
 
+/** How many of the chosen people are free in each half hour of a week, for the event form's map. */
+export async function freeTime(input: unknown) {
+  return getFreeTime(getDb(), await getRequestActor(), input);
+}
+
 /** Creates an event from the event form. */
 export async function create(input: unknown) {
   return createEvent(getDb(), await getRequestActor(), input);
@@ -38,6 +53,29 @@ export async function create(input: unknown) {
 /** Saves the event form's changes. */
 export async function update(input: unknown) {
   return updateEvent(getDb(), await getRequestActor(), input);
+}
+
+/** Who cancelling would tell, for the cancel confirmation. */
+export async function describeCancel(input: unknown) {
+  return describeEventCancel(getDb(), await getRequestActor(), input);
+}
+
+/** What deleting would take, for the delete confirmation. */
+export async function describeDelete(input: unknown) {
+  return describeEventDelete(getDb(), await getRequestActor(), input);
+}
+
+/** Cancels the event, or the dates of its series, and emails everyone signed up. */
+export async function cancel(input: unknown) {
+  const result = await cancelEvent(getDb(), await getRequestActor(), input);
+  // The page comes back marked cancelled.
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Deletes the event, or the dates of its series. */
+export async function remove(input: unknown) {
+  return deleteEvent(getDb(), await getRequestActor(), input);
 }
 
 /** Adds the member as a chair, and signs them up. */
@@ -94,6 +132,21 @@ export async function startImageUpload(input: unknown) {
 /** Marks a description image's upload as finished. */
 export async function finishImageUpload(input: unknown) {
   return confirmUpload(getDb(), await getRequestActor(), input);
+}
+
+/** Remembers the calendar view the member picked on this kind of screen. */
+export async function saveView(input: unknown) {
+  return saveCalendarView(getDb(), await getRequestActor(), input);
+}
+
+/** Hides or shows a chapter calendar on the member's calendar. */
+export async function setHidden(input: unknown) {
+  return setCalendarHidden(getDb(), await getRequestActor(), input);
+}
+
+/** Sets a calendar's color for everyone. */
+export async function setColor(input: unknown) {
+  return setCalendarColor(getDb(), await getRequestActor(), input);
 }
 
 /** Adds one event the member is signed up for to their Google Calendar. */

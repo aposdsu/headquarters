@@ -66,10 +66,13 @@ async function route(request: NextRequest): Promise<Response> {
     (await eventsGate(request.method, pathname, request.headers)) ===
       "not-found"
   ) {
-    // Next's own not-found route: it renders app's not-found page with a 404.
-    // It isn't a documented rewrite target, but the switches-off e2e spec
-    // checks the 404, so a Next upgrade that changes it fails CI.
-    return NextResponse.rewrite(new URL("/_not-found", request.url));
+    // Next's own not-found route: it renders app's not-found page. It isn't a
+    // documented rewrite target, but the switches-off e2e spec checks the 404,
+    // so a Next upgrade that changes it fails CI. The status is set here
+    // because the route alone answers a client-side navigation with 200.
+    return NextResponse.rewrite(new URL("/_not-found", request.url), {
+      status: 404,
+    });
   }
   // Overwritten on every request, so a visitor can't supply their own.
   const forwarded = new Headers(request.headers);
@@ -97,6 +100,7 @@ export const config = {
     "/profile/:path*",
     "/settings/chapter/profile-fields/:path*",
     "/free-time/:path*",
+    "/calendar/:path*",
     "/requirements/:path*",
     "/admin/audit/:path*",
     "/groups/:path*",
@@ -111,9 +115,13 @@ export const config = {
     "/check-in/:path*",
     "/settings/chapter/check-in/:path*",
     "/reports/:path*",
+    "/announcements/:path*",
     "/owe/:path*",
     "/money/:path*",
     "/store/:path*",
     "/settings/chapter/money/:path*",
+    "/files/:path*",
+    "/leaderboards/:path*",
+    "/tasks/:path+",
   ],
 };
