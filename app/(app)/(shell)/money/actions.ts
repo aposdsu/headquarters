@@ -57,3 +57,7 @@ export async function changeDues(input: unknown) {
 export async function putBackDues(input: unknown) {
   return run(dues.putBackDues, input);
 }
+
+export async function setLateFees(input: unknown) {
+  return run(dues.setLateFees, input);
+}
