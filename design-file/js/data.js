@@ -85,43 +85,43 @@ window.DATA = (function () {
     // The signed-in member's progress. Statuses follow DESIGN.md's Progress row table.
     progress: [
       // signed: the signed-up segment's width in %; signedTxt and more: the member's own view (Kingsley, 2026-12-08).
-      { name: 'Service', status: 'pace', pct: 63, year: '9h 30m', all: '61h', done: '9h 30m of 15h', need: '6h 34m needed by now', aria: '63%, on pace', signed: 37, signedTxt: '6h', more: '34m more to sign up for', still: 334 },
-      { name: 'Fellowship', status: 'pace', pct: 50, year: '3', all: '22', done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace', signed: 17, signedTxt: '1', more: '2 more to sign up for', still: 2 },
-      { name: 'Leadership', status: 'pace', pct: 50, year: '1', all: '6', done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace', signed: 50, signedTxt: '1', more: 'Signed up for enough', still: 0 },
-      { name: 'Chapter meetings', status: 'behind', pct: 22, year: '2 of 12 attended', all: '41 of 48', done: '2 of 12 attended', need: 'Needs 7 of the 8 left', aria: '22%, behind, needs 7 of the 8 left', signed: 11, signedTxt: '1', more: '6 more to sign up for', still: 6 }
+      { name: 'Service', status: 'pace', pct: 63, all: '61h', done: '9h 30m of 15h', need: '6h 34m needed by now', aria: '63%, on pace', signed: 37, signedTxt: '6h', more: '34m more to sign up for', still: 334 },
+      { name: 'Fellowship', status: 'pace', pct: 50, all: '22', done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace', signed: 17, signedTxt: '1', more: '2 more to sign up for', still: 2 },
+      { name: 'Leadership', status: 'pace', pct: 50, all: '6', done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace', signed: 50, signedTxt: '1', more: 'Signed up for enough', still: 0 },
+      { name: 'Chapter meetings', status: 'behind', pct: 22, all: '41 of 48', done: '2 of 12 attended', need: 'Needs 7 of the 8 left', aria: '22%, behind, needs 7 of the 8 left', signed: 11, signedTxt: '1', more: '6 more to sign up for', still: 6 }
     ],
     // Another member's progress, one row per kind of status (week 7 of 16: 4 of the 12 chapter meetings held, 8 left).
     progressOther: [
-      { name: 'Service', status: 'met', pct: 100, year: '15h', all: '61h', done: '15h of 15h', need: 'Done for this term', aria: '100%, met' },
-      { name: 'Fellowship', status: 'cant', pct: 17, year: '1', all: '22', done: '1 of 6 events', need: 'Needs 5, only 4 left', aria: '17%, can’t meet this term' },
-      { name: 'Chapter meetings', status: 'pace', pct: 27, year: '3 of 11 attended', all: '41 of 48', done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '27%, on pace, needs 6 of the 8 left' },
-      { name: 'Interviews', status: 'count', year: '4', all: '19', done: '4 this term' }
+      { name: 'Service', status: 'met', pct: 100, all: '61h', done: '15h of 15h', need: 'Done for this term', aria: '100%, met' },
+      { name: 'Fellowship', status: 'cant', pct: 17, all: '22', done: '1 of 6 events', need: 'Needs 5, only 4 left', aria: '17%, can’t meet this term' },
+      { name: 'Chapter meetings', status: 'pace', pct: 27, all: '41 of 48', done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '27%, on pace, needs 6 of the 8 left' },
+      { name: 'Interviews', status: 'count', all: '19', done: '4 this term' }
     ],
     // What an Active owes, on another Active's profile (the rows above, with Leadership).
     progressActive: [
-      { name: 'Service', status: 'met', pct: 100, year: '15h', all: '61h', done: '15h of 15h', need: 'Done for this term', aria: '100%, met' },
-      { name: 'Fellowship', status: 'cant', pct: 17, year: '1', all: '22', done: '1 of 6 events', need: 'Needs 5, only 4 left', aria: '17%, can’t meet this term' },
-      { name: 'Leadership', status: 'pace', pct: 50, year: '1', all: '6', done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
-      { name: 'Chapter meetings', status: 'pace', pct: 27, year: '3 of 11 attended', all: '41 of 48', done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '27%, on pace, needs 6 of the 8 left' }
+      { name: 'Service', status: 'met', pct: 100, all: '61h', done: '15h of 15h', need: 'Done for this term', aria: '100%, met' },
+      { name: 'Fellowship', status: 'cant', pct: 17, all: '22', done: '1 of 6 events', need: 'Needs 5, only 4 left', aria: '17%, can’t meet this term' },
+      { name: 'Leadership', status: 'pace', pct: 50, all: '6', done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
+      { name: 'Chapter meetings', status: 'pace', pct: 27, all: '41 of 48', done: '3 of 11 attended', need: 'Needs 6 of the 8 left', excused: '1 excused', aria: '27%, on pace, needs 6 of the 8 left' }
     ],
     // Members whose own figures show elsewhere (the requirement tables and leaderboards), by id.
     progressBy: {
       jl: [
-        { name: 'Service', status: 'pace', pct: 56, year: '4h 30m', all: '61h', done: '4h 30m of 8h', need: '3h 30m needed by now', aria: '56%, on pace' },
-        { name: 'Fellowship', status: 'pace', pct: 83, year: '5', all: '22', done: '5 of 6 events', need: '3 needed by now', aria: '83%, on pace' },
-        { name: 'Leadership', status: 'pace', pct: 50, year: '1', all: '6', done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
-        { name: 'Chapter meetings', status: 'pace', pct: 25, year: '3 of 12 attended', all: '41 of 48', done: '3 of 12 attended', need: 'Needs 6 of the 8 left', aria: '25%, on pace, needs 6 of the 8 left' }
+        { name: 'Service', status: 'pace', pct: 56, all: '61h', done: '4h 30m of 8h', need: '3h 30m needed by now', aria: '56%, on pace' },
+        { name: 'Fellowship', status: 'pace', pct: 83, all: '22', done: '5 of 6 events', need: '3 needed by now', aria: '83%, on pace' },
+        { name: 'Leadership', status: 'pace', pct: 50, all: '6', done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace' },
+        { name: 'Chapter meetings', status: 'pace', pct: 25, all: '41 of 48', done: '3 of 12 attended', need: 'Needs 6 of the 8 left', aria: '25%, on pace, needs 6 of the 8 left' }
       ],
       gl: [
-        { name: 'Service', status: 'behind', pct: 40, year: '6h', all: '61h', done: '6h of 15h', need: 'Needs 34m to be on pace', aria: '40%, behind' },
-        { name: 'Fellowship', status: 'pace', pct: 50, year: '3', all: '22', done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace' },
-        { name: 'Leadership', status: 'behind', pct: 0, year: '0', all: '6', done: '0 of 2 events', need: 'Needs 1 more to be on pace', aria: '0%, behind' },
-        { name: 'Chapter meetings', status: 'pace', pct: 25, year: '3 of 12 attended', all: '41 of 48', done: '3 of 12 attended', need: 'Needs 6 of the 8 left', aria: '25%, on pace, needs 6 of the 8 left' }
+        { name: 'Service', status: 'behind', pct: 40, all: '61h', done: '6h of 15h', need: 'Needs 34m to be on pace', aria: '40%, behind' },
+        { name: 'Fellowship', status: 'pace', pct: 50, all: '22', done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace' },
+        { name: 'Leadership', status: 'behind', pct: 0, all: '6', done: '0 of 2 events', need: 'Needs 1 more to be on pace', aria: '0%, behind' },
+        { name: 'Chapter meetings', status: 'pace', pct: 25, all: '41 of 48', done: '3 of 12 attended', need: 'Needs 6 of the 8 left', aria: '25%, on pace, needs 6 of the 8 left' }
       ],
       lp: [
-        { name: 'Service', status: 'pace', pct: 50, year: '5h', all: '61h', done: '5h of 10h', need: '4h 23m needed by now', aria: '50%, on pace' },
-        { name: 'Fellowship', status: 'behind', pct: 25, year: '1', all: '22', done: '1 of 4 events', need: 'Needs 1 more to be on pace', aria: '25%, behind' },
-        { name: 'Chapter meetings', status: 'pace', pct: 33, year: '4 of 12 attended', all: '41 of 48', done: '4 of 12 attended', need: 'Needs 5 of the 8 left', aria: '33%, on pace, needs 5 of the 8 left' }
+        { name: 'Service', status: 'pace', pct: 50, all: '61h', done: '5h of 10h', need: '4h 23m needed by now', aria: '50%, on pace' },
+        { name: 'Fellowship', status: 'behind', pct: 25, all: '22', done: '1 of 4 events', need: 'Needs 1 more to be on pace', aria: '25%, behind' },
+        { name: 'Chapter meetings', status: 'pace', pct: 33, all: '41 of 48', done: '4 of 12 attended', need: 'Needs 5 of the 8 left', aria: '33%, on pace, needs 5 of the 8 left' }
       ]
     },
 
@@ -225,7 +225,7 @@ window.DATA = (function () {
       ['Diego Flores', ['success', 'Ready'], 'diego.flores@example.edu', 'Fall 2023'],
       ['Devon Marsh', ['success', 'Ready'], 'devon.marsh@example.edu', 'Fall 1987', 'PNM class “Fall 1987” isn’t one of HQ’s terms. It’s kept as written.'],
       ['Maya Chen', ['danger', 'Bad email'], 'maya.chen@example', 'Spring 2025'],
-      ['(no name)', ['danger', 'Missing name'], 'old.member@example.edu', 'Fall 2016'],
+      ['—', ['danger', 'Missing name'], 'old.member@example.edu', 'Fall 2016'],
       ['Diego Flores', ['danger', 'Duplicate'], 'diego.flores@example.edu', 'Fall 2023'],
       ['Nina Shah', ['', 'No email'], '', 'Spring 2020'],
       ['Ben Carter', ['success', 'Ready'], 'ben.carter@example.edu', 'Fall 2019'],
