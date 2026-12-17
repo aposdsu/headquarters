@@ -303,6 +303,30 @@ describe("Emails to a chosen group", () => {
       child: { ...child, params: [other.id] },
     });
   });
+
+  it("Confirm a group, position or account type can't be deleted while a group email's audience points at it", async () => {
+    const mail = await insert(c, "group_emails", await email());
+    const targets: [string, string, () => Promise<string>][] = [
+      ["groups", "group_id", () => make.group(c)],
+      ["positions", "position_id", () => make.position(c)],
+      ["account_types", "account_type_id", () => make.accountType(c)],
+    ];
+    for (const [table, column, makeParent] of targets) {
+      const parent = await makeParent();
+      const row = await insert(c, "group_email_audiences", {
+        group_email_id: mail.id,
+        [column]: parent,
+      });
+      await expectOnDelete(c, "restrict", {
+        parent: { table, where: "id = $1", params: [parent] },
+        child: {
+          table: "group_email_audiences",
+          where: "id = $1",
+          params: [row.id],
+        },
+      });
+    }
+  });
 });
 
 describe("Push subscriptions", () => {
