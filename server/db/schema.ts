@@ -1397,6 +1397,12 @@ export const memberNotes = pgTable(
   (t) => [index("member_notes_member_idx").on(t.memberId)],
 );
 
+/** Some of the chapter: account types, groups and positions, any mix. */
+export type EventAudience = {
+  accountTypeIds: string[];
+  groupIds: string[];
+  positionIds: string[];
+};
 /**
  * A chapter calendar: a requirement's, or another kind such as a meetings
  * calendar. Each is a public Google calendar owned by HQ's calendar account.
@@ -1466,6 +1472,11 @@ export const events = pgTable(
       .default([]),
     // Sanitised HTML (lib/rich-text.ts); images are stored files by id.
     description: text("description").notNull().default(""),
+    // Who can see it and who can sign up: the account types, groups and
+    // positions chosen, any mix. Null is everyone in the chapter, and
+    // everyone who can see it.
+    whoCanSee: jsonb("who_can_see").$type<EventAudience>(),
+    whoCanSignUp: jsonb("who_can_sign_up").$type<EventAudience>(),
     organiserMemberId: uuid("organiser_member_id").references(
       () => members.id,
       { onDelete: "set null" },

@@ -1,5 +1,5 @@
 {
-  "id": "b42dd533-9bbb-4901-90ba-49f150fbd082",
+  "id": "c515cb6f-76cb-4b45-b3b3-70e0173244be",
   "prevId": "6bf2dc9d-29ac-4222-a097-8ce589f20413",
   "version": "7",
   "dialect": "postgresql",
@@ -1594,6 +1594,18 @@
           "notNull": true,
           "default": "''"
         },
+        "who_can_see": {
+          "name": "who_can_see",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "who_can_sign_up": {
+          "name": "who_can_sign_up",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "organiser_member_id": {
           "name": "organiser_member_id",
           "type": "uuid",
@@ -1688,24 +1700,6 @@
           "notNull": true,
           "default": false
         },
-        "cancelled_at": {
-          "name": "cancelled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancelled_by_member_id": {
-          "name": "cancelled_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancel_message": {
-          "name": "cancel_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1786,15 +1780,6 @@
           "tableFrom": "events",
           "tableTo": "event_series",
           "columnsFrom": ["series_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "events_cancelled_by_member_id_members_id_fk": {
-          "name": "events_cancelled_by_member_id_members_id_fk",
-          "tableFrom": "events",
-          "tableTo": "members",
-          "columnsFrom": ["cancelled_by_member_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"

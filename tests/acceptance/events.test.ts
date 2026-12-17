@@ -767,6 +767,338 @@ describe("Signing up and cancelling", () => {
   });
 });
 
+// ---- who can see and sign up ------------------------------------------------
+//
+// The interface these tests build to (written before any code):
+//   createEvent / updateEvent input:
+//     whoCanSee?:     "everyone" | Audience          ("everyone" when left out)
+//     whoCanSignUp?:  "everyone-who-can-see" | Audience   (that when left out)
+//     Audience = { accountTypeIds?, groupIds?, positionIds?: string[] }
+//       any mix; it reaches a member with a chosen account type this term, a
+//       position in a chosen group this term, or a chosen position this term.
+//   getEvent(db, id) returns whoCanSee and whoCanSignUp in those same shapes
+//     (an Audience comes back with all three lists, empty ones included).
+//   A sign-up audience reaching someone outside who can see the event is
+//     refused with { ok: false, error: "invalid-input" } and a message on the
+//     field whoCanSignUp that includes "can't see this event".
+//   signUpForEvent: an event the member can't see answers "not-found"; one they
+//     can see but may not sign up for answers "forbidden". Both leave the list alone.
+//   updateEvent narrowing who can sign up leaves everyone already signed up on
+//     the list (they keep their spot until the organiser takes them off).
+//   search(db, access, { q, types, sort?, status?, date?, calendar? }): the
+//     events finder returns only events the member may see, title as `label`,
+//     upcoming ones first (soonest first), then past ones (most recent first),
+//     in groups whose `total` counts the same events. `date` is the Search
+//     page's address value: "30d" (the last 30 days), "term" (this term) or
+//     "last-term"; it keeps events that start within it.
+
+async function audienceWorld() {
+  const w = await world();
+  const { search } = await load("@root/server/search.ts");
+  const { loadAccess } = await load("@root/server/permissions/check.ts");
+  const term = (await w.db.select().from(w.s.terms))[0] as { id: string };
+  const accountType = async (name: string) =>
+    (
+      await w.db
+        .insert(w.s.accountTypes)
+        .values({ name, pluralName: `${name}s` })
+        .returning()
+    )[0].id as string;
+  const memberOf = async (typeId: string) => {
+    const m = await w.member();
+    await w.db.insert(w.s.memberAccountTypes).values({
+      memberId: m.id,
+      termId: term.id,
+      accountTypeId: typeId,
+    });
+    return m;
+  };
+  const groupWith = async (name: string) => {
+    const [g] = await w.db.insert(w.s.groups).values({ name }).returning();
+    const [p] = await w.db
+      .insert(w.s.positions)
+      .values({ groupId: g.id, name: `${name} chair` })
+      .returning();
+    const m = await w.member();
+    await w.db
+      .insert(w.s.positionHolders)
+      .values({ positionId: p.id, memberId: m.id, termId: term.id });
+    return { groupId: g.id as string, positionId: p.id as string, member: m };
+  };
+  const find = async (
+    who: { id: string },
+    q: string,
+    more: Record<string, unknown> = {},
+  ) => {
+    const groups = await search(w.db, await loadAccess(w.db, who.id), {
+      q,
+      types: ["events"],
+      ...more,
+    });
+    return groups[0] as { total: number; rows: { label: string }[] };
+  };
+  return { ...w, term, accountType, memberOf, groupWith, find };
+}
+
+describe("Who can see and sign up for an event", () => {
+  it("Confirm an event is saved for any mix of account types, groups and positions, and reads back as chosen", async () => {
+    const w = await audienceWorld();
+    const active = await w.accountType("Active");
+    const committee = await w.groupWith("Service Committee");
+    const r = await w.create({
+      whoCanSee: {
+        accountTypeIds: [active],
+        groupIds: [committee.groupId],
+      },
+      whoCanSignUp: { positionIds: [committee.positionId] },
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const event = await w.get(r.data.id);
+    expect(event.whoCanSee).toEqual({
+      accountTypeIds: [active],
+      groupIds: [committee.groupId],
+      positionIds: [],
+    });
+    expect(event.whoCanSignUp).toEqual({
+      accountTypeIds: [],
+      groupIds: [],
+      positionIds: [committee.positionId],
+    });
+  });
+
+  it("Confirm an audience that reaches someone outside who can see the event is refused and names the problem on who can sign up", async () => {
+    const w = await audienceWorld();
+    const active = await w.accountType("Active");
+    const pnm = await w.accountType("Potential New Member");
+    const r = await w.create({
+      whoCanSee: { accountTypeIds: [active] },
+      whoCanSignUp: { accountTypeIds: [pnm] },
+    });
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(r.fieldErrors?.whoCanSignUp?.join(" ")).toMatch(
+      /can't see this event/,
+    );
+    expect(await w.db.select().from(w.s.events)).toHaveLength(0);
+  });
+
+  it("Confirm a member outside the audience gets no event in search, no count, and a member inside does", async () => {
+    const w = await audienceWorld();
+    const active = await w.accountType("Active");
+    const pnm = await w.accountType("Potential New Member");
+    const committee = await w.groupWith("Service Committee");
+    await w.create({
+      title: "Budget meeting",
+      whoCanSee: { accountTypeIds: [active], groupIds: [committee.groupId] },
+    });
+    const anActive = await w.memberOf(active);
+    const aPnm = await w.memberOf(pnm);
+
+    const hidden = await w.find(aPnm, "budget");
+    expect(hidden.total).toBe(0);
+    expect(hidden.rows).toEqual([]);
+    expect(JSON.stringify(hidden)).not.toContain("Budget meeting");
+
+    expect((await w.find(anActive, "budget")).rows.map((x) => x.label)).toEqual(
+      ["Budget meeting"],
+    );
+    expect(
+      (await w.find(committee.member, "budget")).rows.map((x) => x.label),
+    ).toEqual(["Budget meeting"]);
+  });
+
+  it("Confirm an event open to the whole chapter shows in search for any member", async () => {
+    const w = await audienceWorld();
+    await w.create({ title: "Budget picnic" });
+    const anyone = await w.memberOf(await w.accountType("Alum"));
+    expect((await w.find(anyone, "budget")).total).toBe(1);
+  });
+
+  it("Confirm search lists upcoming events soonest first, then past events most recent first", async () => {
+    const w = await audienceWorld();
+    const make = (title: string, day: string) =>
+      w.create({ title, starts: `${day}T14:00`, ends: `${day}T16:00` });
+    await make("Budget past older", "2027-01-20");
+    await make("Budget upcoming later", "2027-04-01");
+    await make("Budget past recent", "2027-02-01");
+    await make("Budget upcoming soon", "2027-03-02");
+    const anyone = await w.member();
+    const found = await w.find(anyone, "budget");
+    expect(found.rows.map((x) => x.label)).toEqual([
+      "Budget upcoming soon",
+      "Budget upcoming later",
+      "Budget past recent",
+      "Budget past older",
+    ]);
+    expect(found.total).toBe(4);
+  });
+
+  it("Confirm the Date filter keeps only events in this term or last term", async () => {
+    const w = await audienceWorld();
+    await w.db.insert(w.s.terms).values({
+      name: "Fall 2026",
+      startsOn: "2026-08-24",
+      endsOn: "2026-12-18",
+    });
+    const make = (title: string, day: string) =>
+      w.create({ title, starts: `${day}T14:00`, ends: `${day}T16:00` });
+    await make("Budget this term", "2027-03-02");
+    await make("Budget last term", "2026-10-01");
+    await make("Budget way back", "2025-10-01");
+    const anyone = await w.member();
+    const titles = async (date: string) =>
+      (await w.find(anyone, "budget", { date })).rows.map((x) => x.label);
+    expect(await titles("term")).toEqual(["Budget this term"]);
+    expect(await titles("last-term")).toEqual(["Budget last term"]);
+    expect(await titles("30d")).not.toContain("Budget way back");
+    expect(await titles("30d")).not.toContain("Budget last term");
+  });
+
+  it("Confirm a member who can see an event but isn't in who can sign up is refused on the server, and the list stays as it was", async () => {
+    const w = await audienceWorld();
+    const pnm = await w.accountType("Potential New Member");
+    const active = await w.accountType("Active");
+    const { id } = (
+      await w.create({
+        whoCanSee: "everyone",
+        whoCanSignUp: { accountTypeIds: [pnm] },
+      })
+    ).data;
+    const anActive = await w.memberOf(active);
+    const aPnm = await w.memberOf(pnm);
+
+    const refused = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: anActive.id },
+      { id },
+    );
+    expect(refused).toMatchObject({ ok: false, error: "forbidden" });
+    expect((await w.get(id)).signUps).toHaveLength(0);
+
+    const allowed = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: aPnm.id },
+      { id },
+    );
+    expect(allowed.ok, JSON.stringify(allowed)).toBe(true);
+    expect((await w.get(id)).signedUpIds).toEqual([aPnm.id]);
+  });
+
+  it("Confirm a member who can't see an event can't sign up for it, and it answers not found", async () => {
+    const w = await audienceWorld();
+    const active = await w.accountType("Active");
+    const pnm = await w.accountType("Potential New Member");
+    const { id } = (await w.create({ whoCanSee: { accountTypeIds: [active] } }))
+      .data;
+    const aPnm = await w.memberOf(pnm);
+    const r = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: aPnm.id },
+      { id },
+    );
+    expect(r).toMatchObject({ ok: false, error: "not-found" });
+    expect((await w.get(id)).signUps).toHaveLength(0);
+  });
+
+  it("Confirm any member can sign up for an event open to the whole chapter", async () => {
+    const w = await audienceWorld();
+    const { id } = (await w.create()).data;
+    const anyone = await w.memberOf(await w.accountType("Alum"));
+    const r = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: anyone.id },
+      { id },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  });
+
+  it("Confirm narrowing who can sign up keeps everyone already on the list on it, not cancelled", async () => {
+    const w = await audienceWorld();
+    const active = await w.accountType("Active");
+    const pnm = await w.accountType("Potential New Member");
+    const { id } = (await w.create()).data;
+    const anActive = await w.memberOf(active);
+    const aPnm = await w.memberOf(pnm);
+    for (const who of [anActive, aPnm]) {
+      await w.actions.signUpForEvent(w.db, { memberId: who.id }, { id });
+    }
+    const r = await w.actions.updateEvent(w.db, w.actor, {
+      id,
+      ...w.base({ whoCanSignUp: { accountTypeIds: [active] } }),
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const event = await w.get(id);
+    expect(event.whoCanSignUp.accountTypeIds).toEqual([active]);
+    expect(event.signedUpIds.sort()).toEqual([anActive.id, aPnm.id].sort());
+  });
+
+  it("Confirm the Calendar filter shows an event under the calendar chosen for it, and not under its main requirement's calendar", async () => {
+    const w = await audienceWorld();
+    const [meetings] = await w.db
+      .insert(w.s.calendars)
+      .values({ name: "Meetings", color: "blue" })
+      .returning();
+    const [serviceCalendar] = await w.db
+      .select()
+      .from(w.s.calendars)
+      .where(eq(w.s.calendars.requirementId, w.service));
+    expect(
+      serviceCalendar,
+      "the Service requirement has a calendar",
+    ).toBeTruthy();
+    const made = await w.create({
+      title: "Budget chosen calendar",
+      calendarId: meetings.id,
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const anyone = await w.member();
+    const titles = async (calendar: string) =>
+      (await w.find(anyone, "budget", { calendar })).rows.map((x) => x.label);
+    expect(await titles(meetings.id)).toEqual(["Budget chosen calendar"]);
+    expect(await titles(serviceCalendar.id)).toEqual([]);
+  });
+
+  it("Confirm the Calendar filter shows an event with no calendar chosen under its main requirement's calendar only", async () => {
+    const w = await audienceWorld();
+    const [other] = await w.db
+      .insert(w.s.calendars)
+      .values({ name: "Meetings", color: "blue" })
+      .returning();
+    const [serviceCalendar] = await w.db
+      .select()
+      .from(w.s.calendars)
+      .where(eq(w.s.calendars.requirementId, w.service));
+    expect(
+      serviceCalendar,
+      "the Service requirement has a calendar",
+    ).toBeTruthy();
+    await w.create({ title: "Budget default calendar" });
+    const anyone = await w.member();
+    const titles = async (calendar: string) =>
+      (await w.find(anyone, "budget", { calendar })).rows.map((x) => x.label);
+    expect(await titles(serviceCalendar.id)).toEqual([
+      "Budget default calendar",
+    ]);
+    expect(await titles(other.id)).toEqual([]);
+  });
+
+  it("Confirm an audience naming an account type, group or position that doesn't exist is refused as not found and nothing is saved", async () => {
+    const w = await audienceWorld();
+    const gone = "00000000-0000-4000-8000-000000000000";
+    for (const audience of [
+      { accountTypeIds: [gone] },
+      { groupIds: [gone] },
+      { positionIds: [gone] },
+    ]) {
+      const seeing = await w.create({ whoCanSee: audience });
+      expect(seeing).toMatchObject({ ok: false, error: "not-found" });
+      const signing = await w.create({ whoCanSignUp: audience });
+      expect(signing).toMatchObject({ ok: false, error: "not-found" });
+    }
+    expect(await w.db.select().from(w.s.events)).toHaveLength(0);
+  });
+});
+
 // ---- submitting attendance ----------------------------------------------------
 //
 // The interface these tests build to (written before any code):
