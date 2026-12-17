@@ -1069,6 +1069,8 @@ export const deleteEvent = defineAction({
         dates.map((d) => d.id),
       ),
     );
+    // Each date's Google copy goes with it.
+    for (const date of dates) await queueEventSync(tx, date.id);
     return {
       id: event.id,
       title: event.title,
