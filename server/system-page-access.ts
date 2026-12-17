@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { getAuth } from "./auth.ts";
 import { getDb, type Database } from "./db/index.ts";
 import { getRequestActor } from "./request.ts";
@@ -18,6 +19,8 @@ import {
 /** What the visit is, as systemAdminVisit tells it, with the member's id. */
 export type SystemVisit = {
   status: "ready" | "setup" | "member" | "signed-out";
+  /** The system admin login's email, once it's signed in. */
+  email?: string;
   memberId?: string | null;
 };
 
@@ -46,12 +49,16 @@ export async function systemPageAccess(
     : "not-found";
 }
 
-/** The request's visit, with the signed-in member's id when it's a member's. */
-export async function requestVisit(): Promise<SystemVisit> {
+/**
+ * The request's visit, with the signed-in member's id when it's a member's.
+ * Read once per page render (React's per-request cache), however many of the
+ * layouts and the page ask.
+ */
+export const requestVisit = cache(async (): Promise<SystemVisit> => {
   const visit = await systemAdminVisit(await headers(), getDb(), getAuth());
   if (visit.status !== "member") return visit;
   return { ...visit, memberId: (await getRequestActor())?.memberId ?? null };
-}
+});
 
 /**
  * A system page's first call: who is looking, or not found for anyone who

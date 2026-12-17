@@ -1,11 +1,12 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
-import { systemAdminVisit } from "@/server/system-admin";
-import { systemPageAccess } from "@/server/system-page-access";
-import { getRequestActor } from "@/server/request";
+import {
+  requestVisit,
+  systemPageAccess,
+  type SystemVisit,
+} from "@/server/system-page-access";
 import { loadShell, loadSystemShell } from "../_shell/load";
 import { PATH_HEADER } from "../_shell/path-header";
 import { AppShell } from "../_shell/shell";
@@ -19,9 +20,9 @@ export default async function SystemLayout({
 }: {
   children: ReactNode;
 }) {
-  const visit = await systemAdminVisit(await headers(), getDb(), getAuth());
+  const visit = await requestVisit();
   if (visit.status === "member")
-    return <ChapterAdminVisit>{children}</ChapterAdminVisit>;
+    return <ChapterAdminVisit visit={visit}>{children}</ChapterAdminVisit>;
   if (visit.status !== "ready" || !visit.email) redirect("/system/sign-in");
   return (
     <AppShell shell={await loadSystemShell(visit.email)}>{children}</AppShell>
@@ -33,13 +34,15 @@ export default async function SystemLayout({
  * switches" sees those pages, in the chapter's shell. Every other system page,
  * and anyone else, is not found.
  */
-async function ChapterAdminVisit({ children }: { children: ReactNode }) {
+async function ChapterAdminVisit({
+  visit,
+  children,
+}: {
+  visit: SystemVisit;
+  children: ReactNode;
+}) {
   const path = ((await headers()).get(PATH_HEADER) ?? "").split("?")[0];
-  const actor = await getRequestActor();
-  const access = await systemPageAccess(getDb(), path, {
-    status: "member",
-    memberId: actor?.memberId,
-  });
+  const access = await systemPageAccess(getDb(), path, visit);
   if (access === "not-found") notFound();
   const shell = await loadShell();
   if (!shell) notFound();
