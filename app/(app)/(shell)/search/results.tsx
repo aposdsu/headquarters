@@ -28,6 +28,7 @@ import {
   TypeChip,
   typeLabel,
   useMedia,
+  useSearchTypes,
 } from "../../_shell/search";
 
 // The Search results page's controls and results. Every change goes into the
@@ -48,6 +49,7 @@ const NOUNS: Record<SearchType, string> = {
   groups: "groups and positions",
   events: "events",
   pages: "pages",
+  announcements: "announcements",
 };
 
 /** Rows in a box while several types are on, and per step with one. */
@@ -78,6 +80,7 @@ export function SearchResults({
   calendars: { id: string; name: string }[];
 }) {
   const router = useRouter();
+  const offered = useSearchTypes();
   const [pending, startTransition] = useTransition();
   const slow = useAfter(pending, 300);
   const desktop = useMedia("(min-width: 1024px)");
@@ -235,7 +238,7 @@ export function SearchResults({
         aria-label="What to search"
         className="flex flex-wrap gap-2"
       >
-        {TYPES.map(({ type, label }) => (
+        {offered.map(({ type, label }) => (
           <TypeChip
             key={type}
             label={label}
@@ -276,14 +279,14 @@ export function SearchResults({
               <button
                 key={f.key}
                 type="button"
-                aria-label={`Remove filter: ${f.label} ${value}`}
+                aria-label={`${f.label} ${value}, remove`}
                 onClick={() => go({ [f.key]: "" })}
                 className={cn(
                   "relative flex h-8 items-center gap-1 rounded-full border border-border-default bg-button-default pr-2.5 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5 lg:before:hidden",
                   SMALL,
                 )}
               >
-                <span className="text-fg-muted">{f.label}</span>
+                <span className="text-fg-muted">{f.label}</span>{" "}
                 <b className="font-semibold text-fg-default">{value}</b>
                 <X aria-hidden className="ml-1 size-4 text-fg-muted" />
               </button>

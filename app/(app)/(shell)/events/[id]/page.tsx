@@ -16,7 +16,9 @@ import { LinkPreviewCard } from "@/components/link-preview-card";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
-import { Counter, StatusLabel } from "@/components/ui/label";
+import { Flash } from "@/components/ui/flash";
+import { Counter } from "@/components/ui/label";
+import { StatusLabel } from "@/components/ui/status-label";
 import { repeatWords } from "@/lib/repeat";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
@@ -48,6 +50,7 @@ import {
   descriptionForReading,
   getEvent,
   hasRoomToVolunteer,
+  isFull,
   mayJoinEvent,
   requirementsById,
   seriesSummary,
@@ -72,6 +75,7 @@ import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
+import { MoreActions } from "../event-lifecycle";
 import { CopyContacts } from "./copy-contacts";
 import {
   AddToCalendarMenu,
@@ -125,6 +129,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     getChapterSettings(db),
     loadMemberNames(db, [
       ...(event.organiserId ? [event.organiserId] : []),
+      ...(event.cancelled?.byId ? [event.cancelled.byId] : []),
       ...event.chairIds,
       ...listed,
     ]),
@@ -152,6 +157,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   );
   const carpools = await carpoolsLine(db, access, event.id);
   const organiser = event.organiserId ? names.get(event.organiserId) : null;
+  const cancelledBy = event.cancelled?.byId
+    ? names.get(event.cancelled.byId)
+    : null;
   const chairs = event.chairIds.flatMap((c) => names.get(c) ?? []);
   const loadedAt = now();
   const window = signUpWindow(event, loadedAt);
@@ -197,8 +205,9 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       ? { window: "not-allowed" }
       : window.state === "not-open"
         ? { window: "not-open", opens }
-        : { window: window.state, signedUp };
+        : { window: window.state, signedUp, full: isFull(event) };
   const canVolunteer =
+    !event.cancelled &&
     mayJoin &&
     hasRoomToVolunteer(event) &&
     event.organiserId !== access.memberId &&
@@ -286,6 +295,16 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           Edit event
         </Link>
       )}
+      {editable && (
+        <MoreActions
+          event={{
+            id: event.id,
+            day: time(event.starts, "EEE, MMM d"),
+            inSeries: event.seriesId !== null,
+            cancelled: event.cancelled !== null,
+          }}
+        />
+      )}
     </div>
   );
 
@@ -305,14 +324,22 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       title={event.title}
       width="list"
       sub={
-        event.changedAlone && (
-          <StatusLabel>Changed for this date only</StatusLabel>
+        (event.cancelled || event.changedAlone) && (
+          <>
+            {event.cancelled && (
+              <StatusLabel variant="danger">Cancelled</StatusLabel>
+            )}
+            {event.changedAlone && (
+              <StatusLabel>Changed for this date only</StatusLabel>
+            )}
+          </>
         )
       }
     >
-      {(window.state === "open" || attendance || canVolunteer || editable) && (
-        <NeedsJavaScript />
-      )}
+      {((window.state === "open" && !event.cancelled) ||
+        attendance ||
+        canVolunteer ||
+        editable) && <NeedsJavaScript />}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1">
           {(organiser || chairs.length > 0) && (
@@ -351,17 +378,35 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           aria-label="Event details"
           className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
         >
-          <SignUpActions
-            id={event.id}
-            state={state}
-            attendance={attendance}
-            note={{
-              text: mine?.note ?? "",
-              forEveryone: mine?.noteForEveryone ?? false,
-            }}
-            checkIn={checkIn}
-            riders={carpools?.riders ?? 0}
-          />
+          {event.cancelled && (
+            <Flash variant="info">
+              <span className="block">
+                <strong className="font-semibold">
+                  {cancelledBy?.name ?? "An organiser"}
+                </strong>{" "}
+                cancelled this event on {time(event.cancelled.at, "EEE, MMM d")}
+                .
+              </span>
+              {event.cancelled.message && (
+                <span className="block">
+                  &ldquo;{event.cancelled.message}&rdquo;
+                </span>
+              )}
+            </Flash>
+          )}
+          {!event.cancelled && (
+            <SignUpActions
+              id={event.id}
+              state={state}
+              attendance={attendance}
+              note={{
+                text: mine?.note ?? "",
+                forEveryone: mine?.noteForEveryone ?? false,
+              }}
+              checkIn={checkIn}
+              riders={carpools?.riders ?? 0}
+            />
+          )}
           {actions}
           <Facts
             when={when}
@@ -414,7 +459,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
         </div>
       </div>
       {/* The sticky bar's room at the end of the page. */}
-      <div aria-hidden className="h-[69px] lg:hidden" />
+      {!event.cancelled && <div aria-hidden className="h-[69px] lg:hidden" />}
     </Page>
   );
 }
@@ -498,7 +543,7 @@ function Facts({
   opens: string;
   locks: (at: Date) => string;
 }) {
-  const count = event.signedUpIds.length;
+  const count = event.spotsTaken;
   const spots =
     event.attendanceLimit === null
       ? `${count} signed up`

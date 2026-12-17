@@ -1,5 +1,12 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays, format } from "date-fns";
+import {
+  HeatLegend,
+  hourLabel,
+  RING,
+  STEP,
+  zoneNameOf,
+} from "@/components/heat-map-parts";
 import { WeekRow } from "@/components/heat-map-week-row";
 import { formatChapterTime } from "@/server/chapter-time";
 import { cn } from "@/lib/utils";
@@ -8,23 +15,6 @@ import { heatStep, SLOTS, type Cell, type WeekRange } from "@/server/free-time";
 // The free-time heat map.
 // Every cell prints its count, so the green only ranks the cells; the cells
 // aren't interactive on the Free time page. Counts only, never who.
-
-const STEP = [
-  "bg-heat-0 text-heat-0-fg",
-  "bg-heat-1 text-heat-1-fg",
-  "bg-heat-2 text-heat-2-fg",
-  "bg-heat-3 text-heat-3-fg",
-  "bg-heat-4 text-heat-4-fg",
-] as const;
-const RING = "shadow-[inset_0_0_0_1px_var(--heat-ring)]";
-const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
-
-function hourLabel(slot: number) {
-  const hour = 7 + slot / 2;
-  const h12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${h12} ${hour < 12 ? "AM" : "PM"}`;
-}
 
 /** The week row, the grid and the legend, in the box. `weekHref` builds a week's address. */
 export type HeatMapData = WeekRange & { connected: number; cells: Cell[] };
@@ -98,13 +88,6 @@ export function HeatMap({
   const next = format(addDays(base, 7), "yyyy-MM-dd");
   const onFirst = weekStart <= data.firstWeek;
   const onLast = weekStart >= data.lastWeek;
-  const zoneName = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    timeZoneName: "longGeneric",
-  })
-    .formatToParts(new Date())
-    .find((p) => p.type === "timeZoneName")?.value;
-
   return (
     <section
       aria-label={label}
@@ -194,23 +177,7 @@ export function HeatMap({
         </table>
       </div>
 
-      <div
-        className={cn(
-          "flex items-center gap-1 border-t border-border-muted px-4 pt-2 pb-2.5 text-fg-muted",
-          SMALL,
-        )}
-      >
-        <span>Fewer free</span>
-        {STEP.map((s, i) => (
-          <i
-            key={i}
-            aria-hidden
-            className={cn("size-3 rounded-[3px]", s.split(" ")[0], RING)}
-          />
-        ))}
-        <span>More free</span>
-        <span className="ml-auto">{zoneName}</span>
-      </div>
+      <HeatLegend zoneName={zoneNameOf(timeZone)} />
     </section>
   );
 }

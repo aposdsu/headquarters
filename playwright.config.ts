@@ -82,6 +82,8 @@ const SERVER_ENV = {
   // the members' one; the fake Google answers both clients.
   GOOGLE_INTERNAL_CLIENT_ID: "e2e-internal-client",
   GOOGLE_INTERNAL_CLIENT_SECRET: "e2e-internal-secret",
+  // The internal project's API key, which reads a Drive file anyone can open.
+  GOOGLE_API_KEY: "e2e-api-key",
   // 32 bytes in base64, made up for tests: encrypts HQ's own refresh tokens.
   GOOGLE_TOKEN_ENCRYPTION_KEY: "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=",
 };
@@ -110,8 +112,11 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   fullyParallel: true,
   forbidOnly: ci,
-  // No retries: a test that only passes on a second try is a broken test.
-  retries: 0,
+  // No retries on a pull request: a test that only passes on a second try is
+  // broken, and it shows there. The merge queue retries once, so a flaky test
+  // doesn't send every queued pull request behind it back to the start; the
+  // run's summary still lists it as flaky.
+  retries: process.env.GITHUB_EVENT_NAME === "merge_group" ? 1 : 0,
   reporter: ci ? [["list"], ["github"]] : "list",
   use: {
     baseURL,

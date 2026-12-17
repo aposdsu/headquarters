@@ -92,7 +92,7 @@ window.U = (function () {
     // This calendar year and all time: plain totals, since a required amount is set for a term. Spelled as whole
     // phrases so a line too long for the row breaks between them.
     // The sample term is the year's first, so "This year" is the term's figure. A row with no all-time sample has only ever had this term.
-    var year = /attended|so far/.test(p.done) ? p.done.replace(/ so far.*| attended/, '') + ' attended' : p.done.split(/ of | this term/)[0];
+    var year = p.year != null ? p.year : /attended|so far/.test(p.done) ? p.done.replace(/ so far.*| attended/, '') + ' attended' : p.done.split(/ of | this term/)[0];
     var past = '<div class="prog-past"><span>This year ' + esc(year) + '</span><span>All time ' + esc(p.all || year) + '</span></div>';
     if (p.status === 'count') return '<div class="row" style="display:block">' + top + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(p.done) + '</span></div>' + past + '</div>';
     var bad = p.status === 'behind' || p.status === 'cant';
@@ -100,7 +100,7 @@ window.U = (function () {
     // done part, and "9h 30m of 15h done · 6h signed up" with what's left to sign up for on the right. p.signed: its width in %.
     var sg = p.signed != null && p.status !== 'met' && p.status !== 'count';
     var seg = sg && p.signed > 0 ? '<s class="pb-s" style="width:' + Math.min(p.signed, 100 - p.pct) + '%"></s>' : '';
-    var left = sg ? esc(p.done) + (/attended$/.test(p.done) ? '' : ' done') + (p.signedTxt ? ' <span class="muted">· ' + esc(p.signedTxt) + ' signed up</span>' : '') : esc(p.done);
+    var left = p.zeroTxt != null ? esc(p.done) + (p.zeroTxt ? ' <span class="muted">· ' + esc(p.zeroTxt) + '</span>' : '') : sg ? esc(p.done) + (/attended$/.test(p.done) ? '' : ' done') + (p.signedTxt ? ' <span class="muted">· ' + esc(p.signedTxt) + ' signed up</span>' : '') : esc(p.done);
     return '<div class="row' + (p.counts ? ' prog-row-c' : '') + '" style="display:block">' + top +
       '<div class="pbar' + (bad ? ' behind' : '') + (seg ? ' has-s' : '') + '" role="progressbar" aria-valuenow="' + p.pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(p.name + ', ' + p.aria + (sg && p.signedTxt ? ', ' + p.signedTxt + ' signed up' : '')) + '"><i style="width:' + p.pct + '%"></i>' + seg + '</div>' +
       '<div class="prog-bot"><span>' + left + (p.excused ? ' <span class="muted">· ' + esc(p.excused) + '</span>' : '') + '</span><span class="need' + (bad ? ' bad' : '') + '">' + esc(sg && p.more ? p.more : p.need) + '</span></div>' + past +
@@ -143,7 +143,10 @@ window.U = (function () {
       (o.hint ? '<div class="f-hint">' + o.hint + '</div>' : '') + (o.input || input(o.inp)) +
       (o.err ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>' + esc(o.err) + '</span></div>' : '') + '</div>';
   }
-  function check(on, label, hint, act) {
+  // o.locked: ticked and disabled because another ticked item includes it; its hint says why (Picker › Account types include the types that build on them)
+  function check(on, label, hint, act, o) {
+    o = o || {};
+    if (o.locked) return '<label class="check-row locked"><span class="cb on" role="checkbox" aria-checked="true" aria-disabled="true" aria-describedby="' + o.locked + '">' + I('check', 16) + '</span><span><span class="ck-name">' + esc(label) + '</span><div class="row-meta" id="' + o.locked + '">' + esc(hint) + '</div></span></label>';
     return '<label class="check-row"' + (act ? ' data-act="' + act + '"' : '') + '><span class="cb' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '">' + (on ? I('check', 16) : '') + '</span><span><span>' + esc(label) + '</span>' + (hint ? '<div class="row-meta">' + esc(hint) + '</div>' : '') + '</span></label>';
   }
   function radio(on, label, hint, act) {
@@ -200,7 +203,7 @@ window.U = (function () {
     return '<button type="button" class="bell' + (n ? '' : ' none') + '" aria-label="Notifications' + (n ? ', ' + (n > 99 ? '99+' : n) + ' new' : '') + '" data-go="notifications">' + I('bell', 16) + (n ? '<span class="badge"><span class="lt">' + (n > 99 ? '99+' : n) + '</span></span>' : '') + '</button>';
   }
   function chosen(o) {
-    return '<div class="chosen">' + o.lead + '<div class="row-main"><div class="row-title">' + esc(o.name) + '</div><div class="row-meta">' + esc(o.meta) + '</div>' + (o.err ? '<div class="f-err" style="margin-top:0">' + esc(o.err) + '</div>' : '') + '</div>' + btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + o.name }) + '</div>';
+    return '<div class="chosen">' + o.lead + '<div class="row-main"><div class="row-title">' + esc(o.name) + '</div><div class="row-meta">' + esc(o.meta) + '</div>' + (o.meta2 ? '<div class="row-meta">' + esc(o.meta2) + '</div>' : '') + (o.err ? '<div class="f-err" style="margin-top:0">' + esc(o.err) + '</div>' : '') + '</div>' + btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + o.name }) + '</div>';
   }
   function fileRow(o) {
     var thumb = o.bad ? '<span class="thumb bad">' + I('circle-alert', 16) + '</span>' : '<span class="thumb">' + I(o.icon || 'file-text', 16) + '</span>';
@@ -271,8 +274,8 @@ window.U = (function () {
     var r = readDuration(o.value), bad = o.err || r.bad;
     var inp = '<span class="inp dur' + (bad ? ' error' : '') + '"' + (o.w ? ' style="width:' + o.w + 'px"' : '') + '><input type="text" inputmode="decimal" autocomplete="off" class="dur-in" value="' + esc(o.value || '') + '" placeholder="' + esc(o.ph || '1:30') + '"' + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + '></span>';
     var under = bad ? '<div class="f-err dur-msg" role="alert">' + I('circle-alert', 16) + '<span>' + esc(o.err || 'Enter a length of time, like 1:30 or 1h 30m.') + '</span></div>'
-      : '<div class="dur-read dur-msg">' + (r.empty ? esc(o.emptyNote || '') : esc(r.words)) + '</div>';
-    return '<span class="dur-wrap">' + inp + under + '</span>';
+      : '<div class="dur-read dur-msg">' + (r.empty ? esc(o.emptyNote || '') : r.mins === 0 && o.zeroNote ? esc(o.zeroNote) : esc(r.words)) + '</div>';
+    return '<span class="dur-wrap"' + (o.zeroNote ? ' data-zero="' + esc(o.zeroNote) + '"' : '') + '>' + inp + under + '</span>';
   }
 
   /* Show more (DESIGN.md › Page patterns › How a list loads more, rule B): long lists on phones. "50 of 531" over "Show 50 more"
@@ -283,19 +286,19 @@ window.U = (function () {
     return '<div class="more-row"><p class="t-small muted">' + f(o.shown) + ' of ' + f(o.total) + '</p>' + btn(left <= step ? 'Show the last ' + f(left) : 'Show ' + step + ' more', { size: 'lg', act: o.act }) + '</div>';
   }
   /* Pagination (DESIGN.md › Components › Table › Pagination), tablet and desktop tables of long lists only; phones use Show more.
-     pager({ from, to, total, per (25 | 50 | 100), open (Rows per page list open), openAct, pickAct, prevAct, nextAct, prevDisabled, nextDisabled }) */
+     pager({ from, to, total, per (25 | 50 | 100), noAll (a list that grows every year: stops at 100), open (Rows per page list open), openAct, pickAct, prevAct, nextAct, prevDisabled, nextDisabled }) */
   // With no o.to, the page holds `per` rows. In the demo, window.HQ_PG ({ open, per }) is the current page's own choice (demo.js), so
   // every paginated table opens its Rows per page list and keeps the number chosen.
   var PER = ['25', '50', '100', 'All']; // All (Kingsley, 2026-12-08): the whole list on one page
   function pager(o) {
     o = o || {};
     var g = window.HQ_PG || {};
-    var all = (o.per || g.per) === 'All', per = all ? Infinity : +(o.per || g.per || 50), fmt = function (n) { return Number(n).toLocaleString('en-US'); };
+    var want = o.per || g.per, all = want === 'All' && !o.noAll, per = all ? Infinity : want === 'All' ? 100 : +(want || 50), fmt = function (n) { return Number(n).toLocaleString('en-US'); };
     if (o.to == null) o.to = Math.min((o.from || 1) - 1 + per, o.total || 0);
     var open = o.open != null ? o.open : !!g.open;
     var first = o.prevDisabled != null ? o.prevDisabled : (o.from || 1) <= 1, last = o.nextDisabled != null ? o.nextDisabled : (o.to || 0) >= (o.total || 0);
     return '<div class="pager pg">' +
-      '<div class="pg-per"><span>Rows per page</span>' + selectBtn({ value: all ? 'All' : String(per), aria: 'Rows per page', act: o.openAct || 'pg:open', open: open, options: PER, cur: all ? 'All' : String(per), pick: o.pickAct || 'pg:per', up: true, cls: 'pg-sel' }) + '</div>' +
+      '<div class="pg-per"><span>Rows per page</span>' + selectBtn({ value: all ? 'All' : String(per), aria: 'Rows per page', act: o.openAct || 'pg:open', open: open, options: o.noAll ? PER.slice(0, 3) : PER, cur: all ? 'All' : String(per), pick: o.pickAct || 'pg:per', up: true, cls: 'pg-sel' }) + '</div>' +
       '<div class="pg-nav"><span class="tnum">' + fmt(o.from || 1) + '–' + fmt(o.to) + ' of ' + fmt(o.total) + '</span><span class="pg-btns">' +
       btn('Previous', { disabled: first, act: first ? null : o.prevAct || 'pg:prev' }) + btn('Next', { disabled: last, act: last ? null : o.nextAct || 'pg:next' }) + '</span></div></div>';
   }
@@ -530,7 +533,18 @@ window.U = (function () {
     });
   }
 
-  return { esc: esc, plain: plain, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, posLbl: posLbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
+  /* Account types and what builds on what, for the audience pickers (Components › Picker › Account types include the types that build on them).
+     [id, name, name for more than one, members, id it builds on]. The same placeholder types as Settings › Chapter › Account types, in the chapter's order. */
+  var ATYPES = [['act', 'Active', 'Actives', 52, 'pnm'], ['pnm', 'Potential New Member', 'PNMs', 18, ''], ['asc', 'Associate', 'Associates', 3, 'pnm'], ['half', 'Half active', 'Half actives', 6, 'act'], ['leave', 'Leave of absence', 'Leave of absence', 3, 'act'], ['bad', 'Bad standing', 'Bad standing', 2, 'act'], ['alu', 'Alumni', 'Alumni', 531, '']];
+  function atype(id) { return ATYPES.filter(function (t) { return t[0] === id; })[0]; }
+  function atAbove(id) { var out = [], t = atype(id); while (t && t[4]) { out.push(t[4]); t = atype(t[4]); } return out; } // what it builds on, nearest first
+  function atInclude(id) { return ATYPES.filter(function (t) { return atAbove(t[0]).indexOf(id) >= 0; }); } // the types that build on it, directly or through another
+  function atCount(id) { return atype(id)[3] + atInclude(id).reduce(function (n, t) { return n + t[3]; }, 0); }
+  function atCovers(ids) { var seen = {}; ids.forEach(function (id) { seen[id] = 1; atInclude(id).forEach(function (t) { seen[t[0]] = 1; }); }); return ATYPES.filter(function (t) { return seen[t[0]]; }).reduce(function (n, t) { return n + t[3]; }, 0); }
+  function atNames(list, max) { var n = list.map(function (t) { return t[2]; }); return n.length <= max ? n.slice(0, -1).concat(n.length > 1 ? ['and ' + n[n.length - 1]] : n).join(n.length > 2 ? ', ' : ' ').replace(/, and /, ' and ') : n.slice(0, max).join(', ') + ' and ' + (n.length - max) + ' more'; }
+  function atMembers(n) { return n === 0 ? 'No members' : n === 1 ? '1 member' : n + ' members'; }
+
+  return { esc: esc, plain: plain, ATYPES: ATYPES, atype: atype, atAbove: atAbove, atInclude: atInclude, atCount: atCount, atCovers: atCovers, atNames: atNames, atMembers: atMembers, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, posLbl: posLbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
     progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, banner: banner, toast: toast,
     fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
     selectBtn: selectBtn, selectItems: selectItems, pager: pager, showMore: showMore, descSelect: descSelect, duration: duration, readDuration: readDuration, linkMeta: linkMeta, linkCard: linkCard, linkText: linkText, annCards: annCards, isUrl: lpIsUrl };

@@ -61,13 +61,64 @@
 //       offers its own choices: unreadable, no end, or a repeat the form has no
 //       choice for (yearly, hourly, two weekdays of a month).
 //
+// Cancelling and deleting an event (all behind the "events" switch):
+//   server/actions/events.ts
+//     cancelEvent(db, actor, { id, applyTo?: "this"|"following"|"all", message? })
+//         action "events.cancel" -> data { id, title, cancelled: number }
+//         Permission as updateEvent's: the organiser, the event's chairs and anyone
+//         with "create events"; for a series every date in scope must allow it,
+//         or it is forbidden and nothing changes. `message` is optional, trimmed,
+//         null when empty. It marks each date in scope that isn't cancelled yet
+//         (`cancelled` is how many it marked; a repeat marks none, changes
+//         nothing, writes no audit entry and queues nothing). The event stays,
+//         with who cancelled it, when and the message. One outbox row for the
+//         whole action (its handler is registered in server/jobs/handlers.ts) that
+//         emails everyone signed up (cancelled sign-ups don't count) through
+//         sendEmails, one email per person naming each of their cancelled dates,
+//         with a step per person named `email:<member id>`. The subject for one
+//         date is "Cancelled: <title>, <Tue, Mar 2>"; the text has the title, each
+//         date as "Tue, Mar 2" and the message. No in-app notification.
+//         A cancelled event refuses signUpForEvent, cancelEventSignUp,
+//         saveSignUpNote and volunteerToChair with invalid-input.
+//     describeEventDelete(db, actor, { id, applyTo? })  (a defineRead, same permission)
+//         -> data { events: number, members: number, files: number,
+//         googleCalendars: string[] }: the dates in scope, the distinct members
+//         signed up to them (cancelled sign-ups not counted), the stored files
+//         belonging to them that aren't deleted, and the distinct names of the
+//         calendars (calendars.name, found through calendars.googleCalendarId =
+//         google_event_copies.googleCalendarId) that hold a Google copy of any
+//         date in scope; [] when no date has a copy. Changes nothing.
+//     deleteEvent(db, actor, { id, applyTo? })  action "events.delete"
+//         -> data { id, title, deleted: number }. Removes each date in scope with
+//         its sign-ups, credit and chairs, and marks its stored files deleted. Each
+//         member signed up (not a cancelled sign-up) gets sendNotification(...) in
+//         category "events", kind "event-deleted", icon "trash-2", no link, text
+//         "<Title> on <Tue, Mar 2> was deleted. You're no longer signed up." (the
+//         title bold), key `event-deleted:<event id>:<member id>`. It passes
+//         `email: { subject }` too, so a member whose email choice for that kind
+//         is on gets a "notification-email" outbox row and one whose choice is
+//         off doesn't.
+//   server/actions/check-in.ts
+//     scanCheckIn answers "closed" for a cancelled event, whatever its window,
+//         and neither checks the member in nor signs them up (check-in.test.ts).
+//   server/progress.ts
+//     memberProgress's signedUp leaves out cancelled events (member-progress.test.ts).
+//   server/events.ts
+//     EventDetail.cancelled: null | { at: Date, byId: string | null, message: string | null }
+//     countsTowardProgress: a SQL condition on the events table that is false for
+//         a cancelled event; progress code puts it in its `where`.
+//
 // Field errors the form shows, by field name: title "Add a title.", ends
 // "Enter an end time after the start time.", attendCredit "Add a main
 // requirement." when there are no rows, and for a row "Choose a requirement."
 // or "Enter the credit, or 0." under attendCredit.0.requirementId or
 // attendCredit.0.credit (the same for runCredit and driverCredit).
-import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { randomBytes, randomUUID } from "node:crypto";
+import { and, eq, inArray } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFakeGoogle } from "./fake-google.ts";
+import { readMessage } from "./mail-reading.ts";
+import { createFakeR2 } from "./support/fake-r2.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -1059,6 +1110,165 @@ describe("Who can see and sign up for an event", () => {
   });
 });
 
+// A group or position that was removed stays in the database marked deleted
+// (deleted_at set), so a form opened before the removal can still send it. It
+// counts as gone: the save is refused as invalid-input with a message on the
+// audience's own field, and a removed group is never kept in an event's audience.
+describe("An audience with a removed group or position", () => {
+  type Which = "whoCanSee" | "whoCanSignUp";
+
+  /** An event that already has a saved audience, and a group made to be removed after the form loaded. */
+  async function removable() {
+    const w = await audienceWorld();
+    const active = await w.accountType("Active");
+    const kept = await w.groupWith("Kept committee");
+    const doomed = await w.groupWith("Doomed committee");
+    const made = await w.create({
+      whoCanSee: { accountTypeIds: [active], groupIds: [kept.groupId] },
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const id = made.data.id as string;
+    const savedBefore = await w.get(id);
+    const removeGroup = (groupId: string) =>
+      w.db
+        .update(w.s.groups)
+        .set({ deletedAt: new Date() })
+        .where(eq(w.s.groups.id, groupId));
+    const removePosition = (positionId: string) =>
+      w.db
+        .update(w.s.positions)
+        .set({ deletedAt: new Date() })
+        .where(eq(w.s.positions.id, positionId));
+    const update = (audience: Record<string, unknown>) =>
+      w.actions.updateEvent(w.db, w.actor, {
+        ...w.base({ title: "Renamed beach cleanup" }),
+        id,
+        ...audience,
+      });
+    const unchanged = async () => {
+      const now = await w.get(id);
+      expect(now.title).toBe(savedBefore.title);
+      expect(now.whoCanSee).toEqual(savedBefore.whoCanSee);
+      expect(now.whoCanSignUp).toEqual(savedBefore.whoCanSignUp);
+    };
+    return {
+      w,
+      active,
+      kept,
+      doomed,
+      id,
+      removeGroup,
+      removePosition,
+      update,
+      unchanged,
+    };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const refused = (r: any, field: Which) => {
+    expect(r.ok, JSON.stringify(r)).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(r.fieldErrors?.[field]?.length).toBeGreaterThan(0);
+  };
+
+  it("Confirm saving an event with a group that was removed after the form loaded is refused on that field and leaves the saved audience unchanged", async () => {
+    const x = await removable();
+    await x.removeGroup(x.doomed.groupId);
+    for (const field of ["whoCanSee", "whoCanSignUp"] as const) {
+      refused(
+        await x.update({ [field]: { groupIds: [x.doomed.groupId] } }),
+        field,
+      );
+      await x.unchanged();
+    }
+    // A removed group mixed in with live choices still refuses the whole save.
+    refused(
+      await x.update({
+        whoCanSee: {
+          accountTypeIds: [x.active],
+          groupIds: [x.kept.groupId, x.doomed.groupId],
+        },
+      }),
+      "whoCanSee",
+    );
+    await x.unchanged();
+  });
+
+  it("Confirm creating an event with a group that was removed after the form loaded is refused on that field and no event is made", async () => {
+    const x = await removable();
+    await x.removeGroup(x.doomed.groupId);
+    const before = (await x.w.db.select().from(x.w.s.events)).length;
+    for (const field of ["whoCanSee", "whoCanSignUp"] as const) {
+      refused(
+        await x.w.create({
+          title: "Never made",
+          [field]: { groupIds: [x.doomed.groupId] },
+        }),
+        field,
+      );
+    }
+    expect(await x.w.db.select().from(x.w.s.events)).toHaveLength(before);
+  });
+
+  it("Confirm a position of a removed group and a removed position are refused the same way for create and edit", async () => {
+    const x = await removable();
+    const inDeletedGroup = await x.w.groupWith("Gone with its group");
+    const removedPosition = await x.w.groupWith("Position removed alone");
+    await x.removeGroup(inDeletedGroup.groupId);
+    await x.removePosition(removedPosition.positionId);
+    for (const positionId of [
+      inDeletedGroup.positionId,
+      removedPosition.positionId,
+    ]) {
+      for (const field of ["whoCanSee", "whoCanSignUp"] as const) {
+        const audience = { [field]: { positionIds: [positionId] } };
+        refused(await x.update(audience), field);
+        await x.unchanged();
+        refused(await x.w.create({ title: "Never made", ...audience }), field);
+      }
+    }
+    expect(await x.w.db.select().from(x.w.s.events)).toHaveLength(1);
+  });
+
+  it("Confirm a group that is still there saves, for create and edit, and reads back as chosen", async () => {
+    const x = await removable();
+    const live = await x.w.groupWith("Still here");
+    const edited = await x.update({
+      whoCanSee: { groupIds: [live.groupId] },
+      whoCanSignUp: { positionIds: [live.positionId] },
+    });
+    expect(edited.ok, JSON.stringify(edited)).toBe(true);
+    expect((await x.w.get(x.id)).whoCanSee).toEqual({
+      accountTypeIds: [],
+      groupIds: [live.groupId],
+      positionIds: [],
+    });
+    const made = await x.w.create({
+      title: "Live audience",
+      whoCanSee: { groupIds: [live.groupId] },
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    expect((await x.w.get(made.data.id)).whoCanSee.groupIds).toEqual([
+      live.groupId,
+    ]);
+  });
+
+  it("Confirm a group removed after it was saved in an event's audience is refused when the event is saved again with it, and chosen again without it saves", async () => {
+    const x = await removable();
+    await x.removeGroup(x.kept.groupId);
+    const same = await x.update({
+      whoCanSee: { accountTypeIds: [x.active], groupIds: [x.kept.groupId] },
+    });
+    refused(same, "whoCanSee");
+    await x.unchanged();
+    const without = await x.update({
+      whoCanSee: { accountTypeIds: [x.active] },
+    });
+    expect(without.ok, JSON.stringify(without)).toBe(true);
+    expect((await x.w.get(x.id)).whoCanSee.groupIds).toEqual([]);
+  });
+});
+
 // ---- submitting attendance ----------------------------------------------------
 //
 // The interface these tests build to (written before any code):
@@ -1310,6 +1520,179 @@ describe("Submitting attendance", () => {
       ok: false,
       error: "not-found",
     });
+  });
+});
+
+// ---- attendance limits ------------------------------------------------------
+//
+// An event's attendanceLimit (null = no limit) caps how many members are on the
+// list: signUpForEvent refuses with a field error "" saying the event is full,
+// a cancelled sign-up frees its spot, and two members racing for the last spot
+// get exactly one success. Guests are counted by a later feature.
+
+describe("Attendance limits", () => {
+  const fullMessage = /full/i;
+
+  /** Signs `count` new members up, so the event has that many on its list. */
+  async function fillWith(
+    w: Awaited<ReturnType<typeof world>>,
+    id: string,
+    count: number,
+  ) {
+    for (let i = 0; i < count; i++) {
+      const m = await w.member();
+      const r = await w.actions.signUpForEvent(
+        w.db,
+        { memberId: m.id },
+        { id },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+  }
+
+  it("Confirm with a limit of 10 and 10 signed up, an 11th member is refused, told the event is full, and is not on the list", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 10 })).data;
+    await fillWith(w, id, 10);
+
+    const eleventh = await w.member();
+    const r = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: eleventh.id },
+      { id },
+    );
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(messages(r)).toMatch(fullMessage);
+
+    const list = (await w.get(id)).signUps as { memberId: string }[];
+    expect(list).toHaveLength(10);
+    expect(list.map((s) => s.memberId)).not.toContain(eleventh.id);
+  });
+
+  it("Confirm an event with no limit takes sign-ups without end, and the last spot under a limit is still given", async () => {
+    const w = await world();
+    const open = (await w.create({ attendanceLimit: null })).data.id;
+    await fillWith(w, open, 12);
+
+    const capped = (await w.create({ attendanceLimit: 3 })).data.id;
+    await fillWith(w, capped, 3);
+    expect(((await w.get(capped)).signUps as unknown[]).length).toBe(3);
+  });
+
+  it("Confirm a member already on a full event's list who signs up again is not refused and keeps their note", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 2 })).data;
+    const mine = await w.member();
+    await w.actions.signUpForEvent(
+      w.db,
+      { memberId: mine.id },
+      { id, note: "Bringing snacks" },
+    );
+    await fillWith(w, id, 1);
+
+    // Already on the list, so signing up again is still a harmless no-op, not "full".
+    const again = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: mine.id },
+      { id },
+    );
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    const entry = (await w.get(id)).signUps.find(
+      (s: { memberId: string }) => s.memberId === mine.id,
+    );
+    expect(entry).toMatchObject({ note: "Bringing snacks", cancelled: false });
+  });
+
+  it("Confirm two members who both submit for the last spot at the same moment get exactly one spot and the other is told the event is full", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 3 })).data;
+    await fillWith(w, id, 2);
+    const a = await w.member();
+    const b = await w.member();
+
+    const results = await Promise.all(
+      [a, b].map((m) =>
+        w.actions.signUpForEvent(w.db, { memberId: m.id }, { id }),
+      ),
+    );
+    expect(results.filter((r: { ok: boolean }) => r.ok)).toHaveLength(1);
+    const refused = results.find((r: { ok: boolean }) => !r.ok);
+    expect(messages(refused)).toMatch(fullMessage);
+    const list = (await w.get(id)).signUps as {
+      memberId: string;
+      cancelled: boolean;
+    }[];
+    expect(list.filter((s) => !s.cancelled)).toHaveLength(3);
+  });
+
+  it("Confirm a member who cancels from a full event frees the spot, and the next member can sign up", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 2 })).data;
+    const first = await w.member();
+    const second = await w.member();
+    const next = await w.member();
+    for (const m of [first, second]) {
+      await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    }
+    const refused = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: next.id },
+      { id },
+    );
+    expect(refused.ok).toBe(false);
+
+    const cancel = await w.actions.cancelEventSignUp(
+      w.db,
+      { memberId: first.id },
+      { id },
+    );
+    expect(cancel.ok, JSON.stringify(cancel)).toBe(true);
+
+    const taken = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: next.id },
+      { id },
+    );
+    expect(taken.ok, JSON.stringify(taken)).toBe(true);
+
+    // Full again: the cancelled member can't take their old spot back.
+    const back = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: first.id },
+      { id },
+    );
+    expect(back.ok).toBe(false);
+    expect(messages(back)).toMatch(fullMessage);
+    const active = (
+      (await w.get(id)).signUps as {
+        memberId: string;
+        cancelled: boolean;
+      }[]
+    )
+      .filter((s) => !s.cancelled)
+      .map((s) => s.memberId)
+      .sort();
+    expect(active).toEqual([second.id, next.id].sort());
+  });
+
+  it("Confirm raising the limit on a full event opens a spot for the next member", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 1 })).data;
+    const a = await w.member();
+    const b = await w.member();
+    await w.actions.signUpForEvent(w.db, { memberId: a.id }, { id });
+    expect(
+      (await w.actions.signUpForEvent(w.db, { memberId: b.id }, { id })).ok,
+    ).toBe(false);
+
+    const update = await w.actions.updateEvent(w.db, w.actor, {
+      id,
+      ...w.base({ attendanceLimit: 2 }),
+    });
+    expect(update.ok, JSON.stringify(update)).toBe(true);
+    const r = await w.actions.signUpForEvent(w.db, { memberId: b.id }, { id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
   });
 });
 
@@ -1608,5 +1991,1039 @@ describe("Repeating events", () => {
     ]) {
       expect(readRepeatRule(rule, ZONE), rule).toBeNull();
     }
+  });
+});
+
+// ---- cancelling and deleting ------------------------------------------------
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+const SENDING = "notifications@example.test";
+const SERIES_ZONE = "America/Los_Angeles";
+const MAIL_ENV = [
+  "BETTER_AUTH_URL",
+  "GOOGLE_TOKEN_ENCRYPTION_KEY",
+  "GOOGLE_INTERNAL_CLIENT_ID",
+  "GOOGLE_INTERNAL_CLIENT_SECRET",
+] as const;
+
+// The first test pays for loading the real handlers and Google client, which
+// takes well over the default 30 seconds on a slow machine.
+describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
+  // The real handlers read Google's settings from the environment and call the
+  // global fetch, so both are set up here and put back after.
+  let savedMailEnv: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    savedMailEnv = Object.fromEntries(MAIL_ENV.map((k) => [k, process.env[k]]));
+    process.env.BETTER_AUTH_URL = "https://hq.example.test";
+    process.env.GOOGLE_TOKEN_ENCRYPTION_KEY =
+      randomBytes(32).toString("base64");
+    process.env.GOOGLE_INTERNAL_CLIENT_ID = "internal-client-id";
+    process.env.GOOGLE_INTERNAL_CLIENT_SECRET = "internal-client-secret";
+  });
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    for (const k of MAIL_ENV) {
+      if (savedMailEnv[k] === undefined) delete process.env[k];
+      else process.env[k] = savedMailEnv[k];
+    }
+    try {
+      (await load("@root/server/storage/client.ts")).resetStorage();
+    } catch {
+      /* the test itself reports the missing module */
+    }
+  });
+
+  type Person = { id: string; email: string };
+
+  /** The events world, plus Gmail (fake), R2 (fake) and the chapter's sender. */
+  async function lifeWorld() {
+    const w = await world();
+    const { db, s } = w;
+    const clock = await load("@root/server/clock.ts");
+    const storage = await load("@root/server/storage/client.ts");
+    storage.setStorage(createFakeR2({ now: () => clock.now() }).storage);
+    const outbox = await load("@root/server/jobs/outbox.ts");
+    const tokens = await load("@root/server/google/tokens.ts");
+    const real = await load("@root/server/jobs/handlers.ts");
+    const { changeChapterSettings } = await load(
+      "@root/server/actions/chapter-settings.ts",
+    );
+
+    await db
+      .insert(s.chapterSettings)
+      .values({ name: "timeZone", value: SERIES_ZONE });
+    const admin = await w.member();
+    await db.insert(s.admins).values({ memberId: admin.id });
+    const changed = await changeChapterSettings(
+      db,
+      { memberId: admin.id },
+      {
+        name: "APO",
+        contactEmail: "contact@example.test",
+        sendingEmail: SENDING,
+        senderName: null,
+      },
+    );
+    expect(changed.ok, JSON.stringify(changed)).toBe(true);
+    await tokens.saveGoogleConnection(
+      db,
+      {
+        account: "sending",
+        email: SENDING,
+        refreshToken: "1//0g-refresh-token",
+        scopes: ["https://www.googleapis.com/auth/gmail.send"],
+      },
+      process.env,
+    );
+
+    const google = createFakeGoogle();
+    const ok = { status: 200, json: { id: "msg-1", threadId: "t-1" } };
+    google.respond(SEND, ok);
+    // The messages Gmail accepted, in order (a refused call isn't in it).
+    const delivered: ReturnType<typeof readMessage>[] = [];
+    vi.stubGlobal("fetch", async (url: any, init?: RequestInit) => {
+      const res = await google.fetch(url, init);
+      if (String(url) === SEND && res.status === 200) {
+        delivered.push(readMessage(init?.body as string));
+      }
+      return res;
+    });
+
+    // Setting the chapter up queued and logged things; the tests count only their own.
+    await db.delete(s.outbox);
+    await db.delete(s.auditLog);
+
+    const person = async () => (await w.member()) as Person;
+    const crowd = async (n: number) =>
+      (await db
+        .insert(s.members)
+        .values(
+          Array.from({ length: n }, (_, i) => ({
+            firstName: "Bulk",
+            lastName: `Guest${i}`,
+            email: `bulk${i}@example.test`,
+          })),
+        )
+        .returning()) as Person[];
+    const signUp = (eventId: string, memberIds: string[]) =>
+      memberIds.length
+        ? db
+            .insert(s.eventSignUps)
+            .values(memberIds.map((memberId) => ({ eventId, memberId })))
+        : Promise.resolve();
+    const dropSignUp = (eventId: string, memberId: string) =>
+      db
+        .update(s.eventSignUps)
+        .set({ cancelledAt: PINNED })
+        .where(
+          and(
+            eq(s.eventSignUps.eventId, eventId),
+            eq(s.eventSignUps.memberId, memberId),
+          ),
+        );
+    const addFile = async (
+      eventId: string,
+      over: Record<string, unknown> = {},
+    ) =>
+      (
+        await db
+          .insert(s.storedFiles)
+          .values({
+            key: `files/${randomUUID()}`,
+            bucket: "hq-test-private",
+            kind: "event-file",
+            size: 1000,
+            contentType: "image/png",
+            uploadedBy: w.creator.id,
+            confirmedAt: PINNED,
+            belongsToType: "event",
+            belongsToId: eventId,
+            ...over,
+          })
+          .returning()
+      )[0] as { id: string };
+    const fileRow = async (id: string) =>
+      (
+        await db.select().from(s.storedFiles).where(eq(s.storedFiles.id, id))
+      )[0] as any;
+
+    const as = (m: { id: string }) => ({ memberId: m.id });
+    const cancel = (who: { id: string } | null, input: object) =>
+      w.actions.cancelEvent(db, who && as(who), input);
+    const remove = (who: { id: string } | null, input: object) =>
+      w.actions.deleteEvent(db, who && as(who), input);
+    const describe_ = (who: { id: string } | null, input: object) =>
+      w.actions.describeEventDelete(db, who && as(who), input);
+    const deliver = () => outbox.processOutbox(db, real.handlers);
+    const allOutboxRows = async () =>
+      (await db.select().from(s.outbox)) as {
+        key: string;
+        kind: string;
+        payload: any;
+        doneAt: Date | null;
+        doneSteps: string[];
+      }[];
+    // Only the cancel emails' rows: creating and deleting events queue
+    // calendar rows of their own, which these tests don't count.
+    const outboxRows = async () =>
+      (await allOutboxRows()).filter((r) => r.kind === "event-cancelled-email");
+    /**
+     * The Google copy rows queued for an event: one each time it is made,
+     * changed or deleted, while Google's calendars are on (a switch with no
+     * row counts as on in tests).
+     */
+    const syncRows = async (eventId: string) =>
+      (await allOutboxRows()).filter(
+        (r) => r.kind === "google-event" && r.payload.eventId === eventId,
+      );
+    const calendarsOff = async () => {
+      await db
+        .insert(s.featureSwitches)
+        .values({ name: "google-calendars", state: "off" });
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+    };
+    const audits = async (action: string) =>
+      ((await db.select().from(s.auditLog)) as any[]).filter(
+        (a) => a.action === action,
+      );
+    const notifications = async () =>
+      (await db.select().from(s.notifications)) as any[];
+    const eventRows = async (ids: string[]) =>
+      (await db
+        .select()
+        .from(s.events)
+        .where(inArray(s.events.id, ids))) as any[];
+    const signUpRows = async (id: string) =>
+      (await db
+        .select()
+        .from(s.eventSignUps)
+        .where(eq(s.eventSignUps.eventId, id))) as any[];
+    /** Three Tuesdays, Mar 2, 9 and 16, in date order. */
+    const series = async () => {
+      const r = await w.create({
+        starts: "2027-03-02T18:00",
+        ends: "2027-03-02T20:00",
+        repeat: {
+          every: 1,
+          unit: "week",
+          days: ["TU"],
+          ends: { after: 3 },
+        },
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      // Only this series' dates, so it can be made more than once.
+      const { seriesId } = await w.get(r.data.id);
+      const rows = (
+        (await db
+          .select()
+          .from(s.events)
+          .where(eq(s.events.seriesId, seriesId))) as {
+          id: string;
+          startsAt: Date;
+        }[]
+      ).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+      expect(rows).toHaveLength(3);
+      return rows.map((e) => e.id);
+    };
+    /** Which of these events are cancelled, as sorted ids. */
+    const cancelledIn = async (ids: string[]) => {
+      const out: string[] = [];
+      for (const id of ids) if ((await w.get(id))?.cancelled) out.push(id);
+      return out.sort();
+    };
+    const switchOff = async () => {
+      await db
+        .update(s.featureSwitches)
+        .set({ state: "off" })
+        .where(eq(s.featureSwitches.name, "events"));
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+    };
+
+    return {
+      ...w,
+      google,
+      ok,
+      delivered,
+      person,
+      crowd,
+      signUp,
+      dropSignUp,
+      addFile,
+      fileRow,
+      as,
+      cancel,
+      remove,
+      describe_,
+      deliver,
+      allOutboxRows,
+      outboxRows,
+      syncRows,
+      calendarsOff,
+      audits,
+      notifications,
+      eventRows,
+      signUpRows,
+      series,
+      cancelledIn,
+      switchOff,
+    };
+  }
+
+  const mailTo = (
+    mails: ReturnType<typeof readMessage>[],
+    p: { email: string },
+  ) => mails.filter((m) => m.to === p.email);
+
+  // ---- cancelling -------------------------------------------------------------
+
+  it("Confirm cancelling an event keeps it marked cancelled with who, when and the message, and queues one email through the outbox that reaches everyone signed up and nobody else", async () => {
+    const w = await lifeWorld();
+    const [a, b, left, outsider] = [
+      await w.person(),
+      await w.person(),
+      await w.person(),
+      await w.person(),
+    ];
+    const made = await w.create({ title: "Beach cleanup" });
+    const id = made.data.id as string;
+    await w.signUp(id, [a.id, b.id, left.id]);
+    await w.dropSignUp(id, left.id);
+    expect((await w.get(id)).cancelled).toBeNull();
+
+    const r = await w.cancel(w.creator, { id, message: "  Rain is coming.  " });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data).toMatchObject({ id, title: "Beach cleanup", cancelled: 1 });
+
+    // It stays, with everything it had.
+    const e = await w.get(id);
+    expect(e.title).toBe("Beach cleanup");
+    expect(e.cancelled).toEqual({
+      at: PINNED,
+      byId: w.creator.id,
+      message: "Rain is coming.",
+    });
+    expect([...e.signedUpIds].sort()).toEqual([a.id, b.id].sort());
+    expect(e.signUps).toHaveLength(3);
+    expect(e.attendCredit).toHaveLength(1);
+    expect(await w.audits("events.cancel")).toHaveLength(1);
+    expect(await w.notifications()).toHaveLength(0);
+
+    // One outbox row, and nothing is sent until it is delivered.
+    const rows = await w.outboxRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.doneAt).toBeNull();
+    expect(w.delivered).toHaveLength(0);
+
+    expect(await w.deliver()).toMatchObject({ failed: 0 });
+    expect(w.delivered.map((m) => m.to).sort()).toEqual(
+      [a.email, b.email].sort(),
+    );
+    expect(mailTo(w.delivered, left)).toHaveLength(0);
+    expect(mailTo(w.delivered, outsider)).toHaveLength(0);
+    for (const mail of w.delivered) {
+      expect(mail.subject).toBe("Cancelled: Beach cleanup, Tue, Mar 2");
+      expect(mail.text).toContain("Beach cleanup");
+      expect(mail.text).toContain("Tue, Mar 2");
+      expect(mail.text).toContain("Rain is coming.");
+    }
+    expect((await w.outboxRows())[0]!.doneAt).not.toBeNull();
+  });
+
+  it("Confirm a cancel with no message, or only spaces, keeps no message", async () => {
+    const w = await lifeWorld();
+    const first = (await w.create()).data.id as string;
+    const second = (await w.create()).data.id as string;
+    expect((await w.cancel(w.creator, { id: first })).ok).toBe(true);
+    expect((await w.cancel(w.creator, { id: second, message: "   " })).ok).toBe(
+      true,
+    );
+    expect((await w.get(first)).cancelled.message).toBeNull();
+    expect((await w.get(second)).cancelled.message).toBeNull();
+  });
+
+  it("Confirm the organiser, an event's chair and anyone who can create events may cancel it, and everyone else is refused with nothing changed or queued", async () => {
+    const w = await lifeWorld();
+    const chair = await w.person();
+    const stranger = await w.person();
+    const otherCreator = await w.grantedOnly("create-events");
+    const mine = (await w.create({ chairIds: [chair.id] })).data.id as string;
+    const viaChair = (await w.create({ chairIds: [chair.id] })).data
+      .id as string;
+    const viaCreator = (await w.create()).data.id as string;
+    const refused = (await w.create({ chairIds: [chair.id] })).data
+      .id as string;
+
+    for (const [who, id] of [
+      [w.creator, mine],
+      [chair, viaChair],
+      [otherCreator, viaCreator],
+    ] as const) {
+      const r = await w.cancel(who, { id });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect((await w.get(id)).cancelled).toMatchObject({ byId: who.id });
+    }
+
+    const before = (await w.outboxRows()).length;
+    const audited = (await w.audits("events.cancel")).length;
+    expect(await w.cancel(stranger, { id: refused })).toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+    expect((await w.cancel(null, { id: refused })).error).toBe("not-signed-in");
+    expect((await w.get(refused)).cancelled).toBeNull();
+    expect((await w.outboxRows()).length).toBe(before);
+    expect((await w.audits("events.cancel")).length).toBe(audited);
+    expect((await w.cancel(w.creator, { id: randomUUID() })).error).toBe(
+      "not-found",
+    );
+  });
+
+  it("Confirm cancelling an event that is already cancelled changes nothing: not who, when or the message, and nobody is emailed again", async () => {
+    const w = await lifeWorld();
+    const a = await w.person();
+    const otherCreator = await w.grantedOnly("create-events");
+    const id = (await w.create()).data.id as string;
+    await w.signUp(id, [a.id]);
+
+    expect((await w.cancel(w.creator, { id, message: "First" })).ok).toBe(true);
+    await w.deliver();
+    expect(w.delivered).toHaveLength(1);
+
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date(PINNED.getTime() + 3_600_000),
+    );
+    const again = await w.cancel(otherCreator, { id, message: "Second" });
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    expect(again.data.cancelled).toBe(0);
+    expect((await w.get(id)).cancelled).toEqual({
+      at: PINNED,
+      byId: w.creator.id,
+      message: "First",
+    });
+    expect(await w.outboxRows()).toHaveLength(1);
+    expect(await w.audits("events.cancel")).toHaveLength(1);
+    await w.deliver();
+    expect(w.delivered).toHaveLength(1);
+  });
+
+  it("Confirm a cancelled event takes no sign-ups, no volunteering and no note changes, and what was there stays", async () => {
+    const w = await lifeWorld();
+    const x = await w.person();
+    const y = await w.person();
+    const z = await w.person();
+    const id = (await w.create({ volunteerChairs: 2 })).data.id as string;
+    expect(
+      (
+        await w.actions.signUpForEvent(
+          w.db,
+          { memberId: x.id },
+          { id, note: "Hi" },
+        )
+      ).ok,
+    ).toBe(true);
+    expect((await w.cancel(w.creator, { id })).ok).toBe(true);
+
+    const refused = [
+      await w.actions.signUpForEvent(w.db, { memberId: y.id }, { id }),
+      await w.actions.cancelEventSignUp(w.db, { memberId: x.id }, { id }),
+      await w.actions.saveSignUpNote(
+        w.db,
+        { memberId: x.id },
+        { id, note: "Changed", noteForEveryone: false },
+      ),
+      await w.actions.volunteerToChair(w.db, { memberId: z.id }, { id }),
+    ];
+    for (const r of refused)
+      expect(r.error, JSON.stringify(r)).toBe("invalid-input");
+
+    const e = await w.get(id);
+    expect(e.signedUpIds).toEqual([x.id]);
+    expect(e.signUps).toEqual([
+      { memberId: x.id, note: "Hi", noteForEveryone: false, cancelled: false },
+    ]);
+    expect(e.chairIds).not.toContain(z.id);
+  });
+
+  it("Confirm cancelling an event with 60 people signed up queues one outbox job, and when Gmail fails part way a retry emails everyone once and skips those already done", async () => {
+    const w = await lifeWorld();
+    const people = await w.crowd(60);
+    const id = (await w.create()).data.id as string;
+    await w.signUp(
+      id,
+      people.map((p) => p.id),
+    );
+    expect((await w.cancel(w.creator, { id })).ok).toBe(true);
+    expect(await w.outboxRows()).toHaveLength(1);
+
+    // Gmail takes 25 messages, refuses one, then recovers.
+    w.google.respond(
+      SEND,
+      ...Array.from({ length: 25 }, () => w.ok),
+      { status: 400, json: { error: { message: "refused" } } },
+      w.ok,
+    );
+    expect((await w.deliver()).failed).toBeGreaterThan(0);
+    expect(w.delivered.length).toBeGreaterThanOrEqual(25);
+    expect(w.delivered.length).toBeLessThan(60);
+    expect(new Set(w.delivered.map((m) => m.to)).size).toBe(w.delivered.length);
+    const [pending] = await w.outboxRows();
+    expect(pending!.doneAt).toBeNull();
+    for (const p of people.filter((p) => mailTo(w.delivered, p).length)) {
+      expect(pending!.doneSteps).toContain(`email:${p.id}`);
+    }
+
+    expect(await w.deliver()).toMatchObject({ failed: 0 });
+    expect(w.delivered).toHaveLength(60);
+    expect(w.delivered.map((m) => m.to).sort()).toEqual(
+      people.map((p) => p.email).sort(),
+    );
+    const rows = await w.outboxRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.doneAt).not.toBeNull();
+    for (const p of people) {
+      expect(rows[0]!.doneSteps).toContain(`email:${p.id}`);
+    }
+
+    await w.deliver();
+    expect(w.delivered).toHaveLength(60);
+  }, 120_000);
+
+  it("Confirm a cancelled event never counts toward progress, and an event that isn't cancelled does", async () => {
+    const w = await lifeWorld();
+    const live = (await w.create({ title: "Live" })).data.id as string;
+    const gone = (await w.create({ title: "Gone" })).data.id as string;
+    expect((await w.cancel(w.creator, { id: gone })).ok).toBe(true);
+
+    const { countsTowardProgress } = await load("@root/server/events.ts");
+    const counted = (await w.db
+      .select({ id: w.s.events.id })
+      .from(w.s.events)
+      .where(countsTowardProgress)) as { id: string }[];
+    expect(counted.map((r) => r.id)).toEqual([live]);
+  });
+
+  it("Confirm cancelling every date of a series cancels each, queues one outbox job, and emails each person once, naming only the dates they signed up for", async () => {
+    const w = await lifeWorld();
+    const [a, b, c] = [await w.person(), await w.person(), await w.person()];
+    const ids = await w.series();
+    await w.signUp(ids[0]!, [a.id, b.id]);
+    await w.signUp(ids[1]!, [b.id, c.id]);
+    await w.signUp(ids[2]!, [a.id, b.id]);
+
+    const r = await w.cancel(w.creator, { id: ids[1], applyTo: "all" });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data.cancelled).toBe(3);
+    expect(await w.cancelledIn(ids)).toEqual([...ids].sort());
+    expect(await w.outboxRows()).toHaveLength(1);
+
+    expect(await w.deliver()).toMatchObject({ failed: 0 });
+    expect(w.delivered).toHaveLength(3);
+    const [forA] = mailTo(w.delivered, a);
+    const [forB] = mailTo(w.delivered, b);
+    const [forC] = mailTo(w.delivered, c);
+    expect(forA!.text).toContain("Tue, Mar 2");
+    expect(forA!.text).toContain("Tue, Mar 16");
+    expect(forA!.text).not.toContain("Tue, Mar 9");
+    for (const d of ["Tue, Mar 2", "Tue, Mar 9", "Tue, Mar 16"]) {
+      expect(forB!.text).toContain(d);
+    }
+    expect(forC!.text).toContain("Tue, Mar 9");
+    expect(forC!.text).not.toContain("Tue, Mar 2");
+    expect(forC!.text).not.toContain("Tue, Mar 16");
+  });
+
+  it("Confirm cancelling This and following events cancels that date and the later ones only, and This event, which is the default, only that date", async () => {
+    const w = await lifeWorld();
+    const [a, b, c] = [await w.person(), await w.person(), await w.person()];
+    const ids = await w.series();
+    await w.signUp(ids[0]!, [a.id, b.id]);
+    await w.signUp(ids[1]!, [b.id, c.id]);
+    await w.signUp(ids[2]!, [a.id, b.id]);
+    const cancelledIds = () => w.cancelledIn(ids);
+
+    const following = await w.cancel(w.creator, {
+      id: ids[1],
+      applyTo: "following",
+    });
+    expect(following.ok, JSON.stringify(following)).toBe(true);
+    expect(following.data.cancelled).toBe(2);
+    expect(await cancelledIds()).toEqual([ids[1]!, ids[2]!].sort());
+    await w.deliver();
+    expect(w.delivered).toHaveLength(3);
+    expect(mailTo(w.delivered, a)[0]!.text).toContain("Tue, Mar 16");
+    expect(mailTo(w.delivered, a)[0]!.text).not.toContain("Tue, Mar 2");
+    expect(mailTo(w.delivered, b)[0]!.text).toContain("Tue, Mar 9");
+    expect(mailTo(w.delivered, b)[0]!.text).toContain("Tue, Mar 16");
+    expect(mailTo(w.delivered, b)[0]!.text).not.toContain("Tue, Mar 2");
+
+    // A second series, and one date of it, with no applyTo given.
+    const other = await w.series();
+    await w.signUp(other[1]!, [b.id, c.id]);
+    const before = w.delivered.length;
+    const one = await w.cancel(w.creator, { id: other[1] });
+    expect(one.data.cancelled).toBe(1);
+    expect(await w.cancelledIn(other)).toEqual([other[1]]);
+    await w.deliver();
+    expect(
+      w.delivered
+        .slice(before)
+        .map((m) => m.to)
+        .sort(),
+    ).toEqual([b.email, c.email].sort());
+  });
+
+  it("Confirm cancelling a whole series after one date was cancelled cancels only the rest, as its own outbox job, and emails name only those dates", async () => {
+    const w = await lifeWorld();
+    const [a, b, c] = [await w.person(), await w.person(), await w.person()];
+    const ids = await w.series();
+    await w.signUp(ids[0]!, [a.id, b.id]);
+    await w.signUp(ids[1]!, [b.id, c.id]);
+    await w.signUp(ids[2]!, [a.id, b.id]);
+
+    expect((await w.cancel(w.creator, { id: ids[1] })).data.cancelled).toBe(1);
+    await w.deliver();
+    const before = w.delivered.length;
+    const rest = await w.cancel(w.creator, { id: ids[0], applyTo: "all" });
+    expect(rest.data.cancelled).toBe(2);
+    expect(await w.outboxRows()).toHaveLength(2);
+    await w.deliver();
+
+    const later = w.delivered.slice(before);
+    expect(later.map((m) => m.to).sort()).toEqual([a.email, b.email].sort());
+    for (const mail of later) {
+      expect(mail.text).toContain("Tue, Mar 2");
+      expect(mail.text).toContain("Tue, Mar 16");
+      expect(mail.text).not.toContain("Tue, Mar 9");
+    }
+    expect(await w.audits("events.cancel")).toHaveLength(2);
+  });
+
+  it("Confirm cancelling a series needs permission on every date in scope: a chair of one date can cancel that date only, and nothing changes when it is refused", async () => {
+    const w = await lifeWorld();
+    const chair = await w.person();
+    const a = await w.person();
+    const ids = await w.series();
+    await w.db
+      .insert(w.s.eventChairs)
+      .values({ eventId: ids[1], memberId: chair.id });
+    await w.signUp(ids[1]!, [a.id]);
+
+    for (const applyTo of ["all", "following"]) {
+      expect(await w.cancel(chair, { id: ids[1], applyTo })).toEqual({
+        ok: false,
+        error: "forbidden",
+      });
+    }
+    expect(await w.cancelledIn(ids)).toEqual([]);
+    expect(await w.outboxRows()).toHaveLength(0);
+    expect(await w.audits("events.cancel")).toHaveLength(0);
+
+    const own = await w.cancel(chair, { id: ids[1], applyTo: "this" });
+    expect(own.ok, JSON.stringify(own)).toBe(true);
+    expect(await w.cancelledIn(ids)).toEqual([ids[1]]);
+  });
+
+  // ---- deleting ---------------------------------------------------------------
+
+  it("Confirm before deleting, HQ says how many members are signed up (cancelled sign-ups not counted) and how many files the event has, and the question changes nothing", async () => {
+    const w = await lifeWorld();
+    const [a, b, c] = [await w.person(), await w.person(), await w.person()];
+    const stranger = await w.person();
+    const id = (await w.create()).data.id as string;
+    const other = (await w.create({ title: "Other" })).data.id as string;
+    await w.signUp(id, [a.id, b.id, c.id]);
+    await w.dropSignUp(id, c.id);
+    await w.signUp(other, [a.id]);
+    await w.addFile(id, { kind: "description-image" });
+    await w.addFile(id, { kind: "event-file" });
+    await w.addFile(id, {
+      deletedAt: PINNED,
+      deleteReason: "Removed by an organiser",
+    });
+    await w.addFile(other);
+    const before = (await w.allOutboxRows()).length;
+
+    const r = await w.describe_(w.creator, { id });
+    expect(r).toEqual({
+      ok: true,
+      data: { events: 1, members: 2, files: 2, googleCalendars: [] },
+    });
+    expect(await w.describe_(stranger, { id })).toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+    expect((await w.describe_(null, { id })).error).toBe("not-signed-in");
+    expect((await w.describe_(w.creator, { id: randomUUID() })).error).toBe(
+      "not-found",
+    );
+
+    // Asking deleted nothing and told nobody.
+    expect((await w.get(id)).title).toBe("Beach cleanup");
+    expect(await w.signUpRows(id)).toHaveLength(3);
+    expect(await w.notifications()).toHaveLength(0);
+    expect(await w.allOutboxRows()).toHaveLength(before);
+    expect(await w.audits("events.delete")).toHaveLength(0);
+  });
+
+  it("Confirm describing a series says how many dates, members and files each scope reaches", async () => {
+    const w = await lifeWorld();
+    const [a, b, c] = [await w.person(), await w.person(), await w.person()];
+    const ids = await w.series();
+    await w.signUp(ids[0]!, [a.id, b.id]);
+    await w.signUp(ids[1]!, [b.id, c.id]);
+    await w.signUp(ids[2]!, [a.id, b.id]);
+    await w.addFile(ids[2]!);
+
+    const read = async (applyTo?: string) =>
+      (await w.describe_(w.creator, { id: ids[1], applyTo })).data;
+    expect(await read()).toEqual({
+      events: 1,
+      members: 2,
+      files: 0,
+      googleCalendars: [],
+    });
+    expect(await read("this")).toEqual({
+      events: 1,
+      members: 2,
+      files: 0,
+      googleCalendars: [],
+    });
+    expect(await read("following")).toEqual({
+      events: 2,
+      members: 3,
+      files: 1,
+      googleCalendars: [],
+    });
+    expect(await read("all")).toEqual({
+      events: 3,
+      members: 3,
+      files: 1,
+      googleCalendars: [],
+    });
+  });
+
+  /** A Google calendar HQ knows by name, and the events whose copies sit on it. */
+  async function copiesOn(
+    w: Awaited<ReturnType<typeof lifeWorld>>,
+    name: string,
+    eventIds: string[],
+  ) {
+    const googleCalendarId = `gcal-${randomUUID()}`;
+    await w.db
+      .insert(w.s.calendars)
+      .values({ name, color: "blue", googleCalendarId });
+    if (eventIds.length)
+      await w.db
+        .insert(w.s.googleEventCopies)
+        .values(eventIds.map((eventId) => ({ eventId, googleCalendarId })));
+  }
+  const calendarNames = (r: { data?: { googleCalendars: string[] } }) =>
+    [...(r.data?.googleCalendars ?? [])].sort();
+
+  it("Confirm before deleting, HQ names the Google calendar that holds the event's copy, and says none when it has no copy", async () => {
+    const w = await lifeWorld();
+    const id = (await w.create()).data.id as string;
+    const other = (await w.create({ title: "Other" })).data.id as string;
+
+    // No copy yet: nothing to take off Google.
+    expect((await w.describe_(w.creator, { id })).data.googleCalendars).toEqual(
+      [],
+    );
+
+    await copiesOn(w, "Tabling", [id]);
+    // Another event's copy, on another calendar, isn't this event's.
+    await copiesOn(w, "Mixers", [other]);
+    const r = await w.describe_(w.creator, { id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data.googleCalendars).toEqual(["Tabling"]);
+    expect((await w.describe_(w.creator, { id: other })).data).toMatchObject({
+      googleCalendars: ["Mixers"],
+    });
+  });
+
+  it("Confirm describing a series names the Google calendars only of the dates in scope, each name once, and none when no date in scope has a copy", async () => {
+    const w = await lifeWorld();
+    const ids = await w.series();
+    // The first date's copy is on Tabling, the last on Mixers, the middle has none.
+    await copiesOn(w, "Tabling", [ids[0]!]);
+    await copiesOn(w, "Mixers", [ids[2]!]);
+
+    const read = async (applyTo?: string) =>
+      calendarNames(await w.describe_(w.creator, { id: ids[1], applyTo }));
+    expect(await read()).toEqual([]);
+    expect(await read("this")).toEqual([]);
+    expect(await read("following")).toEqual(["Mixers"]);
+    expect(await read("all")).toEqual(["Mixers", "Tabling"]);
+
+    // A second copy on a calendar already named doesn't name it twice.
+    await copiesOn(w, "Tabling", [ids[1]!]);
+    expect(await read("this")).toEqual(["Tabling"]);
+    expect(await read("following")).toEqual(["Mixers", "Tabling"]);
+    expect(await read("all")).toEqual(["Mixers", "Tabling"]);
+    // Asking changed nothing.
+    expect((await w.eventRows(ids)).length).toBe(3);
+  });
+
+  it("Confirm deleting an event removes it with its sign-ups, credit and chairs, marks its files deleted, and leaves other events alone", async () => {
+    const w = await lifeWorld();
+    const [a, b, c] = [await w.person(), await w.person(), await w.person()];
+    const chair = await w.person();
+    const id = (await w.create({ chairIds: [chair.id] })).data.id as string;
+    const other = (await w.create({ title: "Other" })).data.id as string;
+    await w.signUp(id, [a.id, b.id, c.id]);
+    await w.signUp(other, [a.id]);
+    const f1 = await w.addFile(id, { kind: "description-image" });
+    const f2 = await w.addFile(id);
+    const f3 = await w.addFile(other);
+    const queuedFor = (await w.syncRows(id)).length;
+    const queuedForOther = (await w.syncRows(other)).length;
+
+    const r = await w.remove(w.creator, { id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data).toMatchObject({ id, title: "Beach cleanup", deleted: 1 });
+    // Its Google copy goes with it: one more row for this event, none for the other.
+    expect((await w.syncRows(id)).length).toBe(queuedFor + 1);
+    expect((await w.syncRows(other)).length).toBe(queuedForOther);
+
+    expect(await w.get(id)).toBeNull();
+    expect(await w.eventRows([id])).toHaveLength(0);
+    expect(await w.signUpRows(id)).toHaveLength(0);
+    expect(
+      await w.db
+        .select()
+        .from(w.s.eventCredits)
+        .where(eq(w.s.eventCredits.eventId, id)),
+    ).toHaveLength(0);
+    expect(
+      await w.db
+        .select()
+        .from(w.s.eventChairs)
+        .where(eq(w.s.eventChairs.eventId, id)),
+    ).toHaveLength(0);
+
+    for (const f of [f1, f2]) {
+      const row = await w.fileRow(f.id);
+      expect(row.deletedAt).not.toBeNull();
+      expect(row.deletedBy).toBe(w.creator.id);
+      expect(row.deleteReason).toBeTruthy();
+    }
+    expect((await w.fileRow(f3.id)).deletedAt).toBeNull();
+
+    expect((await w.get(other)).title).toBe("Other");
+    expect(await w.signUpRows(other)).toHaveLength(1);
+    expect(await w.audits("events.delete")).toEqual([
+      expect.objectContaining({
+        recordId: id,
+        recordName: "Beach cleanup",
+        actorMemberId: w.creator.id,
+      }),
+    ]);
+    expect((await w.remove(w.creator, { id })).error).toBe("not-found");
+  });
+
+  it("Confirm each member who was signed up gets an in-app notification that the event was deleted, and members who weren't signed up or had cancelled get nothing", async () => {
+    const w = await lifeWorld();
+    await w.calendarsOff();
+    const [a, b, left, outsider] = [
+      await w.person(),
+      await w.person(),
+      await w.person(),
+      await w.person(),
+    ];
+    const id = (await w.create()).data.id as string;
+    await w.signUp(id, [a.id, b.id, left.id]);
+    await w.dropSignUp(id, left.id);
+
+    expect((await w.remove(w.creator, { id })).ok).toBe(true);
+    // With Google's calendars off nothing is queued for Google.
+    expect(await w.syncRows(id)).toHaveLength(0);
+    const notes = await w.notifications();
+    expect(notes.map((n) => n.memberId).sort()).toEqual([a.id, b.id].sort());
+    expect(notes.some((n) => [left.id, outsider.id].includes(n.memberId))).toBe(
+      false,
+    );
+    for (const n of notes) {
+      expect(n).toMatchObject({
+        category: "events",
+        kind: "event-deleted",
+        icon: "trash-2",
+        href: null,
+        key: `event-deleted:${id}:${n.memberId}`,
+      });
+      expect(n.parts.map((p: { text: string }) => p.text).join("")).toBe(
+        "Beach cleanup on Tue, Mar 2 was deleted. You're no longer signed up.",
+      );
+      expect(
+        n.parts.some(
+          (p: { text: string; bold?: boolean }) =>
+            p.bold && p.text === "Beach cleanup",
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("Confirm a member who has email turned on for deleted events gets an email queued through the outbox with the notification, and a member who turned it off gets only the notification", async () => {
+    const w = await lifeWorld();
+    const [wants, declines] = [await w.person(), await w.person()];
+    const { setNotificationChoice } = await load(
+      "@root/server/actions/notification-settings.ts",
+    );
+    for (const [m, on] of [
+      [wants, true],
+      [declines, false],
+    ] as const) {
+      const r = await setNotificationChoice(w.db, w.as(m), {
+        kind: "event-deleted",
+        channel: "email",
+        on,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+    const id = (await w.create()).data.id as string;
+    await w.signUp(id, [wants.id, declines.id]);
+
+    expect((await w.remove(w.creator, { id })).ok).toBe(true);
+
+    const notes = await w.notifications();
+    expect(notes.map((n) => n.memberId).sort()).toEqual(
+      [wants.id, declines.id].sort(),
+    );
+    const mine = notes.find((n) => n.memberId === wants.id);
+    const emails = (await w.allOutboxRows()).filter(
+      (r) => r.kind === "notification-email",
+    );
+    expect(emails.map((r) => r.key)).toEqual([`notification-email:${mine.id}`]);
+  });
+
+  it("Confirm the organiser, an event's chair and anyone who can create events may delete it, and everyone else is refused with nothing changed", async () => {
+    const w = await lifeWorld();
+    const chair = await w.person();
+    const stranger = await w.person();
+    const a = await w.person();
+    const otherCreator = await w.grantedOnly("create-events");
+    const mine = (await w.create()).data.id as string;
+    const viaChair = (await w.create({ chairIds: [chair.id] })).data
+      .id as string;
+    const viaCreator = (await w.create()).data.id as string;
+    const refused = (await w.create({ chairIds: [chair.id] })).data
+      .id as string;
+    await w.signUp(refused, [a.id]);
+    const file = await w.addFile(refused);
+
+    expect(await w.remove(stranger, { id: refused })).toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+    expect((await w.remove(null, { id: refused })).error).toBe("not-signed-in");
+    expect((await w.get(refused)).title).toBe("Beach cleanup");
+    expect(await w.signUpRows(refused)).toHaveLength(1);
+    expect((await w.fileRow(file.id)).deletedAt).toBeNull();
+    expect(await w.notifications()).toHaveLength(0);
+    expect(await w.audits("events.delete")).toHaveLength(0);
+
+    for (const [who, id] of [
+      [w.creator, mine],
+      [chair, viaChair],
+      [otherCreator, viaCreator],
+    ] as const) {
+      const r = await w.remove(who, { id });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect(await w.get(id)).toBeNull();
+    }
+  });
+
+  it("Confirm a cancelled event can still be deleted", async () => {
+    const w = await lifeWorld();
+    const id = (await w.create()).data.id as string;
+    expect((await w.cancel(w.creator, { id })).ok).toBe(true);
+    expect((await w.remove(w.creator, { id })).ok).toBe(true);
+    expect(await w.get(id)).toBeNull();
+  });
+
+  it("Confirm deleting This event or This and following events removes only those dates of a series, each member is told once for each date they were signed up for, and permission is needed on every date", async () => {
+    const w = await lifeWorld();
+    const [a, b, c] = [await w.person(), await w.person(), await w.person()];
+    const chair = await w.person();
+    const ids = await w.series();
+    await w.signUp(ids[0]!, [a.id, b.id]);
+    await w.signUp(ids[1]!, [b.id, c.id]);
+    await w.signUp(ids[2]!, [a.id, b.id]);
+    await w.db
+      .insert(w.s.eventChairs)
+      .values({ eventId: ids[1], memberId: chair.id });
+    const queued = async () =>
+      Promise.all(ids.map(async (d) => (await w.syncRows(d!)).length));
+    const queuedBefore = await queued();
+
+    // A chair of one date can't take a wider scope; nothing is lost or sent.
+    for (const applyTo of ["all", "following"]) {
+      expect(await w.remove(chair, { id: ids[1], applyTo })).toEqual({
+        ok: false,
+        error: "forbidden",
+      });
+    }
+    expect(await w.eventRows(ids)).toHaveLength(3);
+    expect(await w.notifications()).toHaveLength(0);
+    expect(await queued()).toEqual(queuedBefore);
+
+    const one = await w.remove(w.creator, { id: ids[0] });
+    expect(one.ok, JSON.stringify(one)).toBe(true);
+    expect(one.data.deleted).toBe(1);
+    expect((await w.eventRows(ids)).map((e) => e.id).sort()).toEqual(
+      [ids[1]!, ids[2]!].sort(),
+    );
+
+    const rest = await w.remove(w.creator, {
+      id: ids[1],
+      applyTo: "following",
+    });
+    expect(rest.data.deleted).toBe(2);
+    expect(await w.eventRows(ids)).toHaveLength(0);
+    // One more Google row for each date deleted, whatever the scope.
+    expect(await queued()).toEqual(queuedBefore.map((n) => n + 1));
+    expect((await w.notifications()).map((n) => n.key).sort()).toEqual(
+      [
+        `${ids[0]}:${a.id}`,
+        `${ids[0]}:${b.id}`,
+        `${ids[1]}:${b.id}`,
+        `${ids[1]}:${c.id}`,
+        `${ids[2]}:${a.id}`,
+        `${ids[2]}:${b.id}`,
+      ]
+        .map((k) => `event-deleted:${k}`)
+        .sort(),
+    );
+
+    // The chair could delete the one date they chair.
+    const again = await w.series();
+    await w.db
+      .insert(w.s.eventChairs)
+      .values({ eventId: again[1], memberId: chair.id });
+    expect((await w.remove(chair, { id: again[1] })).ok).toBe(true);
+    expect(await w.eventRows(again)).toHaveLength(2);
+  });
+
+  it("Confirm cancelling, describing a delete and deleting all answer not found while the events switch is off, even for an admin, and nothing changes", async () => {
+    const w = await lifeWorld();
+    const a = await w.person();
+    const id = (await w.create()).data.id as string;
+    await w.signUp(id, [a.id]);
+    await w.switchOff();
+    const admin = await w.member();
+    await w.db.insert(w.s.admins).values({ memberId: admin.id });
+
+    for (const r of [
+      await w.cancel(admin, { id }),
+      await w.describe_(admin, { id }),
+      await w.remove(admin, { id }),
+    ]) {
+      expect(r.error).toBe("not-found");
+    }
+    expect(await w.eventRows([id])).toHaveLength(1);
+    expect((await w.get(id)).cancelled).toBeNull();
+    expect(await w.signUpRows(id)).toHaveLength(1);
+    expect(await w.outboxRows()).toHaveLength(0);
+    expect(await w.notifications()).toHaveLength(0);
   });
 });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gte, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   CHECK_IN_CLOSES,
@@ -35,13 +35,19 @@ import {
   events,
   eventSeries,
   eventSignUps,
+  googleEventCopies,
   groups,
   members,
   positions,
   requirements,
+  storedFiles,
   type EventAudience,
 } from "../db/schema.ts";
 import { audienceKeys, outsideWhoCanSee } from "../../lib/audience.ts";
+import {
+  EVENT_CANCELLED_KIND,
+  eventCancelledKey,
+} from "../email/event-cancelled.ts";
 import {
   audienceReach,
   canEditEvent,
@@ -50,15 +56,21 @@ import {
   fromWallClock,
   getEvent,
   hasRoomToVolunteer,
+  isFull,
   signUpWindow,
   type CreditKind,
   type EventDetail,
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
+import { queueSideEffect } from "../jobs/outbox.ts";
+import { sendNotification } from "../notifications/send.ts";
+import { loadMemberNames } from "../members/name.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { termForToday } from "../terms.ts";
 import {
   defineAction,
+  defineRead,
   Forbidden,
   InvalidInput,
   NotFound,
@@ -302,9 +314,11 @@ async function audiences(
   if (whoCanSignUp !== "everyone-who-can-see" && empty(whoCanSignUp)) {
     throw new InvalidInput("whoCanSignUp", "Choose who can sign up.");
   }
-  if (whoCanSee !== "everyone") await requireChoices(tx, whoCanSee);
+  if (whoCanSee !== "everyone") {
+    await requireChoices(tx, "whoCanSee", whoCanSee);
+  }
   if (whoCanSignUp !== "everyone-who-can-see") {
-    await requireChoices(tx, whoCanSignUp);
+    await requireChoices(tx, "whoCanSignUp", whoCanSignUp);
   }
   const outside =
     whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see"
@@ -338,21 +352,52 @@ const sameAudience = (
       [...audienceKeys(stored)].sort().join() ===
         [...audienceKeys(had)].sort().join();
 
-/** Refuses a choice that no longer exists, such as a group removed while the form was open. */
-async function requireChoices(tx: Database, a: EventAudience) {
-  const lists = [
-    [accountTypes, a.accountTypeIds],
-    [groups, a.groupIds],
-    [positions, a.positionIds],
-  ] as const;
-  for (const [table, ids] of lists) {
-    if (!ids.length) continue;
-    const found = await tx
-      .select({ id: table.id })
-      .from(table)
-      .where(inArray(table.id, ids));
+/**
+ * Refuses a choice that doesn't exist, or that was removed while the form was
+ * open. A removed group or position stays in the database, marked deleted, as
+ * does a position of a removed group.
+ */
+async function requireChoices(
+  tx: Database,
+  field: "whoCanSee" | "whoCanSignUp",
+  a: EventAudience,
+) {
+  const lists: [string[], { id: string; gone: boolean }[]][] = [];
+  if (a.accountTypeIds.length) {
+    const rows = await tx
+      .select({ id: accountTypes.id })
+      .from(accountTypes)
+      .where(inArray(accountTypes.id, a.accountTypeIds));
+    lists.push([a.accountTypeIds, rows.map((r) => ({ ...r, gone: false }))]);
+  }
+  if (a.groupIds.length) {
+    const rows = await tx
+      .select({
+        id: groups.id,
+        gone: sql<boolean>`${groups.deletedAt} is not null`,
+      })
+      .from(groups)
+      .where(inArray(groups.id, a.groupIds));
+    lists.push([a.groupIds, rows]);
+  }
+  if (a.positionIds.length) {
+    const rows = await tx
+      .select({
+        id: positions.id,
+        gone: sql<boolean>`${positions.deletedAt} is not null or ${groups.deletedAt} is not null`,
+      })
+      .from(positions)
+      .innerJoin(groups, eq(groups.id, positions.groupId))
+      .where(inArray(positions.id, a.positionIds));
+    lists.push([a.positionIds, rows]);
+  }
+  for (const [ids, found] of lists) {
     if (found.length < new Set(ids).size) {
       throw new NotFound("A choice in who can see or sign up");
+    }
+    if (found.some((r) => r.gone)) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(field, "A choice here was removed. Choose again.");
     }
   }
 }
@@ -596,6 +641,101 @@ async function forEditing(tx: Database, actor: Actor, id: string) {
   return event;
 }
 
+/** Which dates of a series a change reaches: this one, it and the later ones, or every one. */
+const applyTo = z.enum(["this", "following", "all"]).default("this");
+type ApplyTo = z.output<typeof applyTo>;
+
+/**
+ * Locks the series an event belongs to, if any, so two changes to it can't
+ * each rewrite the dates.
+ */
+async function lockSeries(tx: Database, eventId: string) {
+  const [head] = await tx
+    .select({ seriesId: events.seriesId })
+    .from(events)
+    .where(eq(events.id, eventId));
+  if (!head?.seriesId) return;
+  await tx
+    .select({ id: eventSeries.id })
+    .from(eventSeries)
+    .where(eq(eventSeries.id, head.seriesId))
+    .for("update");
+}
+
+/**
+ * The other dates of the event's series that a change reaches, locked. Each
+ * must be one the actor may edit, or the whole change is refused. An event
+ * that doesn't repeat, or a change to "this" date, reaches no others.
+ */
+async function otherDates(
+  tx: Database,
+  actor: Actor,
+  event: EventDetail,
+  scope: ApplyTo,
+) {
+  if (!event.seriesId || scope === "this") return [];
+  const others = await tx
+    .select({
+      id: events.id,
+      title: events.title,
+      startsAt: events.startsAt,
+      cancelledAt: events.cancelledAt,
+      organiserId: events.organiserMemberId,
+    })
+    .from(events)
+    .where(
+      and(
+        eq(events.seriesId, event.seriesId),
+        ne(events.id, event.id),
+        scope === "following" ? gte(events.startsAt, event.starts) : undefined,
+      ),
+    )
+    .orderBy(asc(events.startsAt))
+    .for("update");
+  if (!others.length) return others;
+  const access = await loadAccess(tx, actor.memberId);
+  const chairs = await tx
+    .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
+    .from(eventChairs)
+    .where(
+      inArray(
+        eventChairs.eventId,
+        others.map((o) => o.id),
+      ),
+    );
+  for (const other of others) {
+    const chairIds = chairs
+      .filter((c) => c.eventId === other.id)
+      .map((c) => c.memberId);
+    if (!canEditEvent(access, { organiserId: other.organiserId, chairIds })) {
+      throw new Forbidden();
+    }
+  }
+  return others;
+}
+
+/** The event and every date a change to it reaches, earliest first, all checked for who may edit them. */
+async function datesInScope(
+  tx: Database,
+  actor: Actor,
+  id: string,
+  scope: ApplyTo,
+) {
+  await lockSeries(tx, id);
+  const event = await forEditing(tx, actor, id);
+  const others = await otherDates(tx, actor, event, scope);
+  const dates = [
+    {
+      id: event.id,
+      title: event.title,
+      startsAt: event.starts,
+      cancelledAt: event.cancelled?.at ?? null,
+    },
+    ...others,
+  ].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  return { event, dates };
+}
+
 export const updateEvent = withCheckedLinks(
   defineAction({
     name: "events.update",
@@ -603,9 +743,8 @@ export const updateEvent = withCheckedLinks(
       .omit({ repeat: true })
       .extend({
         id: z.uuid(),
-        // Which dates of a series change: this one, it and the later ones, or
-        // every one. Ignored for an event that doesn't repeat.
-        applyTo: z.enum(["this", "following", "all"]).default("this"),
+        // Ignored for an event that doesn't repeat.
+        applyTo,
         files: newEventFiles.default([]),
       })
       .superRefine(checkFields),
@@ -614,18 +753,7 @@ export const updateEvent = withCheckedLinks(
     permission: "any-member",
     feature: FEATURE,
     run: async ({ tx, actor, input }) => {
-      // One change to a series at a time, so two can't each rewrite the dates.
-      const [head] = await tx
-        .select({ seriesId: events.seriesId })
-        .from(events)
-        .where(eq(events.id, input.id));
-      if (head?.seriesId) {
-        await tx
-          .select({ id: eventSeries.id })
-          .from(eventSeries)
-          .where(eq(eventSeries.id, head.seriesId))
-          .for("update");
-      }
+      await lockSeries(tx, input.id);
       const event = await forEditing(tx, actor, input.id);
       const organiserId =
         input.organiserId ?? event.organiserId ?? actor.memberId;
@@ -649,52 +777,7 @@ export const updateEvent = withCheckedLinks(
 
       // The other dates the change reaches, each keeping what it wasn't
       // changed in: only what the organiser changed on this date is changed there.
-      const others =
-        event.seriesId && input.applyTo !== "this"
-          ? await tx
-              .select({
-                id: events.id,
-                startsAt: events.startsAt,
-                organiserId: events.organiserMemberId,
-              })
-              .from(events)
-              .where(
-                and(
-                  eq(events.seriesId, event.seriesId),
-                  ne(events.id, event.id),
-                  input.applyTo === "following"
-                    ? gte(events.startsAt, event.starts)
-                    : undefined,
-                ),
-              )
-              .orderBy(asc(events.startsAt))
-              .for("update")
-          : [];
-      if (others.length) {
-        const access = await loadAccess(tx, actor.memberId);
-        const chairs = await tx
-          .select({
-            eventId: eventChairs.eventId,
-            memberId: eventChairs.memberId,
-          })
-          .from(eventChairs)
-          .where(
-            inArray(
-              eventChairs.eventId,
-              others.map((o) => o.id),
-            ),
-          );
-        for (const other of others) {
-          const chairIds = chairs
-            .filter((c) => c.eventId === other.id)
-            .map((c) => c.memberId);
-          if (
-            !canEditEvent(access, { organiserId: other.organiserId, chairIds })
-          ) {
-            throw new Forbidden();
-          }
-        }
-      }
+      const others = await otherDates(tx, actor, event, input.applyTo);
 
       const wallOf = (at: Date) =>
         formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
@@ -857,6 +940,12 @@ export const updateEvent = withCheckedLinks(
   }),
 );
 
+/** A cancelled event takes no sign-ups, volunteers or notes, and what was there stays. */
+function refuseIfCancelled(event: Pick<EventDetail, "cancelled">) {
+  // Placeholder copy, not yet worded by the designer.
+  if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
+}
+
 export const volunteerToChair = defineAction({
   name: "events.volunteer-to-chair",
   input: z.object({ id: z.uuid() }),
@@ -875,6 +964,7 @@ export const volunteerToChair = defineAction({
     const access = await loadAccess(tx, actor.memberId);
     if (!canSeeEvent(access, event)) throw new NotFound("That event");
     if (!mayJoinEvent(access, event)) throw new Forbidden();
+    refuseIfCancelled(event);
     if (event.chairIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
     }
@@ -933,6 +1023,7 @@ async function openForSignUps(
   const access = await loadAccess(tx, memberId);
   if (!canSeeEvent(access, event)) throw new NotFound("That event");
   if (joining && !mayJoinEvent(access, event)) throw new Forbidden();
+  refuseIfCancelled(event);
   const window = signUpWindow(event, now());
   if (window.state === "locked") {
     throw new InvalidInput("", "Sign-ups are locked.");
@@ -967,6 +1058,12 @@ export const signUpForEvent = defineAction({
     // Signing up again is safe: a retry finds it done and changes nothing.
     if (event.signedUpIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
+    }
+    // The event's row is locked and the count read under it, so two members
+    // after the last spot can't both take it.
+    if (isFull(event)) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("", "This event is full.");
     }
     const values = {
       note: input.note || null,
@@ -1090,6 +1187,7 @@ export const submitAttendance = defineAction({
       .for("update");
     const event = await getEvent(tx, input.id);
     if (!event) throw new NotFound("That event");
+    refuseIfCancelled(event);
     // Its own key, so the form knows to stop offering to send.
     if (event.closedAt) {
       throw new InvalidInput(
@@ -1177,4 +1275,218 @@ export const saveSignUpNote = defineAction({
     recordId: event.id,
     recordName: event.title,
   }),
+});
+
+// Cancelling and deleting. Both reach the dates of a series the same way a
+// change does, and both need permission on every date they reach.
+
+export const cancelEvent = defineAction({
+  name: "events.cancel",
+  input: z.object({
+    id: z.uuid(),
+    applyTo,
+    message: z.string().trim().max(1000).optional(),
+  }),
+  // The organiser, the event's chairs and anyone who can create events; checked
+  // against each date in `run`.
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const { event, dates } = await datesInScope(
+      tx,
+      actor,
+      input.id,
+      input.applyTo,
+    );
+    // A date already cancelled keeps who, when and what was said.
+    const ids = dates.filter((d) => !d.cancelledAt).map((d) => d.id);
+    if (ids.length) {
+      const at = now();
+      await tx
+        .update(events)
+        .set({
+          cancelledAt: at,
+          cancelledByMemberId: actor.memberId,
+          cancelMessage: input.message || null,
+          updatedAt: at,
+        })
+        .where(inArray(events.id, ids));
+      await queueSideEffect(tx, {
+        key: eventCancelledKey(ids),
+        kind: EVENT_CANCELLED_KIND,
+        payload: { eventIds: ids },
+      });
+    }
+    return {
+      id: event.id,
+      title: event.title,
+      cancelled: ids.length,
+    };
+  },
+  audit: (_input, event) =>
+    event.cancelled
+      ? {
+          summary:
+            event.cancelled > 1
+              ? "Cancelled a repeating event"
+              : "Cancelled an event",
+          recordType: "event",
+          recordId: event.id,
+          recordName: event.title,
+        }
+      : null,
+});
+
+/** Who a cancellation would tell, for the "Cancel this event?" confirmation. */
+export const describeEventCancel = defineRead({
+  input: z.object({ id: z.uuid(), applyTo }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ db, actor, input }) => {
+    const { dates } = await datesInScope(db, actor, input.id, input.applyTo);
+    const open = dates.filter((d) => !d.cancelledAt);
+    const { signUps } = await whatDeletingTakes(
+      db,
+      open.map((d) => d.id),
+    );
+    const names = await loadMemberNames(db, [
+      ...new Set(signUps.map((s) => s.memberId)),
+    ]);
+    return {
+      events: open.length,
+      people: [...names.values()]
+        .map((m) => ({ id: m.id, name: m.name, initials: m.initials }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    };
+  },
+});
+
+/** The members signed up (a cancelled sign-up doesn't count), the stored files and the Google calendars holding a copy of these events. */
+async function whatDeletingTakes(tx: Database, eventIds: string[]) {
+  if (!eventIds.length) return { signUps: [], files: [], googleCalendars: [] };
+  const signUps = await tx
+    .select({ eventId: eventSignUps.eventId, memberId: eventSignUps.memberId })
+    .from(eventSignUps)
+    .where(
+      and(
+        inArray(eventSignUps.eventId, eventIds),
+        isNull(eventSignUps.cancelledAt),
+      ),
+    );
+  const files = await tx
+    .select()
+    .from(storedFiles)
+    .where(
+      and(
+        eq(storedFiles.belongsToType, "event"),
+        inArray(storedFiles.belongsToId, eventIds),
+        isNull(storedFiles.deletedAt),
+      ),
+    );
+  const googleCalendars = (
+    await tx
+      .selectDistinct({ name: calendars.name })
+      .from(googleEventCopies)
+      .innerJoin(
+        calendars,
+        eq(calendars.googleCalendarId, googleEventCopies.googleCalendarId),
+      )
+      .where(inArray(googleEventCopies.eventId, eventIds))
+      .orderBy(asc(calendars.name))
+  ).map((c) => c.name);
+  return { signUps, files, googleCalendars };
+}
+
+/** What deleting would take, for the "Delete this event?" confirmation. */
+export const describeEventDelete = defineRead({
+  input: z.object({ id: z.uuid(), applyTo }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ db, actor, input }) => {
+    const { dates } = await datesInScope(db, actor, input.id, input.applyTo);
+    const { signUps, files, googleCalendars } = await whatDeletingTakes(
+      db,
+      dates.map((d) => d.id),
+    );
+    return {
+      events: dates.length,
+      members: new Set(signUps.map((s) => s.memberId)).size,
+      files: files.length,
+      googleCalendars,
+    };
+  },
+});
+
+export const deleteEvent = defineAction({
+  name: "events.delete",
+  input: z.object({ id: z.uuid(), applyTo }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const { event, dates } = await datesInScope(
+      tx,
+      actor,
+      input.id,
+      input.applyTo,
+    );
+    const { timeZone } = await getChapterSettings(tx);
+    const { signUps, files } = await whatDeletingTakes(
+      tx,
+      dates.map((d) => d.id),
+    );
+    // Each member hears once for each date they were signed up for.
+    for (const date of dates) {
+      const day = formatChapterTime(date.startsAt, timeZone, "EEE, MMM d");
+      for (const signUp of signUps.filter((s) => s.eventId === date.id)) {
+        await sendNotification(tx, {
+          key: `event-deleted:${date.id}:${signUp.memberId}`,
+          memberId: signUp.memberId,
+          category: "events",
+          kind: "event-deleted",
+          icon: "trash-2",
+          text: [
+            { text: date.title, bold: true },
+            {
+              text: ` on ${day} was deleted. You're no longer signed up.`,
+            },
+          ],
+          href: null,
+          // Placeholder copy, not yet worded by the designer.
+          email: { subject: `${date.title} on ${day} was deleted` },
+        });
+      }
+    }
+    // The objects go once the deletion commits, so a refusal never leaves a
+    // record whose file is gone.
+    for (const file of files) {
+      await removeStoredFileAfterCommit(
+        tx,
+        file,
+        actor.memberId,
+        "Its event was deleted",
+      );
+    }
+    // Sign-ups, credit and chairs go with the event.
+    await tx.delete(events).where(
+      inArray(
+        events.id,
+        dates.map((d) => d.id),
+      ),
+    );
+    // Each date's Google copy goes with it.
+    for (const date of dates) await queueEventSync(tx, date.id);
+    return {
+      id: event.id,
+      title: event.title,
+      deleted: dates.length,
+      dates: dates.map((d) => ({ id: d.id, title: d.title })),
+    };
+  },
+  audit: (_input, result) =>
+    result.dates.map((d) => ({
+      summary: "Deleted an event",
+      recordType: "event",
+      recordId: d.id,
+      recordName: d.title,
+    })),
 });

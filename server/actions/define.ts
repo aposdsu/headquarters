@@ -32,7 +32,8 @@ export type ActionResult<T> =
       fieldErrors: Record<string, string[]>;
     }
   | { ok: false; error: "forbidden" }
-  | { ok: false; error: "not-found" };
+  | { ok: false; error: "not-found" }
+  | { ok: false; error: "closed" };
 
 /** What the audit log keeps: words and the record's id and name, never the input. */
 export type AuditEntry = {
@@ -80,6 +81,18 @@ export class Forbidden extends Error {
   }
 }
 
+/**
+ * Thrown by an action's work when the record has closed and can't change any
+ * more (a task past its closing day). The transaction is undone and the
+ * action returns `{ ok: false, error: "closed" }`.
+ */
+export class Closed extends Error {
+  constructor(what: string) {
+    super(`${what} has closed.`);
+    this.name = "Closed";
+  }
+}
+
 export type ActionSpec<S extends z.ZodType, T> = {
   /** Area and verb, such as "groups.rename". Stored in the audit log. */
   name: string;
@@ -109,8 +122,9 @@ export type ActionSpec<S extends z.ZodType, T> = {
   lastAdminCheck?: true;
   /**
    * The work. Runs inside the transaction; throw to undo everything. Throw
-   * `NotFound` for a record that doesn't exist, or `InvalidInput` for input
-   * that can't be done now, to refuse instead of failing.
+   * `NotFound` for a record that doesn't exist, `Closed` for one that can't
+   * change any more, or `InvalidInput` for input that can't be done now, to
+   * refuse instead of failing.
    */
   run: (ctx: { tx: Database; actor: Actor; input: z.output<S> }) => Promise<T>;
   /**
@@ -252,6 +266,7 @@ async function perform<S extends z.ZodType, T>(
   } catch (error) {
     if (error instanceof NotFound) return { ok: false, error: "not-found" };
     if (error instanceof Forbidden) return { ok: false, error: "forbidden" };
+    if (error instanceof Closed) return { ok: false, error: "closed" };
     if (error instanceof InvalidInput) {
       return {
         ok: false,

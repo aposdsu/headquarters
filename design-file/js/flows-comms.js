@@ -26,8 +26,8 @@
         // 2026-12-08: audience and link previews (Announcements › The form; Components › Link preview card)
         { label: 'For some account types only', steps: [
           st('announcement-form', { audOpen: true }, 'Who it’s for', 'Everyone is the start. The list offers Some account types and Something else….', 'Chooses <b>Some account types</b>', 'Some account types', DK),
-          st('announcement-form', { aud: 'types' }, 'Some account types', 'A checkbox per account type, Actives ticked to start: “Covers 52 members”.', 'Ticks <b>Potential New Members</b>', 'Potential New Members', DK),
-          st('announcement-form', { aud: 'types', types: 'act,pnm' }, 'Actives and PNMs', '“Covers 70 members”. The row will say “Actives, PNMs”. Something else… would open the picker for groups, positions, members and saved filters.', null, null, DK)] },
+          st('announcement-form', { aud: 'types' }, 'Some account types', 'A checkbox per account type, Actives ticked to start. Half actives, Leave of absence and Bad standing build on Actives, so they show ticked and locked: “Covers 63 members”.', 'Ticks <b>PNMs</b>', 'PNMs', DK),
+          st('announcement-form', { aud: 'types', types: 'act,pnm' }, 'PNMs, and everyone who builds on them', 'Actives shows “Included with PNMs”, and Half actives, Leave of absence and Bad standing, which are under both ticked types, show “Included with Actives and PNMs”: “Covers 84 members”. The row will say “PNMs and the types that build on them”. To leave a type out, Something else… offers groups, positions, members and saved filters.', null, null, DK)] },
         { label: 'Pasting a link', steps: [
           st('announcement-form', { lp: 'loading' }, 'A link pasted on its own line', 'A skeleton card under the text while HQ reads the page. Pasted inside a sentence, or with Shift held, it would stay a plain link.', null, null, DK),
           st('announcement-form', { lp: 'drive' }, 'Its preview card', 'The file’s name, kind and thumbnail.', 'Presses <b>Backspace</b> straight away', null, DK),
@@ -412,12 +412,12 @@
       lanes: [
         { label: 'Setting a term’s dues', steps: [
           st('money', { tab: 'dues', none: true, noFees: true }, 'No dues set yet', null, 'Taps <b>Set dues</b>, fills in the form, taps <b>Save dues</b>', 'Set dues', DK),
-          st('money-dues-form', { mode: 'new', overlay: 'confirm' }, 'Set Spring 2027 dues?', 'Lists what each account type will owe.', 'Taps <b>Set dues</b>', 'Set dues', DK),
+          st('money-dues-form', { mode: 'new', overlay: 'confirm' }, 'Set Spring 2027 dues?', 'Lists what each account type will owe, the types that follow another one under their own names.', 'Taps <b>Set dues</b>', 'Set dues', DK),
           st('money', { tab: 'dues', fresh: true, noFees: true, toast: U.toast('Saved.') }, 'Dues and fees', 'Toast: “Saved.” Each account type’s amount. Nobody has paid yet.', null, null, DK)] },
         { label: 'Changing them', steps: [
           st('money', { tab: 'dues' }, 'Dues and fees', null, 'Taps <b>Edit</b>', 'Edit', DK),
-          st('money-dues-form', {}, 'Spring 2027 dues', 'Actives changed to $90.00.', 'Taps <b>Save dues</b>', 'Save dues', o(DK, { id: 'df' })),
-          st('money-dues-form', { overlay: 'confirm' }, 'Change Spring 2027 dues?', 'Lists only what changes. Payments stay, and changed dues keep their own amount.', 'Taps <b>Change dues</b>', 'Change dues', DK)] },
+          st('money-dues-form', {}, 'Spring 2027 dues', 'Actives changed to $90.00, and Leave of absence to 0.00. Half actives and Bad standing follow Actives.', 'Taps <b>Save dues</b>', 'Save dues', o(DK, { id: 'df' })),
+          st('money-dues-form', { overlay: 'confirm' }, 'Change Spring 2027 dues?', 'Lists only what changes, including the types that follow Actives. Payments stay, and changed dues keep their own amount.', 'Taps <b>Change dues</b>', 'Change dues', DK)] },
         { label: 'Something’s missing', from: 'df', act: 'Taps <b>Save dues</b>', steps: [
           st('money-dues-form', { errors: true }, 'Fix 2 problems', 'A due date, and an amount in dollars and cents.', null, null, DK)] },
         { label: 'Turning on late fees', steps: [

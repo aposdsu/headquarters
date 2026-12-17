@@ -1,5 +1,5 @@
 {
-  "id": "03474f1f-be67-4d9d-be97-94e1708e85e3",
+  "id": "8631e3eb-5812-4060-99dc-daa07f0cc1cf",
   "prevId": "1db1640c-66fd-42e4-a30b-b59f6f610e6d",
   "version": "7",
   "dialect": "postgresql",
@@ -1035,180 +1035,6 @@
         "event_attendance_one_kind": {
           "name": "event_attendance_one_kind",
           "value": "(\"event_attendance\".\"summary\" is not null and \"event_attendance\".\"arrived\" is null and \"event_attendance\".\"left_at\" is null) or (\"event_attendance\".\"summary\" is null and \"event_attendance\".\"arrived\" is not null and \"event_attendance\".\"left_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.event_car_riders": {
-      "name": "event_car_riders",
-      "schema": "",
-      "columns": {
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "driver_id": {
-          "name": "driver_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dropped_by_id": {
-          "name": "dropped_by_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "event_car_riders_event_id_events_id_fk": {
-          "name": "event_car_riders_event_id_events_id_fk",
-          "tableFrom": "event_car_riders",
-          "tableTo": "events",
-          "columnsFrom": ["event_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_car_riders_member_id_members_id_fk": {
-          "name": "event_car_riders_member_id_members_id_fk",
-          "tableFrom": "event_car_riders",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_car_riders_dropped_by_id_members_id_fk": {
-          "name": "event_car_riders_dropped_by_id_members_id_fk",
-          "tableFrom": "event_car_riders",
-          "tableTo": "members",
-          "columnsFrom": ["dropped_by_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_car_riders_event_id_driver_id_event_cars_event_id_driver_id_fk": {
-          "name": "event_car_riders_event_id_driver_id_event_cars_event_id_driver_id_fk",
-          "tableFrom": "event_car_riders",
-          "tableTo": "event_cars",
-          "columnsFrom": ["event_id", "driver_id"],
-          "columnsTo": ["event_id", "driver_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "event_car_riders_event_id_member_id_pk": {
-          "name": "event_car_riders_event_id_member_id_pk",
-          "columns": ["event_id", "member_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "event_car_riders_seat_or_dropped": {
-          "name": "event_car_riders_seat_or_dropped",
-          "value": "(\"event_car_riders\".\"driver_id\" is null) <> (\"event_car_riders\".\"dropped_by_id\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.event_cars": {
-      "name": "event_cars",
-      "schema": "",
-      "columns": {
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "driver_id": {
-          "name": "driver_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seats": {
-          "name": "seats",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "leaving_from": {
-          "name": "leaving_from",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "leaving_at": {
-          "name": "leaving_at",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "event_cars_event_id_events_id_fk": {
-          "name": "event_cars_event_id_events_id_fk",
-          "tableFrom": "event_cars",
-          "tableTo": "events",
-          "columnsFrom": ["event_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_cars_driver_id_members_id_fk": {
-          "name": "event_cars_driver_id_members_id_fk",
-          "tableFrom": "event_cars",
-          "tableTo": "members",
-          "columnsFrom": ["driver_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "event_cars_event_id_driver_id_pk": {
-          "name": "event_cars_event_id_driver_id_pk",
-          "columns": ["event_id", "driver_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "event_cars_seats": {
-          "name": "event_cars_seats",
-          "value": "\"event_cars\".\"seats\" between 1 and 20"
-        },
-        "event_cars_leaving_at": {
-          "name": "event_cars_leaving_at",
-          "value": "\"event_cars\".\"leaving_at\" is null or \"event_cars\".\"leaving_at\" between 0 and 1439"
         }
       },
       "isRLSEnabled": false
@@ -3335,6 +3161,94 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.member_dues": {
+      "name": "member_dues",
+      "schema": "",
+      "columns": {
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "term_id": {
+          "name": "term_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_by_member_id": {
+          "name": "changed_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "member_dues_member_id_members_id_fk": {
+          "name": "member_dues_member_id_members_id_fk",
+          "tableFrom": "member_dues",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "member_dues_term_id_terms_id_fk": {
+          "name": "member_dues_term_id_terms_id_fk",
+          "tableFrom": "member_dues",
+          "tableTo": "terms",
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "member_dues_changed_by_member_id_members_id_fk": {
+          "name": "member_dues_changed_by_member_id_members_id_fk",
+          "tableFrom": "member_dues",
+          "tableTo": "members",
+          "columnsFrom": ["changed_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "member_dues_member_id_term_id_pk": {
+          "name": "member_dues_member_id_term_id_pk",
+          "columns": ["member_id", "term_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "member_dues_cents": {
+          "name": "member_dues_cents",
+          "value": "\"member_dues\".\"cents\" >= 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.member_event_copies": {

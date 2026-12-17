@@ -145,14 +145,23 @@ export function NotificationChoices({
                     {CHANNELS.map((channel) => (
                       <td key={channel} className={CHANNEL_COLUMN}>
                         <span className="flex justify-center">
-                          <Checkbox
-                            label={`${row.label}, ${CHANNEL_LABELS[channel]}`}
-                            checked={choices[row.id][channel]}
-                            disabled={!online}
-                            onCheckedChange={(on) =>
-                              void change(row.id, channel, on)
-                            }
-                          />
+                          {channel === "push" && "emailOnly" in row ? (
+                            <span
+                              aria-label="Not available"
+                              className="text-fg-muted"
+                            >
+                              –
+                            </span>
+                          ) : (
+                            <Checkbox
+                              label={`${row.label}, ${CHANNEL_LABELS[channel]}`}
+                              checked={choices[row.id][channel]}
+                              disabled={!online}
+                              onCheckedChange={(on) =>
+                                void change(row.id, channel, on)
+                              }
+                            />
+                          )}
                         </span>
                       </td>
                     ))}

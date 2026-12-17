@@ -1,0 +1,158 @@
+"use client";
+
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox";
+import { StatusLabel } from "@/components/ui/status-label";
+import { TYPE } from "@/components/ui/type";
+import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { cn, within15s } from "@/lib/utils";
+import type { TaskState } from "@/server/tasks";
+import { tick, untick } from "./actions";
+import { STATE_LABEL } from "./state-label";
+
+// The Tasks section of Requirements: To do, Done and Closed, each a box of
+// task rows. A row's checkbox ticks the task off at once, with Undo; the rest
+// of the row opens the task.
+
+export type TaskRowView = {
+  id: string;
+  title: string;
+  /** "Due Fri, Mar 19". */
+  meta: string;
+  state: TaskState;
+};
+
+type TabValue = "todo" | "done" | "closed";
+
+const EMPTY: Record<TabValue, string> = {
+  todo: "No tasks right now.",
+  done: "Nothing done yet this term.",
+  closed: "No closed tasks.",
+};
+
+// Placeholder copy, not yet worded by the designer.
+const FAILED = "Couldn't change the task. Try again.";
+const CLOSED = "This task has closed, so it can't be changed.";
+
+export function TaskTabs({
+  tasks,
+}: {
+  tasks: Record<TabValue, TaskRowView[]>;
+}) {
+  const [tab, setTab] = useState<TabValue>("todo");
+  // A tick shows at once; the page's fresh lists replace it once it's saved.
+  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+
+  async function change(task: TaskRowView, done: boolean, undo = false) {
+    setTicked((t) => ({ ...t, [task.id]: done }));
+    try {
+      const result = await within15s((done ? tick : untick)({ id: task.id }));
+      if (!result.ok) {
+        toast.error(result.error === "closed" ? CLOSED : FAILED);
+      } else if (done && !undo) {
+        toast.success("Marked done.", {
+          duration: 8000,
+          action: {
+            label: "Undo",
+            onClick: () => void change(task, false, true),
+          },
+        });
+      }
+    } catch {
+      toast.error(FAILED);
+    }
+    setTicked((t) => {
+      const rest = { ...t };
+      delete rest[task.id];
+      return rest;
+    });
+  }
+
+  const rows = tasks[tab];
+  return (
+    <>
+      <UnderlineTabs
+        label="Tasks"
+        tabs={[
+          { value: "todo", label: "To do", count: tasks.todo.length },
+          { value: "done", label: "Done", count: tasks.done.length },
+          { value: "closed", label: "Closed", count: tasks.closed.length },
+        ]}
+        value={tab}
+        onChange={setTab}
+        className="mb-4 border-b border-border-default"
+      />
+      <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
+        {rows.length === 0 ? (
+          <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
+            {EMPTY[tab]}
+          </li>
+        ) : (
+          rows.map((t) => (
+            <TaskRow
+              key={t.id}
+              task={t}
+              lead={
+                <Checkbox
+                  label={t.title}
+                  checked={ticked[t.id] ?? t.state === "done"}
+                  onCheckedChange={(done) => void change(t, done)}
+                  disabled={t.state === "closed"}
+                />
+              }
+            />
+          ))
+        )}
+      </ul>
+    </>
+  );
+}
+
+/** One task row: its lead, then a link to the task with the title, metadata and status. */
+export function TaskRow({
+  task,
+  lead,
+  href = `/tasks/${task.id}`,
+}: {
+  task: TaskRowView;
+  lead: React.ReactNode;
+  href?: string;
+}) {
+  const label = STATE_LABEL[task.state];
+  return (
+    <li className="flex items-start gap-3 border-border-muted pl-4 not-first:border-t">
+      <span className="flex h-11 w-5 shrink-0 items-center justify-center lg:h-12">
+        {lead}
+      </span>
+      {/* One status label: on its own line under the metadata on phones, on
+          the right from tablets up. */}
+      <Link
+        href={href}
+        prefetch={false}
+        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4 hover:bg-control-hover md:grid-cols-[minmax(0,1fr)_auto_auto]"
+      >
+        <span className="col-start-1 row-start-1 min-w-0">
+          <span className={cn("block", TYPE.itemTitle)}>{task.title}</span>
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {task.meta}
+          </span>
+        </span>
+        {label && (
+          <StatusLabel
+            variant={label.variant}
+            className="col-start-1 row-start-2 mt-2 justify-self-start md:col-start-2 md:row-start-1 md:mt-0"
+          >
+            {label.text}
+          </StatusLabel>
+        )}
+        <ChevronRight
+          aria-hidden
+          className="col-start-2 row-span-2 row-start-1 size-4 text-fg-muted md:col-start-3 md:row-span-1"
+        />
+      </Link>
+    </li>
+  );
+}

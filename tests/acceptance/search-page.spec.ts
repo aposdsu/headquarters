@@ -1,5 +1,9 @@
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { getDb } from "../../server/db/index.ts";
+import { calendars } from "../../server/db/schema.ts";
+import { test, expect, checkAccessibility } from "../support/test";
+import { makeAudienceEvent } from "./events-helpers";
+import { tag } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { choice, EMAIL_DOMAIN, recordResponses } from "./search-helpers";
 
@@ -114,4 +118,53 @@ test("Confirm the Search page sends no other member's email address to the brows
     .split(/[\s"'<>,\\]+/)
     .filter((w) => w.endsWith(EMAIL_DOMAIN) && w !== SEEDED.plain);
   expect(others, "other members' emails in responses").toEqual([]);
+});
+
+test("Confirm choosing a calendar shows a chip named by its visible text followed by ', remove', the page passes axe with the chip showing, and pressing the chip removes the filter", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const [rush] = await getDb()
+    .insert(calendars)
+    .values({ name: `Rush ${t}`, color: "blue" })
+    .returning({ id: calendars.id });
+  await makeAudienceEvent({
+    title: `On Rush ${t}`,
+    calendarId: rush!.id,
+    whoCanSee: "everyone",
+  });
+  await makeAudienceEvent({ title: `Plain ${t}`, whoCanSee: "everyone" });
+  const results = page.getByRole("main");
+  const onRush = results.getByRole("link", {
+    name: new RegExp(`On Rush ${t}`),
+  });
+  const plain = results.getByRole("link", { name: new RegExp(`Plain ${t}`) });
+
+  await signIn(context, SEEDED.plain);
+  await page.goto(`/search?q=${t}&types=events`);
+  await expect(onRush).toBeVisible();
+  await expect(plain).toBeVisible();
+
+  await showFilters(page);
+  await page
+    .getByRole("combobox", { name: "Calendar" })
+    .selectOption({ label: `Rush ${t}` });
+  if (isPhone(page)) await page.keyboard.press("Escape");
+
+  const chip = results.getByRole("button", {
+    name: `Calendar Rush ${t}, remove`,
+    exact: true,
+  });
+  await expect(chip).toBeVisible();
+  await expect(chip).toContainText(`Calendar Rush ${t}`);
+  await expect(onRush).toBeVisible();
+  await expect(plain).toHaveCount(0);
+  await checkAccessibility(page);
+  await shot(page, testInfo, "calendar-chip");
+
+  await click(chip);
+  await expect(chip).toHaveCount(0);
+  await expect(page).not.toHaveURL(/calendar=/);
+  await expect(plain).toBeVisible();
 });

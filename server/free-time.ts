@@ -13,6 +13,7 @@ import {
   notExists,
 } from "drizzle-orm";
 import { z } from "zod";
+import { FIRST_HOUR, heatStep, SLOTS } from "../lib/heat.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
@@ -39,9 +40,7 @@ import { can, loadAccess } from "./permissions/check.ts";
 // a week, how many of the chosen people are free, from those who connected a
 // Google Calendar. Counts only: nothing here returns a member or an event.
 
-/** The 32 half hours the map shows, 7:00 AM to 11:00 PM. */
-export const SLOTS = 32;
-const FIRST_HOUR = 7;
+export { heatStep, SLOTS };
 
 export type Audience = {
   accountTypeIds: string[];
@@ -246,13 +245,16 @@ export async function getFreeTime(
   };
 }
 
-async function countFree(
+export async function countFree(
   db: Database,
   connectedIds: string[],
   weekStart: string,
   timeZone: string,
 ): Promise<Cell[]> {
-  const base = new TZDate(`${weekStart}T00:00:00`, timeZone);
+  // Built from its parts: a date-time string is read in the server's own zone,
+  // which on a UTC host puts midnight a day early in a zone west of UTC.
+  const [year, month, dayOfMonth] = weekStart.split("-").map(Number);
+  const base = new TZDate(year, month - 1, dayOfMonth, timeZone);
   const weekEnd = addDays(base, 7);
   const busy = connectedIds.length
     ? await db
@@ -319,14 +321,4 @@ async function countFree(
     }
   }
   return cells;
-}
-
-/** The heat step for a cell: 0 nobody free, 4 at least 75% free. */
-export function heatStep(free: number, connected: number): 0 | 1 | 2 | 3 | 4 {
-  if (free <= 0 || connected <= 0) return 0;
-  const share = free / connected;
-  if (share < 0.25) return 1;
-  if (share < 0.5) return 2;
-  if (share < 0.75) return 3;
-  return 4;
 }

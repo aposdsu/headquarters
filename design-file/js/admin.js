@@ -248,20 +248,30 @@
   // The Graduation order page is this group, opened at its section.
   S.stages = function (ctx, st) { st = st || {}; return S.chTypes(ctx, { stageMenu: st.menu, stageAdded: st.added, toast: st.toast }); };
   // An account type. st.mode: new | edit ; st.id: active (to start) | pledge | associate | alumni | honorary ; st.err: loop | name ; st.overlay: refuse | builds | delete
-  var TYPE = { active: ['Active', 'Actives', 'Potential New Member'], pledge: ['Potential New Member', 'PNMs', 'Nothing'], associate: ['Associate', 'Associates', 'Potential New Member'], alumni: ['Alumni', 'Alumni', 'Nothing'], honorary: ['Honorary', 'Honorary members', 'Nothing'] };
-  var DEL_OF = { active: 'refuse', pledge: 'builds', associate: 'delete', alumni: 'refuse', honorary: 'delete' };
+  var TYPE = { active: ['Active', 'Actives', 'Potential New Member'], pledge: ['Potential New Member', 'PNMs', 'Nothing'], associate: ['Associate', 'Associates', 'Potential New Member'], half: ['Half active', 'Half actives', 'Active'], alumni: ['Alumni', 'Alumni', 'Nothing'], honorary: ['Honorary', 'Honorary members', 'Nothing'] };
+  // What a type inherits: everything set for the type it builds on and the types that one builds on (Chapter settings › Account types › Builds on).
+  function chainOf(parent) { var out = [], n = parent; while (n && n !== 'Nothing') { out.push(n); var t = TYPES0.filter(function (x) { return x[0] === n; })[0]; n = t && t[2] ? t[2] : ''; } return out; }
+  function chainLine(parent) {
+    var c = chainOf(parent); if (!c.length) return '';
+    var names = c.length > 1 ? c.slice(0, -1).join(', ') + ' and ' + c[c.length - 1] : c[0];
+    return '<p class="t-small muted ad-chain" style="margin-top:8px">Also gets everything set for ' + esc(names) + ': ' + (c.length > 1 ? 'their' : 'its') + ' roles, required amounts, dues amounts, and what’s meant for ' + (c.length > 1 ? 'them' : 'it') + ', like announcements, tasks, events and calendars.</p>';
+  }
+  var DEL_OF = { active: 'refuse', pledge: 'builds', associate: 'delete', half: 'delete', alumni: 'refuse', honorary: 'delete' };
   S.chType = function (ctx, st) {
     st = st || {};
     var isNew = st.mode === 'new', e = st.err;
     var id = TYPE[st.id] ? st.id : e === 'loop' ? 'pledge' : 'active', ty = TYPE[id];
-    var builds = e === 'loop' ? 'Active' : isNew ? 'Nothing' : ty[2];
+    var builds = e === 'loop' ? 'Active' : st.builds ? st.builds : isNew ? 'Nothing' : ty[2];
     var form = U.field({ label: 'Name', inp: { value: isNew ? (e === 'name' ? 'Active' : '') : ty[0], state: e === 'name' ? 'error' : isNew ? 'focus' : '' }, err: e === 'name' ? 'There’s already an account type called Active.' : null }) +
       U.field({ label: 'Name for more than one', hint: 'For the roster’s tabs.', inp: { value: isNew ? (e === 'name' ? 'Actives' : '') : ty[1] } }) +
-      U.field({ label: 'Builds on', hint: 'Members of this type also get every role given to the type it builds on.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Potential New Member already, so Potential New Member can’t build on Active. Choose another type.' : null }) +
-      (builds === 'Potential New Member' && !e ? '<p class="t-small muted" style="margin-top:8px">Also gets roles given to Potential New Member.</p>' : '');
+      U.field({ label: 'Builds on', hint: 'Gets everything the type it builds on has. You can change an amount for this type, but nothing can be taken away.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Potential New Member already, so Potential New Member can’t build on Active. Choose another type.' : null }) +
+      (e ? '' : chainLine(builds));
     var b = saveBtns(ctx, isNew ? 'Create account type' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-types', isNew ? 'rsm:ch-types:added=true|toast=Account type created.' : 'rsm:ch-types:toast=Saved.');
     var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + DEL_OF[id] }) + '</div>';
-    var overlay = st.overlay ? typeDelete(ctx, st.overlay === 'refuse' ? (id === 'alumni' ? 'alumni' : 'active') : st.overlay === 'builds' ? 'pledge' : id === 'honorary' ? 'honorary' : 'associate') : '';
+    // Changing what a saved type builds on: the confirmation names what changes for its members (st.overlay: changes).
+    var change = confirmIt(ctx, { green: true, title: 'Change what ' + ty[0] + ' builds on?', text: 'Its 3 members get what Active has instead of what Potential New Member has. Amounts set for ' + esc(ty[0]) + ' itself stay.', go: 'Save changes', act: 'rsm:ch-types:overlay=|toast=Saved.',
+      extra: '<div style="margin-top:16px">' + U.box({ body: ['Required amounts: Service 10h → 15h', 'Dues: $120.00 → $85.00', 'Roles: 1 added, 1 no longer given', 'What’s meant for them: 4 announcements, 2 calendars'].map(function (r) { return U.row({ title: esc(r) }); }).join('') }) + '</div>' });
+    var overlay = st.overlay === 'changes' ? change : st.overlay ? typeDelete(ctx, st.overlay === 'refuse' ? (id === 'alumni' ? 'alumni' : 'active') : st.overlay === 'builds' ? 'pledge' : id === 'honorary' ? 'honorary' : 'associate') : '';
     return frame(ctx, CH, 'types', isNew ? 'New account type' : ty[0], '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
   };
 
@@ -475,7 +485,7 @@
       var tr = st.loading ? [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:80%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:' + [85, 60, 75, 55, 70][i - 1] + '%"></span></td><td><span class="skel" style="width:60%"></span></td></tr>'; }).join('')
         : rows.map(function (a) { var w = auditWho(a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + (a[6] ? 'Deleted' : esc(a[3])) + '</div></td></tr>'; }).join('');
       body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr><th style="width:150px">When</th><th style="width:180px">Who</th><th>What</th><th style="width:220px">Record</th></tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
-        (st.loading ? '' : U.pager({ total: st.filtered ? 38 : 2184 }));
+        (st.loading ? '' : U.pager({ total: st.filtered ? 38 : 2184, noAll: true }));
     } else {
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
         // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
@@ -730,7 +740,7 @@
   /* ================= Stored files (system admin) (DESIGN.md › Stored files (system admin), 2026-12-08) =================
      Every file HQ keeps in Cloudflare R2, with its record. /system/files; the demo's address is #demo/sys:files.
      State (S.rs['stored-files']): q (search) ; kind ; status (use | unused | norec) ; before (Uploaded before, 2027-03-dd) ; showDel ;
-     sort, dir ; sel (selected ids, a comma list) ; gone (ids deleted here, a comma list) ; more (phones: the rest of the rows) ;
+     sort, dir ; sel (selected ids, a comma list) ; gone (ids deleted here, a comma list) ; more (phones and tablets: 100 rows, not 50) ;
      overlay: filter | sort | menu | del1 | delN ; fo (the Filter panel's open list: kind | status | before) ; mon (the month calendar,
      0 = March 2027) ; who (the row whose … menu or confirmation is open) ; tip (the row whose disabled checkbox shows its tooltip) ;
      busy (Deleting…) ; empty (nothing stored yet) ; loading. */
@@ -929,10 +939,10 @@
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="' + act + '">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var chips = (st.kind ? chip('Kind', SF_KIND[st.kind][1], 'rsm:' + SF + ':kind=|sel=') : '') + (st.status ? chip('Status', SF_STATUS[st.status][1], 'rsm:' + SF + ':status=|sel=') : '') + (st.before ? chip('Uploaded before', sfDay(st.before), 'rsm:' + SF + ':before=|sel=') : '');
     if (chips) chips = '<div class="chips">' + chips + '<a href="#" data-act="' + SF_CLEAR + '">Clear filters</a></div>';
-    // The rows: all that match, sorted; a page of them on tablet and desktop (Rows per page, with All), 20 then Show more on phones.
+    // The rows: all that match, sorted; a page of them on desktop (Rows per page: 25, 50 or 100, no All), 50 then Show 50 more on phones and tablets.
     var all = sfRows(st), flagged = !!(nf || st.q);
-    var g = window.HQ_PG || {}, per = g.per === 'All' ? Infinity : +(g.per || 50);
-    var rows = p ? (st.more ? all : all.slice(0, 20)) : all.slice(0, per);
+    var g = window.HQ_PG || {}, per = g.per === 'All' ? 100 : +(g.per || 50);
+    var rows = rowsView ? all.slice(0, st.more ? 100 : 50) : all.slice(0, per);
     var sel = sfList(st.sel).filter(function (id) { var f = sfFile(id); return f && !sfGone(st, f) && !sfLock(f); });
     var pick = rows.filter(function (f) { return !sfGone(st, f) && !sfLock(f); }).map(function (f) { return f[0]; });
     var pageSel = pick.length && pick.every(function (id) { return sel.indexOf(id) >= 0; });
@@ -970,7 +980,8 @@
     else headH = '<h2 class="t-section">' + sfPl(count, 'file', 'files').replace(/^\d+/, function (x) { return (+x).toLocaleString('en-US'); }) + '</h2><div class="aside">' + U.check(!!st.showDel, 'Show deleted', null, 'rsm:' + SF + ':showDel=' + !st.showDel + '|sel=') + '</div>';
     var menuOpen = st.overlay === 'menu';
     var box = '<section class="box sf-box' + (menuOpen || st.tip ? ' ad-open' : '') + '"><div class="box-h"' + (sel.length ? ' style="padding:0"' : '') + '>' + headH + '</div>' + body + '</section>';
-    var pager = !all.length || st.loading ? '' : !p ? U.pager({ total: flagged || st.kind ? count : tot.n }) : U.showMore({ shown: st.more ? all.length : Math.min(20, all.length), total: all.length, step: 20, act: 'rs:' + SF + ':more:true' });
+    var pgTotal = flagged || st.kind ? count : tot.n;
+    var pager = !all.length || st.loading ? '' : d ? U.pager({ total: pgTotal, noAll: true }) : U.showMore({ shown: Math.min(st.more ? 100 : 50, pgTotal), total: pgTotal, act: 'rs:' + SF + ':more:true' });
     // Overlays: phones get the Filter and Sort sheets and the confirmations. A popover or menu open on the page closes on a click
     // outside it (the listener below), as the officer table's do.
     var overlay = '';

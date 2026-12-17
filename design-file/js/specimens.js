@@ -78,7 +78,8 @@ window.SPEC = (function () {
     var so = { name: 'Chapter meetings', status: 'pace', pct: 75, done: '3 of 4 so far (75%)', need: '3 needed by now', aria: '75%, on pace' };
     return grid([cell('On pace, Behind (the member’s own)', U.box({ title: 'My progress', aside: '3 on pace · <span class="danger-text strong">1 behind</span>', body: D.progress.map(U.progRow).join('') }), 440),
       cell('Met, Can’t meet, excused events, no target', U.box({ title: 'Progress', body: D.progressOther.map(U.progRow).join('') }), 440),
-      cell('“The so far view” changes only the left figure', U.box({ body: U.progRow(so) }), 440)]);
+      cell('“The so far view” changes only the left figure', U.box({ body: U.progRow(so) }), 440),
+      cell('A requirement set to 0 (the member’s account type overrides it): Met, nothing done, credit anyway, a percentage', U.box({ title: 'Progress', body: [D.progressZero.none, D.progressZero.credit, D.progressZero.pct].map(U.progRow).join('') }), 440)]);
   };
 
   C.meter = function (ctx) {
@@ -142,9 +143,10 @@ window.SPEC = (function () {
   };
 
   C.chosen = function (ctx) {
-    var list = U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · 18 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Service committee', meta: 'Group · 6 members' }) + U.chosen({ lead: U.av(D.member('pr'), 32), name: 'Priya Raman', meta: 'Member' });
+    var inc = U.atInclude('pnm'), incNote = 'To leave a type out, choose groups or members instead.';
+    var list = U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · ' + U.atMembers(U.atCount('pnm')), meta2: 'Includes ' + U.atNames(inc, 3) }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · ' + U.atMembers(U.atCount('act')), meta2: 'Included with PNMs' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Service committee', meta: 'Group · 6 members' }) + U.chosen({ lead: U.av(D.member('pr'), 32), name: 'Priya Raman', meta: 'Member' });
     var emails = U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'advisor@example.edu', meta: 'Email' }) + '<div class="chosen"><span class="av sq s32" style="background:var(--danger-muted);color:var(--danger-fg)">' + I('circle-alert', 16) + '</span><div class="row-main"><div class="row-title">jordan.lee@example</div><div class="f-err" style="margin-top:0">Not an email address.</div></div>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove jordan.lee@example' }) + '</div>';
-    return grid([cell('Chosen list with audience count', U.input({ icon: 'search', ph: 'Search people, groups and positions' }) + '<div class="box" style="margin-top:8px">' + list + '</div><div class="t-small muted" style="margin-top:8px">Covers 23 members</div>', 420),
+    return grid([cell('Chosen list with audience count', U.input({ icon: 'search', ph: 'Search people, groups and positions' }) + '<div class="box" style="margin-top:8px">' + list + '</div><div class="t-small muted" style="margin-top:8px">Covers ' + U.atCovers(['pnm']) + ' members. ' + incNote + '</div>', 420),
       cell('Long list: after 10 rows', '<div class="box">' + list + '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show 4 more</div></a></div>', 420),
       cell('Several email addresses, with a wrong one', '<div class="field"><div class="f-label">Share with</div><div style="display:flex;gap:8px">' + U.input({ ph: 'name@example.com' }) + U.btn('Add') + '</div></div><div class="box" style="margin-top:8px">' + emails + '</div>', 420),
       cell('Empty: no box, only the field', U.input({ icon: 'search', ph: 'Search members' }), 420)]);
@@ -152,8 +154,8 @@ window.SPEC = (function () {
 
   C.picker = function (ctx) {
     var d = isD(ctx), sz = d ? 24 : 32;
-    var r = function (lead, nm, meta, chk) { return '<div class="pick-row" role="option">' + (chk != null ? '<span class="cb' + (chk ? ' on' : '') + '">' + (chk ? I('check', 16) : '') + '</span>' : '') + lead + '<div style="min-width:0">' + (d ? '<span class="nm">' + nm + '</span> <span class="t-small muted">' + meta + '</span>' : '<div class="nm">' + nm + '</div><div class="t-small muted">' + meta + '</div>') + '</div></div>'; };
-    var results = '<div class="pick-h">Saved filters</div>' + r(U.av(null, sz, { icon: 'bookmark' }), 'Behind on service', '9 members', false) + '<div class="pick-h">Account types</div>' + r(U.av(null, sz, { icon: 'users' }), 'PNMs', '18 members', true) +
+    var r = function (lead, nm, meta, chk, lock) { return '<div class="pick-row' + (lock ? ' locked' : '') + '" role="option"' + (lock ? ' aria-disabled="true"' : '') + '>' + (chk != null ? '<span class="cb' + (chk ? ' on' : '') + '">' + (chk ? I('check', 16) : '') + '</span>' : '') + lead + '<div style="min-width:0">' + (d ? '<span class="nm">' + nm + '</span> <span class="t-small muted">' + meta + '</span>' : '<div class="nm">' + nm + '</div><div class="t-small muted">' + meta + '</div>') + '</div></div>'; };
+    var results = '<div class="pick-h">Saved filters</div>' + r(U.av(null, sz, { icon: 'bookmark' }), 'Behind on service', '9 members', false) + '<div class="pick-h">Account types</div>' + r(U.av(null, sz, { icon: 'users' }), 'PNMs', U.atMembers(U.atCount('pnm')) + ' · includes ' + U.atInclude('pnm')[0][2] + ' and ' + (U.atInclude('pnm').length - 1) + ' more', true) + r(U.av(null, sz, { icon: 'users' }), 'Actives', 'Included with PNMs', true, true) + r(U.av(null, sz, { icon: 'users' }), 'Alumni', U.atMembers(U.atCount('alu')), false) +
       '<div class="pick-h">Groups</div>' + r(U.av(null, sz, { icon: 'users' }), 'Service committee', '6 members', true) + '<div class="pick-h">Positions</div>' + r(U.av(null, sz, { icon: 'briefcase' }), 'VP Service', 'Executive board · 1 holder', false) +
       '<div class="pick-h">Members</div>' + r(U.av(D.member('pr'), sz), 'Priya Raman <span class="t-small muted" style="font-weight:400">she/her</span>', 'Active', true) + r(U.av(D.member('lp'), sz), 'Liam Patel <span class="t-small muted" style="font-weight:400">he/him</span>', 'Potential New Member · Spring 2027', false);
     var tab = ctx.size === 'tablet';

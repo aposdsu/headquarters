@@ -58,6 +58,7 @@ export const NOTIFICATION_ICONS = [
   "circle-check",
   "clipboard-list",
   "clock",
+  "folder",
   "inbox",
   "list-checks",
   "map-pin",

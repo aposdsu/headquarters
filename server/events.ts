@@ -72,6 +72,12 @@ export type EventDetail = {
   seriesId: string | null;
   /** This date of a series was changed on its own. */
   changedAlone: boolean;
+  /** Who cancelled it, when and what they told everyone; null while it's on. */
+  cancelled: {
+    at: Date;
+    byId: string | null;
+    message: string | null;
+  } | null;
   whoCanSee: "everyone" | EventAudience;
   whoCanSignUp: "everyone-who-can-see" | EventAudience;
   organiserId: string | null;
@@ -82,6 +88,8 @@ export type EventDetail = {
   signedUpIds: string[];
   /** Everyone who ever signed up, cancelled included, in the order they did. */
   signUps: SignUp[];
+  /** Spots in use against the attendance limit: members signed up, and guests. */
+  spotsTaken: number;
   /** Room for this many volunteer chairs; null when members can't volunteer. */
   volunteerChairs: number | null;
   attendanceLimit: number | null;
@@ -158,6 +166,9 @@ export async function getEvent(
         main: kind === "attending" && c.position === 0,
       }));
   const attendCredit = rows("attending");
+  const signedUpIds = signUps
+    .filter((s) => !s.cancelledAt)
+    .map((s) => s.memberId);
   const mainRequirementId =
     attendCredit.find((c) => c.main)?.requirementId ?? null;
   const [mainCalendar] =
@@ -176,12 +187,21 @@ export async function getEvent(
     repeat: series?.repeat ?? "none",
     seriesId: event.seriesId,
     changedAlone: event.changedAlone,
+    cancelled: event.cancelledAt
+      ? {
+          at: event.cancelledAt,
+          byId: event.cancelledByMemberId,
+          message: event.cancelMessage,
+        }
+      : null,
     whoCanSee: event.whoCanSee ?? "everyone",
     whoCanSignUp: event.whoCanSignUp ?? "everyone-who-can-see",
     organiserId: event.organiserMemberId,
     chairIds: chairs.map((c) => c.memberId),
     volunteerIds: chairs.filter((c) => c.volunteered).map((c) => c.memberId),
-    signedUpIds: signUps.filter((s) => !s.cancelledAt).map((s) => s.memberId),
+    signedUpIds,
+    // Guests join this count once they can be added.
+    spotsTaken: countSpots(signedUpIds.length, []),
     signUps: signUps.map((s) => ({
       memberId: s.memberId,
       note: s.note,
@@ -217,6 +237,9 @@ export async function getEvent(
     driverCredit: rows("driving"),
   };
 }
+
+/** Put in the `where` of anything that adds up events: a cancelled one never counts. */
+export const countsTowardProgress = isNull(events.cancelledAt);
 
 /** How many events a series has and when its last one starts. */
 export async function seriesSummary(
@@ -261,6 +284,26 @@ export function signUpWindow(
     return { state: "not-open", opensAt: event.signUpsOpenAt };
   }
   return { state: "open", locksAt };
+}
+
+/**
+ * Spots in use: every member signed up and every guest, except a guest who
+ * has answered "No".
+ */
+export function countSpots(
+  signedUp: number,
+  guests: { declined: boolean }[],
+): number {
+  return signedUp + guests.filter((g) => !g.declined).length;
+}
+
+/** Whether the attendance limit is reached. With no limit, never. */
+export function isFull(
+  event: Pick<EventDetail, "attendanceLimit" | "spotsTaken">,
+): boolean {
+  return (
+    event.attendanceLimit !== null && event.spotsTaken >= event.attendanceLimit
+  );
 }
 
 /** Whether a member's account type, a group or a position this term is in the audience. */

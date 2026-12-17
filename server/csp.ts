@@ -1,4 +1,8 @@
-import { googleConsentOrigin } from "./google/urls.ts";
+import {
+  googleConsentOrigin,
+  googleFrameOrigins,
+  googleScriptOrigins,
+} from "./google/urls.ts";
 
 // HQ's content security policy: pages may load only from HQ itself,
 // PostHog's US addresses, R2 and Google's permission screen. A page that
@@ -23,18 +27,24 @@ const R2 =
 // tests that's the fake Google instead.
 const GOOGLE_CONSENT = googleConsentOrigin();
 
+// Google's file picker for shared files: its scripts, its sign-in window and
+// the picker's own frame. In end-to-end tests that's the fake Google instead.
+const PICKER_SCRIPTS = googleScriptOrigins();
+const PICKER_FRAMES = googleFrameOrigins();
+
 // React needs eval in development only, to rebuild server errors' stacks.
 const DEV_EVAL = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
 
 const POLICY = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' ${POSTHOG_ASSETS}${DEV_EVAL}`,
+  `script-src 'self' 'unsafe-inline' ${POSTHOG_ASSETS} ${PICKER_SCRIPTS}${DEV_EVAL}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' blob: data: ${R2}`,
   "font-src 'self'",
   `connect-src 'self' ${POSTHOG} ${POSTHOG_ASSETS} ${R2}`,
   // Session recording compresses in a worker it starts from a blob.
   "worker-src 'self' blob:",
+  `frame-src 'self' ${PICKER_FRAMES}`,
   "object-src 'none'",
   "base-uri 'self'",
   `form-action 'self' ${GOOGLE_CONSENT}`,

@@ -10,6 +10,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { listAnnouncements } from "./announcements.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
@@ -53,8 +54,22 @@ import type { Permission } from "./permissions/list.ts";
 // every count, holds only what that member may see. Rows carry only what a
 // result shows; never an email, even when the search matched one.
 
-export const SEARCH_TYPES = ["members", "groups", "events", "pages"] as const;
+export const SEARCH_TYPES = [
+  "members",
+  "groups",
+  "events",
+  "pages",
+  "announcements",
+] as const;
 export type SearchType = (typeof SEARCH_TYPES)[number];
+
+/** What Search looks in to start: announcements only when asked. */
+export const DEFAULT_TYPES: readonly SearchType[] = [
+  "members",
+  "groups",
+  "events",
+  "pages",
+];
 
 export const SORTS = ["best", "newest", "oldest", "az"] as const;
 export type Sort = (typeof SORTS)[number];
@@ -118,6 +133,10 @@ export async function search(
         ? findEvents(db, access, text, date, calendar)
         : [],
     pages: () => findPages(db, access, text),
+    announcements: async () =>
+      (await isOn(db, "announcements", access))
+        ? findAnnouncements(db, access, text)
+        : [],
   };
   return Promise.all(
     SEARCH_TYPES.filter((t) => types.includes(t)).map(async (type) => {
@@ -168,6 +187,31 @@ function order(found: Found[], text: string, sort: Sort): Found[] {
     oldest: byDate(1),
   }[sort];
   return [...found].sort(compare);
+}
+
+/** The announcements this member may read whose text, poster or audience matches. */
+async function findAnnouncements(
+  db: Database,
+  access: Access,
+  text: string,
+): Promise<Found[]> {
+  const [{ timeZone }, found] = await Promise.all([
+    getChapterSettings(db),
+    listAnnouncements(db, access.memberId, { search: text }),
+  ]);
+  return found.map((a) => {
+    const postedAt = new Date(a.postedAt!);
+    const firstLine = a.text.split("\n")[0]!;
+    return {
+      key: `announcement:${a.id}`,
+      label: firstLine.length > 80 ? `${firstLine.slice(0, 80)}…` : firstLine,
+      href: `/announcements#announcement-${a.id}`,
+      detail: `${a.poster.name} · ${formatChapterTime(postedAt, timeZone, "EEE, MMM d")}`,
+      icon: "megaphone",
+      words: [a.text],
+      date: postedAt,
+    };
+  });
 }
 
 /** Matches the text anywhere, with Postgres's wildcards taken literally. */

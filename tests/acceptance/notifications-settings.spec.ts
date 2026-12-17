@@ -185,6 +185,77 @@ test("Confirm An event you signed up for is deleted is in the Events group with 
   await shot(page, info, "event-deleted-in-events");
 });
 
+// The Sunday email of the coming week's events: email only, so its Push column
+// holds a dash instead of a checkbox.
+const WEEKLY = "This week's events";
+const weeklyEmail = (page: Page) =>
+  page.getByRole("checkbox", { name: `${WEEKLY}, Email`, exact: true });
+
+test("Confirm This week's events is the last row of Events, email only and on to start, with its second line", async ({
+  context,
+  page,
+}, info) => {
+  const m = await makeMember();
+  await signIn(context, m.email);
+  await open(page);
+
+  await expect(
+    page.getByText(
+      "Every Sunday at 6:00 PM, the events you can sign up for in the coming week.",
+    ),
+  ).toBeVisible();
+  await expect(weeklyEmail(page)).toBeChecked();
+  await expect(weeklyEmail(page)).toBeEnabled();
+  await expect(
+    page.getByRole("checkbox", { name: `${WEEKLY}, Push`, exact: true }),
+  ).toHaveCount(0);
+
+  const top = async (y: ReturnType<typeof box>) => (await y.boundingBox())!.y;
+  const weekly = await top(weeklyEmail(page));
+  expect(weekly).toBeGreaterThan(await top(box(page, DELETED, "Push")));
+  expect(weekly).toBeGreaterThan(
+    await top(
+      box(
+        page,
+        ["Your sign-up is confirmed, or a spot opens for you", true, false],
+        "Push",
+      ),
+    ),
+  );
+  expect(weekly).toBeLessThan(await top(group(page, "Progress")));
+  expect((await choices(m))["weekly-events"]).toEqual({
+    push: false,
+    email: true,
+  });
+  await shot(page, info, "this-weeks-events-row");
+});
+
+test("Confirm turning This week's events off is saved and stays off after a reload", async ({
+  context,
+  page,
+}) => {
+  const m = await makeMember();
+  await signIn(context, m.email);
+  await open(page);
+
+  await click(weeklyEmail(page));
+  await expect(weeklyEmail(page)).not.toBeChecked();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => (await choices(m))["weekly-events"])
+    .toEqual({ push: false, email: false });
+
+  await page.reload();
+  await expect(weeklyEmail(page)).not.toBeChecked();
+  await expect(box(page, MOVED, "Email")).toBeChecked();
+
+  await click(weeklyEmail(page));
+  await expect(weeklyEmail(page)).toBeChecked();
+  await expect
+    .poll(async () => (await choices(m))["weekly-events"])
+    .toEqual({ push: false, email: true });
+});
+
 test("Confirm push and email can be turned off for cancellations and money and on for others, it is saved, and the notification still shows in HQ with no email", async ({
   context,
   page,

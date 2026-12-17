@@ -1,7 +1,7 @@
 "use client";
 
 import { addDays, format, parse as parseDate } from "date-fns";
-import { CalendarX, Plus, Trash2, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -35,6 +35,7 @@ import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Select } from "@/components/ui/select";
+import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TimePicker, type TimeOption } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
@@ -63,8 +64,10 @@ import {
   startImageUpload,
   update,
 } from "./actions";
+import { LifecycleButtons } from "./event-lifecycle";
 import type { EventFile, NewEventFile } from "@/server/event-files";
 import { EventFilesField } from "./event-files-field";
+import { FindATime } from "./find-a-time";
 import { CheckInFields, type WallTimes } from "./check-in-fields";
 import { NeedsJavaScript } from "./needs-javascript";
 import {
@@ -120,6 +123,8 @@ type SignedUp = {
   initials: string;
   accountType: string;
   keys: string[];
+  /** The dates of the event or its series they're on, as epoch milliseconds. */
+  dates: number[];
 };
 
 const KEY_OF = {
@@ -268,7 +273,7 @@ const fieldFor = (key: string) =>
 
 type FormProps = {
   /** The event being edited; none for a new one. */
-  saved?: { id: string; title: string };
+  saved?: { id: string; title: string; cancelled: boolean };
   /** The event's files and photos, when editing. */
   files?: EventFile[];
   initial: EventValues;
@@ -290,8 +295,10 @@ type FormProps = {
   checkIn: boolean;
   /** The date a new series ends on to start with: the last day of the term. */
   defaultEnds: string;
+  /** The weeks the Find a time tab can show; none when the tab isn't offered. */
+  findTime: { firstWeek: string; lastWeek: string } | null;
   /** For a saved date of a series: how it repeats and whether it was changed on its own. */
-  series: { words: string; changedAlone: boolean } | null;
+  series: { words: string; changedAlone: boolean; startsAt: number } | null;
 };
 
 /**
@@ -322,6 +329,7 @@ function FormBody({
   uploadSettings,
   checkIn,
   defaultEnds,
+  findTime,
   series,
   onSaved,
 }: FormProps & { onSaved: () => void }) {
@@ -388,6 +396,7 @@ function FormBody({
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [changed, setChanged] = useState(false);
+  const [tab, setTab] = useState<"details" | "find">("details");
   const toFocus = useRef<string | null>(null);
 
   // Any edit counts as a change to ask about before leaving.
@@ -455,6 +464,25 @@ function FormBody({
     }),
   );
 
+  // Who the Find a time map counts: those who can sign up, or everyone who can
+  // see it when that's left open, which is everyone with an account type.
+  const names = (ids: string[]) =>
+    ids.map((id) => choiceById.get(id)?.name ?? "").join(", ");
+  const mapped = signSome
+    ? { who: names(signIds), ids: toAudience(signIds), empty: !signIds.length }
+    : {
+        who: "Everyone who can see it",
+        ids: seeSome
+          ? toAudience(seeIds)
+          : toAudience(
+              audienceChoices
+                .filter((c) => c.kind === "account-type")
+                .map((c) => c.id),
+            ),
+        empty: seeSome && !seeIds.length,
+      };
+  const mappedCovers = signSome ? reached(reach, mapped.ids).size : seeCovers;
+
   const times = wallTimes(start, end, allDay);
   // Until the organiser picks one, closing follows the event's times.
   const checkInCloses = chosenCloses ?? defaultCloses(times, checkInOpens);
@@ -493,6 +521,14 @@ function FormBody({
     const days = Math.floor(minutes / 1440);
     setStart(next);
     setEnd({ date: shiftDate(next.date, days), time: minutes - days * 1440 });
+    setChanged(true);
+  };
+
+  // A click or a drag on the Find a time map sets the event's date and times.
+  const pickTime = (from: When, to: When) => {
+    setStart(from);
+    setEnd(to);
+    setAllDay(false);
     setChanged(true);
   };
 
@@ -550,12 +586,17 @@ function FormBody({
     if (keys.length) {
       const first =
         ORDER.find((k) => found[k]) ?? keys.find((k) => k !== "") ?? keys[0]!;
-      document.getElementById(fieldFor(first))?.focus();
+      // Every field with an error is on Event details.
+      setTab("details");
+      requestAnimationFrame(() =>
+        document.getElementById(fieldFor(first))?.focus(),
+      );
       return;
     }
     // Narrowing who can sign up asks first, naming who's left out; they
-    // keep their spot.
-    const leftOut = saved ? newlyLeftOut() : [];
+    // keep their spot. A date of a series asks which dates change first, and
+    // then names who those dates leave out.
+    const leftOut = saved && !series ? newlyLeftOut("this") : [];
     if (leftOut.length) {
       setConfirming(leftOut);
       return;
@@ -563,8 +604,31 @@ function FormBody({
     await carryOn();
   }
 
-  /** People on the list the new audience leaves out who the saved one let in. */
-  function newlyLeftOut(): SignedUp[] {
+  const reachedAt = (scope: "this" | "following" | "all", at: number) =>
+    scope === "all" ||
+    !series ||
+    (scope === "this" ? at === series.startsAt : at >= series.startsAt);
+
+  /** The dates of a person's sign-ups the chosen change reaches, as words. */
+  function reachedDates(p: SignedUp) {
+    const day = new Intl.DateTimeFormat("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      timeZone,
+    });
+    return p.dates
+      .filter((at) => reachedAt(applyTo, at))
+      .sort((a, b) => a - b)
+      .map((at) => day.format(at))
+      .join(" · ");
+  }
+
+  /**
+   * People on the list of a date the change reaches whom the new audience
+   * leaves out and the saved one let in.
+   */
+  function newlyLeftOut(scope: "this" | "following" | "all"): SignedUp[] {
     const who = (see: typeof whoCanSee, sign: typeof whoCanSignUp) => {
       const audience = sign !== "everyone-who-can-see" ? sign : see;
       if (audience === "everyone") return () => true;
@@ -573,7 +637,12 @@ function FormBody({
     };
     const before = who(initial.whoCanSee, initial.whoCanSignUp);
     const after = who(whoCanSee, whoCanSignUp);
-    return signedUp.filter((p) => before(p) && !after(p));
+    return signedUp.filter(
+      (p) =>
+        (!series || p.dates.some((at) => reachedAt(scope, at))) &&
+        before(p) &&
+        !after(p),
+    );
   }
 
   async function carryOn() {
@@ -584,6 +653,12 @@ function FormBody({
       return;
     }
     await send(undefined);
+  }
+
+  /** Saves after the list of people the change leaves out was read. */
+  async function confirmed() {
+    setConfirming(null);
+    await send(series ? applyTo : undefined);
   }
 
   async function send(scope: "this" | "following" | "all" | undefined) {
@@ -839,73 +914,105 @@ function FormBody({
         </div>
 
         <div className="mt-6 grid max-w-[640px] grid-cols-1 gap-8 lg:max-w-none lg:grid-cols-[minmax(0,1fr)_320px]">
-          {/* The main column: Event details. */}
-          <div className="flex min-w-0 flex-col gap-6">
-            <Field id="event-location" label="Location" optional>
-              {(props) => (
-                <LocationField
-                  id={props.id}
-                  value={locations}
-                  onChange={edit(setLocations)}
-                />
-              )}
-            </Field>
-
-            <div>
-              <p className="font-semibold">
-                Description{" "}
-                <span className="font-normal text-fg-muted">(Optional)</span>
-              </p>
-              <div className="mt-2">
-                <RichTextEditor
-                  id="event-description"
-                  label="Description"
-                  initialHtml={initial.description}
-                  onChange={edit(setDescription)}
-                  placeholder="What to bring, where to meet, who to ask."
-                  uploadImage={uploadImage}
-                  readPreview={linkPreview}
-                />
-              </div>
-            </div>
-
-            <EventFilesField
-              eventId={eventId}
-              saved={files}
-              uploadSettings={uploadSettings}
-              onChange={edit(setNewFiles)}
-            />
-
-            <section className="flex flex-col gap-6">
-              <h2 className={TYPE.sectionTitle}>Credit</h2>
-              {LISTS.map((list) => (
-                <CreditList
-                  key={list.key}
-                  list={list}
-                  rows={lists[list.key]}
-                  onChange={(rows) => setRows(list.key, rows)}
-                  onAdd={(field) => (toFocus.current = field)}
-                  requirements={requirements}
-                  errors={errors}
-                />
-              ))}
-              {errors.attendCredit && (
-                <FieldError id="attendCredit-error">
-                  {errors.attendCredit}
-                </FieldError>
-              )}
-            </section>
-
-            {checkIn && (
-              <CheckInFields
-                times={times}
-                opens={checkInOpens}
-                closes={checkInCloses}
-                onOpens={edit(setCheckInOpens)}
-                onCloses={edit(setChosenCloses)}
-                errors={errors}
+          {/* The main column: Event details, and Find a time beside it. */}
+          <div className="flex min-w-0 flex-col gap-4">
+            {findTime && (
+              <UnderlineTabs
+                label="Event form"
+                tabs={[
+                  { value: "details", label: "Event details" },
+                  { value: "find", label: "Find a time" },
+                ]}
+                value={tab}
+                onChange={setTab}
               />
             )}
+            {findTime && tab === "find" && (
+              <FindATime
+                audience={mapped.empty ? null : mapped.ids}
+                who={mapped.who}
+                covers={mappedCovers}
+                start={start}
+                end={end}
+                allDay={allDay}
+                firstWeek={findTime.firstWeek}
+                lastWeek={findTime.lastWeek}
+                timeZone={timeZone}
+                onPick={pickTime}
+              />
+            )}
+            <div
+              role={findTime ? "tabpanel" : undefined}
+              aria-label={findTime ? "Event details" : undefined}
+              hidden={tab !== "details"}
+              className="flex flex-col gap-6"
+            >
+              <Field id="event-location" label="Location" optional>
+                {(props) => (
+                  <LocationField
+                    id={props.id}
+                    value={locations}
+                    onChange={edit(setLocations)}
+                  />
+                )}
+              </Field>
+
+              <div>
+                <p className="font-semibold">
+                  Description{" "}
+                  <span className="font-normal text-fg-muted">(Optional)</span>
+                </p>
+                <div className="mt-2">
+                  <RichTextEditor
+                    id="event-description"
+                    label="Description"
+                    initialHtml={initial.description}
+                    onChange={edit(setDescription)}
+                    placeholder="What to bring, where to meet, who to ask."
+                    uploadImage={uploadImage}
+                    readPreview={linkPreview}
+                  />
+                </div>
+              </div>
+
+              <EventFilesField
+                eventId={eventId}
+                saved={files}
+                uploadSettings={uploadSettings}
+                onChange={edit(setNewFiles)}
+              />
+
+              <section className="flex flex-col gap-6">
+                <h2 className={TYPE.sectionTitle}>Credit</h2>
+                {LISTS.map((list) => (
+                  <CreditList
+                    key={list.key}
+                    list={list}
+                    rows={lists[list.key]}
+                    onChange={(rows) => setRows(list.key, rows)}
+                    onAdd={(field) => (toFocus.current = field)}
+                    requirements={requirements}
+                    errors={errors}
+                  />
+                ))}
+                {errors.attendCredit && (
+                  <FieldError id="attendCredit-error">
+                    {errors.attendCredit}
+                  </FieldError>
+                )}
+              </section>
+
+              {checkIn && (
+                <CheckInFields
+                  times={times}
+                  opens={checkInOpens}
+                  closes={checkInCloses}
+                  onOpens={edit(setCheckInOpens)}
+                  onCloses={edit(setChosenCloses)}
+                  errors={errors}
+                />
+              )}
+            </div>
           </div>
 
           {/* The right column (desktop); after the details elsewhere. */}
@@ -1143,16 +1250,14 @@ function FormBody({
 
           {saved && (
             <div className="flex flex-wrap gap-2 border-t border-border-muted pt-6 lg:col-start-1">
-              {/* Cancelling and deleting an event come with their own
-                  confirmations; until then the buttons show where they go. */}
-              <Button variant="danger-outline" disabled>
-                <CalendarX aria-hidden />
-                Cancel event…
-              </Button>
-              <Button variant="danger-outline" disabled>
-                <Trash2 aria-hidden />
-                Delete event…
-              </Button>
+              <LifecycleButtons
+                event={{
+                  id: saved.id,
+                  day: format(day(initial.start.date), "EEE, MMM d"),
+                  inSeries: series !== null,
+                  cancelled: saved.cancelled,
+                }}
+              />
             </div>
           )}
         </div>
@@ -1180,7 +1285,7 @@ function FormBody({
                 <DialogClose asChild>
                   <Button>Cancel</Button>
                 </DialogClose>
-                <Button variant="primary" onClick={() => void carryOn()}>
+                <Button variant="primary" onClick={() => void confirmed()}>
                   Save changes
                 </Button>
               </>
@@ -1202,6 +1307,11 @@ function FormBody({
                         {p.accountType}
                       </span>
                     )}
+                    {series && applyTo !== "this" && (
+                      <span className={cn("block text-fg-muted", TYPE.small)}>
+                        {reachedDates(p)}
+                      </span>
+                    )}
                   </span>
                 </li>
               ))}
@@ -1221,7 +1331,9 @@ function FormBody({
                   variant="primary"
                   onClick={() => {
                     setAsking(false);
-                    void send(applyTo);
+                    const leftOut = newlyLeftOut(applyTo);
+                    if (leftOut.length) setConfirming(leftOut);
+                    else void send(applyTo);
                   }}
                 >
                   Save changes

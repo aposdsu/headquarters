@@ -441,3 +441,44 @@ describe("Who may read someone's progress", () => {
     expect(r.error).toBe("not-found");
   });
 });
+
+describe("Events a member is signed up for", () => {
+  it("Confirm what upcoming events the member is signed up for would give shows as signed up, and an event that is cancelled no longer adds to it", async () => {
+    const w = await world();
+    const service = await w.requirement({}, [w.term], 20 * H);
+    const m = await w.member();
+    const organiser = await w.grantedOnly("create-events");
+    const events = await load("@root/server/actions/events.ts");
+    const made = async (title: string, day: string, credit: string) => {
+      const r = await events.createEvent(
+        w.db,
+        { memberId: organiser.id },
+        {
+          title,
+          starts: `2027-09-${day}T14:00`,
+          ends: `2027-09-${day}T16:00`,
+          attendCredit: [{ requirementId: service.id, credit }],
+        },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      await w.insert(w.s.eventSignUps, { eventId: r.data.id, memberId: m.id });
+      return r.data.id as string;
+    };
+    const kept = await made("Chapter meeting", "14", "1h");
+    const called = await made("Beach cleanup", "15", "2h");
+    expect(kept).not.toBe(called);
+
+    const signedUp = async () => (await w.rowFor(m.id, service.id)).signedUp;
+    expect(await signedUp()).toBe(3 * H);
+
+    const cancelled = await events.cancelEvent(
+      w.db,
+      { memberId: organiser.id },
+      { id: called },
+    );
+    expect(cancelled.ok, JSON.stringify(cancelled)).toBe(true);
+    // Only the event still on counts, and nothing was counted as credit.
+    expect(await signedUp()).toBe(1 * H);
+    expect((await w.rowFor(m.id, service.id)).term).toBe(0);
+  });
+});

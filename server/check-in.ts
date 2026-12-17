@@ -147,6 +147,7 @@ type CheckInRow = {
   key: string;
   latitude: number | null;
   longitude: number | null;
+  cancelledAt: Date | null;
 };
 
 /** What check-in needs of an event, its secret key included. Server only. */
@@ -165,6 +166,7 @@ export async function checkInRow(
       key: events.checkInKey,
       latitude: events.checkInLatitude,
       longitude: events.checkInLongitude,
+      cancelledAt: events.cancelledAt,
     })
     .from(events)
     .where(eq(events.id, eventId));
