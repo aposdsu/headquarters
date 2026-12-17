@@ -306,7 +306,7 @@ describe("Parallel migrations: applying what hasn't run", () => {
         );
         expect(ids.slice(-2)).toEqual([
           ms(2099, 1, 1),
-          ms(2099, 1, 1) + 500_000,
+          ms(2099, 1, 1) + 300_000,
         ]);
         expect(await applyMigrations(db, folder)).toEqual([]);
       } finally {
@@ -470,11 +470,18 @@ describe("Parallel migrations: generating the next one", () => {
     );
     expect([...state.leaves].sort()).toEqual([a.id, b.id].sort());
 
-    // Generating from there records both as its parents, and changes only its own part.
-    const c = addMigration(
-      folder,
-      createTable("20990102000000", "state_c", { prevIds: state.leaves }),
-    );
+    // A snapshot is the whole schema after its migration: generating on top of
+    // both records them as its parents and holds both of their tables too.
+    const onTop = createTable("20990102000000", "state_c", {
+      prevIds: state.leaves,
+    });
+    const c = addMigration(folder, {
+      ...onTop,
+      change: (s) => {
+        for (const t of ["state_a", "state_b", "state_c"])
+          s.tables[`public.${t}`] = tableSnapshot(t);
+      },
+    });
     const next = schemaState(folder);
     expect(next.leaves).toEqual([c.id]);
     expect(Object.keys(next.state.tables)).toEqual(

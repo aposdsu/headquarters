@@ -65,7 +65,7 @@ describe("Migrations", () => {
     expect(
       String(pkg.scripts["db:generate"]),
       "pnpm db:generate exists",
-    ).toContain("drizzle-kit");
+    ).toContain("generate-migration");
     expect(existsSync(join(root, "drizzle.config.ts"))).toBe(true);
     expect(existsSync(join(root, "scripts/migrate.ts"))).toBe(true);
 
