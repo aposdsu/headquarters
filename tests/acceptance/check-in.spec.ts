@@ -164,6 +164,14 @@ async function pick(select: ReturnType<typeof closeSelect>, start: string) {
   );
 }
 
+/** A typed time is committed on Enter, and moving the start moves the end, so set the start first. */
+async function setTime(page: Page, label: string, time: string) {
+  const field = page.getByLabel(label);
+  await field.fill(time);
+  await field.press("Enter");
+  await expect(field).toHaveValue(time);
+}
+
 async function openNew(page: Page) {
   await page.goto("/events/new");
   await expect(
@@ -179,8 +187,8 @@ test("Confirm a new event's form starts with check-in opening 30 minutes before 
 }, testInfo) => {
   await signIn(context, SEEDED.exec);
   await openNew(page);
-  await page.getByLabel("Start time").fill("2:00 PM");
-  await page.getByLabel("End time").fill("6:00 PM");
+  await setTime(page, "Start time", "2:00 PM");
+  await setTime(page, "End time", "6:00 PM");
 
   await expect(openSelect(page)).toContainText("30 minutes before the start");
   await expect(closeSelect(page)).toContainText("Halfway through (4:00 PM)");
@@ -209,7 +217,7 @@ test("Confirm a new event's form starts with check-in opening 30 minutes before 
 
   // A 1-hour event has no "1 hour before the end" and no "30 minutes before the
   // end" (neither is later than halfway, and one isn't inside the event).
-  await page.getByLabel("End time").fill("3:00 PM");
+  await setTime(page, "End time", "3:00 PM");
   const short = await optionNames(closeSelect(page));
   expect(short.some((o) => o.startsWith("1 hour before the end"))).toBe(false);
   expect(short.some((o) => o.startsWith("30 minutes before the end"))).toBe(
@@ -224,8 +232,8 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
 }) => {
   await signIn(context, SEEDED.exec);
   await openNew(page);
-  await page.getByLabel("Start time").fill("2:00 PM");
-  await page.getByLabel("End time").fill("6:00 PM");
+  await setTime(page, "Start time", "2:00 PM");
+  await setTime(page, "End time", "6:00 PM");
 
   // Opening at the start: closing at the start or 10 or 20 minutes after would be too short.
   await pick(openSelect(page), "At the start");
