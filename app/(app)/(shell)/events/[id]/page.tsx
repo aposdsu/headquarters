@@ -14,6 +14,8 @@ import { formatDuration } from "@/lib/duration";
 import { linkHref } from "@/lib/locations";
 import { richTextPreviewLinks, splitAtPreviews } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
+import { googleTemplateUrl } from "@/server/add-to-calendar";
+import { getCalendar } from "@/server/calendars";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
@@ -30,7 +32,13 @@ import {
   type EventDetail,
   type SignUpWindow,
 } from "@/server/events";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { getCalendarConnection } from "@/server/google/member-calendar";
+import {
+  addingSettings,
+  eventInGoogleCalendar,
+} from "@/server/google/member-copies";
 import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames, type MemberName } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
@@ -38,6 +46,10 @@ import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
 import { CopyContacts } from "./copy-contacts";
+import {
+  AddToCalendarMenu,
+  AddToGoogleCalendarButton,
+} from "./google-calendar-actions";
 import { SignUpActions, type SignUpState } from "./sign-up-actions";
 import { VolunteerButton } from "./volunteer-button";
 
@@ -50,6 +62,10 @@ import { VolunteerButton } from "./volunteer-button";
 export const instant = false;
 
 const DAY = 24 * 60 * 60 * 1000;
+const GOOGLE_CALENDAR_SETTINGS = "/settings/google-calendar";
+// The page waits this long for the member's Google Calendar, then shows
+// without the "In your Google Calendar" line.
+const GOOGLE_WAIT_MS = 5_000;
 
 export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   await requireFeature("events");
@@ -99,6 +115,30 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   const window = signUpWindow(event, now());
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
   const signedUp = event.signedUpIds.includes(access.memberId);
+  const calendar = event.calendarId
+    ? await getCalendar(db, event.calendarId)
+    : null;
+  // The member's own Google Calendar: whether the event is in it, and how
+  // it gets there once they've signed up.
+  const reading = await isOn(db, "calendar-reading", access);
+  const connection = reading
+    ? await getCalendarConnection(db, access.memberId)
+    : null;
+  const [adding, inGoogle] = connection
+    ? await Promise.all([
+        addingSettings(db, access.memberId),
+        eventInGoogleCalendar(db, access.memberId, event.id, {
+          timeoutMs: GOOGLE_WAIT_MS,
+        }),
+      ])
+    : [null, null];
+  // Adding events (`calendar-adding`) is how a connected member's events
+  // reach Google; without it, or without a connection, they save it
+  // themselves.
+  const addButton =
+    signedUp && adding && !adding.on && !adding.stopped && !inGoogle;
+  const addMenu = signedUp && !adding;
+  const googleUrl = addMenu ? await googleTemplateUrl(db, event.id) : null;
   const at = (d: Date) => time(d, "EEE, MMM d 'at' h:mm a");
   // Placeholder copy, not yet worded by the designer.
   const opens =
@@ -145,9 +185,32 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       ? `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "h:mm a")}`
       : `${time(event.starts, "EEE, MMM d, h:mm a")} – ${time(event.ends, "EEE, MMM d, h:mm a")}`;
 
+  const look = (variant: "default" | "invisible") => ({
+    variant,
+    className: variant === "default" ? "lg:hidden" : "hidden lg:flex",
+  });
+  const calendarActions = (["default", "invisible"] as const).map((variant) =>
+    addButton ? (
+      <AddToGoogleCalendarButton
+        key={variant}
+        id={event.id}
+        {...look(variant)}
+      />
+    ) : addMenu && googleUrl ? (
+      <AddToCalendarMenu
+        key={variant}
+        googleUrl={googleUrl}
+        fileUrl={`/events/${event.id}/calendar.ics`}
+        connectUrl={reading && !connection ? GOOGLE_CALENDAR_SETTINGS : null}
+        {...look(variant)}
+      />
+    ) : null,
+  );
+
   // Under the facts on desktop, as the page's other actions.
-  const actions = (canVolunteer || editable) && (
+  const actions = (canVolunteer || editable || addButton || addMenu) && (
     <div className="flex flex-col gap-2 lg:order-3">
+      {calendarActions}
       {canVolunteer && <VolunteerButton id={event.id} title={event.title} />}
       {editable && (
         <Link
@@ -218,6 +281,8 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           <Facts
             when={when}
             event={event}
+            calendar={calendar}
+            inGoogle={inGoogle?.calendarName ?? null}
             window={window}
             opens={opens}
             locks={at}
@@ -266,12 +331,17 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
 function Facts({
   when,
   event,
+  calendar,
+  inGoogle,
   window,
   opens,
   locks,
 }: {
   when: string;
   event: EventDetail;
+  calendar: { name: string; color: string } | null;
+  /** The member's Google calendar the event is in, if it is. */
+  inGoogle: string | null;
   window: SignUpWindow;
   opens: string;
   locks: (at: Date) => string;
@@ -346,6 +416,26 @@ function Facts({
           <span className={cn("block text-fg-muted", TYPE.small)}>{when2}</span>
         )}
       </Fact>
+      {calendar && (
+        <Fact
+          icon={
+            <span className="flex size-4 items-center justify-center">
+              <span
+                aria-hidden
+                className="size-2 rounded-full"
+                style={{ backgroundColor: `var(--cal-${calendar.color})` }}
+              />
+            </span>
+          }
+        >
+          <span className="block">{calendar.name}</span>
+          {inGoogle && (
+            <span className={cn("block text-fg-muted", TYPE.small)}>
+              In your Google Calendar ({inGoogle})
+            </span>
+          )}
+        </Fact>
+      )}
     </ul>
   );
 }

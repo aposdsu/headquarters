@@ -9,12 +9,13 @@ import {
   getCalendarConnection,
   loadOwnEvents,
 } from "@/server/google/member-calendar";
+import { addingSettings, catchUpOffer } from "@/server/google/member-copies";
 import { getRequestActor } from "@/server/request";
 import { GoogleCalendarSettings } from "./settings";
 
-// Settings › You › Google Calendar, behind `calendar-reading`. There is no
-// "Events you sign up for" box yet: adding events waits for
-// `calendar-adding`.
+// Settings › You › Google Calendar, behind `calendar-reading`. The "Events
+// you sign up for" box and its catch-up offer are there only while HQ adds
+// events (`calendar-adding`).
 export const instant = false;
 
 type Props = {
@@ -58,6 +59,8 @@ async function Settings({ searchParams }: Props) {
   const calendars = connection
     ? await loadOwnEvents(db, actor.memberId, null)
     : null;
+  const adding = connection ? await addingSettings(db, actor.memberId) : null;
+  const offer = adding?.on ? await catchUpOffer(db, actor.memberId) : null;
   return (
     <GoogleCalendarSettings
       connection={
@@ -75,6 +78,8 @@ async function Settings({ searchParams }: Props) {
           ? { status: "ok", list: calendars.calendars }
           : calendars && { status: calendars.status }
       }
+      adding={adding}
+      offer={offer}
       cameBack={connected ? "connected" : error ? errorKind(error) : null}
     />
   );

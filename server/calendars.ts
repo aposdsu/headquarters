@@ -155,6 +155,18 @@ export async function listCalendars(db: Database): Promise<CalendarSummary[]> {
   ];
 }
 
+/** One calendar, or null. */
+export async function getCalendar(
+  db: Database,
+  id: string,
+): Promise<CalendarSummary | null> {
+  const [found] = await db
+    .select(summary)
+    .from(calendars)
+    .where(eq(calendars.id, id));
+  return found ?? null;
+}
+
 /** The colors of the calendars that aren't a requirement's. */
 export async function otherCalendarColors(db: Database): Promise<string[]> {
   return (

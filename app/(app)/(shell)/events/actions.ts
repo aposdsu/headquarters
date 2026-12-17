@@ -10,7 +10,10 @@ import {
   volunteerToChair,
 } from "@/server/actions/events";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
-import { setGoogleCalendarShown } from "@/server/actions/google-calendar";
+import {
+  addEventToGoogleCalendar,
+  setGoogleCalendarShown,
+} from "@/server/actions/google-calendar";
 import { getDb } from "@/server/db";
 import { previewLink } from "@/server/links/previews";
 import { getRequestActor } from "@/server/request";
@@ -77,4 +80,9 @@ export async function startImageUpload(input: unknown) {
 /** Marks a description image's upload as finished. */
 export async function finishImageUpload(input: unknown) {
   return confirmUpload(getDb(), await getRequestActor(), input);
+}
+
+/** Adds one event the member is signed up for to their Google Calendar. */
+export async function addToGoogleCalendar(input: unknown) {
+  return addEventToGoogleCalendar(getDb(), await getRequestActor(), input);
 }
