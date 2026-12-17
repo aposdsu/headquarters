@@ -15,17 +15,26 @@ export const panelClass =
 export function AuthScreen({
   heading,
   line,
+  icon,
   children,
 }: {
   heading: string;
   /** The small line under the heading. */
   line?: ReactNode;
-  children: ReactNode;
+  /** A result's 48px icon, in place of the logo mark. */
+  icon?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <main className="flex flex-1 flex-col items-center bg-canvas px-4 pt-12 pb-8">
       <div className="w-full max-w-[340px]">
-        <LogoMark className="mx-auto block size-12" />
+        {icon ? (
+          <span className="mx-auto flex size-12 items-center justify-center [&_svg]:size-12">
+            {icon}
+          </span>
+        ) : (
+          <LogoMark className="mx-auto block size-12" />
+        )}
         <h1
           id="page-title"
           tabIndex={-1}
