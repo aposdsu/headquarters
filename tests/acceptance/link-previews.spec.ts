@@ -137,7 +137,8 @@ test("Confirm a link pasted on its own into the description shows a card with th
     .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
     .toBeGreaterThan(0);
   for (const img of await main.locator("img").all()) {
-    expect(await img.getAttribute("src")).not.toMatch(/news\.test/);
+    const src = (await img.getAttribute("src")) ?? "";
+    expect(new URL(src, baseURL).origin, src).toBe(new URL(baseURL).origin);
   }
   await shot(page, testInfo, "link-preview-card-in-editor");
 });
@@ -342,7 +343,11 @@ test("Confirm a saved event shows the card to readers as one link that opens in 
   ).toBeVisible();
   await shot(page, testInfo, "link-preview-card-for-readers");
 
-  // Pressing the card opens the page in a new tab.
+  // Pressing the card opens the page in a new tab. The browser can't resolve
+  // news.test (only the app server maps it), so answer it here.
+  await context.route("http://news.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>ok</title>" }),
+  );
   const [popup] = await Promise.all([
     context.waitForEvent("page"),
     card.click(),
