@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 // A combobox with search that chooses several, for a long or growing list
 // (PNM classes, positions, statuses). Written to the WAI-ARIA combobox pattern:
-// the field is a text input, the choices are a listbox right under it, and
+// the field is a text input, the choices are a listbox that opens over what's under it, and
 // each choice is a checkbox row. It stays open while the member chooses, and
 // closes when focus leaves it; where it sits in a popover or a sheet, that
 // closes it with Escape.
@@ -79,7 +79,6 @@ export function MultiCombobox({
         autoComplete="off"
         value={search}
         placeholder={chosen || placeholder}
-        onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
         onChange={(e) => {
           setSearch(e.target.value);
@@ -109,7 +108,7 @@ export function MultiCombobox({
           role="listbox"
           aria-label={label}
           aria-multiselectable
-          className="mt-1 max-h-56 overflow-y-auto rounded-md border border-border-default bg-canvas"
+          className="absolute inset-x-0 top-full z-10 mt-1 max-h-56 overflow-y-auto rounded-md border border-border-default bg-canvas shadow-overlay"
         >
           {shown.map((o, i) => {
             const on = value.includes(o.value);

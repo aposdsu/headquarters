@@ -248,7 +248,11 @@ export function MembersExamples() {
           onSave={() => {}}
         />
       </section>
-      <section data-testid="multi-combobox" aria-label="Combobox with search">
+      <section
+        data-testid="multi-combobox"
+        aria-label="Combobox with search"
+        className="min-h-72"
+      >
         <div className="flex flex-col gap-4">
           <MultiCombobox
             label="PNM class"
