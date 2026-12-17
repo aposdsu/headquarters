@@ -1,0 +1,661 @@
+"use client";
+
+import { TZDate } from "@date-fns/tz";
+import { format } from "date-fns";
+import { Check, ChevronDown } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type ClipboardEvent, type FormEvent } from "react";
+import { toast } from "sonner";
+import {
+  EditableLinkPreviewCard,
+  LinkPreviewSkeleton,
+} from "@/components/link-preview-card";
+import { MemberPicker } from "@/components/member-picker";
+import { Button, buttonClass } from "@/components/ui/button";
+import { CheckboxRow } from "@/components/ui/checkbox";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import {
+  FileUploadField,
+  type ChosenFile,
+} from "@/components/ui/file-upload-field";
+import { Select } from "@/components/ui/select";
+import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
+import { TYPE } from "@/components/ui/type";
+import {
+  loneLinks,
+  type AnnouncementAudience,
+  type Priority,
+} from "@/lib/announcements";
+import { prepareUpload } from "@/lib/prepare-upload";
+import { cn, within15s } from "@/lib/utils";
+import type { AnnouncementDraft } from "@/server/announcements";
+import type { LinkPreview } from "@/server/links/preview";
+import { Page } from "../../../_shell/page-frame";
+import { plural } from "../../groups/parts";
+import {
+  finishImageUpload,
+  linkPreview,
+  post,
+  startImageUpload,
+  update,
+} from "../actions";
+import type { FormData } from "./form-data";
+
+type Kind = AnnouncementAudience["kind"];
+/** A wall-clock time in the chapter's time zone. */
+type When = { date: string; time: number };
+
+const WHO: { value: Kind; label: string }[] = [
+  { value: "everyone", label: "Everyone" },
+  { value: "executive-board", label: "Executive board" },
+  { value: "account-types", label: "Some account types" },
+  { value: "custom", label: "Something else…" },
+];
+
+const PRIORITY: { value: Priority; label: string; below: string }[] = [
+  {
+    value: "standard",
+    label: "Standard",
+    below:
+      "Shows in Announcements and on home, and members are notified as they chose.",
+  },
+  {
+    value: "important",
+    label: "Important",
+    below: "Marked Important in Announcements and in members' notifications.",
+  },
+];
+
+const URL_ONLY = /^https?:\/\/\S+$/;
+
+const wall = ({ date, time }: When) =>
+  `${date}T${String(Math.floor(time / 60)).padStart(2, "0")}:${String(time % 60).padStart(2, "0")}`;
+
+/** "Fri, Mar 19, 9:00 AM". */
+const whenLabel = ({ date, time }: When) => {
+  const [y, m, d] = date.split("-").map(Number);
+  return format(
+    new Date(y!, m! - 1, d!, Math.floor(time / 60), time % 60),
+    "EEE, MMM d, h:mm a",
+  );
+};
+
+/** The chapter's date and minutes after midnight at `iso`. */
+function chapterWhen(iso: string, timeZone: string): When {
+  const at = new TZDate(new Date(iso), timeZone);
+  return {
+    date: format(at, "yyyy-MM-dd"),
+    time: at.getHours() * 60 + at.getMinutes(),
+  };
+}
+
+/** The new announcement form, or the edit form with `draft`. */
+export function AnnouncementForm({
+  data,
+  draft,
+}: {
+  data: FormData;
+  draft?: AnnouncementDraft;
+}) {
+  const router = useRouter();
+  const [id] = useState(() => draft?.id ?? crypto.randomUUID());
+  const [text, setText] = useState(draft?.text ?? "");
+  const [cards, setCards] = useState<
+    { url: string; preview: LinkPreview | null }[]
+  >(draft?.cards ?? []);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [image, setImage] = useState<
+    (ChosenFile & { fileId: string | null }) | null
+  >(
+    draft?.image
+      ? { fileId: draft.image.fileId, name: draft.image.name, detail: "" }
+      : null,
+  );
+  const [imageError, setImageError] = useState<string>();
+  const [description, setDescription] = useState(
+    draft?.image?.description ?? "",
+  );
+  const start = draft?.audience;
+  const [kind, setKind] = useState<Kind>(start?.kind ?? "everyone");
+  const [typeIds, setTypeIds] = useState<string[]>(
+    start?.kind === "account-types"
+      ? start.accountTypeIds
+      : data.activesId
+        ? [data.activesId]
+        : [],
+  );
+  const [chosen, setChosen] = useState<string[]>(
+    start?.kind === "custom"
+      ? [
+          ...start.accountTypeIds,
+          ...start.groupIds,
+          ...start.positionIds,
+          ...start.memberIds,
+        ]
+      : [],
+  );
+  const [priority, setPriority] = useState<Priority>(
+    draft?.priority ?? "standard",
+  );
+  const [postAt, setPostAt] = useState<When | null>(() => {
+    if (!draft?.postAt || draft.posted) return null;
+    const at = new TZDate(draft.postAt, data.timeZone);
+    return {
+      date: format(at, "yyyy-MM-dd"),
+      time: at.getHours() * 60 + at.getMinutes(),
+    };
+  });
+  const [scheduling, setScheduling] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  const lone = loneLinks(text);
+  const shownCards = cards.filter(
+    (c, i) =>
+      lone.includes(c.url) &&
+      !removed.includes(c.url) &&
+      cards.findIndex((o) => o.url === c.url) === i,
+  );
+
+  const clearAudienceError = () =>
+    setErrors((all) =>
+      Object.fromEntries(Object.entries(all).filter(([k]) => k !== "audience")),
+    );
+
+  const covers = (ids: string[]) => {
+    const kinds = new Map(data.pickable.map((p) => [p.id, p.kind]));
+    const people = new Set<string>();
+    for (const id of ids) {
+      if ((kinds.get(id) ?? "member") === "member") people.add(id);
+      else for (const m of data.reach[id] ?? []) people.add(m);
+    }
+    return people.size;
+  };
+
+  function audience(): AnnouncementAudience {
+    if (kind === "account-types") {
+      return { kind, accountTypeIds: typeIds };
+    }
+    if (kind === "custom") {
+      const of = (k: string) =>
+        chosen.filter(
+          (id) =>
+            (data.pickable.find((p) => p.id === id)?.kind ?? "member") === k,
+        );
+      return {
+        kind,
+        accountTypeIds: of("account-type"),
+        groupIds: of("group"),
+        positionIds: of("position"),
+        memberIds: of("member"),
+      };
+    }
+    return { kind };
+  }
+
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const url = e.clipboardData.getData("text/plain").trim();
+    if (!URL_ONLY.test(url)) return;
+    // The link goes in by hand so its place in the text is known.
+    e.preventDefault();
+    const el = e.currentTarget;
+    const at = el.selectionStart;
+    const next = text.slice(0, at) + url + text.slice(el.selectionEnd);
+    setText(next);
+    requestAnimationFrame(() =>
+      el.setSelectionRange(at + url.length, at + url.length),
+    );
+    // Only a link on a line of its own gets a card.
+    if (!loneLinks(next).includes(url) || cards.some((c) => c.url === url)) {
+      return;
+    }
+    setRemoved((r) => r.filter((u) => u !== url));
+    setCards((c) => [...c, { url, preview: null }]);
+    void linkPreview(url)
+      .catch(() => null)
+      .then((preview) =>
+        setCards((c) =>
+          preview
+            ? c.map((card) => (card.url === url ? { url, preview } : card))
+            : c.filter((card) => card.url !== url),
+        ),
+      );
+  };
+
+  const chooseImage = async (file: File) => {
+    setImageError(undefined);
+    setImage({ fileId: null, name: file.name, detail: "Uploading…" });
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't add the image. Try again.";
+    const refuse = (reason: string) => {
+      setImage(null);
+      setImageError(reason);
+    };
+    const prepared = await prepareUpload(file, "graphic", data.uploadSettings);
+    if (!prepared.ok) return refuse(prepared.reason);
+    try {
+      const link = await within15s(
+        startImageUpload({
+          kind: "announcement-image",
+          contentType: prepared.type,
+          size: prepared.blob.size,
+          belongsToType: "announcement",
+          belongsToId: id,
+        }),
+      );
+      if (!link.ok) {
+        return refuse(
+          link.error === "invalid-input" && link.fieldErrors.size
+            ? link.fieldErrors.size[0]!
+            : failed,
+        );
+      }
+      const put = await fetch(link.data.url, {
+        method: "PUT",
+        body: prepared.blob,
+        headers: { "Content-Type": prepared.type },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!put.ok) return refuse(failed);
+      const done = await within15s(
+        finishImageUpload({ fileId: link.data.fileId }),
+      );
+      if (!done.ok) return refuse(failed);
+      setImage({
+        fileId: link.data.fileId,
+        name: file.name,
+        detail: `${Math.max(1, Math.round(prepared.blob.size / 1024))} KB`,
+      });
+    } catch {
+      refuse(failed);
+    }
+  };
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+    const chosenAudience = audience();
+    const found: Record<string, string> = {};
+    if (!text.trim()) found.text = "Write the announcement before posting it.";
+    if (kind === "account-types" && !typeIds.length) {
+      found.audience = "Choose at least one account type.";
+    }
+    if (kind === "custom" && !chosen.length) {
+      found.audience = "Choose who it's for.";
+    }
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    setSaving(true);
+    const input = {
+      id,
+      text,
+      imageFileId: image?.fileId ?? null,
+      imageDescription: image ? description : null,
+      audience: chosenAudience,
+      priority,
+      postAt: postAt ? wall(postAt) : null,
+      cardLinks: shownCards.filter((c) => c.preview).map((c) => c.url),
+    };
+    try {
+      const result = await within15s(draft ? update(input) : post(input));
+      if (result.ok) {
+        toast.success(
+          draft?.posted
+            ? "Saved. Nobody is notified again."
+            : postAt
+              ? `Scheduled for ${whenLabel(postAt)}.`
+              : "Posted.",
+        );
+        router.push(
+          postAt
+            ? "/announcements/manage?tab=scheduled"
+            : "/announcements/manage",
+        );
+        return;
+      }
+      if (result.error !== "invalid-input") throw new Error(result.error);
+      setErrors(
+        Object.fromEntries(
+          Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
+        ),
+      );
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't save the announcement. Try again.");
+    }
+    setSaving(false);
+  }
+
+  const whoBelow =
+    kind === "everyone"
+      ? `Covers all ${data.everyoneCount.toLocaleString()} members.`
+      : kind === "executive-board"
+        ? `Only this term's executive board and the admins see it. Covers ${plural(data.boardCount, "member")}.`
+        : kind === "account-types"
+          ? "Choose which account types."
+          : "Groups, positions, single members or a saved filter.";
+
+  const typeCount = covers(typeIds);
+  const chosenCount = covers(chosen);
+
+  return (
+    <Page title={draft ? "Edit announcement" : "New announcement"} width="form">
+      <form onSubmit={save} noValidate className="flex flex-col gap-6">
+        <div>
+          <Field id="announcement-text" label="Text" error={errors.text}>
+            {(props) => (
+              <textarea
+                {...props}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onPaste={onPaste}
+                rows={6}
+                maxLength={5000}
+                className={cn(
+                  fieldClass(errors.text),
+                  "h-auto py-2 md:h-auto lg:h-auto",
+                )}
+              />
+            )}
+          </Field>
+          {shownCards.length > 0 && (
+            <div className="mt-3 flex flex-col gap-2">
+              {shownCards.map((c) => {
+                const drop = () => setRemoved((r) => [...r, c.url]);
+                return c.preview ? (
+                  <EditableLinkPreviewCard
+                    key={c.url}
+                    preview={c.preview}
+                    onRemove={drop}
+                  />
+                ) : (
+                  <LinkPreviewSkeleton key={c.url} onRemove={drop} />
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <p className="font-semibold">
+            Image <span className="font-normal text-fg-muted">(Optional)</span>
+          </p>
+          <FileUploadField
+            id="announcement-image"
+            label="Image"
+            // Placeholder copy, not yet worded by the designer.
+            hint="One image, shown under the text."
+            accept="image/*"
+            file={image}
+            error={imageError ?? errors.imageFileId}
+            onChoose={(f) => void chooseImage(f)}
+            onRemove={() => setImage(null)}
+          />
+        </div>
+        {image && (
+          <Field
+            id="announcement-image-description"
+            label="Image description"
+            hint="For members who use a screen reader."
+          >
+            {(props) => (
+              <input
+                {...props}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={300}
+                className={fieldClass()}
+              />
+            )}
+          </Field>
+        )}
+
+        <div>
+          <Field
+            id="announcement-who"
+            label="Who it's for"
+            below={whoBelow}
+            error={
+              kind === "everyone" || kind === "executive-board"
+                ? errors.audience
+                : undefined
+            }
+          >
+            {(props) => (
+              <Select
+                {...props}
+                value={kind}
+                onChange={(v) => {
+                  setKind(v as Kind);
+                  clearAudienceError();
+                }}
+                options={WHO}
+                className="md:w-80"
+              />
+            )}
+          </Field>
+          {kind === "account-types" && (
+            <div className="mt-3">
+              <div className="flex flex-col gap-3 max-lg:gap-0">
+                {data.accountTypes.map((t) => (
+                  <CheckboxRow
+                    key={t.id}
+                    checked={typeIds.includes(t.id)}
+                    onCheckedChange={(on) =>
+                      setTypeIds((ids) =>
+                        on ? [...ids, t.id] : ids.filter((i) => i !== t.id),
+                      )
+                    }
+                    detail={t.count ? plural(t.count, "member") : "No members"}
+                  >
+                    {t.plural}
+                  </CheckboxRow>
+                ))}
+              </div>
+              {typeIds.length ? (
+                <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                  Covers {plural(typeCount, "member")}
+                </p>
+              ) : (
+                <FieldError id="announcement-who-error">
+                  Choose at least one account type.
+                </FieldError>
+              )}
+            </div>
+          )}
+          {kind === "custom" && (
+            <div className="mt-3">
+              <MemberPicker
+                members={data.pickable}
+                chosen={chosen}
+                onChange={(ids) => {
+                  setChosen(ids);
+                  clearAudienceError();
+                }}
+                label="Choose who it's for"
+                title="Choose who it's for"
+                placeholder="Search people, groups and positions"
+                chosenDetail
+              />
+              {errors.audience ? (
+                <FieldError id="announcement-who-error">
+                  {errors.audience}
+                </FieldError>
+              ) : (
+                chosen.length > 0 && (
+                  <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                    Covers {plural(chosenCount, "member")}
+                  </p>
+                )
+              )}
+            </div>
+          )}
+        </div>
+
+        <Field
+          id="announcement-priority"
+          label="Priority"
+          below={PRIORITY.find((p) => p.value === priority)!.below}
+        >
+          {(props) => (
+            <Select
+              {...props}
+              value={priority}
+              onChange={(v) => setPriority(v as Priority)}
+              options={PRIORITY}
+              className="md:w-80"
+            />
+          )}
+        </Field>
+        {errors.postAt && (
+          <FieldError id="announcement-post-at-error">
+            {errors.postAt}
+          </FieldError>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {draft?.posted ? (
+            <Button type="submit" variant="primary" busy={saving}>
+              {saving ? "Saving…" : "Save changes"}
+            </Button>
+          ) : (
+            <div className="flex">
+              <Button
+                type="submit"
+                variant="primary"
+                busy={saving}
+                className="rounded-r-none"
+              >
+                {postAt ? `Schedule for ${whenLabel(postAt)}` : "Post"}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild disabled={saving}>
+                  <Button
+                    variant="primary"
+                    size="icon"
+                    aria-label="More ways to post"
+                    className="rounded-l-none border-l-white/40 md:size-10 lg:size-8"
+                  >
+                    <ChevronDown aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                {/* Plain items with a check on the chosen way: "Schedule…"
+                    opens a dialog each time, even when already chosen. */}
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setPostAt(null)}>
+                    <Check aria-hidden className={cn(postAt && "invisible")} />
+                    Post now
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setScheduling(true)}>
+                    <Check aria-hidden className={cn(!postAt && "invisible")} />
+                    Schedule…
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
+          <Link
+            href="/announcements/manage"
+            className={buttonClass("invisible")}
+          >
+            Cancel
+          </Link>
+        </div>
+      </form>
+      {scheduling && (
+        <ScheduleDialog
+          start={postAt}
+          nowIso={data.nowIso}
+          timeZone={data.timeZone}
+          onDone={(when) => {
+            if (when) setPostAt(when);
+            setScheduling(false);
+          }}
+        />
+      )}
+    </Page>
+  );
+}
+
+/** "Schedule the announcement": a date and a quarter hour that hasn't passed. */
+function ScheduleDialog({
+  start,
+  nowIso,
+  timeZone,
+  onDone,
+}: {
+  start: When | null;
+  /** When the form loaded; the server refuses a time that has passed since. */
+  nowIso: string;
+  timeZone: string;
+  onDone: (when: When | null) => void;
+}) {
+  const now = chapterWhen(nowIso, timeZone);
+  const [date, setDate] = useState(start?.date ?? now.date);
+  const [time, setTime] = useState<number | null>(start?.time ?? null);
+  const options =
+    date === now.date
+      ? QUARTER_HOURS.filter((o) => o.minutes > now.time)
+      : QUARTER_HOURS;
+  const ok =
+    time !== null &&
+    time % 15 === 0 &&
+    (date > now.date || (date === now.date && time > now.time));
+  return (
+    <Dialog open onOpenChange={(open) => !open && onDone(null)}>
+      <DialogContent
+        title="Schedule the announcement"
+        // Escape in an open time list closes the list, not the dialog.
+        onEscapeKeyDown={(e) => {
+          const el = e.target as HTMLElement;
+          if (el.getAttribute("aria-expanded") === "true") e.preventDefault();
+        }}
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button>Cancel</Button>
+            </DialogClose>
+            <Button
+              variant="primary"
+              disabled={!ok}
+              onClick={() => ok && onDone({ date, time: time! })}
+            >
+              Schedule
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <DatePicker
+              label="Date"
+              value={date}
+              onChange={setDate}
+              today={now.date}
+              className="flex-1"
+            />
+            <TimePicker
+              label="Time"
+              value={time}
+              onChange={setTime}
+              options={options}
+              className="w-[112px] shrink-0"
+            />
+          </div>
+          <p className={cn("text-fg-muted", TYPE.small)}>
+            Posts at the time you pick.
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

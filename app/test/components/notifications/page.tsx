@@ -33,6 +33,7 @@ export default async function NotificationExamplesPage() {
         notifications: { count: 3 },
         profileOn: true,
         bugReports: false,
+        announcements: false,
         testing: [],
         collapsed: false,
         googleWarning: null,

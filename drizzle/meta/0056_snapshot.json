@@ -1,5 +1,5 @@
 {
-  "id": "b791b8fb-ad94-4ea6-8557-3b4e97db14b6",
+  "id": "1151f1c7-a60f-4b1d-937b-664bea14ba47",
   "prevId": "9914719e-fe30-44b2-88ee-938cf5140170",
   "version": "7",
   "dialect": "postgresql",
@@ -268,6 +268,135 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.announcements": {
+      "name": "announcements",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "posted_by": {
+          "name": "posted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "image_file_id": {
+          "name": "image_file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_description": {
+          "name": "image_description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "audience": {
+          "name": "audience",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "priority": {
+          "name": "priority",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'standard'"
+        },
+        "card_links": {
+          "name": "card_links",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "post_at": {
+          "name": "post_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "posted_at": {
+          "name": "posted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "edited_at": {
+          "name": "edited_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "announcements_posted_idx": {
+          "name": "announcements_posted_idx",
+          "columns": [
+            {
+              "expression": "posted_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "announcements_posted_by_members_id_fk": {
+          "name": "announcements_posted_by_members_id_fk",
+          "tableFrom": "announcements",
+          "tableTo": "members",
+          "columnsFrom": ["posted_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "announcements_image_file_id_stored_files_id_fk": {
+          "name": "announcements_image_file_id_stored_files_id_fk",
+          "tableFrom": "announcements",
+          "tableTo": "stored_files",
+          "columnsFrom": ["image_file_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "announcements_priority": {
+          "name": "announcements_priority",
+          "value": "\"announcements\".\"priority\" in ('standard', 'important')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.audit_log": {
@@ -2555,55 +2684,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.hidden_chapter_calendars": {
-      "name": "hidden_chapter_calendars",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "calendar_id": {
-          "name": "calendar_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "hidden_chapter_calendars_member_id_members_id_fk": {
-          "name": "hidden_chapter_calendars_member_id_members_id_fk",
-          "tableFrom": "hidden_chapter_calendars",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "hidden_chapter_calendars_calendar_id_calendars_id_fk": {
-          "name": "hidden_chapter_calendars_calendar_id_calendars_id_fk",
-          "tableFrom": "hidden_chapter_calendars",
-          "tableTo": "calendars",
-          "columnsFrom": ["calendar_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "hidden_chapter_calendars_member_id_calendar_id_pk": {
-          "name": "hidden_chapter_calendars_member_id_calendar_id_pk",
-          "columns": ["member_id", "calendar_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.hidden_calendars": {
       "name": "hidden_calendars",
       "schema": "",
@@ -3308,61 +3388,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.member_calendar_views": {
-      "name": "member_calendar_views",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "screen": {
-          "name": "screen",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "view": {
-          "name": "view",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "member_calendar_views_member_id_members_id_fk": {
-          "name": "member_calendar_views_member_id_members_id_fk",
-          "tableFrom": "member_calendar_views",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "member_calendar_views_member_id_screen_pk": {
-          "name": "member_calendar_views_member_id_screen_pk",
-          "columns": ["member_id", "screen"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "member_calendar_views_screen": {
-          "name": "member_calendar_views_screen",
-          "value": "\"member_calendar_views\".\"screen\" in ('phone', 'large')"
-        },
-        "member_calendar_views_view": {
-          "name": "member_calendar_views_view",
-          "value": "\"member_calendar_views\".\"view\" in ('list', 'day', 'week', 'month')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.member_dues": {
