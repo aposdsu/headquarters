@@ -376,8 +376,15 @@
     {
       "idx": 53,
       "version": "7",
-      "when": 1797503207758,
-      "tag": "0053_cancelled_events",
+      "when": 1797499524841,
+      "tag": "0053_member_dues",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797511671405,
+      "tag": "0054_cancelled_events",
       "breakpoints": true
     }
   ]
