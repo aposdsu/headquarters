@@ -181,7 +181,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # A busy shard takes about 2 minutes to set up and 13 to run, and a test
+    # retried once in the queue adds more; 25 leaves room as the suite grows.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
