@@ -1,0 +1,2015 @@
+"use client";
+
+import {
+  CalendarCheck,
+  CalendarX,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Palette,
+  PanelRightClose,
+  PanelRightOpen,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Dialog, Popover } from "radix-ui";
+import {
+  useEffect,
+  useLayoutEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Flash } from "@/components/ui/flash";
+import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
+import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
+import { cn, saved } from "@/lib/utils";
+import type { ViewEntry, ViewName } from "@/server/calendar-period";
+import type { Show } from "@/server/calendar-view";
+import type { GoogleCalendar } from "@/server/google/member-calendar";
+import {
+  cancelSignUp,
+  saveView,
+  setColor,
+  setHidden,
+  showGoogleCalendar,
+  signUp,
+} from "./actions";
+
+// The Events page's calendar: the toolbar (one header row on phones), the
+// Filter panel (a popover, or the View and filter sheet on phones), and the
+// List, Day, Week and Month views, with desktop's column of Your sign-ups and
+// Fits your free time beside them.
+
+const SMALL =
+  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+const ITEM_TITLE =
+  "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
+const SECTION_TITLE = "text-base leading-6 font-semibold";
+const GROUP_HEADING =
+  "px-2 pt-2 pb-1 text-xs leading-[18px] font-semibold text-fg-muted";
+const COUNTER =
+  "inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-[18px] font-medium tabular-nums";
+const SETTINGS = "/settings/google-calendar";
+const HOUR_PX = 48;
+
+const VIEW_LABELS: Record<ViewName, string> = {
+  list: "List",
+  day: "Day",
+  week: "Week",
+  month: "Month",
+};
+const SHOW_LABELS: Record<Show, string> = {
+  all: "All events",
+  "signed-up": "Your sign-ups",
+  fits: "Fits your free time",
+};
+
+export type CalendarRow = {
+  id: string;
+  name: string;
+  color: string;
+  hidden: boolean;
+  canColor: boolean;
+};
+
+type Props = {
+  view: ViewName;
+  /** The views to pick from when the address has none: the member's last, by kind of screen. */
+  chooseView: { phone: ViewName; large: ViewName } | null;
+  /** Day, Week and Month exist (`month-calendar`). */
+  months: boolean;
+  /** The member's own Google Calendar can show (`calendar-reading`). */
+  reading: boolean;
+  date: string;
+  today: string;
+  show: Show;
+  period: { title: string; previous: string; next: string; days: string[] };
+  entries: ViewEntry[];
+  lists: { signedUp: ViewEntry[]; fits: ViewEntry[] | null };
+  calendars: CalendarRow[];
+  google: "ok" | "not-connected" | "failed" | "access-ended";
+  googleCalendars: GoogleCalendar[];
+  counts: { signedUp: number; fits: number | null };
+  summaryHidden: boolean;
+};
+
+const href = (view: ViewName, date: string, show: Show) =>
+  `/events?view=${view}&date=${date}${show === "all" ? "" : `&show=${show}`}`;
+
+const setCookie = (name: string, value: string) => {
+  document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
+};
+
+/** Phones are under 768px, the design's tablet breakpoint. */
+function useIsPhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const update = () => setPhone(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return phone;
+}
+
+/**
+ * Sizes an element to the height left on screen under it, inside the page's
+ * bottom padding (the tab bar's room on phones), so the page itself never
+ * scrolls and the views scroll inside.
+ */
+function useFillHeight(on: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    if (!on) {
+      element.style.height = "";
+      return;
+    }
+    const fit = () => {
+      const main = element.closest("main");
+      const bottom = main
+        ? parseFloat(getComputedStyle(main).paddingBottom) || 0
+        : 0;
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      element.style.height = `${Math.max(240, window.innerHeight - top - bottom)}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [on]);
+  return ref;
+}
+
+const dayLabel = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+const monthName = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "long",
+    timeZone: "UTC",
+  });
+
+const minutes = (wall: string) =>
+  Number(wall.slice(11, 13)) * 60 + Number(wall.slice(14, 16));
+
+/** The days an entry covers, "2030-03-12"; an all-day end, or one at midnight, isn't one of them. */
+function daysOf(entry: ViewEntry): string[] {
+  const first = entry.start.slice(0, 10);
+  const end = entry.end.slice(0, 10);
+  const last =
+    entry.end.slice(11) === "00:00" && end > first
+      ? new Date(new Date(`${end}T00:00:00Z`).getTime() - 86_400_000)
+          .toISOString()
+          .slice(0, 10)
+      : end;
+  const days: string[] = [];
+  for (let d = first; d <= last;) {
+    days.push(d);
+    d = new Date(new Date(`${d}T00:00:00Z`).getTime() + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  }
+  return days;
+}
+
+/** The order a day's entries show in: signed up first, then the chapter's, then the member's own. */
+const rank = (e: ViewEntry) => (e.kind === "google" ? 2 : e.signedUp ? 0 : 1);
+
+/** What an entry's accessible name says besides its title. */
+function entryName(e: ViewEntry, time = true) {
+  const parts = [
+    e.cancelled ? "Cancelled: " : "",
+    e.inGoogleCalendar ? "In Google Calendar: " : "",
+    e.title,
+    time && e.short ? `, ${e.short}` : "",
+    e.signedUp ? ", signed up" : "",
+    e.clash ? ", clashes with your calendar" : "",
+  ];
+  return parts.join("");
+}
+
+export function EventsCalendar(props: Props) {
+  const {
+    view,
+    chooseView,
+    months,
+    reading,
+    date,
+    today,
+    show,
+    period,
+    entries,
+    lists,
+    calendars,
+    google,
+    googleCalendars,
+    counts,
+  } = props;
+  const router = useRouter();
+  const phone = useIsPhone();
+  const [summaryHidden, setSummaryHidden] = useState(props.summaryHidden);
+  const [open, setOpen] = useState<{
+    id: string;
+    anchor: HTMLElement;
+  } | null>(null);
+
+  // The address has no view: open the one the member used last here.
+  useEffect(() => {
+    if (!chooseView) return;
+    const mobile = window.matchMedia("(max-width: 767px)").matches;
+    const want = mobile ? chooseView.phone : chooseView.large;
+    router.replace(href(want === "week" && mobile ? "day" : want, date, show));
+  }, [chooseView, date, show, router]);
+
+  const pick = (next: ViewName) => {
+    void saveView({ screen: phone ? "phone" : "large", view: next });
+    router.push(href(next, date, show));
+  };
+  const choose = (next: Show) => {
+    setCookie(SHOW_COOKIE, next);
+    router.push(href(view, date, next));
+  };
+  const go = (to: string) => router.push(href(view, to, show));
+
+  const [, startSaving] = useTransition();
+  const [shownCalendars, setShownCalendars] = useOptimistic(
+    calendars,
+    (list, change: { id: string; hidden: boolean }) =>
+      list.map((c) =>
+        c.id === change.id ? { ...c, hidden: change.hidden } : c,
+      ),
+  );
+  const [shownGoogle, setShownGoogle] = useOptimistic(
+    googleCalendars,
+    (list, change: { id: string; shown: boolean }) =>
+      list.map((c) => (c.id === change.id ? { ...c, shown: change.shown } : c)),
+  );
+  const hideCalendar = (id: string, hidden: boolean) =>
+    startSaving(async () => {
+      setShownCalendars({ id, hidden });
+      if (!(await saved(setHidden({ calendarId: id, hidden }))))
+        toast.error("Couldn't save. Try again.");
+      router.refresh();
+    });
+  const showGoogle = (id: string, shown: boolean) =>
+    startSaving(async () => {
+      setShownGoogle({ id, shown });
+      if (!(await saved(showGoogleCalendar({ calendarId: id, shown }))))
+        toast.error("Couldn't save. Try again.");
+      router.refresh();
+    });
+  const showAll = () =>
+    startSaving(async () => {
+      const hidden = shownCalendars.filter((c) => c.hidden);
+      for (const c of hidden) setShownCalendars({ id: c.id, hidden: false });
+      const results = await Promise.all(
+        hidden.map((c) =>
+          saved(setHidden({ calendarId: c.id, hidden: false })),
+        ),
+      );
+      if (results.includes(false)) toast.error("Couldn't save. Try again.");
+      router.refresh();
+    });
+  const clearAll = () => {
+    if (show !== "all") choose("all");
+    showAll();
+  };
+
+  const hiddenCount = shownCalendars.filter((c) => c.hidden).length;
+  const hiddenGoogle = shownGoogle.filter((c) => !c.shown).length;
+  const filters = (show === "all" ? 0 : 1) + hiddenCount + hiddenGoogle;
+  const views: ViewName[] = !months
+    ? ["list"]
+    : phone
+      ? ["list", "day", "month"]
+      : ["list", "day", "week", "month"];
+  const chapterCount = entries.filter((e) => e.kind === "chapter").length;
+
+  const panel = (sheet: boolean) => (
+    <FilterBody
+      sheet={sheet}
+      views={sheet ? views : []}
+      view={view}
+      onView={pick}
+      show={show}
+      onShow={choose}
+      counts={counts}
+      reading={reading}
+      calendars={months ? shownCalendars : []}
+      onHide={hideCalendar}
+      google={google}
+      googleCalendars={shownGoogle}
+      onGoogle={showGoogle}
+      active={filters > 0}
+      onClear={clearAll}
+    />
+  );
+
+  const opened =
+    open &&
+    [...entries, ...lists.signedUp, ...(lists.fits ?? [])].find(
+      (e) => e.eventId === open.id,
+    );
+  const fill = !phone || view === "day" || view === "month";
+  const bodyRef = useFillHeight(fill);
+  const column = months && !phone && !summaryHidden;
+  const toggleSummary = () => {
+    const next = !summaryHidden;
+    setCookie(SUMMARY_COOKIE, next ? "hidden" : "shown");
+    setSummaryHidden(next);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      {/* Phones: one header row. */}
+      <div className="flex min-h-11 items-center gap-1 md:hidden">
+        <IconNav label="Previous" onClick={() => go(period.previous)}>
+          <ChevronLeft aria-hidden />
+        </IconNav>
+        <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
+          {period.title}
+        </h2>
+        <IconNav label="Next" onClick={() => go(period.next)}>
+          <ChevronRight aria-hidden />
+        </IconNav>
+        <Button size="small" onClick={() => go(today)}>
+          Today
+        </Button>
+        <FilterSheet count={filters}>{panel(true)}</FilterSheet>
+      </div>
+
+      {/* Tablet and desktop: the toolbar, one row. */}
+      <div className="hidden items-center gap-2 md:flex">
+        <Button className="lg:h-8" onClick={() => go(today)}>
+          Today
+        </Button>
+        <IconNav label="Previous" onClick={() => go(period.previous)}>
+          <ChevronLeft aria-hidden />
+        </IconNav>
+        <IconNav label="Next" onClick={() => go(period.next)}>
+          <ChevronRight aria-hidden />
+        </IconNav>
+        <h2 className={cn(SECTION_TITLE, "truncate")}>{period.title}</h2>
+        <span className="flex-1" />
+        {months && <ViewSwitch views={views} view={view} onChange={pick} />}
+        <FilterPopover count={filters}>{panel(false)}</FilterPopover>
+        {months && (
+          <Button
+            className="hidden lg:inline-flex lg:h-8"
+            onClick={toggleSummary}
+          >
+            {summaryHidden ? (
+              <PanelRightOpen aria-hidden />
+            ) : (
+              <PanelRightClose aria-hidden />
+            )}
+            {summaryHidden
+              ? "Show sign-ups and free time"
+              : "Hide sign-ups and free time"}
+          </Button>
+        )}
+      </div>
+
+      {show !== "all" && (
+        <div>
+          <button
+            type="button"
+            aria-label={`Remove filter: ${SHOW_LABELS[show]}`}
+            onClick={() => choose("all")}
+            className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] font-semibold hover:bg-control-hover"
+          >
+            {SHOW_LABELS[show]}
+            <X aria-hidden className="size-3.5" />
+          </button>
+        </div>
+      )}
+      {hiddenCount > 0 && (
+        <p className={cn(SMALL, "text-fg-muted")}>
+          Showing {shownCalendars.length - hiddenCount} of{" "}
+          {shownCalendars.length} calendars.{" "}
+          <a
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              showAll();
+            }}
+            className="text-link"
+          >
+            Show all
+          </a>
+        </p>
+      )}
+      <GoogleFlash google={google} />
+
+      <div ref={bodyRef} className="flex min-h-0 gap-4">
+        <div
+          className={cn(
+            "flex min-h-0 min-w-0 flex-1 flex-col",
+            fill && view === "list" && "overflow-y-auto",
+          )}
+        >
+          {view === "list" ? (
+            <ListView
+              entries={entries}
+              days={period.days}
+              date={date}
+              today={today}
+              show={show}
+              hiddenCount={hiddenCount}
+              onShowAll={showAll}
+              onShowAllEvents={() => choose("all")}
+            />
+          ) : view === "month" ? (
+            <MonthView
+              entries={entries}
+              days={period.days}
+              month={date.slice(0, 7)}
+              today={today}
+              phone={phone}
+              onOpen={(id, anchor) => setOpen({ id, anchor })}
+              onDay={(d) => router.push(href("day", d, show))}
+            />
+          ) : (
+            <TimeGrid
+              entries={entries}
+              days={period.days}
+              today={today}
+              phone={phone}
+              week={view === "week"}
+              onOpen={(id, anchor) => setOpen({ id, anchor })}
+              onDay={(d) => router.push(href("day", d, show))}
+              strip={
+                phone && view === "day" ? (
+                  <WeekStrip
+                    date={date}
+                    entries={entries}
+                    today={today}
+                    onDay={(d) => go(d)}
+                  />
+                ) : null
+              }
+            />
+          )}
+          {chapterCount === 0 && show === "fits" && google !== "ok" && (
+            <p className={cn(SMALL, "pt-2 text-fg-muted")}>
+              Connect Google Calendar to see events that fit your free time.{" "}
+              <Link href={SETTINGS} className="text-link">
+                Connect Google Calendar
+              </Link>
+            </p>
+          )}
+        </div>
+        {column && (
+          <SummaryColumn
+            lists={lists}
+            counts={counts}
+            show={show}
+            reading={reading}
+            onShow={choose}
+          />
+        )}
+      </div>
+
+      {opened && open && !phone && (
+        <EventPopover
+          entry={opened}
+          anchor={open.anchor}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function IconNav({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={buttonClass("invisible", "icon", "lg:size-8")}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** The segmented control: List, Day, Week, Month. */
+function ViewSwitch({
+  views,
+  view,
+  onChange,
+}: {
+  views: ViewName[];
+  view: ViewName;
+  onChange: (view: ViewName) => void;
+}) {
+  const move = (e: KeyboardEvent<HTMLButtonElement>, at: number) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    onChange(views[(at + step + views.length) % views.length]!);
+  };
+  return (
+    <div
+      role="radiogroup"
+      aria-label="View"
+      className="flex h-10 items-center rounded-md border border-border-default bg-canvas-subtle p-0.5 lg:h-8"
+    >
+      {views.map((v, i) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={v === view}
+          tabIndex={v === view ? 0 : -1}
+          onClick={() => onChange(v)}
+          onKeyDown={(e) => move(e, i)}
+          className={cn(
+            "h-full rounded-[5px] px-3 text-sm leading-5 font-medium",
+            v === view
+              ? "border border-border-default bg-canvas"
+              : "text-fg-muted hover:text-fg-default",
+          )}
+        >
+          {VIEW_LABELS[v]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FilterPopover({
+  count,
+  children,
+}: {
+  count: number;
+  children: ReactNode;
+}) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger className={buttonClass("default", "control", "lg:h-8")}>
+        <SlidersHorizontal aria-hidden />
+        Filter
+        {count > 0 && <span className="tabular-nums">{count}</span>}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          aria-label="Filter"
+          align="end"
+          sideOffset={4}
+          className="z-50 max-h-[var(--radix-popover-content-available-height)] w-[360px] overflow-y-auto rounded-lg border border-border-default bg-canvas p-2 shadow-overlay dark:bg-canvas-subtle"
+        >
+          {children}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+function FilterSheet({
+  count,
+  children,
+}: {
+  count: number;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger
+        aria-label={count ? `View and filter, ${count} on` : "View and filter"}
+        className={buttonClass("invisible", "icon", "relative")}
+      >
+        <SlidersHorizontal aria-hidden />
+        {count > 0 && (
+          <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-emphasis px-1 text-xs leading-4 font-semibold text-white ring-2 ring-canvas">
+            {count}
+          </span>
+        )}
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-backdrop" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[90vh] flex-col overflow-y-auto rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-4 shadow-overlay"
+        >
+          <span
+            aria-hidden
+            className="mx-auto h-1 w-8 shrink-0 rounded-full bg-border-default"
+          />
+          <div className="flex items-center justify-between p-4 pt-2">
+            <Dialog.Title className={SECTION_TITLE}>
+              View and filter
+            </Dialog.Title>
+            <Dialog.Close
+              aria-label="Close"
+              className={buttonClass("invisible", "icon")}
+            >
+              <X aria-hidden />
+            </Dialog.Close>
+          </div>
+          <div className="px-2">{children}</div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** Rows of a menu of radio items, moved through with the arrow keys. */
+function RadioMenu({
+  label,
+  items,
+  onPick,
+}: {
+  label: string;
+  items: {
+    key: string;
+    label: string;
+    checked: boolean;
+    counter?: ReactNode;
+  }[];
+  onPick: (key: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const all = [
+      ...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitemradio]") ??
+        []),
+    ];
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    all[(at + step + all.length) % all.length]?.focus();
+  };
+  return (
+    <div role="menu" aria-label={label} ref={ref} onKeyDown={move}>
+      {items.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          role="menuitemradio"
+          aria-checked={item.checked}
+          onClick={() => onPick(item.key)}
+          className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover lg:min-h-8"
+        >
+          <Check
+            aria-hidden
+            className={cn("size-4 shrink-0", !item.checked && "invisible")}
+          />
+          <span className="flex-1">{item.label}</span>
+          {item.counter}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FilterBody({
+  sheet,
+  views,
+  view,
+  onView,
+  show,
+  onShow,
+  counts,
+  reading,
+  calendars,
+  onHide,
+  google,
+  googleCalendars,
+  onGoogle,
+  active,
+  onClear,
+}: {
+  active: boolean;
+  onClear: () => void;
+  sheet: boolean;
+  views: ViewName[];
+  view: ViewName;
+  onView: (view: ViewName) => void;
+  show: Show;
+  onShow: (show: Show) => void;
+  counts: Props["counts"];
+  reading: boolean;
+  calendars: CalendarRow[];
+  onHide: (id: string, hidden: boolean) => void;
+  google: Props["google"];
+  googleCalendars: GoogleCalendar[];
+  onGoogle: (id: string, shown: boolean) => void;
+}) {
+  const shows: Show[] = reading
+    ? ["all", "signed-up", "fits"]
+    : ["all", "signed-up"];
+  return (
+    <div className="flex flex-col">
+      {sheet && views.length > 1 && (
+        <>
+          <h3 className={GROUP_HEADING}>View</h3>
+          <Dialog.Close asChild>
+            <div>
+              <RadioMenu
+                label="View"
+                items={views.map((v) => ({
+                  key: v,
+                  label: VIEW_LABELS[v],
+                  checked: v === view,
+                }))}
+                onPick={(v) => onView(v as ViewName)}
+              />
+            </div>
+          </Dialog.Close>
+        </>
+      )}
+      <h3 className={GROUP_HEADING}>Show</h3>
+      <RadioMenu
+        label="Show"
+        items={shows.map((s) => ({
+          key: s,
+          label: SHOW_LABELS[s],
+          checked: s === show,
+          counter:
+            s === "signed-up" ? (
+              <span className={COUNTER}>{counts.signedUp}</span>
+            ) : s === "fits" && counts.fits !== null ? (
+              <span className={COUNTER}>{counts.fits}</span>
+            ) : null,
+        }))}
+        onPick={(s) => onShow(s as Show)}
+      />
+      {calendars.length > 0 && (
+        <>
+          <h3 className={GROUP_HEADING}>HQ calendars</h3>
+          {calendars.map((c) => (
+            <div
+              key={c.id}
+              className="flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-control-hover lg:min-h-8"
+            >
+              <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 lg:min-h-8">
+                <input
+                  type="checkbox"
+                  checked={!c.hidden}
+                  onChange={(e) => onHide(c.id, !e.target.checked)}
+                  className="size-4 accent-accent-emphasis"
+                />
+                <span
+                  aria-hidden
+                  className="size-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: `var(--cal-${c.color})` }}
+                />
+                {c.name}
+              </label>
+              {c.canColor && <ColorMenu calendar={c} sheet={sheet} />}
+            </div>
+          ))}
+        </>
+      )}
+      {reading && (
+        <>
+          <h3 className={GROUP_HEADING}>Your Google calendars</h3>
+          {google === "ok" ? (
+            <>
+              {googleCalendars.map((c) => (
+                <label
+                  key={c.id}
+                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-control-hover lg:min-h-8"
+                >
+                  <input
+                    type="checkbox"
+                    checked={c.shown}
+                    onChange={(e) => onGoogle(c.id, e.target.checked)}
+                    className="size-4 accent-accent-emphasis"
+                  />
+                  {c.name}
+                </label>
+              ))}
+              <p className={cn(SMALL, "px-2 pt-2 text-fg-muted")}>
+                Hidden calendars don&apos;t count toward your free time.
+              </p>
+              <Link
+                href={SETTINGS}
+                className={cn(SMALL, "px-2 pt-2 text-link")}
+              >
+                Google Calendar settings
+              </Link>
+            </>
+          ) : google === "not-connected" ? (
+            <div className="flex flex-col items-start gap-2 px-2 pt-1">
+              <p className={cn(SMALL, "text-fg-muted")}>
+                See your own events next to the chapter&apos;s.
+              </p>
+              <Link href={SETTINGS} className={buttonClass("default")}>
+                Connect Google Calendar
+              </Link>
+            </div>
+          ) : (
+            <Link href={SETTINGS} className={cn(SMALL, "px-2 pt-1 text-link")}>
+              Google Calendar settings
+            </Link>
+          )}
+        </>
+      )}
+      <div className="mt-2 border-t border-border-muted px-2 pt-2">
+        {active ? (
+          <a
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              onClear();
+            }}
+            className={cn(SMALL, "text-link")}
+          >
+            Clear all
+          </a>
+        ) : (
+          <span className={cn(SMALL, "text-fg-muted")}>Clear all</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The palette button and its eight swatches, saved at once for everyone. */
+function ColorMenu({
+  calendar,
+  sheet,
+}: {
+  calendar: CalendarRow;
+  sheet: boolean;
+}) {
+  const router = useRouter();
+  const [current, setCurrent] = useOptimistic(calendar.color);
+  const [, start] = useTransition();
+  const pick = (color: string) =>
+    start(async () => {
+      setCurrent(color);
+      if (await saved(setColor({ calendarId: calendar.id, color })))
+        toast.success("Saved.");
+      else toast.error("Couldn't save. Try again.");
+      router.refresh();
+    });
+  const label = `Color for ${calendar.name}`;
+  const swatches = (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={cn("grid grid-cols-4 gap-2", sheet && "mx-auto gap-3")}
+    >
+      {SWATCH_ORDER.map((color) => (
+        <button
+          key={color}
+          type="button"
+          role="radio"
+          aria-checked={color === current}
+          aria-label={COLOR_NAMES[color]}
+          onClick={() => pick(color)}
+          className={cn(
+            "flex items-center justify-center rounded-full",
+            sheet ? "size-8" : "size-6",
+            color === current &&
+              "ring-2 ring-fg-default ring-offset-2 ring-offset-canvas",
+          )}
+          style={{ backgroundColor: `var(--cal-${color})` }}
+        >
+          {color === current && (
+            <Check aria-hidden className="size-3 text-white" />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        aria-label={label}
+        className={buttonClass("invisible", "icon", "size-8")}
+      >
+        <Palette aria-hidden />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          aria-label={label}
+          sideOffset={4}
+          className="z-50 rounded-lg border border-border-default bg-canvas p-3 shadow-overlay dark:bg-canvas-subtle"
+        >
+          <p className="pb-2 text-xs leading-[18px] font-semibold">
+            {calendar.name}
+          </p>
+          {swatches}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+function GoogleFlash({ google }: { google: Props["google"] }) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  if (google === "failed")
+    return (
+      <Flash
+        variant="attention"
+        action={
+          <Button
+            size="small"
+            busy={busy}
+            onClick={() => start(() => router.refresh())}
+          >
+            {busy ? "Trying again…" : "Try again"}
+          </Button>
+        }
+      >
+        Couldn&apos;t load your Google Calendar. Chapter events are still here.
+      </Flash>
+    );
+  if (google === "access-ended")
+    return (
+      <Flash
+        variant="attention"
+        action={
+          <Link href={SETTINGS} className="text-link underline">
+            Reconnect
+          </Link>
+        }
+      >
+        Google Calendar stopped working. Reconnect it to see your own events.
+      </Flash>
+    );
+  return null;
+}
+
+// ---- marks and labels -------------------------------------------------------
+
+function Dot({ entry, size = "size-2" }: { entry: ViewEntry; size?: string }) {
+  return entry.kind === "google" ? (
+    <span
+      aria-hidden
+      className={cn(size, "shrink-0 rounded-full border border-fg-muted")}
+    />
+  ) : (
+    <span
+      aria-hidden
+      className={cn(size, "shrink-0 rounded-full")}
+      style={{ backgroundColor: `var(--cal-${entry.color})` }}
+    />
+  );
+}
+
+function Label({
+  tone,
+  children,
+}: {
+  tone: "accent" | "success" | "danger" | "attention" | "default";
+  children: ReactNode;
+}) {
+  const tones = {
+    accent: "border-accent-emphasis text-link",
+    success: "border-success-fg text-success-fg",
+    danger: "border-danger-fg text-danger-fg",
+    attention: "border-attention-fg text-attention-fg",
+    default: "border-border-default text-fg-muted",
+  };
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 items-center rounded-full border px-2 text-xs leading-[18px] font-medium",
+        tones[tone],
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function Labels({ entry }: { entry: ViewEntry }) {
+  const labels = [
+    entry.cancelled && (
+      <Label key="c" tone="danger">
+        Cancelled
+      </Label>
+    ),
+    entry.attendance === "attended" && (
+      <Label key="a" tone="success">
+        Attended
+      </Label>
+    ),
+    entry.attendance === "did-not-attend" && (
+      <Label key="d" tone="default">
+        Didn&apos;t attend
+      </Label>
+    ),
+    entry.signedUp && !entry.attendance && (
+      <Label key="s" tone="accent">
+        Signed up
+      </Label>
+    ),
+    entry.clash && (
+      <Label key="x" tone="attention">
+        Clash
+      </Label>
+    ),
+  ].filter(Boolean);
+  return labels.length ? (
+    <span className="mt-1 flex flex-wrap gap-1">{labels}</span>
+  ) : null;
+}
+
+function InGoogle({ size = "size-4" }: { size?: string }) {
+  return (
+    <>
+      <CalendarCheck
+        aria-hidden
+        className={cn(size, "shrink-0 text-fg-muted")}
+      />
+      <span className="sr-only">In Google Calendar</span>
+    </>
+  );
+}
+
+// ---- List ---------------------------------------------------------------------
+
+function ListView({
+  entries,
+  days,
+  date,
+  today,
+  show,
+  hiddenCount,
+  onShowAll,
+  onShowAllEvents,
+}: {
+  entries: ViewEntry[];
+  days: string[];
+  date: string;
+  today: string;
+  show: Show;
+  hiddenCount: number;
+  onShowAll: () => void;
+  onShowAllEvents: () => void;
+}) {
+  const [earlier, setEarlier] = useState(false);
+  const current = date.slice(0, 7) === today.slice(0, 7);
+  const from = current && !earlier ? today : days[0]!;
+  const byDay = new Map<
+    string,
+    { entry: ViewEntry; n: number; of: number }[]
+  >();
+  for (const entry of entries) {
+    const covered = daysOf(entry);
+    covered.forEach((d, n) => {
+      if (d < from || !days.includes(d)) return;
+      byDay.set(d, [...(byDay.get(d) ?? []), { entry, n, of: covered.length }]);
+    });
+  }
+  const shown = [...byDay.keys()].sort();
+  const month = monthName(days[0]!);
+  return (
+    <div className="flex flex-col gap-4">
+      {current && !earlier && today > days[0]! && (
+        <Button
+          variant="invisible"
+          className="self-start"
+          onClick={() => setEarlier(true)}
+        >
+          Show earlier days
+        </Button>
+      )}
+      {shown.length === 0 ? (
+        <section className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
+          <h3 className={SECTION_TITLE}>
+            {show === "signed-up"
+              ? `You're not signed up for anything in ${month}.`
+              : show === "fits"
+                ? `Nothing fits your free time in ${month}.`
+                : hiddenCount > 0
+                  ? "No events in the calendars you're showing."
+                  : `No events in ${month}.`}
+          </h3>
+          {show !== "all" ? (
+            <Button className="mt-2" onClick={onShowAllEvents}>
+              Show all events
+            </Button>
+          ) : (
+            hiddenCount > 0 && (
+              <Button className="mt-2" onClick={onShowAll}>
+                Show all calendars
+              </Button>
+            )
+          )}
+        </section>
+      ) : (
+        shown.map((d) => (
+          <section
+            key={d}
+            className="overflow-hidden rounded-md border border-border-default bg-canvas"
+          >
+            <h3
+              className={cn(
+                SECTION_TITLE,
+                "flex items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3",
+              )}
+            >
+              {d === today ? `Today · ${dayLabel(d)}` : dayLabel(d)}
+              <span className={COUNTER}>{byDay.get(d)!.length}</span>
+            </h3>
+            <ul>
+              {byDay.get(d)!.map(({ entry, n, of }) => (
+                <ListRow
+                  key={`${entry.key}:${n}`}
+                  entry={entry}
+                  time={n > 0 ? `Day ${n + 1} of ${of}` : entry.time}
+                />
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
+    </div>
+  );
+}
+
+function ListRow({ entry, time }: { entry: ViewEntry; time: string }) {
+  const where =
+    entry.kind === "google"
+      ? `Your Google Calendar · ${entry.calendarName}`
+      : [entry.place, entry.calendarName && `${entry.calendarName} calendar`]
+          .filter(Boolean)
+          .join(" · ");
+  const body = (
+    <>
+      <span
+        className={cn(
+          SMALL,
+          "flex w-[72px] shrink-0 items-start gap-1 whitespace-nowrap text-fg-muted tabular-nums max-md:hidden",
+        )}
+      >
+        {entry.inGoogleCalendar && <InGoogle />}
+        {time}
+      </span>
+      <span className="mt-1.5 flex">
+        <Dot entry={entry} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            ITEM_TITLE,
+            "block",
+            entry.kind === "google" && "text-fg-muted",
+            entry.cancelled && "text-fg-muted line-through",
+          )}
+        >
+          {entry.title}
+        </span>
+        <span className={cn(SMALL, "flex items-center gap-1 text-fg-muted")}>
+          <span className="flex items-center gap-1 md:hidden">
+            {entry.inGoogleCalendar && <InGoogle size="size-3.5" />}
+            {time}
+            {where && " · "}
+          </span>
+          {where}
+        </span>
+        <Labels entry={entry} />
+      </span>
+      {entry.kind === "chapter" && (
+        <ChevronRight
+          aria-hidden
+          className="mt-0.5 size-4 shrink-0 text-fg-muted"
+        />
+      )}
+    </>
+  );
+  return (
+    <li className="border-b border-border-muted last:border-b-0">
+      {entry.kind === "chapter" ? (
+        <Link
+          href={`/events/${entry.eventId}`}
+          aria-label={`${entry.cancelled ? "Cancelled: " : ""}${entry.title}`}
+          className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+        >
+          {body}
+        </Link>
+      ) : (
+        <div className="flex gap-2 px-4 py-3">{body}</div>
+      )}
+    </li>
+  );
+}
+
+// ---- Month --------------------------------------------------------------------
+
+function MonthView({
+  entries,
+  days,
+  month,
+  today,
+  phone,
+  onOpen,
+  onDay,
+}: {
+  entries: ViewEntry[];
+  days: string[];
+  month: string;
+  today: string;
+  phone: boolean;
+  onOpen: (id: string, anchor: HTMLElement) => void;
+  onDay: (date: string) => void;
+}) {
+  const onDayOf = new Map<string, ViewEntry[]>();
+  for (const e of entries)
+    for (const d of daysOf(e)) onDayOf.set(d, [...(onDayOf.get(d) ?? []), e]);
+  for (const list of onDayOf.values())
+    list.sort((a, b) => rank(a) - rank(b) || a.start.localeCompare(b.start));
+  const weeks: string[][] = [];
+  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  return (
+    <div
+      role="grid"
+      aria-label="Month"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden border-border-default max-md:-mx-4 md:rounded-md md:border"
+    >
+      <div role="row" className="grid grid-cols-7 bg-canvas-subtle">
+        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+          <div
+            key={d}
+            role="columnheader"
+            className="flex h-6 items-center justify-center text-xs leading-[18px] font-semibold text-fg-muted md:h-9"
+          >
+            {d}
+          </div>
+        ))}
+      </div>
+      <div className="grid min-h-0 flex-1 auto-rows-fr overflow-y-auto">
+        {weeks.map((week) => (
+          <div
+            key={week[0]}
+            role="row"
+            className="grid grid-cols-7 border-t border-border-muted md:min-h-24"
+          >
+            {week.map((d) => {
+              const list = onDayOf.get(d) ?? [];
+              const inMonth = d.startsWith(month);
+              const number = (
+                <span
+                  className={cn(
+                    "flex items-center justify-center text-xs leading-[18px] font-semibold",
+                    d === today
+                      ? "size-[22px] rounded-full bg-accent-emphasis text-white md:size-6"
+                      : "h-[22px]",
+                    !inMonth && d !== today && "text-fg-muted",
+                  )}
+                >
+                  {Number(d.slice(8))}
+                </span>
+              );
+              const name = `${dayLabel(d)}, ${list.length} ${list.length === 1 ? "event" : "events"}`;
+              return phone ? (
+                <div
+                  key={d}
+                  role="gridcell"
+                  className="min-w-0 border-l border-border-muted first:border-l-0"
+                >
+                  <button
+                    type="button"
+                    aria-label={`${name}, open in Day view`}
+                    onClick={() => onDay(d)}
+                    className="flex h-full w-full flex-col items-center gap-px overflow-hidden px-px py-0.5"
+                  >
+                    {number}
+                    {list.map((e) => (
+                      <span
+                        key={e.key}
+                        className={cn(
+                          "w-full truncate border-l-2 pl-0.5 text-left text-[10px] leading-[14px]",
+                          e.kind === "google"
+                            ? "border-fg-muted bg-canvas-subtle font-normal text-fg-muted"
+                            : "font-semibold",
+                          e.cancelled && "line-through",
+                        )}
+                        style={
+                          e.kind === "chapter"
+                            ? {
+                                borderColor: `var(--cal-${e.color})`,
+                                backgroundColor: e.signedUp
+                                  ? `var(--cal-${e.color}-muted)`
+                                  : `color-mix(in srgb, var(--cal-${e.color}) 12%, transparent)`,
+                              }
+                            : undefined
+                        }
+                      >
+                        {e.title}
+                      </span>
+                    ))}
+                  </button>
+                </div>
+              ) : (
+                <div
+                  key={d}
+                  role="gridcell"
+                  aria-label={name}
+                  className="flex min-w-0 flex-col gap-0.5 border-l border-border-muted p-1 first:border-l-0"
+                >
+                  <span className="px-1">{number}</span>
+                  {list.slice(0, 3).map((e) => (
+                    <MonthLine key={e.key} entry={e} onOpen={onOpen} />
+                  ))}
+                  {list.length > 3 && (
+                    <MoreLines
+                      day={d}
+                      entries={list}
+                      count={list.length - 3}
+                      onOpen={onOpen}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MonthLine({
+  entry,
+  onOpen,
+}: {
+  entry: ViewEntry;
+  onOpen: (id: string, anchor: HTMLElement) => void;
+}) {
+  const inside = (
+    <>
+      {entry.clash && (
+        <CalendarX aria-hidden className="size-3 shrink-0 text-attention-fg" />
+      )}
+      {entry.kind === "chapter" && <Dot entry={entry} />}
+      {entry.short && (
+        <span className="shrink-0 text-fg-muted tabular-nums">
+          {entry.short}
+        </span>
+      )}
+      <span
+        className={cn(
+          "truncate",
+          entry.cancelled && "text-fg-muted line-through",
+          entry.signedUp && "font-semibold",
+        )}
+      >
+        {entry.title}
+      </span>
+    </>
+  );
+  const line =
+    "flex h-5 w-full min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs leading-[18px]";
+  if (entry.kind === "google")
+    return <span className={cn(line, "text-fg-muted")}>{inside}</span>;
+  return (
+    <button
+      type="button"
+      aria-label={entryName(entry)}
+      onClick={(e) => onOpen(entry.eventId!, e.currentTarget)}
+      className={cn(line, "hover:bg-control-hover")}
+      style={
+        entry.signedUp
+          ? { backgroundColor: `var(--cal-${entry.color}-muted)` }
+          : undefined
+      }
+    >
+      {inside}
+    </button>
+  );
+}
+
+function MoreLines({
+  day,
+  entries,
+  count,
+  onOpen,
+}: {
+  day: string;
+  entries: ViewEntry[];
+  count: number;
+  onOpen: (id: string, anchor: HTMLElement) => void;
+}) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        className={cn(
+          SMALL,
+          "self-start rounded-md px-1 text-link hover:underline",
+        )}
+      >
+        {count} more
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          aria-label={dayLabel(day)}
+          sideOffset={4}
+          className="z-50 flex w-64 flex-col gap-0.5 rounded-lg border border-border-default bg-canvas p-3 shadow-overlay dark:bg-canvas-subtle"
+        >
+          <p className={cn(SECTION_TITLE, "pb-1")}>{dayLabel(day)}</p>
+          {entries.map((e) => (
+            <MonthLine key={e.key} entry={e} onOpen={onOpen} />
+          ))}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+// ---- Day and Week --------------------------------------------------------------
+
+/** Side-by-side columns for entries that overlap in a day. */
+function layOut(list: ViewEntry[]) {
+  const sorted = [...list].sort(
+    (a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end),
+  );
+  const placed: { entry: ViewEntry; column: number; columns: number }[] = [];
+  let group: typeof placed = [];
+  let groupEnd = "";
+  const close = () => {
+    const columns = Math.max(1, ...group.map((g) => g.column + 1));
+    for (const g of group) g.columns = columns;
+    group = [];
+  };
+  for (const entry of sorted) {
+    if (group.length && entry.start >= groupEnd) close();
+    const used = group
+      .filter((g) => g.entry.end > entry.start)
+      .map((g) => g.column);
+    let column = 0;
+    while (used.includes(column)) column++;
+    const item = { entry, column, columns: 1 };
+    group.push(item);
+    placed.push(item);
+    if (entry.end > groupEnd) groupEnd = entry.end;
+  }
+  close();
+  return placed;
+}
+
+const hour = (h: number) =>
+  h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`;
+
+function TimeGrid({
+  entries,
+  days,
+  today,
+  phone,
+  week,
+  onOpen,
+  onDay,
+  strip,
+}: {
+  entries: ViewEntry[];
+  days: string[];
+  today: string;
+  phone: boolean;
+  week: boolean;
+  onOpen: (id: string, anchor: HTMLElement) => void;
+  onDay: (date: string) => void;
+  strip: ReactNode;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const timed = entries.filter((e) => !e.allDay && daysOf(e).length === 1);
+  const allDay = entries.filter((e) => e.allDay || daysOf(e).length > 1);
+  const earliest = Math.min(
+    7 * 60,
+    ...timed
+      .filter((e) => days.includes(e.start.slice(0, 10)))
+      .map((e) => minutes(e.start)),
+  );
+  useEffect(() => {
+    if (scroller.current)
+      scroller.current.scrollTop = (earliest / 60) * HOUR_PX - 12;
+  }, [earliest, days]);
+  const [now, setNow] = useState<string | null>(null);
+  useEffect(() => {
+    const tick = () => {
+      const d = new Date();
+      setNow(`${d.getHours()}:${d.getMinutes()}`);
+    };
+    tick();
+    const timer = setInterval(tick, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const nowMinutes = now
+    ? Number(now.split(":")[0]) * 60 + Number(now.split(":")[1])
+    : null;
+  const gutter = phone ? "w-9" : "w-[52px]";
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-border-default max-md:-mx-4 md:rounded-md md:border">
+      {strip}
+      {!(phone && !week) && (
+        <div className="flex border-b border-border-default">
+          <span aria-hidden className={cn(gutter, "shrink-0")} />
+          {days.map((d) => {
+            const label = (
+              <>
+                {dayLabel(d).split(",")[0]}{" "}
+                <span
+                  className={cn(
+                    "font-semibold",
+                    d === today &&
+                      "inline-flex size-6 items-center justify-center rounded-full bg-accent-emphasis text-white",
+                  )}
+                >
+                  {Number(d.slice(8))}
+                </span>
+              </>
+            );
+            return week ? (
+              <button
+                key={d}
+                type="button"
+                aria-label={`${dayLabel(d)}, open in Day view`}
+                onClick={() => onDay(d)}
+                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px] hover:bg-control-hover"
+              >
+                {label}
+              </button>
+            ) : (
+              <span
+                key={d}
+                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px]"
+              >
+                {label}
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {allDay.some((e) => daysOf(e).some((d) => days.includes(d))) && (
+        <div className="flex border-b border-border-default py-1">
+          <span aria-hidden className={cn(gutter, "shrink-0")} />
+          {days.map((d) => (
+            <div
+              key={d}
+              className="flex min-w-0 flex-1 flex-col gap-0.5 px-0.5"
+            >
+              {allDay
+                .filter((e) => daysOf(e).includes(d))
+                .map((e) => (
+                  <MonthLine key={e.key} entry={e} onOpen={onOpen} />
+                ))}
+            </div>
+          ))}
+        </div>
+      )}
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="relative flex" style={{ height: 24 * HOUR_PX }}>
+          <div className={cn(gutter, "relative shrink-0")}>
+            {Array.from({ length: 24 }, (_, h) => (
+              <span
+                key={h}
+                className="absolute right-1 -translate-y-1/2 text-[11px] leading-[14px] text-fg-muted md:right-2 md:text-xs md:leading-[18px]"
+                style={{ top: h * HOUR_PX }}
+              >
+                {h > 0 ? hour(h) : ""}
+              </span>
+            ))}
+          </div>
+          {days.map((d) => (
+            <div
+              key={d}
+              className="relative min-w-0 flex-1 border-l border-border-muted"
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <span
+                  key={h}
+                  aria-hidden
+                  className="absolute inset-x-0 border-t border-border-muted"
+                  style={{ top: h * HOUR_PX }}
+                />
+              ))}
+              {layOut(timed.filter((e) => e.start.startsWith(d))).map(
+                ({ entry, column, columns }) => (
+                  <Block
+                    key={entry.key}
+                    entry={entry}
+                    day={!week}
+                    phone={phone}
+                    onOpen={onOpen}
+                    style={{
+                      top: (minutes(entry.start) / 60) * HOUR_PX,
+                      height: Math.max(
+                        20,
+                        ((minutes(entry.end) - minutes(entry.start)) / 60) *
+                          HOUR_PX,
+                      ),
+                      left: `calc(${(column / columns) * 100}% + 2px)`,
+                      width: `calc(${100 / columns}% - 4px)`,
+                    }}
+                  />
+                ),
+              )}
+              {d === today && nowMinutes !== null && (
+                <span
+                  aria-hidden
+                  className="absolute inset-x-0 h-0.5 bg-accent-emphasis"
+                  style={{ top: (nowMinutes / 60) * HOUR_PX }}
+                >
+                  <span className="absolute -top-[3px] -left-1 size-2 rounded-full bg-accent-emphasis" />
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Block({
+  entry,
+  day,
+  phone,
+  onOpen,
+  style,
+}: {
+  entry: ViewEntry;
+  day: boolean;
+  phone: boolean;
+  onOpen: (id: string, anchor: HTMLElement) => void;
+  style: React.CSSProperties;
+}) {
+  const tall = Number(style.height) >= 40;
+  const detail = day
+    ? [entry.when.split(", ").slice(1).join(", ") || entry.time, entry.place]
+        .filter(Boolean)
+        .join(" · ")
+    : entry.short;
+  const inside = (
+    <>
+      <span
+        className={cn(
+          "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
+          entry.kind === "chapter" && "font-semibold",
+          entry.cancelled && "line-through",
+        )}
+      >
+        {entry.signedUp && (
+          <CircleCheck
+            aria-hidden
+            className="size-3 shrink-0 text-success-fg"
+          />
+        )}
+        <span className="truncate">{entry.title}</span>
+      </span>
+      {tall && detail && (
+        <span className="flex items-center gap-0.5 truncate text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]">
+          {entry.inGoogleCalendar && (
+            <CalendarCheck aria-hidden className="size-3 shrink-0" />
+          )}
+          {detail}
+        </span>
+      )}
+    </>
+  );
+  const box = cn(
+    "absolute flex flex-col overflow-hidden rounded-md border border-l-[3px] py-0.5 pr-1 pl-1.5 text-left",
+    entry.kind === "google"
+      ? "border-border-field bg-canvas-subtle text-fg-muted"
+      : "hover:bg-control-hover",
+  );
+  const colors =
+    entry.kind === "chapter"
+      ? {
+          borderColor: `var(--cal-${entry.color})`,
+          backgroundColor: entry.signedUp
+            ? `var(--cal-${entry.color}-muted)`
+            : "var(--color-canvas)",
+        }
+      : {};
+  if (entry.kind === "google")
+    return (
+      <div className={box} style={style}>
+        {inside}
+      </div>
+    );
+  return phone ? (
+    <Link
+      href={`/events/${entry.eventId}`}
+      aria-label={entryName(entry)}
+      className={box}
+      style={{ ...style, ...colors }}
+    >
+      {inside}
+    </Link>
+  ) : (
+    <button
+      type="button"
+      aria-label={entryName(entry)}
+      onClick={(e) => onOpen(entry.eventId!, e.currentTarget)}
+      className={box}
+      style={{ ...style, ...colors }}
+    >
+      {inside}
+    </button>
+  );
+}
+
+/** Day's week strip on phones: the chosen day's week, Sunday to Saturday. */
+function WeekStrip({
+  date,
+  entries,
+  today,
+  onDay,
+}: {
+  date: string;
+  entries: ViewEntry[];
+  today: string;
+  onDay: (date: string) => void;
+}) {
+  const at = new Date(`${date}T00:00:00Z`);
+  const sunday = new Date(at.getTime() - at.getUTCDay() * 86_400_000);
+  const week = Array.from({ length: 7 }, (_, i) =>
+    new Date(sunday.getTime() + i * 86_400_000).toISOString().slice(0, 10),
+  );
+  const busy = new Set(entries.flatMap(daysOf));
+  return (
+    <div className="grid grid-cols-7 border-b border-border-muted bg-canvas py-1">
+      {week.map((d) => {
+        const chosen = d === date;
+        return (
+          <button
+            key={d}
+            type="button"
+            aria-label={`${dayLabel(d)}${busy.has(d) ? "" : ", no events"}`}
+            aria-pressed={chosen}
+            onClick={() => onDay(d)}
+            className="flex flex-col items-center gap-0.5"
+          >
+            <span className="text-[11px] leading-[14px] text-fg-muted">
+              {dayLabel(d).charAt(0)}
+            </span>
+            <span
+              className={cn(
+                "flex size-7 items-center justify-center rounded-full text-xs leading-[18px] font-semibold",
+                chosen && d === today && "bg-accent-emphasis text-white",
+                chosen && d !== today && "bg-fg-default text-canvas",
+                !chosen && d === today && "text-link",
+              )}
+            >
+              {Number(d.slice(8))}
+            </span>
+            <span
+              aria-hidden
+              className={cn(
+                "size-1 rounded-full",
+                busy.has(d) ? "bg-fg-muted" : "invisible",
+              )}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---- Desktop's column ------------------------------------------------------------
+
+function SummaryColumn({
+  lists,
+  counts,
+  show,
+  reading,
+  onShow,
+}: {
+  lists: Props["lists"];
+  counts: Props["counts"];
+  show: Show;
+  reading: boolean;
+  onShow: (show: Show) => void;
+}) {
+  return (
+    <aside
+      aria-label="Your sign-ups and free time"
+      className="hidden w-[296px] shrink-0 flex-col gap-4 lg:flex"
+    >
+      <SummaryBox
+        title="Your sign-ups"
+        count={counts.signedUp}
+        rows={lists.signedUp}
+        empty="You're not signed up for anything coming up."
+        chosen={show === "signed-up"}
+        onShow={() => onShow(show === "signed-up" ? "all" : "signed-up")}
+      />
+      {reading && (
+        <SummaryBox
+          title="Fits your free time"
+          count={counts.fits}
+          rows={lists.fits}
+          empty="Nothing coming up fits your free time."
+          chosen={show === "fits"}
+          onShow={() => onShow(show === "fits" ? "all" : "fits")}
+        />
+      )}
+    </aside>
+  );
+}
+
+function SummaryBox({
+  title,
+  count,
+  rows,
+  empty,
+  chosen,
+  onShow,
+}: {
+  title: string;
+  count: number | null;
+  rows: ViewEntry[] | null;
+  empty: string;
+  chosen: boolean;
+  onShow: () => void;
+}) {
+  return (
+    <section
+      className={cn(
+        "flex min-h-0 flex-col overflow-hidden rounded-md border border-border-default bg-canvas",
+        rows && rows.length > 0 && "flex-1",
+      )}
+    >
+      <h3
+        className={cn(
+          SECTION_TITLE,
+          "flex shrink-0 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3",
+        )}
+      >
+        {title}
+        {count !== null && <span className={COUNTER}>{count}</span>}
+      </h3>
+      {rows === null ? (
+        <div className="flex flex-col items-start gap-2 px-4 py-3">
+          <p className={cn(SMALL, "text-fg-muted")}>
+            Connect Google Calendar to see events that fit your free time.
+          </p>
+          <Link href={SETTINGS} className={buttonClass("default")}>
+            Connect Google Calendar
+          </Link>
+        </div>
+      ) : rows.length === 0 ? (
+        <p className={cn(SMALL, "px-4 py-3 text-fg-muted")}>{empty}</p>
+      ) : (
+        // Focusable, so it scrolls with the keyboard.
+        <ul
+          tabIndex={0}
+          role="region"
+          aria-label={`${title}, ${rows.length}`}
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
+          {rows.map((e) => (
+            <li
+              key={e.key}
+              className="border-b border-border-muted last:border-b-0"
+            >
+              <Link
+                href={`/events/${e.eventId}`}
+                className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+              >
+                <span className="mt-1.5 flex">
+                  <Dot entry={e} />
+                </span>
+                <span className="min-w-0">
+                  <span className={cn(SMALL, "block text-fg-muted")}>
+                    {e.when.split(", ").slice(0, 2).join(" · ")}
+                  </span>
+                  <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="shrink-0 border-t border-border-muted px-4 py-3">
+        <a
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            onShow();
+          }}
+          className={cn(SMALL, "text-link")}
+        >
+          {chosen ? "Show all events" : "Show on calendar"}
+        </a>
+      </div>
+    </section>
+  );
+}
+
+// ---- The event popover -------------------------------------------------------------
+
+function EventPopover({
+  entry,
+  anchor,
+  onClose,
+}: {
+  entry: ViewEntry;
+  anchor: HTMLElement;
+  onClose: () => void;
+}) {
+  const [busy, start] = useTransition();
+  const act = () =>
+    start(async () => {
+      const result = await (entry.action === "cancel" ? cancelSignUp : signUp)({
+        id: entry.eventId,
+      });
+      if (!result.ok) toast.error("Couldn't save. Try again.");
+    });
+  const status = entry.cancelled
+    ? "Cancelled."
+    : entry.signedUp
+      ? "You're signed up."
+      : entry.window === "locked"
+        ? "Sign-ups are locked."
+        : entry.attendanceLimit !== null
+          ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+          : // Placeholder copy, not yet worded by the designer.
+            `${entry.spotsTaken} signed up.`;
+  return (
+    <Popover.Root open onOpenChange={(open) => !open && onClose()}>
+      <Popover.Anchor virtualRef={{ current: anchor }} />
+      <Popover.Portal>
+        <Popover.Content
+          aria-label={entry.title}
+          sideOffset={4}
+          collisionPadding={16}
+          className="z-50 flex w-80 flex-col rounded-lg border border-border-default bg-canvas p-4 shadow-overlay dark:bg-canvas-subtle"
+        >
+          <div className="flex items-start gap-2">
+            <span className="mt-2 flex">
+              <Dot entry={entry} size="size-2.5" />
+            </span>
+            <Link
+              href={`/events/${entry.eventId}`}
+              className={cn(SECTION_TITLE, "min-w-0 flex-1 hover:underline")}
+            >
+              {entry.title}
+            </Link>
+            <Popover.Close
+              aria-label="Close"
+              className={buttonClass("invisible", "icon", "size-8")}
+            >
+              <X aria-hidden />
+            </Popover.Close>
+          </div>
+          <div className={cn(SMALL, "mt-2 flex flex-col text-fg-muted")}>
+            <span>{entry.when}</span>
+            {entry.place && <span>{entry.place}</span>}
+            {entry.calendarName && <span>{entry.calendarName} calendar</span>}
+          </div>
+          <p className={cn(SMALL, "mt-3")}>{status}</p>
+          {entry.clash && (
+            <p className={cn(SMALL, "text-attention-fg")}>
+              Clashes with your calendar.
+            </p>
+          )}
+          {entry.inGoogleCalendar && (
+            <p className={cn(SMALL, "flex items-center gap-1 text-fg-muted")}>
+              <CalendarCheck aria-hidden className="size-4" />
+              In your Google Calendar.
+            </p>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <Link
+              href={`/events/${entry.eventId}`}
+              className={buttonClass("default")}
+            >
+              Open event
+            </Link>
+            {entry.action && !entry.cancelled && (
+              <Button busy={busy} onClick={act}>
+                {entry.action === "cancel" ? "Cancel sign-up" : "Sign up"}
+              </Button>
+            )}
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}

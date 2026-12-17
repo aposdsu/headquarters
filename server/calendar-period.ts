@@ -1,0 +1,190 @@
+import { TZDate } from "@date-fns/tz";
+import type { ChapterEntry, Entry } from "./calendar-view.ts";
+import { formatChapterTime } from "./chapter-time.ts";
+
+// The period each Events view shows, and its entries as the page draws them:
+// wall-clock times in the chapter's time zone, so the browser never has to
+// know it.
+
+export type ViewName = "list" | "day" | "week" | "month";
+
+export type Period = {
+  /** The first moment shown, and the moment after the last. */
+  from: Date;
+  to: Date;
+  /** The heading: "March 2030", "Mar 10 – 16, 2030", "Tue, Mar 12". */
+  title: string;
+  /** Where Previous and Next go, as the address's date. */
+  previous: string;
+  next: string;
+  /** Every day drawn, "2030-03-12": the month grid's six weeks, a week, or a day. */
+  days: string[];
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Days are dates, "2030-03-12", worked out in UTC so the machine's own time
+// zone never shifts them.
+const day = (d: string) => new Date(`${d}T00:00:00Z`);
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const shift = (d: string, n: number) =>
+  iso(new Date(day(d).getTime() + n * DAY_MS));
+const format = (d: Date, pattern: string) =>
+  formatChapterTime(d, "UTC", pattern);
+
+/** The period of `view` that holds `date`. */
+export function periodFor(
+  view: ViewName,
+  date: string,
+  timeZone: string,
+): Period {
+  const at = (d: string) => {
+    const [y, m, dd] = d.split("-").map(Number);
+    return new TZDate(y!, m! - 1, dd!, timeZone);
+  };
+  const first = `${date.slice(0, 7)}-01`;
+  const nextMonth = iso(
+    new Date(
+      Date.UTC(day(first).getUTCFullYear(), day(first).getUTCMonth() + 1, 1),
+    ),
+  );
+  const lastMonth = iso(
+    new Date(
+      Date.UTC(day(first).getUTCFullYear(), day(first).getUTCMonth() - 1, 1),
+    ),
+  );
+  const month = format(day(first), "MMMM yyyy");
+  if (view === "day") {
+    return {
+      from: at(date),
+      to: at(shift(date, 1)),
+      title: format(day(date), "EEE, MMM d"),
+      previous: shift(date, -1),
+      next: shift(date, 1),
+      days: [date],
+    };
+  }
+  if (view === "week") {
+    const sunday = shift(date, -day(date).getUTCDay());
+    const saturday = shift(sunday, 6);
+    const sameMonth = sunday.slice(0, 7) === saturday.slice(0, 7);
+    return {
+      from: at(sunday),
+      to: at(shift(sunday, 7)),
+      title: sameMonth
+        ? `${format(day(sunday), "MMM d")} – ${format(day(saturday), "d, yyyy")}`
+        : `${format(day(sunday), "MMM d")} – ${format(day(saturday), "MMM d, yyyy")}`,
+      previous: shift(sunday, -7),
+      next: shift(sunday, 7),
+      days: Array.from({ length: 7 }, (_, i) => shift(sunday, i)),
+    };
+  }
+  if (view === "month") {
+    // Six weeks from the Sunday on or before the first.
+    const start = shift(first, -day(first).getUTCDay());
+    const days = Array.from({ length: 42 }, (_, i) => shift(start, i));
+    // Five weeks when the sixth is all next month.
+    const shown = days[35]! >= nextMonth ? days.slice(0, 35) : days;
+    return {
+      from: at(shown[0]!),
+      to: at(shift(shown[shown.length - 1]!, 1)),
+      title: month,
+      previous: lastMonth,
+      next: nextMonth,
+      days: shown,
+    };
+  }
+  const days: string[] = [];
+  for (let d = first; d < nextMonth; d = shift(d, 1)) days.push(d);
+  return {
+    from: at(first),
+    to: at(nextMonth),
+    title: month,
+    previous: lastMonth,
+    next: nextMonth,
+    days,
+  };
+}
+
+/** An entry as the page draws it. */
+export type ViewEntry = {
+  key: string;
+  kind: "chapter" | "google";
+  eventId: string | null;
+  title: string;
+  allDay: boolean;
+  /** Wall-clock start and end in the chapter's time zone, "2030-03-12T14:00". */
+  start: string;
+  end: string;
+  /** "2 PM", "2:30 PM"; "" for all day. */
+  short: string;
+  /** "2:00 PM" or "All day". */
+  time: string;
+  /** "Tue, Mar 12, 2:00–4:00 PM". */
+  when: string;
+  color: string | null;
+  calendarName: string | null;
+  place: string | null;
+  signedUp: boolean;
+  cancelled: boolean;
+  attendance: ChapterEntry["attendance"];
+  inGoogleCalendar: boolean;
+  clash: boolean;
+  spotsTaken: number;
+  attendanceLimit: number | null;
+  action: ChapterEntry["action"];
+  window: ChapterEntry["window"];
+};
+
+function hourLabel(d: Date, timeZone: string) {
+  return formatChapterTime(d, timeZone, "mm") === "00"
+    ? formatChapterTime(d, timeZone, "h a")
+    : formatChapterTime(d, timeZone, "h:mm a");
+}
+
+/** The entries in the chapter's wall-clock time. */
+export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
+  return entries.map((e, i) => {
+    // A Google all-day event's dates are midnight UTC; a chapter one's are
+    // the chapter's midnights.
+    const wall = (d: Date) =>
+      e.kind === "google" && e.allDay
+        ? `${iso(d)}T00:00`
+        : formatChapterTime(d, timeZone, "yyyy-MM-dd'T'HH:mm");
+    const sameDay =
+      formatChapterTime(e.starts, timeZone, "yyyy-MM-dd") ===
+      formatChapterTime(e.ends, timeZone, "yyyy-MM-dd");
+    const date = formatChapterTime(e.starts, timeZone, "EEE, MMM d");
+    const when = e.allDay
+      ? date
+      : sameDay
+        ? `${date}, ${formatChapterTime(e.starts, timeZone, "h:mm")}–${formatChapterTime(e.ends, timeZone, "h:mm a")}`
+        : `${date}, ${formatChapterTime(e.starts, timeZone, "h:mm a")} – ${formatChapterTime(e.ends, timeZone, "EEE, MMM d, h:mm a")}`;
+    const chapter = e.kind === "chapter" ? e : null;
+    return {
+      key: chapter ? chapter.eventId : `google:${i}:${e.title}`,
+      kind: e.kind,
+      eventId: chapter?.eventId ?? null,
+      title: e.title,
+      allDay: e.allDay,
+      start: wall(e.starts),
+      end: wall(e.ends),
+      short: e.allDay ? "" : hourLabel(e.starts, timeZone),
+      time: e.allDay
+        ? "All day"
+        : formatChapterTime(e.starts, timeZone, "h:mm a"),
+      when,
+      color: chapter?.color ?? null,
+      calendarName: chapter ? chapter.calendarName : e.calendarName,
+      place: chapter?.place ?? null,
+      signedUp: chapter?.signedUp ?? false,
+      cancelled: chapter?.cancelled ?? false,
+      attendance: chapter?.attendance ?? null,
+      inGoogleCalendar: chapter?.inGoogleCalendar ?? false,
+      clash: chapter?.clash ?? false,
+      spotsTaken: chapter?.spotsTaken ?? 0,
+      attendanceLimit: chapter?.attendanceLimit ?? null,
+      action: chapter?.action ?? null,
+      window: chapter?.window ?? "locked",
+    };
+  });
+}

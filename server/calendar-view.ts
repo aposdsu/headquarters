@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -15,6 +15,7 @@ import { canSeeEvent, mayJoinEvent, signUpWindow } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import {
   loadOwnEvents,
+  type GoogleCalendar,
   type GoogleEvent,
   type MemberGoogleDeps,
 } from "./google/member-calendar.ts";
@@ -46,6 +47,14 @@ export type ChapterEntry = {
   inGoogleCalendar: boolean;
   /** It overlaps a busy Google event that isn't its own copy. */
   clash: boolean;
+  /** For the popover and list rows. */
+  place: string | null;
+  calendarName: string | null;
+  spotsTaken: number;
+  attendanceLimit: number | null;
+  /** What the member can do from the popover, as on the event page. */
+  action: "sign-up" | "cancel" | null;
+  window: "open" | "not-open" | "locked";
 };
 
 export type GoogleEntry = {
@@ -61,14 +70,27 @@ export type Entry = ChapterEntry | GoogleEntry;
 
 export type CalendarView = {
   entries: Entry[];
-  calendars: { id: string; name: string; color: string; hidden: boolean }[];
+  /** The summary boxes: every upcoming sign-up, and every event that fits. */
+  lists: { signedUp: ChapterEntry[]; fits: ChapterEntry[] | null };
+  calendars: {
+    id: string;
+    name: string;
+    color: string;
+    hidden: boolean;
+    /** A requirement's own calendar. */
+    isRequirement: boolean;
+  }[];
   google: "ok" | "not-connected" | "failed" | "access-ended";
+  /** The member's own Google calendars, shown or hidden in HQ, while connected. */
+  googleCalendars: GoogleCalendar[];
   counts: { signedUp: number; fits: number | null };
 };
 
 type EventRow = typeof events.$inferSelect & {
   calendarId: string | null;
   color: string;
+  calendarName: string | null;
+  spotsTaken: number;
   chairIds: string[];
 };
 
@@ -100,12 +122,30 @@ async function eventsBetween(db: Database, from: Date, to: Date | null) {
         eq(eventCredits.position, 0),
       ),
     );
-  const colors = new Map(
+  const known = new Map(
     (
       await db
-        .select({ id: calendars.id, color: calendars.color })
+        .select({
+          id: calendars.id,
+          color: calendars.color,
+          name: calendars.name,
+        })
         .from(calendars)
-    ).map((c) => [c.id, c.color]),
+    ).map((c) => [c.id, c]),
+  );
+  const taken = new Map(
+    (
+      await db
+        .select({ eventId: eventSignUps.eventId, n: count() })
+        .from(eventSignUps)
+        .where(
+          and(
+            inArray(eventSignUps.eventId, ids),
+            isNull(eventSignUps.cancelledAt),
+          ),
+        )
+        .groupBy(eventSignUps.eventId)
+    ).map((r) => [r.eventId, r.n]),
   );
   const chairs = await db
     .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
@@ -117,7 +157,9 @@ async function eventsBetween(db: Database, from: Date, to: Date | null) {
     return {
       ...e,
       calendarId,
-      color: (calendarId && colors.get(calendarId)) || "gray",
+      color: (calendarId && known.get(calendarId)?.color) || "gray",
+      calendarName: (calendarId && known.get(calendarId)?.name) || null,
+      spotsTaken: taken.get(e.id) ?? 0,
       chairIds: chairs.filter((c) => c.eventId === e.id).map((c) => c.memberId),
     };
   });
@@ -241,9 +283,14 @@ export async function loadCalendarView(
         id: calendars.id,
         name: calendars.name,
         color: calendars.color,
+        requirementId: calendars.requirementId,
       })
       .from(calendars)
-  ).map((c) => ({ ...c, hidden: hidden.has(c.id) }));
+  ).map(({ requirementId, ...c }) => ({
+    ...c,
+    hidden: hidden.has(c.id),
+    isRequirement: requirementId !== null,
+  }));
 
   const visible = (rows: EventRow[]) =>
     rows.filter(
@@ -282,10 +329,20 @@ export async function loadCalendarView(
   }
 
   const copies = new Set<GoogleEvent>();
-  const chapter = inPeriod.map((e): ChapterEntry => {
+  const toEntry = (e: EventRow): ChapterEntry => {
     const own = googleEvents.filter((g) => isCopyOf(g, e.id));
     for (const g of own) copies.add(g);
     const signedUp = mine.signedUp.has(e.id);
+    const window = signUpWindow(
+      {
+        signUpsOpenAt: e.signUpsOpenAt,
+        signUpsLockAt: e.signUpsLockAt,
+        ends: e.endsAt,
+      },
+      at,
+    ).state;
+    const full =
+      e.attendanceLimit !== null && e.spotsTaken >= e.attendanceLimit;
     return {
       kind: "chapter",
       eventId: e.id,
@@ -311,8 +368,22 @@ export async function loadCalendarView(
           !isCopyOf(g, e.id) &&
           overlaps({ starts: e.startsAt, ends: e.endsAt }, g),
       ),
+      place: e.locations[0]?.text ?? null,
+      calendarName: e.calendarName,
+      spotsTaken: e.spotsTaken,
+      attendanceLimit: e.attendanceLimit,
+      action:
+        window !== "open"
+          ? null
+          : signedUp
+            ? "cancel"
+            : !full && mayJoinEvent(access, audienceOf(e))
+              ? "sign-up"
+              : null,
+      window,
     };
-  });
+  };
+  const chapter = inPeriod.map(toEntry);
   const google = googleEvents
     .filter((g) => !copies.has(g))
     .map((g): GoogleEntry => ({
@@ -343,8 +414,13 @@ export async function loadCalendarView(
 
   return {
     entries,
+    lists: {
+      signedUp: upcoming.filter((e) => mine.signedUp.has(e.id)).map(toEntry),
+      fits: fits ? fits.map(toEntry) : null,
+    },
     calendars: calendarList,
     google: own.status,
+    googleCalendars: own.status === "ok" ? own.calendars : [],
     counts: {
       signedUp: upcoming.filter((e) => mine.signedUp.has(e.id)).length,
       fits: fits ? fits.length : null,
