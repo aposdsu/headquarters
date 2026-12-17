@@ -179,10 +179,8 @@ describe("Creating a task for an audience", () => {
       [a.id, b.id].sort(),
     );
     expect((await w.own(outside)).todo).toEqual([]);
-    expect((await w.own(a)).todo.map((t: any) => t.title)).toEqual([
-      // eslint-disable-line @typescript-eslint/no-explicit-any
-      "Sign the risk waiver",
-    ]);
+    const titles = (await w.own(a)).todo.map((t: { title: string }) => t.title);
+    expect(titles).toEqual(["Sign the risk waiver"]);
   });
 
   it("Confirm a task for a group covers the people who hold a position in it that term", async () => {
