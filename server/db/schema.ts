@@ -1959,6 +1959,33 @@ export const eventChairs = pgTable(
 );
 
 /**
+ * Extra credit the organiser gives chosen chairs, in the requirement's unit,
+ * when the chapter turns chair credit on. Written to credits when the event
+ * closes; removing the chair removes theirs.
+ */
+export const eventChairCredits = pgTable(
+  "event_chair_credits",
+  {
+    eventId: uuid("event_id").notNull(),
+    memberId: uuid("member_id").notNull(),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId, t.requirementId] }),
+    foreignKey({
+      name: "event_chair_credits_chair_fk",
+      columns: [t.eventId, t.memberId],
+      foreignColumns: [eventChairs.eventId, eventChairs.memberId],
+    }).onDelete("cascade"),
+    check("event_chair_credits_amount", sql`${t.amount} > 0`),
+    index("event_chair_credits_requirement_idx").on(t.requirementId),
+  ],
+);
+
+/**
  * Members on an event's sign-up list. Nobody is ever taken off it: cancelling
  * marks the row, and signing up again clears the mark.
  */
