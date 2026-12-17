@@ -245,13 +245,16 @@ export async function getFreeTime(
   };
 }
 
-async function countFree(
+export async function countFree(
   db: Database,
   connectedIds: string[],
   weekStart: string,
   timeZone: string,
 ): Promise<Cell[]> {
-  const base = new TZDate(`${weekStart}T00:00:00`, timeZone);
+  // Built from its parts: a date-time string is read in the server's own zone,
+  // which on a UTC host puts midnight a day early in a zone west of UTC.
+  const [year, month, dayOfMonth] = weekStart.split("-").map(Number);
+  const base = new TZDate(year, month - 1, dayOfMonth, timeZone);
   const weekEnd = addDays(base, 7);
   const busy = connectedIds.length
     ? await db
