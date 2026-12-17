@@ -137,6 +137,44 @@ describe("Event attendance decisions", () => {
   });
 });
 
+describe("Event reminders", () => {
+  const event = (extra: Record<string, unknown> = {}) => ({
+    title: unique("Event"),
+    starts_at: "2100-01-01T10:00:00Z",
+    ends_at: "2100-01-01T11:00:00Z",
+    ...extra,
+  });
+
+  it("Confirm an event's reminder starts as the evening before", async () => {
+    expect((await insert(c, "events", event())).reminder).toBe(
+      "evening-before",
+    );
+  });
+
+  it("Confirm a reminder can be none, the evening before, 24 hours before or 2 hours before", async () => {
+    for (const reminder of [
+      "none",
+      "evening-before",
+      "24-hours-before",
+      "2-hours-before",
+    ]) {
+      expect(await tryInsert(c, "events", event({ reminder }))).toBeNull();
+    }
+  });
+
+  it("Confirm any other reminder is refused", async () => {
+    for (const reminder of ["", "1-hour-before", "Evening-Before"]) {
+      expect(await tryInsert(c, "events", event({ reminder }))).toBe(CHECK);
+    }
+  });
+
+  it("Confirm an event must have a reminder setting", async () => {
+    expect(await tryInsert(c, "events", event({ reminder: null }))).toBe(
+      NOT_NULL,
+    );
+  });
+});
+
 describe("Approving the closing of an event", () => {
   const event = (extra: Record<string, unknown> = {}) => ({
     title: unique("Event"),
