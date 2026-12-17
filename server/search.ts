@@ -16,6 +16,7 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
+  calendars,
   eventChairs,
   eventCredits,
   events,
@@ -85,7 +86,7 @@ export type SearchInput = {
   status?: string;
   /** Events starting in the last 30 days ("30d"), this term ("term") or last term ("last-term"). */
   date?: string;
-  /** A requirement's id: only events whose main requirement it is, so on its calendar. */
+  /** A chapter calendar's id: only events on that calendar. */
   calendar?: string;
 };
 
@@ -270,7 +271,8 @@ async function emailVisibility(
 /**
  * Events the member may see whose title matches: upcoming ones soonest first,
  * then past ones most recent first, each with its date. Filtered by when it
- * starts and by its calendar (its main requirement).
+ * starts and by its calendar: the one chosen for it, or else its main
+ * requirement's.
  */
 async function findEvents(
   db: Database,
@@ -294,18 +296,28 @@ async function findEvents(
         and(
           ilike(events.title, containing(text)),
           calendar
-            ? inArray(
-                events.id,
-                db
-                  .select({ id: eventCredits.eventId })
-                  .from(eventCredits)
-                  .where(
-                    and(
-                      eq(eventCredits.kind, "attending"),
-                      eq(eventCredits.position, 0),
-                      eq(eventCredits.requirementId, calendar),
-                    ),
+            ? or(
+                eq(events.calendarId, calendar),
+                and(
+                  isNull(events.calendarId),
+                  inArray(
+                    events.id,
+                    db
+                      .select({ id: eventCredits.eventId })
+                      .from(eventCredits)
+                      .innerJoin(
+                        calendars,
+                        eq(calendars.requirementId, eventCredits.requirementId),
+                      )
+                      .where(
+                        and(
+                          eq(eventCredits.kind, "attending"),
+                          eq(eventCredits.position, 0),
+                          eq(calendars.id, calendar),
+                        ),
+                      ),
                   ),
+                ),
               )
             : undefined,
         ),

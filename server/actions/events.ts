@@ -223,7 +223,6 @@ async function saveParts(
   }
 }
 
-/** The event row's columns from the form's fields. */
 /**
  * Who can see and sign up, as stored (null for everyone), refusing a sign-up
  * choice that reaches people who can't see the event.
@@ -237,6 +236,10 @@ async function audiences(tx: Database, input: Fields) {
   }
   if (whoCanSignUp !== "everyone-who-can-see" && empty(whoCanSignUp)) {
     throw new InvalidInput("whoCanSignUp", "Choose who can sign up.");
+  }
+  if (whoCanSee !== "everyone") await requireChoices(tx, whoCanSee);
+  if (whoCanSignUp !== "everyone-who-can-see") {
+    await requireChoices(tx, whoCanSignUp);
   }
   const outside =
     whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see"
@@ -257,6 +260,25 @@ async function audiences(tx: Database, input: Fields) {
     whoCanSee: whoCanSee === "everyone" ? null : whoCanSee,
     whoCanSignUp: whoCanSignUp === "everyone-who-can-see" ? null : whoCanSignUp,
   };
+}
+
+/** Refuses a choice that no longer exists, such as a group removed while the form was open. */
+async function requireChoices(tx: Database, a: EventAudience) {
+  const lists = [
+    [accountTypes, a.accountTypeIds],
+    [groups, a.groupIds],
+    [positions, a.positionIds],
+  ] as const;
+  for (const [table, ids] of lists) {
+    if (!ids.length) continue;
+    const found = await tx
+      .select({ id: table.id })
+      .from(table)
+      .where(inArray(table.id, ids));
+    if (found.length < new Set(ids).size) {
+      throw new NotFound("A choice in who can see or sign up");
+    }
+  }
 }
 
 /** The names of account types, groups and positions, from their reach keys. */
@@ -280,6 +302,7 @@ async function choiceNames(tx: Database, keys: string[]): Promise<string[]> {
   return [...types, ...groupRows, ...positionRows].map((r) => r.name);
 }
 
+/** The event row's columns from the form's fields. */
 async function columns(tx: Database, input: Fields, organiserId: string) {
   const { timeZone } = await getChapterSettings(tx);
   const at = (wall: string | null) =>

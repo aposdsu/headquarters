@@ -74,7 +74,7 @@ export function SearchResults({
   filters: Filters;
   groups: SearchGroup[];
   statuses: { id: string; name: string }[];
-  /** The requirements, whose calendars events show on. */
+  /** The chapter's calendars. */
   calendars: { id: string; name: string }[];
 }) {
   const router = useRouter();

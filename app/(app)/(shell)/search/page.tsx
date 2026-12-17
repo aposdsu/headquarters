@@ -1,8 +1,8 @@
 import { asc, isNull } from "drizzle-orm";
+import { listCalendars } from "@/server/calendars";
 import { getDb } from "@/server/db";
 import { accountTypes } from "@/server/db/schema";
 import { getRequestAccess } from "@/server/request";
-import { listRequirements } from "@/server/requirements";
 import {
   search,
   SEARCH_TYPES,
@@ -79,8 +79,7 @@ export default async function SearchPage({
       .from(accountTypes)
       .where(isNull(accountTypes.deletedAt))
       .orderBy(asc(accountTypes.name)),
-    // An event shows on its main requirement's calendar.
-    listRequirements(db),
+    listCalendars(db),
   ]);
 
   return (
