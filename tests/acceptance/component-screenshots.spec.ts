@@ -95,7 +95,17 @@ test.describe("Component screenshot tests", () => {
     // The width may be set once for all projects (top-level use) or per project.
     for (const p of config.projects)
       expect(p.use.viewport?.width ?? config.use?.viewport?.width).toBe(390);
-    expect(config.expect?.toHaveScreenshot?.animations).toBe("disabled");
+    // No tolerance for differing pixels, in the config or on a single picture:
+    // a loosened comparison would let a change through.
+    expect(config.expect?.toHaveScreenshot).toEqual({
+      animations: "disabled",
+      caret: "hide",
+    });
+    for (const file of walk(SHOTS).filter((f) => f.endsWith(".ts"))) {
+      expect(readFileSync(file, "utf8"), file).not.toMatch(
+        /maxDiffPixels|maxDiffPixelRatio|threshold|ignoreSnapshots/,
+      );
+    }
   });
 
   test("Confirm the fixture example on /test/components has a saved picture for light and for dark, taken on Linux", async ({
