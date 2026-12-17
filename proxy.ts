@@ -103,5 +103,7 @@ export const config = {
     "/settings/account/two-step/:path*",
     "/events/:path+",
     "/reports/:path*",
+    "/owe/:path*",
+    "/money/:path*",
   ],
 };

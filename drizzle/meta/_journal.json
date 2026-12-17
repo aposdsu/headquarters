@@ -330,6 +330,13 @@
       "when": 1797482976572,
       "tag": "0046_event_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797485243559,
+      "tag": "0047_money",
+      "breakpoints": true
     }
   ]
 }
