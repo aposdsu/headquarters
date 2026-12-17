@@ -1,0 +1,201 @@
+"use client";
+
+import { Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { cn, within15s } from "@/lib/utils";
+import type { AnnouncementView } from "@/server/announcements";
+import { Page } from "../../../_shell/page-frame";
+import { postNow, remove } from "../actions";
+import { AnnouncementsList } from "../announcements-list";
+
+type Tab = "posted" | "scheduled";
+
+export function ManageView({
+  posted,
+  scheduled,
+  startTab,
+  nowIso,
+  timeZone,
+}: {
+  posted: AnnouncementView[];
+  scheduled: AnnouncementView[];
+  startTab: Tab;
+  nowIso: string;
+  timeZone: string;
+}) {
+  const [tab, setTab] = useState<Tab>(startTab);
+  const [deleting, setDeleting] = useState<AnnouncementView | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const run = async (
+    id: string,
+    action: () => Promise<{ ok: boolean }>,
+    done: string,
+  ) => {
+    setBusy(id);
+    try {
+      const result = await within15s(action());
+      if (!result.ok) throw new Error("refused");
+      toast.success(done);
+      setDeleting(null);
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't do that. Try again.");
+    }
+    setBusy(null);
+  };
+
+  const menu = (v: AnnouncementView) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={busy === v.id}>
+        <Button
+          variant="invisible"
+          size="icon"
+          aria-label={`More for ${v.poster.name}'s announcement`}
+          className="-mr-2"
+        >
+          <Ellipsis aria-hidden className="text-fg-muted" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-52">
+        {v.postedAt && (
+          <>
+            <DropdownMenuItem asChild>
+              <Link href={`/announcements/manage/${v.id}`}>
+                <Pencil aria-hidden />
+                Edit…
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem
+          onSelect={() => setDeleting(v)}
+          className="text-danger-fg [&_svg]:text-danger-fg"
+        >
+          <Trash2 aria-hidden />
+          Delete…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const scheduledButtons = (v: AnnouncementView) => (
+    <>
+      <Link
+        href={`/announcements/manage/${v.id}`}
+        className={buttonClass("default", "small")}
+      >
+        Edit
+      </Link>
+      <Button
+        size="small"
+        busy={busy === v.id}
+        onClick={() => void run(v.id, () => postNow({ id: v.id }), "Posted.")}
+      >
+        Post now
+      </Button>
+    </>
+  );
+
+  const newButton = (
+    <Link
+      href="/announcements/manage/new"
+      className={cn(buttonClass("primary"), "max-md:h-11")}
+    >
+      <Plus aria-hidden />
+      New announcement
+    </Link>
+  );
+
+  return (
+    <Page
+      title="Manage announcements"
+      width="list"
+      actions={newButton}
+      phoneActionsRow
+    >
+      <UnderlineTabs
+        label="Announcements"
+        tabs={[
+          { value: "posted", label: "Posted" },
+          { value: "scheduled", label: "Scheduled", count: scheduled.length },
+        ]}
+        value={tab}
+        onChange={setTab}
+        className="mb-4 border-b border-border-default"
+      />
+      {tab === "posted" ? (
+        <AnnouncementsList
+          key="posted"
+          views={posted}
+          nowIso={nowIso}
+          timeZone={timeZone}
+          empty="No announcements yet."
+          menu={menu}
+        />
+      ) : (
+        <AnnouncementsList
+          key="scheduled"
+          views={scheduled}
+          nowIso={nowIso}
+          timeZone={timeZone}
+          empty="Nothing scheduled."
+          menu={menu}
+          below={scheduledButtons}
+        />
+      )}
+      <Dialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+      >
+        {deleting && (
+          <DialogContent
+            title={
+              deleting.postedAt
+                ? "Delete this announcement?"
+                : "Delete this scheduled announcement?"
+            }
+            description={
+              deleting.postedAt
+                ? "Members won't see it anymore. Nobody is notified."
+                : "It won't post, and nobody is notified."
+            }
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="danger"
+                  busy={busy === deleting.id}
+                  onClick={() =>
+                    void run(
+                      deleting.id,
+                      () => remove({ id: deleting.id }),
+                      "Deleted.",
+                    )
+                  }
+                >
+                  Delete announcement
+                </Button>
+              </>
+            }
+          />
+        )}
+      </Dialog>
+    </Page>
+  );
+}

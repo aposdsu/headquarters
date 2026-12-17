@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lte } from "drizzle-orm";
 import {
   loneLinks,
+  matches,
   namesLine,
   type AnnouncementAudience,
   type Priority,
@@ -12,10 +13,15 @@ import {
   admins,
   announcements,
   groups,
+  memberAccountTypes,
   members,
+  positionHolders,
   positions,
   storedFiles,
+  terms,
 } from "./db/schema.ts";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterToday } from "./chapter-time.ts";
 import { resolveAudience } from "./free-time.ts";
 import type { LinkPreview } from "./links/preview.ts";
 import { keptPreviews } from "./links/previews.ts";
@@ -126,6 +132,46 @@ export async function audienceMembers(
         ]),
       ];
   }
+}
+
+/**
+ * Who each account type, group and position reaches today, as member ids:
+ * the form's counts, each person once however they're reached.
+ */
+export async function audienceReach(
+  db: Database,
+): Promise<Record<string, string[]>> {
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+  const [typed, held] = await Promise.all([
+    db
+      .select({
+        memberId: memberAccountTypes.memberId,
+        typeId: memberAccountTypes.accountTypeId,
+      })
+      .from(memberAccountTypes)
+      .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+      .where(termToday),
+    db
+      .select({
+        memberId: positionHolders.memberId,
+        positionId: positionHolders.positionId,
+        groupId: positions.groupId,
+      })
+      .from(positionHolders)
+      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+      .innerJoin(terms, eq(terms.id, positionHolders.termId))
+      .where(and(termToday, isNull(positions.deletedAt))),
+  ]);
+  const reach: Record<string, string[]> = {};
+  const add = (id: string, memberId: string) =>
+    (reach[id] ??= []).push(memberId);
+  for (const r of typed) add(r.typeId, r.memberId);
+  for (const r of held) {
+    add(r.positionId, r.memberId);
+    add(r.groupId, r.memberId);
+  }
+  return reach;
 }
 
 /** What each audience id is called: account types by their plural name, then groups, positions and members. */
@@ -241,15 +287,6 @@ async function toViews(db: Database, rows: Row[]): Promise<AnnouncementView[]> {
         .map((url) => ({ url, preview: previews.get(url)! })),
     };
   });
-}
-
-/** Whether a view matches a search: its text, who posted it or who it's for. */
-function matches(view: AnnouncementView, search: string): boolean {
-  const words = search.trim().toLocaleLowerCase();
-  if (!words) return true;
-  return [view.text, view.poster.name, view.audienceLine].some((s) =>
-    s.toLocaleLowerCase().includes(words),
-  );
 }
 
 /**

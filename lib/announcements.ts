@@ -29,3 +29,15 @@ export function loneLinks(text: string): string[] {
     .map((line) => line.trim())
     .filter((line) => /^https?:\/\/\S+$/i.test(line));
 }
+
+/** Whether an announcement matches a search: its text, who posted it or who it's for. */
+export function matches(
+  view: { text: string; poster: { name: string }; audienceLine: string },
+  search: string,
+): boolean {
+  const words = search.trim().toLocaleLowerCase();
+  if (!words) return true;
+  return [view.text, view.poster.name, view.audienceLine].some((s) =>
+    s.toLocaleLowerCase().includes(words),
+  );
+}

@@ -1,5 +1,6 @@
 import { Page } from "../_shell/page-frame";
 import { Suspense } from "react";
+import { AnnouncementsBox } from "./announcements/home-box";
 import { MyProgressBox, MyProgressLoading } from "./my-progress-box";
 import { SetupBox } from "./setup/home-box";
 
@@ -13,6 +14,9 @@ export default function Home() {
       <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
         <Suspense fallback={<MyProgressLoading />}>
           <MyProgressBox />
+        </Suspense>
+        <Suspense>
+          <AnnouncementsBox />
         </Suspense>
       </div>
     </Page>
