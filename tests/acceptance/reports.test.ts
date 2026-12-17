@@ -16,6 +16,7 @@
 //
 // "Now" is 2027-02-11 05:00 UTC, which is still February 10 in the chapter's
 // time zone (America/Los_Angeles).
+import { randomUUID } from "node:crypto";
 import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -118,7 +119,9 @@ async function world(switchState: "everyone" | "off" = "everyone") {
       .insert(s.positionHolders)
       .values({ memberId, positionId, termId: term.id });
   const grant = async (memberId: string, ...permissions: string[]) => {
-    const role = await insert(s.roles, { name: `Role ${memberId}` });
+    const role = await insert(s.roles, {
+      name: `Role ${randomUUID()}`,
+    });
     for (const permission of permissions) {
       await db
         .insert(s.rolePermissions)
