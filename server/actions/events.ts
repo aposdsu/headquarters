@@ -526,14 +526,15 @@ export const submitAttendance = defineAction({
       throw new InvalidInput("", "Send attendance once the event has ended.");
     }
     // Earlier on the clock is only right on an event that runs past midnight.
-    if (input.left !== undefined && input.left <= input.arrived!) {
+    const { arrived, left } = input;
+    if (arrived !== undefined && left !== undefined && left <= arrived) {
       const { timeZone } = await getChapterSettings(tx);
       const day = (at: Date) => formatChapterTime(at, timeZone, "yyyy-MM-dd");
       // An event ending at midnight ends on the day before, though someone
       // may have left right at midnight.
       const oneDay =
         day(event.starts) === day(new Date(event.ends.getTime() - 1));
-      const atMidnight = input.left === "00:00" && input.arrived !== "00:00";
+      const atMidnight = left === "00:00" && arrived !== "00:00";
       if (oneDay && !atMidnight) {
         throw new InvalidInput(
           "left",
