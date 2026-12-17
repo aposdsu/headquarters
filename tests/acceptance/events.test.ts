@@ -40,6 +40,7 @@
 // requirement." when there are no rows, and for a row "Choose a requirement."
 // or "Enter the credit, or 0." under attendCredit.0.requirementId or
 // attendCredit.0.credit (the same for runCredit and driverCredit).
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -963,5 +964,65 @@ describe("Who can see and sign up for an event", () => {
     const event = await w.get(id);
     expect(event.whoCanSignUp.accountTypeIds).toEqual([active]);
     expect(event.signedUpIds.sort()).toEqual([anActive.id, aPnm.id].sort());
+  });
+
+  it("Confirm the Calendar filter shows an event under the calendar chosen for it, and not under its main requirement's calendar", async () => {
+    const w = await audienceWorld();
+    const [meetings] = await w.db
+      .insert(w.s.calendars)
+      .values({ name: "Meetings", color: "blue" })
+      .returning();
+    const [serviceCalendar] = await w.db
+      .select()
+      .from(w.s.calendars)
+      .where(eq(w.s.calendars.requirementId, w.service));
+    expect(serviceCalendar, "the Service requirement has a calendar").toBeTruthy();
+    const made = await w.create({
+      title: "Budget chosen calendar",
+      calendarId: meetings.id,
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const anyone = await w.member();
+    const titles = async (calendar: string) =>
+      (await w.find(anyone, "budget", { calendar })).rows.map((x) => x.label);
+    expect(await titles(meetings.id)).toEqual(["Budget chosen calendar"]);
+    expect(await titles(serviceCalendar.id)).toEqual([]);
+  });
+
+  it("Confirm the Calendar filter shows an event with no calendar chosen under its main requirement's calendar only", async () => {
+    const w = await audienceWorld();
+    const [other] = await w.db
+      .insert(w.s.calendars)
+      .values({ name: "Meetings", color: "blue" })
+      .returning();
+    const [serviceCalendar] = await w.db
+      .select()
+      .from(w.s.calendars)
+      .where(eq(w.s.calendars.requirementId, w.service));
+    expect(serviceCalendar, "the Service requirement has a calendar").toBeTruthy();
+    await w.create({ title: "Budget default calendar" });
+    const anyone = await w.member();
+    const titles = async (calendar: string) =>
+      (await w.find(anyone, "budget", { calendar })).rows.map((x) => x.label);
+    expect(await titles(serviceCalendar.id)).toEqual([
+      "Budget default calendar",
+    ]);
+    expect(await titles(other.id)).toEqual([]);
+  });
+
+  it("Confirm an audience naming an account type, group or position that doesn't exist is refused as not found and nothing is saved", async () => {
+    const w = await audienceWorld();
+    const gone = "00000000-0000-4000-8000-000000000000";
+    for (const audience of [
+      { accountTypeIds: [gone] },
+      { groupIds: [gone] },
+      { positionIds: [gone] },
+    ]) {
+      const seeing = await w.create({ whoCanSee: audience });
+      expect(seeing).toMatchObject({ ok: false, error: "not-found" });
+      const signing = await w.create({ whoCanSignUp: audience });
+      expect(signing).toMatchObject({ ok: false, error: "not-found" });
+    }
+    expect(await w.db.select().from(w.s.events)).toHaveLength(0);
   });
 });
