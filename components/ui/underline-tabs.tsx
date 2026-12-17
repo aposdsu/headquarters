@@ -72,6 +72,20 @@ export function UnderlineTabs<V extends string>({
     return () => observer.disconnect();
   }, [wide, tabs]);
 
+  // On a phone, keeps the current tab in view by scrolling the row itself.
+  // Not scrollIntoView: it also scrolls the page, and running it on every
+  // render pulled the page back up to the tabs whenever anything below
+  // them (a select opening, say) re-rendered the parent.
+  useLayoutEffect(() => {
+    const el = row.current;
+    const tab = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (wide || !el || !tab) return;
+    const room = el.getBoundingClientRect();
+    const at = tab.getBoundingClientRect();
+    if (at.left < room.left) el.scrollLeft += at.left - room.left;
+    else if (at.right > room.right) el.scrollLeft += at.right - room.right;
+  }, [wide, value]);
+
   let shown = tabs as readonly Tab<V>[];
   let hidden: Tab<V>[] = [];
   if (wide && fit < tabs.length) {
@@ -121,10 +135,6 @@ export function UnderlineTabs<V extends string>({
               tabIndex={current ? 0 : -1}
               onClick={() => onChange(t.value)}
               onKeyDown={(e) => keys(e, i)}
-              ref={(el) => {
-                if (current && el && !wide)
-                  el.scrollIntoView({ block: "nearest", inline: "nearest" });
-              }}
               className={cn(
                 tabClass,
                 current &&
