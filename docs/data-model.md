@@ -575,7 +575,7 @@ The [shared pieces](#shared-pieces-build-each-once) not built yet, each a small 
 
 | Enabler | What it builds | First real use |
 |---|---|---|
-| One audience resolver | `server/audience.ts` (shared piece A), answering who an audience reaches in a term and whether it reaches a member, reaching exactly the account types picked, with no builds-on chain (question 1). Moves events, free time, tasks and announcements onto it; tasks stop following the chain, so a task for PNMs no longer reaches Actives. Permissions keep the chain for roles. | #98, counting the events a member could sign up for |
+| One audience resolver | `server/audience.ts` (shared piece A), answering who an audience reaches in a term and whether it reaches a member, reaching exactly the account types picked, with no builds-on chain (question 1). Moves events, free time, tasks and announcements onto it; tasks stop following the chain, so a task for PNMs no longer reaches Actives. Permissions keep the chain for roles. It starts once question 1 is answered, since the tasks change is a product answer. | #98, counting the events a member could sign up for |
 | Member preferences | `server/preferences.ts` (names and their schemas) and `preferences.save` (shared piece G) | #137, the home page's block order |
 | One link check | The check in `server/links/` (shared piece F) taking a shared file, an event file or a minutes Doc, so the daily check (#144) runs over all three | #145, linking minutes |
 | Closing rules | `canCloseEvent` in `server/closing.ts`, which check-in's `canRunCheckIn` then calls (conflict 4) | #97, closing an event |
