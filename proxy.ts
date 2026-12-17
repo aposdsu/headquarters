@@ -114,5 +114,6 @@ export const config = {
     "/owe/:path*",
     "/money/:path*",
     "/files/:path*",
+    "/tasks/:path+",
   ],
 };

@@ -184,6 +184,16 @@ export const FEATURES = [
     paths: ["/requirements"],
   },
   {
+    name: "tasks",
+    label: "Tasks",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Tasks officers set for members, ticked off on Requirements and followed on Manage requirements",
+    // Requirements (/tasks) itself is always there; the task pages under it
+    // are this feature's.
+    paths: ["/tasks/*"],
+  },
+  {
     name: "events",
     label: "Events",
     // Placeholder copy, not yet worded by the designer.
