@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
+  chapterSettings,
   duesAmounts,
   duesPayments,
   duesTerms,
@@ -9,9 +10,16 @@ import {
   memberAccountTypes,
   memberFees,
   members,
+  positionHolders,
   terms,
 } from "./db/schema.ts";
-import { memberNameSql } from "./members/name.ts";
+import {
+  memberInitials,
+  memberName,
+  memberNameSql,
+  shownFirstName,
+} from "./members/name.ts";
+import { TREASURER_ROW } from "./setup.ts";
 
 // A member's money account: what they've been charged (dues for each term
 // their account type pays, and one-off fees), what they've paid, and what's
@@ -139,7 +147,9 @@ export async function loadAccounts(
         paidOn: duesPayments.paidOn,
         note: duesPayments.note,
         recordedAt: duesPayments.recordedAt,
-        recordedBy: sql<string | null>`(select ${memberNameSql} from ${members} where ${members.id} = ${duesPayments.recordedByMemberId})`,
+        recordedBy: sql<
+          string | null
+        >`(select ${memberNameSql} from ${members} where ${members.id} = ${duesPayments.recordedByMemberId})`,
       })
       .from(duesPayments)
       .innerJoin(members, eq(members.id, duesPayments.memberId))
@@ -249,4 +259,245 @@ export function dueLabel(
     (Date.parse(`${dueOn}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) /
     86_400_000;
   return days <= 7 ? "Due soon" : null;
+}
+
+/** "spring-2027": a term's name in an address. */
+export const termSlug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** Every term, oldest first, with its address slug. */
+export async function listMoneyTerms(db: Database) {
+  const rows = await db
+    .select({
+      id: terms.id,
+      name: terms.name,
+      startsOn: terms.startsOn,
+      endsOn: terms.endsOn,
+    })
+    .from(terms)
+    .orderBy(terms.startsOn);
+  return rows.map((t) => ({ ...t, slug: termSlug(t.name) }));
+}
+
+export type MoneyTerm = Awaited<ReturnType<typeof listMoneyTerms>>[number];
+
+/** A row of Who owes what: one member's balance, split as the table shows it. */
+export type OwesRow = {
+  memberId: string;
+  name: string;
+  firstName: string;
+  initials: string;
+  email: string | null;
+  /** Their account type in the term shown ("Active"); null without one. */
+  status: string | null;
+  owedCents: number;
+  duesCents: number;
+  feesCents: number;
+  nextDue: string | null;
+};
+
+/** Every member still in the chapter, with what they owe now. */
+export async function loadOwesTable(
+  db: Database,
+  termId: string,
+): Promise<OwesRow[]> {
+  const [people, accounts] = await Promise.all([
+    db
+      .select({
+        id: members.id,
+        firstName: members.firstName,
+        preferredFirstName: members.preferredFirstName,
+        lastName: members.lastName,
+        email: members.email,
+        status: accountTypes.name,
+      })
+      .from(members)
+      .leftJoin(
+        memberAccountTypes,
+        and(
+          eq(memberAccountTypes.memberId, members.id),
+          eq(memberAccountTypes.termId, termId),
+        ),
+      )
+      .leftJoin(
+        accountTypes,
+        eq(accountTypes.id, memberAccountTypes.accountTypeId),
+      )
+      .where(isNull(members.removedAt)),
+    loadAccounts(db),
+  ]);
+  return people.map((p) => {
+    const a = accounts.get(p.id);
+    const left = (kind: Charge["kind"]) =>
+      (a ? unpaid(a) : [])
+        .filter((c) => c.kind === kind)
+        .reduce((s, c) => s + c.amountCents - c.paidCents, 0);
+    const name = memberName(p);
+    return {
+      memberId: p.id,
+      name,
+      firstName: shownFirstName(p),
+      initials: memberInitials(p),
+      email: p.email,
+      status: p.status,
+      owedCents: a?.owedCents ?? 0,
+      duesCents: left("dues"),
+      feesCents: left("fee"),
+      nextDue: a ? nextDue(a) : null,
+    };
+  });
+}
+
+/** The Dues and fees tab: a term's dues per account type, and its one-off fees. */
+export async function loadDuesAndFees(db: Database, termId: string) {
+  const [[due], types, amounts, feeRows, accounts] = await Promise.all([
+    db.select().from(duesTerms).where(eq(duesTerms.termId, termId)),
+    db
+      .select({
+        id: accountTypes.id,
+        name: accountTypes.name,
+        pluralName: accountTypes.pluralName,
+        members: sql<number>`(select count(*)::int from ${memberAccountTypes} join ${members} on ${members.id} = ${memberAccountTypes.memberId} where ${memberAccountTypes.accountTypeId} = ${accountTypes.id} and ${memberAccountTypes.termId} = ${termId} and ${members.removedAt} is null)`,
+      })
+      .from(accountTypes)
+      .where(isNull(accountTypes.deletedAt))
+      .orderBy(accountTypes.sortOrder, accountTypes.name),
+    db.select().from(duesAmounts).where(eq(duesAmounts.termId, termId)),
+    db
+      .select({
+        id: fees.id,
+        name: fees.name,
+        dueOn: fees.dueOn,
+        cents: memberFees.cents,
+        memberId: memberFees.memberId,
+      })
+      .from(fees)
+      .innerJoin(memberFees, eq(memberFees.feeId, fees.id))
+      .where(eq(fees.termId, termId))
+      .orderBy(fees.createdAt),
+    loadAccounts(db),
+  ]);
+  const cents = new Map(amounts.map((a) => [a.accountTypeId, a.cents]));
+  const paidInFull = new Map<string, number>();
+  const typeOf = await db
+    .select({
+      memberId: memberAccountTypes.memberId,
+      accountTypeId: memberAccountTypes.accountTypeId,
+    })
+    .from(memberAccountTypes)
+    .where(eq(memberAccountTypes.termId, termId));
+  for (const t of typeOf) {
+    const dues = accounts
+      .get(t.memberId)
+      ?.charges.find((c) => c.kind === "dues" && c.termId === termId);
+    if (dues && dues.paidCents >= dues.amountCents) {
+      paidInFull.set(
+        t.accountTypeId,
+        (paidInFull.get(t.accountTypeId) ?? 0) + 1,
+      );
+    }
+  }
+  const byFee = new Map<
+    string,
+    { id: string; name: string; dueOn: string | null; amounts: number[] }
+  >();
+  for (const f of feeRows) {
+    const fee = byFee.get(f.id) ?? { ...f, amounts: [] };
+    fee.amounts.push(f.cents);
+    byFee.set(f.id, fee);
+  }
+  return {
+    dueOn: due?.dueOn ?? null,
+    types: types.map((t) => ({
+      ...t,
+      cents: cents.get(t.id) ?? null,
+      paidInFull: paidInFull.get(t.id) ?? 0,
+    })),
+    fees: [...byFee.values()].map(({ amounts: list, ...f }) => ({
+      ...f,
+      members: list.length,
+      cents: mostCommon(list),
+    })),
+  };
+}
+
+/** The amount most members owe of a fee, which edits can make differ. */
+function mostCommon(list: number[]): number {
+  const counts = new Map<number, number>();
+  for (const n of list) counts.set(n, (counts.get(n) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+}
+
+/** Who holds the chapter's Treasurer position this term, for "Pay to"; null when nobody does. */
+export async function treasurerName(
+  db: Database,
+  termId: string,
+): Promise<string | null> {
+  const [holder] = await db
+    .select({ name: memberNameSql })
+    .from(positionHolders)
+    .innerJoin(members, eq(members.id, positionHolders.memberId))
+    .innerJoin(
+      chapterSettings,
+      and(
+        eq(chapterSettings.name, TREASURER_ROW),
+        sql`${chapterSettings.value} = ${positionHolders.positionId}::text`,
+      ),
+    )
+    .where(eq(positionHolders.termId, termId))
+    .limit(1);
+  return holder?.name ?? null;
+}
+
+/** The first day a history shows: the start of the term before this one. */
+export async function historyStart(
+  db: Database,
+  termId: string | null,
+): Promise<string> {
+  const all = await listMoneyTerms(db);
+  const at = all.findIndex((t) => t.id === termId);
+  if (at < 0) return all.at(-1)?.startsOn ?? "0000-01-01";
+  return all[Math.max(0, at - 1)].startsOn;
+}
+
+/** The member a money account belongs to: their name, email and this term's account type. */
+export async function getMoneyMember(
+  db: Database,
+  memberId: string,
+  termId: string | null,
+) {
+  const [m] = await db
+    .select({
+      id: members.id,
+      firstName: members.firstName,
+      preferredFirstName: members.preferredFirstName,
+      lastName: members.lastName,
+      email: members.email,
+      status: accountTypes.name,
+    })
+    .from(members)
+    .leftJoin(
+      memberAccountTypes,
+      and(
+        eq(memberAccountTypes.memberId, members.id),
+        termId ? eq(memberAccountTypes.termId, termId) : sql`false`,
+      ),
+    )
+    .leftJoin(
+      accountTypes,
+      eq(accountTypes.id, memberAccountTypes.accountTypeId),
+    )
+    .where(eq(members.id, memberId));
+  if (!m) return null;
+  return {
+    id: m.id,
+    name: memberName(m),
+    firstName: shownFirstName(m),
+    initials: memberInitials(m),
+    email: m.email,
+    status: m.status,
+  };
 }

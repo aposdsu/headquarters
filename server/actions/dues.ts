@@ -80,9 +80,7 @@ async function refuseCredit(tx: Database, memberIds: readonly string[]) {
   const accounts = await loadAccounts(tx, memberIds);
   const over = [...accounts.values()].find((a) => a.owedCents < 0);
   if (!over) return;
-  const name = (await loadMemberNames(tx, [over.memberId])).get(
-    over.memberId,
-  )!;
+  const name = (await loadMemberNames(tx, [over.memberId])).get(over.memberId)!;
   const paid = over.payments.reduce((s, p) => s + p.amountCents, 0);
   throw new InvalidInput(
     "",
@@ -335,13 +333,13 @@ export const addFee = defineAction({
       name: input.name,
       dueOn: input.dueOn ?? null,
     });
-    await tx
-      .insert(memberFees)
-      .values(memberIds.map((memberId) => ({
+    await tx.insert(memberFees).values(
+      memberIds.map((memberId) => ({
         feeId: id,
         memberId,
         cents: input.amount,
-      })));
+      })),
+    );
     return { id, name: input.name, created: true };
   },
   audit: (_input, r) =>
