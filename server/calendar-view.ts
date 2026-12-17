@@ -3,9 +3,7 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   calendars,
-  eventAttendance,
   eventChairs,
-  eventCheckIns,
   eventCredits,
   events,
   eventSignUps,
@@ -40,9 +38,6 @@ export type ChapterEntry = {
   /** One of the eight calendar colors. */
   color: string;
   signedUp: boolean;
-  cancelled: boolean;
-  /** For a past event they signed up for: whether they checked in or sent attendance. */
-  attendance: "attended" | "did-not-attend" | null;
   /** A copy of it is in their Google Calendar. */
   inGoogleCalendar: boolean;
   /** It overlaps a busy Google event that isn't its own copy. */
@@ -185,11 +180,9 @@ const overlaps = (
   b: { start: Date; end: Date },
 ) => a.starts < b.end && b.start < a.ends;
 
-/** The member's sign-ups (not cancelled), and which events they attended. */
+/** The events the member is signed up for, cancelled sign-ups left out. */
 async function theirs(db: Database, memberId: string, eventIds: string[]) {
-  if (eventIds.length === 0) {
-    return { signedUp: new Set<string>(), attended: new Set<string>() };
-  }
+  if (eventIds.length === 0) return { signedUp: new Set<string>() };
   const signUps = await db
     .select({ eventId: eventSignUps.eventId })
     .from(eventSignUps)
@@ -200,28 +193,7 @@ async function theirs(db: Database, memberId: string, eventIds: string[]) {
         inArray(eventSignUps.eventId, eventIds),
       ),
     );
-  const checkedIn = await db
-    .select({ eventId: eventCheckIns.eventId })
-    .from(eventCheckIns)
-    .where(
-      and(
-        eq(eventCheckIns.memberId, memberId),
-        inArray(eventCheckIns.eventId, eventIds),
-      ),
-    );
-  const sent = await db
-    .select({ eventId: eventAttendance.eventId })
-    .from(eventAttendance)
-    .where(
-      and(
-        eq(eventAttendance.memberId, memberId),
-        inArray(eventAttendance.eventId, eventIds),
-      ),
-    );
-  return {
-    signedUp: new Set(signUps.map((s) => s.eventId)),
-    attended: new Set([...checkedIn, ...sent].map((a) => a.eventId)),
-  };
+  return { signedUp: new Set(signUps.map((s) => s.eventId)) };
 }
 
 /**
@@ -353,14 +325,6 @@ export async function loadCalendarView(
       calendarId: e.calendarId,
       color: e.color,
       signedUp,
-      // Cancelling events isn't built yet: every event is on.
-      cancelled: false,
-      attendance:
-        signedUp && e.endsAt <= at
-          ? mine.attended.has(e.id)
-            ? "attended"
-            : "did-not-attend"
-          : null,
       inGoogleCalendar: own.length > 0,
       clash: googleEvents.some(
         (g) =>

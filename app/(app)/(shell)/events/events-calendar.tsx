@@ -194,7 +194,6 @@ const rank = (e: ViewEntry) => (e.kind === "google" ? 2 : e.signedUp ? 0 : 1);
 /** What an entry's accessible name says besides its title. */
 function entryName(e: ViewEntry, time = true) {
   const parts = [
-    e.cancelled ? "Cancelled: " : "",
     e.inGoogleCalendar ? "In Google Calendar: " : "",
     e.title,
     time && e.short ? `, ${e.short}` : "",
@@ -1007,22 +1006,7 @@ function Label({
 
 function Labels({ entry }: { entry: ViewEntry }) {
   const labels = [
-    entry.cancelled && (
-      <Label key="c" tone="danger">
-        Cancelled
-      </Label>
-    ),
-    entry.attendance === "attended" && (
-      <Label key="a" tone="success">
-        Attended
-      </Label>
-    ),
-    entry.attendance === "did-not-attend" && (
-      <Label key="d" tone="default">
-        Didn&apos;t attend
-      </Label>
-    ),
-    entry.signedUp && !entry.attendance && (
+    entry.signedUp && (
       <Label key="s" tone="accent">
         Signed up
       </Label>
@@ -1179,7 +1163,6 @@ function ListRow({ entry, time }: { entry: ViewEntry; time: string }) {
             ITEM_TITLE,
             "block",
             entry.kind === "google" && "text-fg-muted",
-            entry.cancelled && "text-fg-muted line-through",
           )}
         >
           {entry.title}
@@ -1207,7 +1190,7 @@ function ListRow({ entry, time }: { entry: ViewEntry; time: string }) {
       {entry.kind === "chapter" ? (
         <Link
           href={`/events/${entry.eventId}`}
-          aria-label={`${entry.cancelled ? "Cancelled: " : ""}${entry.title}`}
+          aria-label={entry.title}
           className="flex gap-2 px-4 py-3 hover:bg-control-hover"
         >
           {body}
@@ -1307,7 +1290,6 @@ function MonthView({
                           e.kind === "google"
                             ? "border-fg-muted bg-canvas-subtle font-normal text-fg-muted"
                             : "font-semibold",
-                          e.cancelled && "line-through",
                         )}
                         style={
                           e.kind === "chapter"
@@ -1372,13 +1354,7 @@ function MonthLine({
           {entry.short}
         </span>
       )}
-      <span
-        className={cn(
-          "truncate",
-          entry.cancelled && "text-fg-muted line-through",
-          entry.signedUp && "font-semibold",
-        )}
-      >
+      <span className={cn("truncate", entry.signedUp && "font-semibold")}>
         {entry.title}
       </span>
     </>
@@ -1669,7 +1645,6 @@ function Block({
         className={cn(
           "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
           entry.kind === "chapter" && "font-semibold",
-          entry.cancelled && "line-through",
         )}
       >
         {entry.signedUp && (
@@ -1941,16 +1916,14 @@ function EventPopover({
       });
       if (!result.ok) toast.error("Couldn't save. Try again.");
     });
-  const status = entry.cancelled
-    ? "Cancelled."
-    : entry.signedUp
-      ? "You're signed up."
-      : entry.window === "locked"
-        ? "Sign-ups are locked."
-        : entry.attendanceLimit !== null
-          ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
-          : // Placeholder copy, not yet worded by the designer.
-            `${entry.spotsTaken} signed up.`;
+  const status = entry.signedUp
+    ? "You're signed up."
+    : entry.window === "locked"
+      ? "Sign-ups are locked."
+      : entry.attendanceLimit !== null
+        ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+        : // Placeholder copy, not yet worded by the designer.
+          `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />
@@ -2002,7 +1975,7 @@ function EventPopover({
             >
               Open event
             </Link>
-            {entry.action && !entry.cancelled && (
+            {entry.action && (
               <Button busy={busy} onClick={act}>
                 {entry.action === "cancel" ? "Cancel sign-up" : "Sign up"}
               </Button>
