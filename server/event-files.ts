@@ -4,8 +4,6 @@ import { linkDetail, uploadDetail } from "../lib/file-detail.ts";
 import { previewImageSrc } from "../lib/link-preview-image.ts";
 import { isImageType } from "../lib/uploads.ts";
 import { InvalidInput, type Actor } from "./actions/define.ts";
-import { getChapterSettings } from "./chapter-settings.ts";
-import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { eventFiles, linkPreviews, storedFiles } from "./db/schema.ts";
@@ -29,11 +27,10 @@ export type EventFile = {
   /** An image's own picture, or a link's preview image; null for an icon. */
   thumbnail: string | null;
   /**
-   * When the system admin deleted the upload to save space ("Mar 15", in the
-   * chapter's time zone): the row says so in place of the file. Null while
-   * the file is there.
+   * When the system admin deleted the upload to save space: the row says so
+   * in place of the file. Null while the file is there.
    */
-  removedOn: string | null;
+  removedOn: Date | null;
 };
 
 /** One file being added: an upload the member just made, or a link. */
@@ -76,7 +73,6 @@ export async function listEventFiles(
     .leftJoin(linkPreviews, eq(linkPreviews.url, eventFiles.url))
     .where(eq(eventFiles.eventId, eventId))
     .orderBy(asc(eventFiles.createdAt), asc(eventFiles.id));
-  const { timeZone } = await getChapterSettings(db);
   const files: EventFile[] = [];
   const photos: EventFile[] = [];
   for (const r of rows) {
@@ -100,7 +96,7 @@ export async function listEventFiles(
         detail: "",
         href: "",
         thumbnail: null,
-        removedOn: formatChapterTime(r.deletedAt, timeZone, "MMM d"),
+        removedOn: r.deletedAt,
       });
       continue;
     }

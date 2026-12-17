@@ -37,6 +37,7 @@ const HEADER =
 export function FilesBox({
   eventId,
   files,
+  removed,
   photos,
   editable,
   started,
@@ -44,6 +45,8 @@ export function FilesBox({
 }: {
   eventId: string;
   files: EventFile[];
+  /** When each file removed to save space went ("Mar 15"), by id. */
+  removed: Record<string, string>;
   photos: EventFile[];
   editable: boolean;
   /** Images added once the event started are its photos. */
@@ -89,7 +92,7 @@ export function FilesBox({
                       TYPE.small,
                     )}
                   >
-                    Removed to save space {file.removedOn}
+                    Removed to save space {removed[file.id]}
                   </li>
                 ) : (
                   <FileRow
