@@ -13,7 +13,8 @@
 //       title,
 //       starts, ends: "YYYY-MM-DDTHH:mm", wall-clock times in the chapter's time zone,
 //       allDay?: boolean              (the dates are kept, the times are ignored),
-//       repeat?: "none",
+//       repeat?: "none" | Repeat      (below; "none" when a new event leaves it out)
+//       applyTo?: "this" | "following" | "all"   (updateEvent only, below)
 //       locations?: [{ text, note? }],
 //       description?: string          (HTML from the editor),
 //       attendCredit: [{ requirementId, credit }]   the first row is the main requirement,
@@ -34,6 +35,31 @@
 //       attendCredit, runCredit, driverCredit: [{ requirementId, amount, main }],
 //       whoCanSee: "everyone", whoCanSignUp: "everyone-who-can-see" }
 //     (amount in the requirement's unit; main is true on the first attendCredit row only)
+//
+// Repeating events. Every date of a series is an event of its own, a row in
+// the events table with its own id, credit, chairs and sign-up list.
+//     Repeat: {
+//       every: number,                            1 or more
+//       unit: "day" | "week" | "month",
+//       days?: ("SU"|"MO"|"TU"|"WE"|"TH"|"FR"|"SA")[],   for weeks
+//       monthly?: "day" | "weekday",              for months: "day 16" or "the third Tuesday",
+//                                                 both taken from the start date
+//       ends: { on: "YYYY-MM-DD" } | { after: number } }  always one of the two;
+//                                                 "on" includes that date
+//     createEvent with a Repeat makes every date and answers with the first
+//     one's id. Each keeps the start's wall-clock time and the event's length.
+//     A Repeat with no end is invalid-input, under a field name starting "repeat".
+//     updateEvent with applyTo "this" changes that date only, "following" it and
+//     the later dates, "all" every date. starts and ends are the edited date's;
+//     each changed date takes the time of day and length and keeps its own date.
+//     Leaving repeat out of an update leaves the series as it is. Dates keep
+//     their ids, so their sign-ups stay.
+//   lib/repeat.ts
+//     readRepeatRule(rule, timeZone) -> Repeat | null
+//       rule is a Google Calendar recurrence line ("RRULE:FREQ=WEEKLY;..."), read
+//       with the rrule package. null means HQ can't take the rule, so the form
+//       offers its own choices: unreadable, no end, or a repeat the form has no
+//       choice for (yearly, hourly, two weekdays of a month).
 //
 // Field errors the form shows, by field name: title "Add a title.", ends
 // "Enter an end time after the start time.", attendCredit "Add a main
@@ -697,5 +723,557 @@ describe("Signing up and cancelling", () => {
     );
     expect(a).toMatchObject({ ok: false, error: "not-found" });
     expect(b).toMatchObject({ ok: false, error: "not-found" });
+  });
+});
+
+// ---- submitting attendance ----------------------------------------------------
+//
+// The interface these tests build to (written before any code):
+//   server/actions/events.ts  (permission "any-member", feature switch "events")
+//     submitAttendance(db, actor, { id, summary }) or (db, actor, { id, arrived, left })
+//       arrived and left: "HH:mm" wall-clock times in the chapter's time zone.
+//       For a member signed up and not cancelled, from the moment the event ends
+//       until it's closed. Sending again replaces what they sent.
+//   server/events.ts getEvent(...).attendance: [{ memberId, summary, arrived, left }]
+//     what the closer reads: one entry per member who sent attendance, with null
+//     for the form they didn't use.
+//   events.closedAt (nullable timestamp with time zone): set once the event is closed.
+
+/** A Beach cleanup (Mar 2, 2 to 4 PM) with one member on its list, the clock then moved past its end. */
+async function ended(over: Record<string, unknown> = {}) {
+  const w = await world();
+  const { id } = (await w.create(over)).data;
+  const m = await w.member();
+  await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+  const { pinClock } = await load("@root/server/clock.ts");
+  pinClock(w.at("2027-03-03T12:00"));
+  const send = (input: Record<string, unknown>, who = m) =>
+    w.actions.submitAttendance(w.db, { memberId: who.id }, { id, ...input });
+  const sent = async () => (await w.get(id)).attendance;
+  const close = async () => {
+    const { eq } = await load("drizzle-orm");
+    await w.db
+      .update(w.s.events)
+      .set({ closedAt: w.at("2027-03-03T13:00") })
+      .where(eq(w.s.events.id, id));
+  };
+  return { w, id, m, send, sent, close, pinClock };
+}
+
+const summaryOf = (memberId: string, summary: string) => ({
+  memberId,
+  summary,
+  arrived: null,
+  left: null,
+});
+const timesOf = (memberId: string, arrived: string, left: string) => ({
+  memberId,
+  summary: null,
+  arrived,
+  left,
+});
+
+describe("Submitting attendance", () => {
+  it("Confirm a member on an event's list submits a short summary, or their start and end times, and it waits for the closer", async () => {
+    const t = await ended();
+    const { eq } = await load("drizzle-orm");
+    const other = await t.w.member();
+    await t.w.db
+      .insert(t.w.s.eventSignUps)
+      .values({ eventId: t.id, memberId: other.id });
+    expect(await t.sent()).toEqual([]);
+
+    const a = await t.send({ summary: "Came at 10 and sorted cans" });
+    expect(a.ok, JSON.stringify(a)).toBe(true);
+    const b = await t.send({ arrived: "14:15", left: "15:45" }, other);
+    expect(b.ok, JSON.stringify(b)).toBe(true);
+
+    const list = await t.sent();
+    expect(list).toHaveLength(2);
+    expect(list).toEqual(
+      expect.arrayContaining([
+        summaryOf(t.m.id, "Came at 10 and sorted cans"),
+        timesOf(other.id, "14:15", "15:45"),
+      ]),
+    );
+    const [event] = await t.w.db
+      .select()
+      .from(t.w.s.events)
+      .where(eq(t.w.s.events.id, t.id));
+    expect(event.closedAt).toBeNull();
+  });
+
+  it("Confirm a member who never signed up, or who cancelled, is refused and nothing is saved, even the organiser", async () => {
+    const w = await world();
+    const { id } = (await w.create()).data;
+    const onList = await w.member();
+    const cancelled = await w.member();
+    const never = await w.member();
+    for (const m of [onList, cancelled]) {
+      await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    }
+    await w.actions.cancelEventSignUp(w.db, { memberId: cancelled.id }, { id });
+    (await load("@root/server/clock.ts")).pinClock(w.at("2027-03-03T12:00"));
+    const send = (memberId: string) =>
+      w.actions.submitAttendance(w.db, { memberId }, { id, summary: "Helped" });
+
+    for (const memberId of [never.id, cancelled.id, w.creator.id]) {
+      expect((await send(memberId)).ok).toBe(false);
+    }
+    expect((await w.get(id)).attendance).toEqual([]);
+    // The same send from a member on the list goes through.
+    const ok = await send(onList.id);
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+    expect((await w.get(id)).attendance).toEqual([
+      summaryOf(onList.id, "Helped"),
+    ]);
+  });
+
+  it("Confirm attendance is refused until the event ends and taken from that moment, by the chapter's time zone", async () => {
+    const w = await world();
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "timeZone", value: "America/Los_Angeles" });
+    // 3 to 5 PM in Los Angeles is Mar 2 23:00 to Mar 3 01:00 in UTC.
+    const { id } = (
+      await w.create({ starts: "2027-03-02T15:00", ends: "2027-03-02T17:00" })
+    ).data;
+    const m = await w.member();
+    await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    const { pinClock } = await load("@root/server/clock.ts");
+    const send = (input: Record<string, unknown>) =>
+      w.actions.submitAttendance(w.db, { memberId: m.id }, { id, ...input });
+
+    pinClock(new Date("2027-03-03T00:59:00Z"));
+    const early = await send({ summary: "Helped" });
+    expect(early.ok).toBe(false);
+    expect(early.error).toBe("invalid-input");
+    expect((await w.get(id)).attendance).toEqual([]);
+
+    pinClock(new Date("2027-03-03T01:00:00Z"));
+    // One date in the chapter's time zone, so leaving before arriving is wrong.
+    const backwards = await send({ arrived: "15:00", left: "10:00" });
+    expect(messages(backwards)).toContain(
+      "Enter a time you left after the time you arrived.",
+    );
+    const onTime = await send({ arrived: "15:00", left: "17:00" });
+    expect(onTime.ok, JSON.stringify(onTime)).toBe(true);
+  });
+
+  it("Confirm a leaving time at or before the arrival time is refused with the form's message and nothing changes, all-day events included", async () => {
+    for (const over of [
+      {},
+      {
+        allDay: true,
+        starts: "2027-03-02T00:00",
+        ends: "2027-03-02T00:00",
+      },
+    ]) {
+      const t = await ended(over);
+      const first = await t.send({ arrived: "14:00", left: "16:00" });
+      expect(first.ok, JSON.stringify(first)).toBe(true);
+      for (const left of ["13:00", "14:00"]) {
+        const r = await t.send({ arrived: "14:00", left });
+        expect(r.ok).toBe(false);
+        expect(r.error).toBe("invalid-input");
+        expect(messages(r)).toContain(
+          "Enter a time you left after the time you arrived.",
+        );
+      }
+      expect(await t.sent()).toEqual([timesOf(t.m.id, "14:00", "16:00")]);
+    }
+  });
+
+  it("Confirm on an event that runs past midnight a leaving time earlier on the clock than the arrival is taken", async () => {
+    const t = await ended({
+      starts: "2027-03-02T22:00",
+      ends: "2027-03-03T01:00",
+    });
+    const r = await t.send({ arrived: "22:00", left: "00:45" });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await t.sent()).toEqual([timesOf(t.m.id, "22:00", "00:45")]);
+  });
+
+  it("Confirm attendance is either a summary or both times, never both kinds or neither", async () => {
+    const t = await ended();
+    for (const input of [
+      { summary: "Helped", arrived: "14:00", left: "16:00" },
+      {},
+      { summary: "   " },
+      { arrived: "14:00" },
+      { left: "16:00" },
+    ]) {
+      const r = await t.send(input);
+      expect(r.error, JSON.stringify(input)).toBe("invalid-input");
+    }
+    expect(await t.sent()).toEqual([]);
+    const ok = await t.send({ summary: "Helped" });
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+  });
+
+  it("Confirm a member who edits their attendance before the event closes leaves only the latest version for the closer", async () => {
+    const t = await ended();
+    for (const [input, expected] of [
+      [{ summary: "Came at 10" }, summaryOf(t.m.id, "Came at 10")],
+      [{ summary: "Came at 11" }, summaryOf(t.m.id, "Came at 11")],
+      [{ arrived: "14:30", left: "15:30" }, timesOf(t.m.id, "14:30", "15:30")],
+      [{ summary: "Stayed all day" }, summaryOf(t.m.id, "Stayed all day")],
+    ] as const) {
+      const r = await t.send(input);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect(await t.sent()).toEqual([expected]);
+    }
+  });
+
+  it("Confirm on a closed event sending or changing attendance is refused, says it's closed and keeps what was there", async () => {
+    const t = await ended();
+    const late = await t.w.member();
+    await t.w.db
+      .insert(t.w.s.eventSignUps)
+      .values({ eventId: t.id, memberId: late.id });
+    const before = await t.send({ summary: "Came at 10" });
+    expect(before.ok, JSON.stringify(before)).toBe(true);
+    await t.close();
+
+    for (const r of [
+      await t.send({ summary: "Changed my mind" }),
+      await t.send({ arrived: "14:00", left: "16:00" }, late),
+    ]) {
+      expect(r.ok).toBe(false);
+      expect(r.error).toBe("invalid-input");
+      expect(messages(r)).toMatch(/closed/i);
+    }
+    expect(await t.sent()).toEqual([summaryOf(t.m.id, "Came at 10")]);
+  });
+
+  it("Confirm saved attendance never creates credit by itself, first sent or changed", async () => {
+    const t = await ended();
+    for (const input of [
+      { summary: "Came at 10" },
+      { arrived: "14:00", left: "16:00" },
+    ]) {
+      const r = await t.send(input);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+    expect(await t.sent()).toHaveLength(1);
+    expect(await t.w.db.select().from(t.w.s.credits)).toEqual([]);
+  });
+
+  it("Confirm nobody signed in can't submit attendance, and it is not found while the events switch is off", async () => {
+    const t = await ended();
+    const anon = await t.w.actions.submitAttendance(t.w.db, null, {
+      id: t.id,
+      summary: "Helped",
+    });
+    expect(anon.error).toBe("not-signed-in");
+
+    const { eq } = await load("drizzle-orm");
+    await t.w.db
+      .update(t.w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(t.w.s.featureSwitches.name, "events"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    expect(await t.send({ summary: "Helped" })).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
+  });
+});
+
+// ---- repeating events --------------------------------------------------------
+
+describe("Repeating events", () => {
+  const ZONE = "America/Los_Angeles";
+
+  async function seriesWorld() {
+    const w = await world();
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "timeZone", value: ZONE });
+    const { formatChapterTime } = await load("@root/server/chapter-time.ts");
+    const local = (d: Date): string =>
+      formatChapterTime(d, ZONE, "yyyy-MM-dd'T'HH:mm");
+    /** Every saved event, in date order. */
+    const all = async () =>
+      (
+        (await w.db.select().from(w.s.events)) as {
+          id: string;
+          startsAt: Date;
+          endsAt: Date;
+        }[]
+      ).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    const starts = async () => (await all()).map((e) => local(e.startsAt));
+    const series = async (repeat: object, over: object = {}) => {
+      const r = await w.create({
+        starts: "2027-03-02T18:00",
+        ends: "2027-03-02T20:00",
+        repeat,
+        ...over,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data.id as string;
+    };
+    return { ...w, local, all, starts, series };
+  }
+
+  const weekly = (ends: object) => ({
+    every: 1,
+    unit: "week",
+    days: ["TU"],
+    ends,
+  });
+
+  it("Confirm an event repeated weekly on Tuesdays until a date becomes one event each Tuesday, ending on that date", async () => {
+    const w = await seriesWorld();
+    const first = await w.series(weekly({ on: "2027-03-30" }));
+    expect(await w.starts()).toEqual(
+      ["03-02", "03-09", "03-16", "03-23", "03-30"].map(
+        (d) => `2027-${d}T18:00`,
+      ),
+    );
+    const rows = await w.all();
+    expect(rows[0]!.id).toBe(first);
+    for (const row of rows) {
+      expect(row.endsAt.getTime() - row.startsAt.getTime()).toBe(7_200_000);
+      const e = await w.get(row.id);
+      expect(e.title).toBe("Beach cleanup");
+      expect(e.attendCredit).toEqual([
+        { requirementId: w.service, amount: 120, main: true },
+      ]);
+    }
+  });
+
+  it("Confirm a repeating event with no end is refused and nothing is saved, because every series ends", async () => {
+    const w = await seriesWorld();
+    for (const repeat of [
+      { every: 1, unit: "week", days: ["TU"] },
+      weekly({}),
+      { every: 1, unit: "week", days: ["TU"], ends: "never" },
+    ]) {
+      const r = await w.create({ repeat });
+      expect(r.error, JSON.stringify(repeat)).toBe("invalid-input");
+      expect(Object.keys(r.fieldErrors).join()).toMatch(/^repeat/);
+    }
+    expect(await w.all()).toEqual([]);
+    // The same repeat with an end is saved, so the end is what was missing.
+    await w.series(weekly({ after: 2 }));
+    expect(await w.all()).toHaveLength(2);
+  });
+
+  it.each([
+    [
+      "every day, after 4 events",
+      { every: 1, unit: "day", ends: { after: 4 } },
+      "2027-03-02",
+      ["03-02", "03-03", "03-04", "03-05"],
+    ],
+    [
+      "every 2 weeks on Tuesday and Thursday, after 5 events",
+      { every: 2, unit: "week", days: ["TU", "TH"], ends: { after: 5 } },
+      "2027-03-02",
+      ["03-02", "03-04", "03-16", "03-18", "03-30"],
+    ],
+    [
+      "every month on the third Tuesday",
+      { every: 1, unit: "month", monthly: "weekday", ends: { after: 3 } },
+      "2027-03-16",
+      ["03-16", "04-20", "05-18"],
+    ],
+    [
+      "every month on day 16",
+      { every: 1, unit: "month", monthly: "day", ends: { after: 3 } },
+      "2027-03-16",
+      ["03-16", "04-16", "05-16"],
+    ],
+  ])(
+    "Confirm repeating %s makes exactly those dates",
+    async (_name, repeat, start, dates) => {
+      const w = await seriesWorld();
+      await w.series(repeat, {
+        starts: `${start}T18:00`,
+        ends: `${start}T20:00`,
+      });
+      expect(await w.starts()).toEqual(dates.map((d) => `2027-${d}T18:00`));
+    },
+  );
+
+  it("Confirm a weekly series across the start or end of daylight saving time keeps each event's local start time", async () => {
+    for (const [dates, offsets] of [
+      // Clocks go forward on March 14, 2027 and back on November 7.
+      [
+        ["2027-03-02", "2027-03-09", "2027-03-16", "2027-03-23"],
+        [8, 8, 7, 7],
+      ],
+      [
+        ["2027-10-26", "2027-11-02", "2027-11-09", "2027-11-16"],
+        [7, 7, 8, 8],
+      ],
+    ] as const) {
+      const w = await seriesWorld();
+      await w.series(weekly({ after: 4 }), {
+        starts: `${dates[0]}T18:00`,
+        ends: `${dates[0]}T20:00`,
+      });
+      const rows = await w.all();
+      expect(rows.map((r) => w.local(r.startsAt))).toEqual(
+        dates.map((d) => `${d}T18:00`),
+      );
+      expect(rows.map((r) => w.local(r.endsAt))).toEqual(
+        dates.map((d) => `${d}T20:00`),
+      );
+      // The same local time is a different instant on each side of the change.
+      expect(
+        rows.map((r) => (r.startsAt.getUTCHours() + 24 - 18) % 24),
+      ).toEqual([...offsets]);
+    }
+  });
+
+  const DATES = ["2027-03-02", "2027-03-09", "2027-03-16", "2027-03-23"];
+
+  /** Four Tuesdays, and a change to the time, location, credit, chairs and limit. */
+  async function changing() {
+    const w = await seriesWorld();
+    await w.series(weekly({ after: 4 }), {
+      locations: [{ text: "Room 1" }],
+    });
+    const ids = (await w.all()).map((e) => e.id);
+    expect(ids).toHaveLength(4);
+    const chair = await w.member();
+    const snapshot = async () =>
+      Promise.all(
+        ids.map(async (id) => {
+          const e = await w.get(id);
+          return {
+            title: e.title,
+            starts: w.local(e.starts),
+            ends: w.local(e.ends),
+            locations: e.locations.map((l: { text: string }) => l.text),
+            attendCredit: e.attendCredit,
+            chairIds: e.chairIds,
+            attendanceLimit: e.attendanceLimit,
+          };
+        }),
+      );
+    const change = async (index: number, applyTo: string) => {
+      const r = await w.actions.updateEvent(w.db, w.actor, {
+        ...w.base({
+          title: "Harbor cleanup",
+          starts: `${DATES[index]}T19:00`,
+          ends: `${DATES[index]}T21:30`,
+          locations: [{ text: "Dock 3" }],
+          attendCredit: [{ requirementId: w.meetings, credit: "1" }],
+          chairIds: [chair.id],
+          attendanceLimit: 12,
+        }),
+        id: ids[index],
+        applyTo,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+    const changed = (index: number) => ({
+      title: "Harbor cleanup",
+      starts: `${DATES[index]}T19:00`,
+      ends: `${DATES[index]}T21:30`,
+      locations: ["Dock 3"],
+      attendCredit: [{ requirementId: w.meetings, amount: 1, main: true }],
+      chairIds: [chair.id],
+      attendanceLimit: 12,
+    });
+    return { ...w, ids, snapshot, change, changed };
+  }
+
+  it("Confirm a change saved for This event changes that date of the series and no other", async () => {
+    const w = await changing();
+    const before = await w.snapshot();
+    await w.change(1, "this");
+    expect(await w.snapshot()).toEqual([
+      before[0],
+      w.changed(1),
+      before[2],
+      before[3],
+    ]);
+  });
+
+  it("Confirm a change saved for This and following events changes that date and the later ones, each keeping its own date", async () => {
+    const w = await changing();
+    const before = await w.snapshot();
+    await w.change(2, "following");
+    expect(await w.snapshot()).toEqual([
+      before[0],
+      before[1],
+      w.changed(2),
+      w.changed(3),
+    ]);
+  });
+
+  it("Confirm a change saved for All events changes every date, each keeping its own date and its sign-ups", async () => {
+    const w = await changing();
+    const member = await w.member();
+    const signed = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: member.id },
+      { id: w.ids[2] },
+    );
+    expect(signed.ok, JSON.stringify(signed)).toBe(true);
+    await w.change(1, "all");
+    expect(await w.snapshot()).toEqual([0, 1, 2, 3].map(w.changed));
+    expect((await w.get(w.ids[2]!)).signedUpIds).toEqual([member.id]);
+  });
+
+  it("Confirm a Google Calendar repeat rule the event form can express is read with rrule into that repeat", async () => {
+    const pkg = (await load("@root/package.json")).default;
+    expect(pkg.dependencies.rrule, "the rrule package").toBeTruthy();
+    const { readRepeatRule } = await load("@root/lib/repeat.ts");
+    const read = (rule: string) => readRepeatRule(rule, ZONE);
+
+    // Google writes the end as a UTC instant: 06:59:59Z is still May 6 here.
+    expect(
+      read("RRULE:FREQ=WEEKLY;WKST=SU;UNTIL=20270507T065959Z;BYDAY=TU"),
+    ).toMatchObject({
+      every: 1,
+      unit: "week",
+      days: ["TU"],
+      ends: { on: "2027-05-06" },
+    });
+    expect(
+      read("RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=6;BYDAY=TU,TH"),
+    ).toMatchObject({
+      every: 2,
+      unit: "week",
+      days: ["TU", "TH"],
+      ends: { after: 6 },
+    });
+    expect(read("RRULE:FREQ=DAILY;COUNT=5")).toMatchObject({
+      every: 1,
+      unit: "day",
+      ends: { after: 5 },
+    });
+    expect(read("RRULE:FREQ=MONTHLY;BYDAY=3TU;COUNT=4")).toMatchObject({
+      every: 1,
+      unit: "month",
+      monthly: "weekday",
+      ends: { after: 4 },
+    });
+    expect(read("RRULE:FREQ=MONTHLY;BYMONTHDAY=16;COUNT=3")).toMatchObject({
+      every: 1,
+      unit: "month",
+      monthly: "day",
+      ends: { after: 3 },
+    });
+  });
+
+  it("Confirm a Google Calendar repeat rule HQ can't take falls back to the event form's own choices", async () => {
+    const { readRepeatRule } = await load("@root/lib/repeat.ts");
+    for (const rule of [
+      "RRULE:FREQ=YEARLY;COUNT=3",
+      "RRULE:FREQ=HOURLY;COUNT=3",
+      "RRULE:FREQ=MONTHLY;BYDAY=1TU,3TU;COUNT=4",
+      "RRULE:FREQ=WEEKLY;BYDAY=TU", // no end
+      "RRULE:FREQ=SOMETIMES",
+      "not a rule",
+      "",
+    ]) {
+      expect(readRepeatRule(rule, ZONE), rule).toBeNull();
+    }
   });
 });
