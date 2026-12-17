@@ -43,6 +43,7 @@ export async function DuesAndFees({ term }: { term: MoneyTerm }) {
               meta={[
                 plural(t.members, "member"),
                 t.cents !== null && `${t.paidInFull} paid in full`,
+                t.changed > 0 && `${t.changed} with changed dues`,
               ]
                 .filter(Boolean)
                 .join(" · ")}

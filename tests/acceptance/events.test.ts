@@ -1059,6 +1059,165 @@ describe("Who can see and sign up for an event", () => {
   });
 });
 
+// A group or position that was removed stays in the database marked deleted
+// (deleted_at set), so a form opened before the removal can still send it. It
+// counts as gone: the save is refused as invalid-input with a message on the
+// audience's own field, and a removed group is never kept in an event's audience.
+describe("An audience with a removed group or position", () => {
+  type Which = "whoCanSee" | "whoCanSignUp";
+
+  /** An event that already has a saved audience, and a group made to be removed after the form loaded. */
+  async function removable() {
+    const w = await audienceWorld();
+    const active = await w.accountType("Active");
+    const kept = await w.groupWith("Kept committee");
+    const doomed = await w.groupWith("Doomed committee");
+    const made = await w.create({
+      whoCanSee: { accountTypeIds: [active], groupIds: [kept.groupId] },
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const id = made.data.id as string;
+    const savedBefore = await w.get(id);
+    const removeGroup = (groupId: string) =>
+      w.db
+        .update(w.s.groups)
+        .set({ deletedAt: new Date() })
+        .where(eq(w.s.groups.id, groupId));
+    const removePosition = (positionId: string) =>
+      w.db
+        .update(w.s.positions)
+        .set({ deletedAt: new Date() })
+        .where(eq(w.s.positions.id, positionId));
+    const update = (audience: Record<string, unknown>) =>
+      w.actions.updateEvent(w.db, w.actor, {
+        ...w.base({ title: "Renamed beach cleanup" }),
+        id,
+        ...audience,
+      });
+    const unchanged = async () => {
+      const now = await w.get(id);
+      expect(now.title).toBe(savedBefore.title);
+      expect(now.whoCanSee).toEqual(savedBefore.whoCanSee);
+      expect(now.whoCanSignUp).toEqual(savedBefore.whoCanSignUp);
+    };
+    return {
+      w,
+      active,
+      kept,
+      doomed,
+      id,
+      removeGroup,
+      removePosition,
+      update,
+      unchanged,
+    };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const refused = (r: any, field: Which) => {
+    expect(r.ok, JSON.stringify(r)).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(r.fieldErrors?.[field]?.length).toBeGreaterThan(0);
+  };
+
+  it("Confirm saving an event with a group that was removed after the form loaded is refused on that field and leaves the saved audience unchanged", async () => {
+    const x = await removable();
+    await x.removeGroup(x.doomed.groupId);
+    for (const field of ["whoCanSee", "whoCanSignUp"] as const) {
+      refused(
+        await x.update({ [field]: { groupIds: [x.doomed.groupId] } }),
+        field,
+      );
+      await x.unchanged();
+    }
+    // A removed group mixed in with live choices still refuses the whole save.
+    refused(
+      await x.update({
+        whoCanSee: {
+          accountTypeIds: [x.active],
+          groupIds: [x.kept.groupId, x.doomed.groupId],
+        },
+      }),
+      "whoCanSee",
+    );
+    await x.unchanged();
+  });
+
+  it("Confirm creating an event with a group that was removed after the form loaded is refused on that field and no event is made", async () => {
+    const x = await removable();
+    await x.removeGroup(x.doomed.groupId);
+    const before = (await x.w.db.select().from(x.w.s.events)).length;
+    for (const field of ["whoCanSee", "whoCanSignUp"] as const) {
+      refused(
+        await x.w.create({
+          title: "Never made",
+          [field]: { groupIds: [x.doomed.groupId] },
+        }),
+        field,
+      );
+    }
+    expect(await x.w.db.select().from(x.w.s.events)).toHaveLength(before);
+  });
+
+  it("Confirm a position of a removed group and a removed position are refused the same way for create and edit", async () => {
+    const x = await removable();
+    const inDeletedGroup = await x.w.groupWith("Gone with its group");
+    const removedPosition = await x.w.groupWith("Position removed alone");
+    await x.removeGroup(inDeletedGroup.groupId);
+    await x.removePosition(removedPosition.positionId);
+    for (const positionId of [
+      inDeletedGroup.positionId,
+      removedPosition.positionId,
+    ]) {
+      for (const field of ["whoCanSee", "whoCanSignUp"] as const) {
+        const audience = { [field]: { positionIds: [positionId] } };
+        refused(await x.update(audience), field);
+        await x.unchanged();
+        refused(await x.w.create({ title: "Never made", ...audience }), field);
+      }
+    }
+    expect(await x.w.db.select().from(x.w.s.events)).toHaveLength(1);
+  });
+
+  it("Confirm a group that is still there saves, for create and edit, and reads back as chosen", async () => {
+    const x = await removable();
+    const live = await x.w.groupWith("Still here");
+    const edited = await x.update({
+      whoCanSee: { groupIds: [live.groupId] },
+      whoCanSignUp: { positionIds: [live.positionId] },
+    });
+    expect(edited.ok, JSON.stringify(edited)).toBe(true);
+    expect((await x.w.get(x.id)).whoCanSee).toEqual({
+      accountTypeIds: [],
+      groupIds: [live.groupId],
+      positionIds: [],
+    });
+    const made = await x.w.create({
+      title: "Live audience",
+      whoCanSee: { groupIds: [live.groupId] },
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    expect((await x.w.get(made.data.id)).whoCanSee.groupIds).toEqual([
+      live.groupId,
+    ]);
+  });
+
+  it("Confirm a group removed after it was saved in an event's audience is refused when the event is saved again with it, and chosen again without it saves", async () => {
+    const x = await removable();
+    await x.removeGroup(x.kept.groupId);
+    const same = await x.update({
+      whoCanSee: { accountTypeIds: [x.active], groupIds: [x.kept.groupId] },
+    });
+    refused(same, "whoCanSee");
+    await x.unchanged();
+    const without = await x.update({
+      whoCanSee: { accountTypeIds: [x.active] },
+    });
+    expect(without.ok, JSON.stringify(without)).toBe(true);
+    expect((await x.w.get(x.id)).whoCanSee.groupIds).toEqual([]);
+  });
+});
+
 // ---- submitting attendance ----------------------------------------------------
 //
 // The interface these tests build to (written before any code):
@@ -1310,6 +1469,179 @@ describe("Submitting attendance", () => {
       ok: false,
       error: "not-found",
     });
+  });
+});
+
+// ---- attendance limits ------------------------------------------------------
+//
+// An event's attendanceLimit (null = no limit) caps how many members are on the
+// list: signUpForEvent refuses with a field error "" saying the event is full,
+// a cancelled sign-up frees its spot, and two members racing for the last spot
+// get exactly one success. Guests are counted by a later feature.
+
+describe("Attendance limits", () => {
+  const fullMessage = /full/i;
+
+  /** Signs `count` new members up, so the event has that many on its list. */
+  async function fillWith(
+    w: Awaited<ReturnType<typeof world>>,
+    id: string,
+    count: number,
+  ) {
+    for (let i = 0; i < count; i++) {
+      const m = await w.member();
+      const r = await w.actions.signUpForEvent(
+        w.db,
+        { memberId: m.id },
+        { id },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+  }
+
+  it("Confirm with a limit of 10 and 10 signed up, an 11th member is refused, told the event is full, and is not on the list", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 10 })).data;
+    await fillWith(w, id, 10);
+
+    const eleventh = await w.member();
+    const r = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: eleventh.id },
+      { id },
+    );
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(messages(r)).toMatch(fullMessage);
+
+    const list = (await w.get(id)).signUps as { memberId: string }[];
+    expect(list).toHaveLength(10);
+    expect(list.map((s) => s.memberId)).not.toContain(eleventh.id);
+  });
+
+  it("Confirm an event with no limit takes sign-ups without end, and the last spot under a limit is still given", async () => {
+    const w = await world();
+    const open = (await w.create({ attendanceLimit: null })).data.id;
+    await fillWith(w, open, 12);
+
+    const capped = (await w.create({ attendanceLimit: 3 })).data.id;
+    await fillWith(w, capped, 3);
+    expect(((await w.get(capped)).signUps as unknown[]).length).toBe(3);
+  });
+
+  it("Confirm a member already on a full event's list who signs up again is not refused and keeps their note", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 2 })).data;
+    const mine = await w.member();
+    await w.actions.signUpForEvent(
+      w.db,
+      { memberId: mine.id },
+      { id, note: "Bringing snacks" },
+    );
+    await fillWith(w, id, 1);
+
+    // Already on the list, so signing up again is still a harmless no-op, not "full".
+    const again = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: mine.id },
+      { id },
+    );
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    const entry = (await w.get(id)).signUps.find(
+      (s: { memberId: string }) => s.memberId === mine.id,
+    );
+    expect(entry).toMatchObject({ note: "Bringing snacks", cancelled: false });
+  });
+
+  it("Confirm two members who both submit for the last spot at the same moment get exactly one spot and the other is told the event is full", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 3 })).data;
+    await fillWith(w, id, 2);
+    const a = await w.member();
+    const b = await w.member();
+
+    const results = await Promise.all(
+      [a, b].map((m) =>
+        w.actions.signUpForEvent(w.db, { memberId: m.id }, { id }),
+      ),
+    );
+    expect(results.filter((r: { ok: boolean }) => r.ok)).toHaveLength(1);
+    const refused = results.find((r: { ok: boolean }) => !r.ok);
+    expect(messages(refused)).toMatch(fullMessage);
+    const list = (await w.get(id)).signUps as {
+      memberId: string;
+      cancelled: boolean;
+    }[];
+    expect(list.filter((s) => !s.cancelled)).toHaveLength(3);
+  });
+
+  it("Confirm a member who cancels from a full event frees the spot, and the next member can sign up", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 2 })).data;
+    const first = await w.member();
+    const second = await w.member();
+    const next = await w.member();
+    for (const m of [first, second]) {
+      await w.actions.signUpForEvent(w.db, { memberId: m.id }, { id });
+    }
+    const refused = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: next.id },
+      { id },
+    );
+    expect(refused.ok).toBe(false);
+
+    const cancel = await w.actions.cancelEventSignUp(
+      w.db,
+      { memberId: first.id },
+      { id },
+    );
+    expect(cancel.ok, JSON.stringify(cancel)).toBe(true);
+
+    const taken = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: next.id },
+      { id },
+    );
+    expect(taken.ok, JSON.stringify(taken)).toBe(true);
+
+    // Full again: the cancelled member can't take their old spot back.
+    const back = await w.actions.signUpForEvent(
+      w.db,
+      { memberId: first.id },
+      { id },
+    );
+    expect(back.ok).toBe(false);
+    expect(messages(back)).toMatch(fullMessage);
+    const active = (
+      (await w.get(id)).signUps as {
+        memberId: string;
+        cancelled: boolean;
+      }[]
+    )
+      .filter((s) => !s.cancelled)
+      .map((s) => s.memberId)
+      .sort();
+    expect(active).toEqual([second.id, next.id].sort());
+  });
+
+  it("Confirm raising the limit on a full event opens a spot for the next member", async () => {
+    const w = await world();
+    const { id } = (await w.create({ attendanceLimit: 1 })).data;
+    const a = await w.member();
+    const b = await w.member();
+    await w.actions.signUpForEvent(w.db, { memberId: a.id }, { id });
+    expect(
+      (await w.actions.signUpForEvent(w.db, { memberId: b.id }, { id })).ok,
+    ).toBe(false);
+
+    const update = await w.actions.updateEvent(w.db, w.actor, {
+      id,
+      ...w.base({ attendanceLimit: 2 }),
+    });
+    expect(update.ok, JSON.stringify(update)).toBe(true);
+    const r = await w.actions.signUpForEvent(w.db, { memberId: b.id }, { id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
   });
 });
 

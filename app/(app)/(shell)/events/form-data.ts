@@ -1,3 +1,4 @@
+import { and, eq, isNull } from "drizzle-orm";
 import { formatDuration } from "@/lib/duration";
 import { addDays, repeatWords } from "@/lib/repeat";
 import { timeZoneSummary } from "@/lib/time-zones";
@@ -6,6 +7,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import type { Database } from "@/server/db";
+import { eventSignUps, events } from "@/server/db/schema";
 import { listAccountTypes } from "@/server/account-types";
 import {
   audienceReach,
@@ -34,6 +36,31 @@ export async function loadFormData(
   event: EventDetail | null,
 ) {
   const thisTerm = await termForToday(db);
+  // Everyone signed up on this date, or on any date of its series, with the
+  // dates they're on: a change to a series reaches all of them.
+  const datesOf = new Map<string, number[]>();
+  if (event?.seriesId) {
+    const rows = await db
+      .select({ memberId: eventSignUps.memberId, at: events.startsAt })
+      .from(eventSignUps)
+      .innerJoin(events, eq(events.id, eventSignUps.eventId))
+      .where(
+        and(
+          eq(events.seriesId, event.seriesId),
+          isNull(eventSignUps.cancelledAt),
+        ),
+      );
+    for (const r of rows) {
+      datesOf.set(r.memberId, [
+        ...(datesOf.get(r.memberId) ?? []),
+        r.at.getTime(),
+      ]);
+    }
+  } else {
+    for (const id of event?.signedUpIds ?? []) {
+      datesOf.set(id, [event!.starts.getTime()]);
+    }
+  }
   const [
     { timeZone },
     current,
@@ -53,7 +80,7 @@ export async function loadFormData(
     listAccountTypes(db),
     listGroups(db, null),
     audienceReach(db, thisTerm?.id ?? null),
-    loadMemberNames(db, event?.signedUpIds ?? []),
+    loadMemberNames(db, [...datesOf.keys()]),
     thisTerm ? getTerm(db, thisTerm.id) : undefined,
     isOn(db, "check-in", access),
   ]);
@@ -92,7 +119,7 @@ export async function loadFormData(
     for (const id of ids) keysOf.set(id, [...(keysOf.get(id) ?? []), key]);
   }
   const typeName = new Map(types.map((t) => [t.id, t.name]));
-  const signedUp = (event?.signedUpIds ?? []).flatMap((id) => {
+  const signedUp = [...datesOf.keys()].flatMap((id) => {
     const name = signUpNames.get(id);
     if (!name) return [];
     const keys = keysOf.get(id) ?? [];
@@ -104,6 +131,7 @@ export async function loadFormData(
         initials: name.initials,
         accountType: type ? (typeName.get(type.split(":")[1]!) ?? "") : "",
         keys,
+        dates: datesOf.get(id) ?? [],
       },
     ];
   });
@@ -230,6 +258,7 @@ export async function loadFormData(
             formatChapterTime(event.starts, timeZone, "yyyy-MM-dd"),
           ),
           changedAlone: event.changedAlone,
+          startsAt: event.starts.getTime(),
         }
       : null;
 

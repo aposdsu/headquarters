@@ -49,3 +49,11 @@ export async function editFee(input: unknown) {
 export async function removeFee(input: unknown) {
   return run(dues.removeFee, input);
 }
+
+export async function changeDues(input: unknown) {
+  return run(dues.changeDues, input);
+}
+
+export async function putBackDues(input: unknown) {
+  return run(dues.putBackDues, input);
+}

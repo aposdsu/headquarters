@@ -1957,3 +1957,38 @@ export const eventFiles = pgTable(
     index("event_files_event_idx").on(t.eventId),
   ],
 );
+
+/**
+ * A member's own dues for a term, set by a money officer in place of what
+ * their account type pays (the chapter agreed to lower them), and why. It
+ * stays when the account type's dues change later; putting them back removes
+ * it. Changing them again replaces it, and the audit log keeps each change.
+ */
+export const memberDues = pgTable(
+  "member_dues",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    // Zero: they owe no dues that term.
+    cents: integer("cents").notNull(),
+    // Why, for money officers only: nothing sent to anyone else, the member
+    // included, carries it.
+    note: text("note").notNull(),
+    changedByMemberId: uuid("changed_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    changedAt: timestamp("changed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.termId] }),
+    check("member_dues_cents", sql`${t.cents} >= 0`),
+  ],
+);
