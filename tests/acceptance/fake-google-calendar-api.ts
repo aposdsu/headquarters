@@ -81,7 +81,7 @@ export function createFakeCalendarApi() {
       body,
       raw,
     });
-    if (!url.hostname.endsWith("googleapis.com") || path === url.pathname)
+    if (url.hostname !== "www.googleapis.com" || path === url.pathname)
       return json(404, { error: "not in the fake" });
 
     if (method === "POST" && path === "/calendars") {
