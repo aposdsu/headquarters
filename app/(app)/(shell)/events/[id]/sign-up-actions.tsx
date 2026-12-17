@@ -1,6 +1,13 @@
 "use client";
 
-import { CircleCheck, Clock, Lock, Pencil, StickyNote } from "lucide-react";
+import {
+  CircleCheck,
+  Clock,
+  Lock,
+  Pencil,
+  StickyNote,
+  Users,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,8 +29,8 @@ import { AttendanceSheet, type Sent } from "./attendance-sheet";
 // event is closed.
 
 export type SignUpState =
-  | { window: "open"; signedUp: boolean }
-  | { window: "locked"; signedUp: boolean }
+  | { window: "open"; signedUp: boolean; full: boolean }
+  | { window: "locked"; signedUp: boolean; full: boolean }
   | { window: "not-open"; opens: string }
   | { window: "closed" };
 
@@ -189,6 +196,13 @@ export function SignUpActions({
     status = (
       <Status icon={<Lock aria-hidden className="text-fg-muted" />}>
         Sign-ups are locked
+      </Status>
+    );
+  } else if (state.full) {
+    // Placeholder copy, not yet worded by the designer.
+    status = (
+      <Status icon={<Users aria-hidden className="text-fg-muted" />}>
+        This event is full
       </Status>
     );
   } else {

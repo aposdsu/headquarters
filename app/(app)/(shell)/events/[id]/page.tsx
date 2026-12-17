@@ -21,6 +21,7 @@ import {
   descriptionForReading,
   getEvent,
   hasRoomToVolunteer,
+  isFull,
   requirementsById,
   signUpContacts,
   signUpWindow,
@@ -97,7 +98,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     ? { window: "closed" }
     : window.state === "not-open"
       ? { window: "not-open", opens }
-      : { window: window.state, signedUp };
+      : { window: window.state, signedUp, full: isFull(event) };
   const canVolunteer =
     hasRoomToVolunteer(event) &&
     event.organiserId !== access.memberId &&
@@ -270,7 +271,7 @@ function Facts({
   opens: string;
   locks: (at: Date) => string;
 }) {
-  const count = event.signedUpIds.length;
+  const count = event.spotsTaken;
   const spots =
     event.attendanceLimit === null
       ? `${count} signed up`

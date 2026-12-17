@@ -21,6 +21,7 @@ import {
   fromWallClock,
   getEvent,
   hasRoomToVolunteer,
+  isFull,
   signUpWindow,
   type CreditKind,
   type EventDetail,
@@ -403,6 +404,12 @@ export const signUpForEvent = defineAction({
     // Signing up again is safe: a retry finds it done and changes nothing.
     if (event.signedUpIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
+    }
+    // The event's row is locked and the count read under it, so two members
+    // after the last spot can't both take it.
+    if (isFull(event)) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("", "This event is full.");
     }
     const values = {
       note: input.note || null,
