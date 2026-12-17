@@ -47,11 +47,15 @@ const eventRow = (page: Page, title: string) =>
 /** The Filter panel: "Filter" on tablets and desktops, "View and filter" on phones. */
 async function openFilter(page: Page) {
   await click(page.getByRole("button", { name: /^(View and filter|Filter)/ }));
+  // Scoped to the panel: desktop's column also offers Connect Google Calendar.
+  const panel = page.getByRole("dialog", { name: /^(View and filter|Filter)/ });
+  await expect(panel).toBeVisible();
+  return panel;
 }
-const calendarBox = (page: Page, name: string) =>
-  page
+const calendarBox = (scope: Page | Locator, name: string) =>
+  scope
     .getByRole("checkbox", { name })
-    .or(page.getByRole("menuitemcheckbox", { name }));
+    .or(scope.getByRole("menuitemcheckbox", { name }));
 
 test("Confirm HQ asks Google for the member's list of calendars and their events read-only, and for nothing more than adding events they own", async ({
   page,
@@ -123,13 +127,13 @@ test("Confirm a member who hasn't connected is offered Connect Google Calendar i
 }, info) => {
   const m = await makeMember();
   await signIn(context, m.email);
-  await page.goto("/events");
-  await openFilter(page);
+  await page.goto("/events?view=list");
+  const panel = await openFilter(page);
   await expect(
-    page.getByText("See your own events next to the chapter's."),
+    panel.getByText("See your own events next to the chapter's."),
   ).toBeVisible();
   await shot(page, info);
-  await click(button(page, "Connect Google Calendar"));
+  await click(button(panel, "Connect Google Calendar"));
   await expect(page).toHaveURL(new RegExp(SETTINGS));
   await expect(page.getByText("Google Calendar isn't connected")).toBeVisible();
 });
@@ -149,7 +153,7 @@ test("Confirm a connected member's own events show in the Events list as muted G
   await connect(m.userId, m.address);
   await signIn(context, m.email);
 
-  await page.goto("/events");
+  await page.goto("/events?view=list");
   await expect(eventRow(page, "Dentist visit")).toContainText("Personal");
   await expect(eventRow(page, "CS 210 lab")).toContainText("CS classes");
   // Their own Google events aren't links: there's no page to open.
@@ -206,7 +210,7 @@ test("Confirm hiding a calendar with its Show in HQ switch stops its events show
   await expect(classes).not.toBeChecked();
   await expect(page.getByRole("switch", { name: "Personal" })).toBeChecked();
 
-  await page.goto("/events");
+  await page.goto("/events?view=list");
   await expect(eventRow(page, "Dentist visit")).toBeVisible();
   await expect(page.getByText("CS 210 lab")).toHaveCount(0);
   await shot(page, info);
@@ -227,13 +231,13 @@ test("Confirm hiding a calendar in the Events filter stops its events showing, a
   await connect(m.userId, m.address);
   await signIn(context, m.email);
 
-  await page.goto("/events");
+  await page.goto("/events?view=list");
   await expect(eventRow(page, "CS 210 lab")).toBeVisible();
-  await openFilter(page);
+  const panel = await openFilter(page);
   await expect(
-    page.getByText("Hidden calendars don't count toward your free time."),
+    panel.getByText("Hidden calendars don't count toward your free time."),
   ).toBeVisible();
-  await click(calendarBox(page, "CS classes"));
+  await click(calendarBox(panel, "CS classes"));
   await page.keyboard.press("Escape");
   await expect(page.getByText("CS 210 lab")).toHaveCount(0);
   await expect(eventRow(page, "Dentist visit")).toBeVisible();
@@ -281,7 +285,7 @@ test("Confirm disconnecting deletes the connection HQ kept and stops HQ reading 
   // HQ no longer asks Google for anything of theirs.
   const reads = (await fakeGet<{ reads: number }>("/__fake/reads", m.address))
     .reads;
-  await page.goto("/events");
+  await page.goto("/events?view=list");
   await expect(page.getByText("Dentist visit")).toHaveCount(0);
   expect(
     (await fakeGet<{ reads: number }>("/__fake/reads", m.address)).reads,
@@ -304,7 +308,7 @@ test("Confirm when Google is down the Events page says the calendar couldn't be 
   await setMode(m.address, "500");
   await signIn(context, m.email);
 
-  await page.goto("/events");
+  await page.goto("/events?view=list");
   // HQ may retry Google for a few seconds before giving up.
   await expect(
     page.getByText(
@@ -314,8 +318,8 @@ test("Confirm when Google is down the Events page says the calendar couldn't be 
   await expect(
     page.getByRole("heading", { name: "Events", level: 1 }),
   ).toBeAttached();
-  await openFilter(page);
-  await expect(page.getByText("Google Calendar settings")).toBeVisible();
+  const panel = await openFilter(page);
+  await expect(panel.getByText("Google Calendar settings")).toBeVisible();
   await page.keyboard.press("Escape");
   await shot(page, info);
 

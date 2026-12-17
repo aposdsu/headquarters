@@ -22,3 +22,19 @@ export function googleUrl(url: string, env: Env = process.env): string {
 export function googleConsentOrigin(env: Env = process.env): string {
   return fakeGoogle(env) ?? "https://accounts.google.com";
 }
+
+/** Where Google's browser scripts for the file picker and its sign-in load from. */
+export function googleScriptOrigins(env: Env = process.env): string {
+  const fake = fakeGoogle(env);
+  return fake
+    ? new URL(fake).origin
+    : "https://apis.google.com https://accounts.google.com https://www.gstatic.com";
+}
+
+/** The frames the file picker opens: Google's, or the fake Google's. */
+export function googleFrameOrigins(env: Env = process.env): string {
+  const fake = fakeGoogle(env);
+  return fake
+    ? new URL(fake).origin
+    : "https://docs.google.com https://accounts.google.com";
+}

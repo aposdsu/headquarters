@@ -19,6 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { AnnouncementAudience } from "../../lib/announcements.ts";
 import type { Repeat } from "../../lib/repeat.ts";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
@@ -1480,6 +1481,45 @@ export const calendars = pgTable(
   ],
 );
 
+/** The calendar view a member used last, for each kind of screen. */
+export const memberCalendarViews = pgTable(
+  "member_calendar_views",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // "phone", or "large" for tablets and desktops.
+    screen: text("screen").notNull(),
+    // "list", "day", "week" (large screens only) or "month".
+    view: text("view").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.screen] }),
+    check(
+      "member_calendar_views_screen",
+      sql`${t.screen} in ('phone', 'large')`,
+    ),
+    check(
+      "member_calendar_views_view",
+      sql`${t.view} in ('list', 'day', 'week', 'month')`,
+    ),
+  ],
+);
+
+/** A chapter calendar a member hid from their own views. Nothing changes in Google. */
+export const hiddenChapterCalendars = pgTable(
+  "hidden_chapter_calendars",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
+);
+
 /** Where an event happens: a place or address as typed, or a call link, with an optional note. */
 export type EventLocation = { text: string; note: string | null };
 
@@ -1781,6 +1821,44 @@ export const linkReads = pgTable(
   (t) => [index("link_reads_member_idx").on(t.memberId, t.readAt)],
 );
 
+/**
+ * A file in Shared files: a link to a Drive file, or to any page or file
+ * somewhere else, that anyone can open. HQ keeps only what it needs to list
+ * and open it, never the file itself or any Google permission.
+ */
+export const sharedFiles = pgTable(
+  "shared_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // What makes two links the same file: a Drive file's id, else the address
+    // without its #fragment. A file is in the list once.
+    key: text("key").notNull().unique(),
+    // Where it opens.
+    url: text("url").notNull(),
+    // Its name in HQ, which the officer may change from the title.
+    name: text("name").notNull(),
+    // What the page or file called itself when it was added.
+    title: text("title").notNull(),
+    // One of FILE_KINDS (server/shared-files/kinds.ts).
+    kind: text("kind").notNull(),
+    // The address's host without "www.", such as "drive.google.com".
+    site: text("site").notNull(),
+    // For a Drive file: its id and resource key, and its dates in Drive.
+    driveFileId: text("drive_file_id"),
+    resourceKey: text("resource_key"),
+    fileCreatedAt: timestamp("file_created_at", { withTimezone: true }),
+    fileModifiedAt: timestamp("file_modified_at", { withTimezone: true }),
+    addedByMemberId: uuid("added_by_member_id")
+      .notNull()
+      .references(() => members.id),
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("shared_files_added_idx").on(t.addedAt)],
+);
+
 // Money. Every amount is US dollars in whole cents, so nothing is lost to
 // rounding. HQ never records more paid than a member owes, so there's no
 // credit: the actions refuse anything that would leave one.
@@ -2041,5 +2119,132 @@ export const taskCompletions = pgTable(
   (t) => [
     primaryKey({ columns: [t.taskId, t.memberId] }),
     index("task_completions_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * The ledger: money the chapter took in or paid out, recorded by hand by
+ * whoever manages the ledger. Dues payments aren't added here by themselves.
+ * The category is its name: HQ starts with a set of them, and one used here
+ * that isn't among them is a category from then on.
+ */
+export const ledgerEntries = pgTable(
+  "ledger_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    direction: text("direction").notNull(),
+    cents: integer("cents").notNull(),
+    enteredOn: date("entered_on", { mode: "string" }).notNull(),
+    category: text("category").notNull(),
+    note: text("note").notNull(),
+    recordedByMemberId: uuid("recorded_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("ledger_entries_entered_on_idx").on(t.enteredOn),
+    check("ledger_entries_cents", sql`${t.cents} > 0`),
+    check("ledger_entries_direction", sql`${t.direction} in ('in', 'out')`),
+  ],
+);
+
+/**
+ * What a member with "Post announcements" posted, or scheduled to post. Who
+ * may read it is worked out from its audience when it's read, so a member who
+ * joins an account type later sees what was posted to it.
+ */
+export const announcements = pgTable(
+  "announcements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postedBy: uuid("posted_by")
+      .notNull()
+      .references(() => members.id),
+    text: text("text").notNull(),
+    // A confirmed upload of kind "announcement-image", and its alt text.
+    imageFileId: uuid("image_file_id").references(() => storedFiles.id),
+    imageDescription: text("image_description"),
+    audience: jsonb("audience").$type<AnnouncementAudience>().notNull(),
+    priority: text("priority").notNull().default("standard"),
+    // The links shown as preview cards: lines of the text holding only a link.
+    cardLinks: text("card_links")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    // When it's due to post, for a scheduled one; null when posted at once.
+    postAt: timestamp("post_at", { withTimezone: true }),
+    // Null while it waits for its time.
+    postedAt: timestamp("posted_at", { withTimezone: true }),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "announcements_priority",
+      sql`${t.priority} in ('standard', 'important')`,
+    ),
+    index("announcements_posted_idx").on(t.postedAt),
+  ],
+);
+
+/**
+ * The chapter's late fee settings: one row, or none while late fees have
+ * never been set (off). Turned off, the row stays with its last amount and
+ * grace period, and the settings page starts afresh.
+ */
+export const lateFeeSettings = pgTable(
+  "late_fee_settings",
+  {
+    // Always true: the table holds one row.
+    id: boolean("id").primaryKey().default(true),
+    enabled: boolean("enabled").notNull().default(false),
+    cents: integer("cents").notNull(),
+    // Days after dues are due before the fee is added.
+    graceDays: integer("grace_days").notNull(),
+    // Dues due on or after this day get late fees. Set when they're turned
+    // on (that day less the grace period then), so dues whose grace period
+    // had already ended get none, and changing the grace later never brings
+    // them back: late fees never apply back in time.
+    firstDueOn: date("first_due_on", { mode: "string" }),
+  },
+  (t) => [
+    check("late_fee_settings_one_row", sql`${t.id}`),
+    check("late_fee_settings_cents", sql`${t.cents} > 0`),
+    check("late_fee_settings_grace", sql`${t.graceDays} between 0 and 365`),
+  ],
+);
+
+/** A late fee added to a member for a term's dues: at most one each. */
+export const lateFees = pgTable(
+  "late_fees",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    cents: integer("cents").notNull(),
+    // The day it was added, when it's due.
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    // The grace period's last day, which the member is told the dues
+    // weren't paid by.
+    unpaidBy: date("unpaid_by", { mode: "string" }).notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.termId] }),
+    check("late_fees_cents", sql`${t.cents} > 0`),
   ],
 );

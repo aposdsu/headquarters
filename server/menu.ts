@@ -129,9 +129,24 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
     heading: "Chapter",
     items: [
       { label: "Members", href: "/members", icon: "users", feature: "roster" },
-      { label: "Leaderboards", href: "/leaderboards", icon: "list-ordered" },
-      { label: "Shared files", href: "/files", icon: "folder" },
-      { label: "Announcements", href: "/announcements", icon: "megaphone" },
+      {
+        label: "Leaderboards",
+        href: "/leaderboards",
+        icon: "list-ordered",
+        feature: "leaderboards",
+      },
+      {
+        label: "Shared files",
+        href: "/files",
+        icon: "folder",
+        feature: "shared-files",
+      },
+      {
+        label: "Announcements",
+        href: "/announcements",
+        icon: "megaphone",
+        feature: "announcements",
+      },
       { label: "Store", href: "/store", icon: "shopping-bag" },
     ],
   },
@@ -165,9 +180,8 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         label: "Money",
         href: "/money",
         icon: "banknote",
-        // "manage-the-ledger" joins with the Ledger and Budgets tabs, so
-        // nobody is shown a page they can't use until then.
         anyOf: ["manage-dues-and-fees"],
+        orWith: { anyOf: ["manage-the-ledger"], feature: "ledger" },
         feature: "dues",
       },
       {
@@ -188,12 +202,14 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/announcements/manage",
         icon: "square-pen",
         anyOf: ["post-announcements"],
+        feature: "announcements",
       },
       {
         label: "Manage shared files",
         href: "/files/manage",
         icon: "folder-cog",
         anyOf: ["manage-shared-files"],
+        feature: "shared-files",
       },
       {
         label: "Membership",

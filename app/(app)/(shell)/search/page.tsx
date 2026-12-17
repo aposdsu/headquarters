@@ -4,6 +4,7 @@ import { getDb } from "@/server/db";
 import { accountTypes } from "@/server/db/schema";
 import { getRequestAccess } from "@/server/request";
 import {
+  DEFAULT_TYPES,
   search,
   SEARCH_TYPES,
   SORTS,
@@ -36,7 +37,7 @@ export default async function SearchPage({
   const typesParam = one("types");
   const types: SearchType[] =
     typesParam === undefined
-      ? [...SEARCH_TYPES]
+      ? [...DEFAULT_TYPES]
       : SEARCH_TYPES.filter((t) => typesParam.split(",").includes(t));
   const sort: Sort = SORTS.find((s) => s === one("sort")) ?? "best";
   const statusParam = one("status");

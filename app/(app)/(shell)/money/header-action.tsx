@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FeeDialog, PaymentDialog, type PayableMember } from "./dialogs";
+import { EntryDialog } from "./entry-dialog";
 
 // The Money page header's primary action, naming the current tab's action:
 // green on tablet and desktop, a full-width default button under the title
@@ -10,15 +11,23 @@ import { FeeDialog, PaymentDialog, type PayableMember } from "./dialogs";
 
 export function HeaderAction({
   kind,
-  members,
+  members = [],
+  categories = [],
   today,
 }: {
-  kind: "payment" | "fee";
-  members: PayableMember[];
+  kind: "payment" | "fee" | "entry";
+  members?: PayableMember[];
+  /** The ledger's categories, for Add entry. */
+  categories?: string[];
   today: string;
 }) {
   const [open, setOpen] = useState(false);
-  const label = kind === "payment" ? "Record payment" : "Add fee";
+  const label =
+    kind === "payment"
+      ? "Record payment"
+      : kind === "fee"
+        ? "Add fee"
+        : "Add entry";
   return (
     <>
       <Button className="md:hidden" onClick={() => setOpen(true)}>
@@ -31,7 +40,14 @@ export function HeaderAction({
       >
         {label}
       </Button>
-      {kind === "payment" ? (
+      {kind === "entry" ? (
+        <EntryDialog
+          open={open}
+          onOpenChange={setOpen}
+          categories={categories}
+          today={today}
+        />
+      ) : kind === "payment" ? (
         <PaymentDialog
           open={open}
           onOpenChange={setOpen}

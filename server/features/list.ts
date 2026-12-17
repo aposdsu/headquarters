@@ -120,6 +120,14 @@ export const FEATURES = [
     paths: [],
   },
   {
+    name: "shared-files",
+    label: "Shared files",
+    covers:
+      "The Shared files and Manage shared files pages, and adding a file by link",
+    // Folders open at /files/<folder> and /files/manage/<folder>.
+    paths: ["/files"],
+  },
+  {
     name: "notifications",
     label: "Notifications",
     covers: "The bell, the Notifications page, and the notifications HQ sends",
@@ -209,6 +217,16 @@ export const FEATURES = [
     signedOut: true,
   },
   {
+    name: "month-calendar",
+    label: "Calendar views",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Day, Week and Month on the Events page, Filter, the summary boxes and calendar colors",
+    // The Events page and its List view are always there; /calendar opens it
+    // in the member's last view.
+    paths: ["/calendar"],
+  },
+  {
     name: "google-calendars",
     label: "Google calendars",
     // Placeholder copy, not yet worded by the designer.
@@ -236,11 +254,34 @@ export const FEATURES = [
     paths: ["/reports"],
   },
   {
+    name: "leaderboards",
+    label: "Leaderboards",
+    covers:
+      "The Leaderboards page: each requirement's members ranked by credit",
+    paths: ["/leaderboards"],
+  },
+  {
+    name: "announcements",
+    label: "Announcements",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Announcements, Manage announcements, and announcements on home and in Search",
+    paths: ["/announcements"],
+  },
+  {
     name: "dues",
     label: "Dues",
     // Placeholder copy, not yet worded by the designer.
     covers: "What I owe, and the Money page's dues, fees and recorded payments",
     paths: ["/owe", "/money"],
+  },
+  {
+    name: "ledger",
+    label: "Ledger",
+    // Placeholder copy, not yet worded by the designer.
+    covers: "The Money page's ledger: money in and out, and its CSV",
+    // Its tab is on the Money page, which the dues switch covers.
+    paths: [],
   },
 ] as const satisfies readonly Entry[];
 

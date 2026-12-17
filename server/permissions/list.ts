@@ -63,7 +63,7 @@ export const PERMISSIONS = [
   ]),
   // Money
   p("manage-dues-and-fees", "Manage dues and fees", "Money", ["treasurer"]),
-  p("manage-the-ledger", "Manage the ledger", "Money"),
+  p("manage-the-ledger", "Manage the ledger", "Money", ["treasurer"]),
   // Telling people things
   p("post-announcements", "Post announcements", "Telling people things", [
     "executive-board",

@@ -6,6 +6,7 @@ import { members, notificationChoices } from "../db/schema.ts";
 import {
   CHANNELS,
   SETTING_IDS,
+  SETTING_KINDS,
   type Channel,
   type SettingKind,
 } from "../notifications/kinds.ts";
@@ -44,11 +45,18 @@ const audit = (memberId: string, summary: string) => ({
 
 export const setNotificationChoice = defineAction({
   name: "notification-settings.choose",
-  input: z.object({
-    kind: z.enum(SETTING_IDS),
-    channel: z.enum(CHANNELS),
-    on: z.boolean(),
-  }),
+  input: z
+    .object({
+      kind: z.enum(SETTING_IDS),
+      channel: z.enum(CHANNELS),
+      on: z.boolean(),
+    })
+    .refine(
+      // A kind that only comes by email has no push choice to save.
+      ({ kind, channel }) =>
+        channel !== "push" ||
+        !("emailOnly" in SETTING_KINDS.find((k) => k.id === kind)!),
+    ),
   permission: "any-member",
   feature: "notifications",
   run: async ({ tx, actor, input }) => {

@@ -1,0 +1,167 @@
+import { TZDate } from "@date-fns/tz";
+import { addDays, getDay, set, startOfDay } from "date-fns";
+import { and, asc, gte, isNotNull, isNull, lt } from "drizzle-orm";
+import { z } from "zod";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { formatChapterTime } from "../chapter-time.ts";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { events, members } from "../db/schema.ts";
+import { getEvent, mayJoinEvent, signUpWindow } from "../events.ts";
+import type { EventDetail } from "../events.ts";
+import { isOn } from "../features/check.ts";
+import type { GoogleDeps } from "../google/client.ts";
+import type { DailyTask } from "../jobs/handlers.ts";
+import type { Handler, Handlers } from "../jobs/outbox.ts";
+import { scheduleJob } from "../jobs/schedule.ts";
+import { appUrl } from "../jobs/qstash.ts";
+import { wants } from "../notifications/preferences.ts";
+import { unsubscribeUrls } from "../notifications/unsubscribe.ts";
+import { loadAccess } from "../permissions/check.ts";
+import { sendEmails, type Email } from "./send.ts";
+
+// The Sunday email: the events a member can sign up for in the coming week.
+// A daily task schedules each Sunday's job, and the job's handler sends one
+// email per member through the outbox.
+
+export const WEEKLY_EVENTS_KIND = "weekly-events";
+
+/** The Sunday hour the email goes, in the chapter's time zone. */
+const SEND_HOUR = 18;
+
+/** The next Sunday at 6:00 PM in the chapter's time zone, after `from`. */
+export function nextSundaySend(from: Date, timeZone: string): Date {
+  const local = new TZDate(from, timeZone);
+  const sunday = addDays(startOfDay(local), (7 - getDay(local)) % 7);
+  const at = set(sunday, { hours: SEND_HOUR });
+  return new Date((at > local ? at : addDays(at, 7)).getTime());
+}
+
+/** Daily task: make sure the coming Sunday's email is scheduled. */
+export function createWeeklyEventsTask(): DailyTask {
+  return async ({ db, qstash }) => {
+    const { timeZone } = await getChapterSettings(db);
+    const sendAt = nextSundaySend(now(), timeZone);
+    await scheduleJob(db, qstash, {
+      key: `${WEEKLY_EVENTS_KIND}:${formatChapterTime(sendAt, timeZone, "yyyy-MM-dd")}`,
+      kind: WEEKLY_EVENTS_KIND,
+      payload: { sendAt: sendAt.toISOString() },
+      timing: "reminder",
+      due: sendAt,
+    });
+  };
+}
+
+const payload = z.object({ sendAt: z.iso.datetime() });
+
+/** The handler for "weekly-events" jobs; tests pass the fake Google's `deps`. */
+export function weeklyEventsHandlers({
+  google,
+}: { google?: GoogleDeps } = {}): Handlers {
+  const handler: Handler = async ({ payload: raw, db }) => {
+    const sendAt = new Date(payload.parse(raw).sendAt);
+    const settings = await getChapterSettings(db);
+    const until = new Date(
+      addDays(new TZDate(sendAt, settings.timeZone), 7).getTime(),
+    );
+    // Events starting from the send to the next Sunday's: each lands in one email.
+    const ids = await db
+      .select({ id: events.id })
+      .from(events)
+      .where(
+        and(
+          gte(events.startsAt, sendAt),
+          lt(events.startsAt, until),
+          isNull(events.closedAt),
+        ),
+      )
+      .orderBy(asc(events.startsAt));
+    const coming: EventDetail[] = [];
+    for (const { id } of ids) {
+      const event = await getEvent(db, id);
+      if (event) coming.push(event);
+    }
+    if (!coming.length) return;
+
+    const people = await db
+      .select({
+        id: members.id,
+        firstName: members.firstName,
+        lastName: members.lastName,
+        address: members.email,
+      })
+      .from(members)
+      .where(and(isNull(members.removedAt), isNotNull(members.email)));
+
+    const emails: Email[] = [];
+    for (const person of people) {
+      if (!(await wants(db, person.id, WEEKLY_EVENTS_KIND, "email"))) continue;
+      const access = await loadAccess(db, person.id);
+      // The email's links open events, which need both features on.
+      if (
+        !(await isOn(db, "notifications", access)) ||
+        !(await isOn(db, "events", access))
+      ) {
+        continue;
+      }
+      const lines = coming
+        .filter(
+          (e) =>
+            mayJoinEvent(access, e) &&
+            (e.signedUpIds.includes(person.id) ||
+              signUpWindow(e, sendAt).state !== "locked"),
+        )
+        .map((e) => ({
+          event: e,
+          text: line(e, e.signedUpIds.includes(person.id), settings.timeZone),
+        }));
+      if (!lines.length) continue;
+      const n = lines.length;
+      emails.push({
+        kind: WEEKLY_EVENTS_KIND,
+        to: {
+          name: `${person.firstName} ${person.lastName}`,
+          address: person.address!,
+        },
+        subject: `This week: ${n} ${n === 1 ? "event" : "events"} you can sign up for`,
+        text: lines
+          .map((l) => `${l.text}\n${appUrl(`/events/${l.event.id}`)}`)
+          .join("\n\n"),
+        html: lines
+          .map(
+            (l) =>
+              `<p style="margin:0 0 12px"><a href="${escapeHtml(appUrl(`/events/${l.event.id}`))}" style="color:#0969DA;text-decoration:underline">${escapeHtml(l.text)}</a></p>`,
+          )
+          .join(""),
+        unsubscribe: unsubscribeUrls(person.id, WEEKLY_EVENTS_KIND),
+      });
+    }
+    if (!emails.length) return;
+    await sendEmails(
+      { db, jobKey: `${WEEKLY_EVENTS_KIND}:${sendAt.toISOString()}`, emails },
+      google,
+    );
+  };
+  return { [WEEKLY_EVENTS_KIND]: handler };
+}
+
+/** "Thu, Mar 18 · 7:00 PM · Trivia night · 6 of 12 spots", and "Signed up · " before the member's own. */
+function line(e: EventDetail, signedUp: boolean, timeZone: string): string {
+  const parts = [
+    formatChapterTime(e.starts, timeZone, "EEE, MMM d"),
+    e.allDay ? "All day" : formatChapterTime(e.starts, timeZone, "h:mm a"),
+    e.title,
+  ];
+  if (e.attendanceLimit !== null) {
+    parts.push(`${e.spotsTaken} of ${e.attendanceLimit} spots`);
+  }
+  return `${signedUp ? "Signed up · " : ""}${parts.join(" · ")}`;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}

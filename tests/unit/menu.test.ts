@@ -40,6 +40,15 @@ describe("buildMenu", () => {
     ]);
   });
 
+  it("counts a permission toward a page only while its own feature is on", () => {
+    const ledgerOnly = (on: boolean) =>
+      labels(
+        member(["manage-the-ledger"], { isOn: (f) => on || f !== "ledger" }),
+      )[2];
+    expect(ledgerOnly(true)).toEqual(["Officer", ["Money"]]);
+    expect(ledgerOnly(false)).toBeUndefined();
+  });
+
   it("hides a page whose feature is off for the member", () => {
     const officer = member(["create-events"], {
       isOn: (f) => f !== "calendar-reading",

@@ -1,0 +1,927 @@
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { SEEDED, click, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { choice, openSearch, result } from "./search-helpers";
+import { openNotifications, row } from "./notifications-helpers";
+import { makeMember } from "./roster-helpers";
+import {
+  MAIN,
+  choose,
+  chooseImage,
+  countOf,
+  daysAhead,
+  dayName,
+  dimensions,
+  fillAndPost,
+  makeAudience,
+  makeBoardMember,
+  makePhoto,
+  makePoster,
+  makeType,
+  newButton,
+  openAs,
+  openForm,
+  paste,
+  pickAudience,
+  postButton,
+  priority,
+  rowOf,
+  said,
+  schedule,
+  seedAnnouncement,
+  tab,
+  tag,
+  textBox,
+  toAccountTypes,
+  uploads,
+  whoFor,
+} from "./announcements-helpers";
+
+// Announcements, screens: reading them (Announcements, home, notifications,
+// search) and writing them (Manage announcements and its form). What the actions
+// do (permissions, audiences, scheduling through one scheduled job, editing) is
+// in announcements.test.ts (Vitest); with the switch off the pages are in
+// announcements.switches-off.spec.ts. Banners and pop-ups are not part of this.
+//
+// Reading and managing are two pages. Announcements (/announcements) is the
+// same for everyone, officers included: no "New announcement", no Posted or
+// Scheduled tabs. Manage announcements (/announcements/manage) is where people
+// with "Post announcements" write, schedule, edit and delete them.
+//
+// Every test makes its own poster, account type and readers and posts to its own
+// audience, so tests never see each other's announcements.
+//
+// Manual checks: the green split button's look, the "Important" and "Exec board"
+// label colours, the image's 320px height limit and the 720px row width on
+// desktop, light and dark mode.
+
+needsDatabase();
+
+const textOf = (label: string) => `${label} ${tag()}`;
+
+test("Confirm Manage announcements and its New announcement button are for people with Post announcements, and Announcements itself has no New announcement or tabs for anyone", async ({
+  context,
+  page,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Reach");
+  await seedAnnouncement(poster, {
+    text: textOf("Open house"),
+    audience: toAccountTypes(type),
+  });
+
+  // The poster: Manage announcements in the menu, with the button and the tabs.
+  await signIn(context, poster.email);
+  await page.goto("/");
+  const menu = await openMenu(page);
+  await expect(
+    menu.getByRole("link", { name: "Manage announcements" }),
+  ).toBeVisible();
+  await page.goto("/announcements/manage");
+  await expect(
+    page.getByRole("heading", { name: "Manage announcements" }),
+  ).toBeVisible();
+  await expect(newButton(page).first()).toBeVisible();
+  await expect(tab(page, "Posted")).toBeVisible();
+  await expect(tab(page, /^Scheduled/)).toBeVisible();
+  await shot(page, testInfo, "manage-announcements");
+
+  // The reading page has neither, even for the poster.
+  await page.goto("/announcements");
+  await expect(
+    page.getByRole("heading", { name: "Announcements" }),
+  ).toBeVisible();
+  await expect(newButton(page)).toHaveCount(0);
+  await expect(tab(page, "Posted")).toHaveCount(0);
+  await expect(tab(page, /^Scheduled/)).toHaveCount(0);
+
+  // A reader without the permission: no menu entry, no button, and the
+  // management address refuses.
+  const other = await openAs(
+    page.context().browser()!,
+    readers[0]!.email,
+    "/announcements",
+  );
+  try {
+    await expect(
+      other.page.getByRole("heading", { name: "Announcements" }),
+    ).toBeVisible();
+    await expect(newButton(other.page)).toHaveCount(0);
+    await expect(tab(other.page, "Posted")).toHaveCount(0);
+    const readerMenu = await openMenu(other.page);
+    await expect(
+      readerMenu.getByRole("link", { name: "Manage announcements" }),
+    ).toHaveCount(0);
+    await other.page.goto("/announcements/manage");
+    await expect(newButton(other.page)).toHaveCount(0);
+    await expect(
+      other.page.getByRole("heading", { name: "Manage announcements" }),
+    ).toHaveCount(0);
+  } finally {
+    await other.context.close();
+  }
+});
+
+test("Confirm a poster writes an announcement with text and an image to an account type, readers in it see it in Announcements and on home (text only there) and are notified, and nobody else sees it", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Rush");
+  const outsider = (await makeAudience("Elsewhere")).readers[0]!;
+  const text = textOf("Rush week starts Monday");
+  const photo = await makePhoto(browser, 1200, 800);
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(text);
+  await chooseImage(page, photo);
+  await expect(page.getByText(photo.name).first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Remove ${photo.name}` }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Replace" })).toBeVisible();
+  await page.getByLabel("Image description").fill("A flyer for rush week");
+  await choose(whoFor(page), "Some account types");
+  await page.getByRole("checkbox", { name: new RegExp(`^Actives`) }).uncheck();
+  await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
+  await expect(postButton(page)).toBeEnabled();
+  await click(postButton(page));
+  await expect(said(page, "Posted.")).toBeVisible();
+  await expect(rowOf(page, text)).toBeVisible();
+  await shot(page, testInfo, "posted-with-image");
+
+  // A reader in the audience: the row with its image and its alt text.
+  const reader = await openAs(browser, readers[0]!.email, "/announcements");
+  try {
+    const mine = rowOf(reader.page, text);
+    await expect(mine).toBeVisible();
+    await expect(mine).toContainText(`Pat ${poster.lastName}`);
+    await expect(
+      mine.getByRole("img", { name: "A flyer for rush week" }),
+    ).toBeVisible();
+    await shot(reader.page, testInfo, "announcement-for-a-reader");
+
+    // Home shows the text, without the image.
+    await reader.page.goto("/");
+    await expect(MAIN(reader.page).getByText(text)).toBeVisible();
+    await expect(
+      MAIN(reader.page).getByRole("img", { name: "A flyer for rush week" }),
+    ).toHaveCount(0);
+    await expect(
+      MAIN(reader.page).getByRole("link", { name: "See all announcements" }),
+    ).toBeVisible();
+
+    // And a notification.
+    await openNotifications(reader.page);
+    await expect(row(reader.page, /posted an announcement/)).toBeVisible();
+    await expect(row(reader.page, /posted an announcement/)).not.toContainText(
+      "Important",
+    );
+  } finally {
+    await reader.context.close();
+  }
+
+  // Someone outside the audience finds it nowhere.
+  const away = await openAs(browser, outsider.email, "/announcements");
+  try {
+    await expect(MAIN(away.page).getByText(text)).toHaveCount(0);
+    await away.page.goto("/");
+    await expect(MAIN(away.page).getByText(text)).toHaveCount(0);
+    await openNotifications(away.page);
+    await expect(row(away.page, /posted an announcement/)).toHaveCount(0);
+    await away.page.goto(
+      `/search?q=${encodeURIComponent(text)}&types=announcements`,
+    );
+    await expect(MAIN(away.page).getByRole("link", { name: text })).toHaveCount(
+      0,
+    );
+  } finally {
+    await away.context.close();
+  }
+});
+
+test("Confirm an image chosen on the form is made small as a graphic before it leaves the browser: its longest side is 2048 pixels and the stored file is smaller than the original", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const poster = await makePoster();
+  const photo = await makePhoto(browser, 3200, 2400);
+  await signIn(context, poster.email);
+  await openForm(page);
+  const sent = uploads(page);
+  await chooseImage(page, photo);
+  await expect(
+    page.getByRole("button", { name: `Remove ${photo.name}` }),
+  ).toBeVisible();
+  await expect(postButton(page)).toBeEnabled();
+  await expect.poll(() => sent.keys.length).toBeGreaterThan(0);
+
+  const stored = await sent.read();
+  expect(stored).toHaveLength(1);
+  expect(stored[0]!.key).toMatch(/^announcement-image\//);
+  expect(["image/webp", "image/jpeg"]).toContain(stored[0]!.type);
+  expect(stored[0]!.bytes.length).toBeLessThan(photo.buffer.length);
+  const size = await dimensions(browser, stored[0]!.bytes, stored[0]!.type);
+  // The graphic level, not the photo level: text in the image stays crisp.
+  expect(Math.max(size.width, size.height)).toBe(2048);
+  expect(size.width / size.height).toBeCloseTo(3200 / 2400, 1);
+  await shot(page, testInfo, "image-attached");
+});
+
+test("Confirm Who it's for starts on Everyone with its line, offers Executive board, Some account types and Something else in that order, and each shows its own line", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, (await makePoster()).email);
+  await openForm(page);
+  const field = whoFor(page);
+  await expect(field).toContainText("Everyone");
+  await expect(page.getByText(/^Covers all [\d,]+ members\.$/)).toBeVisible();
+
+  await click(field);
+  const options = await page.getByRole("option").allInnerTexts();
+  expect(options.map((o) => o.trim())).toEqual([
+    "Everyone",
+    "Executive board",
+    "Some account types",
+    "Something else…",
+  ]);
+  await page.keyboard.press("Escape");
+
+  await choose(field, "Executive board");
+  await expect(
+    page.getByText(
+      /Only this term's executive board and the admins see it\. Covers [\d,]+ members\./,
+    ),
+  ).toBeVisible();
+  await choose(field, "Some account types");
+  await expect(page.getByText("Choose which account types.")).toBeVisible();
+  await choose(field, "Something else…");
+  await expect(
+    page.getByText("Groups, positions, single members or a saved filter."),
+  ).toBeVisible();
+  await shot(page, testInfo, "who-its-for");
+});
+
+test("Confirm Some account types lists a checkbox per type in Chapter settings' order with its count, ticks Actives to start, counts the audience, and posting with none ticked shows 'Choose at least one account type.'", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const first = await makeType(`Alpha${t}`, 9001);
+  const second = await makeType(`Beta${t}`, 9002);
+  const poster = await makePoster();
+  for (let i = 0; i < 3; i++) {
+    await makeMember({ lastName: `Alpha${tag()}`, typeId: first.id });
+  }
+  expect(await countOf(first.id)).toBe(3);
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  await choose(whoFor(page), "Some account types");
+
+  const boxes = page.getByRole("checkbox");
+  await expect(page.getByRole("checkbox", { name: /^Actives/ })).toBeChecked();
+  const a = page.getByRole("checkbox", { name: new RegExp(first.plural) });
+  const b = page.getByRole("checkbox", { name: new RegExp(second.plural) });
+  await expect(a).not.toBeChecked();
+  await expect(page.getByText(`${first.plural}`).first()).toBeVisible();
+  await expect(
+    page.getByText("3 members", { exact: false }).first(),
+  ).toBeVisible();
+  await expect(page.getByText("No members").first()).toBeVisible();
+
+  // Chapter settings' order: Alpha above Beta, and both after the seeded types.
+  const names = await boxes.evaluateAll((els) =>
+    els.map((el) => (el.closest("label, div")?.textContent ?? "").trim()),
+  );
+  const at = (plural: string) => names.findIndex((n) => n.includes(plural));
+  expect(at(first.plural)).toBeGreaterThan(at("Actives"));
+  expect(at(second.plural)).toBeGreaterThan(at(first.plural));
+
+  // The count follows the ticks, each person once.
+  await page.getByRole("checkbox", { name: /^Actives/ }).uncheck();
+  await a.check();
+  await expect(page.getByText("Covers 3 members")).toBeVisible();
+  await b.check();
+  await expect(page.getByText("Covers 3 members")).toBeVisible();
+
+  // Nothing ticked: the error replaces the count, and Post shows it.
+  await a.uncheck();
+  await b.uncheck();
+  await expect(
+    page.getByText("Choose at least one account type."),
+  ).toBeVisible();
+  await textBox(page).fill(textOf("No audience"));
+  await click(postButton(page));
+  await expect(
+    page.getByText("Choose at least one account type.").first(),
+  ).toBeVisible();
+  await expect(said(page, "Posted.")).toHaveCount(0);
+  await shot(page, testInfo, "choose-at-least-one-account-type");
+});
+
+test("Confirm Something else shows the audience picker and its chosen list, asks 'Choose who it's for.' when empty, keeps what each option had when switching, and only the option showing when it's posted counts", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Picked", 2);
+  const board = await makeBoardMember();
+  const text = textOf("Picker only");
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(text);
+  await choose(whoFor(page), "Something else…");
+  await expect(
+    page.getByPlaceholder("Search people, groups and positions"),
+  ).toBeVisible();
+  await click(postButton(page));
+  await expect(page.getByText("Choose who it's for.").first()).toBeVisible();
+
+  // Choose the account type: the chosen list shows it and the count is the type's members.
+  await pickAudience(page, new RegExp(type.name));
+  await expect(page.getByText(type.name).first()).toBeVisible();
+  await expect(page.getByText("Covers 2 members")).toBeVisible();
+
+  // Each option keeps its own choices.
+  await choose(whoFor(page), "Some account types");
+  await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
+  await choose(whoFor(page), "Something else…");
+  await expect(page.getByText(type.name).first()).toBeVisible();
+  await choose(whoFor(page), "Some account types");
+  await expect(
+    page.getByRole("checkbox", { name: new RegExp(type.plural) }),
+  ).toBeChecked();
+
+  // Only the option showing when it's posted counts: Executive board here.
+  await choose(whoFor(page), "Executive board");
+  await click(postButton(page));
+  await expect(said(page, "Posted.")).toBeVisible();
+
+  const insider = await openAs(browser, board.email, "/announcements");
+  try {
+    await expect(rowOf(insider.page, text)).toBeVisible();
+  } finally {
+    await insider.context.close();
+  }
+  const reader = await openAs(browser, readers[0]!.email, "/announcements");
+  try {
+    await expect(
+      MAIN(reader.page).getByRole("heading", { name: "Announcements" }),
+    ).toBeVisible();
+    await expect(MAIN(reader.page).getByText(text)).toHaveCount(0);
+  } finally {
+    await reader.context.close();
+  }
+  await shot(page, testInfo, "audience-picker-kept-choices");
+});
+
+test("Confirm an Executive board announcement is read, notified and searched only by this term's board and the admins, each with the Exec board label, and nobody else sees it, a count of it or a line about it", async ({
+  browser,
+}, testInfo) => {
+  const poster = await makePoster();
+  const board = await makeBoardMember();
+  const outsider = (await makeAudience("Outside")).readers[0]!;
+  const word = `budget${tag()}`;
+  const text = `The ${word} draft is ready`;
+  await seedAnnouncement(poster, {
+    text,
+    audience: { kind: "executive-board" },
+  });
+
+  // Board member and admin: the row with its label, the notification, and search.
+  for (const email of [board.email, SEEDED.admin]) {
+    const seen = await openAs(browser, email, "/announcements");
+    try {
+      const mine = rowOf(seen.page, text);
+      await expect(mine).toBeVisible();
+      await expect(mine).toContainText("Exec board");
+      await expect(mine).toContainText("Executive board");
+      await openNotifications(seen.page);
+      await expect(
+        row(seen.page, /posted an announcement/).first(),
+      ).toBeVisible();
+      await expect(row(seen.page, /Exec board/).first()).toBeVisible();
+      await seen.page.goto(`/search?q=${word}&types=announcements`);
+      await expect(MAIN(seen.page).getByText(text).first()).toBeVisible();
+    } finally {
+      await seen.context.close();
+    }
+  }
+
+  // Everyone else, the poster included: the page, its own search, Search and the
+  // Search page show nothing, no count and no "match" line.
+  for (const email of [outsider.email, SEEDED.plain]) {
+    const away = await openAs(browser, email, "/announcements");
+    try {
+      const p = away.page;
+      await expect(MAIN(p).getByText(text)).toHaveCount(0);
+      await p
+        .getByRole("searchbox", { name: "Search announcements" })
+        .or(p.getByRole("textbox", { name: "Search announcements" }))
+        .first()
+        .fill(word);
+      await expect(
+        p.getByText(`No announcements match "${word}".`),
+      ).toBeVisible();
+      await expect(p.getByText(text)).toHaveCount(0);
+
+      await p.goto("/");
+      await openSearch(p);
+      await p.getByRole("combobox").first().fill(word);
+      await expect(p.getByText(/announcements? match/)).toHaveCount(0);
+      await click(choice(p, "Announcements"));
+      await expect(p.getByText(text)).toHaveCount(0);
+      await expect(result(p, /budget/)).toHaveCount(0);
+
+      await p.goto(
+        `/search?q=${word}&types=members,groups,events,pages,announcements`,
+      );
+      await expect(p.getByText(text)).toHaveCount(0);
+      await expect(choice(p, "Announcements 0")).toBeVisible();
+      await expect(p.getByText(/announcements? match/)).toHaveCount(0);
+      await shot(p, testInfo, "exec-board-announcement-hidden");
+    } finally {
+      await away.context.close();
+    }
+  }
+});
+
+test("Confirm a row says who it's for after the time, by short plural names, and after three names ends 'and 1 more'; an Executive board row says Executive board", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const t = tag();
+  const types = [
+    await makeType(`One${t}`, 9101),
+    await makeType(`Two${t}`, 9102),
+    await makeType(`Three${t}`, 9103),
+    await makeType(`Four${t}`, 9104),
+  ];
+  const reader = await makeAudience("Line", 1);
+  // The reader belongs to none of the four, so give the first type a member.
+  const inFirst = await makeMember({
+    lastName: `Line${tag()}`,
+    signIn: true,
+    typeId: types[0]!.id,
+  });
+  const text = textOf("Who it is for");
+  await seedAnnouncement(poster, { text, audience: toAccountTypes(...types) });
+  const few = textOf("Two names");
+  await seedAnnouncement(poster, {
+    text: few,
+    audience: toAccountTypes(types[0]!, types[1]!),
+  });
+  expect(reader.readers).toHaveLength(1);
+
+  await signIn(context, inFirst.email);
+  await page.goto("/announcements");
+  await expect(rowOf(page, text)).toContainText(
+    `${types[0]!.plural}, ${types[1]!.plural}, ${types[2]!.plural} and 1 more`,
+  );
+  await expect(rowOf(page, few)).toContainText(
+    ` · ${types[0]!.plural}, ${types[1]!.plural}`,
+  );
+  await expect(rowOf(page, few)).not.toContainText("more");
+});
+
+test("Confirm Priority offers Standard to start and Important with a description under the choice, an Important announcement carries an Important label in Announcements and in notifications, and a Standard one has none", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Prio");
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  const field = priority(page);
+  await expect(field).toContainText("Standard");
+  await expect(
+    page.getByText(
+      "Shows in Announcements and on home, and members are notified as they chose.",
+    ),
+  ).toBeVisible();
+  await click(field);
+  expect(
+    (await page.getByRole("option").allInnerTexts()).map((o) => o.trim()),
+  ).toEqual(["Standard", "Important"]);
+  await page.keyboard.press("Escape");
+  await choose(field, "Important");
+  await expect(
+    page.getByText(
+      "Marked Important in Announcements and in members' notifications.",
+    ),
+  ).toBeVisible();
+
+  const loud = textOf("Loud news");
+  const calm = textOf("Calm news");
+  await choose(whoFor(page), "Some account types");
+  await page.getByRole("checkbox", { name: /^Actives/ }).uncheck();
+  await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
+  await fillAndPost(page, loud);
+  await seedAnnouncement(poster, {
+    text: calm,
+    audience: toAccountTypes(type),
+  });
+
+  const reader = await openAs(browser, readers[0]!.email, "/announcements");
+  try {
+    await expect(rowOf(reader.page, loud)).toContainText("Important");
+    await expect(rowOf(reader.page, calm)).not.toContainText("Important");
+    await shot(reader.page, testInfo, "important-label");
+    await openNotifications(reader.page);
+    await expect(row(reader.page, /important announcement/)).toContainText(
+      "Important",
+    );
+    await expect(row(reader.page, /posted an announcement/)).not.toContainText(
+      "Important",
+    );
+  } finally {
+    await reader.context.close();
+  }
+});
+
+test("Confirm a link pasted on a line of its own shows its card under the text box, a link inside a sentence stays plain, deleting the link removes the card, and readers see the card under the text opening in a new tab, with no card on home", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Cards");
+  const url = `http://news.test/article?t=${tag()}`;
+  const text = textOf("Read the recap");
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  const main = MAIN(page);
+  const cards = main.getByRole("button", { name: "Remove preview" });
+
+  await textBox(page).fill(`${text}\n`);
+  await paste(page, url);
+  await expect(cards).toHaveCount(1);
+  await expect(
+    main.getByText("Spring Food Drive Wrap-up", { exact: true }),
+  ).toBeVisible();
+  expect(await textBox(page).inputValue()).toContain(url);
+  await shot(page, testInfo, "card-under-the-text-box");
+
+  // Deleting the link's text takes its card away.
+  await textBox(page).fill(text);
+  await expect(cards).toHaveCount(0);
+
+  // Inside a sentence, a link stays plain: pasted after words on the same line,
+  // it gets no card. A good link on its own line after it does, which proves the
+  // first was decided.
+  const other = `http://news.test/fallback?t=${tag()}`;
+  await textBox(page).fill(`${text}, see `);
+  await paste(page, url);
+  await textBox(page).press("Control+End");
+  await textBox(page).press("Enter");
+  await paste(page, other);
+  await expect(cards).toHaveCount(1);
+  await expect(main.getByText("Plain Title")).toBeVisible();
+  await expect(
+    main.getByText("Spring Food Drive Wrap-up", { exact: true }),
+  ).toHaveCount(0);
+
+  // Post it: readers see the card (the lone link) under the text.
+  await choose(whoFor(page), "Some account types");
+  await page.getByRole("checkbox", { name: /^Actives/ }).uncheck();
+  await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
+  await click(postButton(page));
+  await expect(said(page, "Posted.")).toBeVisible();
+
+  const reader = await openAs(browser, readers[0]!.email, "/announcements");
+  try {
+    const mine = rowOf(reader.page, text);
+    const card = mine.getByRole("link", {
+      name: /Plain Title.*opens in a new tab/,
+    });
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute("target", "_blank");
+    await expect(card).toHaveAttribute("href", other);
+    await reader.page.goto("/");
+    await expect(MAIN(reader.page).getByText(text)).toBeVisible();
+    await expect(
+      MAIN(reader.page).getByRole("link", { name: /opens in a new tab/ }),
+    ).toHaveCount(0);
+  } finally {
+    await reader.context.close();
+  }
+});
+
+test("Confirm Schedule… asks for a date and a quarter-hour time without past times, the button then reads 'Schedule for ...', and Post now in its menu undoes it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const poster = await makePoster();
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(textOf("Later"));
+
+  await click(page.getByRole("button", { name: "More ways to post" }));
+  await click(
+    page
+      .getByRole("menuitem", { name: "Schedule…" })
+      .or(page.getByRole("option", { name: "Schedule…" }))
+      .first(),
+  );
+  const dialog = page.getByRole("dialog", {
+    name: "Schedule the announcement",
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Posts at the time you pick.")).toBeVisible();
+
+  // Quarter hours only: today's list holds :00, :15, :30 and :45 and nothing past.
+  const time = dialog.getByLabel("Time", { exact: true });
+  await click(time);
+  const listed = (await page.getByRole("option").allInnerTexts()).map((o) =>
+    o.trim(),
+  );
+  expect(listed.length).toBeGreaterThan(0);
+  for (const o of listed) expect(o).toMatch(/^\d{1,2}:(00|15|30|45) [AP]M$/);
+  const nowLA = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date());
+  const minutes = (s: string) => {
+    const [, h, m, ap] = /^(\d+):(\d+) ([AP]M)$/.exec(s)!;
+    return (Number(h) % 12) * 60 + Number(m) + (ap === "PM" ? 720 : 0);
+  };
+  expect(Math.min(...listed.map(minutes))).toBeGreaterThanOrEqual(
+    minutes(nowLA) - 14,
+  );
+  await page.keyboard.press("Escape");
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toBeHidden();
+
+  const day = daysAhead(3);
+  await schedule(page, day, "9:00 AM");
+  const label = `Schedule for ${dayName(day)}, 9:00 AM`;
+  await expect(page.getByRole("button", { name: label })).toBeVisible();
+  await shot(page, testInfo, "schedule-button");
+
+  await click(page.getByRole("button", { name: "More ways to post" }));
+  await click(
+    page
+      .getByRole("menuitem", { name: "Post now" })
+      .or(page.getByRole("menuitemradio", { name: "Post now" }))
+      .or(page.getByRole("option", { name: "Post now" }))
+      .first(),
+  );
+  await expect(postButton(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Schedule for/ })).toHaveCount(
+    0,
+  );
+});
+
+test("Confirm a scheduled announcement shows on the Scheduled tab with a counter, 'Posts ...', Edit and Post now, nobody else sees it until it posts, and Post now posts it at once with 'Posted.'", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Later");
+  const text = textOf("Spring social");
+  const day = daysAhead(2);
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(text);
+  await choose(whoFor(page), "Some account types");
+  await page.getByRole("checkbox", { name: /^Actives/ }).uncheck();
+  await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
+  await schedule(page, day, "9:00 AM");
+  await click(page.getByRole("button", { name: /^Schedule for/ }));
+  await expect(
+    said(page, `Scheduled for ${dayName(day)}, 9:00 AM.`),
+  ).toBeVisible();
+
+  await expect(tab(page, /^Scheduled\s*1$/)).toBeVisible();
+  await click(tab(page, /^Scheduled/));
+  const scheduled = rowOf(page, text);
+  await expect(scheduled).toContainText(`Posts ${dayName(day)}, 9:00 AM`);
+  await expect(scheduled.getByRole("button", { name: "Edit" })).toBeVisible();
+  await expect(
+    scheduled.getByRole("button", { name: "Post now" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "scheduled-tab");
+
+  // Not seen, and nobody told, before it posts.
+  const reader = await openAs(browser, readers[0]!.email, "/announcements");
+  try {
+    await expect(
+      MAIN(reader.page).getByRole("heading", { name: "Announcements" }),
+    ).toBeVisible();
+    await expect(MAIN(reader.page).getByText(text)).toHaveCount(0);
+    await openNotifications(reader.page);
+    await expect(row(reader.page, /posted an announcement/)).toHaveCount(0);
+
+    await click(scheduled.getByRole("button", { name: "Post now" }));
+    await expect(said(page, "Posted.")).toBeVisible();
+    await expect(scheduled).toHaveCount(0);
+    await reader.page.goto("/announcements");
+    await expect(rowOf(reader.page, text)).toBeVisible();
+    await openNotifications(reader.page);
+    await expect(row(reader.page, /posted an announcement/)).toBeVisible();
+  } finally {
+    await reader.context.close();
+  }
+});
+
+test("Confirm editing a scheduled announcement from its row keeps it scheduled with the new text, and an empty Scheduled tab says 'Nothing scheduled.'", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Edits");
+  await signIn(context, poster.email);
+  await page.goto("/announcements/manage");
+  await click(tab(page, /^Scheduled/));
+  await expect(page.getByText("Nothing scheduled.")).toBeVisible();
+
+  const text = textOf("Old plan");
+  const later = new Date(Date.now() + 3 * 86_400_000);
+  const wall = `${later.toISOString().slice(0, 10)}T09:00`;
+  await seedAnnouncement(poster, {
+    text,
+    audience: toAccountTypes(type),
+    postAt: wall,
+  });
+  await page.goto("/announcements/manage");
+  await click(tab(page, /^Scheduled/));
+  await click(rowOf(page, text).getByRole("button", { name: "Edit" }));
+  await expect(textBox(page)).toHaveValue(text);
+  await textBox(page).fill(`${text} changed`);
+  await click(
+    page.getByRole("button", { name: /^(Schedule for|Save changes)/ }),
+  );
+  await page.goto("/announcements/manage");
+  await click(tab(page, /^Scheduled\s*1$/));
+  await expect(rowOf(page, `${text} changed`)).toBeVisible();
+  await expect(rowOf(page, `${text} changed`)).toContainText("Posts");
+});
+
+test("Confirm editing a posted announcement changes it for everyone with 'Saved. Nobody is notified again.' and an Edited mark, and deleting asks first, then removes it for everyone with 'Deleted.'", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Change");
+  const text = textOf("Meeting at six");
+  await seedAnnouncement(poster, { text, audience: toAccountTypes(type) });
+
+  await signIn(context, poster.email);
+  await page.goto("/announcements/manage");
+  const mine = rowOf(page, text);
+  await click(mine.getByRole("button", { name: /^More for .*announcement$/ }));
+  await click(page.getByRole("menuitem", { name: "Edit…" }));
+  await expect(
+    page.getByRole("heading", { name: "Edit announcement" }),
+  ).toBeVisible();
+  await expect(textBox(page)).toHaveValue(text);
+  await textBox(page).fill(`${text} (now at seven)`);
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(said(page, "Saved. Nobody is notified again.")).toBeVisible();
+  await expect(rowOf(page, `${text} (now at seven)`)).toContainText("Edited");
+
+  const reader = await openAs(browser, readers[0]!.email, "/announcements");
+  try {
+    await expect(rowOf(reader.page, `${text} (now at seven)`)).toBeVisible();
+    await openNotifications(reader.page);
+    await expect(row(reader.page, /posted an announcement/)).toHaveCount(1);
+  } finally {
+    await reader.context.close();
+  }
+
+  const changed = rowOf(page, `${text} (now at seven)`);
+  await click(
+    changed.getByRole("button", { name: /^More for .*announcement$/ }),
+  );
+  await click(page.getByRole("menuitem", { name: "Delete…" }));
+  await expect(page.getByText("Delete this announcement?")).toBeVisible();
+  await shot(page, testInfo, "delete-announcement");
+  await click(page.getByRole("button", { name: "Delete announcement" }));
+  await expect(said(page, "Deleted.")).toBeVisible();
+  await expect(rowOf(page, text)).toHaveCount(0);
+
+  const after = await openAs(browser, readers[0]!.email, "/announcements");
+  try {
+    await expect(MAIN(after.page).getByText(text)).toHaveCount(0);
+  } finally {
+    await after.context.close();
+  }
+});
+
+test("Confirm the Announcements page's own search narrows to text, poster or audience, counts only what the member may read, and shows 'No announcements match' with Clear search when nothing does", async ({
+  context,
+  page,
+}, testInfo) => {
+  const poster = await makePoster("Searchable");
+  const { type, readers } = await makeAudience("Finders");
+  const car = textOf("Car wash Saturday");
+  const bake = textOf("Bake sale Friday");
+  await seedAnnouncement(poster, { text: car, audience: toAccountTypes(type) });
+  await seedAnnouncement(poster, {
+    text: bake,
+    audience: toAccountTypes(type),
+  });
+  await seedAnnouncement(poster, {
+    text: `${textOf("Hidden budget")}`,
+    audience: { kind: "executive-board" },
+  });
+
+  await signIn(context, readers[0]!.email);
+  await page.goto("/announcements");
+  const field = page
+    .getByRole("searchbox", { name: "Search announcements" })
+    .or(page.getByRole("textbox", { name: "Search announcements" }))
+    .first();
+  await expect(field).toBeVisible();
+
+  await field.fill(car);
+  await expect(rowOf(page, car)).toBeVisible();
+  await expect(rowOf(page, bake)).toHaveCount(0);
+
+  // The poster's name matches both.
+  await field.fill(poster.lastName);
+  await expect(rowOf(page, car)).toBeVisible();
+  await expect(rowOf(page, bake)).toBeVisible();
+
+  // So does the audience's name.
+  await field.fill(type.plural);
+  await expect(rowOf(page, car)).toBeVisible();
+  await expect(rowOf(page, bake)).toBeVisible();
+
+  // The board's announcement is never found by a reader outside the board.
+  await field.fill("Hidden budget");
+  await expect(
+    page.getByText(`No announcements match "Hidden budget".`),
+  ).toBeVisible();
+  await shot(page, testInfo, "no-announcements-match");
+  await click(page.getByRole("button", { name: "Clear search" }));
+  await expect(field).toHaveValue("");
+  await expect(rowOf(page, car)).toBeVisible();
+});
+
+test("Confirm Search has an Announcements choice that starts off and adds its group after Pages with only readable results, and the include line offers it when it would match", async ({
+  context,
+  page,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Overlay");
+  const word = `quokka${tag()}`;
+  const text = `A ${word} visit is planned`;
+  await seedAnnouncement(poster, { text, audience: toAccountTypes(type) });
+
+  await signIn(context, readers[0]!.email);
+  await page.goto("/");
+  await openSearch(page);
+  await expect(choice(page, "Announcements")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  const box = page.getByRole("combobox").first();
+  await box.fill(word);
+  await expect(page.getByText(`Nothing matches "${word}".`)).toBeVisible();
+  await expect(page.getByText("1 announcement matches.")).toBeVisible();
+
+  await click(
+    page
+      .getByRole("button", { name: "Include announcements" })
+      .or(page.getByRole("link", { name: "Include announcements" }))
+      .first(),
+  );
+  await expect(choice(page, "Announcements")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const found = result(page, new RegExp(`^A ${word}`));
+  await expect(found).toBeVisible();
+  await expect(found).toContainText(`Pat ${poster.lastName}`);
+  await shot(page, testInfo, "search-announcements-group");
+
+  // Turning it off takes the group away again.
+  await click(choice(page, "Announcements"));
+  await expect(found).toHaveCount(0);
+  await click(choice(page, "Announcements"));
+  await click(found);
+  await expect(page).toHaveURL(/\/announcements/);
+
+  // The Search page lists them as results once the type is on.
+  await page.goto(
+    `/search?q=${word}&types=members,groups,events,pages,announcements`,
+  );
+  await expect(choice(page, "Announcements 1")).toBeVisible();
+  await expect(MAIN(page).getByText(word).first()).toBeVisible();
+});

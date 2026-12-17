@@ -248,20 +248,30 @@
   // The Graduation order page is this group, opened at its section.
   S.stages = function (ctx, st) { st = st || {}; return S.chTypes(ctx, { stageMenu: st.menu, stageAdded: st.added, toast: st.toast }); };
   // An account type. st.mode: new | edit ; st.id: active (to start) | pledge | associate | alumni | honorary ; st.err: loop | name ; st.overlay: refuse | builds | delete
-  var TYPE = { active: ['Active', 'Actives', 'Potential New Member'], pledge: ['Potential New Member', 'PNMs', 'Nothing'], associate: ['Associate', 'Associates', 'Potential New Member'], alumni: ['Alumni', 'Alumni', 'Nothing'], honorary: ['Honorary', 'Honorary members', 'Nothing'] };
-  var DEL_OF = { active: 'refuse', pledge: 'builds', associate: 'delete', alumni: 'refuse', honorary: 'delete' };
+  var TYPE = { active: ['Active', 'Actives', 'Potential New Member'], pledge: ['Potential New Member', 'PNMs', 'Nothing'], associate: ['Associate', 'Associates', 'Potential New Member'], half: ['Half active', 'Half actives', 'Active'], alumni: ['Alumni', 'Alumni', 'Nothing'], honorary: ['Honorary', 'Honorary members', 'Nothing'] };
+  // What a type inherits: everything set for the type it builds on and the types that one builds on (Chapter settings › Account types › Builds on).
+  function chainOf(parent) { var out = [], n = parent; while (n && n !== 'Nothing') { out.push(n); var t = TYPES0.filter(function (x) { return x[0] === n; })[0]; n = t && t[2] ? t[2] : ''; } return out; }
+  function chainLine(parent) {
+    var c = chainOf(parent); if (!c.length) return '';
+    var names = c.length > 1 ? c.slice(0, -1).join(', ') + ' and ' + c[c.length - 1] : c[0];
+    return '<p class="t-small muted ad-chain" style="margin-top:8px">Also gets everything set for ' + esc(names) + ': ' + (c.length > 1 ? 'their' : 'its') + ' roles, required amounts, dues amounts, and what’s meant for ' + (c.length > 1 ? 'them' : 'it') + ', like announcements, tasks, events and calendars.</p>';
+  }
+  var DEL_OF = { active: 'refuse', pledge: 'builds', associate: 'delete', half: 'delete', alumni: 'refuse', honorary: 'delete' };
   S.chType = function (ctx, st) {
     st = st || {};
     var isNew = st.mode === 'new', e = st.err;
     var id = TYPE[st.id] ? st.id : e === 'loop' ? 'pledge' : 'active', ty = TYPE[id];
-    var builds = e === 'loop' ? 'Active' : isNew ? 'Nothing' : ty[2];
+    var builds = e === 'loop' ? 'Active' : st.builds ? st.builds : isNew ? 'Nothing' : ty[2];
     var form = U.field({ label: 'Name', inp: { value: isNew ? (e === 'name' ? 'Active' : '') : ty[0], state: e === 'name' ? 'error' : isNew ? 'focus' : '' }, err: e === 'name' ? 'There’s already an account type called Active.' : null }) +
       U.field({ label: 'Name for more than one', hint: 'For the roster’s tabs.', inp: { value: isNew ? (e === 'name' ? 'Actives' : '') : ty[1] } }) +
-      U.field({ label: 'Builds on', hint: 'Members of this type also get every role given to the type it builds on.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Potential New Member already, so Potential New Member can’t build on Active. Choose another type.' : null }) +
-      (builds === 'Potential New Member' && !e ? '<p class="t-small muted" style="margin-top:8px">Also gets roles given to Potential New Member.</p>' : '');
+      U.field({ label: 'Builds on', hint: 'Gets everything the type it builds on has. You can change an amount for this type, but nothing can be taken away.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Potential New Member already, so Potential New Member can’t build on Active. Choose another type.' : null }) +
+      (e ? '' : chainLine(builds));
     var b = saveBtns(ctx, isNew ? 'Create account type' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-types', isNew ? 'rsm:ch-types:added=true|toast=Account type created.' : 'rsm:ch-types:toast=Saved.');
     var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + DEL_OF[id] }) + '</div>';
-    var overlay = st.overlay ? typeDelete(ctx, st.overlay === 'refuse' ? (id === 'alumni' ? 'alumni' : 'active') : st.overlay === 'builds' ? 'pledge' : id === 'honorary' ? 'honorary' : 'associate') : '';
+    // Changing what a saved type builds on: the confirmation names what changes for its members (st.overlay: changes).
+    var change = confirmIt(ctx, { green: true, title: 'Change what ' + ty[0] + ' builds on?', text: 'Its 3 members get what Active has instead of what Potential New Member has. Amounts set for ' + esc(ty[0]) + ' itself stay.', go: 'Save changes', act: 'rsm:ch-types:overlay=|toast=Saved.',
+      extra: '<div style="margin-top:16px">' + U.box({ body: ['Required amounts: Service 10h → 15h', 'Dues: $120.00 → $85.00', 'Roles: 1 added, 1 no longer given', 'What’s meant for them: 4 announcements, 2 calendars'].map(function (r) { return U.row({ title: esc(r) }); }).join('') }) + '</div>' });
+    var overlay = st.overlay === 'changes' ? change : st.overlay ? typeDelete(ctx, st.overlay === 'refuse' ? (id === 'alumni' ? 'alumni' : 'active') : st.overlay === 'builds' ? 'pledge' : id === 'honorary' ? 'honorary' : 'associate') : '';
     return frame(ctx, CH, 'types', isNew ? 'New account type' : ty[0], '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Account types', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast });
   };
 
