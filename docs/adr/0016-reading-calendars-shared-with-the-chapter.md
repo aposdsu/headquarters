@@ -1,6 +1,6 @@
 # Reading calendars shared with the chapter: one read-only permission on HQ's calendar account
 
-- **Status:** Proposed. The new Google permission waits on Kingsley's answer in the Decisions needed issue
+- **Status:** Accepted. Kingsley chose the read-only permission on 2026-12-10 (Decisions needed, question 35)
 - **Decided by:** tech lead, for Kingsley's request of 2026-12-09 to add subscribed calendars
 - **Date:** 2026-12-09
 
