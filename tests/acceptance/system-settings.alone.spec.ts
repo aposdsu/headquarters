@@ -12,6 +12,9 @@ import { holdUploadSettings } from "./upload-settings-helpers";
 // The system admin's Alerts and Uploads settings. What the server does with
 // them is in system-settings.test.ts (Vitest).
 //
+// Uploads and the other pages that read these settings are in other specs, so
+// this file runs apart from all of them.
+//
 // Assumptions the build must meet:
 // - Pages: /system/settings/alerts (one link per meter, showing "On" or
 //   "Off"), a page per meter behind those links, and /system/settings/uploads.

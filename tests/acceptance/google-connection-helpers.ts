@@ -9,9 +9,9 @@
 // fake-google-server.ts, which also answers HQ's internal OAuth client
 // ("e2e-internal-client").
 //
-// SHARED STATE: while one of these tests has an account broken, any other
-// spec that signs in as an admin sees the warning banner. The other specs
-// only look for their own content, so they don't mind.
+// SHARED STATE: while a test has an account broken, every admin's pages show
+// the warning banner, so a spec that connects or breaks an account is named
+// *.alone.spec.ts and runs apart from all other specs.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq, inArray, like } from "drizzle-orm";
