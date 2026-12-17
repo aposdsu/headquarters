@@ -150,10 +150,10 @@ async function world() {
       actions.recordPayment(db, actor, { memberId, amount, paidOn }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     account: async (id: string) => (await reads.getAccount(db, id)) as any,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+
     mine: async (id: string) =>
       (await reads.getWhatIOwe(db, { memberId: id })) as any,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     lateCharges: async (id: string) =>
       ((await reads.getAccount(db, id)).charges as any[]).filter(
         (c) => c.kind === "late-fee",
