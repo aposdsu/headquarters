@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
@@ -9,10 +10,17 @@ import {
   requirementTerms,
   rolePermissions,
   roles,
+  terms,
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
+import {
+  LAST_TERM,
+  makeAccountType,
+  makeMember,
+  tag,
+  THIS_TERM,
+} from "./roster-helpers";
 import { needsDatabase, shot } from "./shell-helpers";
 
 // A member's progress, screens: the "My progress" box on Home and the
@@ -240,4 +248,120 @@ test("Confirm another member's progress is shown only to someone with permission
   await expect(MAIN(page).getByText(/1h of 100h/)).toBeVisible();
   // An officer's view of someone else shows no "signed up" segment or wording.
   await expect(MAIN(page).getByText(/signed up/)).toHaveCount(0);
+});
+
+// "This year" and "All time": one plain line under every progress row. This
+// year is the terms starting in the same calendar year up to the current one
+// (the seeded Spring 2026 shares Fall 2026's year); all time is every earlier
+// term too. Each test adds a short-lived term in an earlier year of its own
+// and removes it afterwards.
+async function withEarlierYearTerm(
+  requirementId: string,
+  memberId: string,
+  amount: number,
+  run: () => Promise<void>,
+) {
+  const db = getDb();
+  const year = 2000 + Math.floor(Math.random() * 19);
+  const day = `${year}-0${1 + Math.floor(Math.random() * 9)}-1${Math.floor(Math.random() * 9)}`;
+  const [term] = await db
+    .insert(terms)
+    .values({
+      name: `Earlier ${tag()}`,
+      startsOn: day,
+      endsOn: day,
+      isCurrent: false,
+    })
+    .returning({ id: terms.id });
+  try {
+    await db
+      .insert(requirementTerms)
+      .values({ requirementId, termId: term!.id });
+    await db
+      .insert(credits)
+      .values({ requirementId, termId: term!.id, memberId, amount });
+    await run();
+  } finally {
+    await db.delete(credits).where(eq(credits.termId, term!.id));
+    await db
+      .delete(requirementTerms)
+      .where(eq(requirementTerms.termId, term!.id));
+    await db.delete(terms).where(eq(terms.id, term!.id));
+  }
+}
+
+async function earlierTermCredit(
+  s: Awaited<ReturnType<typeof setUp>>,
+  amount: number,
+) {
+  await getDb().insert(credits).values({
+    requirementId: s.requirementId,
+    termId: LAST_TERM,
+    memberId: s.member.id,
+    amount,
+  });
+}
+
+test("Confirm each progress row on Home and Requirements shows this year's and all time's hours as one plain line", async ({
+  context,
+  page,
+}, testInfo) => {
+  // Minutes: 1h 30m this term, 23h earlier in the year, 87h 30m in an earlier year.
+  const s = await setUp({ target: 6000, credit: 90 });
+  await earlierTermCredit(s, 1380);
+  await withEarlierYearTerm(s.requirementId, s.member.id, 5250, async () => {
+    await signIn(context, s.member.email);
+    for (const path of ["/", "/tasks"]) {
+      await page.goto(path);
+      await expect(MAIN(page).getByText(s.name)).toBeVisible();
+      await expect(
+        MAIN(page).getByText("This year 24h 30m · All time 112h"),
+      ).toBeVisible();
+    }
+    await shot(page, testInfo, "progress-year-and-all-time");
+  });
+});
+
+test("Confirm the line shows zeros when a member has no credit at all", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp({ target: 6000 });
+  await signIn(context, s.member.email);
+  await page.goto("/tasks");
+  await expect(MAIN(page).getByText(s.name)).toBeVisible();
+  await expect(
+    MAIN(page).getByText("This year 0h · All time 0h"),
+  ).toBeVisible();
+});
+
+test("Confirm a counter row shows the line too, with plain counts and no noun", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp({ kind: "counter", credit: 4 });
+  await earlierTermCredit(s, 5);
+  await withEarlierYearTerm(s.requirementId, s.member.id, 22, async () => {
+    await signIn(context, s.member.email);
+    await page.goto("/tasks");
+    await expect(MAIN(page).getByText("4 this term")).toBeVisible();
+    await expect(
+      MAIN(page).getByText("This year 9 · All time 31"),
+    ).toBeVisible();
+  });
+});
+
+test("Confirm an officer sees the same line on a member's profile", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp({ target: 6000, credit: 90 });
+  await earlierTermCredit(s, 1380);
+  const officer = await officerWith("set-requirements");
+  await signIn(context, officer.email);
+  await page.goto(`/members/${s.member.id}`);
+  await expect(MAIN(page).getByText(s.name)).toBeVisible();
+  await expect(
+    MAIN(page).getByText("This year 24h 30m · All time 24h 30m"),
+  ).toBeVisible();
 });
