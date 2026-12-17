@@ -177,10 +177,14 @@ test("Confirm the system admin opens Stored files from the System page and sees 
   }
 });
 
-test("Confirm a member, an admin and an admin given see the System page are all told the page isn't there", async ({
+test("Confirm only the system admin opens the page: a member, an admin and an admin given see the System page are told it isn't there", async ({
   page,
   context,
 }) => {
+  // The page exists for the system admin, so a refusal below is about who asks.
+  await asSystemAdmin(page, async () => {
+    await openFiles(page);
+  });
   await signIn(context, SEEDED.plain);
   await refusedFor(page, "/system/files");
   await signIn(context, SEEDED.admin);
