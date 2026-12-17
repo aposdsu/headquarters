@@ -872,6 +872,43 @@ export const hiddenGoogleCalendars = pgTable(
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
 );
 
+/**
+ * A member's choices for adding the events they sign up for to their own
+ * Google Calendar. No row means the defaults: adding on, to their main
+ * calendar.
+ */
+export const memberCalendarAdding = pgTable("member_calendar_adding", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  on: boolean("on").notNull().default(true),
+  // Google's id for the calendar copies go to; null for their main one.
+  googleCalendarId: text("google_calendar_id"),
+  // When HQ found their access had ended. A connection made after it
+  // starts adding again.
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+});
+
+/**
+ * Each copy of an event HQ added to a member's own Google Calendar: where it
+ * is, under the id made from the event's and the member's. Kept apart from
+ * the event, so the copy can still be deleted once the event is gone.
+ */
+export const memberEventCopies = pgTable(
+  "member_event_copies",
+  {
+    eventId: uuid("event_id").notNull(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    googleCalendarId: text("google_calendar_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("member_event_copies_member_idx").on(t.memberId),
+  ],
+);
+
 // Notifications. One row per notification per member,
 // made by sendNotification (server/notifications/send.ts). Rows older than 12
 // months are deleted by the daily sweep.
@@ -1887,6 +1924,41 @@ export const eventFiles = pgTable(
       sql`(${t.storedFileId} is null) <> (${t.url} is null)`,
     ),
     index("event_files_event_idx").on(t.eventId),
+  ],
+);
+
+/**
+ * A member's own dues for a term, set by a money officer in place of what
+ * their account type pays (the chapter agreed to lower them), and why. It
+ * stays when the account type's dues change later; putting them back removes
+ * it. Changing them again replaces it, and the audit log keeps each change.
+ */
+export const memberDues = pgTable(
+  "member_dues",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    // Zero: they owe no dues that term.
+    cents: integer("cents").notNull(),
+    // Why, for money officers only: nothing sent to anyone else, the member
+    // included, carries it.
+    note: text("note").notNull(),
+    changedByMemberId: uuid("changed_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    changedAt: timestamp("changed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.termId] }),
+    check("member_dues_cents", sql`${t.cents} >= 0`),
   ],
 );
 

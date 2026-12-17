@@ -20,6 +20,7 @@ import { DetailGrid } from "../../../groups/parts";
 import { NoPermission } from "../../../settings/frame";
 import { FeeMenu, PaymentMenu } from "../../dialogs";
 import { HistoryBox, ToPayBox } from "../../parts";
+import { DuesChangeMenu } from "../../change-dues";
 import { AccountSide } from "./side";
 import { NeedsJavaScript } from "../../needs-javascript";
 
@@ -64,6 +65,22 @@ export default async function MemberAccountPage({ params }: Props) {
     detail: person.status ?? "",
     owedCents: account.owedCents,
   };
+  // Each term's dues, as Change dues reads them.
+  const dues = account.charges.flatMap((c) =>
+    c.kind === "dues" && c.usualCents !== null
+      ? [
+          {
+            termId: c.termId,
+            name: c.name,
+            accountType: c.accountType ?? "",
+            usualCents: c.usualCents,
+            amountCents: c.amountCents,
+            paidCents: c.paidCents,
+          },
+        ]
+      : [],
+  );
+  const changeable = dues.filter((d) => d.paidCents < d.amountCents);
   const fee = (c: (typeof account.charges)[number]) => (
     <FeeMenu
       member={member}
@@ -94,6 +111,7 @@ export default async function MemberAccountPage({ params }: Props) {
             status={person.status}
             profile={profiles ? `/members/${id}` : null}
             today={today}
+            changeable={changeable}
           />
         }
         main={
@@ -102,7 +120,12 @@ export default async function MemberAccountPage({ params }: Props) {
             <HistoryBox
               account={account}
               from={from}
+              officer
               feeMenu={fee}
+              changeMenu={(c) => {
+                const d = dues.find((x) => x.termId === c.termId);
+                return d && <DuesChangeMenu member={member} dues={d} />;
+              }}
               paymentMenu={(p) => (
                 <PaymentMenu member={member} payment={p} today={today} />
               )}

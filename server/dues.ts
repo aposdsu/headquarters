@@ -10,6 +10,7 @@ import {
   duesTerms,
   fees,
   memberAccountTypes,
+  memberDues,
   memberFees,
   members,
   positionHolders,
@@ -42,6 +43,11 @@ export type Charge = {
   termId: string;
   /** The account type dues were set for ("Actives"); null for a fee. */
   accountType: string | null;
+  /**
+   * Dues: what the member's account type pays, which `amountCents` differs
+   * from when a money officer changed this member's dues. Null for a fee.
+   */
+  usualCents: number | null;
   /** How much of it payments have covered. */
   paidCents: number;
 };
@@ -55,9 +61,32 @@ export type Payment = {
   recordedAt: Date;
 };
 
+/**
+ * A member's dues for a term changed by a money officer: from what their
+ * account type pays to their own amount. Gone once they're put back.
+ */
+export type DuesChange = {
+  termId: string;
+  termName: string;
+  /** "Spring 2027 dues". */
+  name: string;
+  fromCents: number;
+  toCents: number;
+  /** The day it was changed ("YYYY-MM-DD"). */
+  changedOn: string;
+  /** Who changed it, for money officers; null in everyone else's reads. */
+  by: string | null;
+  /**
+   * Why: only in money officers' reads. Everyone else's leave the key out,
+   * so it's never sent to them, the member included.
+   */
+  note?: string;
+};
+
 export type Account = {
   memberId: string;
   charges: Charge[];
+  changes: DuesChange[];
   payments: Payment[];
   /** Everything charged less everything paid: what Record payment can take. */
   owedCents: number;
@@ -92,6 +121,8 @@ function applyPayments(charges: Charge[], paidCents: number): Charge[] {
 export async function loadAccounts(
   db: Database,
   memberIds?: readonly string[],
+  /** Money officers' reads only: include each dues change's note. */
+  { notes = false }: { notes?: boolean } = {},
 ): Promise<Map<string, Account>> {
   if (memberIds && !memberIds.length) return new Map();
   const forMembers = memberIds
@@ -105,7 +136,17 @@ export async function loadAccounts(
         memberId: memberAccountTypes.memberId,
         termId: terms.id,
         termName: terms.name,
-        cents: duesAmounts.cents,
+        usualCents: duesAmounts.cents,
+        ownCents: memberDues.cents,
+        // Read only for money officers, so it never leaves the database for
+        // anyone else.
+        note: notes ? memberDues.note : sql<null>`null`,
+        changedAt: memberDues.changedAt,
+        changedBy: notes
+          ? sql<
+              string | null
+            >`(select ${memberNameSql} from ${members} where ${members.id} = ${memberDues.changedByMemberId})`
+          : sql<null>`null`,
         dueOn: duesTerms.dueOn,
         setAt: duesTerms.setAt,
         accountType: accountTypes.pluralName,
@@ -123,6 +164,13 @@ export async function loadAccounts(
       .innerJoin(duesTerms, eq(duesTerms.termId, duesAmounts.termId))
       .innerJoin(terms, eq(terms.id, duesTerms.termId))
       .innerJoin(accountTypes, eq(accountTypes.id, duesAmounts.accountTypeId))
+      .leftJoin(
+        memberDues,
+        and(
+          eq(memberDues.memberId, memberAccountTypes.memberId),
+          eq(memberDues.termId, memberAccountTypes.termId),
+        ),
+      )
       .where(forMembers),
     db
       .select({
@@ -157,11 +205,13 @@ export async function loadAccounts(
 
   const accounts = new Map<
     string,
-    { charges: Charge[]; payments: Payment[] }
+    { charges: Charge[]; payments: Payment[]; changes: DuesChange[] }
   >();
   const of = (memberId: string) => {
     let a = accounts.get(memberId);
-    if (!a) accounts.set(memberId, (a = { charges: [], payments: [] }));
+    if (!a) {
+      accounts.set(memberId, (a = { charges: [], payments: [], changes: [] }));
+    }
     return a;
   };
   for (const memberId of memberIds ?? []) of(memberId);
@@ -173,13 +223,28 @@ export async function loadAccounts(
       kind: "dues",
       id: d.termId,
       name: `${d.termName} dues`,
-      amountCents: d.cents,
+      // Changed dues never cost more than the account type pays, even when
+      // the member moves to a cheaper type after they were changed.
+      amountCents: Math.min(d.ownCents ?? d.usualCents, d.usualCents),
       dueOn: d.dueOn,
       addedOn: day(d.setAt),
       termId: d.termId,
       accountType: d.accountType || d.accountTypeName,
+      usualCents: d.usualCents,
       paidCents: 0,
     });
+    if (d.ownCents !== null && d.ownCents < d.usualCents && d.changedAt) {
+      of(d.memberId).changes.push({
+        termId: d.termId,
+        termName: d.termName,
+        name: `${d.termName} dues`,
+        fromCents: d.usualCents,
+        toCents: d.ownCents,
+        changedOn: day(d.changedAt),
+        by: d.changedBy,
+        ...(d.note === null ? {} : { note: d.note }),
+      });
+    }
   }
   for (const f of feeRows) {
     of(f.memberId).charges.push({
@@ -191,6 +256,7 @@ export async function loadAccounts(
       addedOn: day(f.createdAt),
       termId: f.termId,
       accountType: null,
+      usualCents: null,
       paidCents: 0,
     });
   }
@@ -211,6 +277,9 @@ export async function loadAccounts(
           memberId,
           charges: applyPayments(a.charges, paid),
           payments,
+          changes: a.changes.sort((x, y) =>
+            y.changedOn.localeCompare(x.changedOn),
+          ),
           owedCents: charged - paid,
         },
       ];
@@ -218,17 +287,24 @@ export async function loadAccounts(
   );
 }
 
-/** One member's account; an empty one when they have nothing. */
+/**
+ * One member's account as money officers see it, with the notes on changed
+ * dues; an empty one when they have nothing.
+ */
 export async function getAccount(
   db: Database,
   memberId: string,
 ): Promise<Account> {
-  return (await loadAccounts(db, [memberId])).get(memberId)!;
+  return (await loadAccounts(db, [memberId], { notes: true })).get(memberId)!;
 }
 
 /** What the signed-in member owes: their own account, never anyone else's. */
-export const getWhatIOwe = (db: Database, actor: { memberId: string }) =>
-  getAccount(db, actor.memberId);
+export async function getWhatIOwe(
+  db: Database,
+  actor: { memberId: string },
+): Promise<Account> {
+  return (await loadAccounts(db, [actor.memberId])).get(actor.memberId)!;
+}
 
 /** Members who owe anything, and how much, largest first. */
 export async function listWhoOwes(
@@ -391,10 +467,18 @@ export async function loadDuesAndFees(db: Database, termId: string) {
     })
     .from(memberAccountTypes)
     .where(eq(memberAccountTypes.termId, termId));
+  const changed = new Map<string, number>();
   for (const t of typeOf) {
     const dues = accounts
       .get(t.memberId)
       ?.charges.find((c) => c.kind === "dues" && c.termId === termId);
+    if (
+      dues &&
+      dues.usualCents !== null &&
+      dues.amountCents < dues.usualCents
+    ) {
+      changed.set(t.accountTypeId, (changed.get(t.accountTypeId) ?? 0) + 1);
+    }
     if (dues && dues.paidCents >= dues.amountCents) {
       paidInFull.set(
         t.accountTypeId,
@@ -417,6 +501,7 @@ export async function loadDuesAndFees(db: Database, termId: string) {
       ...t,
       cents: cents.get(t.id) ?? null,
       paidInFull: paidInFull.get(t.id) ?? 0,
+      changed: changed.get(t.id) ?? 0,
     })),
     fees: [...byFee.values()].map(({ amounts: list, ...f }) => ({
       ...f,
