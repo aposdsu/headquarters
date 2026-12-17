@@ -103,6 +103,8 @@ export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
 type Entry = MenuItem & {
   /** Shown when the member has any of these. None: everyone. */
   anyOf?: readonly Permission[];
+  /** A permission in anyOf counts only while its own feature is on too. */
+  featureOf?: Partial<Record<Permission, Feature>>;
   adminOnly?: boolean;
   /** Shown to an admin the system admin gave "see the System page". */
   systemPage?: true;
@@ -164,6 +166,7 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         href: "/money",
         icon: "banknote",
         anyOf: ["manage-dues-and-fees", "manage-the-ledger"],
+        featureOf: { "manage-the-ledger": "ledger" },
         feature: "dues",
       },
       {
@@ -307,7 +310,11 @@ export function buildMenu(
           (!e.adminOnly || access.isAdmin) &&
           (!e.systemPage || access.canSeeSystemPage) &&
           (!e.switches || access.canChangeSwitches) &&
-          (!e.anyOf || e.anyOf.some(access.can)),
+          (!e.anyOf ||
+            e.anyOf.some((p) => {
+              const f = e.featureOf?.[p];
+              return access.can(p) && (!f || access.isOn(f));
+            })),
       )
       .map(({ label, href, icon }) => ({ label, href, icon })),
   }));

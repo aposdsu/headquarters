@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { z } from "zod";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
@@ -39,7 +40,10 @@ type Props = {
 };
 
 const PAGE_SIZE = 50;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+// Filters typed into the address that aren't a real day or a single category
+// fall back to the term's dates and every category.
+const dayOr = (value: unknown, fallback: string) =>
+  z.iso.date().safeParse(value).data ?? fallback;
 
 export default async function MoneyPage({ searchParams }: Props) {
   await requireFeature("dues");
@@ -101,15 +105,15 @@ export default async function MoneyPage({ searchParams }: Props) {
   ];
 
   if (tab === "ledger") {
-    const from =
-      query.from && DAY.test(query.from) ? query.from : term.startsOn;
-    const to = query.to && DAY.test(query.to) ? query.to : term.endsOn;
+    const from = dayOr(query.from, term.startsOn);
+    const to = dayOr(query.to, term.endsOn);
+    const category = z.string().catch("").parse(query.category);
     const page = Math.max(1, Number(query.page) || 1);
     const [ledger, categories, anyEntries] = await Promise.all([
       listLedger(db, {
         from,
         to,
-        category: query.category || undefined,
+        category: category || undefined,
         limit: PAGE_SIZE,
         offset: (page - 1) * PAGE_SIZE,
       }),
@@ -144,7 +148,7 @@ export default async function MoneyPage({ searchParams }: Props) {
             netCents: ledger.netCents,
             from,
             to,
-            category: query.category ?? "",
+            category,
             start: { from: term.startsOn, to: term.endsOn },
             anyEntries,
             page,
