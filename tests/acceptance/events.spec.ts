@@ -2213,8 +2213,17 @@ test.describe("Cancelling and deleting an event", () => {
     const ev = await makeEventWith();
     await openFromPage(page, ev.id, DELETE);
     const dialog = dialogNamed(page, "Delete this event?");
-    await expect(dialog.getByText(/lose their spot/)).toHaveCount(0);
-    await expect(dialog.getByText(/get a notification/)).toHaveCount(0);
+    // The dialog has to be on screen before anything is said to be missing
+    // from it. Its fixed description also says "get a notification", so only
+    // the rows of what changes are looked at.
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText("This can't be undone.", { exact: false }),
+    ).toBeVisible();
+    await expect(dialog.getByText(/(lose|loses) their spot/)).toHaveCount(0);
+    await expect(
+      dialog.getByText(/(get|gets) a notification in HQ/),
+    ).toHaveCount(0);
     await expect(dialog.getByText(/files? (is|are) deleted/)).toHaveCount(0);
     await click(
       dialog.getByRole("button", { name: "Delete event", exact: true }),
