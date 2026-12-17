@@ -82,6 +82,23 @@ const SERVER_ENV = {
 // Set here so the web server and the test workers both inherit them.
 Object.assign(process.env, E2E_ENV);
 
+// Specs that change something the whole chapter shares (two-step sign-in, the
+// chapter's name and settings, feature switches) are named *.alone.spec.ts or
+// *.alone.switches-off.spec.ts. They run one at a time, after every other spec,
+// so no test sees another's change. CI gives each of their projects a runner,
+// and a database, of its own.
+const ALONE = /\.alone(\.switches-off)?\.spec\.ts$/;
+
+// Phones are designed at 390px wide.
+const phone = {
+  ...devices["Pixel 7"],
+  viewport: { width: 390, height: 844 },
+};
+const desktop = {
+  ...devices["Desktop Chrome"],
+  viewport: { width: 1280, height: 800 },
+};
+
 export default defineConfig({
   testDir: "tests/acceptance",
   testMatch: "**/*.spec.ts",
@@ -95,17 +112,23 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
+    { name: "phone", testIgnore: ALONE, use: phone },
+    { name: "desktop", testIgnore: ALONE, use: desktop },
+    // The dependencies keep a full local run, which has one database, from
+    // starting these beside the specs above or beside each other.
     {
-      // Phones are designed at 390px wide.
-      name: "phone",
-      use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
+      name: "phone-alone",
+      testMatch: ALONE,
+      workers: 1,
+      dependencies: ["phone", "desktop"],
+      use: phone,
     },
     {
-      name: "desktop",
-      use: {
-        ...devices["Desktop Chrome"],
-        viewport: { width: 1280, height: 800 },
-      },
+      name: "desktop-alone",
+      testMatch: ALONE,
+      workers: 1,
+      dependencies: ["phone", "desktop", "phone-alone"],
+      use: desktop,
     },
   ],
   // Started in order: locally the first one builds, so the second only starts.

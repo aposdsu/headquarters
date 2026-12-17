@@ -1,7 +1,8 @@
 // The Feature switches page: the list at /system/feature-switches and a page
 // per switch at /system/feature-switches/{name}, for the system admin and for
 // admins it gave "Change feature switches". The server side is in
-// feature-switches-page.test.ts.
+// feature-switches-page.test.ts. These change the switches' stored rows, which
+// the whole chapter shares, so this file runs apart from all other specs.
 import { TESTERS_GROUP_ID } from "../../server/db/schema.ts";
 import { getDb } from "../../server/db/index.ts";
 import { changeSwitch } from "../../server/features/command.ts";
