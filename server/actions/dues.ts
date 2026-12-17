@@ -529,6 +529,19 @@ export const changeDues = defineAction({
         `${who.firstName} has paid ${money(dues.paidCents)} toward these dues. Enter ${money(dues.paidCents)} or more.`,
       );
     }
+    // The account type's own amount is no change: it puts the dues back,
+    // rather than keeping a change that would never show.
+    if (input.amount === dues.usualCents) {
+      await tx
+        .delete(memberDues)
+        .where(
+          and(
+            eq(memberDues.memberId, who.id),
+            eq(memberDues.termId, input.termId),
+          ),
+        );
+      return who;
+    }
     const change = {
       cents: input.amount,
       note: input.note,
