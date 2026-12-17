@@ -42,8 +42,10 @@ export const EVENT_COPIES_KIND = "member-event-copies";
 
 const API = "https://www.googleapis.com/calendar/v3";
 // Everything one copy, or one look at the member's calendars, asks of Google
-// together; a page passes its own, shorter, limit.
+// together, from the outbox.
 const TIMEOUT_MS = 30_000;
+/** The same, while a member waits on a page or a button. */
+export const MEMBER_WAIT_MS = 5_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Google's id for a member's copy: both ids without hyphens, which is base32hex. */
@@ -198,19 +200,22 @@ const Refusal = z.object({
   }),
 });
 
+// Google's reasons for refusing a write to a calendar the member can only read.
+const NOT_WRITABLE = new Set(["requiredAccessLevel", "forbidden"]);
+
 /**
- * Why Google answered 403: a rate limit (retried), the adding permission
- * withdrawn (HQ stops), or a calendar the member can't write to.
+ * Why Google answered 403: the adding permission withdrawn (HQ stops), a
+ * calendar the member can't write to, or anything else, such as a rate or
+ * daily limit, which is retried.
  */
 function refusal(json: unknown): Error {
   const parsed = Refusal.safeParse(json);
   const reason = parsed.success
     ? parsed.data.error.errors?.[0]?.reason
     : undefined;
-  if (reason && /rateLimitExceeded|quotaExceeded/i.test(reason))
-    return new Error(`Google answered 403 (${reason}).`);
   if (reason === "insufficientPermissions") return new AccessEnded();
-  return new NotWritable();
+  if (reason && NOT_WRITABLE.has(reason)) return new NotWritable();
+  return new Error(`Google answered 403 (${reason ?? "no reason"}).`);
 }
 
 async function call(

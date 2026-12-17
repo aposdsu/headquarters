@@ -13,6 +13,7 @@ import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
 import {
   addableCalendars,
   addingSettings,
+  MEMBER_WAIT_MS,
   queueCatchUp,
   queueMemberCopy,
 } from "../google/member-copies.ts";
@@ -172,7 +173,9 @@ export const setAddSignedUpEvents = defineAction({
     if (input.on && !settings.allowed)
       throw new InvalidInput("on", NOT_ALLOWED);
     if (input.calendarId) {
-      const own = await addableCalendars(tx, actor.memberId);
+      const own = await addableCalendars(tx, actor.memberId, {
+        timeoutMs: MEMBER_WAIT_MS,
+      });
       if (!own) throw new InvalidInput("calendarId", NOT_CHECKED);
       if (!own.some((c) => c.id === input.calendarId)) {
         throw new InvalidInput("calendarId", NOT_YOURS);
@@ -210,7 +213,9 @@ export const addSignedUpEvents = defineAction({
     await forAdding(tx, actor.memberId);
     return {
       memberId: actor.memberId,
-      added: await queueCatchUp(tx, actor.memberId),
+      added: await queueCatchUp(tx, actor.memberId, {
+        timeoutMs: MEMBER_WAIT_MS,
+      }),
     };
   },
   audit: (_input, { memberId, added }) =>

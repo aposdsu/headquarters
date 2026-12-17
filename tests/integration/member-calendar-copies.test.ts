@@ -83,6 +83,23 @@ afterEach(async () => {
   clearSwitchCache();
 });
 
+/**
+ * Google's own answer for a write to a calendar the member can only read,
+ * or `reason` instead, over the fake's bare 403.
+ */
+function refusingWrites(reason: string | null): typeof fetch {
+  return async (input, init) => {
+    const answer = await api.fetch(input, init);
+    if (answer.status !== 403 || init?.method === undefined) return answer;
+    return new Response(
+      JSON.stringify(
+        reason ? { error: { code: 403, errors: [{ reason }] } } : {},
+      ),
+      { status: 403, headers: { "content-type": "application/json" } },
+    );
+  };
+}
+
 let n = 0;
 /** A member connected with these permissions; their calendars are Personal and CS classes. */
 async function connected(scopes: string[]) {
@@ -172,6 +189,7 @@ it("refuses a calendar the member doesn't own as the one copies go to", async ()
 });
 
 it("finishes a copy Google won't let the member write, without saying their access ended", async () => {
+  vi.stubGlobal("fetch", refusingWrites("requiredAccessLevel"));
   const m = await connected([...READ, ADDING]);
   const other = await connected([...READ, ADDING]);
   // A calendar that stopped being theirs to write to after they chose it.
@@ -192,5 +210,20 @@ it("finishes a copy Google won't let the member write, without saying their acce
       ),
     );
   expect(copies).toEqual([]);
+  expect(await addingSettings(t.db, m.id)).toMatchObject({ stopped: false });
+});
+
+it("retries a copy Google refuses for a reason HQ doesn't know, such as a daily limit", async () => {
+  vi.stubGlobal("fetch", refusingWrites("dailyLimitExceeded"));
+  const m = await connected([...READ, ADDING]);
+  const other = await connected([...READ, ADDING]);
+  await t.db
+    .insert(memberCalendarAdding)
+    .values({ memberId: m.id, googleCalendarId: other.personal });
+
+  await signedUpEvent(m.as);
+  const { failed } = await processOutbox(t.db, handlers);
+
+  expect(failed).toBe(1);
   expect(await addingSettings(t.db, m.id)).toMatchObject({ stopped: false });
 });

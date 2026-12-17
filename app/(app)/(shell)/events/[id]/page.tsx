@@ -53,6 +53,7 @@ import { getCalendarConnection } from "@/server/google/member-calendar";
 import {
   addingSettings,
   eventInGoogleCalendar,
+  MEMBER_WAIT_MS,
 } from "@/server/google/member-copies";
 import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames, type MemberName } from "@/server/members/name";
@@ -84,9 +85,6 @@ export const instant = false;
 
 const DAY = 24 * 60 * 60 * 1000;
 const GOOGLE_CALENDAR_SETTINGS = "/settings/google-calendar";
-// The page waits this long for the member's Google Calendar, then shows
-// without the "In your Google Calendar" line.
-const GOOGLE_WAIT_MS = 5_000;
 
 export default async function EventPage({ params }: PageProps<"/events/[id]">) {
   await requireFeature("events");
@@ -159,7 +157,8 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     ? await Promise.all([
         addingSettings(db, access.memberId),
         eventInGoogleCalendar(db, access.memberId, event.id, {
-          timeoutMs: GOOGLE_WAIT_MS,
+          // Past this the page shows without the "In your Google Calendar" line.
+          timeoutMs: MEMBER_WAIT_MS,
         }),
       ])
     : [null, null];
