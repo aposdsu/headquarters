@@ -210,8 +210,9 @@ test("Confirm an officer follows a task on Manage requirements and sees who has 
   const main = MAIN(page);
   await expect(main.getByRole("tab", { name: /^Requirements/ })).toBeVisible();
   await expect(main.getByRole("tab", { name: /^Tasks/ })).toBeVisible();
-  await expect(main.getByText(/1 of 1 done/)).toBeVisible();
-  await main.getByRole("link", { name: new RegExp(a.title) }).click();
+  const row = main.getByRole("link", { name: new RegExp(a.title) });
+  await expect(row).toContainText(/1 of 1 done/);
+  await row.click();
   await expect(page).toHaveURL(/\/tasks\/[^/]+\/members$/);
   await expect(main.getByText(`Tasker${a.t}`)).toBeVisible();
   await expect(main.getByText("Done", { exact: true }).first()).toBeVisible();

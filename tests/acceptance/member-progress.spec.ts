@@ -317,7 +317,7 @@ test("Confirm each progress row on Home and Requirements shows this year's and a
     await signIn(context, s.member.email);
     for (const path of ["/", "/tasks"]) {
       await page.goto(path);
-      await expect(MAIN(page).getByText(s.name)).toBeVisible();
+      await expect(MAIN(page).getByText(s.name, { exact: true })).toBeVisible();
       await expect(
         MAIN(page).getByText("This year 24h 30m · All time 112h"),
       ).toBeVisible();
@@ -333,7 +333,7 @@ test("Confirm the line shows zeros when a member has no credit at all", async ({
   const s = await setUp({ target: 6000 });
   await signIn(context, s.member.email);
   await page.goto("/tasks");
-  await expect(MAIN(page).getByText(s.name)).toBeVisible();
+  await expect(MAIN(page).getByText(s.name, { exact: true })).toBeVisible();
   await expect(
     MAIN(page).getByText("This year 0h · All time 0h"),
   ).toBeVisible();
@@ -364,7 +364,7 @@ test("Confirm an officer sees the same line on a member's profile", async ({
   const officer = await officerWith("set-requirements");
   await signIn(context, officer.email);
   await page.goto(`/members/${s.member.id}`);
-  await expect(MAIN(page).getByText(s.name)).toBeVisible();
+  await expect(MAIN(page).getByText(s.name, { exact: true })).toBeVisible();
   await expect(
     MAIN(page).getByText("This year 24h 30m · All time 24h 30m"),
   ).toBeVisible();
