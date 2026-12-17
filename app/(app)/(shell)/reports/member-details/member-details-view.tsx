@@ -43,7 +43,12 @@ export function MemberDetailsView({
           // Placeholder copy, not yet worded by the designer.
           <p className="px-4 py-4 text-fg-muted">No members yet.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div
+            role="region"
+            aria-label="Member details"
+            tabIndex={0}
+            className="overflow-x-auto"
+          >
             <table className="w-full border-collapse text-left">
               <thead className="bg-canvas-subtle">
                 <tr
