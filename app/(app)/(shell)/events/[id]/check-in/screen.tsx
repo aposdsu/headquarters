@@ -1,7 +1,7 @@
 "use client";
 
 import { Maximize, QrCode as QrIcon, Search, UserPlus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { QrCode } from "@/components/qr-code";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -28,6 +28,8 @@ type Screen = {
   state: "not-open" | "open" | "closed";
   opens: string;
   closes: string;
+  /** Members check in with the code now: the screen needs its location. */
+  scanning: boolean;
   code: { path: string; msLeft: number } | null;
   rows: ScreenRow[];
   signedUp: number;
@@ -57,7 +59,7 @@ export function CheckInScreen({
   const [adding, setAdding] = useState(false);
   const [awake, setAwake] = useState<boolean | null>(null);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     try {
       const result = await within15s(readScreen({ eventId }));
       if (result.ok) {
@@ -78,10 +80,10 @@ export function CheckInScreen({
     } catch {
       // A dropped request: the next refresh tries again.
     }
-  };
+  }, [eventId]);
 
   // Where the event is: this screen's location, shared once when it opens.
-  const wantsPlace = screen.code !== null;
+  const wantsPlace = screen.scanning;
   useEffect(() => {
     if (!wantsPlace || place !== "asking") return;
     const share = async () => {
@@ -95,26 +97,26 @@ export function CheckInScreen({
           }),
         );
         setPlace(result.ok ? "shared" : "refused");
+        // The code comes once the place is saved.
+        if (result.ok) await refresh();
       } catch {
         setPlace("refused");
       }
     };
     void share();
-  }, [eventId, wantsPlace, place]);
+  }, [eventId, wantsPlace, place, refresh]);
 
   // The list every 5 seconds, and the code as soon as it changes.
   useEffect(() => {
     const every = setInterval(refresh, REFRESH_MS);
     return () => clearInterval(every);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refresh]);
   const msLeft = screen.code ? screen.code.msLeft - (nowMs - receivedAt) : 0;
   useEffect(() => {
     if (!screen.code) return;
     const next = setTimeout(refresh, Math.max(screen.code.msLeft, 0) + 50);
     return () => clearTimeout(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen.code?.path]);
+  }, [screen.code, refresh]);
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now()), 1_000);
     return () => clearInterval(tick);
@@ -159,19 +161,19 @@ export function CheckInScreen({
         />
       );
     }
-    if (!screen.code) return null;
-    if (place !== "shared") {
+    if (!screen.scanning) return null;
+    if (place !== "shared" || !screen.code) {
       return (
         <Empty
           heading={
             // Placeholder copy, not yet worded by the designer.
-            place === "asking"
+            place !== "refused"
               ? "Finding this phone's location…"
               : "HQ couldn't get this phone's location"
           }
           line={
             // Placeholder copy, not yet worded by the designer.
-            place === "asking"
+            place !== "refused"
               ? "Members check in by being near this phone. Allow location when your browser asks."
               : "Members check in by being near this phone. Allow location for this site in your browser's settings, then reload this page."
           }

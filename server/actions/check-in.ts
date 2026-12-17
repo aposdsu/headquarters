@@ -204,10 +204,10 @@ export const scanCheckIn = defineAction({
       );
     if (done) return result("already", { at: done.at });
 
-    // The screen shares its location before it shows a code, so a pass
-    // always has a place to be near.
+    // Codes exist only once the screen has shared where it is, so a genuine
+    // pass always has a place to be near.
     if (row.latitude === null || row.longitude === null) {
-      return result("too-far");
+      return result("expired");
     }
     const distance = Math.round(
       distanceMeters(
@@ -365,18 +365,23 @@ export const checkInScreen = defineRead({
     ]);
     const window = windowOf(row, at);
     const clock = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
-    const showCode = window.state === "open" && settings.qr;
+    // The code shows while check-in is open, once the screen has said where
+    // it is: members are checked against that place.
+    const scanning = window.state === "open" && settings.qr;
+    const placed = row.latitude !== null && row.longitude !== null;
     return {
       title: row.title,
       state: window.state,
       opens: clock(window.opensAt),
       closes: clock(window.closesAt),
-      code: showCode
-        ? {
-            path: `/check-in/${makeCode(row.id, row.key, at)}`,
-            msLeft: nextCodeAt(at).getTime() - at.getTime(),
-          }
-        : null,
+      scanning,
+      code:
+        scanning && placed
+          ? {
+              path: `/check-in/${makeCode(row.id, row.key, at)}`,
+              msLeft: nextCodeAt(at).getTime() - at.getTime(),
+            }
+          : null,
       rows: checkIns.map((c): ScreenRow => {
         const name = names.get(c.memberId);
         return {
