@@ -28,7 +28,9 @@ import {
 // SHARED STATE: each test holds the setup lock and puts the seeded chapter one
 // step short of finishing (only the Treasurer left to choose, a position of the
 // test's own that nobody holds), then puts everything back. The executive board
-// chosen is always the seeded one, so it never changes for other specs.
+// chosen is always the seeded one, so it never changes for other specs. While
+// setup is unfinished every admin's menu and home page change, so this file also
+// runs apart from all other specs.
 //
 // Manual check (every spec shares groups and positions, so it can't be shown
 // here): in a chapter with no positions, the Executive board and Treasurer row
