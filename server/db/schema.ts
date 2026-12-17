@@ -1702,6 +1702,8 @@ export const linkPreviews = pgTable("link_previews", {
     .notNull()
     .defaultNow()
     .$defaultFn(now),
+  // When HQ last found the link opens for anyone, signed in to nothing.
+  opensCheckedAt: timestamp("opens_checked_at", { withTimezone: true }),
 });
 
 /**
@@ -1830,5 +1832,42 @@ export const duesPayments = pgTable(
   (t) => [
     index("dues_payments_member_idx").on(t.memberId),
     check("dues_payments_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/**
+ * Files on an event: flyers, documents and photos uploaded to HQ's storage,
+ * or links HQ checked anyone can open. A link keeps only its address and what
+ * HQ read about it.
+ */
+export const eventFiles = pgTable(
+  "event_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    storedFileId: uuid("stored_file_id").references(() => storedFiles.id),
+    url: text("url"),
+    // The upload's file name, or the title HQ read from the link.
+    name: text("name").notNull(),
+    // A link's site, as HQ read it.
+    site: text("site"),
+    // An image added from the event page once the event started.
+    photo: boolean("photo").notNull().default(false),
+    addedBy: uuid("added_by").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "event_files_upload_or_link",
+      sql`(${t.storedFileId} is null) <> (${t.url} is null)`,
+    ),
+    index("event_files_event_idx").on(t.eventId),
   ],
 );
