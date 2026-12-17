@@ -174,7 +174,12 @@ export function PaymentDialog({
             duration: 8000,
             action: {
               label: "Undo",
-              onClick: () => void removePayment({ paymentId: id }),
+              onClick: () =>
+                void removing(
+                  () => removePayment({ paymentId: id }),
+                  // Placeholder copy, not yet worded by the designer.
+                  "Payment removed.",
+                ),
             },
           });
         }
@@ -553,7 +558,7 @@ export function FeeDialog({
   );
 }
 
-/** A confirmation (Page patterns › Confirmation): one question, one button. */
+/** A confirmation: one question, one button. */
 export function Confirm({
   open,
   onCancel,

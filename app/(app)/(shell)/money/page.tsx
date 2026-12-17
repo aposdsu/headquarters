@@ -15,6 +15,7 @@ import { HeaderAction } from "./header-action";
 import { PeriodTitle } from "./period";
 import { MoneyTabs, type MoneyTab } from "./tabs";
 import { WhoOwes } from "./who-owes";
+import { NeedsJavaScript } from "./needs-javascript";
 
 // Money: Who owes what and Dues and fees, for anyone with "Manage dues and
 // fees", with the term in the title for every tab. The Ledger and Budgets
@@ -83,6 +84,7 @@ export default async function MoneyPage({ searchParams }: Props) {
         />
       }
     >
+      <NeedsJavaScript />
       <MoneyTabs
         value={tab}
         tabs={[

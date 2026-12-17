@@ -75,8 +75,20 @@ async function lockMember(tx: Database, memberId: string): Promise<MemberName> {
   return name;
 }
 
-/** Refuses a change that leaves any of these members paid past what they owe. */
+/**
+ * Refuses a change that leaves any of these members paid past what they owe.
+ * Their rows are held first (in id order, so two changes can't deadlock), so
+ * a payment recorded at the same moment waits and is checked against the
+ * change, or is counted here.
+ */
 async function refuseCredit(tx: Database, memberIds: readonly string[]) {
+  if (!memberIds.length) return;
+  await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(inArray(members.id, [...memberIds]))
+    .orderBy(members.id)
+    .for("update");
   const accounts = await loadAccounts(tx, memberIds);
   const over = [...accounts.values()].find((a) => a.owedCents < 0);
   if (!over) return;

@@ -7,6 +7,7 @@ import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
 import { DuesForm } from "./dues-form";
+import { NeedsJavaScript } from "../../needs-javascript";
 
 // Setting a term's dues: one due date, and what each account type owes.
 export const instant = false;
@@ -32,6 +33,7 @@ export default async function SetDuesPage({ params }: Props) {
   const { dueOn, types } = await loadDuesAndFees(getDb(), term.id);
   return (
     <Page title={`${term.name} dues`} width="form">
+      <NeedsJavaScript />
       <DuesForm
         term={{ id: term.id, name: term.name, slug: term.slug }}
         dueOn={dueOn}

@@ -21,6 +21,7 @@ import { NoPermission } from "../../../settings/frame";
 import { FeeMenu, PaymentMenu } from "../../dialogs";
 import { HistoryBox, ToPayBox } from "../../parts";
 import { AccountSide } from "./side";
+import { NeedsJavaScript } from "../../needs-javascript";
 
 // A member's account, for the Treasurer: what they owe and their history as
 // they see it, with each payment and fee's "…", and Record payment and Add
@@ -78,6 +79,7 @@ export default async function MemberAccountPage({ params }: Props) {
 
   return (
     <Page title={person.name} width="list">
+      <NeedsJavaScript />
       <DetailGrid
         head={
           <div className="flex flex-wrap gap-2">
