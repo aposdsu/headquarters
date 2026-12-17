@@ -13,6 +13,7 @@ import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
 import { chosenIds, formChoices, formTerms } from "../../form-data";
 import { TaskForm } from "../../task-form";
+import { NeedsJavaScript } from "../../needs-javascript";
 
 // Changing a task, for people with "Create tasks".
 export const instant = false;
@@ -46,6 +47,7 @@ export default async function EditTaskPage({
   ]);
   return (
     <Page title={`Edit ${task.title}`} width="form">
+      <NeedsJavaScript />
       <TaskForm
         task={{ id: task.id, title: task.title, covers: covered.length }}
         terms={terms}

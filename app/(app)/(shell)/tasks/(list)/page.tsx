@@ -19,6 +19,7 @@ import { ProgressSortMenu } from "../../requirements/progress-sort";
 import { TryAgain } from "../../requirements/try-again";
 import { TaskTabs, type TaskRowView } from "../task-list";
 import { taskMeta } from "../words";
+import { NeedsJavaScript } from "../needs-javascript";
 
 // Requirements: everything a member owes the chapter this term. Progress, a
 // row for each requirement, and Tasks, beside it on desktop. Each section is
@@ -60,6 +61,7 @@ export default async function RequirementsPage() {
   if (!progress && !tasks) notFound();
   return (
     <Page title="Requirements" width="full">
+      <NeedsJavaScript />
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {progress && (
           <section aria-labelledby="progress-title">

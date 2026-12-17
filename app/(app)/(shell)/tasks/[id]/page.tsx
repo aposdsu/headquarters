@@ -23,6 +23,7 @@ import { DetailGrid, sideButton } from "../../groups/parts";
 import { STATE_LABEL, taskDay } from "../state-label";
 import { doneDay } from "../words";
 import { MarkDone } from "./mark-done";
+import { NeedsJavaScript } from "../needs-javascript";
 
 // A task: what to do and by when, and for the member it's for, marking it
 // done. Officers who manage tasks also reach Who's done and Edit task.
@@ -74,6 +75,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
 
   return (
     <Page title={task.title} width="list">
+      <NeedsJavaScript />
       <DetailGrid
         head={
           <>

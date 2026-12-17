@@ -20,6 +20,7 @@ import {
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
 import { plural } from "../../../groups/parts";
+import { NeedsJavaScript } from "../../needs-javascript";
 import { taskDay } from "../../state-label";
 import { WhosDone } from "./whos-done";
 
@@ -71,6 +72,7 @@ export default async function WhosDonePage({
         </Link>
       }
     >
+      <NeedsJavaScript />
       <WhosDone
         overdue={today > task.dueOn}
         rows={rows.map((r) => ({

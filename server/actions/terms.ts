@@ -8,6 +8,7 @@ import {
   memberAccountTypes,
   positionHolders,
   requirementTerms,
+  tasks,
   terms,
 } from "../db/schema.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
@@ -184,7 +185,8 @@ export async function termUsage(
       | typeof positionHolders
       | typeof memberAccountTypes
       | typeof requirementTerms
-      | typeof credits,
+      | typeof credits
+      | typeof tasks,
   ) => {
     const [row] = await db
       .select({ n: count() })
@@ -199,6 +201,7 @@ export async function termUsage(
     // Placeholder copy, like the labels above.
     { label: "requirements", count: await n(requirementTerms) },
     { label: "credits", count: await n(credits) },
+    { label: "tasks", count: await n(tasks) },
   ];
   return rows.filter((r) => r.count > 0);
 }

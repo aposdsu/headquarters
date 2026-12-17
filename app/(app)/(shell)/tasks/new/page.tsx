@@ -9,6 +9,7 @@ import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { formChoices, formTerms } from "../form-data";
 import { TaskForm } from "../task-form";
+import { NeedsJavaScript } from "../needs-javascript";
 
 // A new task, from "New task" on Manage requirements. Only people with
 // "Create tasks" use it; anyone else is told they don't have permission.
@@ -37,6 +38,7 @@ export default async function NewTaskPage() {
     terms.find((t) => t.id === current?.id)?.id ?? terms[0]?.id ?? "";
   return (
     <Page title="New task" width="form">
+      <NeedsJavaScript />
       <TaskForm
         terms={terms}
         choices={choices}
