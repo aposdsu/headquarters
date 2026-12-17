@@ -2470,10 +2470,31 @@ export const duesPayments = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
+    // The one charge it's for: a term's dues, one fee or one late fee, which
+    // can't be removed while a payment is for it. Payments recorded before
+    // payments had a charge have none.
+    duesTermId: uuid("dues_term_id").references(() => duesTerms.termId),
+    feeId: uuid("fee_id"),
+    lateFeeTermId: uuid("late_fee_term_id"),
   },
   (t) => [
     index("dues_payments_member_idx").on(t.memberId),
     check("dues_payments_cents", sql`${t.cents} > 0`),
+    check(
+      "dues_payments_one_charge",
+      sql`num_nonnulls(${t.duesTermId}, ${t.feeId}, ${t.lateFeeTermId}) <= 1`,
+    ),
+    // A fee or late fee this member owes, not another member's.
+    foreignKey({
+      name: "dues_payments_fee_fk",
+      columns: [t.feeId, t.memberId],
+      foreignColumns: [memberFees.feeId, memberFees.memberId],
+    }),
+    foreignKey({
+      name: "dues_payments_late_fee_fk",
+      columns: [t.memberId, t.lateFeeTermId],
+      foreignColumns: [lateFees.memberId, lateFees.termId],
+    }),
   ],
 );
 
