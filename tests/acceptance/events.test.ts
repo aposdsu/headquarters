@@ -1059,6 +1059,165 @@ describe("Who can see and sign up for an event", () => {
   });
 });
 
+// A group or position that was removed stays in the database marked deleted
+// (deleted_at set), so a form opened before the removal can still send it. It
+// counts as gone: the save is refused as invalid-input with a message on the
+// audience's own field, and a removed group is never kept in an event's audience.
+describe("An audience with a removed group or position", () => {
+  type Which = "whoCanSee" | "whoCanSignUp";
+
+  /** An event that already has a saved audience, and a group made to be removed after the form loaded. */
+  async function removable() {
+    const w = await audienceWorld();
+    const active = await w.accountType("Active");
+    const kept = await w.groupWith("Kept committee");
+    const doomed = await w.groupWith("Doomed committee");
+    const made = await w.create({
+      whoCanSee: { accountTypeIds: [active], groupIds: [kept.groupId] },
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const id = made.data.id as string;
+    const savedBefore = await w.get(id);
+    const removeGroup = (groupId: string) =>
+      w.db
+        .update(w.s.groups)
+        .set({ deletedAt: new Date() })
+        .where(eq(w.s.groups.id, groupId));
+    const removePosition = (positionId: string) =>
+      w.db
+        .update(w.s.positions)
+        .set({ deletedAt: new Date() })
+        .where(eq(w.s.positions.id, positionId));
+    const update = (audience: Record<string, unknown>) =>
+      w.actions.updateEvent(w.db, w.actor, {
+        ...w.base({ title: "Renamed beach cleanup" }),
+        id,
+        ...audience,
+      });
+    const unchanged = async () => {
+      const now = await w.get(id);
+      expect(now.title).toBe(savedBefore.title);
+      expect(now.whoCanSee).toEqual(savedBefore.whoCanSee);
+      expect(now.whoCanSignUp).toEqual(savedBefore.whoCanSignUp);
+    };
+    return {
+      w,
+      active,
+      kept,
+      doomed,
+      id,
+      removeGroup,
+      removePosition,
+      update,
+      unchanged,
+    };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const refused = (r: any, field: Which) => {
+    expect(r.ok, JSON.stringify(r)).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(r.fieldErrors?.[field]?.length).toBeGreaterThan(0);
+  };
+
+  it("Confirm saving an event with a group that was removed after the form loaded is refused on that field and leaves the saved audience unchanged", async () => {
+    const x = await removable();
+    await x.removeGroup(x.doomed.groupId);
+    for (const field of ["whoCanSee", "whoCanSignUp"] as const) {
+      refused(
+        await x.update({ [field]: { groupIds: [x.doomed.groupId] } }),
+        field,
+      );
+      await x.unchanged();
+    }
+    // A removed group mixed in with live choices still refuses the whole save.
+    refused(
+      await x.update({
+        whoCanSee: {
+          accountTypeIds: [x.active],
+          groupIds: [x.kept.groupId, x.doomed.groupId],
+        },
+      }),
+      "whoCanSee",
+    );
+    await x.unchanged();
+  });
+
+  it("Confirm creating an event with a group that was removed after the form loaded is refused on that field and no event is made", async () => {
+    const x = await removable();
+    await x.removeGroup(x.doomed.groupId);
+    const before = (await x.w.db.select().from(x.w.s.events)).length;
+    for (const field of ["whoCanSee", "whoCanSignUp"] as const) {
+      refused(
+        await x.w.create({
+          title: "Never made",
+          [field]: { groupIds: [x.doomed.groupId] },
+        }),
+        field,
+      );
+    }
+    expect(await x.w.db.select().from(x.w.s.events)).toHaveLength(before);
+  });
+
+  it("Confirm a position of a removed group and a removed position are refused the same way for create and edit", async () => {
+    const x = await removable();
+    const inDeletedGroup = await x.w.groupWith("Gone with its group");
+    const removedPosition = await x.w.groupWith("Position removed alone");
+    await x.removeGroup(inDeletedGroup.groupId);
+    await x.removePosition(removedPosition.positionId);
+    for (const positionId of [
+      inDeletedGroup.positionId,
+      removedPosition.positionId,
+    ]) {
+      for (const field of ["whoCanSee", "whoCanSignUp"] as const) {
+        const audience = { [field]: { positionIds: [positionId] } };
+        refused(await x.update(audience), field);
+        await x.unchanged();
+        refused(await x.w.create({ title: "Never made", ...audience }), field);
+      }
+    }
+    expect(await x.w.db.select().from(x.w.s.events)).toHaveLength(1);
+  });
+
+  it("Confirm a group that is still there saves, for create and edit, and reads back as chosen", async () => {
+    const x = await removable();
+    const live = await x.w.groupWith("Still here");
+    const edited = await x.update({
+      whoCanSee: { groupIds: [live.groupId] },
+      whoCanSignUp: { positionIds: [live.positionId] },
+    });
+    expect(edited.ok, JSON.stringify(edited)).toBe(true);
+    expect((await x.w.get(x.id)).whoCanSee).toEqual({
+      accountTypeIds: [],
+      groupIds: [live.groupId],
+      positionIds: [],
+    });
+    const made = await x.w.create({
+      title: "Live audience",
+      whoCanSee: { groupIds: [live.groupId] },
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    expect((await x.w.get(made.data.id)).whoCanSee.groupIds).toEqual([
+      live.groupId,
+    ]);
+  });
+
+  it("Confirm a group removed after it was saved in an event's audience is refused when the event is saved again with it, and chosen again without it saves", async () => {
+    const x = await removable();
+    await x.removeGroup(x.kept.groupId);
+    const same = await x.update({
+      whoCanSee: { accountTypeIds: [x.active], groupIds: [x.kept.groupId] },
+    });
+    refused(same, "whoCanSee");
+    await x.unchanged();
+    const without = await x.update({
+      whoCanSee: { accountTypeIds: [x.active] },
+    });
+    expect(without.ok, JSON.stringify(without)).toBe(true);
+    expect((await x.w.get(x.id)).whoCanSee.groupIds).toEqual([]);
+  });
+});
+
 // ---- submitting attendance ----------------------------------------------------
 //
 // The interface these tests build to (written before any code):

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gte, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   CHECK_IN_CLOSES,
@@ -300,9 +300,11 @@ async function audiences(
   if (whoCanSignUp !== "everyone-who-can-see" && empty(whoCanSignUp)) {
     throw new InvalidInput("whoCanSignUp", "Choose who can sign up.");
   }
-  if (whoCanSee !== "everyone") await requireChoices(tx, whoCanSee);
+  if (whoCanSee !== "everyone") {
+    await requireChoices(tx, "whoCanSee", whoCanSee);
+  }
   if (whoCanSignUp !== "everyone-who-can-see") {
-    await requireChoices(tx, whoCanSignUp);
+    await requireChoices(tx, "whoCanSignUp", whoCanSignUp);
   }
   const outside =
     whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see"
@@ -336,21 +338,52 @@ const sameAudience = (
       [...audienceKeys(stored)].sort().join() ===
         [...audienceKeys(had)].sort().join();
 
-/** Refuses a choice that no longer exists, such as a group removed while the form was open. */
-async function requireChoices(tx: Database, a: EventAudience) {
-  const lists = [
-    [accountTypes, a.accountTypeIds],
-    [groups, a.groupIds],
-    [positions, a.positionIds],
-  ] as const;
-  for (const [table, ids] of lists) {
-    if (!ids.length) continue;
-    const found = await tx
-      .select({ id: table.id })
-      .from(table)
-      .where(inArray(table.id, ids));
+/**
+ * Refuses a choice that doesn't exist, or that was removed while the form was
+ * open. A removed group or position stays in the database, marked deleted, as
+ * does a position of a removed group.
+ */
+async function requireChoices(
+  tx: Database,
+  field: "whoCanSee" | "whoCanSignUp",
+  a: EventAudience,
+) {
+  const lists: [string[], { id: string; gone: boolean }[]][] = [];
+  if (a.accountTypeIds.length) {
+    const rows = await tx
+      .select({ id: accountTypes.id })
+      .from(accountTypes)
+      .where(inArray(accountTypes.id, a.accountTypeIds));
+    lists.push([a.accountTypeIds, rows.map((r) => ({ ...r, gone: false }))]);
+  }
+  if (a.groupIds.length) {
+    const rows = await tx
+      .select({
+        id: groups.id,
+        gone: sql<boolean>`${groups.deletedAt} is not null`,
+      })
+      .from(groups)
+      .where(inArray(groups.id, a.groupIds));
+    lists.push([a.groupIds, rows]);
+  }
+  if (a.positionIds.length) {
+    const rows = await tx
+      .select({
+        id: positions.id,
+        gone: sql<boolean>`${positions.deletedAt} is not null or ${groups.deletedAt} is not null`,
+      })
+      .from(positions)
+      .innerJoin(groups, eq(groups.id, positions.groupId))
+      .where(inArray(positions.id, a.positionIds));
+    lists.push([a.positionIds, rows]);
+  }
+  for (const [ids, found] of lists) {
     if (found.length < new Set(ids).size) {
       throw new NotFound("A choice in who can see or sign up");
+    }
+    if (found.some((r) => r.gone)) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(field, "A choice here was removed. Choose again.");
     }
   }
 }
