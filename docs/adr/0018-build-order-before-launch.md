@@ -37,7 +37,7 @@ The design isn't frozen. A ticket that finds it wrong fixes the doc and makes a 
 - Tables exist for a while before anything uses them. They're empty and behind feature switches, so members see nothing.
 - Keeping tickets in step with the doc is real work for the tech lead whenever the doc changes.
 - The squash has to be done carefully. The generated baseline loses hand-written SQL unless it's added back, which is why the step compares schema dumps before marking anything applied.
-- The doc lists product questions for the client. The schema builds the recommended answers; a different answer costs at most one small migration.
+- The doc lists a few product questions for the client. None of them changes a table, so the schema doesn't wait on them.
 
 ## Alternatives considered
 

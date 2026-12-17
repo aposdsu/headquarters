@@ -532,20 +532,20 @@ Read from each pull request's diff on 2026-12-17. #400 (ledger), #396 (announcem
 
 ## Conflicts and engineering calls
 
-Each is a place where two tickets, or a ticket and the code, imply different models. The Data and API sections take the proposed answer; each call is recorded on the tickets it affects. Three of them turned out to be product choices and moved to [Questions for the client](#questions-for-the-client-tickets-too-vague-to-design).
+Each is a place where two tickets, or a ticket and the code, imply different models. The Data and API sections take the proposed answer; each call is recorded on the tickets it affects. One turned out to be a product choice and moved to the [questions for the client](#questions-for-the-client-tickets-too-vague-to-design).
 
-1. **Does an account type reach the types that build on it?** Permissions (`server/permissions/check.ts`) and tasks (`server/tasks.ts`) say yes; event audiences (`server/events.ts`, `lib/audience.ts`), free time (`server/free-time.ts`) and announcements (#136) say no. The same "Actives" choice reaches different people in a task and in an event. Settle it once in `server/audience.ts` before #98, #129, #136 and #193 build on either answer.
+1. **Does an account type reach the types that build on it?** Permissions (`server/permissions/check.ts`) and tasks (`server/tasks.ts`) say yes; event audiences (`server/events.ts`, `lib/audience.ts`), free time (`server/free-time.ts`) and announcements (#136) say no. `GLOSSARY.md`, the brief and the decision records don't answer it for audiences (`DESIGN.md` only says a type gets the roles and required amounts of the type it builds on), so it's [question 1](#questions-for-the-client-tickets-too-vague-to-design). The audience resolver enabler builds the answer once.
 2. **Five audience resolvers, three storage shapes.** See [Audiences](#a-audiences-who-something-is-for). Announcements (#136) brought a third shape (a tagged union with members) while tasks (#91) used rows. Proposed: new audiences are row tables; one resolver; #129 and #142 are the first to use it. #136/#193 could keep their jsonb but resolve through it.
 3. **Who drove (#97 vs #112).** #97, due in milestone 2, gives driving credit and shows "Drove · +1h", but carpools (#112) that would say who drove are in milestone 4. Proposed: #97 records `drove` on the closing decision, ticked by the closer; #112 only pre-fills it. Neither keeps a second "drove" record.
 4. **Who can close an event.** #106 added `canRunCheckIn` (organiser, chairs, close-events); #97, #101, #102 and #133 each need "can close this event". Proposed: one `canCloseEvent` in `server/events.ts`, which check-in uses too.
-5. **"The exec member responsible for a task" (#147, #149, glossary "Task") isn't modelled.** Moved to [question 2](#questions-for-the-client-tickets-too-vague-to-design); the Data and API sections add `tasks.approver_position_id`.
+5. **"The exec member responsible for a task" (#147, #149, glossary "Task") isn't modelled.** `DESIGN.md`'s task form answers it: "Who approves" picks one person among those with "Approve form answers", starting on the task's maker. The Data and API sections add `tasks.approver_member_id`.
 6. **Guests and the glossary.** The glossary says a guest is added "by email or through a shared link"; #121 drops sign-up by link ("a guest form or 'ask to join' dropped") and adds name-only guests. The glossary needs updating with #121.
-7. **Calendars' "Who can see it", subscribed calendars, and shared-file folders and stars have no open ticket.** Moved to [question 7](#questions-for-the-client-tickets-too-vague-to-design).
+7. **Calendars' "Who can see it", subscribed calendars, and shared-file folders and stars have no open ticket.** The roadmap puts them in launch, so they're [tickets to write](#tickets-to-write), designed in full.
 8. **Saved filters (#141) vs announcements' picker (#136).** #136's audience picker offers saved filters, but saved filters live in one officer's `officer_table_views` jsonb and #141 hasn't moved them. Proposed: `saved_filters` table in #141; pickers expand a filter to members when chosen; group email (#142) reads it at send time.
 9. **`late_fee_settings` is a single-row table** (#395) where other chapter settings are `chapter_settings` keys. Not wrong (typed columns and checks), but the next settings ticket should pick one pattern; proposed: keys in `chapter_settings` for simple values, a table only when the setting has several related values that must change together.
 10. **Minutes (#145) vs shared files (#138).** #145 says minutes are accepted "by the same rules as shared files" and #144's check covers them, but they must not appear in the shared file list. Proposed: their own `event_minutes` table, sharing the link check (shared piece F), so #144 checks both.
 11. **Action area names drift.** `calendar.*` (#404) beside `calendars.*`; `account.*` beside `accounts.*`. Proposed: plural area names for new actions; existing ones stay, since the audit log stores them.
-12. **Dues task (#126) needs a dues task to exist.** Moved to [question 1](#questions-for-the-client-tickets-too-vague-to-design); the Data and API sections have `dues.set` create it.
+12. **Dues task (#126) needs a dues task to exist.** The brief treats the dues task as HQ's own ("lowering the dues to what's already paid ticks off the dues task"), so `dues.set` creates it.
 13. **Per-member preference tables keep multiplying** (`officer_table_views`, `member_calendar_views`, `hidden_chapter_calendars`, `members.progress_sort`, and #137, #139 next). Proposed: `member_preferences` (shared piece G) from #137 on.
 
 ## Build plan
@@ -558,16 +558,16 @@ One pull request, in milestone 1 under the Foundation epic, builds every table, 
 
 | Area | Adds |
 |---|---|
-| Events | `event_attendance_decisions`; `events.closed_by_member_id`, `events.guest_answers_read_at`, `events.link_id`; the waiting-to-close index; `credits.event_id` and `credits.source`; `event_check_ins` photo and typed methods; `event_guests`, `event_waitlist`, `event_links`, `event_cars`, `event_car_riders`, `event_minutes` |
-| Tasks, members and reports | `tasks.how` values 'transition', 'dues' and 'form'; `tasks.dues_term_id`, `tasks.delete_uploads`, `tasks.approver_position_id`; `task_form_sections`, `task_questions`, `task_submissions`; `position_transitions`; `member_preferences`; `saved_filters`; `saved_reports` |
-| Money and store | `budgets`, `budget_audiences`, `ledger_entries.budget_id`; `store_items`, `store_item_sizes`, `store_orders` |
-| Notifications and files | `announcements` banner and pop-up columns, `announcement_dismissals`; `group_emails`, `group_email_audiences`; `push_subscriptions`; `shared_files.thumbnail_file_id`, `unavailable_at`, `checked_at`, `uploaded`; `google_connections.account` 'files' |
+| Events and calendars | `event_attendance_decisions`; `events.closed_by_member_id`, `events.guest_answers_read_at`, `events.link_id`; the waiting-to-close index; `credits.event_id` and `credits.source`; `event_check_ins` photo and typed methods; `event_guests`, `event_waitlist`, `event_links`, `event_cars`, `event_car_riders`, `event_minutes`; `calendar_audiences`, the unique calendar name index, `calendars` subscribed columns, `subscribed_calendar_events` |
+| Tasks, members and reports | `tasks.how` values 'transition', 'dues' and 'form'; `tasks.dues_term_id`, `tasks.delete_uploads`, `tasks.approver_member_id`; `task_form_sections`, `task_questions`, `task_submissions`; `position_transitions`; `member_preferences`; `saved_filters`; `saved_reports` |
+| Money and store | `budgets` (with its two visibility flags), `budget_audiences`, `ledger_entries.budget_id`; `store_items`, `store_item_sizes`, `store_orders` |
+| Notifications and files | `announcements` banner and pop-up columns, `announcement_dismissals`; `group_emails`, `group_email_audiences`; `push_subscriptions`; `shared_files.thumbnail_file_id`, `unavailable_at`, `checked_at`, `uploaded`, `slug`, `folder_id` and the starred-for-everyone columns; `shared_file_folders`, `shared_file_stars`; `google_connections.account` 'files' |
 
-- **Before it starts:** #409 merges, and the open pull requests with tables (#395, #402, #404, #407) land first with their own migrations; the schema pull request treats their tables as existing.
-- **Too big to review?** Only then, split it at the area lines above, one migration each, landed back to back.
+- **Before it starts:** the open pull requests with tables (#395, #402, #404, #407) land first with their own migrations; the schema pull request treats their tables as existing.
+- **Reviewed area by area:** its commits follow the areas above, one commit each, so a reviewer can read one area at a time. It splits into separate pull requests only if review truly can't cope, at the same lines, landed back to back.
 - **The paused branches' tables** (`store_*` from `feat/131-chapter-store`, `event_cars` and `event_car_riders` from `feat/112-carpools`) are copied in as those branches built them. Those slices then drop their own migration and reuse the rest of their branch.
 - **Chapter setting keys** (`progressSoFar`, `venmoAccount`, the waiting-list keys, `sharedFileUploadFolderId`) are code, not schema: each comes with its slice.
-- **Client answers:** only questions 1 and 2 touch the schema (`tasks.dues_term_id`, `tasks.approver_position_id`). The schema builds the recommended answers; a different answer is a small migration in that ticket's slice.
+- **Client answers:** none of the [questions](#questions-for-the-client-tickets-too-vague-to-design) changes a table, so the schema doesn't wait for them.
 
 ### Stage 2: enabler tickets
 
@@ -575,7 +575,7 @@ The [shared pieces](#shared-pieces-build-each-once) not built yet, each a small 
 
 | Enabler | What it builds | First real use |
 |---|---|---|
-| One audience resolver | `server/audience.ts` (shared piece A), answering who an audience reaches in a term and whether it reaches a member, with the "builds on" answer from conflict 1. Moves events, free time, tasks, permissions and announcements onto it. | #98, counting the events a member could sign up for |
+| One audience resolver | `server/audience.ts` (shared piece A), answering who an audience reaches in a term and whether it reaches a member, with the "builds on" answer from question 1. Moves events, free time, tasks, permissions and announcements onto it. | #98, counting the events a member could sign up for |
 | Member preferences | `server/preferences.ts` (names and their schemas) and `preferences.save` (shared piece G) | #137, the home page's block order |
 | One link check | The check in `server/links/` (shared piece F) taking a shared file, an event file or a minutes Doc, so the daily check (#144) runs over all three | #145, linking minutes |
 | Closing rules | `canCloseEvent` in `server/closing.ts`, which check-in's `canRunCheckIn` then calls (conflict 4) | #97, closing an event |
@@ -599,7 +599,7 @@ Work order is the roadmap's (milestone 1 first, then the earliest milestone), wi
 
 - #97 closing, before #101, #102, #111, #133's attendance notifications and #398.
 - #121 before #122; #137 before #140; #139 before #144 and #190; #141 before #142; #147 before #148, #149 and #150; #154 and #155 are one slice; #133 before #146.
-- #120 needs a calendar settings page to put its share screen on: question 7.
+- #120 waits on the Calendars settings ticket, whose calendar page holds its share screen. The four [tickets to write](#tickets-to-write) wait as their table says.
 
 Slices in different areas can run side by side, since none of them adds a migration.
 
@@ -616,24 +616,77 @@ The last step of milestone 4, in the launch check (#65), once every slice that l
 
 Each new feature's data is designed in this doc before its tickets are written. Its migrations only add (a table, a nullable column, an index); removing or renaming is expand, migrate, contract over separate releases, so the code running in production always works with the schema in front of it. Migrations are never squashed again.
 
+### Tickets to write
+
+Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open ticket builds. Each needs its issue written with the Data and API section below.
+
+| Ticket | Milestone | Epic | Waits on |
+|---|---|---|---|
+| Calendars settings page and who can see each calendar | 2 | #17 Calendar | #404 (#119's views), the audience resolver enabler |
+| Subscribed calendars | 2 | #17 Calendar | The Calendars settings ticket; **blocked** on the client's answer about the read-only Google permission (`docs/adr/0016-reading-calendars-shared-with-the-chapter.md`). Its tables still go in the schema pull request. |
+| Folders in shared files | 3 | #19 Telling people things and documents | #139 |
+| Stars in shared files | 3 | #19 Telling people things and documents | Folders in shared files |
+
+#### Calendars settings page and who can see each calendar (switch `month-calendar`)
+
+- **Tables read:** `calendars`, `requirements`, `events`, the audience tables.
+- **Tables added:**
+  - `calendar_audiences`: as `task_audiences` (`calendar_id` → calendars cascade; one of `account_type_id`, `group_id`, `position_id`, `member_id`). No rows means everyone in the chapter. "Executive board" is one row for the group with `is_executive_board`. A requirement's calendar never has rows.
+  - A unique index on `lower(calendars.name)`, so requirement, chapter and subscribed calendars never share a name.
+- **Server functions** (`calendars.ts`, permission manage-calendars, feature `month-calendar`):
+  - `calendars.create` gains `audience`; it inserts the rows and queues the Google calendar as public (everyone) or private (anything else).
+  - `calendars.update({ calendarId, name, color, audience })` → renames and recolors in HQ and Google, replaces the audience rows, and when it goes from everyone to some people queues making the Google calendar and its events private.
+  - `calendars.delete` gains `moveTo` (a chapter calendar, or null for each event's main requirement's calendar).
+  - Reads `describeCalendarAudienceChange` (who loses it, and who of them is signed up for an upcoming event on it) and `describeCalendarDelete` (exists).
+- **Queries:** `listCalendars(db)` in `server/calendars.ts`: the three boxes with upcoming event counts and who can see each. `canSeeCalendar(access, calendar)` through `server/audience.ts`; people with manage-calendars see every calendar. `canSeeEvent` checks the calendar first, so an event's own "Who can see it" only narrows it.
+- **Routes:** `/settings/chapter/calendars`, `/settings/chapter/calendars/new`, `/settings/chapter/calendars/[id]`; #120's share dialog sits on the calendar's page.
+
+#### Subscribed calendars (switch `subscribed-calendars`)
+
+- **Tables read:** `calendars`, `calendar_audiences`, `google_connections`.
+- **Tables added:**
+  - `calendars` gains `subscribed_google_id` text, unique (the Google calendar HQ reads; null for HQ's own), `google_name` text, `sync_token` text, `read_at` and `read_failed_at` timestamptz; check that `subscribed_google_id` and `requirement_id` are never both set.
+  - `subscribed_calendar_events`: `id`; `calendar_id` → calendars cascade; `google_event_id` text; unique (`calendar_id`, `google_event_id`); `title`, `starts_at`, `ends_at`, `all_day`, `location`, `description` (sanitised HTML), `html_link`. Index on (`calendar_id`, `starts_at`). It holds 30 days back to 6 months ahead.
+- **Server functions** (`calendars.ts`, permission manage-calendars): `calendars.find-subscribed({ idOrLink })` (a read: takes the calendar id from an id, public link, embed code or iCal address, and asks Google with a timeout), `calendars.subscribe({ id?, googleId, name, color, audience })` → inserts and queues the first full read, `calendars.update` (name, color, audience), `calendars.read-now({ calendarId })` → queues a read, `calendars.unsubscribe({ calendarId })` → deletes the row and its events.
+- **Jobs:** an outbox `subscribed-calendar-read` per calendar, using the sync token after the first read: queued when Events is opened and the copy is over 15 minutes old, and by the daily sweep. A failed read sets `read_failed_at` and tells the people with manage-calendars once (a new kind).
+- **Queries:** the calendar views' read (from #119) adds `subscribed_calendar_events` for the calendars the member can see, marked read-only. Search, the weekly email, Your sign-ups, Fits your free time, the heat map and clashes leave them out.
+- **Routes:** `/settings/chapter/calendars/subscribe`, `/settings/chapter/calendars/subscribed/[id]`.
+
+#### Folders in shared files (switch `shared-files`)
+
+- **Tables read:** `shared_files`.
+- **Tables added:**
+  - `shared_file_folders`: `id`; `parent_id` → shared_file_folders cascade, null at the top level; `name` text not null; `slug` text unique (`/files/rush-week`); `created_by_member_id` → members set null; `created_at`. A unique index on (`coalesce(parent_id, '00000000-0000-0000-0000-000000000000')`, `lower(name)`), so no two folders in one place share a name.
+  - `shared_files.folder_id` → shared_file_folders cascade, null (removing a folder takes its files and folders out of Shared files; Drive is untouched); `shared_files.slug` text unique (`/files?file=rush-week-schedule`).
+- **Server functions** (`shared-files.ts`, permission manage-shared-files): `shared-files.create-folder({ id?, parentId?, name })`, `shared-files.rename-folder({ folderId, name })`, `shared-files.move({ fileId? | folderId?, toFolderId? })` (refuses moving a folder into itself or below it), `shared-files.remove-folder({ folderId })`; `shared-files.add` and #190's uploads take `folderId`.
+- **Queries:** `listSharedFiles` (#139) gains `folderId`: folders first, then files, with each folder's counts and newest change; searching inside a folder covers the folders under it (a recursive query) and lists files flat with their folder's name; `folderBySlug` and the breadcrumb path.
+- **Routes:** `/files/[folder]`, `/files/manage/[folder]`.
+
+#### Stars in shared files (switch `shared-files`)
+
+- **Tables read:** `shared_files`, `shared_file_folders`.
+- **Tables added:**
+  - `shared_file_stars`: `id`; `member_id` → members cascade; `file_id` → shared_files cascade, `folder_id` → shared_file_folders cascade, check `num_nonnulls(file_id, folder_id) = 1`; partial unique indexes on (`member_id`, `file_id`) and (`member_id`, `folder_id`).
+  - `shared_files` and `shared_file_folders` each gain `starred_for_everyone_by_member_id` → members set null and `starred_for_everyone_at` timestamptz.
+- **Server functions** (`shared-files.ts`): `shared-files.star({ fileId? | folderId?, on })` · any-member (their own star); `shared-files.star-for-everyone({ fileId? | folderId?, on })` · manage-shared-files. Neither notifies anyone.
+- **Queries:** `listSharedFiles` marks the member's own and everyone's stars; `starredBox(db, access)`: starred for everyone first, then the member's own, each with its folder's name.
+- **Routes:** the Starred box on `/files`.
+
 ### Questions for the client: tickets too vague to design
 
-Tickets whose criteria leave a product choice open. Each has the answer I'd recommend, and the Data and API sections below assume it until told otherwise.
+Product choices the brief, `DESIGN.md` and the Decisions needed issue (#4) leave open, checked against all three on 2026-12-17. Each has the answer I'd recommend, and the Data and API sections below assume it until told otherwise. None of them changes a table.
 
-1. **#126 Dues task.** Should HQ create each term's "Pay your dues" task by itself when the Treasurer sets that term's dues, or should an officer add it like any task? *Recommended: HQ creates it, so every member who owes dues has one.*
-2. **#147, #149 Who approves form answers.** The ticket says "the exec member responsible for a task", but a task doesn't name anyone. Should each form task name a position whose holders approve, or can anyone with "Approve form answers" approve any form? *Recommended: the task names a position (the creator's, to start), and holders of "Approve form answers" can also approve.*
-3. **#129 A group's budget.** A new budget's "Who can see this" starts with "the committee's chair", but HQ never decides who chairs a group from a title. For a group's budget, who should start on the list? *Recommended: everyone holding a position in that group this term; the Treasurer narrows it.*
-4. **#131 Who runs the store.** The ticket says the Treasurer, and there's no store permission. Should running the store come with "Manage dues and fees", or be a separate permission the chapter can give someone else, such as a merchandise chair? *Recommended: a separate "Manage the store" permission, given to the Treasurer to start.*
-5. **#110 Waiting-list cut-off.** How close to an event does HQ stop moving people in from the waiting list by itself? *Recommended: 2 hours before it starts.*
-6. **#110 Holds overnight.** A held spot counts only waking hours (8 AM to 10 PM), so a spot opening at 9 PM is held until 10 AM. For an event starting at 9 AM, the hold would outlast the event. Should holds end at the cut-off instead? *Recommended: yes, a hold never runs past the cut-off.*
-7. **Designed but not ticketed.** `GLOSSARY.md` and `DESIGN.md` describe folders and stars in Shared files, "Who can see it" on calendars that aren't a requirement's, subscribed calendars, and the chapter calendars settings pages (`/settings/chapter/calendars`), but no open ticket builds them. Are they for launch? *Recommended: calendar "Who can see it" and the calendars settings pages for launch (#120's share screen needs a page to live on); folders, stars and subscribed calendars after launch.*
-8. **#98 "Behind" on a percentage target.** The examples say needing 2 of the last 3 is behind and 1 of the last 5 isn't. Is the rule "behind when you need more than half of what's left"? *Recommended: yes.*
-9. **#102 Who gets "Close this event".** Everyone who can close events (the executive board, to start) would get a task for every event. Should it go only to the event's organiser and chairs, with everyone else using the closing queue? *Recommended: organiser and chairs only.*
-10. **#135 Event reminders.** How long before an event does its reminder go? *Recommended: the evening before (6 PM), or 2 hours before for an event created less than a day ahead.*
+1. **Does choosing an account type include the types that build on it?** Account types can build on another: Associates on Actives, say. `DESIGN.md` says a type that builds on another gets every role given to that type, and its required amounts default to that type's. It says nothing about "Who can see it" and "Who it's for", and HQ already answers both ways: tasks and permissions include the types that build on the one chosen, while events and announcements don't. So when an officer chooses "Actives" for an event, a calendar or an announcement, should Associates be included? *Recommended: yes, everywhere, the same as roles. Building on Actives then means "treated as an Active, plus more", and the counts beside each type include them.*
+2. **#129 A group's budget.** A new group budget's "Who can see this" starts with "The committee's chair" ticked, but HQ never decides who chairs a group from a position's name. Who is that? *Recommended: everyone holding a position in that group this term; the Treasurer narrows it with the other options.*
+3. **#131 Who runs the store.** The brief gives the store to the Treasurer, and HQ's list of permissions has no store permission. Should running the store come with "Manage dues and fees", or be a new permission the chapter can give to someone else, such as a merchandise chair? *Recommended: "Manage dues and fees", as the paused store work already does, so the permission list stays as designed.*
+4. **#102 Who gets "Close this event".** HQ adds a "Close this event" task once an event ends. Everyone who can close events (the executive board, to start) would get one for every event. Should it go only to the event's organiser and chairs, with everyone else using the Closing queue? *Recommended: organiser and chairs only.*
+5. **#135 Event reminders.** The brief has reminders before events, and `DESIGN.md` gives the timing for tasks and dues but not events. How long before an event does its reminder go? *Recommended: the evening before at 6 PM, or 2 hours before for an event created less than a day ahead.*
+
+Answered already, so not asked: who creates the dues task (the brief's "ticks off the dues task" makes it HQ's own); who approves form answers (`DESIGN.md`'s task form names one approver from the people with "Approve form answers"); "behind" on a percentage target (the brief: needing more than half of the meetings left); the waiting list's cut-off and holds (the brief: automatic moves stop shortly before the event, so the cut-off is a chapter setting starting at 2 hours and a hold never runs past it).
 
 ### Tickets that need no Data and API section
 
-- **Milestone 1:** #59 PostHog check, #60 Google accounts and real email, #61 Google sign-in on the live site, #62 Google's branding check, #64 R2 in production, #115 Google's calendar-reading review: checks and submissions on the live services, no tables or actions. #409 is build tooling (how migrations are numbered); the [build plan](#build-plan) depends on it. #380, #401, #408 are bugs.
+- **Milestone 1:** #59 PostHog check, #60 Google accounts and real email, #61 Google sign-in on the live site, #62 Google's branding check, #64 R2 in production, #115 Google's calendar-reading review: checks and submissions on the live services, no tables or actions. #409 (how migrations are numbered) is on hold until after launch: the schema pull request is one migration landed by one session, and slices add none, so nothing collides. #380, #401, #408 are bugs.
 - **Milestone 2:** #165 (Google's second review) and #383 (tests only).
 - **Milestone 3:** #143 (a script that records what Drive answers).
 - **Milestone 4:** #65 Launch check (gains the squash step in the build plan), #82 Full test import (uses `invitations.import`).
@@ -660,7 +713,7 @@ Tickets whose criteria leave a product choice open. Each has the answer I'd reco
 - **Tables read:** `requirements`, `requirement_terms`, `requirement_targets`, `requirement_overrides`, `events`, `event_attendance_decisions`, `chapter_settings`.
 - **Tables added:** chapter setting key `progressSoFar` (boolean, default false).
 - **Server functions:** `chapter-settings.change` accepts `progressSoFar` · change-chapter-settings.
-- **Queries:** in `server/progress.ts`, `percentageProgress(db, memberId, requirementId, termId)`: counted events are this term's events whose main requirement is the requirement, not cancelled, that the member could sign up for (`server/audience.ts`), minus those where their decision is 'excused'; attended are approved decisions. Returns attended, total, left, needed, `behind` (needs more than half of what's left, per the ticket's examples: confirm the rule in the test) and `cantMeet`. `memberProgress` uses it for percentage requirements.
+- **Queries:** in `server/progress.ts`, `percentageProgress(db, memberId, requirementId, termId)`: counted events are this term's events whose main requirement is the requirement, not cancelled, that the member could sign up for (`server/audience.ts`), minus those where their decision is 'excused'; attended are approved decisions. Returns attended, total, left, needed, `behind` (needs more than half of the events left, as the brief says) and `cantMeet`. `memberProgress` uses it for percentage requirements.
 - **Routes:** existing `/requirements`, `/requirements/[id]`, home's My progress; `/settings/chapter/general` gets the setting.
 
 #### #101 Events waiting to be closed (switch `events`)
@@ -699,7 +752,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
   - `calendars.share({ calendarId, email })` · share-calendars → outbox `calendar-share` (Google ACL insert, reader role). Refuses a calendar without a Google id yet.
   - `calendars.unshare({ calendarId, email })` · share-calendars → outbox `calendar-unshare`.
 - **Queries:** `calendarSharing(db, calendarId)`: its public address and subscribe links, and the people it's shared with, read from Google's ACL with a timeout (last known on failure). `eventPublicLink(db, access, eventId)`: the event's Google link from `google_event_copies`, for the organiser and chairs.
-- **Routes:** the share dialog on the calendar's settings page (`/settings/chapter/calendars/[id]`, see question 7) and "Share" on `/events/[id]`.
+- **Routes:** the share dialog on the calendar's settings page (`/settings/chapter/calendars/[id]`, from the Calendars settings ticket) and "Share" on `/events/[id]`.
 
 #### #121 Guests added by organisers (switch `guests`)
 
@@ -763,14 +816,14 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 - **Tables read:** `events`, `event_check_ins`, `event_attendance`, `event_chairs`, `tasks`.
 - **Tables added:** none: worked out when read.
 - **Server functions:** none.
-- **Queries:** `listOwnTasks` (`server/tasks.ts`) adds "Submit attendance for {event}" (the member checked in, the event ended, no attendance submitted, not closed) and "Close {event}" (the event is waiting to close and the member is its organiser or a chair; see question 9). Each disappears when its condition does.
+- **Queries:** `listOwnTasks` (`server/tasks.ts`) adds "Submit attendance for {event}" (the member checked in, the event ended, no attendance submitted, not closed) and "Close {event}" (the event is waiting to close and the member is its organiser or a chair; question 4). Each disappears when its condition does.
 - **Routes:** `/tasks`, home's My tasks.
 
 #### #126 The dues task ticks itself off (switch `dues`)
 
 - **Tables read:** `dues_terms`, `dues_amounts`, `member_dues`, `fees`, `member_fees`, `late_fees`, `dues_payments`, `tasks`, `task_completions`.
 - **Tables added:** `tasks.how` check adds 'dues'; `tasks.dues_term_id` → terms, null, unique (one dues task per term).
-- **Server functions:** `dues.set` creates or updates the term's dues task (audience: the account types with a `dues_amounts` row; due on `dues_terms.due_on`), see question 1. A helper `syncDuesTask(tx, memberId, termId)` in `server/tasks.ts` writes or deletes the member's `task_completions` row from `loadAccounts` while the task is open; `dues.record-payment`, `.edit-payment`, `.remove-payment`, `.change` and `.put-back` call it.
+- **Server functions:** `dues.set` creates or updates the term's dues task (audience: the account types with a `dues_amounts` row; due on `dues_terms.due_on`). A helper `syncDuesTask(tx, memberId, termId)` in `server/tasks.ts` writes or deletes the member's `task_completions` row from `loadAccounts` while the task is open; `dues.record-payment`, `.edit-payment`, `.remove-payment`, `.change` and `.put-back` call it.
 - **Queries:** none new.
 - **Routes:** none new.
 
@@ -778,13 +831,13 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 - **Tables read:** `ledger_entries`, `groups`, `positions`, `position_holders`.
 - **Tables added:**
-  - `budgets`: `id`; `term_id` → terms; `group_id` → groups, `position_id` → positions, check `num_nonnulls(group_id, position_id) = 1`; `name` text not null; `cents` integer check > 0; `created_by_member_id` → members set null; `created_at`. Index on `term_id`.
-  - `budget_audiences`: as `task_audiences` (`budget_id` → budgets cascade; one of `account_type_id`, `group_id`, `position_id`, `member_id`).
+  - `budgets`: `id`; `term_id` → terms; `group_id` → groups, `position_id` → positions, check `num_nonnulls(group_id, position_id) = 1`; unique (`term_id`, `group_id`) and (`term_id`, `position_id`); `name` text not null; `cents` integer check > 0; `holders_can_see` boolean default true (the committee's chair, or whoever holds the position; question 2); `exec_board_can_see` boolean default false; `created_by_member_id` → members set null; `created_at`. Index on `term_id`.
+  - `budget_audiences`: "People and groups" (`budget_id` → budgets cascade; one of `group_id`, `member_id`).
   - `ledger_entries.budget_id` → budgets, `on delete restrict`, null; index on `budget_id`.
 - **Server functions** (`budgets.ts`):
-  - `budgets.create({ id?, termId, groupId? | positionId?, name, cents })` · manage-the-ledger → inserts with the starting audience (the position's holders as the position; for a group, question 3).
+  - `budgets.create({ id?, termId, groupId? | positionId?, name, cents })` · manage-the-ledger → inserts with "holders can see" ticked.
   - `budgets.update({ budgetId, name, cents })`, `budgets.delete({ budgetId })` (refused while it has entries) · manage-the-ledger.
-  - `budgets.set-audience({ budgetId, audience })` · manage-the-ledger, or the President in run.
+  - `budgets.set-audience({ budgetId, holdersCanSee, execBoardCanSee, people })` · manage-the-ledger, or the President in run.
   - `ledger.add-entry` and `ledger.edit-entry` accept `budgetId` (direction 'out' only).
 - **Queries:** `listBudgets(db, access, termId)` with spent, left and over; budgets the member isn't reached by aren't returned unless they're the Treasurer, the President or manage-the-ledger.
 - **Routes:** `/money/budgets`, `/money/budgets/[id]`.
@@ -809,7 +862,7 @@ Built on the paused branch `feat/118-find-a-time-heat-map`; the slice reuses it.
 
 - **Tables read:** `events`, `event_sign_ups`, `tasks`, `task_completions`, `credits`, `requirement_targets`, `notifications`.
 - **Tables added:** none: each reminder's `scheduled_job` key (`event-reminder:<eventId>`, `task-due:<taskId>`, `task-overdue:<taskId>`) and `notifications.key` (with the member id) make retries send once.
-- **Jobs:** event reminders before the event (question 10); tasks 3 days before the due date and the day after it, to members not done; the daily sweep sends falling-behind (once when a requirement turns behind, then at most every 7 days, never in the first 3 weeks of term) and the end-of-term "You're behind" email once per member per term (`notifications.key = behind-email:<termId>:<memberId>`).
+- **Jobs:** event reminders before the event (question 5); tasks 3 days before the due date and the day after it, to members not done; the daily sweep sends falling-behind (once when a requirement turns behind, then at most every 7 days, never in the first 3 weeks of term) and the end-of-term "You're behind" email once per member per term (`notifications.key = behind-email:<termId>:<memberId>`).
 - **Routes:** none.
 
 #### #137 Home page built from blocks (switch `home-page`)
@@ -932,7 +985,7 @@ Built on the paused branch `feat/103-leaderboards`; the slice reuses it.
 #### #110 Waiting list (switch `waiting-list`)
 
 - **Tables read:** `events`, `event_sign_ups`, `chapter_settings`.
-- **Tables added:** `event_waitlist`: primary key (`event_id` → events cascade, `member_id` → members cascade); `joined_at` not null (the order); `ask_first` boolean not null default false; `offered_at`, `hold_until` timestamptz. Index on (`event_id`, `joined_at`). Chapter setting keys `waitlistHoldHours` (3), `wakingHoursStart` ('08:00'), `wakingHoursEnd` ('22:00'), `waitlistCutoffHours` (question 5).
+- **Tables added:** `event_waitlist`: primary key (`event_id` → events cascade, `member_id` → members cascade); `joined_at` not null (the order); `ask_first` boolean not null default false; `offered_at`, `hold_until` timestamptz. Index on (`event_id`, `joined_at`). Chapter setting keys `waitlistHoldHours` (3), `wakingHoursStart` ('08:00'), `wakingHoursEnd` ('22:00'), `waitlistCutoffHours` (2; a hold never runs past it).
 - **Server functions** (`events.ts`):
   - `events.join-waitlist({ eventId, askFirst })`, `events.leave-waitlist({ eventId })` · in run `mayJoinEvent`, event full.
   - `events.accept-spot({ eventId })`, `events.decline-spot({ eventId })` · the member holding the spot (also the notification's buttons).
@@ -973,7 +1026,7 @@ Built on the paused branch `feat/131-chapter-store` (commit 35d93233 and after);
   - `store_item_sizes`: `id`; `item_id` → store_items cascade; `size` text ('' for a one-size item); `price_cents` > 0; `position` smallint; unique (`item_id`, `size`).
   - `store_orders`: `id` (the form's key); `number` integer identity from 1001, unique (what the member writes in their payment's note); `member_id` → members cascade; `item_id` → store_items; `item_name`, `size`, `quantity` > 0 and `total_cents` > 0, copied when ordered so a later item change never changes an order; `status` 'not-paid', 'paid' or 'picked-up'; `ordered_at`, `paid_at`, `picked_up_at`. Indexes on `member_id` and `item_id`.
   - Chapter setting key `venmoAccount`.
-- **Server functions** (`store.ts`, permission manage-dues-and-fees unless marked; question 4): `store.create-item({ id, name, description?, photoFileId?, sizes })`, `store.update-item`, `store.delete-item` (refused once it has orders), `store.place-order({ id, itemId, size, quantity })` · any-member (at most 20), `store.mark-paid`, `store.mark-not-paid`, `store.mark-picked-up`, `store.mark-not-picked-up` (one order or several), `store.set-venmo-account`.
+- **Server functions** (`store.ts`, permission manage-dues-and-fees unless marked; question 3): `store.create-item({ id, name, description?, photoFileId?, sizes })`, `store.update-item`, `store.delete-item` (refused once it has orders), `store.place-order({ id, itemId, size, quantity })` · any-member (at most 20), `store.mark-paid`, `store.mark-not-paid`, `store.mark-picked-up`, `store.mark-not-picked-up` (one order or several), `store.set-venmo-account`.
 - **Queries** (`server/store.ts`): the items a member sees (hidden ones only for store managers), one item, one order (its member or store managers), the orders list filtered by status, the member's own orders. `/owe` lists unpaid orders apart from dues.
 - **Routes:** `/store`, `/store/new`, `/store/[id]`, `/store/[id]/edit`, `/store/orders/[id]`; the Venmo account on `/settings/chapter/money`.
 
@@ -989,15 +1042,15 @@ Built on the paused branch `feat/131-chapter-store` (commit 35d93233 and after);
 
 - **Tables read:** `tasks`, `task_audiences`, `position_holders`, `stored_files`.
 - **Tables added:**
-  - `tasks.how` check adds 'form'; `tasks.delete_uploads` text not null default 'after-approval' check in ('after-approval', 'when-task-closes'); `tasks.approver_position_id` → positions, null (question 2).
+  - `tasks.how` check adds 'form'; `tasks.delete_uploads` text not null default 'after-approval' check in ('after-approval', 'when-task-closes'); `tasks.approver_member_id` → members set null (the one person who approves, chosen among those with approve-form-answers).
   - `task_form_sections` (#148): `id`; `task_id` → tasks cascade; `position` smallint; `title` text; `next_section_id` → task_form_sections set null (null: submit).
   - `task_questions`: `id`; `task_id` → tasks cascade; `section_id` → task_form_sections cascade, null; `position` smallint; `kind` check in ('short', 'paragraph', 'choice', 'checkboxes', 'dropdown', 'date', 'file'); `label` text not null; `required` boolean; `options` jsonb (choices, and per choice its "go to section" for #148).
   - `task_submissions`: primary key (`task_id` → tasks cascade, `member_id` → members cascade); `answers` jsonb not null (by question id; a file answer keeps its stored file id and name, so the name stays after the file is deleted); `state` check in ('submitted', 'approved', 'sent-back'); `submitted_at`; `decided_by_member_id` → members set null; `decided_at`; `note` text.
   - Uploads are `stored_files` with kind task-upload, `belongs_to_type = 'task-submission'`, `belongs_to_id = '<taskId>:<memberId>'`.
 - **Server functions** (`tasks.ts`):
   - `tasks.save-form({ taskId, sections, questions })` · create-tasks → replaces the form while nobody has submitted; refuses a branch to an earlier section.
-  - `tasks.submit-form({ taskId, answers })` · any-member, the task is for them, not approved, not closed → validates required questions on the path taken, upserts the one submission, deletes a replaced file, notifies the approvers (kind form-to-approve).
-  - `tasks.approve-submission({ taskId, memberId })` → `task_completions` row, state approved, deletes the member's uploads when `delete_uploads` is after-approval, notifies (kind form-approved). `tasks.send-back-submission({ taskId, memberId, note })` → state sent-back, notifies (kind form-sent-back). Both · approve-form-answers, and question 2 in run.
+  - `tasks.submit-form({ taskId, answers })` · any-member, the task is for them, not approved, not closed → validates required questions on the path taken, upserts the one submission, deletes a replaced file, notifies the approver (kind form-to-approve).
+  - `tasks.approve-submission({ taskId, memberId })` → `task_completions` row, state approved, deletes the member's uploads when `delete_uploads` is after-approval, notifies (kind form-approved). `tasks.send-back-submission({ taskId, memberId, note })` → state sent-back, notifies (kind form-sent-back). Both · approve-form-answers, and in run the task's approver.
   - `tasks.download-submissions({ taskId })` · download-csvs.
 - **Jobs:** the daily sweep deletes task uploads of closed tasks set to 'when-task-closes'.
 - **Queries:** `getTaskForm(db, access, taskId)`, `getOwnSubmission`, `listSubmissions(db, access, taskId)`; upload download links through `getDownloadLink` for the member and the approvers only.
