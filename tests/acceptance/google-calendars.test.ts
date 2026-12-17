@@ -151,7 +151,7 @@ async function world({ switchOn = true } = {}) {
       db,
       {
         account: "calendar",
-        email: "calendar@app.aposdsu.org",
+        email: "calendar@example.test",
         refreshToken: CALENDAR_REFRESH,
         scopes: ["https://www.googleapis.com/auth/calendar"],
       },
