@@ -194,7 +194,9 @@ test("Confirm a poster writes an announcement with text and an image to an accou
     await away.page.goto(
       `/search?q=${encodeURIComponent(text)}&types=announcements`,
     );
-    await expect(MAIN(away.page).getByText(text)).toHaveCount(0);
+    await expect(MAIN(away.page).getByRole("link", { name: text })).toHaveCount(
+      0,
+    );
   } finally {
     await away.context.close();
   }

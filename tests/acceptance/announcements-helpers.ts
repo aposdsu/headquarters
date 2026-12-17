@@ -317,6 +317,7 @@ export async function dimensions(
 
 type Sent = {
   keys: string[];
+  types: string[];
   read: () => Promise<{ key: string; bytes: Buffer; type: string }[]>;
 };
 
@@ -327,9 +328,10 @@ type Sent = {
 export function uploads(page: Page): Sent {
   const sent: Sent = {
     keys: [],
+    types: [],
     read: async () =>
       Promise.all(
-        sent.keys.map(async (key) => {
+        sent.keys.map(async (key, i) => {
           const res = await fetch(
             `${r2URL}/__fake/object/${encodeURIComponent(key)}`,
           );
@@ -337,7 +339,9 @@ export function uploads(page: Page): Sent {
           return {
             key,
             bytes: Buffer.from(await res.arrayBuffer()),
-            type: res.headers.get("content-type") ?? "",
+            // The fake storage always answers octet-stream, so the type is the
+            // one the browser sent with its upload.
+            type: sent.types[i] ?? "",
           };
         }),
       ),
@@ -345,6 +349,7 @@ export function uploads(page: Page): Sent {
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.origin !== r2URL || request.method() !== "PUT") return;
+    sent.types.push(request.headers()["content-type"] ?? "");
     // The path is /<bucket>/<key>.
     sent.keys.push(
       decodeURIComponent(url.pathname.split("/").slice(2).join("/")),
@@ -429,7 +434,7 @@ export async function schedule(page: Page, date: Date, time: string) {
     name: "Schedule the announcement",
   });
   await expect(dialog).toBeVisible();
-  await pickDate(page, dialog.getByLabel("Date", { exact: true }), date);
+  await pickDate(page, dialog.getByLabel(/^Date\b/), date);
   const field = dialog.getByLabel("Time", { exact: true });
   await field.fill(time);
   await field.press("Enter");
