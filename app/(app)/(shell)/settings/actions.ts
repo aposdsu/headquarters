@@ -6,6 +6,7 @@ import {
   changeChapterSettings,
   setChapterLogo,
 } from "@/server/actions/chapter-settings";
+import { saveCheckInSettings } from "@/server/actions/check-in";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
 import {
   createAccountType,
@@ -190,3 +191,8 @@ export const editField = async (input: unknown) => run(editProfileField, input);
 export const moveField = async (input: unknown) => run(moveProfileField, input);
 export const removeField = async (input: unknown) =>
   run(deleteProfileField, input);
+
+/** Saves the chapter's check-in settings. */
+export async function saveCheckIn(input: unknown) {
+  return saveCheckInSettings(getDb(), await getRequestActor(), input);
+}

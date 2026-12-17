@@ -1,5 +1,11 @@
 import { TZDate } from "@date-fns/tz";
 import { and, asc, count, eq, inArray, isNull, max } from "drizzle-orm";
+import {
+  checkInClosesAt,
+  checkInOpensAt,
+  type CheckInCloses,
+  type CheckInOpens,
+} from "../lib/check-in-times.ts";
 import { linkKind, type LinkKind } from "../lib/locations.ts";
 import type { Repeat } from "../lib/repeat.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
@@ -77,6 +83,10 @@ export type EventDetail = {
   attendanceLimit: number | null;
   signUpsOpenAt: Date | null;
   signUpsLockAt: Date | null;
+  checkInOpens: CheckInOpens;
+  checkInCloses: CheckInCloses;
+  checkInOpensAt: Date;
+  checkInClosesAt: Date;
   closedAt: Date | null;
   /** What members sent for the closer, the latest version of each. */
   attendance: SentAttendance[];
@@ -178,6 +188,16 @@ export async function getEvent(
     attendanceLimit: event.attendanceLimit,
     signUpsOpenAt: event.signUpsOpenAt,
     signUpsLockAt: event.signUpsLockAt,
+    checkInOpens: event.checkInOpens as CheckInOpens,
+    checkInCloses: event.checkInCloses as CheckInCloses,
+    checkInOpensAt: checkInOpensAt(
+      { starts: event.startsAt, ends: event.endsAt },
+      event.checkInOpens as CheckInOpens,
+    ),
+    checkInClosesAt: checkInClosesAt(
+      { starts: event.startsAt, ends: event.endsAt },
+      event.checkInCloses as CheckInCloses,
+    ),
     closedAt: event.closedAt,
     attendance,
     locations: event.locations.map((l) => ({
