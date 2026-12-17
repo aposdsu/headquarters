@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { cn, within15s } from "@/lib/utils";
+import { within15s } from "@/lib/utils";
 import { actionBar, actionBarButton } from "../../groups/parts";
 import { tick, untick } from "../actions";
 
@@ -30,7 +30,7 @@ export function MarkDone({ id, done }: { id: string; done: boolean }) {
   }
 
   return (
-    <div data-bottom-bar className={cn(actionBar, "lg:mb-0")}>
+    <div data-bottom-bar className={actionBar}>
       <Button
         variant={done ? "default" : "primary"}
         className={actionBarButton}

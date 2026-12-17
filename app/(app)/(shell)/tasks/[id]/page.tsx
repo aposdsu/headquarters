@@ -20,8 +20,8 @@ import {
 } from "@/server/tasks";
 import { Page } from "../../../_shell/page-frame";
 import { DetailGrid, sideButton } from "../../groups/parts";
-import { STATE_LABEL } from "../state-label";
-import { doneDay, taskDay } from "../words";
+import { STATE_LABEL, taskDay } from "../state-label";
+import { doneDay } from "../words";
 import { MarkDone } from "./mark-done";
 
 // A task: what to do and by when, and for the member it's for, marking it

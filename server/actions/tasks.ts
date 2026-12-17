@@ -74,14 +74,13 @@ const taskFields = z.object({
 
 type Fields = z.output<typeof taskFields>;
 
-/** The term the task is set in, refusing one that doesn't exist. */
-async function termOf(tx: Database, termId: string) {
+/** Refuses a term that doesn't exist, from a stale form. */
+async function needTerm(tx: Database, termId: string) {
   const [term] = await tx
-    .select({ id: terms.id, endsOn: terms.endsOn })
+    .select({ id: terms.id })
     .from(terms)
     .where(eq(terms.id, termId));
   if (!term) throw new NotFound("That term");
-  return term;
 }
 
 /** Writes a task's audience, one row per choice, in place of what it had. */
@@ -127,7 +126,7 @@ export const createTask = defineAction({
       .from(tasks)
       .where(eq(tasks.id, id));
     if (existing) return { id, title: input.title, created: false };
-    await termOf(tx, input.termId);
+    await needTerm(tx, input.termId);
     await tx.insert(tasks).values({
       id,
       ...columns(input),
@@ -153,7 +152,7 @@ export const updateTask = defineAction({
   permission: "create-tasks",
   feature: FEATURE,
   run: async ({ tx, input }) => {
-    await termOf(tx, input.termId);
+    await needTerm(tx, input.termId);
     const [task] = await tx
       .update(tasks)
       .set(columns(input))
