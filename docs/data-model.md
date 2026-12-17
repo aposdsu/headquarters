@@ -640,6 +640,7 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
   - `calendars.update({ calendarId, name, color, audience })` → renames and recolors in HQ and Google, replaces the audience rows, and when it goes from everyone to some people queues making the Google calendar and its events private.
   - `calendars.delete` gains `moveTo` (a chapter calendar, or null for each event's main requirement's calendar).
   - Reads `describeCalendarAudienceChange` (who loses it, and who of them is signed up for an upcoming event on it) and `describeCalendarDelete` (exists).
+  - `requirements.create` and `requirements.update` (`requirements.ts`, permission set-requirements) refuse a name another calendar has, requirement, chapter or subscribed, with the message `calendars.create` gives ("There's already a calendar called ..."), since a requirement's calendar takes the requirement's name.
 - **Queries:** `listCalendars(db)` in `server/calendars.ts`: the three boxes with upcoming event counts and who can see each. `canSeeCalendar(access, calendar)` through `server/audience.ts`; people with manage-calendars see every calendar. `canSeeEvent` checks the calendar first, so an event's own "Who can see it" only narrows it.
 - **Routes:** `/settings/chapter/calendars`, `/settings/chapter/calendars/new`, `/settings/chapter/calendars/[id]`; #120's share dialog sits on the calendar's page.
 
