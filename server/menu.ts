@@ -170,9 +170,8 @@ const MENU: readonly { heading: MenuGroup["heading"]; items: Entry[] }[] = [
         label: "Money",
         href: "/money",
         icon: "banknote",
-        // "manage-the-ledger" joins with the Ledger and Budgets tabs, so
-        // nobody is shown a page they can't use until then.
         anyOf: ["manage-dues-and-fees"],
+        orWith: { anyOf: ["manage-the-ledger"], feature: "ledger" },
         feature: "dues",
       },
       {

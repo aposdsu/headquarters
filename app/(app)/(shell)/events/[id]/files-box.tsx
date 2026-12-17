@@ -14,7 +14,7 @@ import {
 import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import type { UploadSettings } from "@/lib/uploads";
-import { within15s } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import type { EventFile } from "@/server/event-files";
 import { kindOf, UPLOAD_HINT } from "../event-files-field";
 import {
@@ -37,6 +37,7 @@ const HEADER =
 export function FilesBox({
   eventId,
   files,
+  removed,
   photos,
   editable,
   started,
@@ -44,6 +45,8 @@ export function FilesBox({
 }: {
   eventId: string;
   files: EventFile[];
+  /** When each file removed to save space went ("Mar 15"), by id. */
+  removed: Record<string, string>;
   photos: EventFile[];
   editable: boolean;
   /** Images added once the event started are its photos. */
@@ -70,7 +73,7 @@ export function FilesBox({
             <h2 id="event-files-heading" className={TYPE.sectionTitle}>
               Files
             </h2>
-            <Counter>{files.length}</Counter>
+            <Counter>{files.filter((f) => !f.removedOn).length}</Counter>
             {editable && (
               <span className="ml-auto hidden md:block">
                 {add("control", "lg:hidden")}
@@ -80,32 +83,44 @@ export function FilesBox({
           </div>
           {files.length > 0 ? (
             <ul>
-              {files.map((file) => (
-                <FileRow
-                  key={file.id}
-                  kind={kindOf(file)}
-                  name={file.name}
-                  detail={file.detail}
-                  thumbnail={file.thumbnail}
-                  href={file.href}
-                  actions={
-                    editable && (
-                      <Button
-                        variant="invisible"
-                        size="icon"
-                        aria-label={`Remove ${file.name}`}
-                        onClick={() =>
-                          file.type === "link"
-                            ? void removeSavedLink(eventId, file)
-                            : setRemoving(file)
-                        }
-                      >
-                        <Trash2 aria-hidden className="text-fg-muted" />
-                      </Button>
-                    )
-                  }
-                />
-              ))}
+              {files.map((file) =>
+                file.removedOn ? (
+                  <li
+                    key={file.id}
+                    className={cn(
+                      "px-4 py-2.5 text-fg-muted not-first:border-t not-first:border-border-muted md:py-3",
+                      TYPE.small,
+                    )}
+                  >
+                    Removed to save space {removed[file.id]}
+                  </li>
+                ) : (
+                  <FileRow
+                    key={file.id}
+                    kind={kindOf(file)}
+                    name={file.name}
+                    detail={file.detail}
+                    thumbnail={file.thumbnail}
+                    href={file.href}
+                    actions={
+                      editable && (
+                        <Button
+                          variant="invisible"
+                          size="icon"
+                          aria-label={`Remove ${file.name}`}
+                          onClick={() =>
+                            file.type === "link"
+                              ? void removeSavedLink(eventId, file)
+                              : setRemoving(file)
+                          }
+                        >
+                          <Trash2 aria-hidden className="text-fg-muted" />
+                        </Button>
+                      )
+                    }
+                  />
+                ),
+              )}
             </ul>
           ) : (
             <p className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
