@@ -73,7 +73,8 @@ export function EventFilesField({
     });
   };
 
-  const count = saved.length + added.length;
+  const shown = saved.filter((file) => !file.removedOn);
+  const count = shown.length + added.length;
   return (
     <div>
       <p className="font-semibold">
@@ -87,38 +88,36 @@ export function EventFilesField({
       {count > 0 && (
         <div className="mt-2">
           <FileRows>
-            {saved
-              .filter((file) => !file.removedOn)
-              .map((file) => (
-                <FileRow
-                  key={file.id}
-                  kind={kindOf(file)}
-                  name={file.name}
-                  detail={file.detail}
-                  thumbnail={file.thumbnail}
-                  href={file.href}
-                  actions={
-                    <Button
-                      variant="invisible"
-                      size="icon"
-                      aria-label={`Remove ${file.name}`}
-                      onClick={() =>
-                        file.type === "link"
-                          ? void removeSavedLink(eventId, file, (present) =>
-                              setSaved((all) =>
-                                present
-                                  ? [...all, file]
-                                  : all.filter((f) => f.id !== file.id),
-                              ),
-                            )
-                          : setRemoving(file)
-                      }
-                    >
-                      <Trash2 aria-hidden className="text-fg-muted" />
-                    </Button>
-                  }
-                />
-              ))}
+            {shown.map((file) => (
+              <FileRow
+                key={file.id}
+                kind={kindOf(file)}
+                name={file.name}
+                detail={file.detail}
+                thumbnail={file.thumbnail}
+                href={file.href}
+                actions={
+                  <Button
+                    variant="invisible"
+                    size="icon"
+                    aria-label={`Remove ${file.name}`}
+                    onClick={() =>
+                      file.type === "link"
+                        ? void removeSavedLink(eventId, file, (present) =>
+                            setSaved((all) =>
+                              present
+                                ? [...all, file]
+                                : all.filter((f) => f.id !== file.id),
+                            ),
+                          )
+                        : setRemoving(file)
+                    }
+                  >
+                    <Trash2 aria-hidden className="text-fg-muted" />
+                  </Button>
+                }
+              />
+            ))}
             {added.map((file) => (
               <FileRow
                 key={file.key}
