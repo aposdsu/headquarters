@@ -265,9 +265,9 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
   if (stillThere) {
     await click(page.getByRole("button", { name: "Create event" }));
     await expect(
-      page.getByText(
-        /Check-in has to (stay|be) open for at least 30 minutes\./,
-      ).first(),
+      page
+        .getByText(/Check-in has to (stay|be) open for at least 30 minutes\./)
+        .first(),
     ).toBeVisible();
   }
 });
