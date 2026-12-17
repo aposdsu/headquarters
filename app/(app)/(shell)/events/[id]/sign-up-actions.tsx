@@ -71,12 +71,15 @@ export function SignUpActions({
   note: savedNote,
   checkIn = null,
   attendance,
+  riders = 0,
 }: {
   id: string;
   state: SignUpState;
   note: Note;
   checkIn?: CheckInAction;
   attendance: Attendance | null;
+  /** How many ride in the member's car, told if they cancel. */
+  riders?: number;
 }) {
   // What the member just did, shown at once; the page's fresh data comes back
   // with the action's answer and says the same. Kept beside the saved state
@@ -86,6 +89,7 @@ export function SignUpActions({
   const [busy, setBusy] = useState<"sign-up" | "cancel" | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   // What the sheet opened with, so a refresh of the page under it (the event
   // closing, say) doesn't take it away before it can say why.
   const [sheet, setSheet] = useState<Attendance | null>(null);
@@ -205,7 +209,7 @@ export function SignUpActions({
         <Button
           size="bar"
           busy={busy === "cancel"}
-          onClick={doCancel}
+          onClick={() => (riders > 0 ? setConfirmCancel(true) : doCancel())}
           className="order-2 lg:h-10 lg:w-full lg:font-medium"
         >
           {busy === "cancel" ? "Cancelling…" : "Cancel sign-up"}
@@ -280,6 +284,34 @@ export function SignUpActions({
 
   return (
     <>
+      <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>
+        <DialogContent
+          // Placeholder copy, not yet worded by the designer, except the
+          // sentence about riders.
+          title="Cancel your sign-up?"
+          description={
+            riders === 1
+              ? "Your 1 rider is told and loses their seat."
+              : `Your ${riders} riders are told and lose their seat.`
+          }
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Keep sign-up</Button>
+              </DialogClose>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setConfirmCancel(false);
+                  void doCancel();
+                }}
+              >
+                Cancel sign-up
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
       <div
         data-bottom-bar
         className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents"
