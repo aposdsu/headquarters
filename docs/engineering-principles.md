@@ -49,6 +49,8 @@ Stack-neutral rules every role follows. Stack packs add language and framework r
 - Unit tests for logic, integration tests for anything touching the database or a service, end-to-end tests for each acceptance criterion.
 - Don't mock what you own. Mock only the edges you don't control.
 - A test that passes by luck (timing, order, shared state) is a broken test.
+- A test that changes state other tests read (a chapter-wide setting, a feature switch) uses data no other test file reads, or runs apart, one at a time, after the rest: a lock only protects the tests that remember to take it.
+- CI pulls service images from `mirror.gcr.io`, not Docker Hub, which rate-limits and refuses anonymous pulls.
 
 ## Dependencies
 

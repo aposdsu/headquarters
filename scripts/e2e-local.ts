@@ -121,7 +121,14 @@ try {
     DATABASE_URL_UNPOOLED: url,
     E2E_PORT: String(await freePorts()),
   };
-  for (const step of [["db:migrate"], ["db:seed"], ["e2e", ...args]]) {
+  // Only the named specs: without --no-deps, naming an *.alone spec would run
+  // the whole suite first. With one in the list everything runs one at a time,
+  // since it can't share the database with a spec running beside it.
+  const oneAtATime = args.some((a) => a.includes(".alone."))
+    ? ["--workers=1"]
+    : [];
+  const e2e = ["e2e", "--no-deps", ...oneAtATime, ...args];
+  for (const step of [["db:migrate"], ["db:seed"], e2e]) {
     code = stopped ? 1 : (pnpm(step, env) ?? 1);
     if (code !== 0) break;
   }
