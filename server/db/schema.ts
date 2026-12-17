@@ -1123,8 +1123,8 @@ export const requirementTerms = pgTable(
 /**
  * Progress towards a requirement in a term. Progress is
  * added up from these when a page loads, never stored as a total. Credit
- * added by hand has who added it and a note; credit from an event gets the
- * event's id once credit can come from events.
+ * added by hand has who added it and a note; credit from closing an event, or
+ * from a set of linked events, has the event's id.
  */
 export const credits = pgTable(
   "credits",
@@ -1145,12 +1145,25 @@ export const credits = pgTable(
       onDelete: "set null",
     }),
     note: text("note"),
+    // Where it came from: "hand", "event" (closing the event) or "linked"
+    // (attending every part of a linked set). Reopening an event deletes
+    // exactly its own "event" or "linked" rows, never hand credit.
+    source: text("source").notNull().default("hand"),
+    eventId: uuid("event_id").references((): AnyPgColumn => events.id, {
+      onDelete: "cascade",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
       .$defaultFn(now),
   },
   (t) => [
+    check("credits_source", sql`${t.source} in ('hand', 'event', 'linked')`),
+    check(
+      "credits_source_event",
+      sql`(${t.source} = 'hand') = (${t.eventId} is null)`,
+    ),
+    index("credits_event_idx").on(t.eventId),
     // Credit only for a term the requirement is set for; deleting the
     // requirement deletes its credit.
     foreignKey({
@@ -1468,6 +1481,15 @@ export const calendars = pgTable(
     color: text("color").notNull(),
     // Google's id for it, once the outbox has made it there.
     googleCalendarId: text("google_calendar_id"),
+    // Set for a subscribed calendar: a Google calendar someone else owns,
+    // which HQ only reads. Null for HQ's own calendars.
+    subscribedGoogleId: text("subscribed_google_id").unique(),
+    // What Google calls the subscribed calendar.
+    googleName: text("google_name"),
+    // Google's token for reading only what changed since the last read.
+    syncToken: text("sync_token"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    readFailedAt: timestamp("read_failed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -1477,6 +1499,11 @@ export const calendars = pgTable(
     check(
       "calendars_color",
       sql`${t.color} in ('blue', 'green', 'purple', 'orange', 'pink', 'yellow', 'red', 'gray')`,
+    ),
+    // A requirement's calendar is HQ's own, never a subscribed one.
+    check(
+      "calendars_subscribed_not_requirement",
+      sql`${t.subscribedGoogleId} is null or ${t.requirementId} is null`,
     ),
   ],
 );
@@ -1520,6 +1547,67 @@ export const hiddenChapterCalendars = pgTable(
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
 );
 
+/**
+ * Who can see a chapter calendar: one account type, group, position or member
+ * per row. No rows is everyone in the chapter. A requirement's calendar never
+ * has rows.
+ */
+export const calendarAudiences = pgTable(
+  "calendar_audiences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+  },
+  (t) => [
+    check(
+      "calendar_audiences_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) = 1`,
+    ),
+    index("calendar_audiences_calendar_idx").on(t.calendarId),
+  ],
+);
+
+/**
+ * HQ's read-only copy of a subscribed calendar's events, from 30 days back to
+ * 6 months ahead, replaced as Google's copy changes.
+ */
+export const subscribedCalendarEvents = pgTable(
+  "subscribed_calendar_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+    googleEventId: text("google_event_id").notNull(),
+    // Null for an untitled event, or when the calendar shares only free and
+    // busy times.
+    title: text("title"),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    allDay: boolean("all_day").notNull().default(false),
+    location: text("location"),
+    // Sanitised HTML (lib/rich-text.ts).
+    description: text("description"),
+    // The event's page in Google Calendar.
+    htmlLink: text("html_link"),
+  },
+  (t) => [
+    unique("subscribed_calendar_events_once").on(t.calendarId, t.googleEventId),
+    index("subscribed_calendar_events_calendar_idx").on(
+      t.calendarId,
+      t.startsAt,
+    ),
+  ],
+);
+
 /** Where an event happens: a place or address as typed, or a call link, with an optional note. */
 export type EventLocation = { text: string; note: string | null };
 
@@ -1530,6 +1618,22 @@ export type EventLocation = { text: string; note: string | null };
 export const eventSeries = pgTable("event_series", {
   id: uuid("id").primaryKey().defaultRandom(),
   repeat: jsonb("repeat").$type<Repeat>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/**
+ * Linked events: parts of one activity (events.linkId). A member gets each
+ * part's credit only once they attended every part.
+ */
+export const eventLinks = pgTable("event_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name"),
+  createdByMemberId: uuid("created_by_member_id").references(() => members.id, {
+    onDelete: "set null",
+  }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow()
@@ -1573,6 +1677,9 @@ export const events = pgTable(
     signUpsLockAt: timestamp("sign_ups_lock_at", { withTimezone: true }),
     // Null until the event is closed. A closed event takes no more attendance.
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedByMemberId: uuid("closed_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
     // When check-in opens and closes, relative to the event's times
     // (lib/check-in-times.ts), so moving the event moves check-in too.
     checkInOpens: text("check_in_opens").notNull().default("30-before-start"),
@@ -1602,6 +1709,14 @@ export const events = pgTable(
     }),
     // A date of a series that was changed on its own.
     changedAlone: boolean("changed_alone").notNull().default(false),
+    // The linked set it's a part of, if any.
+    linkId: uuid("link_id").references(() => eventLinks.id, {
+      onDelete: "set null",
+    }),
+    // When guests' answers were last read from the Google event.
+    guestAnswersReadAt: timestamp("guest_answers_read_at", {
+      withTimezone: true,
+    }),
     // A cancelled event stays, marked, with who cancelled it and what they
     // told everyone; it never counts toward progress. All null until then.
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
@@ -1639,6 +1754,11 @@ export const events = pgTable(
     ),
     index("events_starts_at_idx").on(t.startsAt),
     index("events_series_idx").on(t.seriesId),
+    index("events_link_idx").on(t.linkId),
+    // The closing queue: ended events nobody has closed.
+    index("events_waiting_to_close_idx")
+      .on(t.endsAt)
+      .where(sql`${t.closedAt} is null and ${t.cancelledAt} is null`),
   ],
 );
 
@@ -1730,7 +1850,8 @@ export const eventSignUps = pgTable(
 );
 
 /**
- * Who checked in to an event, once each: with the organiser's code ("qr")
+ * Who checked in to an event, once each: with the organiser's code ("qr"),
+ * by typing the code at an online event ("typed"), with a photo ("photo"),
  * or checked in by the organiser, a chair or a closer ("hand").
  */
 export const eventCheckIns = pgTable(
@@ -1752,11 +1873,86 @@ export const eventCheckIns = pgTable(
     byMemberId: uuid("by_member_id").references(() => members.id, {
       onDelete: "set null",
     }),
+    // The photo a "photo" check-in was made with. Closing the event deletes
+    // the stored file; its row, and this id, stay.
+    photoFileId: uuid("photo_file_id").references(() => storedFiles.id),
   },
   (t) => [
     primaryKey({ columns: [t.eventId, t.memberId] }),
-    check("event_check_ins_method", sql`${t.method} in ('qr', 'hand')`),
+    check(
+      "event_check_ins_method",
+      sql`${t.method} in ('qr', 'hand', 'photo', 'typed')`,
+    ),
+    check(
+      "event_check_ins_photo",
+      sql`(${t.method} = 'photo') = (${t.photoFileId} is not null)`,
+    ),
     index("event_check_ins_member_idx").on(t.memberId),
+  ],
+);
+
+/** A member driving to an event, with seats for riders. One car per driver. */
+export const eventCars = pgTable(
+  "event_cars",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    driverId: uuid("driver_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    seats: smallint("seats").notNull(),
+    leavingFrom: text("leaving_from"),
+    // Minutes after midnight on the chapter's clock.
+    leavingAt: smallint("leaving_at"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.driverId] }),
+    check("event_cars_seats", sql`${t.seats} between 1 and 20`),
+    check(
+      "event_cars_leaving_at",
+      sql`${t.leavingAt} is null or ${t.leavingAt} between 0 and 1439`,
+    ),
+  ],
+);
+
+/**
+ * A member's seat in a car, one per event. When the driver stops, the row
+ * keeps who stopped (and no car) until the member takes another seat, so
+ * their carpools page can say why they have none.
+ */
+export const eventCarRiders = pgTable(
+  "event_car_riders",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    driverId: uuid("driver_id"),
+    droppedById: uuid("dropped_by_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    foreignKey({
+      columns: [t.eventId, t.driverId],
+      foreignColumns: [eventCars.eventId, eventCars.driverId],
+    }).onDelete("cascade"),
+    check(
+      "event_car_riders_seat_or_dropped",
+      sql`(${t.driverId} is null) <> (${t.droppedById} is null)`,
+    ),
   ],
 );
 
@@ -1792,6 +1988,136 @@ export const eventAttendance = pgTable(
     ),
   ],
 );
+
+/**
+ * The closer's decision on whether a member attended: the one record of who
+ * attended, which reports, progress and the member's own views read. Saved as
+ * the closer works, so closing again after reopening starts from them.
+ */
+export const eventAttendanceDecisions = pgTable(
+  "event_attendance_decisions",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    decision: text("decision").notNull(),
+    // Null gives the event's own amounts; otherwise the amount for each
+    // event_credits row, keyed "<kind>:<position>".
+    amounts: jsonb("amounts").$type<Record<string, number>>(),
+    // Whether they drove, for the event's driving credit.
+    drove: boolean("drove").notNull().default(false),
+    decidedByMemberId: uuid("decided_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    decidedAt: timestamp("decided_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    check(
+      "event_attendance_decisions_decision",
+      sql`${t.decision} in ('approved', 'rejected', 'excused')`,
+    ),
+    index("event_attendance_decisions_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * A guest an organiser added to an event: someone outside the chapter, by
+ * name, with an email when Google should invite them. Guests never get credit.
+ */
+export const eventGuests = pgTable(
+  "event_guests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email"),
+    // Their answer to the invitation, as Google last reported it or as the
+    // organiser set it.
+    answer: text("answer").notNull().default("needs-action"),
+    answerReadAt: timestamp("answer_read_at", { withTimezone: true }),
+    addedByMemberId: uuid("added_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "event_guests_answer",
+      sql`${t.answer} in ('needs-action', 'yes', 'no', 'maybe')`,
+    ),
+    uniqueIndex("event_guests_email_once")
+      .on(t.eventId, sql`lower(${t.email})`)
+      .where(sql`${t.email} is not null`),
+    index("event_guests_event_idx").on(t.eventId),
+  ],
+);
+
+/**
+ * A member waiting for a spot at a full event, in the order they joined. A
+ * member who asked first is offered an opened spot and holds it until
+ * holdUntil.
+ */
+export const eventWaitlist = pgTable(
+  "event_waitlist",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    askFirst: boolean("ask_first").notNull().default(false),
+    offeredAt: timestamp("offered_at", { withTimezone: true }),
+    holdUntil: timestamp("hold_until", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index("event_waitlist_order_idx").on(t.eventId, t.joinedAt),
+  ],
+);
+
+/**
+ * An event's meeting minutes: a Google Doc anyone with the link can open,
+ * checked like shared files. HQ keeps the link, never the document.
+ */
+export const eventMinutes = pgTable("event_minutes", {
+  eventId: uuid("event_id")
+    .primaryKey()
+    .references(() => events.id, { onDelete: "cascade" }),
+  driveFileId: text("drive_file_id").notNull(),
+  resourceKey: text("resource_key"),
+  url: text("url").notNull(),
+  name: text("name").notNull(),
+  // The Doc's modified time in Drive, so the daily check can tell it changed.
+  fileModifiedAt: timestamp("file_modified_at", { withTimezone: true }),
+  linkedByMemberId: uuid("linked_by_member_id").references(() => members.id, {
+    onDelete: "set null",
+  }),
+  linkedAt: timestamp("linked_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+  // Set while the daily check finds it no longer opens for anyone.
+  unavailableAt: timestamp("unavailable_at", { withTimezone: true }),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+});
 
 /**
  * What HQ read from a pasted link, kept so the same link isn't read again
