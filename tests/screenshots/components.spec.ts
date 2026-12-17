@@ -35,6 +35,8 @@ for (const id of [
 }
 
 for (const id of [
+  "check-in-fields",
+  "check-in-fields-error",
   "location-field",
   "rich-text-editor",
   "rich-text-editor-empty",
@@ -121,6 +123,15 @@ test("notifications: rows in every state", async ({ page }) => {
   await page.goto("/test/components/notifications");
   await expect(page.getByTestId("notification-rows")).toHaveScreenshot(
     "notification-rows.png",
+  );
+});
+
+test("notifications: the settings table at its starting values", async ({
+  page,
+}) => {
+  await page.goto("/test/components/notification-settings");
+  await expect(page.getByTestId("notification-choices")).toHaveScreenshot(
+    "notification-choices.png",
   );
 });
 

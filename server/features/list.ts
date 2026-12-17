@@ -13,7 +13,8 @@ type Entry = {
    * The paths its pages live under, such as "/calendar". The proxy answers
    * 404 for them while the switch is off, so each must also be in proxy.ts's
    * matcher (a test checks). "/events/*" covers the pages under /events but
-   * not /events itself.
+   * not /events itself; a "*" between slashes stands for any one part, so
+   * "/events/" + "*" + "/check-in" is every event's check-in page.
    */
   readonly paths: readonly string[];
   /**
@@ -122,7 +123,7 @@ export const FEATURES = [
     name: "notifications",
     label: "Notifications",
     covers: "The bell, the Notifications page, and the notifications HQ sends",
-    paths: ["/notifications"],
+    paths: ["/notifications", "/settings/notifications"],
   },
   {
     name: "invitations",
@@ -185,6 +186,19 @@ export const FEATURES = [
     paths: ["/events/*"],
   },
   {
+    name: "check-in",
+    label: "Check-in",
+    // Placeholder copy, not yet worded by the designer.
+    covers:
+      "Checking in to events with the organiser's changing QR code, checking people in by hand, and the chapter's check-in settings",
+    // The organiser's screen under each event (the longer path wins over
+    // Events'), the page a scan opens, and its Settings group. A member who
+    // scans while signed out is sent to sign in, so the switch is read for
+    // them too.
+    paths: ["/events/*/check-in", "/check-in", "/settings/chapter/check-in"],
+    signedOut: true,
+  },
+  {
     name: "google-calendars",
     label: "Google calendars",
     // Placeholder copy, not yet worded by the designer.
@@ -231,6 +245,20 @@ export function reachedSignedOut(feature: Feature): boolean {
   );
 }
 
+/**
+ * Whether the path is a feature's path or under it, part by part. A "*"
+ * part stands for any one part, so a path ending in "*" is only the pages
+ * under the rest.
+ */
+function under(pathname: string, path: string): boolean {
+  const have = pathname.split("/");
+  const want = path.split("/");
+  if (have.length < want.length) return false;
+  return want.every((part, i) =>
+    part === "*" ? have[i] !== "" : have[i] === part,
+  );
+}
+
 /** The feature whose pages include this path, if any. */
 export function featureForPath(pathname: string): Feature | null {
   const test = TEST_PAGES[pathname];
@@ -240,12 +268,7 @@ export function featureForPath(pathname: string): Feature | null {
   let found: { feature: Feature; length: number } | null = null;
   for (const f of FEATURES as readonly Entry[]) {
     for (const p of f.paths) {
-      const below = p.endsWith("/*");
-      const base = below ? p.slice(0, -2) : p;
-      const matches = below
-        ? pathname.startsWith(`${base}/`)
-        : pathname === p || pathname.startsWith(`${p}/`);
-      if (matches && p.length > (found?.length ?? -1)) {
+      if (under(pathname, p) && p.length > (found?.length ?? -1)) {
         found = { feature: f.name as Feature, length: p.length };
       }
     }

@@ -1,5 +1,5 @@
 {
-  "id": "cd45202d-281e-4449-9e2a-7519535eae24",
+  "id": "e4169518-217e-4e41-974c-dec2c315d92b",
   "prevId": "6f233ce3-065a-4381-a47c-28c820dfb76b",
   "version": "7",
   "dialect": "postgresql",
@@ -2839,94 +2839,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.member_dues": {
-      "name": "member_dues",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "changed_by_member_id": {
-          "name": "changed_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "changed_at": {
-          "name": "changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "member_dues_member_id_members_id_fk": {
-          "name": "member_dues_member_id_members_id_fk",
-          "tableFrom": "member_dues",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "member_dues_term_id_terms_id_fk": {
-          "name": "member_dues_term_id_terms_id_fk",
-          "tableFrom": "member_dues",
-          "tableTo": "terms",
-          "columnsFrom": ["term_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "member_dues_changed_by_member_id_members_id_fk": {
-          "name": "member_dues_changed_by_member_id_members_id_fk",
-          "tableFrom": "member_dues",
-          "tableTo": "members",
-          "columnsFrom": ["changed_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "member_dues_member_id_term_id_pk": {
-          "name": "member_dues_member_id_term_id_pk",
-          "columns": ["member_id", "term_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "member_dues_cents": {
-          "name": "member_dues_cents",
-          "value": "\"member_dues\".\"cents\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.member_fees": {
       "name": "member_fees",
       "schema": "",
@@ -3283,6 +3195,63 @@
         "members_birthday": {
           "name": "members_birthday",
           "value": "(\"members\".\"birthday_month\" is null and \"members\".\"birthday_day\" is null) or (\"members\".\"birthday_month\" between 1 and 12 and \"members\".\"birthday_day\" between 1 and 31 and make_date(2000, \"members\".\"birthday_month\", \"members\".\"birthday_day\") is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.notification_choices": {
+      "name": "notification_choices",
+      "schema": "",
+      "columns": {
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "notification_choices_member_id_members_id_fk": {
+          "name": "notification_choices_member_id_members_id_fk",
+          "tableFrom": "notification_choices",
+          "tableTo": "members",
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "notification_choices_member_id_kind_channel_pk": {
+          "name": "notification_choices_member_id_kind_channel_pk",
+          "columns": ["member_id", "kind", "channel"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "notification_choices_channel": {
+          "name": "notification_choices_channel",
+          "value": "\"notification_choices\".\"channel\" in ('push', 'email')"
         }
       },
       "isRLSEnabled": false
