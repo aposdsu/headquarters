@@ -1428,6 +1428,8 @@ export const savedReports = pgTable(
     view: text("view").notNull().default("table"),
     // A chart's "shows" and "for each" columns.
     chart: jsonb("chart"),
+    // Private to its saver until shared with everyone who can view reports.
+    shared: boolean("shared").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()
